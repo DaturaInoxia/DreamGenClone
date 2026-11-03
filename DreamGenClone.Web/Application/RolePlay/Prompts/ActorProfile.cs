@@ -17,4 +17,10 @@ public sealed record ActorProfile
 
     /// <summary>Character's perspective mode (FR-011). Resolved post-construction from scenario roster.</summary>
     public CharacterPerspectiveMode PerspectiveMode { get; init; } = CharacterPerspectiveMode.FirstPersonInternalMonologue;
+
+    /// <summary>
+    /// Whether this actor is on the voyeur path (B-168): their RP prompt additionally receives the current
+    /// location's hidden-vantage text. Resolved from the actor's encounter profile flag or its Voyeurism dimension.
+    /// </summary>
+    public bool IsVoyeurPath { get; init; }
 }

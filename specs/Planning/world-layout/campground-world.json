@@ -1,0 +1,1328 @@
+﻿{
+    "schema":  "world-layout/v2",
+    "schemaVersion":  2,
+    "id":  "campground.world",
+    "name":  "Campground World",
+    "worldNodeId":  "6e357034c4764ea6ac9ea863f5261f66",
+    "version":  1,
+    "coordinates":  {
+                        "x":  "0 = west/beach, 1 = east/hiking trailhead",
+                        "y":  "0 = south/trailer clearing, 1 = north/rest area",
+                        "units":  "normalized",
+                        "occlusion":  "2D site map; outdoor zones and path anchors, no room walls"
+                    },
+    "notes":  [
+                  "World-level site plan for the Campground Intimacy scenario.",
+                  "Rooms are the world locations; exterior zones cover the trailer clearing and other sites.",
+                  "Paths carry the ordered vantage stops and the walking times from the operator answers.",
+                  "The two trailer plans remain their own detailed interior plans; this plan places them in the world."
+              ],
+    "rooms":  [
+                  {
+                      "id":  "hw",
+                      "nodeId":  "b01a1814d8ee49e4b9389ac1d1e6f986",
+                      "name":  "Husband and Wife Trailer",
+                      "bounds":  {
+                                     "x0":  0.42,
+                                     "y0":  0.06,
+                                     "x1":  0.54,
+                                     "y1":  0.18
+                                 },
+                      "notes":  "Trailer and its yard/garden side, south end of the site."
+                  },
+                  {
+                      "id":  "other",
+                      "nodeId":  "9c6e6a29699d43cdb52c0f5fee16e788",
+                      "name":  "Other Man\u0027s Trailer",
+                      "bounds":  {
+                                     "x0":  0.55,
+                                     "y0":  0.06,
+                                     "x1":  0.66,
+                                     "y1":  0.18
+                                 },
+                      "notes":  "Trailer and its yard, south end, twenty feet from the H/W trailer."
+                  },
+                  {
+                      "id":  "shed",
+                      "nodeId":  "6dd275caf4fc47bb9532c66ab2243727",
+                      "name":  "Maintenance Shed",
+                      "bounds":  {
+                                     "x0":  0.46,
+                                     "y0":  0,
+                                     "x1":  0.54,
+                                     "y1":  0.04
+                                 },
+                      "notes":  "Off-property shed behind the trailers."
+                  },
+                  {
+                      "id":  "shower",
+                      "nodeId":  "3aafea418628474998aeee3e98e2b823",
+                      "name":  "Communal Shower Building",
+                      "bounds":  {
+                                     "x0":  0.45,
+                                     "y0":  0.35,
+                                     "x1":  0.55,
+                                     "y1":  0.45
+                                 },
+                      "notes":  "Campground center."
+                  },
+                  {
+                      "id":  "fire-pit",
+                      "nodeId":  "cf358e41af694d40ad7bf0f6cbc5c54a",
+                      "name":  "Communal Fire Pit",
+                      "bounds":  {
+                                     "x0":  0.32,
+                                     "y0":  0.33,
+                                     "x1":  0.42,
+                                     "y1":  0.43
+                                 },
+                      "notes":  "Side clearing west of the shower."
+                  },
+                  {
+                      "id":  "activity",
+                      "nodeId":  "1a479a9aebfe4b12a60e4c60f6e09a8b",
+                      "name":  "Activity Area",
+                      "bounds":  {
+                                     "x0":  0.18,
+                                     "y0":  0.33,
+                                     "x1":  0.32,
+                                     "y1":  0.43
+                                 },
+                      "notes":  "Open lawn beside the fire pit."
+                  },
+                  {
+                      "id":  "beach",
+                      "nodeId":  "5da3c32b9f1a44f9b54f5d456d19c709",
+                      "name":  "The Beach",
+                      "bounds":  {
+                                     "x0":  0.02,
+                                     "y0":  0.3,
+                                     "x1":  0.18,
+                                     "y1":  0.55
+                                 },
+                      "notes":  "West edge; water beyond, woods at the back."
+                  },
+                  {
+                      "id":  "change",
+                      "nodeId":  "db5db97134b249e0bd4f067e2360cd02",
+                      "name":  "Beach Change Rooms",
+                      "bounds":  {
+                                     "x0":  0.05,
+                                     "y0":  0.45,
+                                     "x1":  0.15,
+                                     "y1":  0.52
+                                 },
+                      "notes":  "Barn-board building at the wooded edge of the beach."
+                  },
+                  {
+                      "id":  "trailhead",
+                      "nodeId":  "46549df0c68a483a9aad25f98229ea30",
+                      "name":  "Hiking Trailhead / Older Bathrooms",
+                      "bounds":  {
+                                     "x0":  0.8,
+                                     "y0":  0.35,
+                                     "x1":  0.95,
+                                     "y1":  0.45
+                                 },
+                      "notes":  "East side; old bathhouse at the trailhead."
+                  },
+                  {
+                      "id":  "rest",
+                      "nodeId":  "a0ba4431e39e4895abdebed8a6c3143d",
+                      "name":  "Trail Rest Area",
+                      "bounds":  {
+                                     "x0":  0.45,
+                                     "y0":  0.74,
+                                     "x1":  0.55,
+                                     "y1":  0.88
+                                 },
+                      "notes":  "Halfway around the loop."
+                  }
+              ],
+    "openings":  [
+
+                 ],
+    "anchors":  [
+                    {
+                        "id":  "cw-trailer-clearing",
+                        "name":  "Trailer clearing",
+                        "kind":  "ExteriorFeature",
+                        "x":  0.5,
+                        "y":  0.15,
+                        "roomId":  "hw",
+                        "notes":  "Grass clearing and camp road start."
+                    },
+                    {
+                        "id":  "cw-other-sites",
+                        "name":  "Other campsites",
+                        "kind":  "ExteriorFeature",
+                        "x":  0.5,
+                        "y":  0.22,
+                        "ownerNodeId":  "6e357034c4764ea6ac9ea863f5261f66",
+                        "notes":  "Other trailer sites along the camp road."
+                    },
+                    {
+                        "id":  "cw-camp-road",
+                        "name":  "Camp road",
+                        "kind":  "ExteriorFeature",
+                        "x":  0.5,
+                        "y":  0.26,
+                        "roomId":  "shower",
+                        "notes":  "Camp road from the trailer clearing to the shower."
+                    },
+                    {
+                        "id":  "cw-trees",
+                        "name":  "Tree line",
+                        "kind":  "ExteriorFeature",
+                        "x":  0.7,
+                        "y":  0.3,
+                        "ownerNodeId":  "6e357034c4764ea6ac9ea863f5261f66",
+                        "notes":  "Mixed pine and hardwood screen."
+                    },
+                    {
+                        "id":  "cw-trail-loop",
+                        "name":  "Trail loop",
+                        "kind":  "ExteriorFeature",
+                        "x":  0.5,
+                        "y":  0.65,
+                        "ownerNodeId":  "6e357034c4764ea6ac9ea863f5261f66",
+                        "notes":  "Loop around the campground."
+                    },
+                    {
+                        "id":  "cw-garden",
+                        "name":  "Garden",
+                        "kind":  "ExteriorFeature",
+                        "x":  0.5,
+                        "y":  0.16,
+                        "roomId":  "hw",
+                        "notes":  "Vegetable garden."
+                    },
+                    {
+                        "id":  "cw-clothesline",
+                        "name":  "Clothesline",
+                        "kind":  "Fixture",
+                        "x":  0.53,
+                        "y":  0.17,
+                        "roomId":  "hw",
+                        "notes":  "Rotary clothesline."
+                    },
+                    {
+                        "id":  "cw-hw-trailer",
+                        "name":  "Husband and wife trailer",
+                        "kind":  "ExteriorFeature",
+                        "x":  0.46,
+                        "y":  0.1,
+                        "roomId":  "hw",
+                        "notes":  "Trailer exterior."
+                    },
+                    {
+                        "id":  "cw-hw-deck",
+                        "name":  "Covered deck",
+                        "kind":  "ExteriorFeature",
+                        "x":  0.5,
+                        "y":  0.12,
+                        "roomId":  "hw",
+                        "notes":  "Covered deck and white chair."
+                    },
+                    {
+                        "id":  "cw-other-trailer",
+                        "name":  "Other trailer",
+                        "kind":  "ExteriorFeature",
+                        "x":  0.59,
+                        "y":  0.1,
+                        "roomId":  "other",
+                        "notes":  "Trailer exterior."
+                    },
+                    {
+                        "id":  "cw-other-deck",
+                        "name":  "Small open deck",
+                        "kind":  "ExteriorFeature",
+                        "x":  0.56,
+                        "y":  0.12,
+                        "roomId":  "other",
+                        "notes":  "Small open deck and steps."
+                    },
+                    {
+                        "id":  "cw-other-sliders",
+                        "name":  "Other trailer sliders",
+                        "kind":  "ExteriorFeature",
+                        "x":  0.56,
+                        "y":  0.13,
+                        "roomId":  "other",
+                        "notes":  "Sliding glass doors."
+                    },
+                    {
+                        "id":  "cw-other-large-window",
+                        "name":  "Large window",
+                        "kind":  "ExteriorFeature",
+                        "x":  0.63,
+                        "y":  0.1,
+                        "roomId":  "other",
+                        "notes":  "Living-room large window."
+                    },
+                    {
+                        "id":  "cw-other-bedroom-window",
+                        "name":  "Small bedroom window",
+                        "kind":  "ExteriorFeature",
+                        "x":  0.64,
+                        "y":  0.07,
+                        "roomId":  "other",
+                        "notes":  "Small square bedroom window."
+                    },
+                    {
+                        "id":  "cw-wood-chopping-station",
+                        "name":  "Wood chopping station",
+                        "kind":  "Furniture",
+                        "x":  0.64,
+                        "y":  0.13,
+                        "roomId":  "other",
+                        "notes":  "Chopping block under the bedroom window."
+                    },
+                    {
+                        "id":  "cw-bbq",
+                        "name":  "BBQ",
+                        "kind":  "Furniture",
+                        "x":  0.55,
+                        "y":  0.16,
+                        "roomId":  "other",
+                        "notes":  "BBQ on the grass."
+                    },
+                    {
+                        "id":  "cw-lawn-chair",
+                        "name":  "Lawn chair",
+                        "kind":  "Furniture",
+                        "x":  0.58,
+                        "y":  0.18,
+                        "roomId":  "other",
+                        "notes":  "Lawn chair."
+                    },
+                    {
+                        "id":  "cw-cooler",
+                        "name":  "Blue cooler",
+                        "kind":  "Furniture",
+                        "x":  0.6,
+                        "y":  0.17,
+                        "roomId":  "other",
+                        "notes":  "Blue cooler."
+                    },
+                    {
+                        "id":  "cw-other-trailer-door",
+                        "name":  "Other trailer door",
+                        "kind":  "StandingPoint",
+                        "x":  0.56,
+                        "y":  0.15,
+                        "roomId":  "other",
+                        "facing":  "-x",
+                        "notes":  "Camera at the yard door."
+                    },
+                    {
+                        "id":  "cw-shed",
+                        "name":  "Maintenance shed",
+                        "kind":  "ExteriorFeature",
+                        "x":  0.5,
+                        "y":  0.02,
+                        "roomId":  "shed",
+                        "notes":  "Gray gabled shed."
+                    },
+                    {
+                        "id":  "cw-shower-building",
+                        "name":  "Shower building",
+                        "kind":  "ExteriorFeature",
+                        "x":  0.5,
+                        "y":  0.4,
+                        "roomId":  "shower",
+                        "notes":  "Communal shower building."
+                    },
+                    {
+                        "id":  "cw-shower-front",
+                        "name":  "Shower front",
+                        "kind":  "StandingPoint",
+                        "x":  0.5,
+                        "y":  0.35,
+                        "roomId":  "shower",
+                        "facing":  "-y",
+                        "notes":  "Camera at the shower front."
+                    },
+                    {
+                        "id":  "cw-fire-ring",
+                        "name":  "Stone fire ring",
+                        "kind":  "Furniture",
+                        "x":  0.37,
+                        "y":  0.38,
+                        "roomId":  "fire-pit",
+                        "notes":  "Central fire ring."
+                    },
+                    {
+                        "id":  "cw-fire-benches",
+                        "name":  "Log benches",
+                        "kind":  "Furniture",
+                        "x":  0.35,
+                        "y":  0.4,
+                        "roomId":  "fire-pit",
+                        "notes":  "Log benches."
+                    },
+                    {
+                        "id":  "cw-fire-picnic",
+                        "name":  "Picnic tables",
+                        "kind":  "Furniture",
+                        "x":  0.39,
+                        "y":  0.41,
+                        "roomId":  "fire-pit",
+                        "notes":  "Two picnic tables."
+                    },
+                    {
+                        "id":  "cw-fire-woodpile",
+                        "name":  "Woodpile",
+                        "kind":  "Fixture",
+                        "x":  0.33,
+                        "y":  0.36,
+                        "roomId":  "fire-pit",
+                        "notes":  "Split wood."
+                    },
+                    {
+                        "id":  "cw-fire-grill",
+                        "name":  "Metal grill",
+                        "kind":  "Fixture",
+                        "x":  0.4,
+                        "y":  0.36,
+                        "roomId":  "fire-pit",
+                        "notes":  "Metal grill."
+                    },
+                    {
+                        "id":  "cw-fire-string-lights",
+                        "name":  "String lights",
+                        "kind":  "Fixture",
+                        "x":  0.37,
+                        "y":  0.43,
+                        "roomId":  "fire-pit",
+                        "notes":  "Lights between the trees."
+                    },
+                    {
+                        "id":  "cw-fire-pit-edge",
+                        "name":  "Fire pit edge",
+                        "kind":  "StandingPoint",
+                        "x":  0.32,
+                        "y":  0.38,
+                        "roomId":  "fire-pit",
+                        "facing":  "+x",
+                        "notes":  "Camera at the tree edge."
+                    },
+                    {
+                        "id":  "cw-activity-lawn",
+                        "name":  "Activity lawn",
+                        "kind":  "ExteriorFeature",
+                        "x":  0.25,
+                        "y":  0.38,
+                        "roomId":  "activity",
+                        "notes":  "Open mown lawn."
+                    },
+                    {
+                        "id":  "cw-volleyball",
+                        "name":  "Volleyball net",
+                        "kind":  "Furniture",
+                        "x":  0.22,
+                        "y":  0.38,
+                        "roomId":  "activity",
+                        "notes":  "Net across the lawn."
+                    },
+                    {
+                        "id":  "cw-horseshoes",
+                        "name":  "Horseshoe pits",
+                        "kind":  "Furniture",
+                        "x":  0.27,
+                        "y":  0.41,
+                        "roomId":  "activity",
+                        "notes":  "Two pits."
+                    },
+                    {
+                        "id":  "cw-activity-picnic",
+                        "name":  "Picnic tables",
+                        "kind":  "Furniture",
+                        "x":  0.3,
+                        "y":  0.36,
+                        "roomId":  "activity",
+                        "notes":  "Tables under the trees."
+                    },
+                    {
+                        "id":  "cw-activity-shed",
+                        "name":  "Equipment shed",
+                        "kind":  "ExteriorFeature",
+                        "x":  0.19,
+                        "y":  0.41,
+                        "roomId":  "activity",
+                        "notes":  "Small equipment shed."
+                    },
+                    {
+                        "id":  "cw-activity-edge",
+                        "name":  "Activity edge",
+                        "kind":  "StandingPoint",
+                        "x":  0.18,
+                        "y":  0.38,
+                        "roomId":  "activity",
+                        "facing":  "+x",
+                        "notes":  "Camera at the tree edge."
+                    },
+                    {
+                        "id":  "cw-beach-sand",
+                        "name":  "Beach sand",
+                        "kind":  "ExteriorFeature",
+                        "x":  0.1,
+                        "y":  0.42,
+                        "roomId":  "beach",
+                        "notes":  "Pale sand."
+                    },
+                    {
+                        "id":  "cw-beach-path",
+                        "name":  "Beach path",
+                        "kind":  "ExteriorFeature",
+                        "x":  0.18,
+                        "y":  0.38,
+                        "roomId":  "beach",
+                        "notes":  "Path in from the shower."
+                    },
+                    {
+                        "id":  "cw-beach-edge",
+                        "name":  "Beach edge",
+                        "kind":  "StandingPoint",
+                        "x":  0.04,
+                        "y":  0.4,
+                        "roomId":  "beach",
+                        "facing":  "+x",
+                        "notes":  "Camera at the shoreline."
+                    },
+                    {
+                        "id":  "cw-water",
+                        "name":  "Water",
+                        "kind":  "ExteriorFeature",
+                        "x":  0.01,
+                        "y":  0.42,
+                        "roomId":  "beach",
+                        "notes":  "Water beyond the sand."
+                    },
+                    {
+                        "id":  "cw-change-rooms",
+                        "name":  "Change rooms",
+                        "kind":  "ExteriorFeature",
+                        "x":  0.1,
+                        "y":  0.5,
+                        "roomId":  "change",
+                        "notes":  "Long barn-board change-room building."
+                    },
+                    {
+                        "id":  "cw-change-rooms-doors",
+                        "name":  "Change-room doors",
+                        "kind":  "ExteriorFeature",
+                        "x":  0.1,
+                        "y":  0.46,
+                        "roomId":  "change",
+                        "notes":  "Three doors facing the sand."
+                    },
+                    {
+                        "id":  "cw-older-bathhouse",
+                        "name":  "Older bathhouse",
+                        "kind":  "ExteriorFeature",
+                        "x":  0.87,
+                        "y":  0.4,
+                        "roomId":  "trailhead",
+                        "notes":  "Older bathhouse at the trailhead."
+                    },
+                    {
+                        "id":  "cw-trailhead",
+                        "name":  "Trailhead",
+                        "kind":  "ExteriorFeature",
+                        "x":  0.85,
+                        "y":  0.42,
+                        "roomId":  "trailhead",
+                        "notes":  "Hiking trail entrance."
+                    },
+                    {
+                        "id":  "cw-hiking-path",
+                        "name":  "Hiking path",
+                        "kind":  "StandingPoint",
+                        "x":  0.8,
+                        "y":  0.38,
+                        "roomId":  "trailhead",
+                        "facing":  "+x",
+                        "notes":  "Camera at the hiking path."
+                    },
+                    {
+                        "id":  "cw-trail",
+                        "name":  "Hiking trail",
+                        "kind":  "ExteriorFeature",
+                        "x":  0.88,
+                        "y":  0.36,
+                        "roomId":  "trailhead",
+                        "notes":  "Dirt trail into the woods."
+                    },
+                    {
+                        "id":  "cw-rest-shelter",
+                        "name":  "Rest shelter",
+                        "kind":  "ExteriorFeature",
+                        "x":  0.5,
+                        "y":  0.83,
+                        "roomId":  "rest",
+                        "notes":  "Low wooden rest shelter."
+                    },
+                    {
+                        "id":  "cw-rest-area",
+                        "name":  "Rest area",
+                        "kind":  "StandingPoint",
+                        "x":  0.5,
+                        "y":  0.8,
+                        "roomId":  "rest",
+                        "facing":  "+y",
+                        "notes":  "Camera at the rest area."
+                    },
+                    {
+                        "id":  "cw-trail-rest",
+                        "name":  "Trail at rest area",
+                        "kind":  "ExteriorFeature",
+                        "x":  0.5,
+                        "y":  0.86,
+                        "roomId":  "rest",
+                        "notes":  "Trail through the rest area."
+                    }
+                ],
+    "vantages":  [
+                     {
+                         "id":  "cw-trailer-clearing-view",
+                         "name":  "cw-trailer-clearing-view",
+                         "location":  "hw",
+                         "camera":  {
+                                        "anchorId":  "cw-trailer-clearing",
+                                        "facing":  "+y",
+                                        "halfAngleDeg":  65
+                                    },
+                         "inFrame":  {
+                                         "anchorIds":  [
+                                                           "cw-camp-road",
+                                                           "cw-shower-building",
+                                                           "cw-fire-ring",
+                                                           "cw-activity-lawn",
+                                                           "cw-trees"
+                                                       ],
+                                         "notes":  [
+
+                                                   ]
+                                     },
+                         "behindCamera":  {
+                                              "anchorIds":  [
+                                                                "cw-hw-trailer",
+                                                                "cw-other-trailer",
+                                                                "cw-shed"
+                                                            ],
+                                              "notes":  [
+
+                                                        ]
+                                          },
+                         "offFrame":  {
+                                          "anchorIds":  [
+
+                                                        ],
+                                          "notes":  [
+
+                                                    ]
+                                      },
+                         "viewContext":  "From the trailer clearing, the camp road runs up through the trees toward the shower; the shower building and the side clearing with the fire pit and activity lawn are visible ahead; the beach path and hiking path leave the far side; the trailers and shed are behind you.",
+                         "imagePrompt":  "Photorealistic view up a campground camp road from the trailer clearing, the shower building ahead through tall pines, a side clearing with a stone fire ring and an open activity lawn, narrow paths leaving the far side, tall trees and undergrowth, daylight, no people.",
+                         "isPrimary":  false,
+                         "provisional":  false,
+                         "sortOrder":  1
+                     },
+                     {
+                         "id":  "cw-camp-road-view",
+                         "name":  "cw-camp-road-view",
+                         "location":  "shower",
+                         "camera":  {
+                                        "anchorId":  "cw-camp-road",
+                                        "facing":  "+y",
+                                        "halfAngleDeg":  65
+                                    },
+                         "inFrame":  {
+                                         "anchorIds":  [
+                                                           "cw-shower-building",
+                                                           "cw-fire-ring",
+                                                           "cw-activity-lawn",
+                                                           "cw-trees"
+                                                       ],
+                                         "notes":  [
+
+                                                   ]
+                                     },
+                         "behindCamera":  {
+                                              "anchorIds":  [
+                                                                "cw-trailer-clearing",
+                                                                "cw-hw-trailer",
+                                                                "cw-other-trailer",
+                                                                "cw-shed"
+                                                            ],
+                                              "notes":  [
+
+                                                        ]
+                                          },
+                         "offFrame":  {
+                                          "anchorIds":  [
+
+                                                        ],
+                                          "notes":  [
+
+                                                    ]
+                                      },
+                         "viewContext":  "On the camp road, the shower building is ahead; the side clearing with the fire pit and activity lawn opens to one side; the trailers and shed are behind you.",
+                         "imagePrompt":  "Photorealistic view along a narrow camp road through tall pines, the shower building ahead, a side clearing with a stone fire ring and an open activity lawn, tall trees and undergrowth, daylight, no people.",
+                         "isPrimary":  false,
+                         "provisional":  false,
+                         "sortOrder":  2
+                     },
+                     {
+                         "id":  "cw-shower-approach",
+                         "name":  "cw-shower-approach",
+                         "location":  "shower",
+                         "camera":  {
+                                        "anchorId":  "cw-shower-front",
+                                        "facing":  "-y",
+                                        "halfAngleDeg":  65
+                                    },
+                         "inFrame":  {
+                                         "anchorIds":  [
+                                                           "cw-camp-road",
+                                                           "cw-hw-trailer",
+                                                           "cw-other-trailer",
+                                                           "cw-shed",
+                                                           "cw-garden",
+                                                           "cw-clothesline",
+                                                           "cw-trees"
+                                                       ],
+                                         "notes":  [
+
+                                                   ]
+                                     },
+                         "behindCamera":  {
+                                              "anchorIds":  [
+                                                                "cw-shower-building"
+                                                            ],
+                                              "notes":  [
+
+                                                        ]
+                                          },
+                         "offFrame":  {
+                                          "anchorIds":  [
+
+                                                        ],
+                                          "notes":  [
+
+                                                    ]
+                                      },
+                         "viewContext":  "At the shower, the camp road drops back toward the trailers; the husband and wife trailer and the other trailer sit among the trees, with the shed beyond them and the garden and clothesline in the grass; the shower building is behind you.",
+                         "imagePrompt":  "Photorealistic view down a campground camp road toward two single-wide trailers among tall pines, a covered deck, a small open deck, trailer windows, a garden and clothesline in the grass, a shed through the trees beyond, daylight, no people.",
+                         "isPrimary":  false,
+                         "provisional":  false,
+                         "sortOrder":  3
+                     },
+                     {
+                         "id":  "cw-shower-center",
+                         "name":  "cw-shower-center",
+                         "location":  "shower",
+                         "camera":  {
+                                        "anchorId":  "cw-shower-front",
+                                        "facing":  "+y",
+                                        "halfAngleDeg":  65
+                                    },
+                         "inFrame":  {
+                                         "anchorIds":  [
+                                                           "cw-fire-ring",
+                                                           "cw-activity-lawn",
+                                                           "cw-beach-path",
+                                                           "cw-hiking-path",
+                                                           "cw-trees"
+                                                       ],
+                                         "notes":  [
+
+                                                   ]
+                                     },
+                         "behindCamera":  {
+                                              "anchorIds":  [
+                                                                "cw-shower-building",
+                                                                "cw-trailer-clearing"
+                                                            ],
+                                              "notes":  [
+
+                                                        ]
+                                          },
+                         "offFrame":  {
+                                          "anchorIds":  [
+
+                                                        ],
+                                          "notes":  [
+
+                                                    ]
+                                      },
+                         "viewContext":  "At the shower clearing, the fire pit and activity lawn sit to one side; the beach path leaves one way and the hiking path the other; the shower building is behind you; the trailers are beyond the trees.",
+                         "imagePrompt":  "Photorealistic view from a campground clearing toward a stone fire ring, an open activity lawn, a sand path and a forest trail leaving in different directions, tall pines and undergrowth, daylight, no people.",
+                         "isPrimary":  false,
+                         "provisional":  false,
+                         "sortOrder":  4
+                     },
+                     {
+                         "id":  "cw-beach-approach",
+                         "name":  "cw-beach-approach",
+                         "location":  "beach",
+                         "camera":  {
+                                        "anchorId":  "cw-beach-path",
+                                        "facing":  "-x",
+                                        "halfAngleDeg":  65
+                                    },
+                         "inFrame":  {
+                                         "anchorIds":  [
+                                                           "cw-beach-sand",
+                                                           "cw-water",
+                                                           "cw-change-rooms",
+                                                           "cw-trees"
+                                                       ],
+                                         "notes":  [
+
+                                                   ]
+                                     },
+                         "behindCamera":  {
+                                              "anchorIds":  [
+                                                                "cw-shower-building",
+                                                                "cw-camp-road"
+                                                            ],
+                                              "notes":  [
+
+                                                        ]
+                                          },
+                         "offFrame":  {
+                                          "anchorIds":  [
+
+                                                        ],
+                                          "notes":  [
+
+                                                    ]
+                                      },
+                         "viewContext":  "The path comes out of the trees at the beach; the sand, the water and the long low change-room building at the wooded edge are ahead; the beach path back toward the shower and camp road is behind you.",
+                         "imagePrompt":  "Photorealistic view coming out of the trees onto a small campground beach, pale sand, water, a long low weathered barn-board change-room building at the wooded edge, tall pines, daylight, no people.",
+                         "isPrimary":  false,
+                         "provisional":  false,
+                         "sortOrder":  5
+                     },
+                     {
+                         "id":  "cw-hiking-approach",
+                         "name":  "cw-hiking-approach",
+                         "location":  "trailhead",
+                         "camera":  {
+                                        "anchorId":  "cw-hiking-path",
+                                        "facing":  "+x",
+                                        "halfAngleDeg":  65
+                                    },
+                         "inFrame":  {
+                                         "anchorIds":  [
+                                                           "cw-older-bathhouse",
+                                                           "cw-trailhead",
+                                                           "cw-trail",
+                                                           "cw-trees"
+                                                       ],
+                                         "notes":  [
+
+                                                   ]
+                                     },
+                         "behindCamera":  {
+                                              "anchorIds":  [
+                                                                "cw-shower-building",
+                                                                "cw-beach-path"
+                                                            ],
+                                              "notes":  [
+
+                                                        ]
+                                          },
+                         "offFrame":  {
+                                          "anchorIds":  [
+
+                                                        ],
+                                          "notes":  [
+
+                                                    ]
+                                      },
+                         "viewContext":  "The path reaches the hiking trailhead; the old bathhouse, the trail and the woods are ahead; the beach path and the shower are behind you.",
+                         "imagePrompt":  "Photorealistic view at a campground hiking trailhead, an old barn-board bathhouse at the edge of the trees, a narrow dirt trail leading into dense forest, tall pines and undergrowth, daylight, no people.",
+                         "isPrimary":  false,
+                         "provisional":  false,
+                         "sortOrder":  6
+                     },
+                     {
+                         "id":  "cw-fire-pit-view",
+                         "name":  "cw-fire-pit-view",
+                         "location":  "fire-pit",
+                         "camera":  {
+                                        "anchorId":  "cw-fire-pit-edge",
+                                        "facing":  "+x",
+                                        "halfAngleDeg":  65
+                                    },
+                         "inFrame":  {
+                                         "anchorIds":  [
+                                                           "cw-fire-ring",
+                                                           "cw-fire-benches",
+                                                           "cw-fire-picnic",
+                                                           "cw-fire-woodpile",
+                                                           "cw-fire-grill",
+                                                           "cw-fire-string-lights",
+                                                           "cw-shower-building",
+                                                           "cw-trees"
+                                                       ],
+                                         "notes":  [
+
+                                                   ]
+                                     },
+                         "behindCamera":  {
+                                              "anchorIds":  [
+                                                                "cw-hw-trailer",
+                                                                "cw-other-trailer"
+                                                            ],
+                                              "notes":  [
+
+                                                        ]
+                                          },
+                         "offFrame":  {
+                                          "anchorIds":  [
+
+                                                        ],
+                                          "notes":  [
+
+                                                    ]
+                                      },
+                         "viewContext":  "From the trees at the edge of the side clearing, the fire ring, log benches, picnic tables, woodpile, grill and string lights are in view; the shower building is beyond; the trailers are behind you through the trees.",
+                         "imagePrompt":  "Photorealistic view of a campground fire pit at night, a stone fire ring, log benches, two picnic tables, a woodpile, a metal grill, string lights between the trees, the shower building glimpsed through the trees, natural color, no people.",
+                         "isPrimary":  false,
+                         "provisional":  false,
+                         "sortOrder":  7
+                     },
+                     {
+                         "id":  "cw-activity-view",
+                         "name":  "cw-activity-view",
+                         "location":  "activity",
+                         "camera":  {
+                                        "anchorId":  "cw-activity-edge",
+                                        "facing":  "+x",
+                                        "halfAngleDeg":  65
+                                    },
+                         "inFrame":  {
+                                         "anchorIds":  [
+                                                           "cw-activity-lawn",
+                                                           "cw-volleyball",
+                                                           "cw-horseshoes",
+                                                           "cw-activity-picnic",
+                                                           "cw-activity-shed",
+                                                           "cw-shower-building",
+                                                           "cw-trees"
+                                                       ],
+                                         "notes":  [
+
+                                                   ]
+                                     },
+                         "behindCamera":  {
+                                              "anchorIds":  [
+                                                                "cw-hw-trailer",
+                                                                "cw-other-trailer"
+                                                            ],
+                                              "notes":  [
+
+                                                        ]
+                                          },
+                         "offFrame":  {
+                                          "anchorIds":  [
+
+                                                        ],
+                                          "notes":  [
+
+                                                    ]
+                                      },
+                         "viewContext":  "From the trees at the edge of the lawn, the volleyball net, horseshoe pits, picnic tables and equipment shed are in view; the shower building is beyond; the trailers are behind you through the trees.",
+                         "imagePrompt":  "Photorealistic view of a campground activity area, an open mown lawn, a volleyball net, horseshoe pits, picnic tables under the trees, a small equipment shed, the shower building glimpsed through the trees, daylight, no people.",
+                         "isPrimary":  false,
+                         "provisional":  false,
+                         "sortOrder":  8
+                     },
+                     {
+                         "id":  "cw-beach-view",
+                         "name":  "cw-beach-view",
+                         "location":  "beach",
+                         "camera":  {
+                                        "anchorId":  "cw-beach-edge",
+                                        "facing":  "+x",
+                                        "halfAngleDeg":  65
+                                    },
+                         "inFrame":  {
+                                         "anchorIds":  [
+                                                           "cw-beach-sand",
+                                                           "cw-change-rooms",
+                                                           "cw-trees"
+                                                       ],
+                                         "notes":  [
+
+                                                   ]
+                                     },
+                         "behindCamera":  {
+                                              "anchorIds":  [
+                                                                "cw-water",
+                                                                "cw-beach-path"
+                                                            ],
+                                              "notes":  [
+
+                                                        ]
+                                          },
+                         "offFrame":  {
+                                          "anchorIds":  [
+
+                                                        ],
+                                          "notes":  [
+
+                                                    ]
+                                      },
+                         "viewContext":  "From the shoreline, the sand, the change-room building and the tree line are in view; the water and the beach path are behind you.",
+                         "imagePrompt":  "Photorealistic view from the shoreline of a small campground beach, pale sand, a long low weathered barn-board change-room building at the wooded edge, tall pines, daylight, no people.",
+                         "isPrimary":  false,
+                         "provisional":  false,
+                         "sortOrder":  9
+                     },
+                     {
+                         "id":  "cw-trail-rest",
+                         "name":  "cw-trail-rest",
+                         "location":  "rest",
+                         "camera":  {
+                                        "anchorId":  "cw-rest-area",
+                                        "facing":  "+y",
+                                        "halfAngleDeg":  65
+                                    },
+                         "inFrame":  {
+                                         "anchorIds":  [
+                                                           "cw-rest-shelter",
+                                                           "cw-trail-rest",
+                                                           "cw-trees"
+                                                       ],
+                                         "notes":  [
+
+                                                   ]
+                                     },
+                         "behindCamera":  {
+                                              "anchorIds":  [
+                                                                "cw-trail-loop"
+                                                            ],
+                                              "notes":  [
+
+                                                        ]
+                                          },
+                         "offFrame":  {
+                                          "anchorIds":  [
+
+                                                        ],
+                                          "notes":  [
+
+                                                    ]
+                                      },
+                         "viewContext":  "At the rest area, the low wooden rest shelter, the trail and the trees are in view; the loop is behind you.",
+                         "imagePrompt":  "Photorealistic view of a low wooden rest shelter in a forest clearing, a narrow trail, tall pines and undergrowth, daylight, no people.",
+                         "isPrimary":  false,
+                         "provisional":  false,
+                         "sortOrder":  10
+                     },
+                     {
+                         "id":  "cw-path-shower-to-other-trailer",
+                         "name":  "cw-path-shower-to-other-trailer",
+                         "location":  "shower",
+                         "camera":  {
+                                        "anchorId":  "cw-shower-front",
+                                        "facing":  "-y",
+                                        "halfAngleDeg":  65
+                                    },
+                         "inFrame":  {
+                                         "anchorIds":  [
+                                                           "cw-hw-trailer",
+                                                           "cw-hw-deck",
+                                                           "cw-other-trailer",
+                                                           "cw-other-deck",
+                                                           "cw-other-sliders",
+                                                           "cw-other-large-window",
+                                                           "cw-garden",
+                                                           "cw-clothesline",
+                                                           "cw-shed",
+                                                           "cw-trees"
+                                                       ],
+                                         "notes":  [
+
+                                                   ]
+                                     },
+                         "behindCamera":  {
+                                              "anchorIds":  [
+                                                                "cw-shower-building"
+                                                            ],
+                                              "notes":  [
+
+                                                        ]
+                                          },
+                         "offFrame":  {
+                                          "anchorIds":  [
+
+                                                        ],
+                                          "notes":  [
+
+                                                    ]
+                                      },
+                         "viewContext":  "At the shower, the camp road opens toward the two trailers; the husband and wife trailer and the other trailer sit among the trees, with the garden and clothesline between and the shed beyond; the shower building is behind you.",
+                         "imagePrompt":  "Photorealistic view along a campground path toward two single-wide trailers among tall pines, a covered deck, a small open deck, a large window, a garden and clothesline, a shed through the trees beyond, daylight, no people.",
+                         "isPrimary":  false,
+                         "provisional":  false,
+                         "sortOrder":  11
+                     },
+                     {
+                         "id":  "cw-path-other-trailer-door",
+                         "name":  "cw-path-other-trailer-door",
+                         "location":  "other",
+                         "camera":  {
+                                        "anchorId":  "cw-other-trailer-door",
+                                        "facing":  "-x",
+                                        "halfAngleDeg":  65
+                                    },
+                         "inFrame":  {
+                                         "anchorIds":  [
+                                                           "cw-other-deck",
+                                                           "cw-other-sliders",
+                                                           "cw-other-large-window",
+                                                           "cw-bbq",
+                                                           "cw-lawn-chair",
+                                                           "cw-cooler",
+                                                           "cw-wood-chopping-station"
+                                                       ],
+                                         "notes":  [
+
+                                                   ]
+                                     },
+                         "behindCamera":  {
+                                              "anchorIds":  [
+                                                                "cw-hw-trailer",
+                                                                "cw-other-sites"
+                                                            ],
+                                              "notes":  [
+
+                                                        ]
+                                          },
+                         "offFrame":  {
+                                          "anchorIds":  [
+
+                                                        ],
+                                          "notes":  [
+
+                                                    ]
+                                      },
+                         "viewContext":  "At the other trailer door, its small deck, sliders, large window, BBQ, lawn chair and cooler are in view, with the wood-chopping station under the small side window; the path back is behind you.",
+                         "imagePrompt":  "Photorealistic view of the yard of a single-wide trailer, a small open wooden deck, sliding glass doors, a large window with a BBQ, a lawn chair and a blue cooler in the grass, a wood-chopping station under a small side window, tall pines, daylight, no people.",
+                         "isPrimary":  false,
+                         "provisional":  false,
+                         "sortOrder":  12
+                     }
+                 ],
+    "exteriorZones":  [
+                          {
+                              "id":  "cw-trailer-clearing",
+                              "name":  "Trailer clearing",
+                              "kind":  "clearing",
+                              "bounds":  {
+                                             "x0":  0.33,
+                                             "y0":  0,
+                                             "x1":  0.7,
+                                             "y1":  0.2
+                                         },
+                              "notes":  "Grass clearing, trailer sites, camp road start; shed behind."
+                          },
+                          {
+                              "id":  "cw-other-sites",
+                              "name":  "Other campsites",
+                              "kind":  "campsites",
+                              "bounds":  {
+                                             "x0":  0.33,
+                                             "y0":  0.18,
+                                             "x1":  0.7,
+                                             "y1":  0.28
+                                         },
+                              "notes":  "Other trailer sites along the camp road."
+                          }
+                      ],
+    "paths":  [
+                  {
+                      "id":  "cw-camp-road",
+                      "name":  "Camp road to the shower",
+                      "fromZoneId":  "cw-trailer-clearing",
+                      "toNodeId":  "3aafea418628474998aeee3e98e2b823",
+                      "notes":  "3 minutes; other trailer sites along the way.",
+                      "stops":  [
+                                    {
+                                        "id":  "cw-camp-road-stop-1",
+                                        "vantageId":  "cw-trailer-clearing-view",
+                                        "notes":  "trailer clearing"
+                                    },
+                                    {
+                                        "id":  "cw-camp-road-stop-2",
+                                        "vantageId":  "cw-camp-road-view",
+                                        "notes":  "camp road"
+                                    },
+                                    {
+                                        "id":  "cw-camp-road-stop-3",
+                                        "vantageId":  "cw-shower-approach",
+                                        "notes":  "shower"
+                                    }
+                                ]
+                  },
+                  {
+                      "id":  "cw-trailer-to-beach",
+                      "name":  "Trailers to the beach",
+                      "fromZoneId":  "cw-trailer-clearing",
+                      "toNodeId":  "5da3c32b9f1a44f9b54f5d456d19c709",
+                      "notes":  "10 minutes; same path past the shower.",
+                      "stops":  [
+                                    {
+                                        "id":  "cw-trailer-to-beach-stop-1",
+                                        "vantageId":  "cw-trailer-clearing-view",
+                                        "notes":  "trailer clearing"
+                                    },
+                                    {
+                                        "id":  "cw-trailer-to-beach-stop-2",
+                                        "vantageId":  "cw-camp-road-view",
+                                        "notes":  "camp road"
+                                    },
+                                    {
+                                        "id":  "cw-trailer-to-beach-stop-3",
+                                        "vantageId":  "cw-shower-center",
+                                        "notes":  "shower clearing"
+                                    },
+                                    {
+                                        "id":  "cw-trailer-to-beach-stop-4",
+                                        "vantageId":  "cw-beach-approach",
+                                        "notes":  "beach"
+                                    }
+                                ]
+                  },
+                  {
+                      "id":  "cw-shower-to-beach",
+                      "name":  "Shower to the beach",
+                      "fromZoneId":  null,
+                      "toNodeId":  "5da3c32b9f1a44f9b54f5d456d19c709",
+                      "notes":  "7 minutes; same path.",
+                      "stops":  [
+                                    {
+                                        "id":  "cw-shower-to-beach-stop-1",
+                                        "vantageId":  "cw-shower-center",
+                                        "notes":  "shower clearing"
+                                    },
+                                    {
+                                        "id":  "cw-shower-to-beach-stop-2",
+                                        "vantageId":  "cw-beach-approach",
+                                        "notes":  "beach"
+                                    }
+                                ]
+                  },
+                  {
+                      "id":  "cw-shower-to-hiking",
+                      "name":  "Shower to the hiking trailhead",
+                      "fromZoneId":  null,
+                      "toNodeId":  "46549df0c68a483a9aad25f98229ea30",
+                      "notes":  "5 minutes; right side.",
+                      "stops":  [
+                                    {
+                                        "id":  "cw-shower-to-hiking-stop-1",
+                                        "vantageId":  "cw-shower-center",
+                                        "notes":  "shower clearing"
+                                    },
+                                    {
+                                        "id":  "cw-shower-to-hiking-stop-2",
+                                        "vantageId":  "cw-hiking-approach",
+                                        "notes":  "trailhead"
+                                    }
+                                ]
+                  },
+                  {
+                      "id":  "cw-shower-to-fire-pit",
+                      "name":  "Shower to the fire pit",
+                      "fromZoneId":  null,
+                      "toNodeId":  "cf358e41af694d40ad7bf0f6cbc5c54a",
+                      "notes":  "Close; side clearing.",
+                      "stops":  [
+                                    {
+                                        "id":  "cw-shower-to-fire-pit-stop-1",
+                                        "vantageId":  "cw-shower-center",
+                                        "notes":  "shower clearing"
+                                    },
+                                    {
+                                        "id":  "cw-shower-to-fire-pit-stop-2",
+                                        "vantageId":  "cw-fire-pit-view",
+                                        "notes":  "fire pit"
+                                    }
+                                ]
+                  },
+                  {
+                      "id":  "cw-shower-to-activity",
+                      "name":  "Shower to the activity area",
+                      "fromZoneId":  null,
+                      "toNodeId":  "1a479a9aebfe4b12a60e4c60f6e09a8b",
+                      "notes":  "Close; side clearing.",
+                      "stops":  [
+                                    {
+                                        "id":  "cw-shower-to-activity-stop-1",
+                                        "vantageId":  "cw-shower-center",
+                                        "notes":  "shower clearing"
+                                    },
+                                    {
+                                        "id":  "cw-shower-to-activity-stop-2",
+                                        "vantageId":  "cw-activity-view",
+                                        "notes":  "activity area"
+                                    }
+                                ]
+                  },
+                  {
+                      "id":  "cw-shower-to-other-trailer",
+                      "name":  "Shower to the other trailer",
+                      "fromZoneId":  "cw-trailer-clearing",
+                      "toNodeId":  "9c6e6a29699d43cdb52c0f5fee16e788",
+                      "notes":  "3 minutes; the existing shower path sequence.",
+                      "stops":  [
+                                    {
+                                        "id":  "cw-shower-to-other-trailer-stop-1",
+                                        "vantageId":  "cw-path-shower-to-other-trailer",
+                                        "notes":  "path and clearing"
+                                    },
+                                    {
+                                        "id":  "cw-shower-to-other-trailer-stop-2",
+                                        "vantageId":  "cw-path-other-trailer-door",
+                                        "notes":  "other trailer yard"
+                                    }
+                                ]
+                  },
+                  {
+                      "id":  "cw-trail-loop",
+                      "name":  "Campground trail loop",
+                      "fromZoneId":  null,
+                      "toNodeId":  "a0ba4431e39e4895abdebed8a6c3143d",
+                      "notes":  "60 minutes; rest area halfway at 30 minutes.",
+                      "stops":  [
+                                    {
+                                        "id":  "cw-trail-loop-stop-1",
+                                        "vantageId":  "cw-hiking-approach",
+                                        "notes":  "trailhead"
+                                    },
+                                    {
+                                        "id":  "cw-trail-loop-stop-2",
+                                        "vantageId":  "cw-trail-rest",
+                                        "notes":  "rest area, halfway"
+                                    },
+                                    {
+                                        "id":  "cw-trail-loop-stop-3",
+                                        "vantageId":  "cw-beach-approach",
+                                        "notes":  "beach"
+                                    },
+                                    {
+                                        "id":  "cw-trail-loop-stop-4",
+                                        "vantageId":  "cw-hiking-approach",
+                                        "notes":  "back at the trailhead"
+                                    }
+                                ]
+                  }
+              ]
+}

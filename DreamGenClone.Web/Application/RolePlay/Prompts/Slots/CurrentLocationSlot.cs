@@ -32,6 +32,33 @@ public sealed class CurrentLocationSlot : IPromptSlot
         var sb = new StringBuilder();
         sb.AppendLine("Current Location:");
 
+        // B-168: the resolved location-node texts. The world is a SEPARATE ambient element (never a prefix of the
+        // node's prose), and the hidden-vantage text is present only when this prompt's actor is on the voyeur path —
+        // the resolver already gated it, so this slot never has to know which character it is writing for.
+        if (context.LocationTexts is { } texts)
+        {
+            if (!string.IsNullOrWhiteSpace(texts.WorldAmbient))
+            {
+                sb.AppendLine($"  Setting: {texts.WorldAmbient}");
+            }
+
+            if (!string.IsNullOrWhiteSpace(texts.NodePlace))
+            {
+                sb.AppendLine($"  Scene: {texts.NodePlace}");
+            }
+
+            if (!string.IsNullOrWhiteSpace(texts.VoyeurText))
+            {
+                sb.AppendLine($"  Hidden vantage: {texts.VoyeurText}");
+            }
+        }
+
+        // B-169 FR-4: the actor's vantage, a sibling of the location texts so it renders even when LocationTexts is null.
+        if (context.ViewTexts is { } view && !string.IsNullOrWhiteSpace(view.ViewContext))
+        {
+            sb.AppendLine($"  View: {view.ViewContext}");
+        }
+
         // DEBUG: Commented out — "Scene: X" with full layout description tells the model
         // which specific location it "is" at, overriding character-written location cues.
         // Characters should drive location through their own writing; the prompt should
@@ -79,45 +106,46 @@ public sealed class CurrentLocationSlot : IPromptSlot
         return Task.FromResult(sb.ToString().TrimEnd());
     }
 
+    /// <summary>
+    /// Line-level trim order (B-169 Q16): <c>Setting</c> &gt; <c>Scene</c> &gt; <c>Hidden vantage</c> &gt; <c>View</c> &gt;
+    /// <c>Other locations</c>. Pressure drops from the TAIL first, so the new view element can never push the gated
+    /// voyeur text out before itself, and "Other locations" always goes before any current-scene element.
+    /// </summary>
     public string Trim(string text, int maxChars)
     {
         if (string.IsNullOrEmpty(text) || text.Length <= maxChars)
             return text;
 
-        // Keep the header + current scene + description. Drop other locations first.
-        var lines = text.Split('\n');
-        var sb = new StringBuilder();
-        var remaining = maxChars;
+        var lines = text.Split('\n').Select(line => line.TrimEnd('\r')).ToList();
+        if (lines.Count == 0) return text;
 
-        // Always keep header.
-        if (lines.Length > 0)
+        var otherStart = lines.FindIndex(line =>
+            line.StartsWith("  Other locations", StringComparison.OrdinalIgnoreCase));
+        var kept = (otherStart >= 0 ? lines.Take(otherStart) : lines).ToList();
+
+        string Build(IEnumerable<string> candidate) => string.Join(Environment.NewLine, candidate).TrimEnd();
+
+        // Drop the tail sections in order until the text fits.
+        var candidates = new List<List<string>> { kept.ToList() };
+        foreach (var prefix in new[] { "  View:", "  Hidden vantage:", "  Scene:" })
         {
-            var headerLine = lines[0].TrimEnd('\r');
-            sb.AppendLine(headerLine);
-            remaining -= headerLine.Length + Environment.NewLine.Length;
+            var without = candidates[^1]
+                .Where(line => !line.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            candidates.Add(without);
         }
 
-        // Keep current scene + description lines until we run out of budget.
-        for (var i = 1; i < lines.Length && remaining > 0; i++)
+        foreach (var candidate in candidates)
         {
-            var line = lines[i].TrimEnd('\r');
-            // Stop at the "Other locations" section — drop it first under trim pressure.
-            if (line.StartsWith("  Other locations", StringComparison.OrdinalIgnoreCase))
-                break;
-
-            if (line.Length + Environment.NewLine.Length <= remaining)
+            var built = Build(candidate);
+            if (built.Length <= maxChars)
             {
-                sb.AppendLine(line);
-                remaining -= line.Length + Environment.NewLine.Length;
-            }
-            else if (remaining > 20)
-            {
-                sb.Append(line[..remaining]);
-                remaining = 0;
+                return built;
             }
         }
 
-        var result = sb.ToString().TrimEnd();
-        return string.IsNullOrEmpty(result) ? text[..Math.Min(maxChars, text.Length)] : result;
+        // Even the header + Setting is over budget: truncate it, never return something longer than asked.
+        var last = Build(candidates[^1]);
+        return last[..Math.Min(maxChars, last.Length)].TrimEnd();
     }
 }

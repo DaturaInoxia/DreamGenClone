@@ -1,3 +1,4 @@
+using DreamGenClone.DbQuery;
 using DreamGenClone.Domain.ModelManager;
 using DreamGenClone.Domain.RolePlay;
 using Microsoft.Data.Sqlite;
@@ -23,7 +24,7 @@ if (!File.Exists(databasePath))
 // connection level, not merely by convention.
 var rekeyApplies = string.Equals(commandName, "b127-identity-rekey", StringComparison.Ordinal)
     && args.Skip(1).Any(argument => string.Equals(argument, "apply", StringComparison.OrdinalIgnoreCase));
-var connectionMode = rekeyApplies || commandName is "provider-endpoint-update" or "provider-split-model" or "provider-timeout-update" or "provider-api-key-update" or "b100-analyzer-configure" or "b100-analyzer-openrouter-configure" or "biglust-image-configure" or "b137-krea2-configure" or "h3-video-configure" or "qwen21-lora-catalog-configure" or "qwen21-envelope-configure" or "image-editor-family-configure" or "qwen-edit-serverless-configure" or "qwen-edit-local-aio-configure" or "qwen-edit-local-aio-lora-configure" or "qwen-edit-remix-aio-configure" or "qwen-edit-remix-aio-lora-configure" or "api-image-configure" or "api-image-catalog" or "turn-membership-reconcile" or "b100-settle-plan" or "scene-asset-retag" or "set-identity-strength" or "character-figure-update" or "body-axes-migrate" or "local-comfyui-configure" or "modelmanager-import" or "sql" ? "ReadWrite" : "ReadOnly";
+var connectionMode = rekeyApplies || commandName is "provider-endpoint-update" or "provider-split-model" or "provider-timeout-update" or "provider-api-key-update" or "b100-analyzer-configure" or "b100-analyzer-openrouter-configure" or "biglust-image-configure" or "b137-krea2-configure" or "h3-video-configure" or "qwen21-lora-catalog-configure" or "qwen21-envelope-configure" or "image-editor-family-configure" or "qwen-edit-serverless-configure" or "qwen-edit-local-aio-configure" or "qwen-edit-local-aio-lora-configure" or "qwen-edit-remix-aio-configure" or "qwen-edit-remix-aio-lora-configure" or "api-image-configure" or "api-image-catalog" or "turn-membership-reconcile" or "b100-settle-plan" or "scene-asset-retag" or "set-identity-strength" or "character-figure-update" or "body-axes-migrate" or "local-comfyui-configure" or "modelmanager-import" or "import-layout" or "sql" ? "ReadWrite" : "ReadOnly";
 await using var connection = new SqliteConnection($"Data Source={databasePath};Mode={connectionMode}");
 await connection.OpenAsync();
 
@@ -133,6 +134,12 @@ try
             RequireArgument(args, 1, "mode (preview|apply)"),
             args.Skip(2).ToList()),
         "sql" => await PrintSqlFileAsync(connection, RequireArgument(args, 1, "sqlFile"), args.ElementAtOrDefault(2)),
+        // B-169: the layout sheet's ONE validator/importer. validate is read-only; import refuses to write a sheet with
+        // any named error and reports DB-vs-sheet drift instead of reconciling it silently.
+        "validate-layout" => await SpatialLayoutCommands.ValidateAsync(
+            connection, RequireArgument(args, 1, "sheet.json")),
+        "import-layout" => await SpatialLayoutCommands.ImportAsync(
+            connection, RequireArgument(args, 1, "sheet.json")),
         _ => throw new ArgumentException($"Unknown command '{args[0]}'.")
     };
 }
@@ -3274,5 +3281,5 @@ static string FindDatabasePath()
 static void PrintUsage()
 {
     Console.Error.WriteLine("Usage: dotnet run --project DreamGenClone.DbQuery -- <command> [args]");
-    Console.Error.WriteLine("Commands: tables, schema [table], sessions, session <id>, adaptive <id>, themes <id>, evals <id>, transitions <id>, turns <id>, debug <id>, completions <id>, formula <id>, scenario <id>, gate-profiles, gate-rules <themeId>, theme-profiles, rp-themes <profileId>, provider-endpoint-update <providerId> <expectedCurrentBaseUrl> <newBaseUrl>, provider-split-model <sourceProviderId> <modelId> <newProviderName> <newBaseUrl>, provider-timeout-update <providerId> <expectedCurrentTimeoutSeconds> <newTimeoutSeconds>, b100-analyzer-configure, biglust-image-configure, b137-krea2-configure, h3-video-configure, qwen-edit-serverless-configure, qwen-edit-local-aio-configure, qwen-edit-local-aio-lora-configure <loraName> <strength>, qwen-edit-remix-aio-configure, qwen-edit-remix-aio-lora-configure <loraName> <strength>, local-comfyui-configure <baseUrl>, set-identity-strength <modelIdentifier> <strength>, character-figure-update <scenarioId> <characterName> <bustSize> <buttSize>, body-axes-migrate, api-image-configure, api-image-catalog, turn-membership-reconcile <sessionId>, b100-settle-plan <planId>, scene-asset-retag <assetId> <expectedCurrentType> <newType>, modelmanager-export [outFile], modelmanager-import <jsonFile>, sql <file> [id]");
+    Console.Error.WriteLine("Commands: tables, schema [table], sessions, session <id>, adaptive <id>, themes <id>, evals <id>, transitions <id>, turns <id>, debug <id>, completions <id>, formula <id>, scenario <id>, gate-profiles, gate-rules <themeId>, theme-profiles, rp-themes <profileId>, provider-endpoint-update <providerId> <expectedCurrentBaseUrl> <newBaseUrl>, provider-split-model <sourceProviderId> <modelId> <newProviderName> <newBaseUrl>, provider-timeout-update <providerId> <expectedCurrentTimeoutSeconds> <newTimeoutSeconds>, b100-analyzer-configure, biglust-image-configure, b137-krea2-configure, h3-video-configure, qwen-edit-serverless-configure, qwen-edit-local-aio-configure, qwen-edit-local-aio-lora-configure <loraName> <strength>, qwen-edit-remix-aio-configure, qwen-edit-remix-aio-lora-configure <loraName> <strength>, local-comfyui-configure <baseUrl>, set-identity-strength <modelIdentifier> <strength>, character-figure-update <scenarioId> <characterName> <bustSize> <buttSize>, body-axes-migrate, api-image-configure, api-image-catalog, turn-membership-reconcile <sessionId>, b100-settle-plan <planId>, scene-asset-retag <assetId> <expectedCurrentType> <newType>, modelmanager-export [outFile], modelmanager-import <jsonFile>, validate-layout <sheet.json>, import-layout <sheet.json>, sql <file> [id]");
 }

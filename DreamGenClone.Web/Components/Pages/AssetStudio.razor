@@ -2,6 +2,7 @@
 @rendermode InteractiveServer
 
 @using DreamGenClone.Web.Application.RolePlay
+@using DreamGenClone.Web.Application.Scenarios
 @using DreamGenClone.Domain.RolePlay
 @using DreamGenClone.Components.Assets
 @implements IAsyncDisposable
@@ -9,6 +10,7 @@
 @inject ISceneAssetService AssetService
 @inject IImageTagService TagService
 @inject ISceneAssetTreeService AssetTree
+@inject ILocationMaintenanceService LocationMaintenance
 @inject ILogger<AssetStudio> Logger
 
 <PageTitle>Asset Manager - DreamGenClone</PageTitle>
@@ -169,38 +171,7 @@
                             @foreach (var root in _filteredTree)
                             {
                                 <div class="list-group-item">
-                                    <div class="d-flex align-items-center justify-content-between">
-                                        @if (root.Owner.Href is not null)
-                                        {
-                                            <a class="fw-semibold text-decoration-none" href="@root.Owner.Href">@root.Owner.OwnerName</a>
-                                        }
-                                        else
-                                        {
-                                            <span class="fw-semibold">@root.Owner.OwnerName</span>
-                                        }
-                                        <span class="text-muted small">@root.Owner.RootKind</span>
-                                    </div>
-                                    @foreach (var group in root.Groups)
-                                    {
-                                        <div class="ms-3 mt-2">
-                                            <div class="d-flex align-items-center gap-2">
-                                                <span class="small fw-semibold">@group.Label</span>
-                                                @if (group.Badge is not null)
-                                                {
-                                                    <span class="badge text-bg-secondary">@group.Badge</span>
-                                                }
-                                                <span class="text-muted small">@ItemCount(group)</span>
-                                            </div>
-                                            @* Items AND child groups: a location group carries the containers at its own
-                                               level and the nested groups beneath them, so rendering one instead of both
-                                               hid the siblings of any container that had children. *@
-                                            @ItemGrid(group.Items)
-                                            @if (group.Children.Count > 0)
-                                            {
-                                                @RenderChildGroups(group.Children)
-                                            }
-                                        </div>
-                                    }
+                                    @RenderTreeRoot(root)
                                 </div>
                             }
                         </div>
@@ -251,51 +222,6 @@
                             </a>
                         }
                         <a class="btn btn-sm btn-outline-primary mt-2" href="/asset-studio/@_selectedAsset.Id">View asset details</a>
-
-                        @* Rename and delete for the selected row, including a run CONTAINER: a container appears here as
-                           a library row like any other, and it is deleted as a whole, so it must be manageable without
-                           opening its own page first. *@
-                        <hr class="my-3" />
-                        <div class="row g-1 align-items-end">
-                            <div class="col-8">
-                                <label class="form-label small mb-1" for="inspector-name">Name</label>
-                                <input id="inspector-name" class="form-control form-control-sm" value="@_inspectorNameDraft"
-                                       disabled="@_busy" @onchange="e => _inspectorNameDraft = e.Value?.ToString() ?? string.Empty" />
-                            </div>
-                            <div class="col-4">
-                                <button class="btn btn-sm btn-primary w-100" type="button"
-                                        disabled="@(_busy || !CanRenameSelected)" @onclick="RenameSelectedAsync">
-                                    Save name
-                                </button>
-                            </div>
-                        </div>
-                        <div class="mt-2">
-                            @if (!_inspectorDeleteArmed)
-                            {
-                                <button class="btn btn-sm btn-outline-danger" type="button" disabled="@_busy"
-                                        @onclick="() => _inspectorDeleteArmed = true">
-                                    <i class="bi bi-trash me-1"></i>Delete asset
-                                </button>
-                            }
-                            else
-                            {
-                                <div class="d-flex align-items-center gap-2">
-                                    <span class="text-danger">Delete @_selectedAsset.Name and its images?</span>
-                                    <button class="btn btn-sm btn-danger" type="button" disabled="@_busy"
-                                            @onclick="DeleteSelectedAsync">
-                                        Yes, delete
-                                    </button>
-                                    <button class="btn btn-sm btn-outline-secondary" type="button" disabled="@_busy"
-                                            @onclick="() => _inspectorDeleteArmed = false">
-                                        Cancel
-                                    </button>
-                                </div>
-                            }
-                        </div>
-                        @if (!string.IsNullOrWhiteSpace(_inspectorMessage))
-                        {
-                            <div class="alert alert-secondary py-1 small mt-2 mb-0">@_inspectorMessage</div>
-                        }
                     </div>
                 </section>
             }
@@ -460,6 +386,484 @@
         await ReloadAssetsAsync();
     }
 
+    private readonly HashSet<string> _collapsed = new(StringComparer.Ordinal);
+    private string? _draggingId;
+    private string? _dragOverId;
+    private string _moveParentId = string.Empty;
+
+    private bool IsExpanded(string assetId) => !_collapsed.Contains(assetId);
+
+    private void ToggleExpanded(string assetId)
+    {
+        if (!_collapsed.Remove(assetId))
+        {
+            _collapsed.Add(assetId);
+        }
+    }
+
+    private void BeginDrag(string assetId) => _draggingId = assetId;
+
+    private void OnDragOver(string assetId) => _dragOverId = assetId;
+
+    private void OnDragLeave(string assetId)
+    {
+        if (string.Equals(_dragOverId, assetId, StringComparison.Ordinal))
+        {
+            _dragOverId = null;
+        }
+    }
+
+    private async Task DropOnAsync(string targetId)
+    {
+        if (!IsAssetId(targetId))
+        {
+            _draggingId = null;
+            _dragOverId = null;
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(_draggingId)
+            || string.Equals(_draggingId, targetId, StringComparison.Ordinal))
+        {
+            _draggingId = null;
+            return;
+        }
+
+        var movedId = _draggingId;
+        _draggingId = null;
+        _dragOverId = null;
+        _busy = true;
+        _error = null;
+        try
+        {
+            await LocationMaintenance.MoveAsync(movedId, targetId);
+            await ReloadAssetsAsync();
+            _notice = "Moved.";
+        }
+        catch (Exception exception)
+        {
+            _error = exception.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private IReadOnlyList<SceneAsset> ParentCandidates => _selectedAsset is { } selected
+        ? _assets
+            .Where(asset => asset.Type == SceneAssetType.Location
+                && !string.Equals(asset.Id, selected.Id, StringComparison.Ordinal))
+            .OrderBy(asset => asset.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList()
+        : [];
+
+    private bool CanMoveSelected => _selectedAsset is { Type: SceneAssetType.Location } selected
+        && !string.Equals(
+            (selected.ParentAssetId ?? string.Empty).Trim(),
+            (_moveParentId ?? string.Empty).Trim(),
+            StringComparison.Ordinal);
+
+    private async Task MoveSelectedAsync()
+    {
+        if (_selectedAsset is not { } asset)
+        {
+            return;
+        }
+
+        _busy = true;
+        _inspectorMessage = null;
+        _error = null;
+        try
+        {
+            await LocationMaintenance.MoveAsync(
+                asset.Id,
+                string.IsNullOrWhiteSpace(_moveParentId) ? null : _moveParentId);
+            _inspectorMessage = "Moved.";
+            await ReloadAssetsAsync();
+        }
+        catch (Exception exception)
+        {
+            _inspectorMessage = exception.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private string _mergeTargetId = string.Empty;
+    private SceneAssetType _typeDraft = SceneAssetType.Location;
+    private static readonly SceneAssetType[] _assetTypeOptions = Enum.GetValues<SceneAssetType>();
+
+    private bool CanChangeTypeSelected => _selectedAsset is { } selected
+        && selected.Type != _typeDraft;
+
+    /// <summary>
+    /// Reclassifies the selected asset. This is how an asset moves between the tree's TYPE groups (e.g. an old
+    /// location base becomes a Playground scratch asset) without touching its images.
+    /// </summary>
+    private async Task ChangeTypeSelectedAsync()
+    {
+        if (_selectedAsset is not { } asset)
+        {
+            return;
+        }
+
+        // The world is the root of the location tree: reclassifying it would strand every child as its own root.
+        if (asset.LocationNodeKind == LocationNodeKind.World)
+        {
+            _inspectorMessage = "The world node must stay a Location; rename it or change the world setting instead.";
+            return;
+        }
+
+        _busy = true;
+        _inspectorMessage = null;
+        _error = null;
+        try
+        {
+            await AssetService.SetAssetTypeAsync(asset.Id, _typeDraft);
+            _inspectorMessage = "Type changed.";
+            await ReloadAssetsAsync();
+        }
+        catch (Exception exception)
+        {
+            _inspectorMessage = exception.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    /// <summary>Every other location node — the possible survivor of a merge.</summary>
+    private IReadOnlyList<SceneAsset> MergeCandidates => _selectedAsset is { } selected
+        ? _assets
+            .Where(asset => asset.Type == SceneAssetType.Location
+                && !string.Equals(asset.Id, selected.Id, StringComparison.Ordinal))
+            .OrderBy(asset => asset.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList()
+        : [];
+
+    /// <summary>
+    /// Merges the selected node into the chosen survivor: its images and children move, any scenario location that
+    /// pointed at it is repointed, then it is deleted. This is the action for a duplicate that still has images.
+    /// </summary>
+    private async Task MergeSelectedAsync()
+    {
+        if (_selectedAsset is not { } source || string.IsNullOrWhiteSpace(_mergeTargetId))
+        {
+            return;
+        }
+
+        _busy = true;
+        _inspectorMessage = null;
+        _error = null;
+        try
+        {
+            await LocationMaintenance.MergeAsync(source.Id, _mergeTargetId);
+            _inspectorMessage = "Merged.";
+            _mergeTargetId = string.Empty;
+            ClearAssetSelection();
+            await ReloadAssetsAsync();
+        }
+        catch (Exception exception)
+        {
+            _inspectorMessage = exception.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task ReorderNodeAsync(string assetId, int direction)
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            await LocationMaintenance.ReorderAsync(assetId, direction);
+            await ReloadAssetsAsync();
+        }
+        catch (Exception exception)
+        {
+            _error = exception.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    /// <summary>
+    /// The rename / move / merge / delete editor, rendered directly UNDER the clicked tree row rather than at the
+    /// bottom of the page, so the controls are next to the node they act on.
+    /// </summary>
+    private RenderFragment RenderInlineEditor(SceneAsset asset) => @<div class="border rounded p-2 my-2 ms-3 bg-body-tertiary">
+        <div class="row g-1 align-items-end">
+            <div class="col-8">
+                <label class="form-label small mb-1" for="inline-name">Name</label>
+                <input id="inline-name" class="form-control form-control-sm" value="@_inspectorNameDraft"
+                       disabled="@_busy" @onchange="e => _inspectorNameDraft = e.Value?.ToString() ?? string.Empty" />
+            </div>
+            <div class="col-4">
+                <button class="btn btn-sm btn-primary w-100" type="button"
+                        disabled="@(_busy || !CanRenameSelected)" @onclick="RenameSelectedAsync">
+                    Save name
+                </button>
+            </div>
+        </div>
+        <div class="row g-1 align-items-end mt-2">
+            <div class="col-8">
+                <label class="form-label small mb-1" for="inline-type">Type</label>
+                <select id="inline-type" class="form-select form-select-sm" @bind="_typeDraft" disabled="@_busy">
+                    @foreach (var type in _assetTypeOptions)
+                    {
+                        <option value="@type">@type</option>
+                    }
+                </select>
+            </div>
+            <div class="col-4">
+                <button class="btn btn-sm btn-outline-secondary w-100" type="button"
+                        disabled="@(_busy || !CanChangeTypeSelected)" @onclick="ChangeTypeSelectedAsync">
+                    Change type
+                </button>
+            </div>
+        </div>
+        @if (asset.Type == SceneAssetType.Location)
+        {
+            <div class="row g-1 align-items-end mt-2">
+                <div class="col-8">
+                    <label class="form-label small mb-1" for="inline-parent">Parent location</label>
+                    <select id="inline-parent" class="form-select form-select-sm" @bind="_moveParentId" disabled="@_busy">
+                        <option value="">(root — no parent)</option>
+                        @foreach (var candidate in ParentCandidates)
+                        {
+                            <option value="@candidate.Id">@candidate.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-4">
+                    <button class="btn btn-sm btn-outline-primary w-100" type="button"
+                            disabled="@(_busy || !CanMoveSelected)" @onclick="MoveSelectedAsync">
+                        Move
+                    </button>
+                </div>
+            </div>
+            <div class="row g-1 align-items-end mt-2">
+                <div class="col-8">
+                    <label class="form-label small mb-1" for="inline-merge">Merge into…</label>
+                    <select id="inline-merge" class="form-select form-select-sm" @bind="_mergeTargetId" disabled="@_busy">
+                        <option value="">(choose the survivor)</option>
+                        @foreach (var candidate in MergeCandidates)
+                        {
+                            <option value="@candidate.Id">@candidate.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-4">
+                    <button class="btn btn-sm btn-outline-warning w-100" type="button"
+                            disabled="@(_busy || string.IsNullOrWhiteSpace(_mergeTargetId))" @onclick="MergeSelectedAsync">
+                        Merge
+                    </button>
+                </div>
+            </div>
+        }
+        <div class="mt-2">
+            @if (!_inspectorDeleteArmed)
+            {
+                <button class="btn btn-sm btn-outline-danger" type="button" disabled="@_busy"
+                        @onclick="() => _inspectorDeleteArmed = true">
+                    <i class="bi bi-trash me-1"></i>Delete asset
+                </button>
+            }
+            else
+            {
+                <div class="d-flex align-items-center gap-2">
+                    <span class="text-danger">Delete @asset.Name and its images?</span>
+                    <button class="btn btn-sm btn-danger" type="button" disabled="@_busy" @onclick="DeleteSelectedAsync">
+                        Yes, delete
+                    </button>
+                    <button class="btn btn-sm btn-outline-secondary" type="button" disabled="@_busy"
+                            @onclick="() => _inspectorDeleteArmed = false">
+                        Cancel
+                    </button>
+                </div>
+            }
+        </div>
+        @if (!string.IsNullOrWhiteSpace(_inspectorMessage))
+        {
+            <div class="alert alert-secondary py-1 small mt-2 mb-0">@_inspectorMessage</div>
+        }
+    </div>;
+
+    /// <summary>
+    /// Any root (World/Location, Character, Cleanup) as a collapsible tree. Location roots carry a hierarchy
+    /// (world → location → sub-space); character roots are a single navigable row; Cleanup carries one group per
+    /// asset type. Drag/reorder are offered only on rows that are actually location assets.
+    /// </summary>
+    private RenderFragment RenderTreeRoot(AssetTreeRoot root) => @<div>
+        <div class="d-flex align-items-center gap-1 py-1 @(string.Equals(root.Owner.OwnerId, _dragOverId, StringComparison.Ordinal) ? "bg-secondary bg-opacity-25" : string.Empty)"
+             draggable="@IsAssetId(root.Owner.OwnerId)"
+             @ondragstart="() => BeginDrag(root.Owner.OwnerId)"
+             @ondragend="() => _draggingId = null"
+             @ondragover="() => OnDragOver(root.Owner.OwnerId)"
+             @ondragover:preventDefault
+             @ondragleave="() => OnDragLeave(root.Owner.OwnerId)"
+             @ondrop="() => DropOnAsync(root.Owner.OwnerId)"
+             @ondrop:preventDefault>
+            @if (root.Groups.Count > 0)
+            {
+                <button type="button" class="btn btn-sm btn-link p-0 text-decoration-none"
+                        @onclick="() => ToggleExpanded(root.Owner.OwnerId)">
+                    <i class="bi @(IsExpanded(root.Owner.OwnerId) ? "bi-chevron-down" : "bi-chevron-right")"></i>
+                </button>
+            }
+            else
+            {
+                <span style="width:1.4rem;"></span>
+            }
+            <span class="badge @(string.Equals(root.Owner.Badge, "World", StringComparison.Ordinal) ? "text-bg-primary" : "text-bg-secondary")">@(root.Owner.Badge ?? root.Owner.RootKind)</span>
+            @if (root.Owner.Href is not null)
+            {
+                <a class="fw-semibold text-decoration-none" href="@root.Owner.Href">@root.Owner.OwnerName</a>
+            }
+            else
+            {
+                <span class="fw-semibold">@root.Owner.OwnerName</span>
+            }
+            @if (IsAssetId(root.Owner.OwnerId))
+            {
+                <button type="button" class="btn btn-sm btn-link p-0 text-decoration-none ms-2" title="Select to rename / move / merge"
+                        @onclick="() => SelectAsset(root.Owner.OwnerId)">
+                    <i class="bi bi-sliders"></i>
+                </button>
+            }
+        </div>
+        @if (root.Groups.Count > 0 && IsExpanded(root.Owner.OwnerId))
+        {
+            @if (string.Equals(root.Owner.RootKind, "Location", StringComparison.Ordinal))
+            {
+                @RenderTreeNodes(root.Groups[0].Items, root.Groups[0].Children, 1)
+            }
+            else
+            {
+                @foreach (var group in root.Groups)
+                {
+                    @RenderGroup(group, 1)
+                }
+            }
+        }
+        @if (IsAssetId(root.Owner.OwnerId)
+             && string.Equals(_selectedAssetId, root.Owner.OwnerId, StringComparison.Ordinal)
+             && _assets.FirstOrDefault(asset => asset.Id == root.Owner.OwnerId) is { } selectedRoot)
+        {
+            @RenderInlineEditor(selectedRoot)
+        }
+    </div>;
+
+    /// <summary>A group heading (one asset type in Cleanup) with its items rendered as tree rows underneath.</summary>
+    private RenderFragment RenderGroup(AssetTreeGroup group, int depth) => @<div>
+        <div class="d-flex align-items-center gap-1 py-1" style="padding-left:@(((depth - 1) * 1.5).ToString("0.##"))rem;">
+            @if (group.Items.Count > 0)
+            {
+                <button type="button" class="btn btn-sm btn-link p-0 text-decoration-none"
+                        @onclick="() => ToggleExpanded(group.Key)">
+                    <i class="bi @(IsExpanded(group.Key) ? "bi-chevron-down" : "bi-chevron-right")"></i>
+                </button>
+            }
+            else
+            {
+                <span style="width:1.4rem;"></span>
+            }
+            <span class="small fw-semibold text-muted">@group.Label</span>
+            @if (group.Badge is not null)
+            {
+                <span class="badge text-bg-secondary">@group.Badge</span>
+            }
+            <span class="text-muted small">@group.Items.Count</span>
+        </div>
+        @if (group.Items.Count > 0 && IsExpanded(group.Key))
+        {
+            @RenderTreeNodes(group.Items, group.Children, depth + 1)
+        }
+    </div>;
+
+    private bool IsAssetId(string assetId)
+        => _assets.Any(asset => string.Equals(asset.Id, assetId, StringComparison.Ordinal));
+
+    /// <summary>
+    /// One level of the location tree. A child GROUP is keyed <c>location:{assetId}</c>, so it is matched to the item
+    /// it belongs to and rendered BENEATH that row - the item is not repeated as a separate group heading.
+    /// </summary>
+    private RenderFragment RenderTreeNodes(
+        IReadOnlyList<AssetTreeItem> items,
+        IReadOnlyList<AssetTreeGroup> groups,
+        int depth) => @<ul class="list-unstyled mb-0">
+        @foreach (var item in items)
+        {
+            var child = groups.FirstOrDefault(group => string.Equals(group.Key, $"location:{item.AssetId}", StringComparison.Ordinal));
+            var isLocation = string.Equals(item.SourceStore, "Location", StringComparison.Ordinal);
+            <li>
+                <div class="d-flex align-items-center gap-1 py-1 @(string.Equals(item.AssetId, _draggingId, StringComparison.Ordinal) ? "opacity-50" : string.Empty) @(string.Equals(item.AssetId, _dragOverId, StringComparison.Ordinal) ? "bg-secondary bg-opacity-25" : string.Empty)"
+                     style="padding-left:@(((depth - 1) * 1.5).ToString("0.##"))rem;"
+                     draggable="@isLocation"
+                     @ondragstart="() => BeginDrag(item.AssetId)"
+                     @ondragend="() => _draggingId = null"
+                     @ondragover="() => OnDragOver(item.AssetId)"
+                     @ondragover:preventDefault
+                     @ondragleave="() => OnDragLeave(item.AssetId)"
+                     @ondrop="() => DropOnAsync(item.AssetId)"
+                     @ondrop:preventDefault>
+                    @if (child is not null && child.Items.Count > 0)
+                    {
+                        <button type="button" class="btn btn-sm btn-link p-0 text-decoration-none"
+                                @onclick="() => ToggleExpanded(item.AssetId)">
+                            <i class="bi @(IsExpanded(item.AssetId) ? "bi-chevron-down" : "bi-chevron-right")"></i>
+                        </button>
+                    }
+                    else
+                    {
+                        <span style="width:1.4rem;"></span>
+                    }
+                    <span class="badge text-bg-secondary">@item.KindLabel</span>
+                    @if (item.Href is not null)
+                    {
+                        <a class="text-decoration-none" href="@item.Href">@item.Name</a>
+                    }
+                    else
+                    {
+                        <span>@item.Name</span>
+                    }
+                    <span class="ms-2 d-inline-flex gap-1">
+                        <button type="button" class="btn btn-sm btn-link p-0 text-decoration-none" title="Select to rename / move / merge"
+                                @onclick="() => SelectAsset(item.AssetId)">
+                            <i class="bi bi-sliders"></i>
+                        </button>
+                        <button type="button" class="btn btn-sm btn-link p-0 text-decoration-none" title="Move up"
+                                @onclick="() => ReorderNodeAsync(item.AssetId, -1)">
+                            <i class="bi bi-arrow-up"></i>
+                        </button>
+                        <button type="button" class="btn btn-sm btn-link p-0 text-decoration-none" title="Move down"
+                                @onclick="() => ReorderNodeAsync(item.AssetId, 1)">
+                            <i class="bi bi-arrow-down"></i>
+                        </button>
+                    </span>
+                </div>
+                @if (string.Equals(_selectedAssetId, item.AssetId, StringComparison.Ordinal)
+                     && _assets.FirstOrDefault(asset => asset.Id == item.AssetId) is { } selectedItem)
+                {
+                    @RenderInlineEditor(selectedItem)
+                }
+                @if (child is not null && child.Items.Count > 0 && IsExpanded(item.AssetId))
+                {
+                    @RenderTreeNodes(child.Items, child.Children, depth + 1)
+                }
+            </li>
+        }
+    </ul>;
+
     private void SelectAsset(string assetId)
     {
         _selectedAssetId = assetId;
@@ -467,6 +871,9 @@
         // The draft follows the SELECTION, so inspecting a second row never shows the first row's name, and a refresh
         // of the same list never overwrites a name being typed.
         _inspectorNameDraft = _assets.FirstOrDefault(asset => asset.Id == assetId)?.Name ?? string.Empty;
+        _moveParentId = _assets.FirstOrDefault(asset => asset.Id == assetId)?.ParentAssetId ?? string.Empty;
+        _typeDraft = _assets.FirstOrDefault(asset => asset.Id == assetId)?.Type ?? SceneAssetType.Location;
+        _mergeTargetId = string.Empty;
         _inspectorDeleteArmed = false;
         _inspectorMessage = null;
     }
@@ -495,7 +902,7 @@
         _error = null;
         try
         {
-            var renamed = await AssetService.RenameAssetAsync(asset.Id, _inspectorNameDraft);
+            var renamed = await LocationMaintenance.RenameAsync(asset.Id, _inspectorNameDraft);
             _inspectorNameDraft = renamed.Name;
             _inspectorMessage = $"Renamed to '{renamed.Name}'.";
             await ReloadAssetsAsync();

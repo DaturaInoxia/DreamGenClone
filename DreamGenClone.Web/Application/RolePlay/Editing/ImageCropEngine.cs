@@ -36,6 +36,7 @@ public sealed class ImageCropEngine : IImageCropEngine
             ImageCropMode.HeadFramed => ImageCropCalculator.ComputeHeadFramed(
                 image.Width, image.Height, operation.Settings, operation.Measurement),
             ImageCropMode.Manual => ImageCropCalculator.ComputeManual(image.Width, image.Height, operation.Rect),
+            ImageCropMode.PushIn => ImageCropCalculator.ComputePushIn(image.Width, image.Height, operation.Settings),
             _ => throw new InvalidOperationException($"Unsupported crop mode '{operation.Mode}'.")
         };
 

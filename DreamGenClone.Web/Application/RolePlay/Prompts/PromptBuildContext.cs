@@ -2,6 +2,7 @@ using DreamGenClone.Application.StoryAnalysis.Models;
 using DreamGenClone.Domain.RolePlay;
 using DreamGenClone.Domain.StoryAnalysis;
 using DreamGenClone.Web.Domain.RolePlay;
+using DreamGenClone.Web.Application.RolePlay.Spatial;
 
 namespace DreamGenClone.Web.Application.RolePlay.Prompts;
 
@@ -120,6 +121,28 @@ public sealed record PromptBuildContext
     /// Null when not yet resolved.
     /// </summary>
     public string? ScenarioGuidanceText { get; init; }
+
+    // ── Location node texts (B-168) ────────────────────────────
+    /// <summary>
+    /// The location text elements resolved for THIS prompt's actor (B-168): the world's shared environment, the
+    /// current node's place, and — only when the actor is on the voyeur path — the hidden-vantage text.
+    ///
+    /// <para>
+    /// Null when the location nodes were not resolved (an old session, or no node mapped), in which case the location
+    /// slot keeps its previous output exactly. The voyeur element is already gated by the resolver, so the slot never
+    /// has to know which character it is writing for.
+    /// </para>
+    /// </summary>
+    public LocationPromptTexts? LocationTexts { get; init; }
+
+    // ── Per-actor vantage text (B-169) ─────────────────────────
+    /// <summary>
+    /// The actor's authored vantage text, a SIBLING of <see cref="LocationTexts"/> rather than a member of it: the slot
+    /// must be able to render a <c>View:</c> line even when the location texts are null (semantic inference off, or no
+    /// node resolved — Q17d). Null when the flag is off, the actor holds no vantage, or the vantage has no prose; in
+    /// every one of those cases the prompt is byte-identical to the pre-B-169 output.
+    /// </summary>
+    public ActorViewTexts? ViewTexts { get; init; }
 }
 
 // ── World State sub-record (conditional, B-062) ─────────────────
@@ -172,6 +195,12 @@ public sealed record ResolvedScenarioData
 /// to save tokens; other locations are listed by name only).
 /// </summary>
 public sealed record ResolvedLocationData(string Name, string? Description);
+
+/// <summary>
+/// The three location text elements a prompt emits (B-168). The world ambient is separate from the node's place by
+/// construction — never a prefix — and the voyeur text is empty unless the prompt's actor is on the voyeur path.
+/// </summary>
+public sealed record LocationPromptTexts(string WorldAmbient, string NodePlace, string VoyeurText);
 
 public sealed record ResolvedThemeData
 {

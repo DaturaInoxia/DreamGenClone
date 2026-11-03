@@ -26,6 +26,9 @@ param(
     [string]$LoraName = 'QwenEdit2511_AllIncludedGay_v2.safetensors',
     [double]$LoraStrength = 0.8,
     [string]$RunId = (Get-Date -Format 'yyyyMMdd-HHmmss'),
+    # Optional output override. Default is the tracked runs/<RunId>; a scratch path keeps an experimental
+    # configuration out of the committed gallery until it has been reviewed.
+    [string]$OutDir = '',
     [long]$Seed = 6601,
     # Qwen-Image-2.1 has a documented "noise replay" failure: when a chain reuses ONE seed, every edit draws
     # the same initial noise the source was made with (or the previous link's noise), and the sampler
@@ -94,7 +97,9 @@ param(
 $ErrorActionPreference = 'Stop'
 
 $harnessRoot = $PSScriptRoot
-$OutDir = Join-Path $harnessRoot ('runs/' + $RunId)
+if ([string]::IsNullOrWhiteSpace($OutDir)) {
+    $OutDir = Join-Path $harnessRoot ('runs/' + $RunId)
+}
 
 foreach ($path in @($EditRunner, $BaseRunner, $SheetBuilder)) {
     if (-not (Test-Path $path)) { throw "Not found: $path (run this from the repo root)" }

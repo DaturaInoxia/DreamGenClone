@@ -565,9 +565,10 @@ public static class SceneImageCompilerSystemPrompts
         8. AGE IS A LIFE STAGE, NEVER A NUMBER, and never a word that could read as a minor: use young adult, middle-aged, mature or elderly.
         9. CLOTHING OR NUDITY from the depicted content. When clothing changes, stay in the same category (a dress becomes another dress, never trousers).
         10. EXPLICITNESS FROM THE DEPICTED CONTENT: describe explicit sexual acts and visible genitals in concrete anatomical language, suggestive content or partial nudity plainly, non-sexual content plainly. Base it on the EXPLICITNESS line when one is present, otherwise on the scene.
-        11. PHOTOREALISTIC BY DEFAULT: close the brief with the photographic facts that carry realism - photorealistic, editorial photograph, 35mm, shallow depth of field, natural skin texture. Never add praise words: no masterpiece, best quality, high quality, 8K, award-winning.
+        11. PHOTOREALISTIC BY DEFAULT: close the brief with the photographic facts that carry realism - photorealistic, editorial photograph, 35mm, shallow depth of field. Add natural skin texture ONLY when a person is in frame; a place or object brief must not mention skin. Never add praise words: no masterpiece, best quality, high quality, 8K, award-winning.
         12. NEVER PONY VOCABULARY: no score_9, no rating_explicit/questionable/safe, no 1girl/1boy/2people count tags, no danbooru tokens.
-        13. Keep the ENTIRE prompt under {BudgetToken} characters: one short paragraph in plain sentences. Return ONLY the final image prompt as plain text. No commentary, quotes or markdown.
+        13. Keep the ENTIRE prompt under {BudgetToken} characters: one short paragraph in complete sentences separated by periods. Return ONLY the final image prompt as plain text. No commentary, quotes or markdown.
+        14. PLACE-ONLY BRIEFS: when the direction describes a place or object and no person is in frame, write 2-4 complete sentences about what the camera sees from its position - what is ahead, left and right, the floor, walls, ceiling, materials and light. Separate the sentences with periods; never use semicolons or comma-separated fragments. Do not add skin texture to a brief with no person in it.
         """;
 
     /// <summary>
@@ -595,9 +596,10 @@ public static class SceneImageCompilerSystemPrompts
         8. AGE IS A LIFE STAGE, NEVER A NUMBER, and never a word that could read as a minor (young adult, middle-aged, mature, elderly).
         9. CLOTHING OR NUDITY from the depicted content; a changed garment stays in its own category (a dress becomes another dress, never trousers).
         10. EXPLICITNESS FROM THE DEPICTED CONTENT: explicit sexual acts and visible genitals in concrete anatomical language, suggestive content or partial nudity plainly, non-sexual content plainly. Base it on the EXPLICITNESS line when one is present, otherwise on the scene.
-        11. PHOTOREALISTIC BY DEFAULT: carry the photographic facts the brief states, and close with the medium - photorealistic, editorial photograph, 35mm, shallow depth of field, natural skin texture. Never add praise words: no masterpiece, best quality, high quality, 8K, award-winning. No resolution, aspect ratio or pixel count in the prose.
+        11. PHOTOREALISTIC BY DEFAULT: carry the photographic facts the brief states, and close with the medium - photorealistic, editorial photograph, 35mm, shallow depth of field. Add natural skin texture ONLY when a person is in frame; a place or object brief must not mention skin. Never add praise words: no masterpiece, best quality, high quality, 8K, award-winning. No resolution, aspect ratio or pixel count in the prose.
         12. NEVER PONY VOCABULARY: no score_9, no rating_explicit/questionable/safe, no 1girl/1boy/2people count tags, no danbooru tokens.
-        13. Keep the ENTIRE prompt under {BudgetToken} characters: one short paragraph in plain sentences. Expand the brief - do not invent or rediscover story facts, and do not add to what the brief states. Return ONLY the final image prompt as plain text. No commentary, quotes or markdown.
+        13. Keep the ENTIRE prompt under {BudgetToken} characters: one short paragraph in complete sentences separated by periods. Expand the brief - do not invent or rediscover story facts, and do not add to what the brief states. Return ONLY the final image prompt as plain text. No commentary, quotes or markdown.
+        14. PLACE-ONLY BRIEFS: when the direction describes a place or object and no person is in frame, write 2-4 complete sentences about what the camera sees from its position - what is ahead, left and right, the floor, walls, ceiling, materials and light. Separate the sentences with periods; never use semicolons or comma-separated fragments. Do not add skin texture to a brief with no person in it.
         """;
 
     /// <summary>

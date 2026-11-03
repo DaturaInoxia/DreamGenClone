@@ -295,7 +295,8 @@ public sealed class SceneImageMediaEditSubjectWriter : IMediaEditSubjectWriter
             ?? throw new InvalidOperationException(
                 $"Scene image '{image.Id}' is queued as a multi-angle pass but carries no multi-angle provenance.");
 
-        var instruction = MultiAngleCameraInstructionComposer.Compose(pose.Azimuth, pose.Elevation, pose.Distance);
+        var instruction = MultiAngleCameraInstructionComposer.Compose(
+            pose.Azimuth, pose.Elevation, pose.Distance, pose.TriggerToken);
         var expected = MediaEditMultiAngleProvenance.InstructionSha256(instruction);
         if (!string.Equals(expected, pose.InstructionSha256.Trim(), StringComparison.OrdinalIgnoreCase))
         {

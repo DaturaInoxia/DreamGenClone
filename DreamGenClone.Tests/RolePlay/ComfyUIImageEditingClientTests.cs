@@ -410,6 +410,35 @@ public sealed class ComfyUIImageEditingClientTests
     }
 
     /// <summary>
+    /// The 2.1 native graph's editor adapters are model-only (QMA carries no text-encoder tensors), so the editor
+    /// LoRA must be a <c>LoraLoaderModelOnly</c> and the text encode must keep reading CLIPLoader directly.
+    /// </summary>
+    [Fact]
+    public void BuildResolvedWorkflow_Qwen21EditorLora_IsModelOnlyAndLeavesClipOnTheLoader()
+    {
+        var model = Resolve(ImageEditorGraphKind.QwenImage21Native) with
+        {
+            ResolutionBudget = 1024,
+            LoraName = "qwen-image-2.1-qma-camera-angles.safetensors",
+            LoraStrength = 1.0
+        };
+
+        var workflow = ComfyUIImageEditingClient.BuildResolvedWorkflow(
+            model, "source.png", "<qma> front view eye-level shot medium shot");
+
+        var lora = workflow["17"]!.AsObject();
+        Assert.Equal("LoraLoaderModelOnly", lora["class_type"]!.GetValue<string>());
+        var loraInputs = lora["inputs"]!.AsObject();
+        Assert.Equal("qwen-image-2.1-qma-camera-angles.safetensors", loraInputs["lora_name"]!.GetValue<string>());
+        Assert.Equal(1.0, loraInputs["strength_model"]!.GetValue<double>());
+        Assert.False(loraInputs.ContainsKey("strength_clip"));
+        Assert.Equal("5", loraInputs["model"]!.AsArray()[0]!.GetValue<string>());
+
+        Assert.Equal("3", workflow["6"]!["inputs"]!["clip"]!.AsArray()[0]!.GetValue<string>());
+        Assert.Equal("17", workflow["7"]!["inputs"]!["model"]!.AsArray()[0]!.GetValue<string>());
+    }
+
+    /// <summary>
     /// The chain is appended from the graph's own highest id, so it cannot overwrite the reference loaders (20+) or the
     /// confinement nodes (40/42/43). A hardcoded id here would replace identity inputs with LoRA loaders - the defect
     /// the generation client already fixed once.

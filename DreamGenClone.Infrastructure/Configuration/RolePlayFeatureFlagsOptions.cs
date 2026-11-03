@@ -22,4 +22,8 @@ public sealed class RolePlayFeatureFlagsOptions
     // space without committing to any one theme. When false the prompt omits the menu
     // and relies solely on persona, scenario summary and recent context.
     public bool IncludeCandidateMenuWhileObserving { get; set; } = true;
+
+    // B-169: when true, an actor holding a vantage gets a `View:` line in the current-location slot. Default false:
+    // with the flag off the RP prompt is byte-identical to the pre-B-169 output (acceptance #6).
+    public bool EnableViewContext { get; set; }
 }

@@ -80,6 +80,56 @@ public sealed class ImageCellPromptCompilerTests
         Assert.Equal(expected, client.SystemPrompt);
     }
 
+    /// <summary>
+    /// Krea 2's profile stores the story-prose (Beat) instruction for the scene beat path. A cell/asset/location
+    /// compile is a canonical brief, so it must receive the canonical Krea instruction instead of that mismatched
+    /// text - the defect measured on a location compile (semicolon fragments plus an unconditional skin-texture tail).
+    /// </summary>
+    [Fact]
+    public async Task KreaCanonicalCell_UsesTheCanonicalInstructionsNotTheStoryProseProfile()
+    {
+        var profile = new ImageCompilerProfile
+        {
+            Id = "p-krea",
+            CheckpointIdentifier = "krea2_turbo_fp8_scaled.safetensors",
+            DisplayName = "Krea 2 Turbo (local ComfyUI)",
+            Family = SceneImageModelFamily.Krea2,
+            PromptDialect = SceneImagePromptDialect.Krea2NaturalLanguage,
+            MinChars = 120,
+            MaxChars = 1600,
+            MaxTokens = 600,
+            PoseInText = ImagePoseInText.Full,
+            Negative = string.Empty,
+            SystemPrompt = SceneImageCompilerSystemPrompts.Krea2Beat,
+            RequiredComponentsJson = "[]",
+            ForbiddenTokensJson = "[]"
+        };
+        var compiler = NewCompiler("A small trailer hall, camera at the side door.", out var client);
+
+        var result = await compiler.CompileAsync(Input(profile: profile));
+
+        Assert.Equal(
+            SceneImageCompilerSystemPrompts.ApplyBudget(SceneImageCompilerSystemPrompts.Krea2Canonical, profile.MaxChars),
+            result.SystemPrompt);
+        Assert.Contains("PLACE-ONLY BRIEFS", client.SystemPrompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("Convert story prose", client.SystemPrompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void KreaPrompts_TreatAPlaceOnlyBriefAsProseWithoutSkinTexture()
+    {
+        foreach (var text in new[]
+                 {
+                     SceneImageCompilerSystemPrompts.Krea2Beat,
+                     SceneImageCompilerSystemPrompts.Krea2Canonical
+                 })
+        {
+            Assert.Contains("PLACE-ONLY BRIEFS", text, StringComparison.Ordinal);
+            Assert.Contains("Do not add skin texture", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("shallow depth of field, natural skin texture", text, StringComparison.Ordinal);
+        }
+    }
+
     [Fact]
     public async Task TrimsSurroundingWhitespaceAndNothingElse()
     {

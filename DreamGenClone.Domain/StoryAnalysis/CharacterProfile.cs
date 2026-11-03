@@ -43,6 +43,17 @@ public sealed class CharacterProfile
     public bool FullOverride { get; set; }
 
     /// <summary>
+    /// Marks this character as a hidden voyeur (B-168 D11). When set, the character's own RP prompt additionally
+    /// receives the current location's hidden-voyeur narrative and image prompt.
+    ///
+    /// <para>
+    /// This is one of TWO ways a character is "on the voyeur path": this explicit flag, OR an
+    /// <see cref="EncounterStats"/> <c>Voyeurism</c> value above 45. Either is sufficient; neither is required.
+    /// </para>
+    /// </summary>
+    public bool HiddenVoyeur { get; set; }
+
+    /// <summary>
     /// True for seeded archetype defaults. The UI will not allow deletion of seeded profiles.
     /// </summary>
     public bool IsSeeded { get; set; }

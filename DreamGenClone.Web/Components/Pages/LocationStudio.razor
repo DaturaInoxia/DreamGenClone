@@ -1,5 +1,16 @@
 @page "/locations/{LocationId}"
 @rendermode InteractiveServer
+@using DreamGenClone.Domain.RolePlay
+@using DreamGenClone.Domain.RolePlay.Spatial
+@using DreamGenClone.Domain.ModelManager
+@using DreamGenClone.Infrastructure.Configuration
+@using DreamGenClone.Web.Application.RolePlay
+@using DreamGenClone.Web.Application.RolePlay.Spatial
+@inject ISceneAssetService Assets
+@inject ISpatialLayoutService SpatialLayout
+@inject ISpatialViewService SpatialViews
+@inject DreamGenClone.Application.ModelManager.IModelResolutionService ImageModels
+@inject Microsoft.Extensions.Options.IOptions<SceneImageFeatureFlagsOptions> SceneImageFlags
 
 <PageTitle>Location Studio - DreamGenClone</PageTitle>
 
@@ -10,20 +21,277 @@
             <a class="btn btn-sm btn-outline-secondary" href="@ReturnUrl"><i class="bi bi-arrow-left me-1"></i>Back to production</a>
         </div>
     }
-    <div class="card border-info mb-3">
-        <div class="card-body">
-            <h5 class="card-title mb-1">Views are just named images</h5>
-            <p class="text-muted mb-0">
-                This location is a container: every image generated, uploaded or edited here belongs to it. There is no
-                fixed set of views to fill in — name each accepted image in its own card below (Front, Left side,
-                Interior, or anything else the place needs), and that name is what the Location reference picker shows.
-                An image must be named before it can be approved for production, because an unnamed one cannot be told
-                apart from its siblings when you bind it.
-            </p>
-        </div>
-    </div>
 
-    <AssetStudioView AssetId="@LocationId" />
+    @if (_loadError is not null)
+    {
+        <div class="alert alert-danger">@_loadError</div>
+    }
+    else if (_asset is null)
+    {
+        <p class="text-muted">Loading…</p>
+    }
+    else if (_asset.Type != SceneAssetType.Location)
+    {
+        <div class="alert alert-warning">Asset '@_asset.Name' is @_asset.Type, not a location.</div>
+    }
+    else
+    {
+        <div class="card border-info mb-3">
+            <div class="card-body">
+                <h5 class="card-title mb-1">
+                    @_asset.Name
+                    <span class="badge bg-secondary">@(_asset.LocationNodeKind?.ToString() ?? "Location")</span>
+                </h5>
+                <p class="text-muted mb-0">
+                    A location is a node: the <strong>narrative</strong> is what the RP Session reads, the
+                    <strong>image prompt</strong> is what Krea renders from, and the images below are the Studio/Qwen
+                    references. Rooms are sub-spaces, not a third image — add one on the right.
+                </p>
+            </div>
+        </div>
+
+        <div class="row g-3">
+            <div class="col-lg-7">
+                <div class="card mb-3">
+                    <div class="card-body">
+                        <label class="form-label fw-semibold">Narrative description (RP Session)</label>
+                        <textarea class="form-control mb-1" rows="6" @bind="_narrative"
+                                  placeholder="What the place is, what is heard, what it feels like."></textarea>
+                        <div class="form-text mb-3">The world node's ambient text is supplied separately and is never merged into this prose.</div>
+
+                        <label class="form-label fw-semibold">Image prompt (Krea)</label>
+                        <textarea class="form-control mb-1" rows="6" @bind="_imagePrompt"
+                                  placeholder="What a camera standing here sees."></textarea>
+                        <div class="form-text mb-3">The photographic brief. Distinct from the narrative on purpose.</div>
+
+                        <label class="form-label fw-semibold">Path hints</label>
+                        <div class="d-flex flex-wrap gap-2 mb-3">
+                            @foreach (var hint in LocationPathHintCatalog.All)
+                            {
+                                <button type="button"
+                                        class="btn btn-sm @(IsHintSelected(hint.Hint) ? "btn-primary" : "btn-outline-secondary")"
+                                        title="@hint.Description"
+                                        @onclick="() => ToggleHint(hint.Hint)">
+                                    @hint.Label
+                                </button>
+                            }
+                        </div>
+
+                        <button class="btn btn-primary" @onclick="SaveTextAsync" disabled="@_busy">Save</button>
+                        @if (_status is not null)
+                        {
+                            <span class="ms-2 small text-muted">@_status</span>
+                        }
+                    </div>
+                </div>
+
+                <div class="card mb-3">
+                    <div class="card-body">
+                        <h6 class="mb-1">Hidden voyeur view</h6>
+                        <p class="small text-muted mb-3">
+                            The same place from the hidden vantage. Injected only into the RP prompt of a character on the
+                            voyeur path (profile flag, or Voyeurism &gt; 45) — never into the base description.
+                        </p>
+                        <label class="form-label fw-semibold">Voyeur narrative</label>
+                        <textarea class="form-control mb-2" rows="4" @bind="_voyeurNarrative"
+                                  placeholder="What the observer sees from the gap, alcove or blind."></textarea>
+                        <label class="form-label fw-semibold">Voyeur image prompt</label>
+                        <textarea class="form-control mb-2" rows="4" @bind="_voyeurPrompt"
+                                  placeholder="The photographic brief from the hidden vantage."></textarea>
+                        <button class="btn btn-outline-primary" @onclick="SaveVoyeurAsync" disabled="@_busy">Save voyeur view</button>
+                    </div>
+                </div>
+
+                @if (_vantagePickerEnabled)
+                {
+                    <div class="card mb-3 border-info">
+                        <div class="card-body">
+                            <h6 class="mb-1">Vantages <span class="badge bg-info text-dark">flag on</span></h6>
+                            <p class="small text-muted mb-2">
+                                Named camera positions over the persisted spatial graph. The camera card is geometry; the
+                                view context and image prompt are authored prose, and regeneration only drafts text into
+                                these boxes until you save.
+                            </p>
+
+                            @if (_vantages.Count == 0)
+                            {
+                                <p class="small text-muted">No vantages for this node yet.</p>
+                            }
+                            else
+                            {
+                                <ul class="list-unstyled small mb-3">
+                                    @foreach (var vantage in _vantages)
+                                    {
+                                        <li class="mb-1">
+                                            <button class="btn btn-sm btn-link p-0 text-start" @onclick="() => EditVantage(vantage)">
+                                                @vantage.Name
+                                            </button>
+                                            <span class="text-muted">· @vantage.AnchorId · @SpatialFacingCatalog.LabelFor(vantage.Facing)</span>
+                                            @if (vantage.IsPrimary) { <span class="badge bg-primary ms-1">primary</span> }
+                                            @if (vantage.Provisional) { <span class="badge bg-warning text-dark ms-1">provisional</span> }
+                                            <button class="btn btn-sm btn-outline-secondary ms-1" @onclick="() => DescribeVantageAsync(vantage)">Describe</button>
+                                            <button class="btn btn-sm btn-outline-primary ms-1" @onclick="() => RenderVantageAsync(vantage)" disabled="@(_busy || string.IsNullOrWhiteSpace(_renderModelId))">Render</button>
+                                        </li>
+                                    }
+                                </ul>
+                            }
+
+                            <div class="row g-2">
+                                <div class="col-sm-6">
+                                    <label class="form-label small fw-semibold">Name</label>
+                                    <input class="form-control form-control-sm" @bind="_vantageName" />
+                                </div>
+                                <div class="col-sm-6">
+                                    <label class="form-label small fw-semibold">Camera anchor</label>
+                                    <select class="form-select form-select-sm" @bind="_vantageAnchorId">
+                                        <option value="">Select an anchor…</option>
+                                        @foreach (var anchor in _nodeAnchors)
+                                        {
+                                            <option value="@anchor.Id">@anchor.Name (@anchor.Id)</option>
+                                        }
+                                    </select>
+                                </div>
+                                <div class="col-sm-4">
+                                    <label class="form-label small fw-semibold">Facing</label>
+                                    <select class="form-select form-select-sm" @bind="_vantageFacing">
+                                        @foreach (var info in SpatialFacingCatalog.All)
+                                        {
+                                            <option value="@info.Facing" title="@info.Description">@info.Label</option>
+                                        }
+                                    </select>
+                                    <div class="form-text">@SpatialFacingCatalog.Describe(_vantageFacing)</div>
+                                </div>
+                                <div class="col-sm-4">
+                                    <label class="form-label small fw-semibold">Half angle °</label>
+                                    <input class="form-control form-control-sm" type="number" min="1" max="90" @bind="_vantageHalfAngle" />
+                                </div>
+                                <div class="col-sm-4 d-flex align-items-end gap-2">
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" @bind="_vantagePrimary" id="vantagePrimary" />
+                                        <label class="form-check-label small" for="vantagePrimary">Primary</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" @bind="_vantageProvisional" id="vantageProvisional" />
+                                        <label class="form-check-label small" for="vantageProvisional">Provisional</label>
+                                    </div>
+                                </div>
+                                <div class="col-12">
+                                    <label class="form-label small fw-semibold">In-frame anchor ids (comma separated)</label>
+                                    <input class="form-control form-control-sm" @bind="_vantageInFrame" />
+                                </div>
+                                <div class="col-12">
+                                    <label class="form-label small fw-semibold">Behind-camera anchor ids</label>
+                                    <input class="form-control form-control-sm" @bind="_vantageBehind" />
+                                </div>
+                                <div class="col-12">
+                                    <label class="form-label small fw-semibold">Off-frame anchor ids</label>
+                                    <input class="form-control form-control-sm" @bind="_vantageOffFrame" />
+                                </div>
+                                <div class="col-12">
+                                    <label class="form-label small fw-semibold">View context (RP prose)</label>
+                                    <textarea class="form-control form-control-sm" rows="4" @bind="_vantageViewContext"></textarea>
+                                </div>
+                                <div class="col-12">
+                                    <label class="form-label small fw-semibold">Image prompt (renders in-frame only)</label>
+                                    <textarea class="form-control form-control-sm" rows="4" @bind="_vantageImagePrompt"></textarea>
+                                </div>
+                            </div>
+
+                            <div class="d-flex flex-wrap gap-2 mt-2">
+                                <button class="btn btn-sm btn-primary" @onclick="SaveVantageAsync" disabled="@_busy">Save vantage</button>
+                                <button class="btn btn-sm btn-outline-secondary" @onclick="NewVantage" disabled="@_busy">New</button>
+                                <button class="btn btn-sm btn-outline-info" @onclick="RegenerateVantageDraftAsync" disabled="@(_busy || string.IsNullOrWhiteSpace(_vantageAnchorId))">Regenerate draft from geometry</button>
+                                @if (!string.IsNullOrWhiteSpace(_editingVantageId))
+                                {
+                                    <button class="btn btn-sm btn-outline-danger" @onclick="DeleteVantageAsync" disabled="@_busy">Delete</button>
+                                }
+                            </div>
+
+                            <div class="row g-2 mt-2 align-items-end">
+                                <div class="col-sm-6">
+                                    <label class="form-label small fw-semibold">Render model</label>
+                                    <ModelPicker Choices="_imageModelChoices"
+                                                 SelectedModelId="_renderModelId"
+                                                 SelectedModelIdChanged="modelId => _renderModelId = modelId"
+                                                 Placeholder="Select an image model…"
+                                                 Id="vantage-render-model" />
+                                </div>
+                                <div class="col-sm-3">
+                                    <label class="form-label small fw-semibold">Size</label>
+                                    <input class="form-control form-control-sm" @bind="_renderImageSize" />
+                                </div>
+                            </div>
+
+                            @if (_vantagePreview is not null)
+                            {
+                                <div class="alert alert-secondary small mt-2 mb-0">
+                                    <strong>@_vantagePreview.VantageName</strong>
+                                    @if (!string.IsNullOrWhiteSpace(_vantagePreview.RoomName))
+                                    {
+                                        <span> · @_vantagePreview.RoomName · facing @SpatialFacingCatalog.LabelFor(_vantagePreview.Facing) · ±@_vantagePreview.HalfAngleDeg°</span>
+                                    }
+                                    <div>Status: @_vantagePreview.Resolution.Status</div>
+                                    @if (!string.IsNullOrWhiteSpace(_vantagePreview.Resolution.Reason))
+                                    {
+                                        <div>Reason: @_vantagePreview.Resolution.Reason</div>
+                                    }
+                                    <div>In frame: @string.Join(", ", _vantagePreview.Resolution.InFrame.Select(a => a.Name))</div>
+                                    <div>Behind camera: @string.Join(", ", _vantagePreview.Resolution.BehindCamera.Select(a => a.Name))</div>
+                                    <div>Off frame: @string.Join(", ", _vantagePreview.Resolution.OffFrame.Select(a => a.Name))</div>
+                                    <div>Visible openings: @string.Join(", ", _vantagePreview.Resolution.VisibleOpenings.Select(o => $"{o.OpeningId} → {o.ConnectsLabel}"))</div>
+                                    @foreach (var warning in _vantagePreview.ValidationWarnings)
+                                    {
+                                        <div class="text-warning">@warning</div>
+                                    }
+                                </div>
+                            }
+                            @if (_vantageStatus is not null)
+                            {
+                                <div class="small mt-2">@_vantageStatus</div>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+
+            <div class="col-lg-5">
+                @if (_parent is not null)
+                {
+                    <div class="mb-2">
+                        <a class="btn btn-sm btn-outline-secondary w-100 text-start" href="/locations/@_parent.Id">
+                            <i class="bi bi-arrow-up me-1"></i>Parent: @_parent.Name
+                        </a>
+                    </div>
+                }
+
+                <div class="card mb-3">
+                    <div class="card-body">
+                        <h6 class="mb-2">Sub-spaces</h6>
+                        @if (_children.Count == 0)
+                        {
+                            <p class="small text-muted">No rooms — add one.</p>
+                        }
+                        <ul class="list-unstyled small mb-2">
+                            @foreach (var child in _children)
+                            {
+                                <li class="mb-1">
+                                    <a href="/locations/@child.Id">@child.Name</a>
+                                    <span class="text-muted">· @child.LocationNodeKind</span>
+                                </li>
+                            }
+                        </ul>
+                        <div class="input-group input-group-sm">
+                            <input class="form-control" placeholder="Room name (Living Room)" @bind="_newSubSpaceName" />
+                            <button class="btn btn-outline-secondary" @onclick="AddSubSpaceAsync" disabled="@_busy">Add sub-space</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <hr />
+        <AssetStudioView AssetId="@LocationId" />
+    }
 </div>
 
 @code {
@@ -31,4 +299,408 @@
 
     [SupplyParameterFromQuery(Name = "return")]
     public string? ReturnUrl { get; set; }
+
+    private SceneAsset? _asset;
+    private SceneAsset? _parent;
+    private List<SceneAsset> _children = [];
+    private string? _narrative;
+    private string? _imagePrompt;
+    private string? _voyeurNarrative;
+    private string? _voyeurPrompt;
+    private string? _newSubSpaceName;
+    private LocationPathHint _hints = LocationPathHint.None;
+    private bool _busy;
+    private string? _status;
+    private string? _loadError;
+
+    // B-169 vantages (flag-gated).
+    private bool _vantagePickerEnabled;
+    private List<SpatialVantage> _vantages = [];
+    private List<SpatialAnchor> _nodeAnchors = [];
+    private List<SceneImageModelChoice> _imageModelChoices = [];
+    private SpatialLayout? _spatialLayout;
+    private SpatialCameraCard? _vantagePreview;
+    private string? _vantageStatus;
+    private string? _editingVantageId;
+    private string _vantageName = string.Empty;
+    private string _vantageAnchorId = string.Empty;
+    private SpatialFacing _vantageFacing = SpatialFacing.MinusX;
+    private double? _vantageHalfAngle = 55;
+    private string _vantageInFrame = string.Empty;
+    private string _vantageBehind = string.Empty;
+    private string _vantageOffFrame = string.Empty;
+    private string? _vantageViewContext;
+    private string? _vantageImagePrompt;
+    private bool _vantagePrimary;
+    private bool _vantageProvisional;
+    private string? _renderModelId;
+    private string _renderImageSize = "1024x1024";
+
+    protected override async Task OnParametersSetAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        if (string.IsNullOrWhiteSpace(LocationId))
+        {
+            _loadError = "No location id.";
+            return;
+        }
+
+        try
+        {
+            _loadError = null;
+            _asset = await Assets.GetAssetAsync(LocationId);
+            if (_asset is null || _asset.Type != SceneAssetType.Location)
+            {
+                return;
+            }
+
+            _narrative = _asset.NarrativeDescription;
+            _imagePrompt = _asset.Prompt;
+            _voyeurNarrative = _asset.VoyeurNarrativeDescription;
+            _voyeurPrompt = _asset.VoyeurImagePrompt;
+            _hints = _asset.PathHints ?? LocationPathHint.None;
+
+            _parent = string.IsNullOrWhiteSpace(_asset.ParentAssetId)
+                ? null
+                : await Assets.GetAssetAsync(_asset.ParentAssetId);
+
+            var all = await Assets.ListAssetsAsync();
+            _children = all
+                .Where(a => a.Type == SceneAssetType.Location
+                    && string.Equals(a.ParentAssetId, _asset.Id, StringComparison.Ordinal))
+                .OrderBy(a => a.Name, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            // B-169: vantages are persisted rows over THIS node; the flag hides the whole surface when off.
+            _vantagePickerEnabled = SceneImageFlags.Value.EnableVantagePicker;
+            if (_vantagePickerEnabled)
+            {
+                _spatialLayout = await SpatialLayout.GetLayoutForNodeAsync(_asset.Id);
+                _nodeAnchors = _spatialLayout is null
+                    ? []
+                    : _spatialLayout.Anchors
+                        .Where(anchor => string.Equals(anchor.OwnerNodeId, _asset.Id, StringComparison.Ordinal))
+                        .OrderBy(anchor => anchor.Name, StringComparer.OrdinalIgnoreCase)
+                        .ToList();
+                _vantages = (await SpatialViews.ListVantagesAsync(_asset.Id)).ToList();
+                if (_imageModelChoices.Count == 0)
+                {
+                    _imageModelChoices = (await ImageModels.ListSceneImageModelsAsync(identityCapableOnly: false)).ToList();
+                }
+                _renderModelId ??= _imageModelChoices.FirstOrDefault(model => model.IsDefaultModel)?.ModelId
+                                   ?? _imageModelChoices.FirstOrDefault()?.ModelId;
+            }
+        }
+        catch (Exception exception)
+        {
+            _loadError = exception.Message;
+        }
+    }
+
+    private bool IsHintSelected(LocationPathHint hint) => _hints.HasFlag(hint);
+
+    private void ToggleHint(LocationPathHint hint)
+        => _hints = IsHintSelected(hint) ? _hints & ~hint : _hints | hint;
+
+    private async Task SaveTextAsync()
+    {
+        if (_asset is null)
+        {
+            return;
+        }
+
+        _busy = true;
+        _status = null;
+        try
+        {
+            await Assets.SetLocationNodeAsync(
+                _asset.Id,
+                _asset.LocationNodeKind ?? LocationNodeKind.Location,
+                _narrative,
+                _hints);
+
+            // The image prompt is the container's existing Prompt; UpdateLocationContainerAsync is the writer that
+            // reaches it. It only overwrites when the supplied text is non-blank.
+            await Assets.UpdateLocationContainerAsync(_asset.Id, _asset.Name, _imagePrompt, _asset.ParentAssetId);
+
+            _status = "Saved.";
+            await LoadAsync();
+        }
+        catch (Exception exception)
+        {
+            _status = "Save failed: " + exception.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task SaveVoyeurAsync()
+    {
+        if (_asset is null)
+        {
+            return;
+        }
+
+        _busy = true;
+        _status = null;
+        try
+        {
+            await Assets.SetVoyeurVariantAsync(_asset.Id, _voyeurNarrative, _voyeurPrompt);
+            _status = "Voyeur view saved.";
+            await LoadAsync();
+        }
+        catch (Exception exception)
+        {
+            _status = "Save failed: " + exception.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task AddSubSpaceAsync()
+    {
+        if (_asset is null || string.IsNullOrWhiteSpace(_newSubSpaceName))
+        {
+            return;
+        }
+
+        _busy = true;
+        _status = null;
+        try
+        {
+            var name = _newSubSpaceName.Trim();
+            var child = await Assets.CreateLocationContainerAsync(
+                name,
+                name,
+                _asset.ScenarioId,
+                scenarioLocationId: null,
+                parentAssetId: _asset.Id);
+            await Assets.SetLocationNodeAsync(child.Id, LocationNodeKind.SubSpace, name, LocationPathHint.None);
+            _newSubSpaceName = null;
+            _status = "Sub-space added.";
+            await LoadAsync();
+        }
+        catch (Exception exception)
+        {
+            _status = "Add failed: " + exception.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    // ── B-169 vantages ─────────────────────────────────────────────────────────────────────────────────────────────
+
+    private void NewVantage()
+    {
+        _editingVantageId = null;
+        _vantageName = string.Empty;
+        _vantageAnchorId = _nodeAnchors.FirstOrDefault()?.Id ?? string.Empty;
+        _vantageFacing = SpatialFacing.MinusX;
+        _vantageHalfAngle = 55;
+        _vantageInFrame = string.Empty;
+        _vantageBehind = string.Empty;
+        _vantageOffFrame = string.Empty;
+        _vantageViewContext = null;
+        _vantageImagePrompt = null;
+        _vantagePrimary = false;
+        _vantageProvisional = false;
+        _vantagePreview = null;
+        _vantageStatus = "New vantage (not saved).";
+    }
+
+    private void EditVantage(SpatialVantage vantage)
+    {
+        _editingVantageId = vantage.Id;
+        _vantageName = vantage.Name;
+        _vantageAnchorId = vantage.AnchorId;
+        _vantageFacing = vantage.Facing;
+        _vantageHalfAngle = vantage.HalfAngleDeg ?? 55;
+        _vantageInFrame = string.Join(", ", vantage.InFrameAnchorIds);
+        _vantageBehind = string.Join(", ", vantage.BehindCameraAnchorIds);
+        _vantageOffFrame = string.Join(", ", vantage.OffFrameAnchorIds);
+        _vantageViewContext = vantage.ViewContext;
+        _vantageImagePrompt = vantage.ImagePrompt;
+        _vantagePrimary = vantage.IsPrimary;
+        _vantageProvisional = vantage.Provisional;
+        _vantagePreview = null;
+        _vantageStatus = $"Editing '{vantage.Name}'.";
+    }
+
+    private async Task SaveVantageAsync()
+    {
+        if (_asset is null || _spatialLayout is null)
+        {
+            _vantageStatus = "No spatial plan is loaded for this node.";
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(_vantageName) || string.IsNullOrWhiteSpace(_vantageAnchorId))
+        {
+            _vantageStatus = "A vantage needs a name and a camera anchor.";
+            return;
+        }
+
+        _busy = true;
+        _vantageStatus = null;
+        try
+        {
+            var vantage = new SpatialVantage(
+                string.IsNullOrWhiteSpace(_editingVantageId) ? Guid.NewGuid().ToString("N") : _editingVantageId!,
+                _spatialLayout.Plan.Id,
+                _asset.Id,
+                _vantageName.Trim(),
+                _vantageAnchorId,
+                _vantageFacing,
+                _vantageHalfAngle,
+                SplitIds(_vantageInFrame),
+                SplitIds(_vantageBehind),
+                SplitIds(_vantageOffFrame),
+                string.IsNullOrWhiteSpace(_vantageViewContext) ? null : _vantageViewContext.Trim(),
+                string.IsNullOrWhiteSpace(_vantageImagePrompt) ? null : _vantageImagePrompt.Trim(),
+                _vantagePrimary,
+                _vantageProvisional,
+                _vantages.FirstOrDefault(candidate => candidate.Id == _editingVantageId)?.SortOrder);
+
+            var saved = await SpatialLayout.SaveVantageAsync(vantage);
+            _editingVantageId = saved.Id;
+            _vantageStatus = "Vantage saved.";
+            await LoadAsync();
+        }
+        catch (Exception exception)
+        {
+            _vantageStatus = "Save failed: " + exception.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task DeleteVantageAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_editingVantageId)) return;
+
+        _busy = true;
+        _vantageStatus = null;
+        try
+        {
+            await SpatialLayout.DeleteVantageAsync(_editingVantageId);
+            NewVantage();
+            _vantageStatus = "Vantage deleted.";
+            await LoadAsync();
+        }
+        catch (Exception exception)
+        {
+            _vantageStatus = "Delete failed: " + exception.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task DescribeVantageAsync(SpatialVantage vantage)
+    {
+        if (_asset is null) return;
+
+        _busy = true;
+        _vantageStatus = null;
+        try
+        {
+            _vantagePreview = await SpatialViews.DescribeViewAsync(_asset.Id, vantage.Id);
+            _vantageStatus = _vantagePreview is null ? "No camera card could be resolved." : "Camera card resolved.";
+        }
+        catch (Exception exception)
+        {
+            _vantageStatus = "Describe failed: " + exception.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    /// <summary>
+    /// Builds a DRAFT from the camera card into the edit boxes only. Nothing is saved: geometry never rewrites authored
+    /// prose (D14) — the operator edits and saves.
+    /// </summary>
+    private void RegenerateVantageDraftAsync()
+    {
+        if (_spatialLayout is null || string.IsNullOrWhiteSpace(_vantageAnchorId))
+        {
+            _vantageStatus = "A camera anchor is required to draft from geometry.";
+            return;
+        }
+
+        var room = _spatialLayout.RoomByNodeId(_asset!.Id);
+        if (room is null)
+        {
+            _vantageStatus = "This node has no room geometry yet (a provisional site vantage); nothing to draft from.";
+            return;
+        }
+
+        var resolution = SpatialViewResolver.Resolve(_spatialLayout, new SpatialViewRequest(
+            room.Id,
+            _vantageAnchorId,
+            _vantageFacing,
+            _vantageHalfAngle,
+            ExpectedInFrameAnchorIds: SplitIds(_vantageInFrame)));
+
+        var inFrame = resolution.InFrame.Select(anchor => anchor.Name).ToList();
+        var behind = resolution.BehindCamera.Select(anchor => anchor.Name).ToList();
+        var offFrame = resolution.OffFrame.Select(anchor => anchor.Name).ToList();
+
+        _vantageViewContext =
+            "From this vantage, in frame: " + JoinOr(inFrame, "nothing resolved") + ". Behind the camera: "
+            + JoinOr(behind, "nothing") + ". Out of sight: " + JoinOr(offFrame, "nothing") + ".";
+        _vantageImagePrompt =
+            "Photorealistic view from this vantage. In frame: " + JoinOr(inFrame, "the visible space")
+            + ". Wide angle, natural colour, no people.";
+        _vantageStatus = $"Draft generated from geometry ({resolution.Status}); nothing was saved.";
+    }
+
+    private async Task RenderVantageAsync(SpatialVantage vantage)
+    {
+        if (_asset is null) return;
+        if (string.IsNullOrWhiteSpace(_renderModelId))
+        {
+            _vantageStatus = "Select an image model before rendering.";
+            return;
+        }
+
+        _busy = true;
+        _vantageStatus = null;
+        try
+        {
+            var image = await SpatialViews.RenderVantageAsync(
+                _asset.Id, vantage.Id, _renderModelId, _renderImageSize);
+            _vantageStatus = $"Render queued and named '{image.DisplayName ?? vantage.Name}' (image {image.Id}).";
+        }
+        catch (Exception exception)
+        {
+            _vantageStatus = "Render refused: " + exception.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private static IReadOnlyList<string> SplitIds(string? text)
+        => string.IsNullOrWhiteSpace(text)
+            ? []
+            : text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Where(id => id.Length > 0)
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+
+    private static string JoinOr(IReadOnlyList<string> values, string fallback)
+        => values.Count == 0 ? fallback : string.Join(", ", values);
 }

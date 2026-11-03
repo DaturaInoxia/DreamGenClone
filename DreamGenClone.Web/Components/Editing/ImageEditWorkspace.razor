@@ -149,9 +149,16 @@ else
                         </li>
                     }
                     <li class="nav-item" role="presentation">
-                        <button type="button" class="nav-link @(_activeTab == EditorTab.Crop ? "active" : "")" aria-selected="@(_activeTab == EditorTab.Crop)"
+                        <button type="button" class="nav-link @(_activeTab == EditorTab.Crop && !IsPushInTabActive ? "active" : "")" aria-selected="@(_activeTab == EditorTab.Crop && !IsPushInTabActive)"
                                 @onclick="() => SelectEditorTab(EditorTab.Crop)">
                             Crop
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button type="button" class="nav-link @(IsPushInTabActive ? "active" : "")" aria-selected="@IsPushInTabActive"
+                                title="Crop, then upscale — the room is never re-rendered"
+                                @onclick="OpenPushInTab">
+                            <i class="bi bi-zoom-in me-1"></i>Push-in
                         </button>
                     </li>
                     <li class="nav-item" role="presentation">
@@ -364,8 +371,8 @@ else
                 {
                     <div class="scene-edit-panel-heading">
                         <div>
-                            <span class="scene-edit-kicker">Operation</span>
-                            <strong>Crop the frame</strong>
+                            <span class="scene-edit-kicker">@(_cropMode == ImageCropMode.PushIn ? "Deterministic push-in" : "Operation")</span>
+                            <strong>@(_cropMode == ImageCropMode.PushIn ? "Push in the frame" : "Crop the frame")</strong>
                         </div>
                         @if (_cropRect is not null)
                         {
@@ -385,6 +392,7 @@ else
                             <label class="form-label small mb-1" for="@CropModeSelectId">Placement</label>
                             <select id="@CropModeSelectId" class="form-select form-select-sm" @bind="CropModeInput" disabled="@_busy">
                                 <option value="@ImageCropMode.Framing">Framing - share of the surrounding space</option>
+                                <option value="@ImageCropMode.PushIn">Push-in - zoom toward a point</option>
                                 @if (EffectiveHeadMeasurement is not null)
                                 {
                                     <option value="@ImageCropMode.HeadAware">Head-aware - proportion of the measured head</option>
@@ -400,25 +408,50 @@ else
                             </select>
                             <div class="form-text">@CropModeHelp</div>
                         </div>
-                        <div class="col-md-6">
-                            <label class="form-label small mb-1" for="@CropAspectInputId">Target aspect (width / height)</label>
-                            <input id="@CropAspectInputId" type="number" step="0.05" min="0.05" class="form-control form-control-sm"
-                                   @bind="CropAspectInput" disabled="@_busy" />
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label small mb-1" for="@CropHeadroomInputId">Headroom %</label>
-                            <input id="@CropHeadroomInputId" type="number" step="1" min="0" max="100" class="form-control form-control-sm"
-                                   @bind="CropHeadroomInput" disabled="@_busy" />
-                            <div class="form-text">@CropHeadroomHelp</div>
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label small mb-1" for="@CropOffsetInputId">Horizontal offset %</label>
-                            <input id="@CropOffsetInputId" type="number" step="1" min="0" max="100" class="form-control form-control-sm"
-                                   @bind="CropOffsetInput" disabled="@_busy" />
-                            <div class="form-text">50% centres the window.</div>
-                        </div>
+                        @if (_cropMode == ImageCropMode.PushIn)
+                        {
+                            <div class="col-md-4">
+                                <label class="form-label small mb-1" for="@PushInZoomInputId">Zoom factor</label>
+                                <input id="@PushInZoomInputId" type="number" step="0.05" min="1.05" max="8" class="form-control form-control-sm"
+                                       @bind="PushInZoomInput" disabled="@_busy" />
+                                <div class="form-text">1.4 is a gentle step; 2 doubles the subject.</div>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small mb-1" for="@PushInCenterXInputId">Centre X %</label>
+                                <input id="@PushInCenterXInputId" type="number" step="0.5" min="0" max="100" class="form-control form-control-sm"
+                                       @bind="PushInCenterXInput" disabled="@_busy" />
+                                <div class="form-text">50% is the middle.</div>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small mb-1" for="@PushInCenterYInputId">Centre Y %</label>
+                                <input id="@PushInCenterYInputId" type="number" step="0.5" min="0" max="100" class="form-control form-control-sm"
+                                       @bind="PushInCenterYInput" disabled="@_busy" />
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="col-md-6">
+                                <label class="form-label small mb-1" for="@CropAspectInputId">Target aspect (width / height)</label>
+                                <input id="@CropAspectInputId" type="number" step="0.05" min="0.05" class="form-control form-control-sm"
+                                       @bind="CropAspectInput" disabled="@_busy" />
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small mb-1" for="@CropHeadroomInputId">Headroom %</label>
+                                <input id="@CropHeadroomInputId" type="number" step="1" min="0" max="100" class="form-control form-control-sm"
+                                       @bind="CropHeadroomInput" disabled="@_busy" />
+                                <div class="form-text">@CropHeadroomHelp</div>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small mb-1" for="@CropOffsetInputId">Horizontal offset %</label>
+                                <input id="@CropOffsetInputId" type="number" step="1" min="0" max="100" class="form-control form-control-sm"
+                                       @bind="CropOffsetInput" disabled="@_busy" />
+                                <div class="form-text">50% centres the window.</div>
+                            </div>
+                        }
                     </div>
 
+                    @if (_cropMode != ImageCropMode.PushIn)
+                    {
                     var head = EffectiveHeadMeasurement;
                     @if (head is null)
                     {
@@ -450,6 +483,15 @@ else
                             </button>
                         }
                     </div>
+                    }
+                    else
+                    {
+                        <div class="alert alert-info py-2 small mt-3">
+                            The push-in keeps a window 1 / zoom of this frame, centred on the point you name.
+                            The window keeps the frame's aspect; a centre that would push it past an edge is
+                            refused rather than silently moved, and the preview shows the window that would be kept.
+                        </div>
+                    }
 
                     <div class="scene-crop-preview mt-3">
                         <div id="@CropStageId" class="scene-crop-preview-stage">
@@ -467,7 +509,7 @@ else
                         <div class="small text-muted mt-1">Drag the box to move it, or a corner to resize it. @CropPreviewSummary</div>
                     </div>
 
-                    @if (CropRemovesNothing)
+                    @if (CropRemovesNothing && _cropMode != ImageCropMode.PushIn)
                     {
                         <div class="alert alert-warning py-2 small mt-2 mb-0">
                             This window covers the whole image, so nothing would be cropped. Choose a different
@@ -475,12 +517,36 @@ else
                         </div>
                     }
 
-                    <div class="d-flex align-items-center gap-2 mt-3">
+                    <div class="d-flex align-items-center gap-2 mt-3 flex-wrap">
                         <button type="button" class="btn btn-sm btn-outline-primary" disabled="@(!CanRunCrop)" @onclick="RunCropAsync">
                             <i class="bi bi-crop me-1"></i> Crop image
                         </button>
-                        <span class="small text-muted">Writes a new image; this source is untouched and no model is called.</span>
+                        @if (_cropMode == ImageCropMode.PushIn)
+                        {
+                            <button type="button" class="btn btn-sm btn-primary" disabled="@(!CanRunPushIn)" @onclick="RunPushInAsync">
+                                <i class="bi bi-zoom-in me-1"></i> Push in + enhance
+                            </button>
+                        }
+                        <span class="small text-muted">@CropActionNote</span>
                     </div>
+                    @if (_cropMode == ImageCropMode.PushIn)
+                    {
+                        <div class="form-text mt-1">
+                            Crops to the window above, then runs the configured upscaler back to
+                            @(_enhanceTargetLongEdge?.ToString() ?? "the configured long edge") px. The crop is kept
+                            in the lineage; the enhanced image is the result.
+                        </div>
+                        @if (!CanRunPushIn && !string.IsNullOrWhiteSpace(PushInBlockReason))
+                        {
+                            <div class="form-text text-warning">@PushInBlockReason</div>
+                        }
+                        @if (PushInContinueUrl is { } pushInUrl)
+                        {
+                            <a class="btn btn-sm btn-outline-success mt-2" href="@pushInUrl">
+                                <i class="bi bi-arrow-right-circle me-1"></i> Push in again on this result
+                            </a>
+                        }
+                    }
                     @if (!CanRunCrop && !string.IsNullOrWhiteSpace(CropBlockReason))
                     {
                         <div class="form-text text-warning">@CropBlockReason</div>
@@ -615,9 +681,10 @@ else
                     </div>
                     <p class="small text-muted">
                         Orbits the subject to a picked angle using the model's multi-angle camera LoRA. The
-                        instruction is assembled here from the LoRA's <code>&lt;sks&gt;</code> grammar and sent unchanged -
-                        it never goes through the vision compiler. The result is a NEW image derived from this one, in
-                        the same batch.
+                        instruction is assembled here from the selected camera model's own trigger grammar
+                        (<code>&lt;sks&gt;</code> for the 2511 adapter, <code>&lt;qma&gt;</code> for the 2.1 QMA adapter)
+                        and sent unchanged - it never goes through the vision compiler. The result is a NEW image
+                        derived from this one, in the same batch.
                     </p>
                     @if (!string.IsNullOrWhiteSpace(_cameraError))
                     {
@@ -627,12 +694,13 @@ else
                     {
                         <div class="alert alert-warning py-2 small mb-0">
                             No editor model declares the multi-angle camera LoRA capability. Set 'Editor LoRA
-                            Capability' to Multi-Angle Camera on a Qwen-Edit-2511 editor model in Model Manager.
+                            Capability' to Multi-Angle Camera on a Qwen-Image-2.1 QMA or Qwen-Edit-2511 camera
+                            model in Model Manager.
                         </div>
                     }
                     else
                     {
-                        <label class="form-label small mb-1" for="@CameraModelSelectId">Editor model</label>
+                        <label class="form-label small mb-1" for="@CameraModelSelectId">Camera model</label>
                         <ModelPicker Id="@CameraModelSelectId"
                                      Choices="_cameraModelChoices"
                                      SelectedModelId="@_cameraModelId"
@@ -1165,7 +1233,7 @@ else
     private string PresetSelectId => $"preset-{SubjectKey}";
 
     // Multi-angle camera state. The choices are the editor models whose LoRA declares the capability; the
-    // instruction is the <sks> grammar assembled from the picked pose, shown before it is sent.
+    // instruction is assembled from the selected model's own trigger grammar, shown before it is sent.
     private IReadOnlyList<SceneImageModelChoice> _cameraModelChoices = [];
     private string _cameraModelId = string.Empty;
     private MultiAngleAzimuth _cameraAzimuth = MultiAngleAzimuth.Front;
@@ -1178,8 +1246,12 @@ else
     private static IReadOnlyList<MultiAngleElevation> CameraElevations { get; } = Enum.GetValues<MultiAngleElevation>();
     private static IReadOnlyList<MultiAngleDistance> CameraDistances { get; } = Enum.GetValues<MultiAngleDistance>();
 
+    private string CameraTrigger =>
+        _cameraModelChoices.FirstOrDefault(choice => choice.ModelId == _cameraModelId)?.CameraTrigger
+        ?? MultiAngleCameraTokens.Trigger;
+
     private string CameraInstruction =>
-        MultiAngleCameraTokens.Instruction(_cameraAzimuth, _cameraElevation, _cameraDistance);
+        MultiAngleCameraTokens.Instruction(CameraTrigger, _cameraAzimuth, _cameraElevation, _cameraDistance);
 
     /// <summary>Stable element id, one per subject, so two workspaces on a page cannot collide.</summary>
     private string CameraModelSelectId => $"camera-model-{SubjectKey}";
@@ -1194,6 +1266,14 @@ else
     private string _cropSettingsError = string.Empty;
     private ImageCropRect? _cropRect;
     private (int Width, int Height)? _sourcePixelSize;
+
+    // Push-in state. The zoom is the form's own starting step (like the crop offset's 50), and the centre
+    // defaults to the middle of the frame. Switching from a dragged window takes that window's centre, so a
+    // box the operator already placed around the subject is the point the push-in zooms toward.
+    private double _pushInZoom = 1.4;
+    private double _pushInCenterXPercent = 50;
+    private double _pushInCenterYPercent = 50;
+    private string _cropPreviewError = string.Empty;
 
     // Enhance state. Both values come from persisted configuration; the target edge is editable per run
     // and the value actually used is recorded with the operation.
@@ -1263,6 +1343,9 @@ else
     private string CropAspectInputId => $"image-crop-aspect-{StableId}";
     private string CropHeadroomInputId => $"image-crop-headroom-{StableId}";
     private string CropOffsetInputId => $"image-crop-offset-{StableId}";
+    private string PushInZoomInputId => $"image-pushin-zoom-{StableId}";
+    private string PushInCenterXInputId => $"image-pushin-centre-x-{StableId}";
+    private string PushInCenterYInputId => $"image-pushin-centre-y-{StableId}";
     private string EnhanceUpscalerInputId => $"image-enhance-upscaler-{StableId}";
     private string EnhanceTargetEdgeInputId => $"image-enhance-edge-{StableId}";
     private string RegionGrowInputId => $"image-region-grow-{StableId}";
@@ -1324,7 +1407,24 @@ else
     private ImageCropMode CropModeInput
     {
         get => _cropMode;
-        set { _cropMode = value; RecomputeCropPreview(); }
+        set
+        {
+            var previous = _cropMode;
+            _cropMode = value;
+
+            // A box the operator already dragged around the subject is the obvious centre for a push-in:
+            // take it rather than making them find the point again on two percentage controls.
+            if (value == ImageCropMode.PushIn
+                && previous == ImageCropMode.Manual
+                && _cropRect is { } window
+                && _sourcePixelSize is { } size)
+            {
+                _pushInCenterXPercent = Math.Round((window.X + window.Width / 2.0) * 100.0 / size.Width, 1);
+                _pushInCenterYPercent = Math.Round((window.Y + window.Height / 2.0) * 100.0 / size.Height, 1);
+            }
+
+            RecomputeCropPreview();
+        }
     }
 
     private double? CropAspectInput
@@ -1345,6 +1445,24 @@ else
         set { _cropOffsetPercent = value; RecomputeCropPreview(); }
     }
 
+    private double PushInZoomInput
+    {
+        get => _pushInZoom;
+        set { _pushInZoom = value; RecomputeCropPreview(); }
+    }
+
+    private double PushInCenterXInput
+    {
+        get => _pushInCenterXPercent;
+        set { _pushInCenterXPercent = value; RecomputeCropPreview(); }
+    }
+
+    private double PushInCenterYInput
+    {
+        get => _pushInCenterYPercent;
+        set { _pushInCenterYPercent = value; RecomputeCropPreview(); }
+    }
+
     private string CropModeHelp => _cropMode switch
     {
         ImageCropMode.HeadAware =>
@@ -1353,6 +1471,8 @@ else
             "The window wraps the measured head, grown by the headroom percentage on every side and fitted to the aspect.",
         ImageCropMode.Manual =>
             "This is the window you dragged. Choose a mode above to go back to a computed window.",
+        ImageCropMode.PushIn =>
+            "Keeps a window 1 / zoom of this frame, centred on the point you name. The window keeps the frame's aspect.",
         _ =>
             "Headroom distributes the space the window does not cover: 0 pins it to the top, 50 centres it, 100 pins it to the bottom."
     };
@@ -1377,6 +1497,13 @@ else
                 return "Head-aware placement needs a measured head; measure this image, or select the framing mode.";
             if (_cropMode == ImageCropMode.HeadFramed && EffectiveHeadMeasurement?.Face is null)
                 return "Head framing needs the measured face box; measure this image, or select another mode.";
+            if (_cropMode == ImageCropMode.PushIn)
+            {
+                if (_pushInZoom <= 1) return "A push-in zoom factor must be greater than 1.";
+                if (!string.IsNullOrWhiteSpace(_cropPreviewError)) return _cropPreviewError;
+                if (_cropRect is null) return "The push-in window could not be computed; check the zoom factor and centre.";
+            }
+
             if (_cropMode == ImageCropMode.Manual && _cropRect is null)
                 return "Drag the box on the image to choose the window.";
             return string.Empty;
@@ -1384,6 +1511,45 @@ else
     }
 
     private bool CanRunCrop => CropBlockReason.Length == 0;
+
+    /// <summary>
+    /// What the crop tab's action writes. A plain crop touches no model; a push-in is a crop AND the upscaler,
+    /// and saying otherwise next to its button would be false.
+    /// </summary>
+    private string CropActionNote => _cropMode == ImageCropMode.PushIn
+        ? "Writes two new images (crop, then enhance of it); this source is untouched."
+        : "Writes a new image; this source is untouched and no model is called.";
+
+    /// <summary>
+    /// Why a push-in cannot run right now; empty means it can. A push-in is a crop PLUS the configured
+    /// enhance, so it is blocked by either half's reason — and while a result is in flight, because the
+    /// next step would otherwise start from the source again instead of from the frame just produced.
+    /// </summary>
+    private string PushInBlockReason
+    {
+        get
+        {
+            if (_cropMode != ImageCropMode.PushIn) return "Choose the push-in placement first.";
+            var cropReason = CropBlockReason;
+            if (cropReason.Length > 0) return cropReason;
+            if (_result?.IsInFlight == true) return "Wait for the current result before pushing in again.";
+            return EnhanceBlockReason;
+        }
+    }
+
+    private bool CanRunPushIn => PushInBlockReason.Length == 0;
+
+    /// <summary>
+    /// The host's own edit URL for the finished push-in, so the next step starts from the frame just
+    /// produced rather than from the original. Null when the host supplies no factory (the link is then
+    /// simply absent) or when there is no finished result yet.
+    /// </summary>
+    private string? PushInContinueUrl => EditImageUrlFactory is not null
+        && _result is { IsComplete: true }
+        && _source is not null
+        && !string.Equals(_result.ImageId, _source.ImageId, StringComparison.Ordinal)
+            ? EditImageUrlFactory(_result.ImageId)
+            : null;
 
     /// <summary>The editable target long edge, seeded from configuration and never invented here.</summary>
     private int? EnhanceTargetEdgeInput
@@ -1651,7 +1817,36 @@ else
             ?? _editorModelChoices.FirstOrDefault()?.ModelId;
     }
 
-    private void SelectEditorTab(EditorTab tab) => _activeTab = tab;
+    /// <summary>True when the Crop panel is showing the push-in mode; the Push-in tab reads this so exactly one
+    /// of the two tabs looks active.</summary>
+    private bool IsPushInTabActive => _activeTab == EditorTab.Crop && _cropMode == ImageCropMode.PushIn;
+
+    /// <summary>
+    /// Switches tabs. Leaving the Crop panel's push-in mode for the Crop tab restores the framing controls,
+    /// because the two tabs are two views of the same panel and a stale push-in mode would leave Crop showing
+    /// the push-in controls.
+    /// </summary>
+    private void SelectEditorTab(EditorTab tab)
+    {
+        if (tab == EditorTab.Crop && _cropMode == ImageCropMode.PushIn)
+        {
+            _cropMode = ImageCropMode.Framing;
+            RecomputeCropPreview();
+        }
+
+        _activeTab = tab;
+    }
+
+    /// <summary>
+    /// The visible Push-in tab: it opens the Crop panel in push-in mode, so the operator does not have to
+    /// discover the mode inside the Placement dropdown.
+    /// </summary>
+    private void OpenPushInTab()
+    {
+        _cropMode = ImageCropMode.PushIn;
+        _activeTab = EditorTab.Crop;
+        RecomputeCropPreview();
+    }
 
     /// <summary>
     /// Reads the preset lists once per load and opens on the host's preset when it named one. A store that cannot run
@@ -1721,8 +1916,12 @@ else
 
         _cameraModelChoices = _editorModelChoices
             .Where(choice => choice.SupportsMultiAngleCamera)
+            .OrderByDescending(choice => choice.CameraTrigger == MultiAngleCameraTokens.QmaTrigger)
             .ToList();
-        _cameraModelId = _cameraModelChoices.FirstOrDefault()?.ModelId ?? string.Empty;
+        // The 2.1 QMA adapter is the default camera model; the 2511 adapter remains selectable in the same dropdown.
+        _cameraModelId = (_cameraModelChoices.FirstOrDefault(choice => choice.CameraTrigger == MultiAngleCameraTokens.QmaTrigger)
+            ?? _cameraModelChoices.FirstOrDefault(choice => choice.IsDefaultModel)
+            ?? _cameraModelChoices.FirstOrDefault())?.ModelId ?? string.Empty;
         return Task.CompletedTask;
     }
 
@@ -2016,6 +2215,7 @@ else
             return;
 
         _cropRect = null;
+        _cropPreviewError = string.Empty;
         if (_sourcePixelSize is not { } size
             || _cropAspect is not { } aspect
             || _cropHeadroomPercent is not { } headroom)
@@ -2025,9 +2225,15 @@ else
 
         try
         {
-            var settings = new ImageCropSettings(aspect, headroom, _cropOffsetPercent);
+            // The push-in controls are carried only in the mode that reads them; a framing crop's payload
+            // keeps the defaults so its recorded geometry says exactly what it used.
+            var settings = _cropMode == ImageCropMode.PushIn
+                ? new ImageCropSettings(aspect, headroom, _cropOffsetPercent,
+                    _pushInZoom, _pushInCenterXPercent, _pushInCenterYPercent)
+                : new ImageCropSettings(aspect, headroom, _cropOffsetPercent);
             _cropRect = _cropMode switch
             {
+                ImageCropMode.PushIn => ImageCropCalculator.ComputePushIn(size.Width, size.Height, settings),
                 ImageCropMode.HeadAware => ImageCropCalculator.ComputeHeadAware(
                     size.Width, size.Height, settings, EffectiveHeadMeasurement),
                 ImageCropMode.HeadFramed => ImageCropCalculator.ComputeHeadFramed(
@@ -2035,9 +2241,10 @@ else
                 _ => ImageCropCalculator.Compute(size.Width, size.Height, settings)
             };
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException ex)
         {
             _cropRect = null;
+            _cropPreviewError = ex.Message;
         }
     }
 
@@ -2048,7 +2255,10 @@ else
         if (_cropHeadroomPercent is not { } headroom)
             throw new InvalidOperationException("A crop headroom percent is required.");
 
-        var settings = new ImageCropSettings(aspect, headroom, _cropOffsetPercent);
+        var settings = _cropMode == ImageCropMode.PushIn
+            ? new ImageCropSettings(aspect, headroom, _cropOffsetPercent,
+                _pushInZoom, _pushInCenterXPercent, _pushInCenterYPercent)
+            : new ImageCropSettings(aspect, headroom, _cropOffsetPercent);
         if (_cropMode == ImageCropMode.Manual)
             return new MediaEditCropOperation(_cropMode, settings, null, _cropRect);
 
@@ -2286,10 +2496,51 @@ else
         var deltaX = (int)Math.Round((normalizedX - _cropDragStartX) * size.Width);
         var deltaY = (int)Math.Round((normalizedY - _cropDragStartY) * size.Height);
 
-        _cropRect = string.IsNullOrEmpty(handle)
-            ? ImageCropCalculator.Translate(start, deltaX, deltaY, size.Width, size.Height)
-            : ImageCropCalculator.Resize(start, handle, deltaX, deltaY, size.Width, size.Height, MinCropWindowPx);
-        _cropMode = ImageCropMode.Manual;
+        if (string.IsNullOrEmpty(handle))
+        {
+            var moved = ImageCropCalculator.Translate(start, deltaX, deltaY, size.Width, size.Height);
+            if (_cropMode == ImageCropMode.PushIn)
+            {
+                // The push-in is defined by zoom + centre, so a drag updates those controls instead of switching the
+                // panel to Manual. RecomputeCropPreview then renders exactly the window the run will use.
+                var fitted = ImageCropCalculator.PushInFromWindow(
+                    moved, size.Width, size.Height,
+                    _cropAspect ?? size.Width / (double)size.Height,
+                    _cropHeadroomPercent ?? 50,
+                    _cropOffsetPercent);
+                _pushInZoom = fitted.ZoomFactor;
+                _pushInCenterXPercent = fitted.CenterXPercent;
+                _pushInCenterYPercent = fitted.CenterYPercent;
+                RecomputeCropPreview();
+            }
+            else
+            {
+                _cropRect = moved;
+                _cropMode = ImageCropMode.Manual;
+            }
+        }
+        else
+        {
+            var resized = ImageCropCalculator.Resize(
+                start, handle, deltaX, deltaY, size.Width, size.Height, MinCropWindowPx);
+            if (_cropMode == ImageCropMode.PushIn)
+            {
+                var fitted = ImageCropCalculator.PushInFromWindow(
+                    resized, size.Width, size.Height,
+                    _cropAspect ?? size.Width / (double)size.Height,
+                    _cropHeadroomPercent ?? 50,
+                    _cropOffsetPercent);
+                _pushInZoom = fitted.ZoomFactor;
+                _pushInCenterXPercent = fitted.CenterXPercent;
+                _pushInCenterYPercent = fitted.CenterYPercent;
+                RecomputeCropPreview();
+            }
+            else
+            {
+                _cropRect = resized;
+                _cropMode = ImageCropMode.Manual;
+            }
+        }
 
         if (string.Equals(phase, "end", StringComparison.Ordinal))
             _cropDragHandle = null;
@@ -2309,6 +2560,59 @@ else
             _statusMessage = "Crop queued.";
             EnsurePolling();
         });
+    }
+
+    /// <summary>
+    /// The one-click push-in: crop the frame to the computed window, wait for that deterministic crop to
+    /// finish, then run the configured upscaler on the crop. Two rows are written (crop, then enhance)
+    /// because they are two genuinely different operations — the crop is exact pixels and the enhance is
+    /// the only step that reaches a model — and the lineage keeps both. The result the operator sees, and
+    /// the frame the next push-in continues from, is the enhanced image.
+    /// </summary>
+    private async Task RunPushInAsync()
+    {
+        if (_service is null || _source is null)
+            return;
+
+        await RunAsync(async () =>
+        {
+            var cropResult = await _service.RunCropAsync(Subject, BuildCropOperation());
+            _result = cropResult;
+            _statusMessage = $"Push-in {_pushInZoom:0.##}x crop queued; waiting for it to finish before enhancing...";
+            await InvokeAsync(StateHasChanged);
+
+            var cropped = await WaitForOperationResultAsync(cropResult.ImageId);
+            var cropSubject = Subject with { ImageId = cropped.ImageId };
+            _result = await _service.RunEnhanceAsync(cropSubject, BuildEnhanceOperation());
+            _statusMessage = $"Push-in queued: {_pushInZoom:0.##}x crop, then enhance to {_enhanceTargetLongEdge}px.";
+            EnsurePolling();
+        });
+    }
+
+    /// <summary>
+    /// Waits for a queued deterministic operation (the push-in's crop) to reach a terminal state before
+    /// the next half is queued against it. A failure is reported with the row's own message; a row that
+    /// never settles is a timeout, not an endless wait.
+    /// </summary>
+    private async Task<ImageEditResultView> WaitForOperationResultAsync(string imageId)
+    {
+        var service = _service
+            ?? throw new InvalidOperationException("No edit workspace service is registered for this image.");
+        var deadline = DateTime.UtcNow + TimeSpan.FromMinutes(2);
+
+        while (DateTime.UtcNow < deadline)
+        {
+            var result = await service.ResolveResultAsync(Subject, sessionId: null, trackedResultId: imageId);
+            if (result is { IsComplete: true })
+                return result;
+            if (result is { IsInFlight: false })
+                throw new InvalidOperationException(
+                    result.ErrorMessage ?? $"The push-in crop ended as {result.StatusText}.");
+
+            await Task.Delay(TimeSpan.FromMilliseconds(750));
+        }
+
+        throw new TimeoutException($"The push-in crop '{imageId}' did not finish within two minutes.");
     }
 
     private static (int Width, int Height)? ParseImageSize(string? imageSize)

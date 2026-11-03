@@ -157,8 +157,11 @@ public sealed class SceneAssetTreeService : ISceneAssetTreeService
         // B-148 D19: location roots are the location CONTAINERS, rendered with the hierarchy (world container →
         // scenario-location containers → spot containers). The retired bootstrap location profiles linked an id
         // `/locations/{id}` could not resolve, so the roots must come from the containers themselves.
+        // A WORLD node is a location root even if its Type drifted: the kind is the stronger signal, and losing the
+        // world would silently promote every child to a root (which is exactly what a mis-set Type did once).
         var locationContainers = libraryAssets
-            .Where(a => a.Type == SceneAssetType.Location && !consumedLibraryIds.Contains(a.Id))
+            .Where(a => (a.Type == SceneAssetType.Location || a.LocationNodeKind == LocationNodeKind.World)
+                && !consumedLibraryIds.Contains(a.Id))
             .ToList();
         var locationById = locationContainers.ToDictionary(a => a.Id, StringComparer.Ordinal);
         var byParent = locationContainers
@@ -185,6 +188,8 @@ public sealed class SceneAssetTreeService : ISceneAssetTreeService
                     RootKind = "Location",
                     OwnerId = rootAsset.Id,
                     OwnerName = rootAsset.Name,
+                    // The role the node plays, so an orphan Location is not labelled "World".
+                    Badge = rootAsset.LocationNodeKind?.ToString() ?? "Location",
                     Href = $"/locations/{Uri.EscapeDataString(rootAsset.Id)}"
                 },
                 Groups = directChildren.Count == 0
@@ -214,7 +219,10 @@ public sealed class SceneAssetTreeService : ISceneAssetTreeService
                 {
                     RootKind = "Cleanup",
                     OwnerId = "cleanup",
-                    OwnerName = "Cleanup"
+                    // The catch-all bucket: assets not attached to a character or a location. It is a fixed bucket, not
+                    // an asset, so it has no rename; "Cleanup" read as a temporary state nobody could identify.
+                    OwnerName = "Unassigned",
+                    Badge = "Unassigned"
                 },
                 Groups = BuildLibraryTypeGroups(unassigned)
             });
@@ -246,7 +254,10 @@ public sealed class SceneAssetTreeService : ISceneAssetTreeService
     }
 
     private static List<SceneAsset> Children(string assetId, ILookup<string, SceneAsset> byParent)
-        => byParent[assetId].OrderBy(a => a.Name, StringComparer.OrdinalIgnoreCase).ToList();
+        => byParent[assetId]
+            .OrderBy(a => a.SortOrder ?? int.MaxValue)
+            .ThenBy(a => a.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
 
     private static IEnumerable<SceneAsset> Descendants(string assetId, ILookup<string, SceneAsset> byParent)
     {
@@ -264,7 +275,9 @@ public sealed class SceneAssetTreeService : ISceneAssetTreeService
         SourceStore = "Location",
         AssetId = asset.Id,
         Name = asset.Name,
-        KindLabel = asset.Type?.ToString() ?? asset.Kind.ToString(),
+        // B-168: label the node by its ROLE in the tree (World / Location / SubSpace), not the asset type, so the
+        // hierarchy reads at a glance. The filter keeps the asset Type, which is what the type picker offers.
+        KindLabel = asset.LocationNodeKind?.ToString() ?? asset.Type?.ToString() ?? asset.Kind.ToString(),
         KindFilter = asset.Type?.ToString() ?? asset.Kind.ToString(),
         ApprovalFilter = asset.ProductionApprovalStatus?.ToString() ?? "Unreviewed",
         StatusLabel = asset.ProductionApprovalStatus is not null
@@ -321,7 +334,11 @@ public sealed class SceneAssetTreeService : ISceneAssetTreeService
             {
                 Key = $"library-type:{g.Key}",
                 Label = g.Key,
-                Items = g.Select(a => ToLibraryItem(a)).ToList()
+                Items = g
+                    .OrderBy(a => a.SortOrder ?? int.MaxValue)
+                    .ThenBy(a => a.Name, StringComparer.OrdinalIgnoreCase)
+                    .Select(a => ToLibraryItem(a))
+                    .ToList()
             })
             .ToList();
 }

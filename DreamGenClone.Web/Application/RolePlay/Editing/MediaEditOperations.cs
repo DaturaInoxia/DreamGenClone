@@ -209,6 +209,25 @@ public sealed record MediaEditCropOperation(
                     throw new InvalidOperationException("A manual crop must not carry a head measurement.");
                 break;
 
+            case ImageCropMode.PushIn:
+                RequireNoMeasurement("A push-in crop");
+                if (Settings.ZoomFactor <= 1)
+                {
+                    throw new InvalidOperationException(
+                        $"A push-in crop needs a zoom factor greater than 1, but was {Settings.ZoomFactor}. "
+                        + "Use the framing mode to keep the whole frame.");
+                }
+
+                if (Settings.ZoomFactor > 8)
+                {
+                    throw new InvalidOperationException(
+                        $"A push-in crop zoom factor must be at most 8, but was {Settings.ZoomFactor}. At that "
+                        + "magnification the window is a few dozen pixels and the upscale would be inventing "
+                        + "almost all of it.");
+                }
+
+                break;
+
             default:
                 throw new InvalidOperationException($"Unsupported crop mode '{Mode}'.");
         }
@@ -216,10 +235,16 @@ public sealed record MediaEditCropOperation(
 
     /// <summary>The provenance recorded with the produced image — an operation record, not a compiler revision.</summary>
     public string Describe()
-        => Mode == ImageCropMode.Manual && Rect is { } window
-            ? $"crop mode={Mode} window={window.X},{window.Y} {window.Width}x{window.Height}"
-            : $"crop mode={Mode} aspect={Settings.TargetAspect} headroom%={Settings.HeadroomPercent} " +
-              $"offset%={Settings.HorizontalOffsetPercent}";
+        => Mode switch
+        {
+            ImageCropMode.Manual when Rect is { } window =>
+                $"crop mode={Mode} window={window.X},{window.Y} {window.Width}x{window.Height}",
+            ImageCropMode.PushIn =>
+                $"crop mode={Mode} zoom={Settings.ZoomFactor:0.###} centre={Settings.CenterXPercent:0.#}%,{Settings.CenterYPercent:0.#}%",
+            _ =>
+                $"crop mode={Mode} aspect={Settings.TargetAspect} headroom%={Settings.HeadroomPercent} " +
+                $"offset%={Settings.HorizontalOffsetPercent}"
+        };
 
     private void RequireNoMeasurement(string label)
     {

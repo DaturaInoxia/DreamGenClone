@@ -20,7 +20,14 @@ public sealed record MediaEditMultiAngleInstruction(
     MultiAngleAzimuth Azimuth,
     MultiAngleElevation Elevation,
     MultiAngleDistance Distance,
-    string InstructionSha256);
+    string InstructionSha256)
+{
+    /// <summary>
+    /// The camera adapter's trigger token (<c>&lt;sks&gt;</c> for the 2511 LoRA, <c>&lt;qma&gt;</c> for the 2.1 QMA
+    /// LoRA). Null on rows queued before the 2.1 camera adapter existed; those re-derive with the legacy 2511 token.
+    /// </summary>
+    public string? TriggerToken { get; init; }
+}
 
 /// <summary>
 /// The provenance contract of a multi-angle run, mirroring <see cref="MediaEditPresetProvenance"/>: an authored
@@ -100,6 +107,13 @@ public static class MediaEditMultiAngleProvenance
             throw new InvalidOperationException(
                 $"The multi-angle edit's instruction checksum '{instruction.InstructionSha256}' is not a SHA-256 value, so the "
                 + "instruction that will run cannot be proven to be the one that was assembled.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(instruction.TriggerToken)
+            && !MultiAngleCameraTokens.IsKnownTrigger(instruction.TriggerToken))
+        {
+            throw new InvalidOperationException(
+                $"The multi-angle edit's trigger token '{instruction.TriggerToken}' has no camera contract in this app.");
         }
     }
 }

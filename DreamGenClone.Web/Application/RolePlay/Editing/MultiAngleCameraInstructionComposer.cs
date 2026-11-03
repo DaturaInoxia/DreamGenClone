@@ -22,7 +22,8 @@ public static class MultiAngleCameraInstructionComposer
     public static string Compose(
         MultiAngleAzimuth azimuth,
         MultiAngleElevation elevation,
-        MultiAngleDistance distance)
+        MultiAngleDistance distance,
+        string? trigger = null)
     {
         if (!Enum.IsDefined(azimuth))
             throw new InvalidOperationException($"Azimuth '{(int)azimuth}' is not a known multi-angle azimuth.");
@@ -31,6 +32,7 @@ public static class MultiAngleCameraInstructionComposer
         if (!Enum.IsDefined(distance))
             throw new InvalidOperationException($"Distance '{(int)distance}' is not a known multi-angle distance.");
 
-        return MultiAngleCameraTokens.Instruction(azimuth, elevation, distance);
+        return MultiAngleCameraTokens.Instruction(
+            trigger ?? MultiAngleCameraTokens.Trigger, azimuth, elevation, distance);
     }
 }

@@ -29,11 +29,31 @@ public interface IScenarioLocationContainerService
         Scenario scenario,
         CancellationToken cancellationToken = default);
 
-    /// <summary>The containers currently mapped to a scenario, keyed by scenario location id (null key = the world).</summary>
-    Task<IReadOnlyDictionary<string?, string>> ListMappedContainerIdsAsync(
+    /// <summary>
+    /// The container each scenario location currently resolves to, keyed by scenario location id. A location with no
+    /// container yet is absent from the map.
+    /// </summary>
+    /// <remarks>
+    /// The world container is deliberately NOT a key here: a dictionary cannot hold a null key, and the world already
+    /// has a home on <see cref="WorldLocationSetting.AssetContainerId"/>. Resolution follows the same order as
+    /// <see cref="EnsureContainersAsync"/> — the durable <see cref="Location.LocationNodeId"/> wins over the legacy
+    /// scenario-location mapping.
+    /// </remarks>
+    Task<IReadOnlyDictionary<string, string>> ListMappedContainerIdsAsync(
+        Scenario scenario,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Each scenario location's linked container, resolved by the durable node id (B-168) and carrying the
+    /// container's display NAME, so a surface can show what the place is called instead of a raw id.
+    /// </summary>
+    Task<IReadOnlyList<ScenarioLocationContainerLink>> ListMappedContainersAsync(
         Scenario scenario,
         CancellationToken cancellationToken = default);
 }
+
+/// <summary>A scenario location's linked container, with the name to show and the id to navigate by.</summary>
+public sealed record ScenarioLocationContainerLink(string LocationId, string ContainerId, string ContainerName);
 
 /// <summary>What one <see cref="IScenarioLocationContainerService.EnsureContainersAsync"/> pass created or reused.</summary>
 public sealed record ScenarioContainerSyncResult(

@@ -120,15 +120,21 @@ public sealed class SceneAssetService : ISceneAssetService
             && string.Equals(parentAssetId, assetId, StringComparison.Ordinal))
             throw new InvalidOperationException($"Location container '{assetId}' cannot be its own parent.");
 
-        if (!string.IsNullOrWhiteSpace(description))
-            asset.Prompt = description.Trim();
-        asset.Name = name.Trim();
-        asset.ParentAssetId = string.IsNullOrWhiteSpace(parentAssetId) ? null : parentAssetId.Trim();
-        asset.UpdatedUtc = DateTime.UtcNow;
+        if (asset.ProductionApprovalStatus is not null
+            && asset.ProductionApprovalStatus != SceneAssetProductionApprovalStatus.Draft)
+        {
+            throw new InvalidOperationException(
+                $"Scene asset '{assetId}' is {asset.ProductionApprovalStatus} for production and is immutable; create a new asset version instead.");
+        }
 
-        // UpsertAsync refuses an approved container, which is the immutability rule and not a limitation here.
-        await _repository.UpsertAsync(asset, cancellationToken);
-        return asset;
+        // A narrow UPDATE, never an upsert: INSERT OR REPLACE would delete the row and trip the images' foreign key,
+        // which is exactly what made "move to parent" fail on a container that has images.
+        return await _repository.UpdateLocationContainerAsync(
+            assetId,
+            name,
+            string.IsNullOrWhiteSpace(description) ? null : description.Trim(),
+            string.IsNullOrWhiteSpace(parentAssetId) ? null : parentAssetId.Trim(),
+            cancellationToken);
     }
 
     public async Task<SceneAssetImage> AddGeneratedImageAsync(
@@ -484,6 +490,78 @@ public sealed class SceneAssetService : ISceneAssetService
         var named = await _repository.SetImageDisplayNameAsync(imageId, displayName, cancellationToken);
         _logger.LogInformation("Scene asset image named: ImageId={ImageId}, Name={Name}", named.Id, named.DisplayName);
         return named;
+    }
+
+    /// <summary>
+    /// Writes a location node's kind, RP narrative and fixed path-hint bitmask (B-168). The node's image prompt is the
+    /// existing <c>Prompt</c>; the narrative is deliberately a separate field and is never pressed into its job.
+    /// </summary>
+    public async Task<SceneAsset> SetLocationNodeAsync(
+        string assetId,
+        LocationNodeKind nodeKind,
+        string? narrativeDescription,
+        LocationPathHint pathHints,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(assetId))
+            throw new InvalidOperationException("A location node id is required.");
+
+        var saved = await _repository.SetLocationNodeAsync(
+            assetId, nodeKind, narrativeDescription, pathHints, cancellationToken);
+        _logger.LogInformation(
+            "Saved location node: AssetId={AssetId}, Kind={Kind}, Hints={Hints}",
+            saved.Id, saved.LocationNodeKind, saved.PathHints);
+        return saved;
+    }
+
+    /// <summary>
+    /// Writes (or clears, when both texts are blank) a location node's hidden-voyeur vantage text (B-168).
+    /// </summary>
+    public async Task<SceneAsset> SetVoyeurVariantAsync(
+        string assetId,
+        string? narrativeDescription,
+        string? imagePrompt,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(assetId))
+            throw new InvalidOperationException("A location node id is required.");
+
+        var saved = await _repository.SetVoyeurVariantAsync(
+            assetId, narrativeDescription, imagePrompt, cancellationToken);
+        _logger.LogInformation("Saved voyeur variant: AssetId={AssetId}", saved.Id);
+        return saved;
+    }
+
+    /// <summary>Sets a node's manual order among its siblings (B-168).</summary>
+    public async Task SetSortOrderAsync(
+        string assetId,
+        int? sortOrder,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(assetId))
+            throw new InvalidOperationException("A location node id is required.");
+        await _repository.SetSortOrderAsync(assetId, sortOrder, cancellationToken);
+    }
+
+    /// <summary>Moves every image of one asset to another, keeping the images' identity and approval (B-168 merge).</summary>
+    public Task<int> ReassignImagesAsync(
+        string fromAssetId,
+        string toAssetId,
+        CancellationToken cancellationToken = default)
+        => _repository.ReassignImagesAsync(fromAssetId, toAssetId, cancellationToken);
+
+    /// <summary>Reclassifies an asset's type (B-168), so it moves between the tree's type groups.</summary>
+    public async Task<SceneAsset> SetAssetTypeAsync(
+        string assetId,
+        SceneAssetType type,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(assetId))
+            throw new InvalidOperationException("An asset id is required.");
+
+        var updated = await _repository.SetTypeAsync(assetId, type, cancellationToken);
+        _logger.LogInformation("Changed asset type: AssetId={AssetId}, Type={Type}", updated.Id, updated.Type);
+        return updated;
     }
 
     public async Task<SceneAssetImage> ApproveImageForProductionAsync(

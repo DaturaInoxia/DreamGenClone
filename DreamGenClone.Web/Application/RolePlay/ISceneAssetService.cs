@@ -269,6 +269,55 @@ public interface ISceneAssetService
         => throw new NotSupportedException(
             $"'{nameof(SetImageDisplayNameAsync)}' is not implemented by {GetType().Name}, so this image cannot be named.");
 
+    /// <summary>
+    /// Writes a location node's kind, RP narrative and fixed path-hint bitmask (B-168). Implemented by
+    /// <c>SceneAssetService</c>; the default refuses loudly.
+    /// </summary>
+    Task<SceneAsset> SetLocationNodeAsync(
+        string assetId,
+        LocationNodeKind nodeKind,
+        string? narrativeDescription,
+        LocationPathHint pathHints,
+        CancellationToken cancellationToken = default)
+        => throw new NotSupportedException(
+            $"'{nameof(SetLocationNodeAsync)}' is not implemented by {GetType().Name}, so this asset cannot be saved as a location node.");
+
+    /// <summary>
+    /// Writes (or clears, when both texts are blank) a location node's hidden-voyeur vantage text (B-168).
+    /// Implemented by <c>SceneAssetService</c>; the default refuses loudly.
+    /// </summary>
+    Task<SceneAsset> SetVoyeurVariantAsync(
+        string assetId,
+        string? narrativeDescription,
+        string? imagePrompt,
+        CancellationToken cancellationToken = default)
+        => throw new NotSupportedException(
+            $"'{nameof(SetVoyeurVariantAsync)}' is not implemented by {GetType().Name}, so this asset has no voyeur variant to save.");
+
+    /// <summary>Sets a node's manual order among its siblings (B-168). Implemented by <c>SceneAssetService</c>.</summary>
+    Task SetSortOrderAsync(
+        string assetId,
+        int? sortOrder,
+        CancellationToken cancellationToken = default)
+        => throw new NotSupportedException(
+            $"'{nameof(SetSortOrderAsync)}' is not implemented by {GetType().Name}, so this asset's order cannot be saved.");
+
+    /// <summary>Moves every image of one asset to another, keeping the images' identity and approval (B-168 merge).</summary>
+    Task<int> ReassignImagesAsync(
+        string fromAssetId,
+        string toAssetId,
+        CancellationToken cancellationToken = default)
+        => throw new NotSupportedException(
+            $"'{nameof(ReassignImagesAsync)}' is not implemented by {GetType().Name}, so these images cannot be moved.");
+
+    /// <summary>Reclassifies an asset's TYPE (B-168), so an asset can move between the tree's type groups.</summary>
+    Task<SceneAsset> SetAssetTypeAsync(
+        string assetId,
+        SceneAssetType type,
+        CancellationToken cancellationToken = default)
+        => throw new NotSupportedException(
+            $"'{nameof(SetAssetTypeAsync)}' is not implemented by {GetType().Name}, so this asset's type cannot be changed.");
+
     Task<IReadOnlyList<SceneAssetImage>> ListImagesByCandidateBatchAsync(
         string candidateBatchId, CancellationToken cancellationToken = default);
 

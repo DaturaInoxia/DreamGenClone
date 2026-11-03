@@ -449,6 +449,23 @@ public sealed class MediaEditImageEditingJobHandlerTests
     }
 
     [Fact]
+    public async Task PushInCropRun_ThroughTheHandler_WritesTheZoomedWindow()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        var (cropImageId, job) = await fixture.EnqueueAssetCropAsync(
+            mode: ImageCropMode.PushIn, zoomFactor: 2.0, centerXPercent: 50, centerYPercent: 50);
+        var handler = fixture.BuildCropHandler(new RecordingImageEditor());
+
+        await handler.HandleAsync(job);
+
+        // The fixture source is 8x6; a 2x push-in keeps the middle 4x3.
+        var cropped = await fixture.Assets.GetImageAsync(cropImageId);
+        Assert.Equal(SceneAssetStatus.Complete, cropped!.Status);
+        Assert.Equal(4, cropped.Width);
+        Assert.Equal(3, cropped.Height);
+    }
+
+    [Fact]
     public async Task Payload_WithoutAnOperationKind_FailsFastWithoutTouchingTheImage()
     {
         await using var fixture = await Fixture.CreateAsync();
@@ -1083,14 +1100,19 @@ public sealed class MediaEditImageEditingJobHandlerTests
             ImageCropMode mode = ImageCropMode.Framing,
             ImageCropHeadMeasurement? measurement = null,
             double targetAspect = 1.0,
-            double headroomPercent = 50)
+            double headroomPercent = 50,
+            double zoomFactor = 1.0,
+            double centerXPercent = 50,
+            double centerYPercent = 50)
         {
             CropSourceImageId = await CreateDecodableSourceAsync();
             var cropSource = await Assets.GetImageAsync(CropSourceImageId);
             CropSourceSha256 = cropSource!.Sha256!;
 
             var operation = MediaEditOperation.ForCrop(new MediaEditCropOperation(
-                mode, new ImageCropSettings(targetAspect, headroomPercent, 50), measurement));
+                mode,
+                new ImageCropSettings(targetAspect, headroomPercent, 50, zoomFactor, centerXPercent, centerYPercent),
+                measurement));
 
             var image = new SceneAssetImage
             {

@@ -41,6 +41,13 @@ public sealed record SceneImageModelChoice(
     public bool SupportsMultiAngleCamera { get; init; }
 
     /// <summary>
+    /// The trigger token of this model's multi-angle LoRA (<c>&lt;sks&gt;</c> for the 2511 adapter, <c>&lt;qma&gt;</c>
+    /// for the 2.1 QMA adapter). Null for models that are not camera models; the Camera tab derives the instruction
+    /// from the selected model's own token instead of hardcoding one adapter's grammar.
+    /// </summary>
+    public string? CameraTrigger { get; init; }
+
+    /// <summary>
     /// The visual strategies this model can actually execute (<c>TextOnly</c> plus each declared and qualified
     /// graph strategy), so a reference panel offers the selected model's real capabilities instead of a list frozen
     /// per page. A model whose identity travels as its own reference images therefore offers

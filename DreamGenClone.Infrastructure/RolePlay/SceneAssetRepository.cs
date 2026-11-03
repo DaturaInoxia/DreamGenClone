@@ -31,19 +31,7 @@ public sealed class SceneAssetRepository : ISceneAssetRepository, ILocationImage
         await EnsureSchemaAsync(connection, cancellationToken);
 
         await using var command = connection.CreateCommand();
-        command.CommandText = """
-            SELECT Id, Name, Kind, Status, Prompt, SourceAssetId, ModelSnapshotJson, FileRelativePath,
-                   MediaType, Width, Height, ByteLength, Sha256, FaceView, IdentityPackId, CharacterProfileId,
-                     ErrorMessage, CreatedUtc, StartedUtc, CompletedUtc, UpdatedUtc, Type, AssociationMetadataJson,
-                                         SourceApprovalDecisionId, SourceSceneImageId, SourceSha256, SourceProvenanceJson,
-                                         CandidateBatchId, CandidateDecision, CandidateNotes, CandidateSourceAssetId,
-                                         ProductionApprovalStatus, ConsentState, LicenseState, LicenseLabel, ApprovedUseScope,
-                                         ContentPolicyKey, CompatibilityMetadataJson, ProductionVersion, SupersedesAssetId, ProductionApprovedUtc,
-                                         IsContainerOnly, ViewDescriptorJson, BodyView, BodyState,
-                                         ParentAssetId, ScenarioLocationId, ScenarioId
-            FROM SceneAssets
-            WHERE Id = $id;
-            """;
+        command.CommandText = $"SELECT {AssetSelectColumns} FROM SceneAssets WHERE Id = $id;";
         command.Parameters.AddWithValue("$id", assetId.Trim());
 
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
@@ -62,19 +50,7 @@ public sealed class SceneAssetRepository : ISceneAssetRepository, ILocationImage
         await EnsureSchemaAsync(connection, cancellationToken);
 
         await using var command = connection.CreateCommand();
-        command.CommandText = """
-            SELECT Id, Name, Kind, Status, Prompt, SourceAssetId, ModelSnapshotJson, FileRelativePath,
-                   MediaType, Width, Height, ByteLength, Sha256, FaceView, IdentityPackId, CharacterProfileId,
-                     ErrorMessage, CreatedUtc, StartedUtc, CompletedUtc, UpdatedUtc, Type, AssociationMetadataJson,
-                                         SourceApprovalDecisionId, SourceSceneImageId, SourceSha256, SourceProvenanceJson,
-                                         CandidateBatchId, CandidateDecision, CandidateNotes, CandidateSourceAssetId,
-                                         ProductionApprovalStatus, ConsentState, LicenseState, LicenseLabel, ApprovedUseScope,
-                                         ContentPolicyKey, CompatibilityMetadataJson, ProductionVersion, SupersedesAssetId, ProductionApprovedUtc,
-                                         IsContainerOnly, ViewDescriptorJson, BodyView, BodyState,
-                                         ParentAssetId, ScenarioLocationId, ScenarioId
-            FROM SceneAssets
-            ORDER BY CreatedUtc DESC;
-            """;
+        command.CommandText = $"SELECT {AssetSelectColumns} FROM SceneAssets ORDER BY CreatedUtc DESC;";
 
         var results = new List<SceneAsset>();
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
@@ -96,20 +72,7 @@ public sealed class SceneAssetRepository : ISceneAssetRepository, ILocationImage
         await EnsureSchemaAsync(connection, cancellationToken);
 
         await using var command = connection.CreateCommand();
-        command.CommandText = """
-            SELECT Id, Name, Kind, Status, Prompt, SourceAssetId, ModelSnapshotJson, FileRelativePath,
-                   MediaType, Width, Height, ByteLength, Sha256, FaceView, IdentityPackId, CharacterProfileId,
-                     ErrorMessage, CreatedUtc, StartedUtc, CompletedUtc, UpdatedUtc, Type, AssociationMetadataJson,
-                                         SourceApprovalDecisionId, SourceSceneImageId, SourceSha256, SourceProvenanceJson,
-                                         CandidateBatchId, CandidateDecision, CandidateNotes, CandidateSourceAssetId,
-                                         ProductionApprovalStatus, ConsentState, LicenseState, LicenseLabel, ApprovedUseScope,
-                                         ContentPolicyKey, CompatibilityMetadataJson, ProductionVersion, SupersedesAssetId, ProductionApprovedUtc,
-                                         IsContainerOnly, ViewDescriptorJson, BodyView, BodyState,
-                                         ParentAssetId, ScenarioLocationId, ScenarioId
-            FROM SceneAssets
-            WHERE IdentityPackId = $packId
-            ORDER BY CreatedUtc ASC;
-            """;
+        command.CommandText = $"SELECT {AssetSelectColumns} FROM SceneAssets WHERE IdentityPackId = $packId ORDER BY CreatedUtc ASC;";
         command.Parameters.AddWithValue("$packId", identityPackId.Trim());
 
         var results = new List<SceneAsset>();
@@ -132,19 +95,7 @@ public sealed class SceneAssetRepository : ISceneAssetRepository, ILocationImage
         await EnsureSchemaAsync(connection, cancellationToken);
 
         await using var command = connection.CreateCommand();
-        command.CommandText = """
-            SELECT Id, Name, Kind, Status, Prompt, SourceAssetId, ModelSnapshotJson, FileRelativePath,
-                   MediaType, Width, Height, ByteLength, Sha256, FaceView, IdentityPackId, CharacterProfileId,
-                     ErrorMessage, CreatedUtc, StartedUtc, CompletedUtc, UpdatedUtc, Type, AssociationMetadataJson,
-                                         SourceApprovalDecisionId, SourceSceneImageId, SourceSha256, SourceProvenanceJson,
-                                         CandidateBatchId, CandidateDecision, CandidateNotes, CandidateSourceAssetId,
-                                         ProductionApprovalStatus, ConsentState, LicenseState, LicenseLabel, ApprovedUseScope,
-                                         ContentPolicyKey, CompatibilityMetadataJson, ProductionVersion, SupersedesAssetId, ProductionApprovedUtc,
-                                         IsContainerOnly
-            FROM SceneAssets
-            WHERE CandidateBatchId = $candidateBatchId
-            ORDER BY CreatedUtc ASC;
-            """;
+        command.CommandText = $"SELECT {AssetSelectColumns} FROM SceneAssets WHERE CandidateBatchId = $candidateBatchId ORDER BY CreatedUtc ASC;";
         command.Parameters.AddWithValue("$candidateBatchId", candidateBatchId.Trim());
 
         var results = new List<SceneAsset>();
@@ -853,7 +804,9 @@ public sealed class SceneAssetRepository : ISceneAssetRepository, ILocationImage
                 ProductionApprovalStatus, ConsentState, LicenseState, LicenseLabel, ApprovedUseScope,
                 ContentPolicyKey, CompatibilityMetadataJson, ProductionVersion, SupersedesAssetId, ProductionApprovedUtc,
                 IsContainerOnly, ViewDescriptorJson, BodyView, BodyState,
-                ParentAssetId, ScenarioLocationId, ScenarioId)
+                ParentAssetId, ScenarioLocationId, ScenarioId,
+                LocationNodeKind, NarrativeDescription, PathHints, VoyeurNarrativeDescription, VoyeurImagePrompt,
+                SortOrder)
             VALUES (
                 $id, $name, $kind, $status, $prompt, $sourceAssetId, $modelSnapshotJson, $fileRelativePath,
                 $mediaType, $width, $height, $byteLength, $sha256, $faceView, $identityPackId, $characterProfileId,
@@ -863,7 +816,9 @@ public sealed class SceneAssetRepository : ISceneAssetRepository, ILocationImage
                 $productionApprovalStatus, $consentState, $licenseState, $licenseLabel, $approvedUseScope,
                 $contentPolicyKey, $compatibilityMetadataJson, $productionVersion, $supersedesAssetId, $productionApprovedUtc,
                 $isContainerOnly, $viewDescriptorJson, $bodyView, $bodyState,
-                $parentAssetId, $scenarioLocationId, $scenarioId);
+                $parentAssetId, $scenarioLocationId, $scenarioId,
+                $locationNodeKind, $narrativeDescription, $pathHints, $voyeurNarrativeDescription, $voyeurImagePrompt,
+                $sortOrder);
             """;
         command.Parameters.AddWithValue("$id", asset.Id.Trim());
         command.Parameters.AddWithValue("$name", asset.Name ?? string.Empty);
@@ -896,6 +851,12 @@ public sealed class SceneAssetRepository : ISceneAssetRepository, ILocationImage
         command.Parameters.AddWithValue("$parentAssetId", (object?)asset.ParentAssetId ?? DBNull.Value);
         command.Parameters.AddWithValue("$scenarioLocationId", (object?)asset.ScenarioLocationId ?? DBNull.Value);
         command.Parameters.AddWithValue("$scenarioId", (object?)asset.ScenarioId ?? DBNull.Value);
+        command.Parameters.AddWithValue("$locationNodeKind", (object?)asset.LocationNodeKind?.ToString() ?? DBNull.Value);
+        command.Parameters.AddWithValue("$narrativeDescription", (object?)asset.NarrativeDescription ?? DBNull.Value);
+        command.Parameters.AddWithValue("$pathHints", asset.PathHints is null ? DBNull.Value : (object)(int)asset.PathHints.Value);
+        command.Parameters.AddWithValue("$voyeurNarrativeDescription", (object?)asset.VoyeurNarrativeDescription ?? DBNull.Value);
+        command.Parameters.AddWithValue("$voyeurImagePrompt", (object?)asset.VoyeurImagePrompt ?? DBNull.Value);
+        command.Parameters.AddWithValue("$sortOrder", (object?)asset.SortOrder ?? DBNull.Value);
 
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
@@ -932,6 +893,219 @@ public sealed class SceneAssetRepository : ISceneAssetRepository, ILocationImage
         command.Parameters.AddWithValue("$id", assetId.Trim());
         if (await command.ExecuteNonQueryAsync(cancellationToken) != 1)
             throw new InvalidOperationException($"Scene asset '{assetId}' was not found.");
+    }
+
+    /// <summary>
+    /// Writes a location node's kind, RP narrative and fixed path-hint bitmask (B-168). The ONE writer of those three
+    /// columns, so an ordinary asset upsert (a container rename, a status change) cannot erase text an operator wrote.
+    /// </summary>
+    /// <remarks>
+    /// The hint mask is validated against the code-owned vocabulary first: an unknown bit is refused by name rather
+    /// than stored, because a hint the RP selection step cannot recognise would silently never match.
+    /// </remarks>
+    public async Task<SceneAsset> SetLocationNodeAsync(
+        string assetId,
+        LocationNodeKind nodeKind,
+        string? narrativeDescription,
+        LocationPathHint pathHints,
+        CancellationToken cancellationToken = default)
+    {
+        Require(assetId, "Asset id");
+        if (!Enum.IsDefined(nodeKind))
+            throw new InvalidOperationException($"'{nodeKind}' is not a location node kind.");
+        var validated = LocationPathHintCatalog.Validate(pathHints);
+
+        await using var connection = new SqliteConnection(_connectionString);
+        await connection.OpenAsync(cancellationToken);
+        await EnsureSchemaAsync(connection, cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            UPDATE SceneAssets
+            SET LocationNodeKind = $nodeKind,
+                NarrativeDescription = $narrativeDescription,
+                PathHints = $pathHints,
+                UpdatedUtc = $updatedUtc
+            WHERE Id = $id;
+            """;
+        command.Parameters.AddWithValue("$nodeKind", nodeKind.ToString());
+        command.Parameters.AddWithValue(
+            "$narrativeDescription",
+            string.IsNullOrWhiteSpace(narrativeDescription) ? DBNull.Value : narrativeDescription.Trim());
+        command.Parameters.AddWithValue("$pathHints", (int)validated);
+        command.Parameters.AddWithValue("$updatedUtc", DateTime.UtcNow.ToString("O"));
+        command.Parameters.AddWithValue("$id", assetId.Trim());
+        if (await command.ExecuteNonQueryAsync(cancellationToken) != 1)
+            throw new InvalidOperationException(
+                $"Scene asset '{assetId}' was not found, so it cannot be saved as a location node.");
+
+        return await GetAsync(assetId, cancellationToken)
+            ?? throw new InvalidOperationException(
+                $"Scene asset '{assetId}' was not found after being saved as a location node.");
+    }
+
+    /// <summary>
+    /// Writes (or clears, when both texts are blank) a location node's hidden-voyeur vantage text (B-168). The ONE
+    /// writer of the two voyeur text columns. The voyeur feature is TEXT ONLY — it does not tag images.
+    /// </summary>
+    public async Task<SceneAsset> SetVoyeurVariantAsync(
+        string assetId,
+        string? narrativeDescription,
+        string? imagePrompt,
+        CancellationToken cancellationToken = default)
+    {
+        Require(assetId, "Asset id");
+
+        var narrative = string.IsNullOrWhiteSpace(narrativeDescription) ? null : narrativeDescription.Trim();
+        var prompt = string.IsNullOrWhiteSpace(imagePrompt) ? null : imagePrompt.Trim();
+
+        await using var connection = new SqliteConnection(_connectionString);
+        await connection.OpenAsync(cancellationToken);
+        await EnsureSchemaAsync(connection, cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            UPDATE SceneAssets
+            SET VoyeurNarrativeDescription = $narrativeDescription,
+                VoyeurImagePrompt = $imagePrompt,
+                UpdatedUtc = $updatedUtc
+            WHERE Id = $id;
+            """;
+        command.Parameters.AddWithValue("$narrativeDescription", (object?)narrative ?? DBNull.Value);
+        command.Parameters.AddWithValue("$imagePrompt", (object?)prompt ?? DBNull.Value);
+        command.Parameters.AddWithValue("$updatedUtc", DateTime.UtcNow.ToString("O"));
+        command.Parameters.AddWithValue("$id", assetId.Trim());
+        if (await command.ExecuteNonQueryAsync(cancellationToken) != 1)
+            throw new InvalidOperationException(
+                $"Scene asset '{assetId}' was not found, so it has no voyeur variant to save.");
+
+        return await GetAsync(assetId, cancellationToken)
+            ?? throw new InvalidOperationException(
+                $"Scene asset '{assetId}' was not found after its voyeur variant was saved.");
+    }
+
+    /// <summary>
+    /// Sets a node's manual order among its siblings (B-168). A narrow UPDATE: ordering is an operator decision and
+    /// must not be lost when an unrelated field of the row is saved.
+    /// </summary>
+    public async Task SetSortOrderAsync(
+        string assetId,
+        int? sortOrder,
+        CancellationToken cancellationToken = default)
+    {
+        Require(assetId, "Asset id");
+
+        await using var connection = new SqliteConnection(_connectionString);
+        await connection.OpenAsync(cancellationToken);
+        await EnsureSchemaAsync(connection, cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText =
+            "UPDATE SceneAssets SET SortOrder = $sortOrder, UpdatedUtc = $updatedUtc WHERE Id = $id;";
+        command.Parameters.AddWithValue("$sortOrder", (object?)sortOrder ?? DBNull.Value);
+        command.Parameters.AddWithValue("$updatedUtc", DateTime.UtcNow.ToString("O"));
+        command.Parameters.AddWithValue("$id", assetId.Trim());
+        if (await command.ExecuteNonQueryAsync(cancellationToken) != 1)
+            throw new InvalidOperationException($"Scene asset '{assetId}' was not found, so its order was not saved.");
+    }
+
+    /// <summary>
+    /// Moves every image of one asset to another (B-168 merge). The images keep their identity, approval and
+    /// production version; only the owning container changes, so a merge never re-approves or re-renders anything.
+    /// </summary>
+    public async Task<int> ReassignImagesAsync(
+        string fromAssetId,
+        string toAssetId,
+        CancellationToken cancellationToken = default)
+    {
+        Require(fromAssetId, "Source asset id");
+        Require(toAssetId, "Target asset id");
+        if (string.Equals(fromAssetId, toAssetId, StringComparison.Ordinal))
+        {
+            return 0;
+        }
+
+        await using var connection = new SqliteConnection(_connectionString);
+        await connection.OpenAsync(cancellationToken);
+        await EnsureSchemaAsync(connection, cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText =
+            "UPDATE SceneAssetImages SET AssetId = $to, UpdatedUtc = $updatedUtc WHERE AssetId = $from;";
+        command.Parameters.AddWithValue("$to", toAssetId.Trim());
+        command.Parameters.AddWithValue("$updatedUtc", DateTime.UtcNow.ToString("O"));
+        command.Parameters.AddWithValue("$from", fromAssetId.Trim());
+        return await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Corrects a location container's name, prompt and parent with a narrow UPDATE. Never INSERT OR REPLACE: that
+    /// deletes the row and trips the images' foreign key.
+    /// </summary>
+    public async Task<SceneAsset> UpdateLocationContainerAsync(
+        string assetId,
+        string name,
+        string? prompt,
+        string? parentAssetId,
+        CancellationToken cancellationToken = default)
+    {
+        Require(assetId, "Asset id");
+        Require(name, "Location container name");
+
+        await using var connection = new SqliteConnection(_connectionString);
+        await connection.OpenAsync(cancellationToken);
+        await EnsureSchemaAsync(connection, cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            UPDATE SceneAssets
+            SET Name = $name,
+                Prompt = CASE WHEN $prompt IS NULL THEN Prompt ELSE $prompt END,
+                ParentAssetId = $parentAssetId,
+                UpdatedUtc = $updatedUtc
+            WHERE Id = $id;
+            """;
+        command.Parameters.AddWithValue("$name", name.Trim());
+        command.Parameters.AddWithValue(
+            "$prompt",
+            string.IsNullOrWhiteSpace(prompt) ? DBNull.Value : prompt.Trim());
+        command.Parameters.AddWithValue(
+            "$parentAssetId",
+            string.IsNullOrWhiteSpace(parentAssetId) ? DBNull.Value : parentAssetId.Trim());
+        command.Parameters.AddWithValue("$updatedUtc", DateTime.UtcNow.ToString("O"));
+        command.Parameters.AddWithValue("$id", assetId.Trim());
+        if (await command.ExecuteNonQueryAsync(cancellationToken) != 1)
+            throw new InvalidOperationException(
+                $"Scene asset '{assetId}' was not found, so its container fields were not updated.");
+
+        return await GetAsync(assetId, cancellationToken)
+            ?? throw new InvalidOperationException(
+                $"Scene asset '{assetId}' was not found after its container fields were updated.");
+    }
+
+    /// <summary>Reclassifies an asset's type with a narrow UPDATE (B-168): the row is not deleted, so its images stay.</summary>
+    public async Task<SceneAsset> SetTypeAsync(
+        string assetId,
+        SceneAssetType type,
+        CancellationToken cancellationToken = default)
+    {
+        Require(assetId, "Asset id");
+        if (!Enum.IsDefined(type))
+        {
+            throw new InvalidOperationException($"'{type}' is not an asset type.");
+        }
+
+        await using var connection = new SqliteConnection(_connectionString);
+        await connection.OpenAsync(cancellationToken);
+        await EnsureSchemaAsync(connection, cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText =
+            "UPDATE SceneAssets SET Type = $type, UpdatedUtc = $updatedUtc WHERE Id = $id;";
+        command.Parameters.AddWithValue("$type", type.ToString());
+        command.Parameters.AddWithValue("$updatedUtc", DateTime.UtcNow.ToString("O"));
+        command.Parameters.AddWithValue("$id", assetId.Trim());
+        if (await command.ExecuteNonQueryAsync(cancellationToken) != 1)
+            throw new InvalidOperationException(
+                $"Scene asset '{assetId}' was not found, so its type was not changed.");
+
+        return await GetAsync(assetId, cancellationToken)
+            ?? throw new InvalidOperationException(
+                $"Scene asset '{assetId}' was not found after its type was changed.");
     }
 
     public async Task<SceneAsset> ApproveForProductionAsync(
@@ -1292,8 +1466,33 @@ public sealed class SceneAssetRepository : ISceneAssetRepository, ILocationImage
             ,ParentAssetId = reader.IsDBNull(45) ? null : reader.GetString(45)
             ,ScenarioLocationId = reader.IsDBNull(46) ? null : reader.GetString(46)
             ,ScenarioId = reader.IsDBNull(47) ? null : reader.GetString(47)
+            // Appended LAST, in the same order as AssetSelectColumns: this reader is ordinal.
+            ,LocationNodeKind = reader.IsDBNull(48) ? null : ParseEnum<LocationNodeKind>(reader.GetString(48), id, "SceneAssets")
+            ,NarrativeDescription = reader.IsDBNull(49) ? null : reader.GetString(49)
+            ,PathHints = reader.IsDBNull(50) ? null : (LocationPathHint)reader.GetInt32(50)
+            ,VoyeurNarrativeDescription = reader.IsDBNull(51) ? null : reader.GetString(51)
+            ,VoyeurImagePrompt = reader.IsDBNull(52) ? null : reader.GetString(52)
+            ,SortOrder = reader.IsDBNull(53) ? null : reader.GetInt32(53)
         };
     }
+
+    /// <summary>
+    /// The ONE asset column list. Every read uses it, so a new column cannot be added to one query and forgotten in
+    /// another — the ordinal reader would otherwise silently shift onto the wrong property.
+    /// </summary>
+    private const string AssetSelectColumns = """
+        Id, Name, Kind, Status, Prompt, SourceAssetId, ModelSnapshotJson, FileRelativePath,
+        MediaType, Width, Height, ByteLength, Sha256, FaceView, IdentityPackId, CharacterProfileId,
+        ErrorMessage, CreatedUtc, StartedUtc, CompletedUtc, UpdatedUtc, Type, AssociationMetadataJson,
+        SourceApprovalDecisionId, SourceSceneImageId, SourceSha256, SourceProvenanceJson,
+        CandidateBatchId, CandidateDecision, CandidateNotes, CandidateSourceAssetId,
+        ProductionApprovalStatus, ConsentState, LicenseState, LicenseLabel, ApprovedUseScope,
+        ContentPolicyKey, CompatibilityMetadataJson, ProductionVersion, SupersedesAssetId, ProductionApprovedUtc,
+        IsContainerOnly, ViewDescriptorJson, BodyView, BodyState,
+        ParentAssetId, ScenarioLocationId, ScenarioId,
+        LocationNodeKind, NarrativeDescription, PathHints, VoyeurNarrativeDescription, VoyeurImagePrompt,
+        SortOrder
+        """;
 
     private const string ImageSelectSql = """
         SELECT Id, AssetId, Kind, Status, Prompt, SourceImageId, ModelSnapshotJson,
@@ -1564,6 +1763,12 @@ public sealed class SceneAssetRepository : ISceneAssetRepository, ILocationImage
                 ParentAssetId       TEXT NULL,
                 ScenarioLocationId  TEXT NULL,
                 ScenarioId          TEXT NULL,
+                LocationNodeKind    TEXT NULL,
+                NarrativeDescription TEXT NULL,
+                PathHints           INTEGER NULL,
+                VoyeurNarrativeDescription TEXT NULL,
+                VoyeurImagePrompt   TEXT NULL,
+                SortOrder           INTEGER NULL,
                 ErrorMessage       TEXT NULL,
                 CreatedUtc         TEXT NOT NULL,
                 StartedUtc         TEXT NULL,
@@ -1604,7 +1809,14 @@ public sealed class SceneAssetRepository : ISceneAssetRepository, ILocationImage
             ("BodyState", "ALTER TABLE SceneAssets ADD COLUMN BodyState TEXT NULL"),
             ("ParentAssetId", "ALTER TABLE SceneAssets ADD COLUMN ParentAssetId TEXT NULL"),
             ("ScenarioLocationId", "ALTER TABLE SceneAssets ADD COLUMN ScenarioLocationId TEXT NULL"),
-            ("ScenarioId", "ALTER TABLE SceneAssets ADD COLUMN ScenarioId TEXT NULL")
+            ("ScenarioId", "ALTER TABLE SceneAssets ADD COLUMN ScenarioId TEXT NULL"),
+            // B-168: the location node's role, RP narrative, fixed path-hint bitmask and hidden-voyeur vantage.
+            ("LocationNodeKind", "ALTER TABLE SceneAssets ADD COLUMN LocationNodeKind TEXT NULL"),
+            ("NarrativeDescription", "ALTER TABLE SceneAssets ADD COLUMN NarrativeDescription TEXT NULL"),
+            ("PathHints", "ALTER TABLE SceneAssets ADD COLUMN PathHints INTEGER NULL"),
+            ("VoyeurNarrativeDescription", "ALTER TABLE SceneAssets ADD COLUMN VoyeurNarrativeDescription TEXT NULL"),
+            ("VoyeurImagePrompt", "ALTER TABLE SceneAssets ADD COLUMN VoyeurImagePrompt TEXT NULL"),
+            ("SortOrder", "ALTER TABLE SceneAssets ADD COLUMN SortOrder INTEGER NULL")
         })
         {
             await using var check = connection.CreateCommand();
@@ -1621,6 +1833,29 @@ public sealed class SceneAssetRepository : ISceneAssetRepository, ILocationImage
             WHERE SourceApprovalDecisionId IS NOT NULL;
             """;
         await unique.ExecuteNonQueryAsync(cancellationToken);
+
+        // B-168: ONE container per scenario location. Guarded on the data being clean, so a legacy DB that still has
+        // duplicates is not bricked at open; the create path pre-checks and refuses a second container regardless.
+        await using (var duplicateCheck = connection.CreateCommand())
+        {
+            duplicateCheck.CommandText = """
+                SELECT COUNT(*) FROM (
+                    SELECT ScenarioId, ScenarioLocationId FROM SceneAssets
+                    WHERE ScenarioId IS NOT NULL AND ScenarioLocationId IS NOT NULL
+                    GROUP BY ScenarioId, ScenarioLocationId HAVING COUNT(*) > 1);
+                """;
+            var hasDuplicates = Convert.ToInt32(await duplicateCheck.ExecuteScalarAsync(cancellationToken)) > 0;
+            if (!hasDuplicates)
+            {
+                await using var scenarioLocationUnique = connection.CreateCommand();
+                scenarioLocationUnique.CommandText = """
+                    CREATE UNIQUE INDEX IF NOT EXISTS UX_SceneAssets_ScenarioLocation
+                    ON SceneAssets (ScenarioId, ScenarioLocationId)
+                    WHERE ScenarioId IS NOT NULL AND ScenarioLocationId IS NOT NULL;
+                    """;
+                await scenarioLocationUnique.ExecuteNonQueryAsync(cancellationToken);
+            }
+        }
 
         await using var imageSchema = connection.CreateCommand();
         imageSchema.CommandText = """

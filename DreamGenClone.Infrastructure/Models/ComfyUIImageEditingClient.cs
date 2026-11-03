@@ -437,8 +437,10 @@ public sealed class ComfyUIImageEditingClient : IImageEditingClient
             wf["7"]!["inputs"]!["model"] = new JsonArray(modelSourceNodeId, 0);
         }
 
-        // Editor LoRA feeds the MODEL and the CLIP: wiring only the model branch would silently apply
-        // the LoRA to half the stack (the rule the 2511 editor path learned the hard way).
+        // Editor LoRA. The 2.1 native graph's editor adapters are MODEL-ONLY files (the QMA camera LoRA carries
+        // `diffusion_model.*` tensors and no text-encoder keys), so the CLIP branch keeps reading CLIPLoader directly.
+        // This is also why this graph uses LoraLoaderModelOnly: feeding CLIP through a LoraLoader here would be a
+        // no-op at best and, with the wrong output index, a return_type_mismatch at worst.
         if (!string.IsNullOrWhiteSpace(model.LoraName))
         {
             var strength = model.LoraStrength
@@ -447,18 +449,15 @@ public sealed class ComfyUIImageEditingClient : IImageEditingClient
 
             wf["17"] = new JsonObject
             {
-                ["class_type"] = "LoraLoader",
+                ["class_type"] = "LoraLoaderModelOnly",
                 ["inputs"] = new JsonObject
                 {
                     ["lora_name"] = model.LoraName,
                     ["strength_model"] = strength,
-                    ["strength_clip"] = strength,
-                    ["model"] = new JsonArray(modelSourceNodeId, 0),
-                    ["clip"] = new JsonArray("3", 0)
+                    ["model"] = new JsonArray(modelSourceNodeId, 0)
                 }
             };
             wf["7"]!["inputs"]!["model"] = new JsonArray("17", 0);
-            encodeInputs["clip"] = new JsonArray("17", 0);
         }
 
         return wf;

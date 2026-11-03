@@ -1,3 +1,4 @@
+using System.Text.Json;
 using DreamGenClone.Domain.RolePlay;
 using DreamGenClone.Web.Application.RolePlay.Editing;
 
@@ -14,6 +15,35 @@ public sealed class MultiAngleCameraInstructionComposerTests
     public void Compose_DefaultPose_IsTheExactSksGrammar()
         => Assert.Equal("<sks> front view eye-level shot medium shot", MultiAngleCameraInstructionComposer.Compose(
             MultiAngleAzimuth.Front, MultiAngleElevation.EyeLevel, MultiAngleDistance.Medium));
+
+    [Fact]
+    public void Compose_QmaPose_IsTheExactQmaGrammar()
+        => Assert.Equal("<qma> front-right quarter view high-angle shot wide shot", MultiAngleCameraInstructionComposer.Compose(
+            MultiAngleAzimuth.FrontRight, MultiAngleElevation.HighAngle, MultiAngleDistance.Wide,
+            MultiAngleCameraTokens.QmaTrigger));
+
+    [Theory]
+    [InlineData("qwen-image-edit-2511-multiple-angles-lora.safetensors", "<sks>")]
+    [InlineData("qwen-image-2.1-qma-camera-angles.safetensors", "<qma>")]
+    [InlineData(@"D:\ComfyUI\models\loras\qwen-image-2.1-qma-camera-angles.safetensors", "<qma>")]
+    public void ResolveTrigger_IsAPropertyOfTheAdapter(string loraName, string trigger)
+        => Assert.Equal(trigger, MultiAngleCameraTokens.ResolveTrigger(loraName));
+
+    [Fact]
+    public void ResolveTrigger_AnUnknownAdapter_IsRefused()
+    {
+        var error = Assert.Throws<InvalidOperationException>(
+            () => MultiAngleCameraTokens.ResolveTrigger("some-other-camera-lora.safetensors"));
+        Assert.Contains("no camera trigger mapping", error.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Instruction_AnUnknownTrigger_IsRefused()
+    {
+        var error = Assert.Throws<InvalidOperationException>(() => MultiAngleCameraTokens.Instruction(
+            "<unknown>", MultiAngleAzimuth.Front, MultiAngleElevation.EyeLevel, MultiAngleDistance.Medium));
+        Assert.Contains("no camera contract", error.Message, StringComparison.OrdinalIgnoreCase);
+    }
 
     [Fact]
     public void Compose_BackWideHighAngle_IsTheExactSksGrammar()
@@ -105,5 +135,28 @@ public sealed class MultiAngleCameraInstructionComposerTests
             new MediaEditMultiAngleInstruction(
                 MultiAngleAzimuth.Front, MultiAngleElevation.EyeLevel, MultiAngleDistance.Medium, "not-a-hash")));
         Assert.Contains("SHA-256", error.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>The camera adapter's trigger must survive the queued row, or the writer would re-derive the other adapter's grammar.</summary>
+    [Fact]
+    public void Provenance_QmaTrigger_RoundTrips()
+    {
+        var instruction = MultiAngleCameraInstructionComposer.Compose(
+            MultiAngleAzimuth.Back, MultiAngleElevation.Elevated, MultiAngleDistance.Medium,
+            MultiAngleCameraTokens.QmaTrigger);
+        var pose = new MediaEditMultiAngleInstruction(
+            MultiAngleAzimuth.Back, MultiAngleElevation.Elevated, MultiAngleDistance.Medium,
+            MediaEditMultiAngleProvenance.InstructionSha256(instruction))
+        {
+            TriggerToken = MultiAngleCameraTokens.QmaTrigger
+        };
+
+        var json = JsonSerializer.Serialize(new { multiAngleInstruction = pose });
+        var read = MediaEditMultiAngleProvenance.TryRead(json);
+
+        Assert.NotNull(read);
+        Assert.Equal("<qma>", read!.TriggerToken);
+        Assert.Equal(instruction, MultiAngleCameraInstructionComposer.Compose(
+            read.Azimuth, read.Elevation, read.Distance, read.TriggerToken));
     }
 }

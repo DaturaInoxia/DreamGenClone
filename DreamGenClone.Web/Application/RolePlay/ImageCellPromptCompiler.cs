@@ -16,7 +16,13 @@ public sealed record ImageCellCompileInput(
     string UserDirection,
     ImageCompilerProfile Profile,
     ImageCellCompilerLlmSettings Llm,
-    IReadOnlyList<ImageCellBinding> Bindings);
+    IReadOnlyList<ImageCellBinding> Bindings,
+    /// <summary>
+    /// True when the direction is a canonical Still brief (an asset, cell or location image) rather than story
+    /// prose. Krea 2 has two instruction shapes; its profile stores the story-prose text for the beat path, so the
+    /// canonical cell path selects the Krea canonical text by family instead of reading a mismatched profile prompt.
+    /// </summary>
+    bool Canonical = true);
 
 /// <summary>What the compiler produced, with the exact messages that produced it.</summary>
 public sealed record ImageCellCompileResult(
@@ -96,7 +102,13 @@ public sealed class ImageCellPromptCompiler : IImageCellPromptCompiler
         // B-167: the instruction text carries the budget as a TOKEN, and this checkpoint's own profile value is the
         // single owner of the number the model is told. Leaving the token unresolved would tell the model nothing about
         // length while the evaluator still enforced profile.MaxChars.
-        var systemPrompt = SceneImageCompilerSystemPrompts.ApplyBudget(input.Profile.SystemPrompt, input.Profile.MaxChars);
+        // Krea 2 has a canonical brief shape and a story-prose shape. Its profile stores the story-prose text for the
+        // beat path; a cell/asset/location compile is a canonical brief and must not be handed that text (measured
+        // 2026-10-31: a location compile echoed the brief as semicolon fragments and appended the story-prose tail).
+        var instructionText = input.Canonical && input.Profile.Family == SceneImageModelFamily.Krea2
+            ? SceneImageCompilerSystemPrompts.Krea2Canonical
+            : input.Profile.SystemPrompt;
+        var systemPrompt = SceneImageCompilerSystemPrompts.ApplyBudget(instructionText, input.Profile.MaxChars);
 
         var (content, _) = await _completionClient.GenerateWithReasoningAsync(
             systemPrompt,

@@ -1,0 +1,1362 @@
+﻿{
+    "schema":  "world-layout/v2",
+    "schemaVersion":  2,
+    "id":  "campground.other-mans-trailer",
+    "name":  "Other Man\u0027s Trailer",
+    "worldNodeId":  "6e357034c4764ea6ac9ea863f5261f66",
+    "trailerNodeId":  "9c6e6a29699d43cdb52c0f5fee16e788",
+    "version":  1,
+    "coordinates":  "Normalized: x=0 at the back wall, x=1 at the front/bay end; y=0 at the outer wall facing the husband and wife trailer, y=1 at the inner wall. Same single-wide shell as the husband and wife trailer.",
+    "notes":  "The other man\u0027s trailer: same shell as the husband and wife trailer, turned to face it. Living room at the large window, kitchen at the sliding doors, bathroom in the middle, bedroom at the small-window/chopping end; small open deck at the side door and sliders; the large window faces the couple\u0027s large window. Interior set up for one person: utility, comfort, and a large-window watch post.",
+    "rooms":  [
+                  {
+                      "id":  "om-bedroom",
+                      "nodeId":  "a003438f82864f0ca599ee29faa9a036",
+                      "name":  "Bedroom",
+                      "bounds":  {
+                                     "x0":  0,
+                                     "y0":  0,
+                                     "x1":  0.26,
+                                     "y1":  1
+                                 },
+                      "notes":  "Rear of the other trailer. Big window on the back wall, small window on the outer wall over the wood chopping station, door to the T-junction on the front wall."
+                  },
+                  {
+                      "id":  "om-t-junction",
+                      "nodeId":  "6c3be27c94cc40a5a25dda50d6086739",
+                      "name":  "T-Junction",
+                      "bounds":  {
+                                     "x0":  0.26,
+                                     "y0":  0,
+                                     "x1":  0.4,
+                                     "y1":  0.55
+                                 },
+                      "notes":  "Side door on the outer wall; bathroom door ahead on the inner side; bedroom door on the left; archway on the right into the kitchen and living room."
+                  },
+                  {
+                      "id":  "om-bathroom",
+                      "nodeId":  "f1b70226b9dc4928a0951737f2f10ac2",
+                      "name":  "Bathroom",
+                      "bounds":  {
+                                     "x0":  0.26,
+                                     "y0":  0.55,
+                                     "x1":  0.4,
+                                     "y1":  1
+                                 },
+                      "notes":  "Directly in from the side door; no window."
+                  },
+                  {
+                      "id":  "om-kitchen-living-room",
+                      "nodeId":  "715282f1631a4b4186de33959a0366a9",
+                      "name":  "Kitchen and Living Room",
+                      "bounds":  {
+                                     "x0":  0.4,
+                                     "y0":  0,
+                                     "x1":  1,
+                                     "y1":  1
+                                 },
+                      "notes":  "One open room. Kitchen at the sliding doors; living room at the large window; the large window faces the husband and wife large window."
+                  }
+              ],
+    "openings":  [
+                     {
+                         "id":  "om-bedroom-small-window",
+                         "roomId":  "om-bedroom",
+                         "wallSide":  "outer",
+                         "alongStart":  0.1,
+                         "alongEnd":  0.3,
+                         "kind":  "window",
+                         "connects":  "exterior",
+                         "notes":  "Small window over the wood chopping station; lower pane dusted from the access road."
+                     },
+                     {
+                         "id":  "om-bedroom-big-window",
+                         "roomId":  "om-bedroom",
+                         "wallSide":  "back",
+                         "alongStart":  0.2,
+                         "alongEnd":  0.8,
+                         "kind":  "window",
+                         "connects":  "exterior",
+                         "notes":  "Big window on the back wall; dark curtains almost shut."
+                     },
+                     {
+                         "id":  "om-bedroom-door",
+                         "roomId":  "om-bedroom",
+                         "wallSide":  "front",
+                         "alongStart":  0.1,
+                         "alongEnd":  0.3,
+                         "kind":  "door",
+                         "connects":  "om-t-junction",
+                         "notes":  "Left-hand door at the T-junction."
+                     },
+                     {
+                         "id":  "om-side-door",
+                         "roomId":  "om-t-junction",
+                         "wallSide":  "outer",
+                         "alongStart":  0.05,
+                         "alongEnd":  0.25,
+                         "kind":  "door",
+                         "connects":  "exterior",
+                         "notes":  "Regular side door; shares the small open deck with the sliding doors."
+                     },
+                     {
+                         "id":  "om-bathroom-door",
+                         "roomId":  "om-bathroom",
+                         "wallSide":  "outer",
+                         "alongStart":  0.1,
+                         "alongEnd":  0.35,
+                         "kind":  "door",
+                         "connects":  "om-t-junction",
+                         "notes":  "Directly in from the side door; no window."
+                     },
+                     {
+                         "id":  "om-kitchen-archway",
+                         "roomId":  "om-t-junction",
+                         "wallSide":  "front",
+                         "alongStart":  0.2,
+                         "alongEnd":  0.4,
+                         "kind":  "archway",
+                         "connects":  "om-kitchen-living-room",
+                         "notes":  "Right-hand archway; stove and fridge on the room side of the wall."
+                     },
+                     {
+                         "id":  "om-sliding-doors",
+                         "roomId":  "om-kitchen-living-room",
+                         "wallSide":  "outer",
+                         "alongStart":  0.45,
+                         "alongEnd":  0.65,
+                         "kind":  "slidingDoors",
+                         "connects":  "exterior",
+                         "notes":  "Sliding glass doors with vertical blinds; small open deck and steps."
+                     },
+                     {
+                         "id":  "om-kitchen-small-window",
+                         "roomId":  "om-kitchen-living-room",
+                         "wallSide":  "inner",
+                         "alongStart":  0.4,
+                         "alongEnd":  0.6,
+                         "kind":  "window",
+                         "connects":  "exterior",
+                         "notes":  "Window above the sink on the left wall; not the back wall."
+                     },
+                     {
+                         "id":  "om-bay-window",
+                         "roomId":  "om-kitchen-living-room",
+                         "wallSide":  "outer",
+                         "alongStart":  0.7,
+                         "alongEnd":  0.95,
+                         "kind":  "window",
+                         "connects":  "exterior",
+                         "notes":  "Large rectangular window on the right-hand wall; blinds drawn open; no bay."
+                     },
+                     {
+                         "id":  "om-front-small-window",
+                         "roomId":  "om-kitchen-living-room",
+                         "wallSide":  "front",
+                         "alongStart":  0.35,
+                         "alongEnd":  0.65,
+                         "kind":  "window",
+                         "connects":  "exterior",
+                         "notes":  "One small square window on the back wall; the only window on the back wall."
+                     }
+                 ],
+    "anchors":  [
+                    {
+                        "id":  "om-bed",
+                        "name":  "queen bed",
+                        "kind":  "furniture",
+                        "x":  0.1,
+                        "y":  0.52,
+                        "estimated":  true,
+                        "notes":  "Dark comforter, one pillow, left unmade; the bed is the only large thing in the room.",
+                        "roomId":  "om-bedroom"
+                    },
+                    {
+                        "id":  "om-nightstand",
+                        "name":  "nightstand",
+                        "kind":  "furniture",
+                        "x":  0.2,
+                        "y":  0.35,
+                        "estimated":  true,
+                        "notes":  "Lamp, phone, keys and a bottle.",
+                        "roomId":  "om-bedroom"
+                    },
+                    {
+                        "id":  "om-dresser",
+                        "name":  "dresser",
+                        "kind":  "furniture",
+                        "x":  0.08,
+                        "y":  0.14,
+                        "estimated":  true,
+                        "notes":  "Small TV on top; clothes hanging out of the drawers.",
+                        "roomId":  "om-bedroom"
+                    },
+                    {
+                        "id":  "om-bedroom-big-window",
+                        "name":  "big window",
+                        "kind":  "fixture",
+                        "x":  0.01,
+                        "y":  0.5,
+                        "estimated":  true,
+                        "notes":  "Back wall; dark curtains almost shut.",
+                        "roomId":  "om-bedroom"
+                    },
+                    {
+                        "id":  "om-bedroom-small-window",
+                        "name":  "small window",
+                        "kind":  "fixture",
+                        "x":  0.12,
+                        "y":  0.04,
+                        "estimated":  true,
+                        "notes":  "Outer wall; over the wood chopping station outside.",
+                        "roomId":  "om-bedroom"
+                    },
+                    {
+                        "id":  "om-clothes-chair",
+                        "name":  "clothes chair",
+                        "kind":  "furniture",
+                        "x":  0.18,
+                        "y":  0.75,
+                        "estimated":  true,
+                        "notes":  "A chair under a pile of clothes.",
+                        "roomId":  "om-bedroom"
+                    },
+                    {
+                        "id":  "om-laundry-basket",
+                        "name":  "laundry basket",
+                        "kind":  "furniture",
+                        "x":  0.06,
+                        "y":  0.8,
+                        "estimated":  true,
+                        "notes":  "Overflowing; a sock on the floor beside it.",
+                        "roomId":  "om-bedroom"
+                    },
+                    {
+                        "id":  "om-fan",
+                        "name":  "fan",
+                        "kind":  "furniture",
+                        "x":  0.2,
+                        "y":  0.85,
+                        "estimated":  true,
+                        "notes":  "Box fan on the floor, turned toward the bed.",
+                        "roomId":  "om-bedroom"
+                    },
+                    {
+                        "id":  "om-poster",
+                        "name":  "poster",
+                        "kind":  "fixture",
+                        "x":  0.2,
+                        "y":  0.6,
+                        "estimated":  true,
+                        "notes":  "Band poster taped to the paneled wall.",
+                        "roomId":  "om-bedroom"
+                    },
+                    {
+                        "id":  "om-work-boots",
+                        "name":  "work boots",
+                        "kind":  "furniture",
+                        "x":  0.14,
+                        "y":  0.25,
+                        "estimated":  true,
+                        "notes":  "Mud on the soles; kicked off by the nightstand.",
+                        "roomId":  "om-bedroom"
+                    },
+                    {
+                        "id":  "om-box",
+                        "name":  "box of things",
+                        "kind":  "furniture",
+                        "x":  0.05,
+                        "y":  0.9,
+                        "estimated":  true,
+                        "notes":  "Cardboard box, half open, on the floor.",
+                        "roomId":  "om-bedroom"
+                    },
+                    {
+                        "id":  "om-side-door",
+                        "name":  "side door",
+                        "kind":  "standingPoint",
+                        "x":  0.28,
+                        "y":  0.1,
+                        "estimated":  true,
+                        "notes":  "Camera position: at the side door, looking into the T-junction.",
+                        "roomId":  "om-t-junction"
+                    },
+                    {
+                        "id":  "om-bedroom-door",
+                        "name":  "bedroom door",
+                        "kind":  "doorway",
+                        "x":  0.26,
+                        "y":  0.2,
+                        "estimated":  true,
+                        "notes":  "Left-hand door; opens into the bedroom.",
+                        "roomId":  "om-bedroom"
+                    },
+                    {
+                        "id":  "om-bathroom-door",
+                        "name":  "bathroom door",
+                        "kind":  "doorway",
+                        "x":  0.3,
+                        "y":  0.55,
+                        "estimated":  true,
+                        "notes":  "Directly ahead from the side door; no window.",
+                        "roomId":  "om-bathroom"
+                    },
+                    {
+                        "id":  "om-kitchen-archway",
+                        "name":  "kitchen archway",
+                        "kind":  "standingPoint",
+                        "x":  0.4,
+                        "y":  0.5,
+                        "estimated":  true,
+                        "notes":  "Camera position: under the archway, facing the open room.",
+                        "roomId":  "om-kitchen-living-room"
+                    },
+                    {
+                        "id":  "om-tjunction-archway",
+                        "name":  "archway from the T-junction",
+                        "kind":  "standingPoint",
+                        "x":  0.39,
+                        "y":  0.5,
+                        "estimated":  true,
+                        "notes":  "The archway seen from the T-junction; the opening into the kitchen and living room.",
+                        "roomId":  "om-t-junction"
+                    },
+                    {
+                        "id":  "om-hook",
+                        "name":  "hook",
+                        "kind":  "fixture",
+                        "x":  0.28,
+                        "y":  0.35,
+                        "estimated":  true,
+                        "notes":  "Jacket and keys.",
+                        "roomId":  "om-t-junction"
+                    },
+                    {
+                        "id":  "om-boot-tray",
+                        "name":  "boot tray",
+                        "kind":  "furniture",
+                        "x":  0.3,
+                        "y":  0.25,
+                        "estimated":  true,
+                        "notes":  "Grit and a pair of boots.",
+                        "roomId":  "om-t-junction"
+                    },
+                    {
+                        "id":  "om-toolbox",
+                        "name":  "toolbox",
+                        "kind":  "furniture",
+                        "x":  0.27,
+                        "y":  0.3,
+                        "estimated":  true,
+                        "notes":  "Under the hook; lid closed, a rag on top.",
+                        "roomId":  "om-t-junction"
+                    },
+                    {
+                        "id":  "om-broom",
+                        "name":  "broom",
+                        "kind":  "furniture",
+                        "x":  0.39,
+                        "y":  0.15,
+                        "estimated":  true,
+                        "notes":  "Leaning in the corner.",
+                        "roomId":  "om-t-junction"
+                    },
+                    {
+                        "id":  "om-toilet",
+                        "name":  "toilet",
+                        "kind":  "fixture",
+                        "x":  0.32,
+                        "y":  0.7,
+                        "estimated":  true,
+                        "notes":  "Seat down; a bottle of cleaner on the tank.",
+                        "roomId":  "om-bathroom"
+                    },
+                    {
+                        "id":  "om-bathroom-sink",
+                        "name":  "vanity sink",
+                        "kind":  "fixture",
+                        "x":  0.3,
+                        "y":  0.9,
+                        "estimated":  true,
+                        "notes":  "Narrow vanity; mirror above.",
+                        "roomId":  "om-bathroom"
+                    },
+                    {
+                        "id":  "om-shower",
+                        "name":  "shower stall",
+                        "kind":  "fixture",
+                        "x":  0.35,
+                        "y":  0.8,
+                        "estimated":  true,
+                        "notes":  "Curtain and drain; a shower caddy.",
+                        "roomId":  "om-bathroom"
+                    },
+                    {
+                        "id":  "om-mirror",
+                        "name":  "mirror",
+                        "kind":  "fixture",
+                        "x":  0.28,
+                        "y":  0.9,
+                        "estimated":  true,
+                        "notes":  "Above the sink; a razor and toothbrush on the ledge.",
+                        "roomId":  "om-bathroom"
+                    },
+                    {
+                        "id":  "om-towel",
+                        "name":  "towel",
+                        "kind":  "furniture",
+                        "x":  0.37,
+                        "y":  0.65,
+                        "estimated":  true,
+                        "notes":  "One towel on a hook.",
+                        "roomId":  "om-bathroom"
+                    },
+                    {
+                        "id":  "om-milk-crate",
+                        "name":  "milk-crate shelf",
+                        "kind":  "furniture",
+                        "x":  0.29,
+                        "y":  0.8,
+                        "estimated":  true,
+                        "notes":  "Razor, shampoo and a roll of paper.",
+                        "roomId":  "om-bathroom"
+                    },
+                    {
+                        "id":  "om-l-counter",
+                        "name":  "L-shaped counter",
+                        "kind":  "furniture",
+                        "x":  0.5,
+                        "y":  0.65,
+                        "estimated":  true,
+                        "notes":  "Along the inner wall; the island leg turns toward the room.",
+                        "roomId":  "om-kitchen-living-room"
+                    },
+                    {
+                        "id":  "om-kitchen-sink",
+                        "name":  "stainless sink",
+                        "kind":  "fixture",
+                        "x":  0.53,
+                        "y":  0.97,
+                        "estimated":  true,
+                        "notes":  "Under the small window; a few dishes in the basin.",
+                        "roomId":  "om-kitchen-living-room"
+                    },
+                    {
+                        "id":  "om-kitchen-small-window",
+                        "name":  "kitchen window",
+                        "kind":  "fixture",
+                        "x":  0.55,
+                        "y":  0.97,
+                        "estimated":  true,
+                        "notes":  "On the left wall above the sink; not the back wall.",
+                        "roomId":  "om-kitchen-living-room"
+                    },
+                    {
+                        "id":  "om-stove",
+                        "name":  "stove",
+                        "kind":  "fixture",
+                        "x":  0.45,
+                        "y":  0.9,
+                        "estimated":  true,
+                        "notes":  "Clean but rarely used; a pan on one burner.",
+                        "roomId":  "om-kitchen-living-room"
+                    },
+                    {
+                        "id":  "om-fridge",
+                        "name":  "fridge",
+                        "kind":  "fixture",
+                        "x":  0.42,
+                        "y":  0.85,
+                        "estimated":  true,
+                        "notes":  "Beer, energy drinks and takeout boxes.",
+                        "roomId":  "om-kitchen-living-room"
+                    },
+                    {
+                        "id":  "om-sliding-door-panel",
+                        "name":  "sliding glass doors",
+                        "kind":  "fixture",
+                        "x":  0.55,
+                        "y":  0.03,
+                        "estimated":  true,
+                        "notes":  "Vertical blinds, open in this view.",
+                        "roomId":  "om-kitchen-living-room"
+                    },
+                    {
+                        "id":  "om-kitchen-sliders",
+                        "name":  "kitchen sliding doors",
+                        "kind":  "standingPoint",
+                        "x":  0.53,
+                        "y":  0.03,
+                        "estimated":  true,
+                        "notes":  "Camera position: at the sliding doors, looking out; vertical blinds open.",
+                        "roomId":  "om-kitchen-living-room"
+                    },
+                    {
+                        "id":  "om-stool",
+                        "name":  "counter stool",
+                        "kind":  "furniture",
+                        "x":  0.5,
+                        "y":  0.9,
+                        "estimated":  true,
+                        "notes":  "At the L-counter; one leg shorter.",
+                        "roomId":  "om-kitchen-living-room"
+                    },
+                    {
+                        "id":  "om-trash-can",
+                        "name":  "trash can",
+                        "kind":  "furniture",
+                        "x":  0.46,
+                        "y":  0.1,
+                        "estimated":  true,
+                        "notes":  "By the door; a bag hanging over the rim.",
+                        "roomId":  "om-kitchen-living-room"
+                    },
+                    {
+                        "id":  "om-microwave",
+                        "name":  "microwave",
+                        "kind":  "furniture",
+                        "x":  0.48,
+                        "y":  0.75,
+                        "estimated":  true,
+                        "notes":  "On the counter.",
+                        "roomId":  "om-kitchen-living-room"
+                    },
+                    {
+                        "id":  "om-air-fryer",
+                        "name":  "air fryer",
+                        "kind":  "furniture",
+                        "x":  0.52,
+                        "y":  0.75,
+                        "estimated":  true,
+                        "notes":  "Beside the microwave.",
+                        "roomId":  "om-kitchen-living-room"
+                    },
+                    {
+                        "id":  "om-coffee-maker",
+                        "name":  "coffee maker",
+                        "kind":  "furniture",
+                        "x":  0.56,
+                        "y":  0.75,
+                        "estimated":  true,
+                        "notes":  "A mug beside it.",
+                        "roomId":  "om-kitchen-living-room"
+                    },
+                    {
+                        "id":  "om-counter-clutter",
+                        "name":  "counter clutter",
+                        "kind":  "furniture",
+                        "x":  0.5,
+                        "y":  0.85,
+                        "estimated":  true,
+                        "notes":  "Mismatched plates, mugs, mail and a charger.",
+                        "roomId":  "om-kitchen-living-room"
+                    },
+                    {
+                        "id":  "om-case-of-beer",
+                        "name":  "case of beer",
+                        "kind":  "furniture",
+                        "x":  0.44,
+                        "y":  0.8,
+                        "estimated":  true,
+                        "notes":  "On the floor by the fridge.",
+                        "roomId":  "om-kitchen-living-room"
+                    },
+                    {
+                        "id":  "om-pizza-box",
+                        "name":  "pizza box",
+                        "kind":  "furniture",
+                        "x":  0.6,
+                        "y":  0.08,
+                        "estimated":  true,
+                        "notes":  "On the folding table, open.",
+                        "roomId":  "om-kitchen-living-room"
+                    },
+                    {
+                        "id":  "om-kitchen-boots",
+                        "name":  "work boots",
+                        "kind":  "furniture",
+                        "x":  0.58,
+                        "y":  0.06,
+                        "estimated":  true,
+                        "notes":  "Under the folding table.",
+                        "roomId":  "om-kitchen-living-room"
+                    },
+                    {
+                        "id":  "om-bay-window",
+                        "name":  "large rectangular window",
+                        "kind":  "fixture",
+                        "x":  0.92,
+                        "y":  0.04,
+                        "estimated":  true,
+                        "notes":  "Right-hand wall at the living-room end; blinds drawn open; no bay.",
+                        "roomId":  "om-kitchen-living-room"
+                    },
+                    {
+                        "id":  "om-binoculars",
+                        "name":  "binoculars",
+                        "kind":  "furniture",
+                        "x":  0.91,
+                        "y":  0.05,
+                        "estimated":  true,
+                        "notes":  "On the window sill, pointed across the grass.",
+                        "roomId":  "om-kitchen-living-room"
+                    },
+                    {
+                        "id":  "om-camera",
+                        "name":  "camera",
+                        "kind":  "furniture",
+                        "x":  0.93,
+                        "y":  0.06,
+                        "estimated":  true,
+                        "notes":  "On the sill; lens cap off.",
+                        "roomId":  "om-kitchen-living-room"
+                    },
+                    {
+                        "id":  "om-notebook",
+                        "name":  "notebook",
+                        "kind":  "furniture",
+                        "x":  0.89,
+                        "y":  0.06,
+                        "estimated":  true,
+                        "notes":  "Open on the sill; a pen in the gutter.",
+                        "roomId":  "om-kitchen-living-room"
+                    },
+                    {
+                        "id":  "om-tv",
+                        "name":  "TV",
+                        "kind":  "furniture",
+                        "x":  0.98,
+                        "y":  0.5,
+                        "estimated":  true,
+                        "notes":  "On the entertainment unit against the back wall.",
+                        "roomId":  "om-kitchen-living-room"
+                    },
+                    {
+                        "id":  "om-tv-stand",
+                        "name":  "entertainment unit",
+                        "kind":  "furniture",
+                        "x":  0.98,
+                        "y":  0.5,
+                        "estimated":  true,
+                        "notes":  "Against the back wall; TV and stereo.",
+                        "roomId":  "om-kitchen-living-room"
+                    },
+                    {
+                        "id":  "om-game-console",
+                        "name":  "game console",
+                        "kind":  "furniture",
+                        "x":  0.82,
+                        "y":  0.94,
+                        "estimated":  true,
+                        "notes":  "Cables looping down to the floor.",
+                        "roomId":  "om-kitchen-living-room"
+                    },
+                    {
+                        "id":  "om-coffee-table",
+                        "name":  "coffee table",
+                        "kind":  "furniture",
+                        "x":  0.72,
+                        "y":  0.3,
+                        "estimated":  true,
+                        "notes":  "Remote, a bottle and a takeout container.",
+                        "roomId":  "om-kitchen-living-room"
+                    },
+                    {
+                        "id":  "om-dumbbells",
+                        "name":  "dumbbells",
+                        "kind":  "furniture",
+                        "x":  0.65,
+                        "y":  0.85,
+                        "estimated":  true,
+                        "notes":  "A pair on the floor by the couch.",
+                        "roomId":  "om-kitchen-living-room"
+                    },
+                    {
+                        "id":  "om-guitar",
+                        "name":  "guitar",
+                        "kind":  "furniture",
+                        "x":  0.6,
+                        "y":  0.9,
+                        "estimated":  true,
+                        "notes":  "On a stand in the corner.",
+                        "roomId":  "om-kitchen-living-room"
+                    },
+                    {
+                        "id":  "om-tool-chest",
+                        "name":  "tool chest",
+                        "kind":  "furniture",
+                        "x":  0.62,
+                        "y":  0.8,
+                        "estimated":  true,
+                        "notes":  "Red metal chest; a wrench on the lid.",
+                        "roomId":  "om-kitchen-living-room"
+                    },
+                    {
+                        "id":  "om-bike",
+                        "name":  "bike",
+                        "kind":  "furniture",
+                        "x":  0.68,
+                        "y":  0.08,
+                        "estimated":  true,
+                        "notes":  "Leaning by the sliding doors.",
+                        "roomId":  "om-kitchen-living-room"
+                    },
+                    {
+                        "id":  "om-front-small-window",
+                        "name":  "small square window",
+                        "kind":  "fixture",
+                        "x":  0.99,
+                        "y":  0.5,
+                        "estimated":  true,
+                        "notes":  "The only window on the back wall.",
+                        "roomId":  "om-kitchen-living-room"
+                    },
+                    {
+                        "id":  "om-window-ac",
+                        "name":  "window air conditioner",
+                        "kind":  "fixture",
+                        "x":  0.98,
+                        "y":  0.5,
+                        "estimated":  true,
+                        "notes":  "In the front small window; a dark curtain pulled to one side.",
+                        "roomId":  "om-kitchen-living-room"
+                    },
+                    {
+                        "id":  "om-dark-curtain",
+                        "name":  "dark curtain",
+                        "kind":  "fixture",
+                        "x":  0.97,
+                        "y":  0.55,
+                        "estimated":  true,
+                        "notes":  "Pulled back from the window AC.",
+                        "roomId":  "om-kitchen-living-room"
+                    },
+                    {
+                        "id":  "om-small-deck",
+                        "name":  "small open deck",
+                        "kind":  "exteriorFeature",
+                        "x":  0.52,
+                        "y":  "-0.10",
+                        "estimated":  true,
+                        "notes":  "Bare boards, no roof or railing; shared by the side door and the sliding doors."
+                    },
+                    {
+                        "id":  "om-deck-steps",
+                        "name":  "deck steps",
+                        "kind":  "exteriorFeature",
+                        "x":  0.55,
+                        "y":  "-0.18",
+                        "estimated":  true,
+                        "notes":  "Wooden steps in front of the sliding doors."
+                    },
+                    {
+                        "id":  "om-deck-chair",
+                        "name":  "plastic deck chair",
+                        "kind":  "exteriorFeature",
+                        "x":  0.48,
+                        "y":  "-0.12",
+                        "estimated":  true,
+                        "notes":  "One chair, turned toward the grass."
+                    },
+                    {
+                        "id":  "om-ashtray",
+                        "name":  "ashtray",
+                        "kind":  "exteriorFeature",
+                        "x":  0.5,
+                        "y":  "-0.10",
+                        "estimated":  true,
+                        "notes":  "On the deck boards beside the chair."
+                    },
+                    {
+                        "id":  "om-bucket",
+                        "name":  "bucket",
+                        "kind":  "exteriorFeature",
+                        "x":  0.58,
+                        "y":  "-0.14",
+                        "estimated":  true,
+                        "notes":  "Galvanized, under the steps."
+                    },
+                    {
+                        "id":  "om-bbq",
+                        "name":  "BBQ",
+                        "kind":  "exteriorFeature",
+                        "x":  0.86,
+                        "y":  "-0.28",
+                        "estimated":  true,
+                        "notes":  "At the bay; lid down."
+                    },
+                    {
+                        "id":  "om-lawn-chair",
+                        "name":  "lawn chair",
+                        "kind":  "exteriorFeature",
+                        "x":  0.82,
+                        "y":  "-0.25",
+                        "estimated":  true,
+                        "notes":  "Folded open on the grass."
+                    },
+                    {
+                        "id":  "om-blue-cooler",
+                        "name":  "blue cooler",
+                        "kind":  "exteriorFeature",
+                        "x":  0.9,
+                        "y":  "-0.32",
+                        "estimated":  true,
+                        "notes":  "On the grass by the bay."
+                    },
+                    {
+                        "id":  "om-chopping-station",
+                        "name":  "wood chopping station",
+                        "kind":  "exteriorFeature",
+                        "x":  0.14,
+                        "y":  "-0.15",
+                        "estimated":  true,
+                        "notes":  "Under the bedroom small window; logs, an axe, a pile of split wood."
+                    },
+                    {
+                        "id":  "om-logs",
+                        "name":  "logs",
+                        "kind":  "exteriorFeature",
+                        "x":  0.12,
+                        "y":  "-0.18",
+                        "estimated":  true,
+                        "notes":  "A few rounds waiting for the axe."
+                    },
+                    {
+                        "id":  "om-axe",
+                        "name":  "axe",
+                        "kind":  "exteriorFeature",
+                        "x":  0.15,
+                        "y":  "-0.15",
+                        "estimated":  true,
+                        "notes":  "Stuck in the chopping block."
+                    },
+                    {
+                        "id":  "om-wood-pile",
+                        "name":  "wood pile",
+                        "kind":  "exteriorFeature",
+                        "x":  0.1,
+                        "y":  "-0.20",
+                        "estimated":  true,
+                        "notes":  "Split wood stacked against the trailer."
+                    },
+                    {
+                        "id":  "om-grass",
+                        "name":  "grass",
+                        "kind":  "exteriorFeature",
+                        "x":  0.5,
+                        "y":  "-0.40",
+                        "estimated":  true,
+                        "notes":  "Worn grass between the trailers."
+                    },
+                    {
+                        "id":  "om-trees",
+                        "name":  "trees",
+                        "kind":  "exteriorFeature",
+                        "x":  0.78,
+                        "y":  "-0.85",
+                        "estimated":  true,
+                        "notes":  "Tall trees behind the clearing."
+                    },
+                    {
+                        "id":  "om-access-road",
+                        "name":  "access road",
+                        "kind":  "exteriorFeature",
+                        "x":  0.5,
+                        "y":  "-0.70",
+                        "estimated":  true,
+                        "notes":  "Dusty road behind the other trailer."
+                    },
+                    {
+                        "id":  "om-opposite-trailer",
+                        "name":  "husband and wife trailer",
+                        "kind":  "exteriorFeature",
+                        "x":  0.78,
+                        "y":  "-0.55",
+                        "estimated":  true,
+                        "notes":  "Across twenty feet of grass; the couple\u0027s trailer."
+                    },
+                    {
+                        "id":  "om-opposite-large-window",
+                        "name":  "opposite large window",
+                        "kind":  "exteriorFeature",
+                        "x":  0.86,
+                        "y":  "-0.30",
+                        "estimated":  true,
+                        "notes":  "The couple\u0027s large window, directly across from the bay."
+                    },
+                    {
+                        "id":  "om-opposite-living-room",
+                        "name":  "opposite living room",
+                        "kind":  "exteriorFeature",
+                        "x":  0.82,
+                        "y":  "-0.28",
+                        "estimated":  true,
+                        "notes":  "The lit living room behind the couple\u0027s large window."
+                    },
+                    {
+                        "id":  "om-end-table",
+                        "roomId":  "om-kitchen-living-room",
+                        "name":  "small end table",
+                        "kind":  "furniture",
+                        "x":  0.98,
+                        "y":  0.15,
+                        "estimated":  true,
+                        "notes":  "Right side of the back wall; a lamp on top."
+                    },
+                    {
+                        "id":  "om-lamp",
+                        "roomId":  "om-kitchen-living-room",
+                        "name":  "lamp",
+                        "kind":  "furniture",
+                        "x":  0.98,
+                        "y":  0.18,
+                        "estimated":  true,
+                        "notes":  "On the small end table."
+                    },
+                    {
+                        "id":  "om-metal-shelf",
+                        "roomId":  "om-kitchen-living-room",
+                        "name":  "corner bookshelf",
+                        "kind":  "furniture",
+                        "x":  0.98,
+                        "y":  0.85,
+                        "estimated":  true,
+                        "notes":  "Left side of the back wall; books and tools."
+                    },
+                    {
+                        "id":  "om-closet",
+                        "roomId":  "om-bedroom",
+                        "name":  "built-in closet",
+                        "kind":  "fixture",
+                        "x":  0.2,
+                        "y":  0.04,
+                        "estimated":  true,
+                        "notes":  "Beyond the dresser on the left wall; same width as the dresser."
+                    },
+                    {
+                        "id":  "om-folding-table",
+                        "roomId":  "om-kitchen-living-room",
+                        "name":  "card table",
+                        "kind":  "furniture",
+                        "x":  0.58,
+                        "y":  0.12,
+                        "estimated":  true,
+                        "notes":  "Against the right-hand wall; used as a desk and covered with clutter."
+                    },
+                    {
+                        "id":  "om-folding-chair",
+                        "roomId":  "om-kitchen-living-room",
+                        "name":  "card table chair",
+                        "kind":  "furniture",
+                        "x":  0.56,
+                        "y":  0.18,
+                        "estimated":  true,
+                        "notes":  "One chair at the folding table."
+                    },
+                    {
+                        "id":  "om-leather-couch-large-window",
+                        "roomId":  "om-kitchen-living-room",
+                        "name":  "leather couch at the large window",
+                        "kind":  "furniture",
+                        "x":  0.85,
+                        "y":  0.15,
+                        "estimated":  true,
+                        "notes":  "In front of the large window; the front leg of the leather couch."
+                    },
+                    {
+                        "id":  "om-leather-couch-left-wall",
+                        "roomId":  "om-kitchen-living-room",
+                        "name":  "leather couch along the left wall",
+                        "kind":  "furniture",
+                        "x":  0.75,
+                        "y":  0.93,
+                        "estimated":  true,
+                        "notes":  "Runs along the left wall and turns toward the large window."
+                    },
+                    {
+                        "id":  "om-stereo",
+                        "roomId":  "om-kitchen-living-room",
+                        "name":  "stereo equipment",
+                        "kind":  "furniture",
+                        "x":  0.98,
+                        "y":  0.4,
+                        "estimated":  true,
+                        "notes":  "On the entertainment unit below the TV."
+                    },
+                    {
+                        "id":  "om-shelving",
+                        "roomId":  "om-kitchen-living-room",
+                        "name":  "shelving under the small window",
+                        "kind":  "furniture",
+                        "x":  0.98,
+                        "y":  0.6,
+                        "estimated":  true,
+                        "notes":  "Under the small square window on the back wall; various things."
+                    }
+                ],
+    "vantages":  [
+                     {
+                         "id":  "om-combined-kitchen-end",
+                         "name":  "Kitchen and living room - from the kitchen end",
+                         "location":  "om-kitchen-living-room",
+                         "camera":  {
+                                        "anchorId":  "om-kitchen-archway",
+                                        "facing":  "+x",
+                                        "halfAngleDeg":  90
+                                    },
+                         "inFrame":  {
+                                         "anchorIds":  [
+                                                           "om-folding-table",
+                                                           "om-folding-chair",
+                                                           "om-l-counter",
+                                                           "om-kitchen-sink",
+                                                           "om-kitchen-small-window",
+                                                           "om-stove",
+                                                           "om-fridge",
+                                                           "om-sliding-door-panel",
+                                                           "om-bay-window",
+                                                           "om-leather-couch-large-window",
+                                                           "om-leather-couch-left-wall",
+                                                           "om-tv",
+                                                           "om-tv-stand",
+                                                           "om-stereo",
+                                                           "om-shelving",
+                                                           "om-front-small-window",
+                                                           "om-end-table",
+                                                           "om-lamp",
+                                                           "om-metal-shelf"
+                                                       ],
+                                         "notes":  [
+                                                       "the card table and one chair",
+                                                       "the L-shaped counter and stainless sink",
+                                                       "the sliding glass doors with vertical blinds",
+                                                       "the large rectangular window with the leather couch in front",
+                                                       "the leather couch along the left wall",
+                                                       "the one small square window on the back wall",
+                                                       "the TV on the entertainment unit below it",
+                                                       "the stereo and shelving under the window",
+                                                       "the end table and lamp on the right",
+                                                       "the corner bookshelf on the left"
+                                                   ]
+                                     },
+                         "behindCamera":  {
+                                              "anchorIds":  [
+                                                                "om-side-door",
+                                                                "om-bathroom-door",
+                                                                "om-bedroom-door"
+                                                            ],
+                                              "notes":  [
+                                                            "the T-junction behind the camera"
+                                                        ]
+                                          },
+                         "offFrame":  {
+                                          "anchorIds":  [
+                                                            "om-bed",
+                                                            "om-nightstand",
+                                                            "om-dresser",
+                                                            "om-toilet",
+                                                            "om-shower",
+                                                            "om-bbq",
+                                                            "om-small-deck"
+                                                        ],
+                                          "notes":  [
+                                                        "the bedroom and bathroom",
+                                                        "the bay exterior and small deck"
+                                                    ]
+                                      },
+                         "viewContext":  "The other trailer\u0027s kitchen and living room are one open room. At the sliding doors, the kitchen: an L-shaped counter with a stainless sink under a small window on the left wall, a stove, a fridge; a card table with one chair set against the right-hand wall; the table is used as a desk and is covered with mail, a laptop, a pizza box and a case of beer, with work boots underneath. The counter holds a microwave, an air fryer, a coffee maker, mismatched plates and mugs; a bag by the door. At the large-window end, the living room: a large rectangular window on the right-hand wall with the blinds drawn open; a leather couch in front of it; another leather couch along the left wall; on the back wall one small square window, a large TV on an entertainment unit below it, stereo equipment on the unit and shelving with various things under the window; the back wall has no other window. On the left wall, the L-shaped counter and stainless sink sit under their own window. A coffee table, a game console, dumbbells, a guitar, a tool chest and a bike fill the rest of the room. Vinyl floor, paneled walls, low ceiling; no wall between the kitchen and living room.",
+                         "imagePrompt":  "Photorealistic interior of an open kitchen and living room in a trailer, camera straight and eye level, wide angle. On the right side of the frame, along the right-hand wall: in the foreground, the sliding glass doors, the sliding glass doors have vertical blinds that are shut; in the midground, a card table with one chair set against the same wall; near the end on the right side a large rectangular window, blinds drawn open. A leather couch sits in front of the large rectangular window. On the back wall, one small square window; a large TV on an entertainment unit below it, with stereo equipment on the unit and other shelving with various things under the window. The back wall has no other window. On the left side of the frame in the foreground, along the left-hand wall: the L-shaped counter and stainless steel sink under a window; the sink and its window are on the left wall facing left, and the island leg turns towards the table. Another leather couch is along the left wall. Thin paneled walls, vinyl floor, low ceiling, simple trailer-style. Natural color, wide angle, no people.",
+                         "isPrimary":  true
+                     },
+                     {
+                         "id":  "om-bay-recliner-out",
+                         "name":  "Kitchen and living room - leather couch at the large window, looking out",
+                         "location":  "om-kitchen-living-room",
+                         "camera":  {
+                                        "anchorId":  "om-leather-couch-large-window",
+                                        "facing":  "-y",
+                                        "halfAngleDeg":  60
+                                    },
+                         "inFrame":  {
+                                         "anchorIds":  [
+                                                           "om-bay-window",
+                                                           "om-bbq",
+                                                           "om-lawn-chair",
+                                                           "om-blue-cooler",
+                                                           "om-grass",
+                                                           "om-trees",
+                                                           "om-opposite-trailer",
+                                                           "om-opposite-large-window",
+                                                           "om-opposite-living-room"
+                                                       ],
+                                         "notes":  [
+                                                       "the large window frame and couch arm",
+                                                       "the BBQ, lawn chair and blue cooler below",
+                                                       "the couple\u0027s large window and lit living room across the grass",
+                                                       "the trees behind"
+                                                   ]
+                                     },
+                         "behindCamera":  {
+                                              "anchorIds":  [
+                                                                "om-tv",
+                                                                "om-tv-stand",
+                                                                "om-stereo",
+                                                                "om-leather-couch-left-wall",
+                                                                "om-end-table",
+                                                                "om-lamp",
+                                                                "om-metal-shelf",
+                                                                "om-folding-table",
+                                                                "om-l-counter"
+                                                            ],
+                                              "notes":  [
+                                                            "the TV, stereo and second leather couch",
+                                                            "the end table and lamp, bookshelf and kitchen counter"
+                                                        ]
+                                          },
+                         "offFrame":  {
+                                          "anchorIds":  [
+                                                            "om-bed",
+                                                            "om-toilet",
+                                                            "om-small-deck",
+                                                            "om-chopping-station"
+                                                        ],
+                                          "notes":  [
+                                                        "the bedroom, bathroom, small deck and chopping station"
+                                                    ]
+                                      },
+                         "viewContext":  "From the leather couch at the large rectangular window, the blinds are open and the glass is close. Outside, the window sill, the BBQ, the lawn chair and the blue cooler sit on the grass below; across twenty feet of grass, the husband and wife trailer\u0027s large window and living room are in view, its one La-Z-Boy chair and the dark room behind. The other man\u0027s living room is behind you: the TV on its entertainment unit, the stereo, the second leather couch along the left wall, the end table and lamp, the bookshelf, the card table, the kitchen counter beyond.",
+                         "imagePrompt":  "Photorealistic view from a leather couch at a large rectangular trailer window, blinds drawn open. The window frame and the couch arm are in the near foreground; beyond the glass, the husband and wife trailer\u0027s large window across twenty feet of grass, its one La-Z-Boy chair, the covered deck and the yard; tall trees behind. Natural color, 50mm, shallow depth of field, no people.",
+                         "isPrimary":  false
+                     },
+                     {
+                         "id":  "om-kitchen-sliders-out",
+                         "name":  "Kitchen - sliding doors, looking out",
+                         "location":  "om-kitchen-living-room",
+                         "camera":  {
+                                        "anchorId":  "om-kitchen-sliders",
+                                        "facing":  "-y",
+                                        "halfAngleDeg":  70
+                                    },
+                         "inFrame":  {
+                                         "anchorIds":  [
+                                                           "om-small-deck",
+                                                           "om-deck-steps",
+                                                           "om-deck-chair",
+                                                           "om-ashtray",
+                                                           "om-bucket",
+                                                           "om-bbq",
+                                                           "om-lawn-chair",
+                                                           "om-blue-cooler",
+                                                           "om-chopping-station",
+                                                           "om-logs",
+                                                           "om-axe",
+                                                           "om-wood-pile",
+                                                           "om-grass",
+                                                           "om-trees",
+                                                           "om-access-road",
+                                                           "om-opposite-trailer"
+                                                       ],
+                                         "notes":  [
+                                                       "the small open deck, bare boards, one plastic chair, an ashtray and a bucket",
+                                                       "the steps in front of the sliders",
+                                                       "the bay to the left with the BBQ, lawn chair and blue cooler",
+                                                       "the chopping station and wood pile to the right",
+                                                       "the couple\u0027s trailer across the grass",
+                                                       "the access road and trees"
+                                                   ]
+                                     },
+                         "behindCamera":  {
+                                              "anchorIds":  [
+                                                                "om-folding-table",
+                                                                "om-l-counter",
+                                                                "om-kitchen-sink",
+                                                                "om-stove",
+                                                                "om-fridge",
+                                                                "om-bay-window"
+                                                            ],
+                                              "notes":  [
+                                                            "the kitchen end and the bay behind the camera"
+                                                        ]
+                                          },
+                         "offFrame":  {
+                                          "anchorIds":  [
+                                                            "om-bed",
+                                                            "om-toilet"
+                                                        ],
+                                          "notes":  [
+                                                        "the bedroom and bathroom"
+                                                    ]
+                                      },
+                         "viewContext":  "At the sliding doors, the vertical blinds are open; the small open deck is bare boards with a single plastic chair, an ashtray, a bucket and the steps. To the left, the bay holds the BBQ, the lawn chair and the blue cooler; to the right, the wood chopping station, logs and axe under the bedroom window. Across the grass, the husband and wife trailer faces this one; the access road and trees beyond.",
+                         "imagePrompt":  "Photorealistic view from the sliding doors of a single-wide trailer, vertical blinds open, looking out over a small open wooden deck with a single plastic chair, an ashtray, a bucket and steps. Across twenty feet of grass, the husband and wife trailer faces this one; to the left, a BBQ, a lawn chair and a blue cooler on the grass; to the right, the wood chopping station with logs and an axe under the small window at the far end; an access road and tall trees beyond. Natural color, wide angle, morning light, no people.",
+                         "isPrimary":  false
+                     },
+                     {
+                         "id":  "om-tjunction-side-door",
+                         "name":  "T-junction - from the side door",
+                         "location":  "om-t-junction",
+                         "camera":  {
+                                        "anchorId":  "om-side-door",
+                                        "facing":  "+y",
+                                        "halfAngleDeg":  70
+                                    },
+                         "inFrame":  {
+                                         "anchorIds":  [
+                                                           "om-bathroom-door",
+                                                           "om-bedroom-door",
+                                                           "om-tjunction-archway",
+                                                           "om-hook",
+                                                           "om-boot-tray",
+                                                           "om-toolbox",
+                                                           "om-broom"
+                                                       ],
+                                         "notes":  [
+                                                       "the bathroom door directly ahead",
+                                                       "the bedroom door on the left",
+                                                       "the archway on the right",
+                                                       "the hook, boot tray, toolbox and broom"
+                                                   ]
+                                     },
+                         "behindCamera":  {
+                                              "anchorIds":  [
+
+                                                            ],
+                                              "notes":  [
+                                                            "the side door behind the camera"
+                                                        ]
+                                          },
+                         "offFrame":  {
+                                          "anchorIds":  [
+                                                            "om-bed",
+                                                            "om-bathroom-sink",
+                                                            "om-stove"
+                                                        ],
+                                          "notes":  [
+                                                        "the bedroom, bathroom fixtures and kitchen"
+                                                    ]
+                                      },
+                         "viewContext":  "The side door opens into a small T-junction. The bathroom is directly ahead, only a few steps in. Short walls run left and right; the left wall ends at the bedroom door, the right wall at an archway into the kitchen and living room. A hook by the door holds a jacket and a set of keys; a boot tray and a toolbox sit beneath it, and a broom leans in the corner. Vinyl floor, paneled walls, low ceiling, a single ceiling light.",
+                         "imagePrompt":  "Photorealistic interior of a small trailer T-junction, camera at the side door. The bathroom is directly ahead, only a few steps in. Short walls run left and right; at the end of the left wall is a door, and at the end of the right wall an archway. A hook by the door with a jacket and keys, a boot tray and a toolbox below, a broom in the corner. Vinyl floor, paneled walls, low ceiling, a single ceiling light. Natural color, wide angle, warm interior light, no people.",
+                         "isPrimary":  true
+                     },
+                     {
+                         "id":  "om-bedroom-door",
+                         "name":  "Bedroom - from the doorway",
+                         "location":  "om-bedroom",
+                         "camera":  {
+                                        "anchorId":  "om-bedroom-door",
+                                        "facing":  "-x",
+                                        "halfAngleDeg":  90
+                                    },
+                         "inFrame":  {
+                                         "anchorIds":  [
+                                                           "om-bed",
+                                                           "om-nightstand",
+                                                           "om-dresser",
+                                                           "om-bedroom-big-window",
+                                                           "om-bedroom-small-window",
+                                                           "om-clothes-chair",
+                                                           "om-laundry-basket",
+                                                           "om-fan",
+                                                           "om-poster",
+                                                           "om-work-boots",
+                                                           "om-box",
+                                                           "om-closet"
+                                                       ],
+                                         "notes":  [
+                                                       "the queen bed, dark comforter, one pillow",
+                                                       "the one nightstand and the laundry basket on the other side",
+                                                       "the dresser and small TV under the small window",
+                                                       "the big window with dark curtains and the small window",
+                                                       "the built-in closet beyond the dresser",
+                                                       "clothes on a chair, work boots and a fan",
+                                                       "the poster and an open box"
+                                                   ]
+                                     },
+                         "behindCamera":  {
+                                              "anchorIds":  [
+
+                                                            ],
+                                              "notes":  [
+                                                            "the T-junction behind the camera"
+                                                        ]
+                                          },
+                         "offFrame":  {
+                                          "anchorIds":  [
+                                                            "om-toilet",
+                                                            "om-stove",
+                                                            "om-bay-window"
+                                                        ],
+                                          "notes":  [
+                                                        "the bathroom, kitchen and bay"
+                                                    ]
+                                      },
+                         "viewContext":  "The bedroom is at the back of the trailer. A queen bed is centered, its head against the right-hand wall and its long side parallel to the big window on the far wall; one nightstand beside it with a lamp, a phone, keys and a bottle; a laundry basket on the other side; a dresser under the small window on the left wall, with a small TV on top, and a built-in closet beyond it. Clothes on a chair, work boots, a fan, a band poster; the big window under dark curtains almost shut, the small window with regular blinds; the bed left unmade with a dark comforter and one pillow. No vanity; vinyl floor, paneled walls, low ceiling.",
+                         "imagePrompt":  "Photorealistic interior of a small bedroom in a single-wide trailer, camera at the doorway looking into the room. A queen bed is centered, its head against the right-hand wall and its long side parallel to the big window on the far wall, so the bed is seen side-on; one nightstand beside the bed with a small lamp, a phone, keys and a bottle, the other side empty except for a laundry basket; overhead cabinets above the head of the bed; thin paneled walls, vinyl floor, low ceiling. On the left wall, close to the camera, a small window with a low dresser directly beneath it and a small TV on top; beyond the dresser, a built-in closet the same width as the dresser. The big window is on the far wall under dark curtains almost shut; the small window has regular horizontal blinds. Clothes on a chair, work boots, a fan, a band poster; the bed unmade with a dark comforter and one pillow. Natural color, wide angle, dim light through the blinds, no people.",
+                         "isPrimary":  true
+                     },
+                     {
+                         "id":  "om-bathroom-door",
+                         "name":  "Bathroom - from the doorway",
+                         "location":  "om-bathroom",
+                         "camera":  {
+                                        "anchorId":  "om-bathroom-door",
+                                        "facing":  "+y",
+                                        "halfAngleDeg":  80
+                                    },
+                         "inFrame":  {
+                                         "anchorIds":  [
+                                                           "om-toilet",
+                                                           "om-bathroom-sink",
+                                                           "om-shower",
+                                                           "om-mirror",
+                                                           "om-towel",
+                                                           "om-milk-crate"
+                                                       ],
+                                         "notes":  [
+                                                       "the vanity and mirror, the toilet",
+                                                       "the shower stall with its curtain",
+                                                       "one towel, the shower caddy and the milk-crate shelf"
+                                                   ]
+                                     },
+                         "behindCamera":  {
+                                              "anchorIds":  [
+
+                                                            ],
+                                              "notes":  [
+                                                            "the T-junction behind the camera"
+                                                        ]
+                                          },
+                         "offFrame":  {
+                                          "anchorIds":  [
+                                                            "om-bed",
+                                                            "om-stove",
+                                                            "om-bay-window"
+                                                        ],
+                                          "notes":  [
+                                                        "the bedroom, kitchen and bay"
+                                                    ]
+                                      },
+                         "viewContext":  "The bathroom is small. A narrow vanity with a sink and a mirror above it; a toilet beside it; a shower stall at the end with a curtain and a drain. A towel rack on the wall with one towel, a small bin, a milk-crate shelf with a razor and a bottle of shampoo. No window. Vinyl floor, paneled walls, low ceiling, a single bulb.",
+                         "imagePrompt":  "Photorealistic interior of a small bathroom in a single-wide trailer, camera at the doorway looking in. A narrow vanity with a sink and a mirror above it, a toilet beside it, a shower stall at the end with a curtain and a drain, a towel rack on the wall with one towel. Vinyl floor, paneled walls, low ceiling, a single bulb, a small bin, a milk-crate shelf with a razor and a bottle of shampoo. No window. Natural color, wide angle, warm interior light, no people.",
+                         "isPrimary":  true
+                     }
+                 ],
+    "exteriorZones":  [
+                          {
+                              "id":  "om-other-trailer-clearing",
+                              "name":  "Other trailer clearing",
+                              "kind":  "clearing",
+                              "bounds":  {
+                                             "x0":  0,
+                                             "y0":  -1,
+                                             "x1":  1.2,
+                                             "y1":  0
+                                         },
+                              "notes":  "The other man\u0027s grass clearing: small open deck and steps, living-room large window with BBQ/lawn chair/blue cooler, wood chopping station under the bedroom small window, access road and trees. The husband and wife trailer is across twenty feet of grass."
+                          }
+                      ],
+    "paths":  [
+
+              ]
+}

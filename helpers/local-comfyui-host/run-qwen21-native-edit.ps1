@@ -62,6 +62,11 @@ param(
     # Blank is the app's configured state for this model: no LoRA node is emitted at all.
     [string]$LoraName = '',
     [double]$LoraStrength = 0,
+    # Optional MODEL-ONLY LoRA (LoraLoaderModelOnly). This is the correct wiring for a camera adapter:
+    # the 2.1 QMA and scene LoRAs carry `diffusion_model.*` tensors only, with no text-encoder keys, so
+    # feeding the encoder through a LoraLoader would be a no-op clip branch. Do not combine with -LoraName.
+    [string]$ModelLoraName = '',
+    [double]$ModelLoraStrength = 0,
     [string]$AnchorImage = '',
     # Additional reference images beyond the source (and beyond -AnchorImage when both are given).
     # They occupy images.image_2, image_3, ... in the order supplied, exactly as the app numbers a
@@ -90,6 +95,12 @@ if ($Checkpoint -ne $UnetName) {
 if (-not [string]::IsNullOrWhiteSpace($LoraName) -and $LoraStrength -le 0) {
     throw "LoRA '$LoraName' was requested without a positive strength; no database or script default is substituted. " +
           "Pass -LoraStrength explicitly."
+}
+if (-not [string]::IsNullOrWhiteSpace($ModelLoraName) -and $ModelLoraStrength -le 0) {
+    throw "Model LoRA '$ModelLoraName' was requested without a positive strength. Pass -ModelLoraStrength explicitly."
+}
+if (-not [string]::IsNullOrWhiteSpace($LoraName) -and -not [string]::IsNullOrWhiteSpace($ModelLoraName)) {
+    throw "Pass either -LoraName (model+clip editor LoRA) or -ModelLoraName (model-only camera/scene LoRA), not both."
 }
 
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
@@ -187,8 +198,20 @@ if (-not [string]::IsNullOrWhiteSpace($LoraName)) {
             model = @('5', 0); clip = @('3', 0)
         } }
     $g['7'].inputs.model = @('17', 0)
-    $encodeInputs.clip = @('17', 0)
+    # LoraLoader's outputs are MODEL=0, CLIP=1. Re-pointing the encoder at output 0 feeds a MODEL into
+    # a CLIP input and the host rejects the prompt with a return_type_mismatch (measured 2026-10-30).
+    $encodeInputs.clip = @('17', 1)
     Write-Host "Editor LoRA: $LoraName @ $LoraStrength"
+}
+
+# Optional MODEL-ONLY LoRA. A camera adapter (the 2.1 QMA LoRA) has `diffusion_model.*` tensors only and
+# no text-encoder keys, so it belongs on the model branch alone; the CLIP branch stays on CLIPLoader.
+if (-not [string]::IsNullOrWhiteSpace($ModelLoraName)) {
+    $g['18'] = @{ class_type = 'LoraLoaderModelOnly'; inputs = @{
+            model = @('5', 0); lora_name = $ModelLoraName; strength_model = $ModelLoraStrength
+        } }
+    $g['7'].inputs.model = @('18', 0)
+    Write-Host "Model LoRA: $ModelLoraName @ $ModelLoraStrength"
 }
 
 # Optional geometry control. Wired AFTER the LoRA so the patch wraps whatever the sampler will use,

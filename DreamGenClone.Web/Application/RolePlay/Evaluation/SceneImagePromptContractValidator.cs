@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using DreamGenClone.Domain.ModelManager;
 using DreamGenClone.Domain.RolePlay;
+using DreamGenClone.Domain.RolePlay.Spatial;
 using DreamGenClone.Web.Application.RolePlay.ImageStep;
 using DreamGenClone.Web.Application.RolePlay.Models;
 
@@ -230,6 +231,135 @@ public static class SceneImagePromptContractValidator
                 + "the prompt must state it in its camera sentence, in any standard wording for that shot size or angle.",
                 Blocking: true)
         ];
+    }
+
+    /// <summary>
+    /// B-169 FR-5: a vantage's image prompt is compiled through the same contract path, and the geometry rules are
+    /// additional rules in THIS validator (D15), never a second validator.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Rejects a named room or object that the resolver puts behind the camera or off frame, a compass term, a
+    /// people/observer body, and a whole next room described where only an aperture slice is visible. The request text
+    /// is AUTHORED, so a refusal is final and names what must be edited; the one-retry corrective pass belongs to the
+    /// generated-prompt path, where a model wrote the text.
+    /// </para>
+    /// </remarks>
+    public static IReadOnlyList<PromptContractViolation> ValidateVantageGeometry(
+        string prompt,
+        SpatialVantage vantage,
+        SpatialLayout layout)
+    {
+        ArgumentNullException.ThrowIfNull(prompt);
+        ArgumentNullException.ThrowIfNull(vantage);
+        ArgumentNullException.ThrowIfNull(layout);
+
+        var room = layout.RoomByNodeId(vantage.LocationNodeId);
+        var camera = layout.AnchorById(vantage.AnchorId);
+        if (room is null || camera is null)
+        {
+            // A provisional path vantage has no room geometry yet; prose rules below still apply.
+            room = null;
+        }
+
+        var violations = new List<PromptContractViolation>();
+        ViewResolution? resolution = room is null
+            ? null
+            : SpatialViewResolver.Resolve(layout, new SpatialViewRequest(
+                room.Id, camera!.Id, vantage.Facing, vantage.HalfAngleDeg, ExpectedInFrameAnchorIds: vantage.InFrameAnchorIds));
+
+        var inFrameIds = resolution?.InFrame.Select(anchor => anchor.AnchorId).ToHashSet(StringComparer.Ordinal)
+                         ?? new HashSet<string>(StringComparer.Ordinal);
+
+        if (resolution is not null)
+        {
+            var excluded = resolution.BehindCamera.Concat(resolution.OffFrame).ToList();
+            foreach (var anchor in excluded)
+            {
+                if (string.Equals(anchor.AnchorId, vantage.AnchorId, StringComparison.Ordinal)) continue;
+
+                var names = new List<string> { anchor.Name };
+                var anchorRoom = layout.RoomByNodeId(anchor.OwnerNodeId);
+                var roomIsPartlyInFrame = anchorRoom is not null
+                    && layout.Anchors.Any(candidate =>
+                        string.Equals(candidate.OwnerNodeId, anchorRoom.LocationNodeId, StringComparison.Ordinal)
+                        && inFrameIds.Contains(candidate.Id));
+                if (anchorRoom is not null
+                    && !string.Equals(anchorRoom.Id, room?.Id, StringComparison.Ordinal)
+                    && !roomIsPartlyInFrame)
+                {
+                    names.Add(anchorRoom.Name);
+                }
+
+                if (VantageProseRules.OffFrameNamesIn(prompt, names) is { Count: > 0 } hits)
+                {
+                    violations.Add(new PromptContractViolation(
+                        "off-frame content",
+                        null,
+                        $"The prompt names {string.Join(", ", hits.Select(hit => $"\"{hit}\""))}, which the camera "
+                        + "cannot see from this vantage (it is behind the camera or outside the cone). Remove it: an "
+                        + "image model draws whatever the prompt names.",
+                        Blocking: true));
+                }
+            }
+
+            // A whole next room through a narrow aperture: only the slice is visible, never the rest of the room.
+            foreach (var opening in resolution.VisibleOpenings)
+            {
+                var openingDefinition = layout.Openings.FirstOrDefault(candidate =>
+                    string.Equals(candidate.Id, opening.OpeningId, StringComparison.Ordinal));
+                if (openingDefinition is null) continue;
+
+                // Mirror the resolver's ownership rule: the row is owned by one room, and from the other side the space
+                // seen through it is the OWNER room. Never treat the camera's own room as a "next room".
+                var connectedRoom = string.Equals(openingDefinition.RoomId, room?.Id, StringComparison.Ordinal)
+                    ? layout.RoomByNodeId(openingDefinition.ConnectsNodeId)
+                    : layout.RoomById(openingDefinition.RoomId);
+                if (connectedRoom is null || string.Equals(connectedRoom.Id, room?.Id, StringComparison.Ordinal)) continue;
+
+                var sliceIds = opening.SliceAnchors.Select(anchor => anchor.AnchorId).ToHashSet(StringComparer.Ordinal);
+                var namedBeyondSlice = layout.Anchors
+                    .Where(anchor => string.Equals(anchor.OwnerNodeId, connectedRoom.LocationNodeId, StringComparison.Ordinal)
+                                     && !sliceIds.Contains(anchor.Id)
+                                     && !inFrameIds.Contains(anchor.Id))
+                    .Where(anchor => VantageProseRules.ContainsName(prompt, anchor.Name))
+                    .Select(anchor => anchor.Name)
+                    .ToList();
+                if (namedBeyondSlice.Count > 0)
+                {
+                    violations.Add(new PromptContractViolation(
+                        "what an aperture frames",
+                        null,
+                        $"The prompt describes {string.Join(", ", namedBeyondSlice.Select(name => $"\"{name}\""))} "
+                        + $"beyond the {opening.OpeningId} opening, but only that aperture's slice of "
+                        + $"{opening.ConnectsLabel} is visible from this camera, not the whole room. Name only what the "
+                        + "slice frames.",
+                        Blocking: true));
+                }
+            }
+        }
+
+        if (VantageProseRules.CompassTermsIn(prompt) is { Count: > 0 } compass)
+        {
+            violations.Add(new PromptContractViolation(
+                "compass direction",
+                null,
+                $"The prompt contains the compass term(s) {string.Join(", ", compass)}. A view is relative to the "
+                + "camera, never to a bearing; state left, right, near, far or behind.",
+                Blocking: true));
+        }
+
+        if (VantageProseRules.PeopleTermsIn(prompt) is { Count: > 0 } people)
+        {
+            violations.Add(new PromptContractViolation(
+                "people in a place view",
+                null,
+                $"The prompt contains the people/observer term(s) {string.Join(", ", people)}. A vantage image is a "
+                + "picture of a place; remove every person and observer body.",
+                Blocking: true));
+        }
+
+        return violations;
     }
 
     private static bool Matches(string? text, string[] wording)

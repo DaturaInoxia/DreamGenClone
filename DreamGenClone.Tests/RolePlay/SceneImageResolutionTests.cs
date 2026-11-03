@@ -785,6 +785,74 @@ public sealed class SceneImageResolutionTests
         Assert.Contains("adapter", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>
+    /// The 2.1 QMA camera adapter is a 2.1-native editor row: the resolver must accept its QwenImage21Native graph
+    /// (the 2511 adapters stay on their merged/split graphs) and the camera picker must receive the <c>&lt;qma&gt;</c>
+    /// trigger from the LoRA, not a hardcoded <c>&lt;sks&gt;</c>.
+    /// </summary>
+    [Fact]
+    public async Task ImageEditorResolver_QmaCameraOn21NativeGraph_ResolvesAndExposesTheQmaTrigger()
+    {
+        var funcDefaults = new FakeFunctionDefaultRepository();
+        var models = new FakeRegisteredModelRepository();
+        var providers = new FakeProviderRepository();
+
+        providers.Add(new Provider
+        {
+            Id = "prov-qma",
+            Name = "Local ComfyUI (test)",
+            BaseUrl = "http://192.168.0.10:8188",
+            ImageCapability = ImageProviderCapability.TextAndImage,
+            ImageProtocol = ImageProtocol.ComfyUi,
+            ContentPolicy = ImageContentPolicy.AdultAllowed,
+            IsEnabled = true
+        });
+
+        models.Add(new RegisteredModel
+        {
+            Id = "model-qma",
+            ProviderId = "prov-qma",
+            ModelIdentifier = "qwen_image_2.1_qma_camera",
+            DisplayName = "Qwen-Image-2.1 + QMA Camera LoRA",
+            ModelKind = ModelKind.Image,
+            SceneImageModelFamily = SceneImageModelFamily.QwenImage21,
+            IsEnabled = true,
+            ImageEditorGraphKind = "QwenImage21Native",
+            ImageEditorDiffusionModel = "qwen_image_2.1_int8_convrot.safetensors",
+            ImageEditorTextEncoder = "qwen3vl_8b_int8_convrot.safetensors",
+            ImageEditorVae = "qwen_image_2.1_vae_bf16.safetensors",
+            ImageEditorSteps = 30,
+            ImageEditorCfg = 3.0,
+            ImageEditorSampler = "euler",
+            ImageEditorScheduler = "simple",
+            ImageEditorDenoise = 1.0,
+            ImageEditorAuraFlowShift = 0.0,
+            ImageEditorCfgNormStrength = 0.0,
+            ImageEditorLoraName = "qwen-image-2.1-qma-camera-angles.safetensors",
+            ImageEditorLoraStrength = 1.0,
+            ImageEditorLoraCapability = "MultiAngleCamera",
+            CapabilityQualificationsJson = """
+                [{"Strategy":"NativeMultiReference","EndpointId":"prov-qma","Qualified":true,
+                  "UnetName":"qwen_image_2.1_int8_convrot.safetensors",
+                  "TextEncoderName":"qwen3vl_8b_int8_convrot.safetensors",
+                  "VaeName":"qwen_image_2.1_vae_bf16.safetensors","Resolution":1024,"MaxReferences":10}]
+                """
+        });
+
+        var resolver = new ImageEditorModelResolver(
+            funcDefaults, models, providers, new FakeSecretProvider(), new FakeApiKeyEncryptionService());
+
+        var resolved = await resolver.ResolveByIdAsync("model-qma");
+        Assert.Equal(ImageEditorGraphKind.QwenImage21Native, resolved.GraphKind);
+        Assert.Equal("qwen-image-2.1-qma-camera-angles.safetensors", resolved.LoraName);
+        Assert.Equal(ImageEditorLoraCapability.MultiAngleCamera, resolved.LoraCapability);
+
+        var choice = (await resolver.ListImageEditorModelsAsync())
+            .Single(c => c.ModelIdentifier == "qwen_image_2.1_qma_camera");
+        Assert.True(choice.SupportsMultiAngleCamera);
+        Assert.Equal("<qma>", choice.CameraTrigger);
+    }
+
     [Fact]
     public async Task ResolveIdentityImageModel_Success_ReusesModelProviderAndIdentityConfig()
     {

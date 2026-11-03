@@ -15,6 +15,7 @@ using DreamGenClone.Infrastructure.Logging;
 using DreamGenClone.Infrastructure.Persistence;
 using DreamGenClone.Web.Application.Models;
 using DreamGenClone.Web.Application.RolePlay.Prompts;
+using DreamGenClone.Web.Application.RolePlay.Spatial;
 using DreamGenClone.Web.Application.Scenarios;
 using DreamGenClone.Web.Domain.RolePlay;
 using Microsoft.Extensions.Logging;
@@ -56,6 +57,8 @@ public sealed class RolePlayContinuationService : IRolePlayContinuationService
     private readonly ActorProfileResolver _actorProfileResolver;
     private readonly IPhaseRuleOfThumbRepository _phaseRuleOfThumbRepository;
     private readonly IScenarioEngineSettingsRepository? _engineSettingsRepository;
+    private readonly ILocationNodeTextResolver? _locationNodeTextResolver;
+    private readonly IActorViewTextResolver? _actorViewTextResolver;
     private readonly ILogger<RolePlayContinuationService> _logger;
 
     public RolePlayContinuationService(
@@ -80,7 +83,9 @@ public sealed class RolePlayContinuationService : IRolePlayContinuationService
         IOptions<RolePlayDecisionOptions>? rolePlayDecisionOptions = null,
         IOptions<RolePlayFeatureFlagsOptions>? rolePlayFeatureFlagsOptions = null,
         IOptions<RolePlayMemoryOptions>? memoryOptions = null,
-        IScenarioEngineSettingsRepository? engineSettingsRepository = null)
+        IScenarioEngineSettingsRepository? engineSettingsRepository = null,
+        ILocationNodeTextResolver? locationNodeTextResolver = null,
+        IActorViewTextResolver? actorViewTextResolver = null)
     {
         _completionClient = completionClient;
         _modelResolver = modelResolver;
@@ -100,6 +105,8 @@ public sealed class RolePlayContinuationService : IRolePlayContinuationService
         _climaxBeatRepository = climaxBeatRepository;
         _husbandAwarenessProfileService = husbandAwarenessProfileService;
         _engineSettingsRepository = engineSettingsRepository;
+        _locationNodeTextResolver = locationNodeTextResolver;
+        _actorViewTextResolver = actorViewTextResolver;
         _enableLocationServices = rolePlayDecisionOptions?.Value.EnableLocationServices ?? true;
         _includeCandidateMenuWhileObserving = rolePlayFeatureFlagsOptions?.Value.IncludeCandidateMenuWhileObserving ?? true;
         _memoryOptions = memoryOptions;
@@ -762,6 +769,19 @@ public sealed class RolePlayContinuationService : IRolePlayContinuationService
         // ── Build context for builder ──
         var defaultStartingLocationName = await ResolveDefaultStartingLocationAsync(
             session.ScenarioId, session.AdaptiveState.CurrentSceneLocation, cancellationToken);
+
+        // B-168: the world's ambient text plus the current node's place (and the hidden-vantage text only when THIS
+        // actor is on the voyeur path). Null keeps the location slot's previous output rather than losing the block.
+        var locationTexts = _locationNodeTextResolver is null
+            ? null
+            : await _locationNodeTextResolver.ResolveAsync(scenario, session, actorProfile.ActorName, cancellationToken);
+
+        // B-169: the actor's vantage is a SIBLING element, flag-gated inside the resolver. Null leaves the prompt
+        // byte-identical to the pre-B-169 output; the viewer is never guessed and the voyeur gate is untouched.
+        var viewTexts = _actorViewTextResolver is null
+            ? null
+            : await _actorViewTextResolver.ResolveAsync(scenario, session, actorProfile.ActorName, cancellationToken);
+
         var context = new PromptBuildContext
         {
             Session = session,
@@ -821,6 +841,8 @@ public sealed class RolePlayContinuationService : IRolePlayContinuationService
             ScenarioGuidanceText = scenarioGuidanceText,
             ActorRoleMap = BuildActorRoleMap(scenarioCharacters),
             RecentInteractionEntries = null,
+            LocationTexts = locationTexts,
+            ViewTexts = viewTexts,
         };
 
         // ── Compute turn metadata for interaction history ──

@@ -3,11 +3,14 @@
 @using DreamGenClone.Application.StoryAnalysis
 @using DreamGenClone.Web.Application.StoryAnalysis
 @using DreamGenClone.Domain.Templates
+@using DreamGenClone.Domain.RolePlay
 @using DreamGenClone.Domain.StoryAnalysis
+@using DreamGenClone.Web.Application.RolePlay
 @using DreamGenClone.Web.Domain.Scenarios
 
 @inject ITemplateService TemplateService
 @inject StoryAnalysisFacade StoryAnalysisFacade
+@inject ISceneAssetService SceneAssets
 
 <div class="entity-picker">
     <label class="form-label">@Label</label>
@@ -23,6 +26,14 @@
                    @onchange="@((ChangeEventArgs e) => SetMode("template"))" 
                    checked="@(Mode == "template")" />
             <label class="btn btn-outline-primary" for="mode-template-@Id">From Template</label>
+
+            @if (TemplateTypeFilter == TemplateType.Location)
+            {
+                <input type="radio" class="btn-check" name="mode-@Id" id="mode-library-@Id"
+                       @onchange="@((ChangeEventArgs e) => SetMode("library"))"
+                       checked="@(Mode == "library")" />
+                <label class="btn btn-outline-primary" for="mode-library-@Id">From Location Library</label>
+            }
         </div>
     </div>
     
@@ -94,6 +105,38 @@
             }
         </div>
     }
+    else if (Mode == "library")
+    {
+        <div class="entity-from-library mt-3">
+            <div class="mb-3">
+                <label class="form-label">Select location</label>
+                <select class="form-control" @onchange="OnLocationNodeSelected">
+                    <option value="">-- Choose a location --</option>
+                    @foreach (var node in _locationNodes)
+                    {
+                        <option value="@node.Id">@node.Name (@(node.LocationNodeKind?.ToString() ?? "Location"))</option>
+                    }
+                </select>
+            </div>
+
+            @if (_selectedLocationNode != null)
+            {
+                <div class="template-preview mb-3">
+                    <h6>@_selectedLocationNode.Name</h6>
+                    @if (!string.IsNullOrWhiteSpace(_selectedLocationNode.NarrativeDescription))
+                    {
+                        <p>@_selectedLocationNode.NarrativeDescription</p>
+                    }
+                </div>
+
+                <button class="btn btn-primary" @onclick="AddFromLibrary">Add from Library</button>
+            }
+            else if (_locationNodes.Count == 0)
+            {
+                <p class="text-muted small">No location nodes yet — create one in Location Studio first, or use Create New.</p>
+            }
+        </div>
+    }
 </div>
 
 @code {
@@ -117,12 +160,21 @@
     private List<TemplateDefinition> AvailableTemplates = new();
     private List<RoleDefinition> RoleDefinitions = [];
     private TemplateDefinition? SelectedTemplate;
+    private List<SceneAsset> _locationNodes = [];
+    private SceneAsset? _selectedLocationNode;
     
     public class EntityCreatedArgs
     {
         public string Name { get; set; } = string.Empty;
         public string? TemplateId { get; set; }
         public string? Description { get; set; }
+
+        /// <summary>
+        /// The location node (<c>SceneAsset.Id</c>) this entity points at, when it was picked from the location
+        /// library (B-168). Null for a create-new or template-backed entry.
+        /// </summary>
+        public string? LocationNodeId { get; set; }
+
         public string Role { get; set; } = CharacterRoleCatalog.Unknown;
         public string Gender { get; set; } = CharacterGenderCatalog.Unknown;
         public Dictionary<string, int> BaseStats { get; set; } = new(StringComparer.OrdinalIgnoreCase);
@@ -134,6 +186,16 @@
         var templates = await TemplateService.GetAllAsync(TemplateTypeFilter);
         AvailableTemplates = templates.ToList();
         RoleDefinitions = await StoryAnalysisFacade.ListRoleDefinitionsAsync();
+
+        if (TemplateTypeFilter == TemplateType.Location)
+        {
+            // B-168: locations are first-class nodes now, so the library is the asset containers, not the retired
+            // profile templates.
+            _locationNodes = (await SceneAssets.ListAssetsAsync())
+                .Where(asset => asset.Type == SceneAssetType.Location && !string.IsNullOrWhiteSpace(asset.Name))
+                .OrderBy(asset => asset.Name, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
     }
 
     private IReadOnlyList<string> GetCharacterRoleOptions(string? selectedRole = null)
@@ -161,6 +223,33 @@
         InlineRole = CharacterRoleCatalog.Wife;
         InlineGender = CharacterGenderCatalog.Unknown;
         SelectedTemplate = null;
+        _selectedLocationNode = null;
+    }
+
+    private void OnLocationNodeSelected(ChangeEventArgs e)
+    {
+        _selectedLocationNode = e.Value is string id && !string.IsNullOrEmpty(id)
+            ? _locationNodes.FirstOrDefault(asset => asset.Id == id)
+            : null;
+    }
+
+    private async Task AddFromLibrary()
+    {
+        if (_selectedLocationNode is null)
+        {
+            return;
+        }
+
+        var args = new EntityCreatedArgs
+        {
+            Name = _selectedLocationNode.Name,
+            Description = _selectedLocationNode.NarrativeDescription,
+            LocationNodeId = _selectedLocationNode.Id,
+            TemplateId = null
+        };
+
+        await OnEntityCreated.InvokeAsync(args);
+        _selectedLocationNode = null;
     }
     
     private async Task OnTemplateSelected(ChangeEventArgs e)

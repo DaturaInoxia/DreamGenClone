@@ -71,6 +71,143 @@ public enum SceneAssetType
 }
 
 /// <summary>
+/// The role a location node plays in the scenario's location tree (B-168).
+/// </summary>
+/// <remarks>
+/// <see cref="World"/> is the scenario's shared environment (one per scenario); <see cref="Location"/> is a named
+/// place inside it; <see cref="SubSpace"/> is a room/area inside a location. The tree is uniform — every node is the
+/// same record, distinguished only by this kind and <see cref="SceneAsset.ParentAssetId"/> — so depth is not capped.
+/// </remarks>
+public enum LocationNodeKind
+{
+    /// <summary>The shared environment — vegetation, terrain, light ("grass and trees"). One per scenario.</summary>
+    World = 1,
+
+    /// <summary>A named place in the world (a trailer, a shed, a rest shelter).</summary>
+    Location = 2,
+
+    /// <summary>A room/area inside a location (living room, kitchen, interior).</summary>
+    SubSpace = 3
+}
+
+/// <summary>
+/// A fixed, code-owned vocabulary of what a location OFFERS the RP engine, used to choose and steer locations
+/// (B-168 D7). Stored as a bitmask so it is queryable and carries no JSON.
+/// </summary>
+/// <remarks>
+/// Deliberately a closed seed list rather than operator-extensible free text: the RP selection step needs stable keys
+/// to match on, and a typo'd free-text hint would silently never match. Adding a member is a code change by design.
+/// </remarks>
+[Flags]
+public enum LocationPathHint
+{
+    None = 0,
+
+    /// <summary>A hidden vantage exists here — a game-trail gap, an alcove, a blind that never closes.</summary>
+    VoyeurOpportunity = 1,
+
+    /// <summary>Exposure is structurally likely — a latch that will not catch, a door that slides open.</summary>
+    ExhibitionistOpportunity = 2,
+
+    /// <summary>No sightlines or earshot in — the place cannot be seen or heard into.</summary>
+    FullySecludedPrivate = 4,
+
+    /// <summary>Low risk, private, controlled — the place is safe to be in.</summary>
+    SafeSecure = 8,
+
+    /// <summary>High chance of being seen or heard.</summary>
+    PublicRisk = 16,
+
+    /// <summary>Tight space, forced proximity.</summary>
+    CloseQuarters = 32,
+
+    /// <summary>Two spaces see each other directly (the trailer-to-trailer sliding doors).</summary>
+    OpenSightline = 64,
+
+    /// <summary>Sound carries between spaces ("everything within earshot").</summary>
+    AudibleNeighbours = 128
+}
+
+/// <summary>
+/// The display labels and help text for every <see cref="LocationPathHint"/>, so the chip editor and the RP selection
+/// step read one catalog rather than two drifting lists.
+/// </summary>
+public static class LocationPathHintCatalog
+{
+    public sealed record Entry(LocationPathHint Hint, string Label, string Description);
+
+    public static IReadOnlyList<Entry> All { get; } =
+    [
+        new(LocationPathHint.VoyeurOpportunity, "Voyeur opportunity",
+            "A hidden vantage exists here — a game-trail gap, an alcove, a blind that never closes."),
+        new(LocationPathHint.ExhibitionistOpportunity, "Exhibitionist opportunity",
+            "Exposure is structurally likely — a latch that will not catch, a door that slides open."),
+        new(LocationPathHint.FullySecludedPrivate, "Fully secluded / private",
+            "No sightlines or earshot in — the place cannot be seen or heard into."),
+        new(LocationPathHint.SafeSecure, "Safe and secure",
+            "Low risk, private, controlled — the place is safe to be in."),
+        new(LocationPathHint.PublicRisk, "Public risk",
+            "High chance of being seen or heard."),
+        new(LocationPathHint.CloseQuarters, "Close quarters",
+            "Tight space, forced proximity."),
+        new(LocationPathHint.OpenSightline, "Open sightline",
+            "Two spaces see each other directly."),
+        new(LocationPathHint.AudibleNeighbours, "Audible neighbours",
+            "Sound carries between spaces.")
+    ];
+
+    /// <summary>The hints a bitmask carries, in catalog order.</summary>
+    public static IReadOnlyList<LocationPathHint> ToList(LocationPathHint? hints)
+    {
+        if (hints is not { } value
+            || value == LocationPathHint.None)
+        {
+            return [];
+        }
+
+        return All.Where(entry => value.HasFlag(entry.Hint)).Select(entry => entry.Hint).ToList();
+    }
+
+    /// <summary>Builds a bitmask from a set of hints. An empty set yields <see cref="LocationPathHint.None"/>.</summary>
+    public static LocationPathHint ToMask(IEnumerable<LocationPathHint> hints)
+    {
+        var mask = LocationPathHint.None;
+        foreach (var hint in hints)
+        {
+            if (!Enum.IsDefined(hint) || hint == LocationPathHint.None)
+            {
+                throw new InvalidOperationException($"'{hint}' is not a location path hint.");
+            }
+
+            mask |= hint;
+        }
+
+        return mask;
+    }
+
+    /// <summary>
+    /// Validates a stored mask, refusing any bit that is not a known hint instead of silently ignoring it.
+    /// </summary>
+    public static LocationPathHint Validate(LocationPathHint mask)
+    {
+        var known = LocationPathHint.None;
+        foreach (var entry in All)
+        {
+            known |= entry.Hint;
+        }
+
+        if ((mask & ~known) != 0)
+        {
+            throw new InvalidOperationException(
+                $"Location path hints contain an unknown flag ({mask & ~known}). The vocabulary is fixed in code, so "
+                + "this value was not produced by this app.");
+        }
+
+        return mask;
+    }
+}
+
+/// <summary>
 /// Which image-naming rules an asset container's TYPE carries.
 ///
 /// <para>
@@ -281,6 +418,43 @@ public sealed class SceneAsset
 
     /// <summary>The scenario that owns <see cref="ScenarioLocationId"/>.</summary>
     public string? ScenarioId { get; set; }
+
+    /// <summary>
+    /// The node's role in the location tree (B-168), or null when this asset is not a location.
+    /// </summary>
+    /// <remarks>
+    /// A location is a NODE, not a template and not inline scenario text: the same record carries the narrative the
+    /// RP Session injects, the image prompt the Studio renders from, and the views it holds. Nodes nest through
+    /// <see cref="ParentAssetId"/> to any depth (world → location → sub-space).
+    /// </remarks>
+    public LocationNodeKind? LocationNodeKind { get; set; }
+
+    /// <summary>
+    /// The RP narrative for this node — "what the place is", what is heard, what it feels like.
+    ///
+    /// <para>
+    /// Deliberately separate from <see cref="Prompt"/> (the Krea-compatible rendering brief): the two are aligned but
+    /// different registers, and one is never pressed into the other's job.
+    /// </para>
+    /// </summary>
+    public string? NarrativeDescription { get; set; }
+
+    /// <summary>
+    /// The fixed path-hint bitmask — what this place offers the RP engine for choosing/steering locations (D7).
+    /// </summary>
+    public LocationPathHint? PathHints { get; set; }
+
+    /// <summary>The RP narrative for the hidden (voyeur) vantage of this node, or null when it declares none.</summary>
+    public string? VoyeurNarrativeDescription { get; set; }
+
+    /// <summary>The Krea-compatible image prompt for the hidden (voyeur) vantage of this node.</summary>
+    public string? VoyeurImagePrompt { get; set; }
+
+    /// <summary>
+    /// Manual order among siblings under the same parent (B-168). Null means "not set": the tree falls back to name
+    /// order, so rows written before this existed need no migration value.
+    /// </summary>
+    public int? SortOrder { get; set; }
 
     public string? SourceApprovalDecisionId { get; set; }
 

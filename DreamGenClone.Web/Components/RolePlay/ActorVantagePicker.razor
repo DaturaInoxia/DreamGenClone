@@ -1,0 +1,114 @@
+@using DreamGenClone.Web.Application.RolePlay
+@using DreamGenClone.Web.Application.RolePlay.Spatial
+@using DreamGenClone.Domain.RolePlay.Spatial
+@using DreamGenClone.Web.Domain.RolePlay
+@using DreamGenClone.Web.Domain.Scenarios
+@using DreamGenClone.Infrastructure.Configuration
+@using Microsoft.Extensions.Options
+@inject ISpatialViewService SpatialViews
+@inject IOptions<RolePlayFeatureFlagsOptions> FeatureFlags
+
+@if (_enabled && !string.IsNullOrWhiteSpace(_nodeId))
+{
+    <div class="rw-settings-info-row" style="margin-top:6px;">
+        <span class="fw-semibold">Actor vantage</span>
+        <span class="small text-muted">@(_vantages.Count == 0 ? "no vantages for this node" : "per actor; never defaulted")</span>
+    </div>
+    @foreach (var character in _characters)
+    {
+        <div class="rw-settings-info-row" style="padding-left:12px;">
+            <span>@character.Name</span>
+            <select class="form-select form-select-sm" style="max-width:260px;"
+                    value="@Selected(character.Id)"
+                    @onchange="args => SetActorVantageAsync(character.Id, args.Value?.ToString())">
+                <option value="">(no view)</option>
+                @foreach (var vantage in _vantages)
+                {
+                    <option value="@vantage.Id">@vantage.Name@(vantage.Provisional ? " (provisional)" : string.Empty)</option>
+                }
+            </select>
+        </div>
+    }
+    @if (_status is not null)
+    {
+        <div class="small text-muted" style="padding-left:12px;">@_status</div>
+    }
+}
+
+@code {
+    [Parameter] public Scenario? Scenario { get; set; }
+    [Parameter] public RolePlaySession? Session { get; set; }
+
+    private readonly Dictionary<string, string> _selected = new(StringComparer.Ordinal);
+    private IReadOnlyList<DreamGenClone.Web.Domain.Scenarios.Character> _characters = [];
+    private IReadOnlyList<SpatialVantage> _vantages = [];
+    private string? _nodeId;
+    private bool _enabled;
+    private string? _status;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _enabled = FeatureFlags.Value.EnableViewContext;
+        if (!_enabled || Scenario is null || Session is null)
+        {
+            return;
+        }
+
+        var nodeId = LocationActorContext.ResolveCurrentNodeId(Scenario, Session);
+        if (string.IsNullOrWhiteSpace(nodeId))
+        {
+            _nodeId = null;
+            return;
+        }
+
+        if (!string.Equals(nodeId, _nodeId, StringComparison.Ordinal))
+        {
+            _nodeId = nodeId;
+            _selected.Clear();
+        }
+
+        _characters = Scenario.Characters.Where(character => !string.IsNullOrWhiteSpace(character.Name)).ToList();
+        _vantages = await SpatialViews.ListVantagesAsync(nodeId);
+
+        foreach (var character in _characters)
+        {
+            var row = await SpatialViews.GetActorVantageAsync(Session.Id, character.Id);
+            _selected[character.Id] = row is not null
+                && string.Equals(row.LocationNodeId, nodeId, StringComparison.Ordinal)
+                && _vantages.Any(vantage => string.Equals(vantage.Id, row.VantageId, StringComparison.Ordinal))
+                    ? row.VantageId
+                    : string.Empty;
+        }
+    }
+
+    private string Selected(string characterId)
+        => _selected.TryGetValue(characterId, out var value) ? value : string.Empty;
+
+    private async Task SetActorVantageAsync(string characterId, string? vantageId)
+    {
+        if (Session is null || string.IsNullOrWhiteSpace(_nodeId))
+        {
+            return;
+        }
+
+        try
+        {
+            if (string.IsNullOrWhiteSpace(vantageId))
+            {
+                await SpatialViews.ClearActorVantageAsync(Session.Id, characterId);
+            }
+            else
+            {
+                await SpatialViews.SetActorVantageAsync(
+                    Session.Id, characterId, _nodeId, vantageId, setBy: "operator");
+            }
+
+            _selected[characterId] = vantageId ?? string.Empty;
+            _status = "Saved. This actor's next prompt carries the view; no other actor is affected.";
+        }
+        catch (Exception exception)
+        {
+            _status = "Save failed: " + exception.Message;
+        }
+    }
+}

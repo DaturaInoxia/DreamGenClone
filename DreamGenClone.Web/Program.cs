@@ -23,6 +23,8 @@ using DreamGenClone.Web.Application.RolePlay.Editing;
 using DreamGenClone.Web.Application.RolePlay.Evaluation.Gates;
 using DreamGenClone.Web.Application.RolePlay.Prompts;
 using DreamGenClone.Web.Application.RolePlay.Prompts.Slots;
+using DreamGenClone.Web.Application.RolePlay.Spatial;
+using DreamGenClone.Infrastructure.RolePlay.Spatial;
 using DreamGenClone.Web.Application.Scenarios;
 using DreamGenClone.Web.Application.Sessions;
 using DreamGenClone.Web.Application.StoryParser;
@@ -64,6 +66,8 @@ builder.Services.Configure<StoryAnalysisOptions>(builder.Configuration.GetSectio
 builder.Services.Configure<ScenarioAdaptationOptions>(builder.Configuration.GetSection(ScenarioAdaptationOptions.SectionName));
 builder.Services.Configure<RolePlayDecisionOptions>(builder.Configuration.GetSection(RolePlayDecisionOptions.SectionName));
 builder.Services.Configure<RolePlayFeatureFlagsOptions>(builder.Configuration.GetSection(RolePlayFeatureFlagsOptions.SectionName));
+// B-169: the image-side flag is separate so the Studio surface rolls back independently of the RP prompt.
+builder.Services.Configure<SceneImageFeatureFlagsOptions>(builder.Configuration.GetSection(SceneImageFeatureFlagsOptions.SectionName));
 builder.Services.Configure<RolePlayMemoryOptions>(builder.Configuration.GetSection(RolePlayMemoryOptions.SectionName));
 builder.Services.Configure<RolePlayPromptOptions>(builder.Configuration.GetSection(RolePlayPromptOptions.SectionName));
 
@@ -575,8 +579,19 @@ builder.Services.AddScoped<IProductionWorkloadService, ProductionWorkloadService
 builder.Services.AddScoped<IProductionStudioService, ProductionStudioService>();
 builder.Services.AddSingleton<ISceneAssetStorageService, SceneAssetStorageService>();
 builder.Services.AddScoped<ISceneAssetService, SceneAssetService>();
+// B-168: resolves the world/current location-node texts for a prompt's actor, including the per-character voyeur gate.
+builder.Services.AddScoped<ILocationNodeTextResolver, LocationNodeTextResolver>();
+// B-169: the spatial graph. The repository is the runtime store; the layout service is the authoring surface and the
+// view service is describe_view/describe_path plus the vantage render entry (both flags default false).
+builder.Services.AddSingleton<SpatialRepository>();
+builder.Services.AddScoped<ISpatialLayoutService, SpatialLayoutService>();
+builder.Services.AddScoped<ISpatialViewService, SpatialViewService>();
+// B-169: resolves the per-actor View: text (flag-gated). A miss is null, never a guessed vantage.
+builder.Services.AddScoped<IActorViewTextResolver, ActorViewTextResolver>();
 builder.Services.AddScoped<ISceneMomentLocationService, SceneMomentLocationService>();
 builder.Services.AddScoped<IScenarioLocationContainerService, ScenarioLocationContainerService>();
+// B-168 maintenance verbs: rename (node + scenario locations), move (reparent with a cycle guard), delete.
+builder.Services.AddScoped<ILocationMaintenanceService, LocationMaintenanceService>();
 // The image-tag surface (B-140 D2): a narrow interface so a tag editor or a tag search does not have to depend on -
 // or stub - the whole asset lifecycle to read and write the tags on one image. It serves BOTH tag stores - the asset
 // library and the app's own rendered images - so a surface names the store rather than choosing a writer.

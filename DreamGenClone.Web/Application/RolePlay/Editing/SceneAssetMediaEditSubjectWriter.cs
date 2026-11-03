@@ -233,7 +233,8 @@ public sealed class SceneAssetMediaEditSubjectWriter : IMediaEditSubjectWriter
         MediaEditMultiAngleInstruction pose,
         CancellationToken cancellationToken)
     {
-        var instruction = MultiAngleCameraInstructionComposer.Compose(pose.Azimuth, pose.Elevation, pose.Distance);
+        var instruction = MultiAngleCameraInstructionComposer.Compose(
+            pose.Azimuth, pose.Elevation, pose.Distance, pose.TriggerToken);
 
         var expected = MediaEditMultiAngleProvenance.InstructionSha256(instruction);
         if (!string.Equals(expected, pose.InstructionSha256.Trim(), StringComparison.OrdinalIgnoreCase))

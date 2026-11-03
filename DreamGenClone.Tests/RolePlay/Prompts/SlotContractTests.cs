@@ -648,6 +648,55 @@ public sealed class SlotContractTests
         Assert.Equal(7, slot.Order);
     }
 
+    [Fact]
+    public async Task CurrentLocationSlot_EmitsWorldPlaceAndVoyeurTexts_WhenResolved()
+    {
+        var slot = new CurrentLocationSlot(NullLogger<CurrentLocationSlot>.Instance);
+        var context = CreateContext() with
+        {
+            LocationTexts = new LocationPromptTexts(
+                "A well-treed northern campground.",
+                "A single-wide on the near side of the grass.",
+                "From the other trailer's sliding doors, the living room is visible.")
+        };
+
+        var text = await slot.WriteAsync(context, CancellationToken.None);
+
+        Assert.Contains("Setting: A well-treed northern campground.", text);
+        Assert.Contains("Scene: A single-wide on the near side of the grass.", text);
+        Assert.Contains("Hidden vantage: From the other trailer's sliding doors", text);
+    }
+
+    [Fact]
+    public async Task CurrentLocationSlot_OmitsTheVoyeurBlock_WhenTheActorIsNotOnThePath()
+    {
+        var slot = new CurrentLocationSlot(NullLogger<CurrentLocationSlot>.Instance);
+        var context = CreateContext() with
+        {
+            LocationTexts = new LocationPromptTexts(
+                "A well-treed northern campground.",
+                "A single-wide on the near side of the grass.",
+                string.Empty)
+        };
+
+        var text = await slot.WriteAsync(context, CancellationToken.None);
+
+        Assert.Contains("Setting:", text);
+        Assert.DoesNotContain("Hidden vantage:", text);
+    }
+
+    [Fact]
+    public async Task CurrentLocationSlot_KeepsItsPreviousOutput_WhenNoLocationTextsAreResolved()
+    {
+        var slot = new CurrentLocationSlot(NullLogger<CurrentLocationSlot>.Instance);
+        var context = CreateContext();
+
+        var text = await slot.WriteAsync(context, CancellationToken.None);
+
+        Assert.StartsWith("Current Location:", text);
+        Assert.DoesNotContain("Hidden vantage:", text);
+    }
+
     // ── T060: WritingStyleSlot (FR-014, FR-036) ─────────────────
 
     [Fact]

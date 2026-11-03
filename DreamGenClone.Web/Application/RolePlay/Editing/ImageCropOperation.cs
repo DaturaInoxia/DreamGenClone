@@ -11,10 +11,23 @@ namespace DreamGenClone.Web.Application.RolePlay.Editing;
 /// portrait this is the knob that keeps or trims space above the head.
 /// </param>
 /// <param name="HorizontalOffsetPercent">Horizontal placement from the left; 50 centres the window.</param>
+/// <param name="ZoomFactor">
+/// Push-in only: how much closer the frame gets. 1 keeps the whole frame, 2 halves each side, 1.4 is a
+/// gentle step. The window keeps the source's aspect, so this is the only size control a push-in has.
+/// Ignored by the framing modes, which derive their window from <paramref name="TargetAspect"/>.
+/// </param>
+/// <param name="CenterXPercent">
+/// Push-in only: the point kept at the centre of the new frame, as a percentage of the source width.
+/// 50 is the middle. A centre that would push the window past an edge is refused, never clamped.
+/// </param>
+/// <param name="CenterYPercent">Push-in only: the point kept at the centre, as a percentage of the source height.</param>
 public sealed record ImageCropSettings(
     double TargetAspect,
     double HeadroomPercent,
-    double HorizontalOffsetPercent)
+    double HorizontalOffsetPercent,
+    double ZoomFactor = 1.0,
+    double CenterXPercent = 50,
+    double CenterYPercent = 50)
 {
     /// <summary>Rejects anything the calculator would otherwise have to guess at.</summary>
     public void Validate()
@@ -25,6 +38,12 @@ public sealed record ImageCropSettings(
             throw new InvalidOperationException($"Crop headroom percent must be between 0 and 100, but was {HeadroomPercent}.");
         if (HorizontalOffsetPercent is < 0 or > 100)
             throw new InvalidOperationException($"Crop horizontal offset percent must be between 0 and 100, but was {HorizontalOffsetPercent}.");
+        if (ZoomFactor < 1)
+            throw new InvalidOperationException($"A crop zoom factor must be at least 1, but was {ZoomFactor}.");
+        if (CenterXPercent is < 0 or > 100)
+            throw new InvalidOperationException($"A push-in centre x percent must be between 0 and 100, but was {CenterXPercent}.");
+        if (CenterYPercent is < 0 or > 100)
+            throw new InvalidOperationException($"A push-in centre y percent must be between 0 and 100, but was {CenterYPercent}.");
     }
 }
 
@@ -34,7 +53,8 @@ public sealed record ImageCropRect(int X, int Y, int Width, int Height);
 /// <summary>
 /// How the crop window is chosen. Each mode is an explicit alternative — nothing switches between them on
 /// its own. Framing distributes slack by percentage; HeadAware places a framing-sized window by measured
-/// head height; HeadFramed wraps the measured head itself; Manual is the window the user dragged.
+/// head height; HeadFramed wraps the measured head itself; Manual is the window the user dragged; PushIn
+/// keeps a window one zoom-factor smaller, centred on a named point.
 /// </summary>
 public enum ImageCropMode
 {
@@ -48,7 +68,15 @@ public enum ImageCropMode
     HeadFramed,
 
     /// <summary>The exact window the user dragged. Requires <c>Rect</c>; nothing is derived.</summary>
-    Manual
+    Manual,
+
+    /// <summary>
+    /// A camera push-in: keeps a window 1/<see cref="ImageCropSettings.ZoomFactor"/> of the source, centred
+    /// on <see cref="ImageCropSettings.CenterXPercent"/>/<see cref="ImageCropSettings.CenterYPercent"/>, and
+    /// keeps the source's aspect. The window is never clamped: a centre that would put it past an edge is
+    /// refused, because silently shifting the frame is a different shot from the one that was asked for.
+    /// </summary>
+    PushIn
 }
 
 /// <summary>
@@ -119,6 +147,75 @@ public static class ImageCropCalculator
         var y = Math.Clamp((int)Math.Round(slackY * (settings.HeadroomPercent / 100.0)), 0, slackY);
 
         return new ImageCropRect(x, y, width, height);
+    }
+
+    /// <summary>
+    /// The camera push-in: a window 1/<see cref="ImageCropSettings.ZoomFactor"/> of the source in BOTH
+    /// dimensions (so the source aspect is kept), centred on the named point. This is the one crop that
+    /// makes the frame closer instead of merely re-framing it: at 2x the doorway occupies twice the
+    /// pixels, which is what "zoom in" means. The window is never clamped — a centre near an edge would
+    /// silently move the shot, so it is refused with the window and the offending centre named.
+    /// </summary>
+    public static ImageCropRect ComputePushIn(int sourceWidth, int sourceHeight, ImageCropSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        if (sourceWidth <= 0 || sourceHeight <= 0)
+            throw new InvalidOperationException($"A crop needs a positive source size, but got {sourceWidth}x{sourceHeight}.");
+        settings.Validate();
+
+        var windowWidth = (int)Math.Round(sourceWidth / settings.ZoomFactor);
+        var windowHeight = (int)Math.Round(sourceHeight / settings.ZoomFactor);
+        if (windowWidth < 1 || windowHeight < 1)
+            throw new InvalidOperationException(
+                $"A {settings.ZoomFactor:0.##}x push-in of a {sourceWidth}x{sourceHeight} image leaves a "
+                + $"{windowWidth}x{windowHeight} window, which is too small to crop.");
+
+        var centreX = sourceWidth * (settings.CenterXPercent / 100.0);
+        var centreY = sourceHeight * (settings.CenterYPercent / 100.0);
+        var x = (int)Math.Round(centreX - windowWidth / 2.0);
+        var y = (int)Math.Round(centreY - windowHeight / 2.0);
+
+        if (x < 0 || y < 0 || x + windowWidth > sourceWidth || y + windowHeight > sourceHeight)
+        {
+            throw new InvalidOperationException(
+                $"A {settings.ZoomFactor:0.##}x push-in centred at ({settings.CenterXPercent:0.#}%, "
+                + $"{settings.CenterYPercent:0.#}%) keeps a {windowWidth}x{windowHeight} window at ({x}, {y}), "
+                + $"which runs past the {sourceWidth}x{sourceHeight} frame. Move the centre inward or use a "
+                + "smaller zoom.");
+        }
+
+        return new ImageCropRect(x, y, windowWidth, windowHeight);
+    }
+
+    /// <summary>
+    /// Converts a dragged/resized preview window back into the push-in settings it represents: the zoom comes from
+    /// the window's width (the source is always kept at its own aspect) and the centre from the window's midpoint.
+    /// The centre is clamped to the range that keeps the source-aspect window inside the frame, because a drag that
+    /// reaches an edge must slide along it rather than produce a window the calculator would refuse.
+    /// </summary>
+    public static ImageCropSettings PushInFromWindow(
+        ImageCropRect window,
+        int sourceWidth,
+        int sourceHeight,
+        double targetAspect,
+        double headroomPercent,
+        double horizontalOffsetPercent)
+    {
+        RequireSourceAndRect(window, sourceWidth, sourceHeight);
+
+        var zoom = Math.Clamp(sourceWidth / (double)window.Width, 1.0, 8.0);
+        var centreX = (window.X + window.Width / 2.0) / sourceWidth * 100.0;
+        var centreY = (window.Y + window.Height / 2.0) / sourceHeight * 100.0;
+        var halfWidthPercent = sourceWidth / zoom / 2.0 / sourceWidth * 100.0;
+        var halfHeightPercent = sourceHeight / zoom / 2.0 / sourceHeight * 100.0;
+
+        return new ImageCropSettings(
+            targetAspect,
+            headroomPercent,
+            horizontalOffsetPercent,
+            zoom,
+            Math.Clamp(centreX, halfWidthPercent, 100.0 - halfWidthPercent),
+            Math.Clamp(centreY, halfHeightPercent, 100.0 - halfHeightPercent));
     }
 
     /// <summary>

@@ -1,0 +1,1071 @@
+{
+  "schema": "world-layout/v2",
+  "schemaVersion": 2,
+  "id": "campground.husband-wife-trailer",
+  "name": "Husband and Wife Trailer",
+  "worldNodeId": "6e357034c4764ea6ac9ea863f5261f66",
+  "version": 1,
+  "coordinates": {
+    "x": "0 = back wall, 1 = front wall",
+    "y": "0 = outer wall, 1 = inner wall",
+    "units": "normalized"
+  },
+  "rooms": [
+    {
+      "id": "bathroom",
+      "nodeId": "e88c910322ba4c8cb9fb17bdd204f1ad",
+      "name": "Bathroom",
+      "bounds": {
+        "x0": 0.26,
+        "y0": 0.55,
+        "x1": 0.4,
+        "y1": 1
+      },
+      "notes": "No window. Directly in from the side door."
+    },
+    {
+      "id": "bedroom",
+      "nodeId": "8b57a88d982b41089b61f8df1b91b7e2",
+      "name": "Bedroom",
+      "bounds": {
+        "x0": 0,
+        "y0": 0,
+        "x1": 0.26,
+        "y1": 1
+      },
+      "notes": "Rear of the trailer. Big window on the back wall, small window on the outer wall, door to the T-junction on the front wall."
+    },
+    {
+      "id": "kitchen",
+      "nodeId": "fc7cd9cce3db43a7b628e3f2ad85e2f8",
+      "name": "Kitchen",
+      "bounds": {
+        "x0": 0.4,
+        "y0": 0,
+        "x1": 0.66,
+        "y1": 1
+      },
+      "notes": "Sliding doors on the outer wall, sink and small window on the inner wall, archway to the T-junction, opening to the living room."
+    },
+    {
+      "id": "living-room",
+      "nodeId": "02075369639340eb8accabc05e5cf037",
+      "name": "Living Room",
+      "bounds": {
+        "x0": 0.66,
+        "y0": 0,
+        "x1": 1,
+        "y1": 1
+      },
+      "notes": "Front of the trailer. Bay window on the outer wall, front window and couch on the front wall, TV on the inner wall."
+    },
+    {
+      "id": "t-junction",
+      "nodeId": "b666b92ef8344e62b95b731516f9e2e1",
+      "name": "T-junction",
+      "bounds": {
+        "x0": 0.26,
+        "y0": 0,
+        "x1": 0.4,
+        "y1": 0.55
+      },
+      "notes": "Side-door entry. Bathroom ahead on the inner side, bedroom back, kitchen front through the archway."
+    }
+  ],
+  "openings": [
+    {
+      "id": "bathroom-door",
+      "roomId": "t-junction",
+      "wallSide": "inner",
+      "alongStart": 0.55,
+      "alongEnd": 0.85,
+      "kind": "door",
+      "connects": "bathroom",
+      "notes": "Bathroom directly ahead from the side door."
+    },
+    {
+      "id": "bay-window",
+      "roomId": "living-room",
+      "wallSide": "outer",
+      "alongStart": 0.05,
+      "alongEnd": 0.85,
+      "kind": "window",
+      "connects": "exterior",
+      "notes": "Large bay window with thin curtains half drawn, looking at the other trailer\u0027s bay."
+    },
+    {
+      "id": "bedroom-door",
+      "roomId": "bedroom",
+      "wallSide": "front",
+      "alongStart": 0.3,
+      "alongEnd": 0.5,
+      "kind": "door",
+      "connects": "t-junction",
+      "notes": "Bedroom door into the T-junction."
+    },
+    {
+      "id": "big-window",
+      "roomId": "bedroom",
+      "wallSide": "back",
+      "alongStart": 0.3,
+      "alongEnd": 0.7,
+      "kind": "window",
+      "connects": "exterior",
+      "notes": "Big window on the back wall; horizontal blinds almost shut. The BBQ and maintenance shed are beyond it."
+    },
+    {
+      "id": "front-window",
+      "roomId": "living-room",
+      "wallSide": "front",
+      "alongStart": 0.35,
+      "alongEnd": 0.65,
+      "kind": "window",
+      "connects": "exterior",
+      "notes": "Front window over the couch, looking onto the front lawn."
+    },
+    {
+      "id": "kitchen-archway",
+      "roomId": "t-junction",
+      "wallSide": "front",
+      "alongStart": 0.1,
+      "alongEnd": 0.9,
+      "kind": "archway",
+      "connects": "kitchen",
+      "notes": "Open archway from the T-junction into the kitchen."
+    },
+    {
+      "id": "kitchen-small-window",
+      "roomId": "kitchen",
+      "wallSide": "inner",
+      "alongStart": 0.4,
+      "alongEnd": 0.6,
+      "kind": "window",
+      "connects": "exterior",
+      "notes": "Small window above the sink on the inner wall."
+    },
+    {
+      "id": "living-room-opening",
+      "roomId": "kitchen",
+      "wallSide": "front",
+      "alongStart": 0.55,
+      "alongEnd": 0.95,
+      "kind": "archway",
+      "connects": "living-room",
+      "notes": "Open entry from the kitchen into the living room, upper half of the shared wall."
+    },
+    {
+      "id": "side-door",
+      "roomId": "t-junction",
+      "wallSide": "outer",
+      "alongStart": 0.35,
+      "alongEnd": 0.65,
+      "kind": "door",
+      "connects": "exterior",
+      "notes": "Regular side door with thin metal steps."
+    },
+    {
+      "id": "sliding-doors",
+      "roomId": "kitchen",
+      "wallSide": "outer",
+      "alongStart": 0.05,
+      "alongEnd": 0.85,
+      "kind": "slidingDoor",
+      "connects": "exterior",
+      "notes": "Wide sliding glass doors onto the covered deck."
+    },
+    {
+      "id": "small-window",
+      "roomId": "bedroom",
+      "wallSide": "outer",
+      "alongStart": 0.25,
+      "alongEnd": 0.5,
+      "kind": "window",
+      "connects": "exterior",
+      "notes": "Small window over the low dresser, facing the other trailer\u0027s matching bedroom window."
+    }
+  ],
+  "anchors": [
+    {
+      "id": "bathroom-doorway",
+      "roomId": "bathroom",
+      "name": "bathroom doorway",
+      "kind": "standingPoint",
+      "x": 0.358,
+      "y": 0.58,
+      "facing": "\u002By",
+      "notes": "camera position: bathroom - from the doorway"
+    },
+    {
+      "id": "bay-window",
+      "roomId": "living-room",
+      "name": "large bay window",
+      "kind": "fixture",
+      "x": 0.86,
+      "y": 0.04,
+      "notes": "outer wall; thin curtains half drawn"
+    },
+    {
+      "id": "bbq",
+      "ownerNodeId": "9c6e6a29699d43cdb52c0f5fee16e788",
+      "name": "BBQ",
+      "kind": "exteriorFeature",
+      "x": 0.86,
+      "y": -0.28,
+      "notes": "in the other trailer\u0027s bay front yard on flat stones"
+    },
+    {
+      "id": "bed",
+      "roomId": "bedroom",
+      "name": "double bed",
+      "kind": "furniture",
+      "x": 0.16,
+      "y": 0.7,
+      "notes": "centered; head against inner wall; long side parallel to the back window"
+    },
+    {
+      "id": "bedroom-big-window",
+      "roomId": "bedroom",
+      "name": "bedroom big window",
+      "kind": "fixture",
+      "x": 0.05,
+      "y": 0.5,
+      "notes": "back wall, horizontal blinds almost shut"
+    },
+    {
+      "id": "bedroom-doorway",
+      "roomId": "bedroom",
+      "name": "bedroom doorway",
+      "kind": "standingPoint",
+      "x": 0.24,
+      "y": 0.45,
+      "facing": "-x",
+      "notes": "camera position: bedroom - from the doorway"
+    },
+    {
+      "id": "bedroom-small-window",
+      "roomId": "bedroom",
+      "name": "bedroom small window",
+      "kind": "fixture",
+      "x": 0.1,
+      "y": 0.01,
+      "notes": "outer wall over the dresser"
+    },
+    {
+      "id": "blue-cooler",
+      "ownerNodeId": "9c6e6a29699d43cdb52c0f5fee16e788",
+      "name": "blue cooler",
+      "kind": "exteriorFeature",
+      "x": 0.9,
+      "y": -0.32,
+      "notes": "in the other trailer\u0027s bay front yard"
+    },
+    {
+      "id": "built-in-closet",
+      "roomId": "bedroom",
+      "name": "built-in closet",
+      "kind": "furniture",
+      "x": 0.05,
+      "y": 0.03,
+      "notes": "outer wall beyond dresser; same width as dresser"
+    },
+    {
+      "id": "clothesline",
+      "ownerNodeId": "9c6e6a29699d43cdb52c0f5fee16e788",
+      "name": "rotary clothesline",
+      "kind": "exteriorFeature",
+      "x": 0.82,
+      "y": -0.15,
+      "notes": "on the lawn in front of the living-room bay, outer side"
+    },
+    {
+      "id": "coffee-table",
+      "roomId": "living-room",
+      "name": "low coffee table",
+      "kind": "furniture",
+      "x": 0.84,
+      "y": 0.5,
+      "notes": "middle"
+    },
+    {
+      "id": "couch",
+      "roomId": "living-room",
+      "name": "couch",
+      "kind": "furniture",
+      "x": 0.97,
+      "y": 0.55,
+      "notes": "front wall, under front window"
+    },
+    {
+      "id": "covered-deck",
+      "ownerNodeId": "b01a1814d8ee49e4b9389ac1d1e6f986",
+      "name": "covered deck",
+      "kind": "exteriorFeature",
+      "x": 0.53,
+      "y": -0.1,
+      "notes": "roofed deck between the side door and the bay; weathered boards; steps at both ends"
+    },
+    {
+      "id": "deck-steps",
+      "ownerNodeId": "b01a1814d8ee49e4b9389ac1d1e6f986",
+      "name": "wooden steps",
+      "kind": "exteriorFeature",
+      "x": 0.55,
+      "y": -0.1,
+      "notes": "steps down from the covered deck to the grass"
+    },
+    {
+      "id": "dresser",
+      "roomId": "bedroom",
+      "name": "low dresser",
+      "kind": "furniture",
+      "x": 0.1,
+      "y": 0.03,
+      "notes": "outer wall, directly under small window"
+    },
+    {
+      "id": "fridge",
+      "roomId": "kitchen",
+      "name": "fridge",
+      "kind": "furniture",
+      "x": 0.4,
+      "y": 0.35,
+      "notes": "archway wall"
+    },
+    {
+      "id": "front-lawn",
+      "ownerNodeId": "b01a1814d8ee49e4b9389ac1d1e6f986",
+      "name": "front lawn",
+      "kind": "exteriorFeature",
+      "x": 1.15,
+      "y": 0.5,
+      "notes": "in front of the front window and couch"
+    },
+    {
+      "id": "front-window",
+      "roomId": "living-room",
+      "name": "front window",
+      "kind": "fixture",
+      "x": 0.99,
+      "y": 0.5,
+      "notes": "front wall over the couch"
+    },
+    {
+      "id": "kitchen-archway",
+      "roomId": "kitchen",
+      "name": "kitchen archway",
+      "kind": "standingPoint",
+      "x": 0.42,
+      "y": 0.25,
+      "facing": "\u002Bx",
+      "notes": "camera position: kitchen - from inside the room"
+    },
+    {
+      "id": "kitchen-sliders",
+      "roomId": "kitchen",
+      "name": "kitchen sliding doors",
+      "kind": "standingPoint",
+      "x": 0.53,
+      "y": 0.03,
+      "facing": "-y",
+      "notes": "camera position: kitchen sliding doors - looking out"
+    },
+    {
+      "id": "l-counter",
+      "roomId": "kitchen",
+      "name": "L-shaped counter",
+      "kind": "furniture",
+      "x": 0.55,
+      "y": 0.65,
+      "notes": "long leg along the inner wall, sink under the window; island leg turns toward the outer wall, left to right from the archway, in line with the table"
+    },
+    {
+      "id": "lawn-chair",
+      "ownerNodeId": "9c6e6a29699d43cdb52c0f5fee16e788",
+      "name": "lawn chair",
+      "kind": "exteriorFeature",
+      "x": 0.78,
+      "y": -0.24,
+      "notes": "in the other trailer\u0027s bay front yard"
+    },
+    {
+      "id": "lazboy-1",
+      "roomId": "living-room",
+      "name": "first La-Z-Boy chair",
+      "kind": "furniture",
+      "x": 0.78,
+      "y": 0.18,
+      "facing": "\u002By",
+      "notes": "in front of bay window, nearest the living-room opening; facing left toward TV"
+    },
+    {
+      "id": "lazboy-2",
+      "roomId": "living-room",
+      "name": "second La-Z-Boy chair",
+      "kind": "furniture",
+      "x": 0.94,
+      "y": 0.12,
+      "facing": "-y",
+      "notes": "in front of bay window, nearest the front window; turned toward the bay"
+    },
+    {
+      "id": "living-room-opening",
+      "roomId": "living-room",
+      "name": "living-room opening",
+      "kind": "standingPoint",
+      "x": 0.68,
+      "y": 0.45,
+      "facing": "\u002Bx",
+      "notes": "camera position: living room - from the entry"
+    },
+    {
+      "id": "maintenance-shed",
+      "ownerNodeId": "9c6e6a29699d43cdb52c0f5fee16e788",
+      "name": "maintenance shed",
+      "kind": "exteriorFeature",
+      "x": 0.1,
+      "y": -0.8,
+      "notes": "in the distance beyond the back yard and BBQ, seen from the bedroom big window"
+    },
+    {
+      "id": "nightstand-1",
+      "roomId": "bedroom",
+      "name": "nightstand",
+      "kind": "furniture",
+      "x": 0.1,
+      "y": 0.93,
+      "notes": "one side of bed"
+    },
+    {
+      "id": "nightstand-2",
+      "roomId": "bedroom",
+      "name": "nightstand",
+      "kind": "furniture",
+      "x": 0.22,
+      "y": 0.93,
+      "notes": "other side of bed"
+    },
+    {
+      "id": "other-trailer-bay",
+      "ownerNodeId": "9c6e6a29699d43cdb52c0f5fee16e788",
+      "name": "other trailer bay window",
+      "kind": "exteriorFeature",
+      "x": 0.82,
+      "y": -0.3,
+      "notes": "bay to bay alignment"
+    },
+    {
+      "id": "other-trailer-bedroom-window",
+      "ownerNodeId": "9c6e6a29699d43cdb52c0f5fee16e788",
+      "name": "other trailer bedroom window",
+      "kind": "exteriorFeature",
+      "x": 0.3,
+      "y": -0.35,
+      "notes": "small bedroom window, matching this trailer\u0027s"
+    },
+    {
+      "id": "other-trailer-deck",
+      "ownerNodeId": "9c6e6a29699d43cdb52c0f5fee16e788",
+      "name": "other trailer deck",
+      "kind": "exteriorFeature",
+      "x": 0.78,
+      "y": -0.5,
+      "notes": "small open wooden deck at the sliding doors and regular door"
+    },
+    {
+      "id": "other-trailer-sliders",
+      "ownerNodeId": "9c6e6a29699d43cdb52c0f5fee16e788",
+      "name": "other trailer sliding doors",
+      "kind": "exteriorFeature",
+      "x": 0.78,
+      "y": -0.55,
+      "notes": "across the grass, directly opposite this trailer\u0027s sliding doors"
+    },
+    {
+      "id": "overhead-cabinets",
+      "roomId": "bedroom",
+      "name": "overhead cabinets",
+      "kind": "furniture",
+      "x": 0.16,
+      "y": 0.98,
+      "notes": "above head of bed"
+    },
+    {
+      "id": "path-other-trailer-door",
+      "ownerNodeId": "6e357034c4764ea6ac9ea863f5261f66",
+      "name": "other trailer door",
+      "kind": "standingPoint",
+      "x": 0.78,
+      "y": -0.45,
+      "facing": "-y",
+      "notes": "site camera: the other trailer\u0027s yard and door at the end of the walk"
+    },
+    {
+      "id": "path-shower",
+      "ownerNodeId": "6e357034c4764ea6ac9ea863f5261f66",
+      "name": "path from the shower facility",
+      "kind": "standingPoint",
+      "x": 0.5,
+      "y": -1.2,
+      "facing": "\u002Bx",
+      "notes": "site camera: the path comes out of the trees behind the shower block"
+    },
+    {
+      "id": "shower",
+      "roomId": "bathroom",
+      "name": "shower stall with curtain and drain",
+      "kind": "furniture",
+      "x": 0.37,
+      "y": 0.85,
+      "notes": "end of the room"
+    },
+    {
+      "id": "side-door",
+      "roomId": "t-junction",
+      "name": "side door",
+      "kind": "standingPoint",
+      "x": 0.35,
+      "y": 0.03,
+      "facing": "\u002By",
+      "notes": "camera position: T-junction - from the side door"
+    },
+    {
+      "id": "sink",
+      "roomId": "kitchen",
+      "name": "kitchen sink",
+      "kind": "fixture",
+      "x": 0.53,
+      "y": 0.97,
+      "notes": "inner wall, opposite sliding doors; window above"
+    },
+    {
+      "id": "sliding-door-panel",
+      "roomId": "kitchen",
+      "name": "sliding glass doors",
+      "kind": "fixture",
+      "x": 0.53,
+      "y": 0.02,
+      "notes": "outer wall"
+    },
+    {
+      "id": "stove",
+      "roomId": "kitchen",
+      "name": "stove",
+      "kind": "furniture",
+      "x": 0.4,
+      "y": 0.15,
+      "notes": "archway wall"
+    },
+    {
+      "id": "table",
+      "roomId": "kitchen",
+      "name": "square table with bench seating",
+      "kind": "furniture",
+      "x": 0.58,
+      "y": 0.12,
+      "notes": "on the same side as the sliding doors, past the doors, inside the room, in line with the island leg"
+    },
+    {
+      "id": "toilet",
+      "roomId": "bathroom",
+      "name": "toilet",
+      "kind": "furniture",
+      "x": 0.31,
+      "y": 0.9,
+      "notes": "beside the vanity"
+    },
+    {
+      "id": "towel-rack",
+      "roomId": "bathroom",
+      "name": "towel rack with two towels",
+      "kind": "fixture",
+      "x": 0.28,
+      "y": 0.7,
+      "notes": "wall"
+    },
+    {
+      "id": "trees",
+      "ownerNodeId": "9c6e6a29699d43cdb52c0f5fee16e788",
+      "name": "trees",
+      "kind": "exteriorFeature",
+      "x": 0.78,
+      "y": -0.85,
+      "notes": "tall trees behind the other trailer"
+    },
+    {
+      "id": "tv",
+      "roomId": "living-room",
+      "name": "TV",
+      "kind": "furniture",
+      "x": 0.8,
+      "y": 0.97,
+      "facing": "-y",
+      "notes": "inner wall, facing right toward chairs"
+    },
+    {
+      "id": "vanity",
+      "roomId": "bathroom",
+      "name": "narrow vanity with sink and mirror",
+      "kind": "furniture",
+      "x": 0.27,
+      "y": 0.9,
+      "notes": "wall opposite the door"
+    },
+    {
+      "id": "vegetable-garden",
+      "ownerNodeId": "b01a1814d8ee49e4b9389ac1d1e6f986",
+      "name": "vegetable garden",
+      "kind": "exteriorFeature",
+      "x": 0.28,
+      "y": -0.12,
+      "notes": "vegetable bed along the outer wall at the bedroom end"
+    },
+    {
+      "id": "white-plastic-chair",
+      "ownerNodeId": "b01a1814d8ee49e4b9389ac1d1e6f986",
+      "name": "white plastic chair",
+      "kind": "exteriorFeature",
+      "x": 0.45,
+      "y": -0.12,
+      "notes": "on the covered deck"
+    },
+    {
+      "id": "wood-chopping-station",
+      "ownerNodeId": "9c6e6a29699d43cdb52c0f5fee16e788",
+      "name": "wood chopping station",
+      "kind": "exteriorFeature",
+      "x": 0.3,
+      "y": -0.4,
+      "notes": "beneath the other trailer\u0027s small bedroom window: logs, a wood pile, an axe"
+    }
+  ],
+  "vantages": [
+    {
+      "id": "path-shower-to-other-trailer",
+      "name": "Path - shower facility to the other trailer",
+      "locationNodeId": "6e357034c4764ea6ac9ea863f5261f66",
+      "camera": {
+        "anchorId": "path-shower",
+        "facing": "\u002Bx",
+        "halfAngleDeg": 70
+      },
+      "inFrame": {
+        "anchorIds": [
+          "covered-deck",
+          "other-trailer-sliders",
+          "other-trailer-deck",
+          "other-trailer-bay",
+          "bbq",
+          "lawn-chair",
+          "blue-cooler",
+          "other-trailer-bedroom-window",
+          "wood-chopping-station",
+          "clothesline",
+          "vegetable-garden",
+          "maintenance-shed",
+          "trees"
+        ],
+        "notes": []
+      },
+      "behindCamera": {
+        "anchorIds": [],
+        "notes": []
+      },
+      "offFrame": {
+        "anchorIds": [],
+        "notes": []
+      },
+      "viewContext": "The path comes out of the trees behind the shower block, worn grass and pine needles underfoot. Ahead, the clearing opens: the husband and wife trailer on the left, its long side and covered deck facing the grass; the other trailer ahead and to the right, its small deck, bay, and the wood chopping station under its bedroom window. The gardens and clothesline lie between. The maintenance shed shows through the trees beyond the back of the clearing. The shower block is behind you.",
+      "imagePrompt": "Photorealistic view walking along a campground path toward two single-wide trailers, a worn grass and pine-needle path through tall trees. Ahead, the clearing: the husband and wife trailer on the left with its covered deck and long side; the other trailer ahead and to the right with its small open deck, bay window, and a wood chopping station under its small side window; a rotary clothesline and gardens in the grass; a maintenance shed through the trees in the distance. Late afternoon light, natural color, no people.",
+      "isPrimary": false,
+      "provisional": true,
+      "sortOrder": 10
+    },
+    {
+      "id": "path-other-trailer-door",
+      "name": "Path - the other trailer\u0027s yard and door",
+      "locationNodeId": "6e357034c4764ea6ac9ea863f5261f66",
+      "camera": {
+        "anchorId": "path-other-trailer-door",
+        "facing": "-y",
+        "halfAngleDeg": 55
+      },
+      "inFrame": {
+        "anchorIds": [
+          "other-trailer-deck",
+          "other-trailer-sliders",
+          "other-trailer-bay",
+          "bbq",
+          "lawn-chair",
+          "blue-cooler",
+          "wood-chopping-station"
+        ],
+        "notes": []
+      },
+      "behindCamera": {
+        "anchorIds": [],
+        "notes": []
+      },
+      "offFrame": {
+        "anchorIds": [],
+        "notes": []
+      },
+      "viewContext": "At the end of the walk, the other trailer\u0027s yard opens up: its small open deck and sliding doors, the bay window with the BBQ, lawn chair and blue cooler in front of it, and the wood chopping station under the small bedroom window. The path back toward the clearing is behind you.",
+      "imagePrompt": "Photorealistic view of the yard of a single-wide trailer at the end of a campground path, camera facing the trailer. A small open wooden deck at the sliding glass doors, a bay window to one side with a BBQ, a lawn chair and a blue cooler in the grass in front of it, and a wood chopping station under a small side window. Tall trees behind, late afternoon light, natural color, no people.",
+      "isPrimary": false,
+      "provisional": true,
+      "sortOrder": 11
+    },
+    {
+      "id": "hw-bathroom-door",
+      "name": "Bathroom - from the doorway",
+      "location": "bathroom",
+      "camera": {
+        "anchorId": "bathroom-doorway",
+        "facing": "\u002By",
+        "halfAngleDeg": 80
+      },
+      "inFrame": {
+        "anchorIds": [
+          "vanity",
+          "toilet",
+          "shower",
+          "towel-rack"
+        ],
+        "notes": []
+      },
+      "behindCamera": {
+        "anchorIds": [],
+        "notes": []
+      },
+      "offFrame": {
+        "anchorIds": [
+          "side-door",
+          "bed",
+          "dresser",
+          "l-counter",
+          "tv",
+          "couch"
+        ],
+        "notes": []
+      },
+      "viewContext": "A small bathroom, directly in from the side door, with no window. A narrow vanity with a sink and a mirror above it, a toilet beside it, a shower stall at the end with a curtain and a drain, a towel rack on the wall with two towels. The floor is vinyl, the walls are paneled board, the ceiling is low; a single bulb lights it. A bath mat, a small bin, a bottle of shampoo on the shower ledge. At night, with the light on and the bathroom door open, the doorway lines up across the grass with the matching bathroom in the other trailer.",
+      "imagePrompt": "Photorealistic interior of a small bathroom in a single-wide trailer, camera at the doorway looking in. A narrow vanity with a sink and a mirror above it, a toilet beside it, a shower stall at the end with a curtain and a drain, a towel rack on the wall with two towels. Vinyl floor, paneled walls, low ceiling, a single bulb, a bath mat, a small bin, a bottle of shampoo on the shower ledge. No window. Natural color, wide angle, warm interior light, no people.",
+      "isPrimary": true,
+      "provisional": false
+    },
+    {
+      "id": "hw-bedroom-door",
+      "name": "Bedroom - from the doorway",
+      "location": "bedroom",
+      "camera": {
+        "anchorId": "bedroom-doorway",
+        "facing": "-x",
+        "halfAngleDeg": 90
+      },
+      "inFrame": {
+        "anchorIds": [
+          "bedroom-small-window",
+          "dresser",
+          "built-in-closet",
+          "bedroom-big-window",
+          "bed",
+          "nightstand-1",
+          "nightstand-2",
+          "overhead-cabinets"
+        ],
+        "notes": []
+      },
+      "behindCamera": {
+        "anchorIds": [],
+        "notes": []
+      },
+      "offFrame": {
+        "anchorIds": [
+          "side-door",
+          "vanity",
+          "toilet",
+          "shower",
+          "sink",
+          "l-counter",
+          "stove",
+          "fridge",
+          "table",
+          "tv",
+          "couch"
+        ],
+        "notes": []
+      },
+      "viewContext": "From the bedroom doorway, the small window and its low dresser are on the left, close by; the built-in closet runs beyond the dresser along the same wall. The big window is on the back wall, its horizontal blinds almost shut. The bed is centered, its head against the right wall, with a nightstand at each side and overhead cabinets above the head. The room is small, tidy but lived in.",
+      "imagePrompt": "Photorealistic interior of a small bedroom in a single-wide trailer, camera at the doorway looking into the room. A double bed is centered, its head against the right-hand wall and its long side parallel to the large window on the far wall, so the bed is seen side-on; a narrow nightstand at each side, small lamps, a book; overhead cabinets above the head of the bed; thin paneled walls, vinyl floor, low ceiling. On the left wall, close to the camera, a small window with a low dresser directly beneath it; beyond the dresser, a built-in closet the same width as the dresser. The large window is on the far wall. Both windows have regular horizontal blinds, drawn almost shut. Tidy but lived in: a quilt on the bed, a throw folded at the foot, slippers under a nightstand, a laundry basket in the corner; the dresser top holding a hairbrush, a folded cloth and small bottles. Natural color, wide angle, soft grey light through the blinds, no people.",
+      "isPrimary": true,
+      "provisional": false
+    },
+    {
+      "id": "hw-kitchen-archway",
+      "name": "Kitchen - from inside the room",
+      "location": "kitchen",
+      "camera": {
+        "anchorId": "kitchen-archway",
+        "facing": "\u002Bx",
+        "halfAngleDeg": 85
+      },
+      "inFrame": {
+        "anchorIds": [
+          "sliding-door-panel",
+          "sink",
+          "l-counter",
+          "table",
+          "tv"
+        ],
+        "notes": []
+      },
+      "behindCamera": {
+        "anchorIds": [
+          "stove",
+          "fridge"
+        ],
+        "notes": []
+      },
+      "offFrame": {
+        "anchorIds": [
+          "bay-window",
+          "lazboy-1",
+          "lazboy-2",
+          "couch",
+          "coffee-table",
+          "bed",
+          "vanity"
+        ],
+        "notes": []
+      },
+      "viewContext": "From inside the kitchen, the sliding glass doors run along the right wall. On the left, an L-shaped counter runs along the sink wall, with the sink under a window; its island leg turns and runs left to right toward the sliding doors, in line with the square table. The table sits on the same side as the sliding doors, past the doors, inside the room. Beyond the kitchen is the living room: the edge of the TV and the living room front wall are visible, the rest of the room out of sight. The stove and fridge are behind you on the archway wall.",
+      "imagePrompt": "Photorealistic interior of a trailer kitchen, camera inside the kitchen looking across the room. On the left, an L-shaped counter runs along the sink wall, with the sink under a window; its island leg turns and runs left to right toward the sliding doors, in line with the square table. On the right, sliding glass doors along the outer wall, with the square table on the same side as the sliders, past the doors, inside the room, in line with the island leg. Beyond the kitchen, the living room front wall and the edge of a TV are visible. Thin paneled walls, vinyl floor, low ceiling, simple trailer-style. Natural color, wide angle, no people.",
+      "isPrimary": true,
+      "provisional": false
+    },
+    {
+      "id": "hw-kitchen-sliders-out",
+      "name": "Kitchen sliding doors - looking out",
+      "location": "kitchen",
+      "camera": {
+        "anchorId": "kitchen-sliders",
+        "facing": "-y",
+        "halfAngleDeg": 70
+      },
+      "inFrame": {
+        "anchorIds": [
+          "covered-deck",
+          "white-plastic-chair",
+          "deck-steps",
+          "other-trailer-sliders",
+          "other-trailer-deck",
+          "other-trailer-bay",
+          "bbq",
+          "lawn-chair",
+          "blue-cooler",
+          "other-trailer-bedroom-window",
+          "wood-chopping-station",
+          "clothesline",
+          "vegetable-garden",
+          "trees"
+        ],
+        "notes": []
+      },
+      "behindCamera": {
+        "anchorIds": [
+          "sink",
+          "l-counter",
+          "stove",
+          "fridge",
+          "table"
+        ],
+        "notes": []
+      },
+      "offFrame": {
+        "anchorIds": [
+          "bay-window",
+          "lazboy-1",
+          "lazboy-2",
+          "couch",
+          "tv",
+          "bed",
+          "dresser",
+          "vanity",
+          "toilet"
+        ],
+        "notes": []
+      },
+      "viewContext": "Standing at the sliding doors looking out, the covered deck is underfoot: weathered boards, the white plastic chair, the steps down to the grass. The lawn runs to the other trailer; its sliding doors and small open deck face this one directly. To the right, its bay window holds the BBQ, the lawn chair and the blue cooler; the rotary clothesline stands in the grass in front of it. To the left, the vegetable garden runs along this trailer. The trees close behind the other trailer.",
+      "imagePrompt": "Photorealistic view from the sliding doors of a single-wide trailer, looking out over a covered wooden deck with a white plastic chair and steps down to the grass. Across twenty feet of lawn, the matching trailer faces the camera: its sliding glass doors and small open deck directly opposite; its bay window to the right with a BBQ, a lawn chair and a blue cooler on the grass; its small side window to the left with a wood chopping station beneath it. A rotary clothesline stands in the grass in front of the bay; a vegetable garden runs along the left side; tall trees behind. Natural color, wide angle, morning light, no people.",
+      "isPrimary": false,
+      "provisional": false
+    },
+    {
+      "id": "hw-living-bay-chair-2-out",
+      "name": "Living room - second La-Z-Boy looking out the bay",
+      "location": "living-room",
+      "camera": {
+        "anchorId": "lazboy-2",
+        "facing": "-y",
+        "halfAngleDeg": 55
+      },
+      "inFrame": {
+        "anchorIds": [
+          "bay-window",
+          "other-trailer-bay",
+          "bbq",
+          "lawn-chair",
+          "blue-cooler",
+          "clothesline",
+          "trees",
+          "other-trailer-sliders",
+          "other-trailer-deck"
+        ],
+        "notes": []
+      },
+      "behindCamera": {
+        "anchorIds": [
+          "lazboy-1",
+          "couch",
+          "tv",
+          "coffee-table",
+          "front-window"
+        ],
+        "notes": []
+      },
+      "offFrame": {
+        "anchorIds": [
+          "sink",
+          "l-counter",
+          "stove",
+          "fridge",
+          "table",
+          "sliding-door-panel",
+          "bed",
+          "dresser",
+          "vanity",
+          "toilet"
+        ],
+        "notes": []
+      },
+      "viewContext": "From the second La-Z-Boy, turned toward the bay, the glass is close and the thin curtains are half drawn. Beyond the bay, the other trailer\u0027s bay window sits across the grass, its BBQ, lawn chair and blue cooler in front of it; the rotary clothesline stands in the lawn; the trees close behind. The room is behind you: the TV on the left wall, the couch under the front window, the first chair beside you.",
+      "imagePrompt": "Photorealistic view from a La-Z-Boy chair turned toward a bay window in a trailer living room. The bay frame, thin curtains half drawn and the chair arm are in the near foreground; beyond the glass, the matching trailer bay window across twenty feet of grass, with a BBQ, a lawn chair and a blue cooler in front of it; a rotary clothesline in the lawn; tall trees behind. Natural color, 50mm, shallow depth of field, no people.",
+      "isPrimary": false,
+      "provisional": false
+    },
+    {
+      "id": "hw-living-entry",
+      "name": "Living room - from the entry",
+      "location": "living-room",
+      "camera": {
+        "anchorId": "living-room-opening",
+        "facing": "\u002Bx",
+        "halfAngleDeg": 80
+      },
+      "inFrame": {
+        "anchorIds": [
+          "bay-window",
+          "lazboy-1",
+          "lazboy-2",
+          "couch",
+          "tv",
+          "coffee-table",
+          "front-window"
+        ],
+        "notes": []
+      },
+      "behindCamera": {
+        "anchorIds": [],
+        "notes": []
+      },
+      "offFrame": {
+        "anchorIds": [
+          "sink",
+          "l-counter",
+          "stove",
+          "fridge",
+          "table",
+          "sliding-door-panel",
+          "bed",
+          "dresser",
+          "vanity",
+          "toilet"
+        ],
+        "notes": []
+      },
+      "viewContext": "The living room is at the front of the trailer, a small trailer room with thin paneled walls, a vinyl floor and a low ceiling. The large bay window takes the right wall, thin curtains half drawn, with two La-Z-Boy chairs in front of it facing left. The couch runs along the front wall under the front window. The TV is mounted on the left wall, facing right toward the chairs. The room is simple and trailer-style.",
+      "imagePrompt": "Photorealistic interior of a living room in a trailer, camera at the entry point of the room in the middle showing the 3 sides of the room. On the right is a large bay window, thin curtains half drawn, with two La-Z-Boy chairs set in front of it facing to the left. On the front wall is a small window, and a couch runs along the wall under the window. The left wall has a TV mounted on the wall, facing to the right toward the La-Z-Boy chairs. Thin paneled walls, vinyl floor, low ceiling, simple trailer-style. Natural color, wide angle, no people.",
+      "isPrimary": true,
+      "provisional": false
+    },
+    {
+      "id": "hw-tjunction-side-door",
+      "name": "T-junction - from the side door",
+      "location": "t-junction",
+      "camera": {
+        "anchorId": "side-door",
+        "facing": "\u002By",
+        "halfAngleDeg": 70
+      },
+      "inFrame": {
+        "anchorIds": [
+          "bathroom-doorway",
+          "kitchen-archway",
+          "bedroom-doorway"
+        ],
+        "notes": []
+      },
+      "behindCamera": {
+        "anchorIds": [],
+        "notes": []
+      },
+      "offFrame": {
+        "anchorIds": [
+          "bed",
+          "dresser",
+          "sink",
+          "stove",
+          "fridge",
+          "table",
+          "tv",
+          "couch"
+        ],
+        "notes": []
+      },
+      "viewContext": "The side door opens into a small T-junction. The bathroom is directly ahead, only a few steps in. Short walls run left and right; the left wall ends at the bedroom door, and the right wall at an archway into the kitchen. The living room is beyond the kitchen. The floor is vinyl, the walls paneled board, the ceiling low; a single ceiling light.",
+      "imagePrompt": "Photorealistic interior of a small trailer T-junction, camera at the side door. The bathroom is directly ahead, only a few steps in. Short walls run left and right; at the end of the left wall is a door, and at the end of the right wall an archway. Vinyl floor, paneled walls, low ceiling, a single ceiling light. Natural color, wide angle, warm interior light, no people.",
+      "isPrimary": true,
+      "provisional": false
+    }
+  ],
+  "exteriorZones": [
+    {
+      "id": "trailer-clearing",
+      "name": "Trailer clearing",
+      "kind": "clearing",
+      "bounds": "{ \u0022x0\u0022: 0.0, \u0022y0\u0022: -1.4, \u0022x1\u0022: 1.2, \u0022y1\u0022: 0.0 }",
+      "notes": "The open grass between the two trailers, with the clothesline and gardens."
+    }
+  ],
+  "paths": [
+    {
+      "id": "shower-to-other-trailer",
+      "name": "Shower facility to the other trailer",
+      "fromZoneId": "trailer-clearing",
+      "toNodeId": "9c6e6a29699d43cdb52c0f5fee16e788",
+      "notes": "The shower-\u003Eother-trailer walk as an ordered vantage sequence. Both stops are provisional until the phase-6 site plan lands.",
+      "stops": [
+        {
+          "id": "shower-to-other-trailer-stop-1",
+          "vantageId": "path-shower-to-other-trailer",
+          "notes": "tree line and clearing"
+        },
+        {
+          "id": "shower-to-other-trailer-stop-2",
+          "vantageId": "path-other-trailer-door",
+          "notes": "the other trailer\u0027s yard, door and bay"
+        }
+      ]
+    }
+  ]
+}

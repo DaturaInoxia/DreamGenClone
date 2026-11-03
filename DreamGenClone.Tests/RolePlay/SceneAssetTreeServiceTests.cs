@@ -242,7 +242,7 @@ public sealed class SceneAssetTreeServiceTests
         var roots = await service.BuildTreeAsync();
 
         var cleanup = Assert.Single(roots, r => r.Owner.RootKind == "Cleanup");
-        Assert.Equal("Cleanup", cleanup.Owner.OwnerName);
+        Assert.Equal("Unassigned", cleanup.Owner.OwnerName);
         Assert.Null(cleanup.Owner.Href);
         var group = Assert.Single(cleanup.Groups);
         Assert.Equal("CharacterFace", group.Label);

@@ -137,6 +137,9 @@ public sealed class SceneAssetImageEditCompilationService : ISceneAssetImageEdit
             targetAspect = request.Crop.Settings.TargetAspect,
             headroomPercent = request.Crop.Settings.HeadroomPercent,
             horizontalOffsetPercent = request.Crop.Settings.HorizontalOffsetPercent,
+            zoomFactor = request.Crop.Settings.ZoomFactor,
+            centerXPercent = request.Crop.Settings.CenterXPercent,
+            centerYPercent = request.Crop.Settings.CenterYPercent,
             measurement = request.Crop.Measurement,
             sourceImageSha256 = source.Sha256
         }, JsonOptions);
@@ -378,9 +381,14 @@ public sealed class SceneAssetImageEditCompilationService : ISceneAssetImageEdit
                 + "Set 'Editor LoRA Capability' to Multi-Angle Camera in Model Manager (/model-manager).");
         }
 
-        var instruction = MultiAngleCameraInstructionComposer.Compose(request.Azimuth, request.Elevation, request.Distance);
+        var cameraTrigger = MultiAngleCameraTokens.ResolveTrigger(resolvedEditorModel.LoraName);
+        var instruction = MultiAngleCameraInstructionComposer.Compose(
+            request.Azimuth, request.Elevation, request.Distance, cameraTrigger);
         var pose = new MediaEditMultiAngleInstruction(
-            request.Azimuth, request.Elevation, request.Distance, MediaEditMultiAngleProvenance.InstructionSha256(instruction));
+            request.Azimuth, request.Elevation, request.Distance, MediaEditMultiAngleProvenance.InstructionSha256(instruction))
+        {
+            TriggerToken = cameraTrigger
+        };
         MediaEditMultiAngleProvenance.Validate(pose);
 
         var provenance = JsonSerializer.Serialize(new

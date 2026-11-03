@@ -585,8 +585,8 @@
                                                 <div class="mb-2">
                                                     <label class="form-label small">Name</label>
                                                     <input type="text" class="form-control form-control-sm mb-2" @bind="location.Name" />
-                                                    <label class="form-label small">Description</label>
-                                                    <textarea class="form-control form-control-sm mb-2" rows="3" @bind="location.Description"></textarea>
+                                                    <label class="form-label small">Narrative override <span class="text-muted">(empty = use the location node's own text)</span></label>
+                                                    <textarea class="form-control form-control-sm mb-2" rows="3" @bind="location.NarrativeOverride"></textarea>
                                                     <button class="btn btn-sm btn-primary me-1" @onclick="@(() => EditingLocationIndex = -1)">Save</button>
                                                     <button class="btn btn-sm btn-outline-secondary" @onclick="@(() => EditingLocationIndex = -1)">Cancel</button>
                                                 </div>
@@ -603,11 +603,11 @@
                                                         <button class="btn btn-sm btn-outline-danger" @onclick="@(() => CurrentScenario.Locations.RemoveAt(index))">Delete</button>
                                                     </div>
                                                 </div>
-                                                @if (_scenarioLocationContainerIds.TryGetValue(location.Id, out var containerId))
+                                                @if (_scenarioLocationContainerLinks.TryGetValue(location.Id, out var containerLink))
                                                 {
                                                     <div class="mt-1">
                                                         <span class="text-muted small">Container: </span>
-                                                        <a class="small" href="/locations/@containerId">@containerId</a>
+                                                        <a class="small" href="/locations/@containerLink.ContainerId">@containerLink.ContainerName</a>
                                                     </div>
                                                 }
                                                 else
@@ -860,7 +860,7 @@
     private List<RoleDefinition> RoleDefinitions = [];
     private List<TemplateDefinition> CharacterLikeTemplates = [];
     private List<SceneAsset> _worldLocationContainers = [];
-    private Dictionary<string, string> _scenarioLocationContainerIds = new(StringComparer.Ordinal);
+    private Dictionary<string, ScenarioLocationContainerLink> _scenarioLocationContainerLinks = new(StringComparer.Ordinal);
     private string? _containerSyncStatus;
     private string? _containerSyncError;
     private readonly Dictionary<string, string?> _characterProfileSelectionById = new(StringComparer.OrdinalIgnoreCase);
@@ -1779,21 +1779,26 @@
         character.DefaultEncounterProfileId = selectedProfileId;
     }
     
-    private void AddLocation(string name, string? templateId, string? description)
+    private void AddLocation(string name, string? templateId, string? description, string? locationNodeId = null)
     {
         var location = new Location
         {
             Name = name,
             Description = description,
-            TemplateId = templateId
+            TemplateId = templateId,
+            LocationNodeId = locationNodeId
         };
         
         CurrentScenario?.Locations.Add(location);
     }
     
-    private void OnLocationCreated(DreamGenClone.Components.Scenarios.ScenarioEntityPicker.EntityCreatedArgs args)
+    private async Task OnLocationCreated(DreamGenClone.Components.Scenarios.ScenarioEntityPicker.EntityCreatedArgs args)
     {
-        AddLocation(args.Name, args.TemplateId, args.Description);
+        AddLocation(args.Name, args.TemplateId, args.Description, args.LocationNodeId);
+
+        // A location picked from the library carries a LocationNodeId but no legacy scenario-location mapping yet, so
+        // the card would show no container until a save. Resolve it immediately.
+        await RefreshScenarioContainerMapAsync();
     }
     
     private void AddObject(string name, string? templateId, string? description)
@@ -1900,10 +1905,9 @@
 
         try
         {
-            var mapped = await ScenarioLocationContainerService.ListMappedContainerIdsAsync(CurrentScenario);
-            _scenarioLocationContainerIds = mapped
-                .Where(pair => pair.Key is not null)
-                .ToDictionary(pair => pair.Key!, pair => pair.Value, StringComparer.Ordinal);
+            var links = await ScenarioLocationContainerService.ListMappedContainersAsync(CurrentScenario);
+            _scenarioLocationContainerLinks = links
+                .ToDictionary(link => link.LocationId, StringComparer.Ordinal);
         }
         catch (Exception exception)
         {

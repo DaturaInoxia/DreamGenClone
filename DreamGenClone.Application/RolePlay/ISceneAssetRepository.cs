@@ -108,6 +108,75 @@ public interface ISceneAssetRepository
             $"'{nameof(SetImageDisplayNameAsync)}' is not implemented by {GetType().Name}, so this image cannot be named.");
 
     /// <summary>
+    /// Writes a location node's kind, RP narrative and fixed path-hint bitmask (B-168). The ONE writer of those three
+    /// columns, so an ordinary asset upsert cannot erase text an operator wrote.
+    /// </summary>
+    Task<SceneAsset> SetLocationNodeAsync(
+        string assetId,
+        LocationNodeKind nodeKind,
+        string? narrativeDescription,
+        LocationPathHint pathHints,
+        CancellationToken cancellationToken = default)
+        => throw new NotSupportedException(
+            $"'{nameof(SetLocationNodeAsync)}' is not implemented by {GetType().Name}, so this asset cannot be saved as a location node.");
+
+    /// <summary>
+    /// Writes (or clears, when both texts are blank) a location node's hidden-voyeur vantage text (B-168). The ONE
+    /// writer of the two voyeur text columns.
+    /// </summary>
+    Task<SceneAsset> SetVoyeurVariantAsync(
+        string assetId,
+        string? narrativeDescription,
+        string? imagePrompt,
+        CancellationToken cancellationToken = default)
+        => throw new NotSupportedException(
+            $"'{nameof(SetVoyeurVariantAsync)}' is not implemented by {GetType().Name}, so this asset has no voyeur variant to save.");
+
+    /// <summary>Sets a node's manual order among its siblings (B-168). A narrow UPDATE, so an unrelated save cannot
+    /// lose an operator's ordering.</summary>
+    Task SetSortOrderAsync(
+        string assetId,
+        int? sortOrder,
+        CancellationToken cancellationToken = default)
+        => throw new NotSupportedException(
+            $"'{nameof(SetSortOrderAsync)}' is not implemented by {GetType().Name}, so this asset's order cannot be saved.");
+
+    /// <summary>Moves every image of one asset to another, keeping the images' identity, approval and version (B-168
+    /// merge). Returns how many images moved.</summary>
+    Task<int> ReassignImagesAsync(
+        string fromAssetId,
+        string toAssetId,
+        CancellationToken cancellationToken = default)
+        => throw new NotSupportedException(
+            $"'{nameof(ReassignImagesAsync)}' is not implemented by {GetType().Name}, so these images cannot be moved.");
+
+    /// <summary>
+    /// Corrects a location container's name, prompt and parent with a NARROW UPDATE (B-168).
+    ///
+    /// <para>
+    /// Deliberately not <see cref="UpsertAsync"/>: that is INSERT OR REPLACE, which DELETES the row and so trips the
+    /// <c>SceneAssetImages.AssetId</c> foreign key on any container that has images. Renaming or reparenting a
+    /// container must not delete and recreate it.
+    /// </para>
+    /// </summary>
+    Task<SceneAsset> UpdateLocationContainerAsync(
+        string assetId,
+        string name,
+        string? prompt,
+        string? parentAssetId,
+        CancellationToken cancellationToken = default)
+        => throw new NotSupportedException(
+            $"'{nameof(UpdateLocationContainerAsync)}' is not implemented by {GetType().Name}, so this container cannot be updated.");
+
+    /// <summary>Reclassifies an asset's TYPE (B-168 maintenance), so an asset can move between the tree's type groups.</summary>
+    Task<SceneAsset> SetTypeAsync(
+        string assetId,
+        SceneAssetType type,
+        CancellationToken cancellationToken = default)
+        => throw new NotSupportedException(
+            $"'{nameof(SetTypeAsync)}' is not implemented by {GetType().Name}, so this asset's type cannot be changed.");
+
+    /// <summary>
     /// Every image whose tag list contains a tag matching <paramref name="tagQuery"/>, newest first.
     ///
     /// <para>

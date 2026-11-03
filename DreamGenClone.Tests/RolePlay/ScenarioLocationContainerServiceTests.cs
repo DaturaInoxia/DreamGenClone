@@ -94,6 +94,141 @@ public sealed class ScenarioLocationContainerServiceTests
         Assert.Equal("world-1", update.ParentAssetId);
     }
 
+    [Fact]
+    public async Task EnsureContainers_LinksEachLocationToANodeAndSeedsItsNarrative()
+    {
+        var scenario = new Scenario
+        {
+            Id = "scenario-1",
+            Name = "Campground Intimacy",
+            Setting = new Setting
+            {
+                WorldLocation = new WorldLocationSetting
+                {
+                    Name = "Camp Ground",
+                    RenderingDescription = "A well-treed northern campground in mixed bush."
+                }
+            },
+            Locations =
+            [
+                new Location
+                {
+                    Id = "loc-1",
+                    Name = "Husband and Wife Trailer",
+                    Description = "A single-wide on the near side of the grass."
+                }
+            ]
+        };
+        var assets = new RecordingAssetService();
+
+        var result = await new ScenarioLocationContainerService(assets).EnsureContainersAsync(scenario);
+
+        var world = assets.Created.Single(a => a.Id == result.WorldContainerId);
+        Assert.Equal(LocationNodeKind.World, world.LocationNodeKind);
+        Assert.Equal("A well-treed northern campground in mixed bush.", world.NarrativeDescription);
+
+        var trailer = assets.Created.Single(a => a.Name == "Husband and Wife Trailer");
+        Assert.Equal(LocationNodeKind.Location, trailer.LocationNodeKind);
+        Assert.Equal("A single-wide on the near side of the grass.", trailer.NarrativeDescription);
+        Assert.Equal(trailer.Id, scenario.Locations[0].LocationNodeId);
+    }
+
+    [Fact]
+    public async Task ListMappedContainers_ReturnsEachLocationContainer_EvenWhenTheWorldIsMapped()
+    {
+        // Regression: the world used to be entered under a null dictionary key, which throws
+        // "Value cannot be null. (Parameter 'key')" and surfaced in the editor as a save error.
+        var scenario = new Scenario
+        {
+            Id = "scenario-1",
+            Name = "Campground Intimacy",
+            Setting = new Setting
+            {
+                WorldLocation = new WorldLocationSetting { Name = "Camp Ground", AssetContainerId = "world-1" }
+            },
+            Locations = [new Location { Id = "loc-1", Name = "Husband and Wife Trailer" }]
+        };
+        var assets = new RecordingAssetService
+        {
+            Existing =
+            [
+                new SceneAsset { Id = "world-1", Name = "Camp Ground", Type = SceneAssetType.Location },
+                new SceneAsset
+                {
+                    Id = "trailer-1", Name = "Husband and Wife Trailer", Type = SceneAssetType.Location,
+                    ScenarioId = "scenario-1", ScenarioLocationId = "loc-1"
+                }
+            ]
+        };
+
+        var mapped = await new ScenarioLocationContainerService(assets).ListMappedContainerIdsAsync(scenario);
+
+        Assert.Equal("trailer-1", mapped["loc-1"]);
+        Assert.Single(mapped);
+    }
+
+    [Fact]
+    public async Task ListMappedContainers_ResolvesAPickedNodeByItsNodeId()
+    {
+        // B-168: a location picked from the library carries LocationNodeId, not the legacy scenario mapping,
+        // so the editor must still be able to link its container after a reload.
+        var scenario = new Scenario
+        {
+            Id = "scenario-1",
+            Name = "Campground Intimacy",
+            Setting = new Setting { WorldLocation = new WorldLocationSetting { Name = "Camp Ground" } },
+            Locations = [new Location { Id = "loc-1", Name = "The Shed", LocationNodeId = "shed-1" }]
+        };
+        var assets = new RecordingAssetService
+        {
+            Existing = [new SceneAsset { Id = "shed-1", Name = "The Shed", Type = SceneAssetType.Location }]
+        };
+
+        var mapped = await new ScenarioLocationContainerService(assets).ListMappedContainerIdsAsync(scenario);
+
+        Assert.Equal("shed-1", mapped["loc-1"]);
+    }
+
+    [Fact]
+    public async Task ListMappedContainers_OmitsALocationThatHasNoContainerYet()
+    {
+        var scenario = new Scenario
+        {
+            Id = "scenario-1",
+            Name = "Campground Intimacy",
+            Setting = new Setting { WorldLocation = new WorldLocationSetting { Name = "Camp Ground" } },
+            Locations = [new Location { Id = "loc-1", Name = "Bathrooms" }]
+        };
+
+        var mapped = await new ScenarioLocationContainerService(new RecordingAssetService())
+            .ListMappedContainerIdsAsync(scenario);
+
+        Assert.Empty(mapped);
+    }
+
+    [Fact]
+    public async Task ListMappedContainers_ReturnsTheContainerName_NotItsId()
+    {
+        var scenario = new Scenario
+        {
+            Id = "scenario-1",
+            Name = "Campground Intimacy",
+            Setting = new Setting { WorldLocation = new WorldLocationSetting { Name = "Camp Ground" } },
+            Locations = [new Location { Id = "loc-1", Name = "The Shed", LocationNodeId = "shed-1" }]
+        };
+        var assets = new RecordingAssetService
+        {
+            Existing = [new SceneAsset { Id = "shed-1", Name = "The Shed", Type = SceneAssetType.Location }]
+        };
+
+        var links = await new ScenarioLocationContainerService(assets).ListMappedContainersAsync(scenario);
+
+        var link = Assert.Single(links);
+        Assert.Equal("loc-1", link.LocationId);
+        Assert.Equal("shed-1", link.ContainerId);
+        Assert.Equal("The Shed", link.ContainerName);
+    }
+
     private sealed class RecordingAssetService : ISceneAssetService
     {
         public List<SceneAsset> Created { get; } = [];
@@ -129,6 +264,15 @@ public sealed class ScenarioLocationContainerServiceTests
             var asset = Existing.First(a => a.Id == assetId);
             asset.Name = name;
             asset.ParentAssetId = parentAssetId;
+            return Task.FromResult(asset);
+        }
+
+        public Task<SceneAsset> SetLocationNodeAsync(string assetId, LocationNodeKind nodeKind, string? narrativeDescription, LocationPathHint pathHints, CancellationToken cancellationToken = default)
+        {
+            var asset = Existing.Concat(Created).First(a => a.Id == assetId);
+            asset.LocationNodeKind = nodeKind;
+            asset.NarrativeDescription = string.IsNullOrWhiteSpace(narrativeDescription) ? null : narrativeDescription.Trim();
+            asset.PathHints = pathHints;
             return Task.FromResult(asset);
         }
 

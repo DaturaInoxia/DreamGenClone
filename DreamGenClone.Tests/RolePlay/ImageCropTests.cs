@@ -367,6 +367,153 @@ public sealed class ImageCropTests
             ImageCropCalculator.ComputeHeadAware(
                 600, 1000, new ImageCropSettings(1.0, 50, 50), new ImageCropHeadMeasurement(700, 700)));
 
+    [Fact]
+    public void PushIn_ShrinksBothSidesByTheZoomFactorAndKeepsTheNamedCentre()
+    {
+        // 1000x1000 at 2x keeps 500x500; the named point (600, 400) is that window's centre.
+        var rect = ImageCropCalculator.ComputePushIn(
+            1000, 1000, new ImageCropSettings(1.0, 50, 50, ZoomFactor: 2.0, CenterXPercent: 60, CenterYPercent: 40));
+
+        Assert.Equal(new ImageCropRect(350, 150, 500, 500), rect);
+    }
+
+    [Fact]
+    public void PushIn_KeepsTheSourceAspect()
+    {
+        var rect = ImageCropCalculator.ComputePushIn(
+            1600, 900, new ImageCropSettings(1.0, 50, 50, ZoomFactor: 1.5));
+
+        Assert.InRange((double)rect.Width / rect.Height, (1600.0 / 900.0) - 0.02, (1600.0 / 900.0) + 0.02);
+        Assert.Equal(1067, rect.Width);
+        Assert.Equal(600, rect.Height);
+    }
+
+    [Fact]
+    public void PushInFromWindow_MapsAMovedWindowBackToItsCentreAndZoom()
+    {
+        // A 2x window of a 1000x1000 source, moved to (100, 50); its centre is (35%, 30%).
+        var window = new ImageCropRect(100, 50, 500, 500);
+
+        var settings = ImageCropCalculator.PushInFromWindow(window, 1000, 1000, 1.0, 50, 50);
+
+        Assert.Equal(2.0, settings.ZoomFactor);
+        Assert.Equal(35.0, settings.CenterXPercent);
+        Assert.Equal(30.0, settings.CenterYPercent);
+        Assert.Equal(window, ImageCropCalculator.ComputePushIn(1000, 1000, settings));
+    }
+
+    [Fact]
+    public void PushInFromWindow_ResizingChangesTheZoom()
+    {
+        // Halving the window width doubles the zoom; the centre stays at the frame's middle.
+        var window = new ImageCropRect(375, 375, 250, 250);
+
+        var settings = ImageCropCalculator.PushInFromWindow(window, 1000, 1000, 1.0, 50, 50);
+
+        Assert.Equal(4.0, settings.ZoomFactor);
+        Assert.Equal(50.0, settings.CenterXPercent);
+        Assert.Equal(50.0, settings.CenterYPercent);
+        Assert.Equal(window, ImageCropCalculator.ComputePushIn(1000, 1000, settings));
+    }
+
+    [Fact]
+    public void PushInFromWindow_AtAnEdge_ClampsTheCentreInsteadOfRefusingTheWindow()
+    {
+        // A 500-wide window at y=0 has its midpoint at 15%, but a 2x window needs 25% at the top.
+        var window = new ImageCropRect(0, 0, 500, 300);
+
+        var settings = ImageCropCalculator.PushInFromWindow(window, 1000, 1000, 1.0, 50, 50);
+
+        Assert.Equal(25.0, settings.CenterXPercent);
+        Assert.Equal(25.0, settings.CenterYPercent);
+        var rect = ImageCropCalculator.ComputePushIn(1000, 1000, settings);
+        Assert.Equal(0, rect.X);
+        Assert.Equal(0, rect.Y);
+        Assert.Equal(500, rect.Width);
+        Assert.Equal(500, rect.Height);
+    }
+
+    [Fact]
+    public void PushIn_CentreTooCloseToAnEdge_FailsFastInsteadOfBeingClamped()
+    {
+        // A 2x window is 500 wide; centred at 10% it would start at -150.
+        var error = Assert.Throws<InvalidOperationException>(() => ImageCropCalculator.ComputePushIn(
+            1000, 1000, new ImageCropSettings(1.0, 50, 50, ZoomFactor: 2.0, CenterXPercent: 10, CenterYPercent: 50)));
+
+        Assert.Contains("runs past", error.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("500x500", error.Message, StringComparison.Ordinal);
+        Assert.Contains("1000x1000", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PushIn_ZoomBelowOne_FailsFast()
+        => Assert.Throws<InvalidOperationException>(() => ImageCropCalculator.ComputePushIn(
+            1000, 1000, new ImageCropSettings(1.0, 50, 50, ZoomFactor: 0.5)));
+
+    [Fact]
+    public void PushIn_ZoomOfExactlyOne_IsNotAPushInAndIsRefused()
+    {
+        var operation = new MediaEditCropOperation(
+            ImageCropMode.PushIn,
+            new ImageCropSettings(1.0, 50, 50, ZoomFactor: 1.0),
+            null);
+
+        var error = Assert.Throws<InvalidOperationException>(operation.Validate);
+        Assert.Contains("greater than 1", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PushIn_AboveTheCeiling_FailsFast()
+    {
+        var operation = new MediaEditCropOperation(
+            ImageCropMode.PushIn,
+            new ImageCropSettings(1.0, 50, 50, ZoomFactor: 9.0),
+            null);
+
+        var error = Assert.Throws<InvalidOperationException>(operation.Validate);
+        Assert.Contains("at most 8", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PushIn_CarryingAMeasurement_FailsFast()
+    {
+        var operation = new MediaEditCropOperation(
+            ImageCropMode.PushIn,
+            new ImageCropSettings(1.0, 50, 50, ZoomFactor: 2.0),
+            new ImageCropHeadMeasurement(100, 400));
+
+        Assert.Throws<InvalidOperationException>(operation.Validate);
+    }
+
+    [Fact]
+    public void PushIn_DescribesTheZoomAndCentreItRanWith()
+    {
+        var operation = new MediaEditCropOperation(
+            ImageCropMode.PushIn,
+            new ImageCropSettings(1.0, 50, 50, ZoomFactor: 1.4, CenterXPercent: 55, CenterYPercent: 50),
+            null);
+
+        Assert.Equal("crop mode=PushIn zoom=1.4 centre=55%,50%", operation.Describe());
+    }
+
+    [Fact]
+    public async Task Engine_PushIn_WritesTheComputedWindow()
+    {
+        var engine = new ImageCropEngine();
+        await using var source = await CreatePngAsync(40, 20);
+
+        var bytes = await engine.CropAsync(
+            new MediaEditCropOperation(
+                ImageCropMode.PushIn,
+                new ImageCropSettings(1.0, 50, 50, ZoomFactor: 2.0),
+                null),
+            source);
+
+        using var result = Image.Load<Rgba32>(bytes);
+        Assert.Equal(20, result.Width);
+        Assert.Equal(10, result.Height);
+    }
+
     /// <summary>A gradient, so cropping the wrong window changes the bytes rather than just the size.</summary>
     private static async Task<MemoryStream> CreatePngAsync(int width, int height)
     {

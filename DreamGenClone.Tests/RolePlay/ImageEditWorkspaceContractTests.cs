@@ -60,6 +60,15 @@ public sealed class ImageEditWorkspaceContractTests
     }
 
     [Fact]
+    public void CameraTab_PrefersTheQmaAdapterAndUsesTheSelectedModelsTrigger()
+    {
+        // The 2.1 QMA camera model is the default, and the 2511 adapter stays selectable in the same dropdown.
+        Assert.Contains("choice.CameraTrigger == MultiAngleCameraTokens.QmaTrigger", WorkspaceSource, StringComparison.Ordinal);
+        Assert.Contains("MultiAngleCameraTokens.Instruction(CameraTrigger,", WorkspaceSource, StringComparison.Ordinal);
+        Assert.Contains(">Camera model</label>", WorkspaceSource, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void OnlyTheWorkspace_ComposesTheIterateWorkbench()
     {
         var offenders = Directory
@@ -189,6 +198,25 @@ public sealed class ImageEditWorkspaceContractTests
         Assert.Contains("CropAspectPresets", WorkspaceSource, StringComparison.Ordinal);
         Assert.Contains("Measure head", WorkspaceSource, StringComparison.Ordinal);
         Assert.Contains("CropRemovesNothing", WorkspaceSource, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Push-in is a ONE-click crop + enhance in the crop tab: the operator sets a zoom factor and the point to
+    /// zoom toward, and the workspace queues the deterministic crop, waits for it, and then runs the configured
+    /// upscaler on the result. The next step continues from that result, so "closer and closer" is one click
+    /// per frame instead of a manual crop/enhance/crop cycle.
+    /// </summary>
+    [Fact]
+    public void PushIn_IsAOneClickCropPlusEnhance_InTheCropTab()
+    {
+        Assert.Contains("Push in + enhance", WorkspaceSource, StringComparison.Ordinal);
+        Assert.Contains("RunPushInAsync", WorkspaceSource, StringComparison.Ordinal);
+        Assert.Contains("WaitForOperationResultAsync", WorkspaceSource, StringComparison.Ordinal);
+        Assert.Contains("PushInZoomInput", WorkspaceSource, StringComparison.Ordinal);
+        Assert.Contains("PushInCenterXInput", WorkspaceSource, StringComparison.Ordinal);
+        Assert.Contains("PushInContinueUrl", WorkspaceSource, StringComparison.Ordinal);
+        Assert.Contains("OpenPushInTab", WorkspaceSource, StringComparison.Ordinal);
+        Assert.Contains("ImageCropMode.PushIn", WorkspaceSource, StringComparison.Ordinal);
     }
 
     /// <summary>
