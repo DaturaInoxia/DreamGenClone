@@ -3,13 +3,36 @@
 | Field | Value |
 |---|---|
 | Backlog | B-170 |
-| State | `new` (analysis complete; no code changed) |
+| State | `designed` (round-4 architecture ACCEPTED 2026-11-03; round 4b: operator decisions recorded, content migration in scope; no code changed) |
 | Priority | `high` |
 | Scope | `large` (epic; cross-cutting narrative core) |
 | Created | 2026-11-02 |
 | Source | Full-engine read-only analysis by coding agent, 2026-11-02 |
 | Gate | ALL follow-up code work on RP engine files requires a plan + operator confirmation (per project rules). This doc is the jump-start for those plans. |
-| Operator decisions | 2026-11-02: scope-first ordering; Stage 0 = B-171/B-172; Q2 hybrid adopted. 2026-11-02 (round 2): legacy not a concern (existing RP content may be purged); Q1 = continuous world clock, turn redefinition as its own research item (B-173); Q3 = emergent discovery is core, reactions per-character and dynamic; Q4 = fully retire the 6-phase scaffold; Actor Model A-vs-B = own research item (B-174) |
+| Operator decisions | 2026-11-02: scope-first ordering; Stage 0 = B-171/B-172; Q2 hybrid adopted. 2026-11-02 (round 2): legacy not a concern (existing RP content may be purged); Q1 = continuous world clock, turn redefinition as its own research item (B-173); Q3 = emergent discovery is core, reactions per-character and dynamic; Q4 = fully retire the 6-phase scaffold; Actor Model A-vs-B = own research item (B-174). 2026-11-03 (round 4): full architecture review ACCEPTED; design ownership delegated to the architect; binding target = `ARCHITECTURE-V2.md`. 2026-11-03 (round 4b): O-1..O-9 decided (ARCHITECTURE-V2 section 2.3: tests excused, debt list accepted, binary gates, no latency/cost targets, DeepSeek flash via Model Manager, legacy freeze, deprecate-then-purge, no going back, format is architect-owned config); content migration, first-run completeness, and guided editors are part of the epic (`CONTENT-MIGRATION-PLAN.md`). 2026-11-03 (second set): O-10..O-18 decided - plans per slice, 6-8 presets per role, genesis review screen by default, 15 origin types, every scenario carries a starting cast, 12 endings plus unnamed ones, hard limits fixed, live AI runs on the main machine only, branch `b170-drama-engine` from `development`. 2026-11-03 (O-19): the B-193 spec accepted and the implementation plans approved |
+
+## Round-4 status (read this first)
+
+As of 2026-11-03 the binding documents are, in authority order:
+
+1. `ARCHITECTURE-V2.md` - the Drama Engine target architecture (decisions A-01..A-47, recorded operator decisions,
+   invariants I-01..I-19, step pipeline, contracts, module layout, guided editor standard, cutover inventory). It
+   supersedes Part 6 and Part 8 of this README where they conflict.
+2. `CONTENT-MIGRATION-PLAN.md` - how the legacy content (scenarios, characters, themes, tone profiles, escalation
+   vocabulary) becomes Drama catalog content, what is genuinely new, and the first-run requirement (round 4b).
+3. `FINDINGS-REMEDIATION-PLAN.md` - the 34 round-4 findings (C1..L3) plus X1 (content and UI completeness), all
+   ACCEPTED, each with steps, owner, slice, and verification.
+4. `EXECUTION-PLAN.md` - evidence-gated slices S0..S9b and binary gates G0..G3 (supersedes the Stage 2 ordering decision).
+5. `IMPLEMENTATION-HANDOFF.md` - the brief for the implementation-planning session and the coding agents.
+6. `REVIEW-architecture-2026-11-03-r4.md` - the review record with code evidence and the round-4b addendum.
+7. `specs/Planning/B-193-character-relationship-genesis-model/README.md` and its `DESIGN-SPEC.md` - the design round
+   (round 4d) for characters, relationships, the sex life, and session genesis; the spec was accepted by the operator
+   on 2026-11-03 (O-19).
+8. The implementation plans (2026-11-03): `DATA-MODEL.md`, `SLICE-S0/S1/S2.md`, `TASKS-S0/S1/S2.md`, `CONTENT-S2.md`,
+   `EDITORS-S2.md`.
+
+The rest of this README remains the as-built analysis and the decision history. Sections changed by round 4 carry
+a "ROUND-4" note.
 
 ## Purpose
 
@@ -35,6 +58,17 @@ relationship model), while KEEPING the config model (re-authored around tendenci
 scaffold, phase gates, and the theme machine are RETIRED per the round-2 decision), the 22-slot
 prompt builder, persistence, semantic inference, decision points, and the entire image toolchain.
 From-scratch is not required and would discard the strongest parts of the system.
+
+**ROUND-4 amendment (2026-11-03, accepted).** The classification stands, but the root cause is deeper than the
+theme: the engine makes no load-bearing decisions and has no knowledge model - every choice is improvised by the
+prose model over an omniscient shared transcript and read back by asynchronous, theme-scoped extraction. Replacing
+the theme with director prose would reproduce the dislikes. The binding target (`ARCHITECTURE-V2.md`) is a
+**Drama Engine** built next to the legacy pipeline: the engine decides load-bearing outcomes with seeded checks,
+the prose model renders per-actor views under beat contracts, a verifier checks, and a step journal commits;
+Layer 2 is a deterministic storylet director over one social-state model and one condition/effect language. The
+legacy 22-slot builder, decision points, and legacy semantic inference are NOT carried into the Drama Engine; they
+retire at cutover with the rest of the legacy pipeline. The image toolchain is kept and fed through a compatibility
+projection.
 
 ---
 
@@ -228,6 +262,11 @@ Verified against `RolePlayPromptBuilder.GetExpectedZone` / `GetExpectedOrder`:
 
 Budget: `PromptBudgetEnforcer` trims Zone B first; Zone C slots are never trimmed; mandatory
 overflow logs Critical. Missing `MaxPromptChars` is a fail-fast (seeded 35000).
+**ROUND-4 correction (verified 2026-11-03):** the sentence above is wrong. `PromptBudgetEnforcer.Enforce` is a
+passthrough ("Budget enforcement disabled - full prompt always sent", `PromptBudgetEnforcer.cs:25-31`); the code
+silently substitutes `session.MaxPromptChars ?? 35000` under a "fail-fast" comment
+(`RolePlayContinuationService.cs:671`); the recommended value is 80000 (`RolePlayPromptOptions.cs:15`, dev override
+40000). The real risk is directive dilution in an unbounded prompt, not Zone-B eviction (finding M1).
 
 ### 2.5 Config model (what a theme actually is)
 
@@ -275,6 +314,10 @@ Gates (`NarrativeGateProfile`): rules `FromPhase -> ToPhase` on metric keys
 - Intensity: `IntensityProfile` (prose/voice/tone/focus/heat directives), adaptive transitions
   from stat averages (`EvaluateAdaptiveIntensityTransitionAsync`, ~1400), session floor/ceiling
   overrides, manual pin.
+  **ROUND-4 correction (verified 2026-11-03):** transitions are NOT driven by stat averages. The target rung is
+  baseline + phase step (BuildUp +1, Committed +2, Approaching +3, Climax +4, Reset 0), Approaching is hard-capped
+  below Hardcore, and the stat-average helper is never called (`RolePlayAdaptiveStateService.cs:1462-1478`,
+  `:1502-1509`, `:1551`). Every run that reaches Climax lands at the same heat (finding H2).
 
 ### 2.7 Session-level configuration (what the operator can already set)
 
@@ -297,6 +340,10 @@ From `RolePlaySession`: persona + physical attributes, scenario id, theme profil
 There is NO stochastic event generation and no random world evolution. Everything non-LLM is
 deterministic from config.
 
+**ROUND-4 correction:** items 4 and 6 are operator menus. Decision points are created by the engine but only the
+operator resolves them, and steer options are only applied when the operator picks one; auto-play resolves neither
+(`RolePlayAutoCompleteService.cs:113`). Unattended runs therefore vary only through items 1, 2, 3, 5, and 7.
+
 ### 2.9 Known doc/code drift (important for reviewers)
 
 - `.github/instructions/rp-prompt-injection-reference.instructions.md` describes the PRE-redesign
@@ -310,6 +357,25 @@ deterministic from config.
 - Tempo/Span (`SceneDirection.cs`): Linger/Steady/Push/Leap bundles replace the raw
   Pacing+TimeShift+Granularity trio in prompt text (B-089); Span budgets Moment=1 / Scene=3 /
   ExtendedArc=5 turns with `TurnsInCurrentBeat` cursor tracking.
+- **ROUND-4 additions (verified 2026-11-03):**
+  - `WorldStateSlot` is dormant in the live prompt: the primary build sets `WorldState = null`
+    (`RolePlayContinuationService.cs:796`). "Day N of M" is not rendered today.
+  - Every actor's prompt receives the full shared transcript with no presence or perception filter
+    (`RolePlayContinuationService.cs:825-828`, `InteractionHistorySlot.cs:95`); the persona perspective defaults to
+    first-person internal monologue (`RolePlaySession.cs:24`).
+  - Semantic extraction vocabulary is limited to the session's selected themes' mappings
+    (`SemanticInteractionAnalysisJobHandler.cs:144-155`), and extraction runs as an asynchronous background job;
+    auto-play waits a fixed 3 s hoping it finished (`RolePlayAutoCompleteService.cs:135`).
+  - LLM calls are per interaction, not about 7 per turn: synchronous encounter start/boundary inference per
+    interaction (`RolePlayEngineService.cs:3567`, `:3603`) plus asynchronous semantic inference per interaction.
+  - `RolePlaySessionStatus` has only `NotStarted` and `InProgress`; there is no session terminal state.
+  - `DreamGenClone.CorpusRunner` benchmarks the image scene-beat pipeline on frozen fixtures; it cannot run RP
+    sessions (`CorpusBenchmarkRunner.cs:125-132`).
+  - Retry, exclude, and delete never roll back derived state (`InteractionCommandService.cs:39`, `:143`;
+    `InteractionRetryService.cs:42`).
+  - File sizes have grown since this analysis: engine 9,914; continuation 2,130; adaptive state 2,550;
+    RPThemeService 5,452 lines. `NarrativePhase` appears about 500 times in about 110 files (incl. about 85 in
+    `RolePlayWorkspace.razor` and 30+ test files).
 
 ---
 
@@ -391,6 +457,32 @@ The operator's dislikes, verbatim from the source conversation:
 9. **No surprises.** See 2.8: all variation is LLM sampling or LLM sub-decisions. There is no
    stochastic/causal event generation and no random world evolution.
 
+10. **ROUND-4: the missing root cause (accepted 2026-11-03).** The engine makes no load-bearing decisions and has no
+    knowledge model. Every actor's prompt contains the whole shared transcript, every choice is improvised by the
+    prose model under "Your actions should serve this theme's arc" (`SystemPrimerSlot.cs:87`), and the only feedback
+    path is asynchronous, theme-scoped extraction. A director that keeps issuing advisory prose to the same model
+    over the same transcript would reproduce dislikes 3, 7, 8, and 9 (finding C1).
+
+**ROUND-4 corrections to items 2, 3, 6, and 7:**
+
+- Four more scripting surfaces exist besides theme guidance (finding H1): the global episodic Climax beat sheet
+  (`ClimaxBeatEntry` 1a -> 8g, advanced by turn counters, `RolePlayEngineService.cs:5143`, `:5158-5197`); primer
+  mandates ("execute the assigned seduction behaviors in this response", "serve this theme's arc", a fixed
+  meals/chores/sleep routine, `SystemPrimerSlot.cs:44-47`, `:76`, `:87`); a default opening that hardcodes "a
+  settled, long-established couple" (`ScenarioGuidanceSlot.cs:24`, `:61-63`); and steer options that "must clearly
+  align with the active theme and this phase guidance" (`SteerGenerationJobHandler.cs:200`).
+- Phases DO shape the story (item 2): they set the intensity rung (see 2.6 correction) and start the Climax beat
+  sheet. Both drive similar endings (item 3, finding H2).
+- Pacing (item 7) is also a content-versus-tempo conflict: the primer orders "short, explicit beats to execute this
+  turn" (`SystemPrimerSlot.cs:81`) and the other man to act "in this response" (`:76`), so each of the N writers per
+  turn is pushed to advance the story regardless of tempo.
+
+**ROUND-4c summary (2026-11-03): what makes the legacy engine a script.** Four properties produce dislikes 1-4, 6, 8,
+and 9: (1) a position cursor (phase, beat cursor) decides which content is eligible and what the prompt asks for;
+(2) one track is chosen up front (theme picked and stuck) and every character serves it; (3) time is the cause
+(turns in phase, minimum turns, gate thresholds); (4) every path converges on one destination (climax, then reset).
+The Drama Engine must not re-create any of them under new names - invariant I-18, checked by NS-1..NS-8 (finding X2).
+
 ---
 
 ## Part 5 - Classification
@@ -405,6 +497,12 @@ story") requires moving the center of gravity from THEME SCRIPT to SIMULATION + 
 ---
 
 ## Part 6 - Target architecture (recommendation)
+
+> **ROUND-4: SUPERSEDED (2026-11-03).** The binding target architecture is `ARCHITECTURE-V2.md` (Drama Engine).
+> This Part is kept as decision history. Where it conflicts with ARCHITECTURE-V2 - notably the LLM-planned director,
+> the event generator as a separate component, the escalation curve as authored per theme, knowledge-scoped
+> rendering via a common-knowledge-only close, the relationship model next to the 5 stats, the five-axis stance
+> vectors, "keep the 22-slot builder", and pacing enforced only by post-checks - ARCHITECTURE-V2 wins.
 
 ### Layer 1 - World simulation (new)
 
@@ -520,6 +618,22 @@ Maintains story state as STRUCTURED DATA, not prompt text:
 ---
 
 ## Part 7 - Restructuring pragmatics
+
+> **ROUND-4 delta (2026-11-03, accepted; binding detail in `ARCHITECTURE-V2.md` sections 8, 20, 22).**
+> - **Strategy:** a strangler module ("Drama Engine") is built next to the legacy pipeline with its own folders,
+>   tables, page, and auto-run loop; legacy RP files are deprecated at cutover and purged later (freeze policy during
+>   the build: operator decision O-6, decided - bug fixes only). No
+>   in-place refactor of `RolePlayEngineService.cs` and no shadow mode; the gates are binary checks run by the W0 harness.
+> - **Keep (reused by the Drama Engine):** scenario/character/location model and services, `CharacterProfiles` as
+>   priors, B-168/B-169 location and spatial resolvers, completion client + model resolution, debug event sink,
+>   background job queue, persistence conventions, session fork pattern, Model Manager, image toolchain (fed by a
+>   compatibility projection into `RolePlayInteraction` / `RolePlayTurn`).
+> - **Not carried into the Drama Engine (retired at cutover):** the 22-slot builder (it carries the primer
+>   mandates), the 5-stat adaptive machinery, legacy semantic inference and encounter detection, decision points,
+>   auto-steer option generation, the Climax beat sheet, `DefaultOpeningGuidanceText`, gates, locks, theme machine,
+>   `NarrativePhase`.
+> - **Stage 0 is broader:** B-171 + B-172 + B-176 (full fallback audit + architecture guard test).
+> - **Sequencing:** evidence-gated slices S0..S9 (`EXECUTION-PLAN.md`) replace Stage 1/Stage 2 below.
 
 ### Keep
 
@@ -651,6 +765,9 @@ project rules).
 
 ## Part 8 - Candidate child backlog items (proposed; split after review)
 
+> **ROUND-4: SUPERSEDED (2026-11-03).** The binding workstream catalog is Part 8b below (mirrors
+> `ARCHITECTURE-V2.md` section 8.1). The table in this Part is kept as history.
+
 Ordering of W-items is intentionally NOT fixed: per the operator's 2026-11-02 decision, scope is
 defined first (each W-item gets a design spec answering its Part 9b questions), and the ordering
 is chosen afterwards from the candidate orderings in `REVIEW-cross-model-2026-11-02.md`. Stage 0
@@ -680,6 +797,30 @@ events); run-completion -> W2 (+ B-173 clock mechanics); steering UX -> W2; imag
 coupling -> W2 + W6; parity metrics -> W2 + W5; config-surface sizing -> every spec; replay ->
 B-173 + W1; observability -> W1/W2/W8 + B-175; acceptance criteria -> every spec; cheap-path
 costing -> every spec.
+
+## Part 8b - Workstream catalog (round 4, binding)
+
+| WS | Backlog | Title | Absorbs | First slice | Full depth |
+|---|---|---|---|---|---|
+| S0 | B-171, B-172, B-176 | Stabilize: fallback fix, green baseline, fallback audit + architecture guard test | - | S0 | S0 |
+| W0 | B-177 | Live multi-turn session harness + metrics + per-role model qualification | E13/E17, CorpusRunner verification task | S1 | every slice |
+| V1 | B-178 | Wizard-of-Oz validation experiment | - | S1 | S1 |
+| - | B-179 | Drama Engine walking skeleton (integration slice) | Minimal subsets of W1, W2, W3, W5, W12-W16 | S2 | S2 |
+| W1 | B-188 | World model (clock, presence, schedules, world objects, timeline) | Old W1, B-173 implementation | S2 | S5 |
+| W2 | B-186 | Storylet director (selection, checks, contracts, progression, pressure, intensity executor, steer, completion) | Old W2, W4, F.2 curves, B-175 engine-originated milestones | S2 | S4 |
+| W3 | B-187 | Unified social-state model | Old W3, W8, W9, W10; F.7-F.12 | S2 | S3 |
+| W5 | B-185 | Render contract + verifier + repair loop | Old W5 | S2 | S4 |
+| W6 | B-191 | Legacy cutover (deprecation) and eventual purge | Old W6 + H1 surfaces | S9a | S9b |
+| W7 | B-190 | Interrogation v1 (FTS5 first) | Old W7 | S7 | S7 |
+| W11 | B-189 | Session genesis v1 | Old W11 (reduced) | S7 | S7 |
+| W12 | B-180 | Extraction v2 | Legacy semantic inference role | S2 | S3 |
+| W13 | B-181 | Step journal, replay, edits, forks, RNG streams, retention | E16 | S2 | S6 |
+| W14 | B-182 | Condition/Effect Language + catalogs + validators + guided editors (ARCHITECTURE-V2 section 18.1) + import | E14 config surfaces | S2 | S6 |
+| W15 | B-183 | Actor views + channelled rendering + Drama prompt builder + Drama workspace UI | Layer 3 | S2 | S4 |
+| W16 | B-184 | Hard content boundaries | Deal-breakers, character hard limits | S2 | S4 |
+| W17 | B-192 | Legacy content migration + seed content pack + first-run seeding (`CONTENT-MIGRATION-PLAN.md`, round 4b) | Phase D, E15 | S2 | S8 |
+
+Merged: old W4 -> W2; old W8 -> W3 + W15; old W9 -> W3 + W2; old W10 -> W3 + W2 + W15.
 
 ---
 
@@ -817,8 +958,63 @@ relevant ones:
   N-run distributions per metric (ending diversity, word-target adherence), not golden diffs;
   deterministic replay applies to sim/perception layers only.
 
+### Round-4 entries (2026-11-03, all accepted; record: `REVIEW-architecture-2026-11-03-r4.md`)
+
+- **Agency locus (C1).** The engine decides load-bearing outcomes with seeded checks before generation; the prose
+  model renders under beat contracts; a verifier and repair loop enforce them (A-01, A-02).
+- **Evaluation vehicle (C2).** CorpusRunner cannot run RP sessions; the W0 harness (B-177) and the V1 Wizard-of-Oz
+  experiment (B-178) come first. "Statistical parity" is replaced by superiority gates; no shadow mode (A-14, A-15).
+- **Knowledge (H3).** Per-actor views + public/covert/private render channels replace the common-knowledge-only
+  close; the reader transcript stays omniscient and is never fed to characters (A-03).
+- **Extraction (H4).** Global fact-type catalog; load-bearing extraction is synchronous inside the step (A-09).
+- **State model (H6, H8).** One social-state ontology; the 5 stats are not used by the Drama Engine; beliefs are
+  truth-valued (lies create false beliefs); one Condition/Effect Language (A-05, A-06, A-07).
+- **Progression (H7).** Instances per role binding, re-entrant episodes, kinds as config, one arbitration rule (A-08).
+- **Journal (H9, H14).** Replay = deterministic layers over the journaled LLM outputs; edits truncate; forks branch (A-10).
+- **Steer (H10).** Steer is realized as `Steer`-provenance facts that fire the same hooks; rationalization is bounded
+  and provenance-tagged (A-12b).
+- **Deadlock (H11) - amends the round-3 A2 decision.** Pressure is bounded; a computed "resisted" branch opens when
+  it is spent; crossing propensity is a session control; every scenario still ships at least one seeded reason (A-11b).
+- **Content boundaries (H12).** Hard deal-breakers stay hard filters; never weights; steer cannot override (A-11).
+- **No-fallback baseline (H13).** Stage 0 adds B-176: full audit + architecture guard test (A-16).
+- **Implementation approach.** Strangler "Drama Engine" module (A-13); own section builder instead of the legacy
+  22-slot builder (A-28); evidence-gated slices S0..S9 (A-15); auto-applied agent instructions for the module (A-30).
+
+### Round-4b entries (2026-11-03, operator decisions + content gap)
+
+- **Operator decisions O-1..O-9 recorded** (ARCHITECTURE-V2 section 2.3). Gates are binary checks plus an operator
+  play test (A-34); every Drama role is seeded to DeepSeek flash through Model Manager (A-33); the render channel
+  format is architect-owned configuration (A-35); cutover deprecates first and purges later (A-36); the epic is built
+  on a dedicated branch (A-37).
+- **Content and UI completeness gap (X1, raised by the operator).** Confirmed: the round-4 plan had no path for the
+  existing content into the new engine, no first-run requirement, and a wireframe-risk generic editor. Closed in
+  design: the legacy content is migrated per the fate map in `CONTENT-MIGRATION-PLAN.md` (A-31), every catalog kind
+  gets a guided editor (A-32, section 18.1), seeding is an idempotent data migration (A-33), and a new session must
+  run on first start for every existing scenario (I-15..I-17). D-03 is amended and E15 is superseded (D-22).
+
+### Round-4c entry (2026-11-03, "is it the old system renamed?")
+
+- **Script re-entry (X2, raised by the operator).** Confirmed in part: the run-time loop is new, but the story layer
+  had re-created the phase script - progression stages mapped 1:1 from the legacy phases, storylets gated on the
+  stage, a pressure timer, gate rules as preconditions, the beat sheet as a chain, and directive prose in contracts.
+  Fixed: arcs observe and never steer (A-38); character intentions drive selection and tendencies are capped biases
+  (A-39); counters and thresholds are never causes (A-40); escalation and intensity come from the situation, with the
+  gradual build kept by causal prerequisites and the timeframe envelope (A-41); several endings per arc (A-42);
+  moment-only contracts (A-43); and a headless simulator proves divergence on every build (A-44, NS-1..NS-8).
+
+### Round-4d entry (2026-11-03, "did we throw away the original design?")
+
+- **Character model and genesis diluted (X3, raised by the operator).** The original requirements all stand (Part 1b
+  requirements 2, 4, 6, 9-13; DESIGN-QUESTIONS F.4, F.5, F.10-F.12). Lost after round 4: the dedicated design round
+  the operator directed in F.11, genesis as the session start (cut to a late, optional v1), the character fields in
+  the contracts, and a field-level look at the 46 profiles. Restored: genesis is the mandatory session start and
+  individualizes every session (A-45, A-46, I-19); the character, relationship, and sexual-self model gets its own
+  design round, B-193, with the analysis of all 46 profiles, before the data model freezes (A-47).
+
 ## Part 10 - How to review this epic (for other models)
 
+- ROUND-4: critique `ARCHITECTURE-V2.md` (binding) rather than Part 6; the remaining bullets below apply to the
+  as-built analysis in Part 2.
 - Verify line numbers with the current tree (they may drift); every claim cites the method name,
   so grep by method name is reliable.
 - Cross-check the slot table against `RolePlayPromptBuilder.GetExpectedZone/GetExpectedOrder`.
@@ -847,12 +1043,19 @@ ordering decision -> gated implementation, plus the review and code-analysis str
 
 ### B. Unresolved operator decisions
 
-- [ ] Q5: event-generator configurability (recommended: global + per-scenario, scenario wins).
-- [ ] Timeline end behavior (recommended: E4 hybrid - timeline end OR arc resolution, extend available).
-- [ ] Stage 2 ordering decision (deferred until scoping completes).
-- [ ] B-172 scope: fix vs formally excuse the 28-test baseline (operator approval needed for any exclusions).
+- [x] Q5: event-generator configurability - RESOLVED 2026-11-03 (round 4, A-20 / D-14): catalog entries carry a global or scenario scope; inheritance is explicit.
+- [x] Timeline end behavior - RESOLVED: E4 hybrid adopted in B-173 section 3.4 (D-15).
+- [x] Stage 2 ordering decision - SUPERSEDED 2026-11-03 by evidence-gated slices S0..S9 (A-15, `EXECUTION-PLAN.md`).
+- [x] B-172 scope - DECIDED 2026-11-03 (O-1): the 28 tests are formally excused (skipped with a reason) and marked to be purged.
+- [x] Round-4 open decisions O-2..O-9 - DECIDED 2026-11-03 (`ARCHITECTURE-V2.md` section 2.3).
 
 ### C. Workstreams without design specs (scoping queue: B-173 -> B-174 -> B-175 -> W1 -> W8 -> W2 -> W9/W10/W3/W4/W5 -> W6 -> W7)
+
+> ROUND-4: this queue is SUPERSEDED by the workstream catalog (Part 8b) and the slices in `EXECUTION-PLAN.md`.
+> W-specs are replaced by slice specs (`SLICE-Sx.md`) produced by the implementation-planning session. The items
+> below remain a checklist of content the slice specs must cover.
+> ROUND-4d: the W9, W10, and W11 items (reasons, compatibility and origins, session genesis) are the dedicated design
+> round B-193 (`specs/Planning/B-193-character-relationship-genesis-model/README.md`).
 
 - [ ] W1 world simulation: schedule schema, timeframe profiles, timeline cursor, off-screen computation rules; scenario-relative mundane rhythms (F.12).
 - [ ] W8 epistemic + perception: proposition catalog, suspicion-update rules, pretence derivation, branch-outcome selection, perception scopes via B-169 line-of-sight.
@@ -867,6 +1070,15 @@ ordering decision -> gated implementation, plus the review and code-analysis str
 - [ ] W7 interrogation + actor memory: RAG stack selection (embeddings provider, vector store), the 3 answer modes (omniscient / perception / facade).
 
 ### D. Cross-cutting design questions not yet answered
+
+> ROUND-4 resolutions (2026-11-03): taxonomy extensions -> global `FactType` catalog (A-09); session-memory
+> re-keying -> journal + views + step/clock windows (A-10, ARCHITECTURE-V2 section 12.2); rung schema ->
+> `IntensityRung` catalog kind; escalation-curve format -> replaced by `ProgressionDefinition` + storylets (A-04,
+> A-08); tendency bundles -> `TendencyBundle` catalog kind; observability shapes -> ARCHITECTURE-V2 section 21;
+> E17 thresholds -> replaced by binary gate checks (O-3 decided, A-34); CorpusRunner capability -> DONE, it cannot run RP sessions (W0 harness
+> B-177 instead); interrogation snapshot -> last committed journal step; cheap-path kill criteria -> superseded
+> (strangler + slices); "what counts as perceived" -> channels + presence/line-of-sight + told facts + noticing
+> checks (ARCHITECTURE-V2 section 12.1).
 
 - [ ] Semantic taxonomy extensions: reason events (neglect-felt, suffocation-felt, ...) and facade/pretence events (husband-pretends-ignorant, facade-holds/cracks, ...).
 - [ ] Session-memory re-keying: encounter summaries and memory tiers from phases to arc/encounter events.
@@ -883,6 +1095,27 @@ ordering decision -> gated implementation, plus the review and code-analysis str
 ### E. Content work (after formats exist)
 
 - [ ] Re-author the 13 enabled themes as tendency bundles + escalation curves (fresh authoring; purge is approved).
+  ROUND-4: now W17 / B-192 - tendency bundles + storylets + progression definitions (curves are derived, A-26).
+  ROUND-4b: not fresh authoring - the content is MIGRATED from the legacy data per the fate map in
+  `CONTENT-MIGRATION-PLAN.md`, slice by slice, with guided editors (A-31, A-32, I-15).
+
+### F. Round-4 items (2026-11-03)
+
+- [x] Round-4 architecture review accepted - `REVIEW-architecture-2026-11-03-r4.md`.
+- [x] `ARCHITECTURE-V2.md`, `FINDINGS-REMEDIATION-PLAN.md`, `IMPLEMENTATION-HANDOFF.md` written; `EXECUTION-PLAN.md` rewritten; DESIGN-QUESTIONS section G; B-173/B-174/B-175 amendments; backlog B-176..B-192.
+- [x] Operator decisions O-1..O-9 - DECIDED 2026-11-03 (round 4b).
+- [x] Content and UI completeness gap (X1) closed in design - `CONTENT-MIGRATION-PLAN.md` + A-31..A-37 + I-15..I-17 (round 4b).
+- [x] Script re-entry under new names (X2) closed in design - A-38..A-44 + I-18 + no-script checks NS-1..NS-8 (round 4c).
+- [x] Character model and genesis restored (X3) - A-45..A-47 + I-19; B-193 brief with the analysis of all 46 profiles (round 4d).
+- [x] B-193 operator decisions recorded 2026-11-03 (O-11..O-16).
+- [x] B-193 `DESIGN-SPEC.md` written 2026-11-03 - `specs/Planning/B-193-character-relationship-genesis-model/DESIGN-SPEC.md`.
+- [x] B-193 spec accepted by the operator 2026-11-03 (O-19; G1 check 3).
+- [x] Implementation plans approved by the operator 2026-11-03 (O-19).
+- [x] P1 `DATA-MODEL.md` (draft 2026-11-03; the S2 subset freezes at G1).
+- [x] P2/P3 slice specs and task lists for S0, S1, S2 (2026-11-03).
+- [x] P4 `CONTENT-S2.md` and P5 `EDITORS-S2.md` (2026-11-03).
+- [x] P6 backlog rows moved to `planned` (2026-11-03).
+- [ ] Gates G0, G1, G2, G3.
 
 ### How to use this appendix
 

@@ -3,13 +3,46 @@
 | Field | Value |
 |---|---|
 | Backlog | B-174 |
-| State | `designed` |
+| State | `designed`; AMENDED in round 4 (2026-11-03) |
 | Parent epic | B-170 (`specs/Planning/B-170-rp-engine-holistic-analysis/README.md`) |
 | Gate | RP-engine change gate — no code until plan + operator confirmation |
 | Decision | **Option B (hybrid: actor-as-data + RAG + chat) — ADOPTED** |
 | Inputs consumed | B-170 README (component map, 22-slot inventory, Part 6 A1, Part 7, Part 9b B2/A1/A4/A9/B6); `DESIGN-QUESTIONS-2026-11-02.md` §C + §F.7; `REVIEW-cross-model-2026-11-03-r3.md` (A1, B6); backlog B-174; B-058, B-034, identity docs (precedent only); live tree verification of every cited file |
 | Outputs produced | This `DESIGN-SPEC.md` (event + perception-row semantics, actor-memory design, 3-mode interrogation surface, budgets, decision record, cross-gate contracts, config inventory + acceptance criteria) |
 | Dated | 2026-11-03 |
+
+---
+
+## Round-4 amendments (ACCEPTED 2026-11-03 - binding where they conflict with the body)
+
+Source: `specs/Planning/B-170-rp-engine-holistic-analysis/REVIEW-architecture-2026-11-03-r4.md`; binding
+architecture: `specs/Planning/B-170-rp-engine-holistic-analysis/ARCHITECTURE-V2.md` (the Drama Engine).
+
+Option B stands. These changes apply:
+
+1. **Knowledge-scoped rendering (H3).** Section 2.4's "narrative close renders common knowledge only" is replaced
+   by render channels (public / covert / private) and per-actor views. The close is reader-only and omniscient;
+   character prompts never include the reader transcript or the close. Per-actor history comes from the Drama prompt
+   builder's perceived-history section, not from the legacy slot 9.
+2. **Perception rows become truth-valued beliefs (H8).** `PerceptionRow` evolves into `Fact` + `Belief`
+   (ARCHITECTURE-V2 section 9): the believed value may be false (lies, alibis), confidence, level 0..2, pretence, and
+   a source fact. Perception comes from channels + presence/line-of-sight + seeded noticing checks + told/lied facts;
+   evidence objects arrive in S5.
+3. **Turn-path cost (H4).** "+0 LLM calls on the turn path" is corrected: load-bearing extraction runs synchronously
+   inside the step as one batched call; perception updates from channels and presence are deterministic at commit.
+4. **Retrieval (M9).** Interrogation retrieval uses SQLite FTS5 over actor views + summaries first. The embedding
+   provider, vector store, and indexing jobs in section 9 are deferred until a measured recall gap; the embedding
+   controls in section 12.1 leave the S7 scope.
+5. **Ceilings are configuration.** "<= 500 output tokens", top-k, and chunk budgets are configuration values, never
+   literals.
+6. **Failure modes (L2).** Section 13 row 1 is reclassified: a dropped load-bearing extraction is a reconciliation
+   failure (a planned outcome without confirmation is flagged; a prose-originated fact follows the deviation
+   policy), not "correct denial".
+7. **Provenance.** `CharacterEvent` becomes `ExtractedFact` / `Fact` with provenance `Engine`, `Prose`, `Steer`,
+   `Operator`, `Genesis`, or `Rationalization`; `DirectorScheduled` maps to `Engine`.
+8. **Snapshot isolation.** Interrogation reads the last committed journal step.
+9. **Facade mode** uses beliefs + pretence from the unified social-state model (W3).
+10. **Emotion continuity** lives in the unified social state, not in "stats + a relationship model".
 
 ---
 

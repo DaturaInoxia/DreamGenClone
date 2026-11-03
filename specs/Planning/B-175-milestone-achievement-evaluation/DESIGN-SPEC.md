@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Backlog | B-175 (`specs/Planning/backlog.md#L267`) |
-| State | `designed` (research spec; no code) |
+| State | `designed` (research spec; no code); AMENDED in round 4 and round 4c (2026-11-03) |
 | Parent epic | B-170 (RP-engine holistic re-architecture); design doc sections F.2 / F.3 / F.7 |
 | Gate | RP-engine change gate applies: no code until plan + operator confirmation |
 | Brief | `README.md` (this folder) — the contract |
@@ -11,6 +11,64 @@
 | Outputs produced | This spec; schema + evaluator pseudocode + authority split + failure-mode walkthrough + cross-gate contracts + acceptance criteria |
 | Parallel-friendly | Yes — the SIGNAL-FUSION logic is independent of B-173 / B-174 / W9 (brief §5) |
 | Consumers | W2 (director), W9 (reason model) — B-175 BOUNDS them (direction of influence, round-3 B3) |
+
+---
+
+## Round-4 amendments (ACCEPTED 2026-11-03 - binding where they conflict with the body)
+
+Source: `specs/Planning/B-170-rp-engine-holistic-analysis/REVIEW-architecture-2026-11-03-r4.md`; binding
+architecture: `specs/Planning/B-170-rp-engine-holistic-analysis/ARCHITECTURE-V2.md` (the Drama Engine).
+
+1. **Scope (C1).** Milestones advanced by storylet hooks (engine-originated) are achieved on commit of a verified
+   step: the plan is ground truth and the verifier confirms the render, so no fusion is needed. The evaluator in this
+   spec applies only to prose-originated or steer-realized milestone evidence.
+2. **Independent channels only (H5).** Corroboration may count engine-committed beats, deterministic world facts, the
+   verifier result, and extraction. Two outputs of one extraction call never count as two sources, and perception
+   rows derived from the same extraction are not independent of it.
+3. **Provisional state (H5).** Candidates inside a retraction window are visible to the director as provisional, so
+   pressure never keeps pushing toward an act the prose already showed.
+4. **No literals (H5).** pressureCredit 0.5/0.4/0.3, the 0.6/0.3 credit multipliers, the Custom >= 0.50 floor, the
+   defaults `MinIndependentItems = 2`, `DistinctSourcesRequired = true`, `FusionRule = AllOf`, and every per-kind
+   floor become configuration (`PressurePolicy` and evaluator-settings catalog entries).
+5. **Null reason.** When no active reason exists, the gate fails with reason "no active reason" without reading
+   `active.progress`.
+6. **EvaluationSeed.** The evaluator draws no randomness; the field is replaced by the journal step id for
+   traceability.
+7. **Kinds (H7).** The `Kind` enum becomes `MilestoneKind` catalog entries; per-kind rules (reason gate, perception
+   check, evidence floors) are fields of the kind entry.
+8. **Instances and episodes (H7).** Milestones belong to progression instances bound to roles (for example one per
+   other man). Monotonic commit holds per episode; re-entrant episodes model relapse and serial affairs.
+9. **Reasons (M7).** The sticky reason commit is replaced by hysteresis + a switch cost.
+10. **Steer (H10).** Steer-realized facts (provenance `Steer`) fire the same transition hooks; `MilestoneSkippedBySteer`
+    is replaced by "milestone achieved with `Steer` provenance" plus a bounded `Rationalization` write.
+11. **Branches (M6).** `BranchOpen` opens candidate arcs; selection among them is deterministic (CEL + seeded draw),
+    never an LLM choice.
+12. **Units (M8).** Beats are defined in ARCHITECTURE-V2 section 5.
+13. **Perception scope** reads truth-valued beliefs (ARCHITECTURE-V2 section 9).
+14. **Dead ends.** In the deterministic director, a dead end makes the resisted or alternate branch storylets eligible
+    under `PressurePolicy` (A-11b); an operator confirm step remains available as an optional policy.
+
+## Round-4c amendments (ACCEPTED 2026-11-03 - binding where they conflict with the body or the round-4 amendments)
+
+Source: finding X2 in `specs/Planning/B-170-rp-engine-holistic-analysis/FINDINGS-REMEDIATION-PLAN.md`; decisions
+A-38..A-44 and invariant I-18 in `ARCHITECTURE-V2.md`.
+
+1. **Milestones are records, not positions.** A milestone is a recorded fact with provenance. There is no curve, no
+   authored milestone `Order`, no `CurveAdvance`, and no "unlock successors" effect; the "Curve" editor tab is dropped.
+   Causal prerequisites live in storylet preconditions as domain facts (for example "the pair has kissed"), never as
+   a milestone order.
+2. **Arcs observe.** `CurveId` becomes the owning `ArcRecognizer`, and the "progression instances" of round-4
+   amendment 8 are arc instances. Recognizers match milestone fact patterns and basins; selection, checks, and
+   intensity never read them.
+3. **No milestone intensity targets.** Intensity comes from the situation and the timeframe ceiling envelope (A-41).
+4. **No re-plan proposals.** `DirectorReplanProposal` (DeadEnd / BranchSwitch) and round-4 amendment 14 are removed:
+   with no curve there is nothing to re-plan. A refusal or a near-miss is a committed fact with consequences (A-40),
+   and endings are basins (A-42).
+5. **Pressure credit is character state.** `PressureCredit` from near-misses becomes effects on agent state (for
+   example tension and attraction) through `DriftRule` entries and storylet effects; `PressurePolicy` (round-4
+   amendment 4) is renamed `DriftRule` and holds no accumulator.
+6. **What stays.** The evidence model for prose-originated and steer-realized milestone facts (independent channels,
+   retraction windows, monotonic commit per episode, configured floors), the null-reason rule, and the debug record.
 
 ---
 

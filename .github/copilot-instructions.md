@@ -85,6 +85,27 @@ When working on pacing, scene tempo, beat advancement, or encounter pacing, read
 - The **phase-default table is all Medium** (`SceneDirectionResolver`) — Climax is NOT Fast; the reference doc's old table was wrong.
 - The `rp-prompt-injection-reference.instructions.md` doc describes the pre-redesign injector architecture and has been corrected (see its warning banner).
 
+## RP Engine Re-architecture - Drama Engine (B-170, MANDATORY for new RP engine work)
+
+New RP engine work follows `specs/Planning/B-170-rp-engine-holistic-analysis/ARCHITECTURE-V2.md` (accepted
+2026-11-03): a separate "Drama Engine" module (`.../RolePlay/Drama/` folders) built next to the legacy pipeline,
+which is deprecated at cutover and purged later. Slices, gates, and the planning brief live in the same folder
+(`EXECUTION-PLAN.md`, `IMPLEMENTATION-HANDOFF.md`); the content scope (legacy content migrated into the new catalogs,
+guided editors, a new session runs on first start) is `CONTENT-MIGRATION-PLAN.md`; folder-scoped rules are
+auto-applied from `.github/instructions/drama-engine.instructions.md`. The implementation plans (2026-11-03) are in the
+same folder: `DATA-MODEL.md` (tables, payloads, CEL, diagnostics), `SLICE-S0/S1/S2.md` + `TASKS-S0/S1/S2.md` (work in
+order: S0 -> S1 -> G1 -> S2), `CONTENT-S2.md`, `EDITORS-S2.md`; the character and genesis model is
+`specs/Planning/B-193-character-relationship-genesis-model/DESIGN-SPEC.md`.
+
+- **Legacy freeze (operator decision O-6, 2026-11-03):** legacy RP files get bug fixes only while the Drama Engine is
+  built. No new features or refactors on legacy RP code.
+- **No script (invariant I-18, 2026-11-03):** never give the Drama Engine or its content (including conversion prompts)
+  stages, phases, step/turn counters or threshold gates as causes, ordered situation lists, or arc-driven selection -
+  that rebuilds the legacy phase system under a new name. Characters' intentions and world events propose situations;
+  arcs are only recognized afterwards.
+- **Genesis starts every session (invariant I-19):** a Drama session never takes a step without its own accepted
+  genesis seed; genesis never invents the cast and never changes hard limits.
+
 ## Hosted Model Behaviour and Configuration
 
 When changing model resolution, thinking control, Prompt Tester, Model Manager defaults, or anything that decides

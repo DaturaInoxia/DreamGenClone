@@ -1,5 +1,5 @@
 ---
-applyTo: 'DreamGenClone.Infrastructure/RolePlay/**/*.cs,DreamGenClone.Web/Application/RolePlay/**/*.cs,DreamGenClone.Web/Domain/RolePlay/**/*.cs,DreamGenClone.Tests/RolePlay/**/*.cs'
+applyTo: 'DreamGenClone.Infrastructure/RolePlay/**/*.cs,DreamGenClone.Web/Application/RolePlay/**/*.cs,DreamGenClone.Web/Domain/RolePlay/**/*.cs,DreamGenClone.Domain/RolePlay/**/*.cs,DreamGenClone.Application/RolePlay/**/*.cs,DreamGenClone.Tests/RolePlay/**/*.cs'
 description: 'Roleplay gate source rules: no fallback/default threshold paths, use configured values only, fail fast when missing, never reintroduce hidden fallback logic.'
 ---
 

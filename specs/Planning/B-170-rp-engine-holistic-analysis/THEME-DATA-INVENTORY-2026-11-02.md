@@ -83,6 +83,9 @@ signal.
   Role definitions: 4. Theme-profile assignments: 18, all Tier=Neutral.
 - The B-034 "wife willingness" machinery is config-thin (1 profile each) - the plausibility
   model has an obvious place to grow.
+- ROUND-4 note (2026-11-03): `HusbandAwarenessProfile` is an obsolete type
+  (`[Obsolete("Replaced by CharacterProfile - B-042")]`); Drama Engine agent priors are seeded from
+  `CharacterProfiles`, not from the awareness/willingness/resistance tables (finding L1).
 
 ## 4b. Character-profile coverage (queried 2026-11-03)
 
@@ -101,6 +104,14 @@ profiles; (c) no explicit strategy axis on OtherMan profiles. `BaseStatProfiles`
 (legacy); `CharacterProfiles.CharacterStatsJson` is the live stat store.
 
 ## 5. Decomposition: how each theme dataset survives the retirement
+
+> **ROUND-4b (2026-11-03): SUPERSEDED** by the fate map in `CONTENT-MIGRATION-PLAN.md` section 4, which covers every
+> legacy content type (not only theme data) and names the conversion method and slice for each. "Purge" and "retired"
+> below apply to formats and mechanisms, never to the knowledge they hold: guidance prose, AI notes, gate rules, and
+> machine beats are mined into storylets, contracts, boundaries, and arc recognizers (round 4c). The counts in this
+> document came from the dev database on 2026-11-02; the round-4b snapshot inventory differs for some tables (for
+> example, semantic event mappings: 165 rows over 48 event ids). `CONTENT-MIGRATION-PLAN.md` section 3 has the
+> snapshot counts, and the migration re-runs the `b170-*.sql` queries against the working database.
 
 | Current dataset | Fate in the tendency model |
 |---|---|
@@ -127,3 +138,17 @@ profiles; (c) no explicit strategy axis on OtherMan profiles. `BaseStatProfiles`
 - suggested-themes.md in specs/Planning: additional theme ideas.
 
 These documents are the authoring corpus for the tendency/motivation catalogs.
+
+## 7. Non-theme scripting surfaces (ROUND-4, verified 2026-11-03)
+
+Theme data is not the only script. These surfaces also dictate behavior, survive a theme-only retirement, and are on
+the cutover inventory (`ARCHITECTURE-V2.md` section 22.3, backlog B-191). The Drama Engine never ports them.
+
+| Surface | Where | What it scripts |
+|---|---|---|
+| Global episodic Climax beat sheet | `ClimaxBeatEntry` rows (stages 1-8, sub-beats such as "First Kiss"); cursor in `RolePlayEngineService.cs:5143`, `:5158-5197`; opted in by the `[BeatStyle:episodic]` guidance marker (not counted in section 2) | A fixed sexual-escalation ladder 1a -> 8g advanced by turn counters (`MinTurnsBeforeAdvance`) for every episodic theme |
+| Primer mandates | `SystemPrimerSlot.cs:44-47`, `:76`, `:81`, `:87` | The other man must "execute the assigned seduction behaviors in this response"; "Your actions should serve this theme's arc"; "short, explicit beats to execute this turn"; a fixed meals/chores/recreation/sleep routine |
+| Default opening | `ScenarioGuidanceSlot.cs:24`, used at `:61-63` when a scenario has no opening text | Hardcodes "a settled, long-established couple with a sex life that matches their stats" |
+| Steer-option generator | `SteerGenerationJobHandler.cs:200` | "Every option must clearly align with the active theme and this phase guidance" |
+| Derived formulas | `RolePlayDerivedFormulaEvaluator.cs` | 13 behavioral formulas in code (incl. willingness), missing dimensions default to 50 |
+| Encounter-completed definition | `RolePlayEngineService.cs:5796` | The event description used by sync encounter detection is hardcoded in code, not config |

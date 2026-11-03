@@ -1,5 +1,5 @@
 ---
-applyTo: 'DreamGenClone.Infrastructure/RolePlay/**/*.cs,DreamGenClone.Web/Application/RolePlay/**/*.cs,DreamGenClone.Web/Domain/RolePlay/**/*.cs,DreamGenClone.Tests/RolePlay/**/*.cs,DreamGenClone.Web/Components/Pages/RolePlay*.razor,DreamGenClone.Web/Components/Pages/RolePlay*/**/*.razor'
+applyTo: 'DreamGenClone.Infrastructure/RolePlay/**/*.cs,DreamGenClone.Web/Application/RolePlay/**/*.cs,DreamGenClone.Web/Domain/RolePlay/**/*.cs,DreamGenClone.Domain/RolePlay/**/*.cs,DreamGenClone.Application/RolePlay/**/*.cs,DreamGenClone.Tests/RolePlay/**/*.cs,DreamGenClone.Web/Components/Pages/RolePlay*.razor,DreamGenClone.Web/Components/Pages/RolePlay*/**/*.razor,DreamGenClone.Web/Components/Pages/Drama*.razor'
 description: 'RP engine strict config contract: no hardcoded defaults, no fallback branches, no guessed values, fail fast on missing config, and every RP behavior control must be UI-backed.'
 ---
 

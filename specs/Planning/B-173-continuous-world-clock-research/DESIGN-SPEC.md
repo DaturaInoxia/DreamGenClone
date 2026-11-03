@@ -3,11 +3,59 @@
 | Field | Value |
 |---|---|
 | Backlog | B-173 |
-| State | `designed` (research complete; deliverable = this spec) |
+| State | `designed` (research complete; deliverable = this spec); AMENDED in round 4 and round 4c (2026-11-03) |
 | Parent epic | B-170 (`specs/Planning/B-170-rp-engine-holistic-analysis/README.md`) |
 | Gate | RP-engine change gate applies: no code until plan + operator confirmation |
 | Inputs consumed | B-173 brief (`README.md`); B-170 `README.md` (Parts 2, 6, 7, 8, 9b, Appendix A); `DESIGN-QUESTIONS-2026-11-02.md` (§B, §E1, §E16); `REVIEW-cross-model-2026-11-03-r3.md`; `backlog.md:265`; live tree (verified 2026-11-03) |
 | Outputs produced | This spec: the turn redefinition, the clock model, the full turn-denominated remap, answers to the 7 open questions, cross-gate contracts (B-174/B-175), config-surface inventory, acceptance criteria, cheap-path costing |
+
+---
+
+## Round-4 amendments (ACCEPTED 2026-11-03 - binding where they conflict with the body)
+
+Source: `specs/Planning/B-170-rp-engine-holistic-analysis/REVIEW-architecture-2026-11-03-r4.md`; binding
+architecture: `specs/Planning/B-170-rp-engine-holistic-analysis/ARCHITECTURE-V2.md` (the Drama Engine).
+
+1. **Replay (H14).** "Same seed + same inputs => identical sim state" is replaced by journal replay: the
+   deterministic layers are re-run over the journaled LLM outputs with the session seed and pinned catalog versions,
+   and state hashes must match. The step duration is chosen deterministically from the tempo bounds plus the seeded
+   `world.jitter` stream; it is never an LLM output.
+2. **Vocabulary (M8).** Use ARCHITECTURE-V2 section 5: a step is a duration step with 0 or 1 moment through S4
+   (multi-moment montage steps arrive in S5); a position is one agent's response inside a moment; a beat is one
+   storylet instance in a moment; the close is reader-only. Span budgets count moments; "within K beats" counts beats;
+   the row-7 encounter minimum counts positions plus a clock duration.
+3. **Inheritance (M5).** Section 8's "global default + override ... the explicit configured fallback" becomes explicit
+   inheritance: the editor shows inherited vs overridden values and the resolver logs the source of every value.
+4. **Jitter magnitude** is configuration (the `TempoBounds` catalog kind), never an implied constant.
+5. **Completion (M2).** Section 3.4's "reusing the scenario-completion -> ScenarioHistory machinery" is wrong: there is
+   no session terminal state today. The Drama Engine adds a `Completed` status, a closing storylet, and an explicit
+   extend action.
+6. **World state.** The Drama Engine renders world state in its own views; it does not re-wire the legacy
+   `WorldStateSlot`.
+7. **Where the remap applies.** The section 4 remap of turn-denominated machinery describes the Drama Engine's own
+   tables and settings. Legacy counters are not remapped in place; they retire at cutover (strangler, A-13). The
+   `RolePlayStep` concept becomes the Drama journal entry; the compatibility projection still writes one
+   `RolePlayTurn` per step.
+8. **Sequencing.** The clock is built incrementally: S2 uses a one-night clock with Linger and Steady tempo bounds;
+   S5 adds multi-day schedules, world objects, montage steps, and extend.
+9. The duration owner is the deterministic storylet director (ARCHITECTURE-V2 section 11), and the section 6
+   fallback trigger conditions remain valid.
+
+## Round-4c amendments (ACCEPTED 2026-11-03 - binding where they conflict with the body or the round-4 amendments)
+
+Source: finding X2 and decisions A-38..A-44 / invariant I-18 in
+`specs/Planning/B-170-rp-engine-holistic-analysis/ARCHITECTURE-V2.md`.
+
+1. **No story cursor.** The section 4 row-3 replacement "timeline cursor + escalation-curve milestone state + beat
+   ledger" is withdrawn: the timeline position is world time only, and there is no escalation curve or milestone
+   state that selects content (arcs are recognized from facts, A-38).
+2. **Clock time is a world fact, never a counter.** Storylets may read clock time (schedules, night, morning, minutes
+   since a fact); nothing becomes eligible because a number of steps or turns passed (A-40).
+3. **Intensity envelope.** The timeframe profile carries an intensity ceiling envelope over clock time that permits
+   and never commands (A-41).
+4. **S2 clock.** The S2 clock is the single-day timeframe of "The Party" (early evening to the next morning),
+   including the overnight skip; round-4 amendment 8's "one-night clock with Linger and Steady tempo bounds" is widened
+   accordingly.
 
 ---
 

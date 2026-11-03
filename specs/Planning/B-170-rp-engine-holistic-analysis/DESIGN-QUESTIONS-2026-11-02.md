@@ -26,6 +26,8 @@
 
 ### B.1 What already exists
 
+> **ROUND-4 (2026-11-03):** amended by section G.6 - `WorldStateSlot` is dormant in the live prompt (`WorldState = null`); "Day N of M" is not rendered today.
+
 - Scenario carries `TimeFrame` prose, injected by `ScenarioContextSlot` with a "time span
   reminder" line.
 - `WorldStateSlot` already renders "Day N of M" (`WorldStateData.DayNumber` / `TotalDays`),
@@ -61,6 +63,8 @@ Recommendation: **E4**, with E1's behavior as the configurable default per scena
 "it could just end" while letting strong arcs close early.
 
 ### B.4 Ending mechanics - how the end actually works (operator question)
+
+> **ROUND-4 (2026-11-03):** amended by section G.6 - there is no session terminal state to reuse; completion is new Drama Engine work.
 
 Mechanically, the end is NOT a silent mid-scene refusal. The designed behavior:
 
@@ -110,6 +114,8 @@ which requires a per-character memory store, not the shared transcript.
 
 ### C.3 Options
 
+> **ROUND-4 (2026-11-03):** Option B stands, amended by section G.8 (actor views + render channels; FTS5-first retrieval).
+
 | Option | Description | Pros | Cons | Expected result |
 |---|---|---|---|---|
 | A - Full actor agents | Each character is a persistent LLM agent with its own RAG index, own emotion state, possibly autonomous loops | Deepest fidelity; natural chat; characters "think" between turns | N actors x LLM calls per turn (cost explosion on top of ~7 existing auxiliary calls); memory divergence and contradiction between actors; hardest to keep deterministic/replayable | Most alive, most expensive, highest consistency risk |
@@ -137,6 +143,8 @@ upgrade and are NOT required for the operator's chat goal.
   summary job queue pattern).
 
 ### C.6 The interrogation surface (operator correction 2026-11-02)
+
+> **ROUND-4 (2026-11-03):** amended by sections G.1 and G.8 (auto-steer merge replaced by deterministic storylet suggestions; inject-as-steer enters the target's beliefs).
 
 The existing chat feature was built to answer questions about HOW TO USE the system - it is a
 system-help assistant, not character interaction. The plan must repurpose it into a CHARACTER
@@ -176,6 +184,8 @@ INTERROGATION surface:
 
 ### D.1 Current mechanism
 
+> **ROUND-4 (2026-11-03):** corrected by section G.7 - intensity transitions are phase-driven, not stat-driven.
+
 - `IntensityProfile` carries prose-style / voice / tone / focus / heat-level directives; the
   `WritingStyleSlot` renders them; `RolePlayAdaptiveStateService.EvaluateAdaptiveIntensityTransitionAsync`
   moves between profiles from stat averages; session floor/ceiling overrides + manual pin exist.
@@ -183,6 +193,8 @@ INTERROGATION surface:
   defaults Medium.
 
 ### D.2 Proposed model
+
+> **ROUND-4 (2026-11-03):** amended by section G.7 - a new intensity executor; there is no existing stat-to-rung executor to reuse.
 
 1. **Split writing style into two layers.**
    - Voice/persona style: per-character, STABLE across intensities (the wife's voice does not
@@ -267,6 +279,8 @@ turn-denominated machinery inventory - lives in
 `specs/Planning/B-173-continuous-world-clock-research/README.md`.
 
 ### E2. Director: planner vs reactive vs hybrid (Part 9 Q2)
+
+> **ROUND-4 (2026-11-03):** amended by section G.2 - deterministic storylet director; the optional LLM outline only biases salience.
 
 ADOPTED 2026-11-02: hybrid (Option C). Full analysis retained for the record.
 
@@ -378,6 +392,8 @@ posture). This simplifies E15: new-format-only, no dual-format support or conver
 
 ### E5. Event-generator configurability (Part 9 Q5)
 
+> **ROUND-4 (2026-11-03):** resolved by section G.10 - catalog entries carry a scope; inheritance is explicit, never a silent fallback.
+
 **Option A - Global weights only**
 - Pros: one tuning surface (a settings page); minimal UI; easy to reason about.
 - Cons: one size fits all scenarios; a campground cannot differ from home life without authoring
@@ -405,6 +421,8 @@ Decision impact: C, with a precedence test in the W4 design spec.
 
 ### E6. LLM-call budget
 
+> **ROUND-4 (2026-11-03):** amended by section G.9 - calls are per interaction today; the Drama Engine declares its budget per role.
+
 Current: ~7 auxiliary calls/turn (actor selection, ordering, semantic inference, auto-steer,
 location detection, decision points) + N actor responses + narrative close. Options: batch and
 dedupe auxiliary calls (combine semantic + steer into one analysis call), heuristic/local
@@ -415,6 +433,8 @@ analysis call (beat choice + steer text in one call).
 
 ### E7. Prompt-budget eviction
 
+> **ROUND-4 (2026-11-03):** amended by section G.9 - budget enforcement is disabled today; the Drama Engine uses explicit section budgets with fail-fast overflow.
+
 Options: raise MaxPromptChars (cost/latency), compress Zone B harder (continuity loss),
 retrieve-top-k history via RAG instead of a full window (recommended), and replace raw theme
 guidance with a compact director state summary. Expected result of the recommendation: director
@@ -423,12 +443,16 @@ directive replaces it.
 
 ### E8. Anti-thrashing when the lock goes
 
+> **ROUND-4 (2026-11-03):** amended by section G.2 - cooldowns + hysteresis + switch cost; no locks (including no sticky reason lock).
+
 Options: commit windows (minimum turns before a theme switch), hysteresis thresholds (new theme
 must lead by X), switch costs (penalty on recent switchers), director arc-lock (switch only at
 arc boundaries). Recommendation: commit windows + hysteresis as config. Expected: no
 turn-to-turn oscillation; theme shifts happen at story-appropriate moments.
 
 ### E9. Semantic-event taxonomy sufficiency (for W3 relationship model)
+
+> **ROUND-4 (2026-11-03):** resolved by section G.3 - a global fact-type catalog independent of themes (extraction v2).
 
 Options: extend the existing config-backed taxonomy with relationship events (guilt, distance,
 resentment, trust) - recommended; derive relationship from the 5 stats (weak); add a separate
@@ -441,6 +465,8 @@ See B.3 (E1-E4 table). Expected result of E4-hybrid: runs end at the timeline bo
 closing scene, or earlier when the arc resolves; operator can extend.
 
 ### E11. Steering UX through the director
+
+> **ROUND-4 (2026-11-03):** amended by section G.5 - steer is realized as `Steer`-provenance facts that fire the same hooks; hard boundaries win over steer.
 
 Recommendation - three tiers:
 1. `/steer` = immediate prose-level override, bypasses the director (status quo behavior).
@@ -460,6 +486,8 @@ the composer/prompt-compiler side stays as-is.
 
 ### E13. Parity definition for shadow-mode removal
 
+> **ROUND-4 (2026-11-03):** superseded by section G.9 - no shadow mode; CorpusRunner cannot run sessions; superiority gates via the W0 harness.
+
 Use `DreamGenClone.CorpusRunner` with STATISTICAL parity (round-3 B4): with temperature 0.7,
 old-vs-new pipeline outputs diverge from sampling noise alone, so parity is measured as N-run
 distributions per metric (ending diversity, off-screen appearance rate, word-target adherence),
@@ -468,6 +496,8 @@ objective gate; shadow mode removed only when the harness passes at configured t
 
 ### E14. Config-surface inventory and sizing
 
+> **ROUND-4 (2026-11-03):** amended by section G.10 - one generic catalog editor + CEL + markdown import instead of per-entity screens. **ROUND-4b:** the generic editor is replaced by guided editors per catalog kind (ARCHITECTURE-V2 section 18.1).
+
 Every new control (schedules, event weights, seeds, relationship dimensions, director
 tendencies, beat taxonomy, pacing enforcement, end behavior, max-rung) must be DB-persisted and
 UI-backed. Requirement: per-stage config inventory in the design spec BEFORE code, so effort is
@@ -475,17 +505,24 @@ honest. Expected: avoids the epic stalling on un-sized UI work.
 
 ### E15. Theme data migration
 
+> **ROUND-4b (2026-11-03): SUPERSEDED** by section G.13 and ARCHITECTURE-V2 A-31 / D-22 - legacy formats and code are
+> retired, but the legacy CONTENT is migrated (conversion tooling is an epic deliverable).
+
 DECIDED 2026-11-02 (with Q4): legacy is not a concern; existing RP content may be purged.
 Simplified plan: new-format-only going forward. No dual-format support, no conversion tooling.
 Expected: theme authoring starts fresh against the tendency/event data model.
 
 ### E16. Determinism / replay
 
+> **ROUND-4 (2026-11-03):** amended by section G.9 - replay = deterministic layers over the journaled LLM outputs; a seed alone reproduces nothing past step 1.
+
 Layer 1 needs seeded RNG persisted per session and a single randomness service (the
 `rp-session-debug` workflow depends on reproducible sessions). Expected: debuggable sessions even
 with stochastic events - the seed, not the outcome, is the config.
 
 ### E17. Acceptance criteria for the epic (draft)
+
+> **ROUND-4 (2026-11-03):** amended by section G.9 - metrics run in the W0 harness; thresholds are operator decision O-3.
 
 - Ending diversity: N identical-config runs produce at least M distinct resolution categories.
 - Discovery rate (Q3 core): with pressure applied, discovery fires in at least D% of runs
@@ -498,6 +535,8 @@ with stochastic events - the seed, not the outcome, is the config.
 - Replay: same seed + same inputs = same simulation state (prose may vary).
 
 ### E18. Cheap-path costing (the unexamined alternative)
+
+> **ROUND-4 (2026-11-03):** superseded by section G.9 - the strangler module and evidence-gated slices replace the cheap-path track.
 
 Proximate fixes inside the current architecture: encounter-threshold config (fix B-171 first),
 position-2+ pacing coverage, a stochastic world-event injector into existing slots, and a
@@ -535,6 +574,8 @@ So a session created "with NTR" still selects the NTR tendency bundle (affinitie
 events, curve); what changes is that the tendency bends the story instead of scripting it.
 
 ### F.2 The escalation curve preserves gradual build (the property the operator liked)
+
+> **ROUND-4 (2026-11-03):** amended by section G.2 - curves become progression definitions advanced by storylet hooks; shapes derive from span + tempo. **ROUND-4c:** withdrawn by section G.14 - an authored milestone order is a per-theme phase list; arcs are recognized from facts and never steer.
 
 The one genuinely good property of theme+phases was: sessions started slow and moved to climax
 instead of jumping to erotic scenes. That property is preserved by replacing the universal
@@ -585,6 +626,8 @@ cautionary example of what NOT to repeat.
 
 ### F.3 Plausibility / motivation model (NEW CORE - why she crosses)
 
+> **ROUND-4 (2026-11-03):** amended by sections G.3 and G.4 - reasons are state tracks; the deadlock decision is amended (bounded pressure + computed "resisted" branch); transgression roles are bound by the scenario.
+
 The operator's requirement: the woman's transgression must always be plausible; there must be a
 story for why she chooses it; the engine should ALWAYS be trying to find a path, even for the
 perfect marriage; neglect and suffocation are different paths to the same crossing.
@@ -618,6 +661,8 @@ Design (new workstream W9):
 
 ### F.4 Unlimited cast + character compatibility (NEW CORE)
 
+> **ROUND-4 (2026-11-03):** amended by section G.3 - compatibility lives in dyad vectors; progression instances per role binding.
+
 - Cast is scenario data today (ScenarioCharacter + RoleDefinitions); nothing hardcodes 3
   actors. "Unlimited other men and supporting characters" is a presence/perception/selection
   concern, not a core limit - the world simulation (W1) plus actor selection already scale.
@@ -630,6 +675,8 @@ Design (new workstream W9):
   a computed property, not prose.
 
 ### F.5 Seduction tropes
+
+> **ROUND-4 (2026-11-03):** amended by section G.2 - a trope = an agent prior + a tagged storylet set; the primer's "seduce in every response" mandate is not carried over.
 
 The 8 archetypes already exist twice over: `SeductionArchetypeCatalog` (Charmer, Competent,
 Confidante, Dominant, Mysterious, Protector, Situational, Tease) and the `otherman-*` semantic
@@ -659,6 +706,8 @@ answered by the architecture's own rules:
   versioning with migration/validation, not content clones).
 
 ### F.7 Epistemic depth and pretence (operator nuance 2026-11-02)
+
+> **ROUND-4 (2026-11-03):** amended by section G.3 - beliefs are truth-valued (false beliefs allowed), levels 0..2 + pretence; level 3 deferred.
 
 The operator's nuance: the husband can discover but pretend he has not; the wife may know he
 knows but pretend she does not; the husband may not know she knows; or he knows that she knows
@@ -703,6 +752,8 @@ beginning), and the `excuse-cover` / `near-discovery` / `lying-to-husband` event
 epistemic model gives those concepts a computed home instead of prose.
 
 ### F.8 Partner stance dynamics (operator's dynamic-outcomes question, 2026-11-03)
+
+> **ROUND-4 (2026-11-03):** amended by section G.3 - stances are derived intentions over one state model, not stored five-axis vectors.
 
 The husband is NOT an observer whose discovery is a milestone - he is an AGENT with a STANCE: a
 multi-dimensional disposition toward the wife's needs, the affair, and his own role in it. The
@@ -780,6 +831,8 @@ stance-driven catalogs in W3's spec.
 
 ### F.9 Wife stance + couple co-evolution (operator question, 2026-11-03)
 
+> **ROUND-4 (2026-11-03):** amended by section G.3 - role-agnostic agents; influence applies only through perceived facts.
+
 The wife is an AGENT, not the object of the other man's pursuit. She holds the same shared axes
 as the husband (awareness, caring, communication, certainty - F.8) plus wife-specific axes:
 
@@ -835,6 +888,8 @@ stance authoring; `wife-desire-other(s)`, `focus-shift`, and `excuse-cover` even
 detection signals for pursuit/thrill/control states.
 
 ### F.10 Stance-matrix gap analysis (2026-11-03, brainstorm pass)
+
+> **ROUND-4 (2026-11-03):** amended by sections G.3 and G.5 - the conflict rules in section 5 are resolved there. **ROUND-4d:** section 1 (the other man as a full actor) and the gaps below are the scope of B-193 (section G.15).
 
 Status: UPDATE 2026-11-03. Section 1 is ACCEPTED and expanded per the operator's spec (all
 characters run on the actor model; the other man's dynamics derive from his profile + the
@@ -951,6 +1006,8 @@ other. (e) conflict dominance rules: guilty AND addicted - which wins? Needs a r
 
 ### F.11 Profiles as priors + session genesis (operator question, 2026-11-03)
 
+> **ROUND-4 (2026-11-03):** amended by section G.11 - genesis v1 = validation + LLM proposals with provenance + explicit acceptance. **ROUND-4d:** restored by section G.15 - genesis is the mandatory session start, and the dedicated design round below is B-193.
+
 **Are the profiles too rigid?** As fixed archetype bundles, yes - that is exactly how themes
 v1/v2/v3 reproduced: content was authored PER OUTCOME, so a new outcome meant a new clone. The
 anti-clone principle: **author dimensions, compute outcomes.** Under it, profiles become
@@ -998,6 +1055,8 @@ impossible without effort.
 
 ### F.12 Marital intimacy + scenario-relative mundane life (operator points, 2026-11-03)
 
+> **ROUND-4 (2026-11-03):** amended by sections G.3 and G.6 - intimacy is a set of separate axes; mundane life is scenario-scoped storylets (the primer's fixed meals/chores/sleep routine is not carried over). **ROUND-4d:** the sexual self and the couple's sex life are designed in B-193 (section G.15).
+
 **1. Characters as actual people with a sex life.** The couple has a computed MARITAL INTIMACY
 state:
 
@@ -1031,4 +1090,177 @@ scenario's timeframe + setting, never from a fixed daily-life template:
   genesis pass establishes the scenario's ordinary-life texture.
 - This also bounds the timeline work (B-173): a one-night scenario has hour-granularity
   moments and no multi-day cadence - the clock design must serve that.
+
+---
+
+## G. Round-4 amendments (ACCEPTED 2026-11-03)
+
+Source: `REVIEW-architecture-2026-11-03-r4.md` (findings C1..L3). Binding text: `ARCHITECTURE-V2.md`. This section
+records how each earlier design section changes; where a section above conflicts with this section, this section wins.
+
+### G.1 Agency and rendering (affects C.2, C.4, C.6, E3, E11)
+
+- The engine decides load-bearing outcomes (crossing, disclosure, perception, commitment, presence) with seeded
+  checks BEFORE generation (A-01). The prose model never decides them.
+- Each position renders under a beat contract (must include, must not, stop condition, tempo, intensity ceiling,
+  covert instructions). A verifier checks every step; a bounded repair loop fixes violations; anything left follows
+  an explicit configured per-class policy (A-02).
+- Render output is split into public, covert, and private channels. Each character prompt is built only from that
+  character's view; the reader transcript stays omniscient and is never fed raw to characters; the narrative close is
+  reader-only (A-03). This replaces the round-3 "common-knowledge-only close".
+- The auto-steer merge decision (C.6) is amended: steer suggestions are the top eligible storylets (deterministic, no
+  LLM call); free-text steer stays.
+
+### G.2 Director (affects E2, E4, E8, F.2, F.5)
+
+> **ROUND-4c (2026-11-03):** the progression and pressure bullets below are superseded by section G.14.
+
+- Layer 2 is a deterministic storylet director: storylets (preconditions, roles, checks, effects, contract template,
+  tags, cooldowns, progression hooks) chosen by seeded weighted selection (A-04). The event generator (old W4) is
+  part of it.
+- Themes become tendency bundles: weights over storylet tags plus pressure targets.
+- Escalation curves (F.2) become progression definitions whose milestones advance only through storylet hooks on
+  commit; progression instances exist per role binding, episodes can re-enter, milestone kinds are config, and one
+  arbitration rule picks the primary beat per moment (A-08). Shapes derive from timeline span + tempo (A-26).
+- Anti-thrash (E8): cooldowns, hysteresis, switch costs; no locks of any kind (A-24).
+- Seduction tropes (F.5) = an agent prior + a tagged storylet set. The legacy primer mandate that the other man must
+  seduce in every response is not carried over.
+- The optional LLM outline (E2) only biases salience and is journaled.
+
+### G.3 Social-state model (affects E9, F.3, F.4, F.7-F.10, F.12)
+
+- One ontology: agents (needs, dispositions, affect, limits, control mode), dyads (vector, origin, intimacy), beliefs,
+  reason tracks, derived intentions, progression instances. Every numeric dimension lives in a config registry (A-05).
+- The 5 legacy stats are not used by the Drama Engine.
+- Beliefs carry a believed value that may be false (lies, alibis, cover stories), confidence, level 0..2, pretence,
+  and a source fact; discovery is belief revision (A-07). Level 3 is deferred.
+- Stances (F.8, F.9) are derived intentions computed by CEL from needs, dispositions, dyads, and beliefs; intent and
+  effect are separate facts. Influence (co-evolution) applies only through facts the target perceived.
+- Compatibility (F.4) lives in dyad attraction/friction computed at genesis and drifting.
+- Intimacy (F.12) is a set of separate axes: frequency, variety, initiative balance, per-partner satisfaction.
+- Agents are role-agnostic; the scenario binds which transgression roles are in play (the wife is the default
+  binding, not a hardcoded rule) (A-12).
+- Extraction v2 (E9) uses a global fact-type catalog independent of themes; load-bearing extraction is synchronous
+  inside the step (A-09).
+
+### G.4 Deadlock and pressure (amends the F.3 deadlock decision, round-3 A2)
+
+> **ROUND-4c (2026-11-03):** the budget and its step counter are superseded by section G.14 - pressure is character
+> state and "resisted" is a refusal with consequences.
+
+- Every scenario still ships at least one seeded reason.
+- The pressure budget is bounded by configuration. When it is spent and the gate has not opened for a configured
+  number of steps, "resisted" branch storylets become eligible: not crossing is a computed outcome, not only an
+  authored one (A-11b).
+- Crossing propensity is a session control in the UI.
+
+### G.5 Steer (amends E11 authority and F.10 section 5)
+
+- A steer becomes a contract clause for the target position (or a forced storylet when the operator picks a
+  suggestion), is realized through extraction with `Steer` provenance, and fires the same hooks as engine facts,
+  including post-crossing consequences (A-12b).
+- When a steer bypasses a reason gate, the best-fitting reason receives a bounded write with `Rationalization`
+  provenance, visible in the inspector.
+- Hard content boundaries win over steer (A-11).
+
+### G.6 Timelines and completion (amends B.1, B.4, F.12 item 2)
+
+- `WorldStateSlot` is dormant today; world state is rendered by the Drama Engine views (A-27 projection keeps the
+  legacy UI working).
+- There is no session terminal state today. The Drama Engine adds `Completed`, a closing storylet, and an explicit
+  extend action (A-17).
+- Mundane life is scenario-scoped storylets, never a fixed daily routine.
+
+### G.7 Intensity (corrects D.1, amends D.2)
+
+> **ROUND-4c (2026-11-03):** the executor no longer reads progression state - see section G.14.
+
+- Today intensity is phase-driven (baseline + phase step), not stat-driven.
+- The Drama Engine has a new intensity executor: rung = f(storylet band, progression state, affect), clamped by
+  operator floor, ceiling, max rung, and pin. Rung definitions carry the heat directives; per-character voice is stable.
+
+### G.8 Interrogation (amends C.3, C.5, C.6)
+
+- Retrieval is SQLite FTS5 over actor views + summaries first; embeddings only after a measured recall gap (A-19).
+- Modes stay omniscient (reader transcript + facts), perception (actor view), facade (actor view + pretence).
+- Inject-as-steer writes facts into the target character's beliefs only, unless the operator chooses broadcast.
+
+### G.9 Budget, parity, determinism, acceptance (amends E6, E7, E13, E16, E17, E18)
+
+- LLM calls are per interaction today; the Drama Engine declares calls per role (render per position, one close, one
+  batched verifier, one batched load-bearing extraction, repairs).
+- Prompt sections carry explicit budgets; overflow fails fast naming the section; no silent truncation (A-18).
+- No shadow mode. CorpusRunner cannot run sessions; the W0 harness (B-177) measures distributions and gates on
+  superiority (A-14).
+- Replay = the deterministic layers re-run over the journaled LLM outputs with the session seed and pinned catalog
+  versions; state hashes must match (A-10).
+- Acceptance metrics run in the harness; pass/fail is the binary gate checks (O-3 decided in round 4b, A-34).
+- The cheap-path track is superseded by the strangler module and the evidence-gated slices (A-13, A-15).
+
+### G.10 Configuration (amends E5, E14)
+
+- Every predicate and effect is written in one Condition/Effect Language (CEL); catalogs are validated at import and
+  at session start (A-06).
+- Guided editors for every catalog kind (ARCHITECTURE-V2 section 18.1; round 4b replaced the "one generic catalog
+  editor") and markdown import.
+- Global vs scenario configuration uses explicit inheritance shown in the UI and recorded in debug events (A-20).
+
+### G.11 Genesis (amends F.11)
+
+> **ROUND-4d (2026-11-03):** superseded by section G.15 - genesis is the mandatory session start from S2, not a late v1.
+
+- Genesis v1 validates the scenario and cast against the Drama Engine requirements, lets an LLM propose missing values
+  (origins, backstory propositions, seeded reasons, initial beliefs) with provenance, and persists only accepted
+  values. An explicit auto-accept setting serves operators who want low friction (A-22).
+
+### G.12 Content boundaries (new)
+
+- Hard deal-breakers, scenario rules, character hard limits, and the existing global same-sex rule become boundary
+  data applied at selection, steer intake, verification, and extraction. They are never weights (A-11).
+
+### G.13 Content migration and first run (round 4b, 2026-11-03; amends E15, F.1, F.6, F.11)
+
+- The operator's requirement: when the Drama Engine ships, a new session runs on first start, with all data and the UI
+  to modify it included - no new data model with wireframe UI.
+- Legacy formats and code retire (deprecated first, purged later); legacy CONTENT is migrated into the Drama catalogs
+  by deterministic converters and LLM-assisted conversion with validation and provenance (A-31, D-22). The fate of
+  every legacy content type is in `CONTENT-MIGRATION-PLAN.md` section 4.
+- Content that has no legacy source (reasons, the dimension registry, knowledge fact types, mundane storylets,
+  background cast, origins and backstory, progression definitions, the cast of "Forbidden Renovation", a husband
+  agent for "The Party") is generated by the epic and validated - the operator is not asked to author it.
+- Every catalog kind has a guided editor (ARCHITECTURE-V2 section 18.1); every seeded entry carries provenance and a
+  plain-language description (I-16, I-17).
+- ~~Genesis (F.11) stays an optional assistant for new scenarios; it is not needed to run the migrated ones.~~
+  Withdrawn in round 4d (section G.15): genesis runs at every session start.
+
+### G.14 No script (round 4c, 2026-11-03; amends F.2, F.3, G.2, G.4, G.7)
+
+- The operator asked whether the new engine is the old one renamed, with phases called something else. The story
+  layer had in fact re-created the phase script (finding X2): a stage cursor deciding content, one track chosen up
+  front, time as the cause, and one destination.
+- F.2's escalation curve is withdrawn. Its five rules were necessary but not sufficient: an authored milestone order is
+  a per-theme phase list. Arcs are recognized from facts and never steer (A-38).
+- Characters drive selection through intentions computed from their own state; every principal agent has agendas of
+  its own; tendencies are capped biases the operator chooses (A-39).
+- F.3 pressure is character state (unmet needs, attraction, and the opposing guilt, commitment, and fear of
+  discovery), not a budget that grows per step; "resisted" is a refusal with lasting consequences (A-40).
+- The gradual build the operator liked is kept by per-pair causal prerequisites, accumulating state, and the
+  timeframe's intensity ceiling envelope, which permits and never commands (A-41).
+- Every arc has several endings (A-42); contracts describe only the moment (A-43); a headless simulator proves on
+  every build that stories diverge, that characters act without a theme, and that tendencies bias without scripting
+  (A-44; `EXECUTION-PLAN.md` section 3.1).
+
+### G.15 Characters, relationships, and session genesis restored (round 4d, 2026-11-03; amends G.3, G.11, G.13)
+
+- The operator asked whether the original design had been dropped. Everything in F.4, F.5, and F.10-F.12 stands. What
+  was lost was the dedicated design round F.11 called for, and genesis's role (finding X3).
+- Session genesis is the mandatory session start again (A-45): it finds gaps, proposes or asks, and individualizes
+  backstory, origins, sex life, desires, fantasies, limits, and click for every session (A-46). It is neither optional
+  nor deferred to S7.
+- The character, relationship, and sexual-self model gets its dedicated design round, B-193 (A-47): layered characters,
+  presets instead of fused profiles, the other man's drive, strategy, origin types, click, and entanglement, the
+  couple's sex life and satisfaction, per-role agendas, and the genesis flow. The analysis of all 46 profiles is in
+  the B-193 brief.
+- Ordinary married life stays scenario-relative (F.12 part 2): at a one-night dinner party it is two married people
+  interacting at the party.
 
