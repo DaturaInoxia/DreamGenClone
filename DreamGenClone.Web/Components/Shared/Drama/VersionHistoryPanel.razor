@@ -1,0 +1,291 @@
+@using System.Globalization
+@using DreamGenClone.Application.RolePlay.Drama
+@using DreamGenClone.Domain.RolePlay.Drama
+@using DreamGenClone.Web.Application.RolePlay.Drama.Editors
+
+@inject IDramaCatalogStore Store
+
+<details class="card mb-3">
+    <summary class="card-header fw-semibold">Version history</summary>
+    <div class="card-body">
+        <p class="small text-muted">
+            Every save appends an immutable version. Revert restores an old payload as a new version; nothing is
+            deleted and the version it restores is left exactly as it was.
+        </p>
+
+        @if (_error is not null)
+        {
+            <div class="alert alert-danger">@_error</div>
+        }
+        @if (_status is not null)
+        {
+            <div class="alert alert-success py-2 small">@_status</div>
+        }
+
+        @if (_history.Count == 0)
+        {
+            <div class="alert alert-info mb-0">No versions exist for this entry yet.</div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th scope="col">Version</th>
+                            <th scope="col">Origin</th>
+                            <th scope="col">Status</th>
+                            <th scope="col">Saved (UTC)</th>
+                            <th scope="col">Payload hash</th>
+                            <th scope="col"></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var version in _history)
+                        {
+                            <tr>
+                                <td>@version.Version</td>
+                                <td><span class="badge @OriginBadgeClass(version.Origin)">@version.Origin</span></td>
+                                <td>@version.Status</td>
+                                <td class="small">@FormatUtc(version.CreatedUtc)</td>
+                                <td class="small"><code title="@version.PayloadHash">@ShortHash(version.PayloadHash)</code></td>
+                                <td>
+                                    @if (version.Version == _currentVersion)
+                                    {
+                                        <span class="badge text-bg-success">Current</span>
+                                    }
+                                    else
+                                    {
+                                        <button type="button" class="btn btn-sm btn-outline-secondary"
+                                                @onclick="@(() => RevertAsync(version))" disabled="@_busy">
+                                            Revert
+                                        </button>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            @if (_history.Count > 1)
+            {
+                <hr />
+                <div class="row g-2 align-items-end">
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold">Compare from</label>
+                        <select class="form-select form-select-sm" value="@_fromVersion" @onchange="OnFromChanged">
+                            @foreach (var version in _history)
+                            {
+                                <option value="@version.Version">Version @version.Version (@version.Origin)</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold">Compare to</label>
+                        <select class="form-select form-select-sm" value="@_toVersion" @onchange="OnToChanged">
+                            @foreach (var version in _history)
+                            {
+                                <option value="@version.Version">Version @version.Version (@version.Origin)</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-md-4 small text-muted">
+                        @_changes.Count field change(s) between version @_fromVersion and version @_toVersion.
+                    </div>
+                </div>
+                <div class="mt-2">
+                    <CatalogDiffTable Changes="_changes" />
+                </div>
+            }
+        }
+    </div>
+</details>
+
+@code {
+    /// <summary>The catalog kind whose versions are listed.</summary>
+    [Parameter, EditorRequired]
+    public string Kind { get; set; } = null!;
+
+    /// <summary>The catalog entry whose versions are listed.</summary>
+    [Parameter, EditorRequired]
+    public string EntryId { get; set; } = null!;
+
+    /// <summary>The entry's scope (<c>Global</c> or <c>Scenario:&lt;id&gt;</c>); empty lists every scope's versions.</summary>
+    [Parameter]
+    public string Scope { get; set; } = string.Empty;
+
+    /// <summary>
+    /// The host's current version. It is part of the reload key so a normal save (and a host reload after a revert or an
+    /// import) refreshes the list instead of leaving a stale history on screen.
+    /// </summary>
+    [Parameter]
+    public int? EntryVersion { get; set; }
+
+    /// <summary>Raised after a revert wrote a new version, so the host can reload its editor document.</summary>
+    [Parameter]
+    public EventCallback<DramaCatalogEntry> Reverted { get; set; }
+
+    private IReadOnlyList<DramaCatalogEntry> _history = Array.Empty<DramaCatalogEntry>();
+    private IReadOnlyList<CatalogFieldChange> _changes = Array.Empty<CatalogFieldChange>();
+    private int? _currentVersion;
+    private int? _fromVersion;
+    private int? _toVersion;
+    private string? _error;
+    private string? _status;
+    private bool _busy;
+    private string? _loadedKey;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var key = Kind + "\u0000" + EntryId + "\u0000" + Scope + "\u0000" + EntryVersion;
+        if (string.Equals(_loadedKey, key, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _loadedKey = key;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _error = null;
+        _status = null;
+        try
+        {
+            var history = await Store.GetHistoryAsync(Kind, EntryId);
+            var scoped = new List<DramaCatalogEntry>(history.Count);
+            foreach (var entry in history)
+            {
+                if (Scope.Length == 0 || string.Equals(entry.Scope, Scope, StringComparison.Ordinal))
+                {
+                    scoped.Add(entry);
+                }
+            }
+
+            _history = scoped;
+            _currentVersion = null;
+            _fromVersion = null;
+            _toVersion = null;
+
+            if (_history.Count > 0)
+            {
+                _currentVersion = _history[^1].Version;
+                _toVersion = _history[^1].Version;
+                _fromVersion = _history[0].Version;
+                if (_history.Count > 1)
+                {
+                    _fromVersion = _history[^2].Version;
+                }
+            }
+
+            RecomputeChanges();
+        }
+        catch (DramaConfigurationException ex)
+        {
+            _error = ex.Message;
+            _history = Array.Empty<DramaCatalogEntry>();
+            _changes = Array.Empty<CatalogFieldChange>();
+        }
+    }
+
+    private void RecomputeChanges()
+    {
+        var from = FindVersion(_fromVersion);
+        var to = FindVersion(_toVersion);
+        if (from is null || to is null)
+        {
+            _changes = Array.Empty<CatalogFieldChange>();
+            return;
+        }
+
+        _changes = CatalogVersionDiff.Compare(from.PayloadJson, to.PayloadJson);
+    }
+
+    private DramaCatalogEntry? FindVersion(int? version)
+    {
+        if (version is null)
+        {
+            return null;
+        }
+
+        foreach (var entry in _history)
+        {
+            if (entry.Version == version.Value)
+            {
+                return entry;
+            }
+        }
+
+        return null;
+    }
+
+    private void OnFromChanged(ChangeEventArgs args)
+    {
+        _fromVersion = ParseVersion(args);
+        RecomputeChanges();
+    }
+
+    private void OnToChanged(ChangeEventArgs args)
+    {
+        _toVersion = ParseVersion(args);
+        RecomputeChanges();
+    }
+
+    private static int ParseVersion(ChangeEventArgs args)
+    {
+        var value = args.Value?.ToString();
+        if (value is null || !int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var version))
+        {
+            throw new InvalidOperationException("The version selector produced a value that is not a version number.");
+        }
+
+        return version;
+    }
+
+    private async Task RevertAsync(DramaCatalogEntry version)
+    {
+        _busy = true;
+        _error = null;
+        _status = null;
+        try
+        {
+            var saved = await CatalogVersionRevert.RevertAsync(Store, version);
+            await LoadAsync();
+            _status = $"Reverted version {version.Version} as new version {saved.Version}; version {version.Version} is unchanged.";
+            await Reverted.InvokeAsync(saved);
+        }
+        catch (DramaConfigurationException ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private static string FormatUtc(DateTime value)
+        => value.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) + " UTC";
+
+    private static string ShortHash(string hash)
+    {
+        if (hash.Length <= 12)
+        {
+            return hash;
+        }
+
+        return hash[..12];
+    }
+
+    private static string OriginBadgeClass(DramaCatalogOrigin origin)
+    {
+        return origin switch
+        {
+            DramaCatalogOrigin.ContentPack => "text-bg-info",
+            DramaCatalogOrigin.Operator => "text-bg-warning",
+            _ => throw new InvalidOperationException($"Unknown catalog origin '{origin}'."),
+        };
+    }
+}

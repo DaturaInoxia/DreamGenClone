@@ -673,18 +673,36 @@ public sealed class SceneImageStudioUiContractTests
     }
 
     /// <summary>
-    /// The stage's list is the MATCHED location's images, and only those. The rest of the library is reached through the
-    /// full image search — which is the shared picker, in its bindable, searchable, groupable mode, and which binds
-    /// through the same single path as the inline list.
+    /// The stage lists the Asset Manager's location TREE — every World / Location / Sub-space node with its kind and
+    /// parent path — not only the node whose images happen to exist. A list built from images made a freshly added
+    /// sub-room invisible in the Studio (reported 2026-11-06), so the zero-image nodes are part of the contract too.
+    /// The rest of the library is still reached through the full image search, which is the shared picker in its
+    /// bindable, searchable, groupable mode and binds through the same single path as the inline list.
     /// </summary>
     [Fact]
-    public void ProductionStudio_LocationStage_ListsOnlyTheMatchedLocationAndSearchesTheRestThroughTheSharedPicker()
+    public void ProductionStudio_LocationStage_ListsEveryLocationNodeWithItsKindAndParentPath()
     {
         Assert.Contains("private SceneAsset? MatchedLocationContainer => _locationSuggestion?.Container;", Source, StringComparison.Ordinal);
-        Assert.Contains("if (MatchedLocationContainer is not { } container)", Source, StringComparison.Ordinal);
-        Assert.Contains("_locationImagesByAsset[container.Id] = (await AssetService.ListImagesAsync(container.Id)).ToList();", Source, StringComparison.Ordinal);
-        // No "every Location asset and every image of each" load remains in the stage.
-        Assert.DoesNotContain("asset.Type == SceneAssetType.Location", Source, StringComparison.Ordinal);
+
+        // The directory is the SAME abstraction the picker uses; the stage cannot grow a second notion of the tree.
+        Assert.Contains("private LocationNodeTree _locationTree = LocationNodeTree.Empty;", Source, StringComparison.Ordinal);
+        Assert.Contains("_locationTree = LocationNodeTree.Build(await AssetService.ListAssetsAsync());", Source, StringComparison.Ordinal);
+        Assert.Contains("foreach (var entry in _locationTree.Entries)", Source, StringComparison.Ordinal);
+        Assert.Contains("new LocationStageNode(entry, images)", Source, StringComparison.Ordinal);
+        Assert.Contains("_selectedLocationNodeId = _locationTree.Contains(MatchedLocationContainer?.Id)", Source, StringComparison.Ordinal);
+        Assert.Contains("private List<LocationStageNode> _locationStageNodes = [];", Source, StringComparison.Ordinal);
+        Assert.Contains("private IReadOnlyList<LocationStageNode> LocationStageVisibleNodes", Source, StringComparison.Ordinal);
+        Assert.Contains("SelectLocationNode(node.Entry.Id)", Source, StringComparison.Ordinal);
+
+        // Kind and parent path are rendered, and a node with no image says so instead of disappearing.
+        Assert.Contains("@node.Entry.KindLabel", Source, StringComparison.Ordinal);
+        Assert.Contains("node.Entry.ParentPath", Source, StringComparison.Ordinal);
+        Assert.Contains("No image of this location exists yet", Source, StringComparison.Ordinal);
+        Assert.Contains("Search locations and images", Source, StringComparison.Ordinal);
+
+        // The private path is still the matched-node list, so a card never pretends to belong to another node.
+        Assert.Contains("ContainerKind = node.Entry.KindLabel", Source, StringComparison.Ordinal);
+        Assert.Contains("ContainerPath = node.Entry.Path", Source, StringComparison.Ordinal);
 
         Assert.Contains("Search all image assets", Source, StringComparison.Ordinal);
         Assert.Contains("OpenLocationAssetSearchAsync", Source, StringComparison.Ordinal);

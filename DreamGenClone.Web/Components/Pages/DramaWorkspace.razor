@@ -1,0 +1,876 @@
+@page "/drama/session/{sessionId}"
+@rendermode InteractiveServer
+
+@using System.Text.Json
+@using DreamGenClone.Application.RolePlay.Drama
+@using DreamGenClone.Components.Shared
+@using DreamGenClone.Domain.RolePlay.Drama
+@using DreamGenClone.Domain.RolePlay.Drama.Catalog
+@using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads
+@using DreamGenClone.Domain.RolePlay.Drama.Director
+@using DreamGenClone.Domain.RolePlay.Drama.Rendering
+@using DreamGenClone.Domain.RolePlay.Drama.State
+@using DreamGenClone.Domain.RolePlay.Drama.World
+@using DreamGenClone.Web.Application.RolePlay
+@using DreamGenClone.Web.Application.RolePlay.Drama.Orchestration
+@using DreamGenClone.Web.Application.Scenarios
+@using DreamGenClone.Web.Application.Sessions
+
+@*
+    B-170 T-S2-58 / EDITORS-S2 section 6: the minimal Drama workspace. It renders the committed journal's channels
+    through the shared TranscriptEntryView (DATA-MODEL 9.2: the Drama workspace renders from the journal, the projected
+    legacy transcript serves the image pipeline), shows the current step's status, and offers Play step and Auto-play.
+    A failed step shows its diagnostic code and message. Nothing on this page displays a raw id.
+*@
+
+@inject IDramaSessionService Drama
+@inject IDramaSessionStore DramaSessions
+@inject IDramaJournalStore DramaJournal
+@inject DramaStepCatalogBuilder CatalogBuilder
+@inject ISessionService SessionStore
+@inject IScenarioService Scenarios
+
+@implements IDisposable
+
+<PageTitle>Drama Workspace</PageTitle>
+
+<div class="container-fluid py-3 drama-workspace">
+    @if (_loadErrorCode is not null)
+    {
+        <div class="alert alert-danger">
+            <span class="drama-failure-code fw-semibold">@_loadErrorCode</span>
+            <span class="ms-1">@_loadErrorMessage</span>
+        </div>
+
+        @if (_loadErrorCode == "DRAMA-CFG-001" && _record is not null)
+        {
+            <div class="alert alert-warning">
+                <div class="mb-2">
+                    This session pinned catalog versions that content changes have since replaced. Re-pinning moves the
+                    session onto the versions that are active now. Only versions move: the seed, its facts and its
+                    diagnostics stay exactly as they are.
+                </div>
+                <button class="btn btn-sm btn-warning" @onclick="RepinAsync" disabled="@_busy">
+                    Re-pin to the current catalog
+                </button>
+                @if (_repinErrorMessage is not null)
+                {
+                    <div class="mt-2 small text-danger">
+                        <span class="fw-semibold">@_repinErrorCode</span> @_repinErrorMessage
+                    </div>
+                }
+            </div>
+        }
+    }
+    else if (_loadErrorMessage is not null)
+    {
+        <div class="alert alert-danger">@_loadErrorMessage</div>
+    }
+    else if (_record is null)
+    {
+        <div class="text-muted">Loading session...</div>
+    }
+    else
+    {
+        <div class="d-flex justify-content-between align-items-start mb-3">
+            <div>
+                <h1 class="h4 mb-0">@_sessionTitle</h1>
+                @if (_scenarioName is not null)
+                {
+                    <div class="text-muted">@_scenarioName</div>
+                }
+                <div class="small text-muted mt-1">
+                    <span class="badge text-bg-secondary">@_record.Status</span>
+                    @if (_clockLabel is not null)
+                    {
+                        <span class="ms-2">Clock: @_clockLabel</span>
+                    }
+                    @if (_currentAttempt is not null)
+                    {
+                        <span class="ms-2">Current step: @_currentAttempt.Kind / @_currentAttempt.Status</span>
+                    }
+                    <span class="ms-2">Head step @_record.HeadStepIndex · Projected @_record.ProjectionStepIndex</span>
+                </div>
+            </div>
+            <a class="btn btn-sm btn-outline-secondary" href="@RolePlayRoutes.GetDebug(sessionId)">Debug events</a>
+        </div>
+
+        @if (_busy)
+        {
+            <div class="alert alert-info d-flex align-items-center gap-2">
+                <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+                <span>
+                    Running step &mdash; @_busySeconds second(s) so far. A live step renders every position, closes the
+                    moment, extracts facts and verifies them, so it can take a few minutes. Nothing is wrong while this
+                    is showing.
+                </span>
+            </div>
+        }
+        else if (!CanPlay)
+        {
+            <div class="alert alert-info">
+                @if (_record.Status == DramaSessionStatus.Genesis)
+                {
+                    <span>Genesis has not been accepted yet; play is disabled.</span>
+                }
+                else if (_record.Status == DramaSessionStatus.Completed)
+                {
+                    <span>This session is complete; further steps are disabled.</span>
+                }
+                else if (_record.Status == DramaSessionStatus.Failed)
+                {
+                    <span>This session is failed; play is disabled.</span>
+                }
+                else
+                {
+                    <span>Play is disabled while a step is running.</span>
+                }
+            </div>
+        }
+
+        @if (_failureCode is not null)
+        {
+            <div class="alert alert-danger">
+                <span class="drama-failure-code fw-semibold">@_failureCode</span>
+                <span class="ms-1">@_failureMessage</span>
+            </div>
+        }
+        else if (_journalFailureCode is not null)
+        {
+            <div class="alert alert-warning">
+                <span class="drama-failure-code fw-semibold">@_journalFailureCode</span>
+                <span class="ms-1">@_journalFailureMessage</span>
+            </div>
+        }
+
+        @if (_journalViolations.Count > 0)
+        {
+            <div class="alert alert-warning">
+                <div class="fw-semibold mb-1">The last step was rejected for @_journalViolations.Count reason(s):</div>
+                <ul class="mb-0 small">
+                    @foreach (var violation in _journalViolations)
+                    {
+                        <li>@violation</li>
+                    }
+                </ul>
+            </div>
+        }
+
+        @if (_journalRenders.Count > 0)
+        {
+            <details class="mb-3">
+                <summary class="small text-muted">Show the prose that was rejected (@_journalRenders.Count position(s))</summary>
+                @foreach (var render in _journalRenders)
+                {
+                    <div class="border rounded p-2 mt-2">
+                        <div class="small fw-semibold mb-1">@render.Label</div>
+                        <div class="small">@render.Public</div>
+                        @if (render.Private is not null)
+                        {
+                            <div class="small text-muted mt-1 fst-italic">@render.Private</div>
+                        }
+                    </div>
+                }
+            </details>
+        }
+
+        @if (_autoPlayCompleted)
+        {
+            <div class="alert alert-success">Auto-play reached the end of the session.</div>
+        }
+        @if (_autoPlayStoppedAtLimit)
+        {
+            <div class="alert alert-warning">
+                Auto-play stopped at the @(_autoPlaySteps)-step limit before the session completed.
+            </div>
+        }
+
+        <div class="d-flex gap-2 mb-3">
+            <div class="d-flex align-items-center gap-2 mb-2">
+    <label class="form-label mb-0" for="drama-granularity">Detail</label>
+    <select id="drama-granularity" class="form-select form-select-sm w-auto"
+            value="@_granularity" disabled="@(!CanPlay)"
+            @onchange="e => _granularity = Enum.Parse<DramaGranularity>(e.Value?.ToString() ?? nameof(DramaGranularity.Normal))">
+        <option value="@DramaGranularity.Collapse">Collapse - resolve the scene in one beat</option>
+        <option value="@DramaGranularity.Normal">Normal - the scene at its own stepping</option>
+        <option value="@DramaGranularity.PlayOut">Play out - one small turning point per beat</option>
+    </select>
+    <span class="form-text mb-0">Applies to the next beat only.</span>
+</div>
+<button class="btn btn-primary" disabled="@(!CanPlay)" @onclick="PlayStepAsync">Play step</button>
+            <button class="btn btn-outline-primary" disabled="@(!CanPlay)" @onclick="AutoPlayAsync">
+                Auto-play @_autoPlaySteps steps
+            </button>
+        </div>
+
+        <h2 class="h6 text-uppercase text-muted">Transcript</h2>
+        @if (_transcript.Count == 0)
+        {
+            <p class="text-muted">No steps have been committed yet.</p>
+        }
+        else
+        {
+            <div class="drama-transcript">
+                @foreach (var line in _transcript)
+                {
+                    if (line.ClockLabel is { } clockLabel)
+                    {
+                        <div class="drama-clock-marker text-muted small my-2">
+                            @clockLabel
+                            @if (line.Granularity is { } granularity)
+                            {
+                                <span class="drama-granularity-marker badge text-bg-secondary ms-2">@granularity</span>
+                            }
+                        </div>
+                    }
+                    if (line.Entry is { } entry)
+                    {
+                        <div class="drama-transcript-entry mb-3">
+                            <div class="drama-actor-name fw-semibold small text-uppercase text-muted">@entry.ActorName</div>
+                            <TranscriptEntryView Entry="@entry" />
+                        </div>
+                    }
+                }
+            </div>
+        }
+    }
+</div>
+
+@code {
+    private const string NarrativeActorName = "Narrative";
+
+    [Parameter]
+    public string sessionId { get; set; } = string.Empty;
+
+    private DramaSessionRecord? _record;
+    private DramaStepCatalog? _catalog;
+    private DramaStepRecord? _currentAttempt;
+    private IReadOnlyList<TranscriptLine> _transcript = [];
+    private string? _sessionTitle;
+    private string? _scenarioName;
+    private string? _clockLabel;
+    private int _autoPlaySteps;
+    private bool _busy;
+    private Timer? _busyTimer;
+    private int _busySeconds;
+    private bool _autoPlayCompleted;
+    private bool _autoPlayStoppedAtLimit;
+    private string? _failureCode;
+    private string? _failureMessage;
+    private string? _journalFailureCode;
+    private IReadOnlyList<string> _journalViolations = [];
+    private IReadOnlyList<RejectedRender> _journalRenders = [];
+    private string? _journalFailureMessage;
+    private string? _loadErrorCode;
+    private string? _repinErrorCode;
+    private string? _repinErrorMessage;
+    private string? _loadErrorMessage;
+
+    /// <summary>
+    /// The operator's choice for the NEXT beat only (TIME-TEMPO-GRANULARITY section 5.1). Collapse resolves the scene in
+    /// one compressed beat, Normal plays it at the storylet's stepping, Play out cuts it into smaller beats. Granularity
+    /// changes how many turns and how many words a scene gets, never how much story time passes.
+    /// </summary>
+    private DramaGranularity _granularity = DramaGranularity.Normal;
+
+    private bool CanPlay => !_busy
+        && _catalog is not null
+        && _record is not null
+        && (_record.Status is DramaSessionStatus.Ready or DramaSessionStatus.Running);
+
+/// <summary>
+    /// Marks a step in flight and starts the elapsed-seconds ticker. A live step makes several model calls and can run
+    /// for minutes; without a ticking counter the page looks dead and the operator cannot tell work from a hang.
+    /// </summary>
+    /// <summary>
+    /// The explicit operator action DRAMA-CFG-001 names. Re-pinning is deliberately manual: a pinned catalog is
+    /// authoritative, so content never moves under a session without the operator saying so.
+    /// </summary>
+    private async Task RepinAsync()
+    {
+        _repinErrorCode = null;
+        _repinErrorMessage = null;
+        BeginBusy();
+        try
+        {
+            await Drama.RepinAsync(sessionId);
+        }
+        catch (DramaConfigurationException ex)
+        {
+            _repinErrorCode = ex.Code;
+            _repinErrorMessage = StripCode(ex.Code, ex.Message);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // An escaping exception kills the interactive circuit, and then every control on the page stops responding -
+            // including the Reload link's target. The operator sees the failure instead of a dead page.
+            _repinErrorCode = "DRAMA-CFG-000";
+            _repinErrorMessage = ex.Message;
+        }
+        finally
+        {
+            EndBusy();
+        }
+
+        await LoadAsync();
+    }
+
+    private void BeginBusy()
+    {
+        _busy = true;
+        _busySeconds = 0;
+        _busyTimer?.Dispose();
+        _busyTimer = new Timer(
+            _ => InvokeAsync(() =>
+            {
+                _busySeconds++;
+                StateHasChanged();
+            }),
+            null,
+            TimeSpan.FromSeconds(1),
+            TimeSpan.FromSeconds(1));
+    }
+
+    private void EndBusy()
+    {
+        _busy = false;
+        _busyTimer?.Dispose();
+        _busyTimer = null;
+    }
+
+    public void Dispose()
+    {
+        _busyTimer?.Dispose();
+        _busyTimer = null;
+    }
+    protected override Task OnParametersSetAsync() => LoadAsync();
+
+    private async Task PlayStepAsync()
+    {
+        if (!CanPlay)
+        {
+            return;
+        }
+
+        BeginBusy();
+        StateHasChanged();
+        try
+        {
+            var result = await Drama.PlayStepAsync(sessionId, _granularity);
+            await LoadAsync();
+            ApplyStepResult(result);
+        }
+        catch (DramaConfigurationException ex)
+        {
+            await LoadAsync();
+            SetFailure(ex.Code, ex.Message);
+        }
+        finally
+        {
+            EndBusy();
+        }
+    }
+
+    private async Task AutoPlayAsync()
+    {
+        if (!CanPlay)
+        {
+            return;
+        }
+
+        BeginBusy();
+        StateHasChanged();
+        try
+        {
+            var result = await DramaAutoPlay.RunAsync(Drama, sessionId, _autoPlaySteps);
+            await LoadAsync();
+
+            _autoPlayCompleted = result.Completed;
+            _autoPlayStoppedAtLimit = result.LimitReached;
+
+            var failedStep = result.FailedStep;
+            if (failedStep is not null)
+            {
+                if (failedStep.FailureCode is null || failedStep.FailureMessage is null)
+                {
+                    throw new DramaConfigurationException(
+                        "DRAMA-JRN-001",
+                        $"Auto-play stopped at step {failedStep.StepIndex} without a diagnostic code and message.");
+                }
+
+                SetFailure(failedStep.FailureCode, failedStep.FailureMessage);
+            }
+        }
+        catch (DramaConfigurationException ex)
+        {
+            await LoadAsync();
+            SetFailure(ex.Code, ex.Message);
+        }
+        finally
+        {
+            EndBusy();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        _loadErrorCode = null;
+        _loadErrorMessage = null;
+        _autoPlayCompleted = false;
+        _autoPlayStoppedAtLimit = false;
+        _failureCode = null;
+        _failureMessage = null;
+        _journalFailureCode = null;
+        _journalFailureMessage = null;
+        _journalViolations = [];
+        _journalRenders = [];
+        _record = null;
+        _catalog = null;
+        _currentAttempt = null;
+        _transcript = [];
+        _sessionTitle = null;
+        _scenarioName = null;
+        _clockLabel = null;
+
+        try
+        {
+            await LoadCoreAsync();
+        }
+        catch (DramaConfigurationException ex)
+        {
+            _loadErrorCode = ex.Code;
+            _loadErrorMessage = StripCode(ex.Code, ex.Message);
+        }
+        catch (JsonException ex)
+        {
+            _loadErrorCode = "DRAMA-JRN-001";
+            _loadErrorMessage = ex.Message;
+        }
+    }
+
+    private async Task LoadCoreAsync()
+    {
+        _record = await DramaSessions.GetSessionAsync(sessionId);
+        if (_record is null)
+        {
+            _loadErrorMessage = "This session has no Drama session record.";
+            return;
+        }
+
+        var settings = JsonSerializer.Deserialize<SessionSettings>(_record.SettingsJson, DramaJson.Options);
+        if (settings is null)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Session '{_record.SessionId}' has no readable SessionSettings JSON.");
+        }
+
+        // The select starts on the session's standing choice; a change in the select overrides it for the next beat only.
+        _granularity = settings.Granularity;
+
+        var catalog = await CatalogBuilder.LoadAsync(_record, settings);
+        _catalog = catalog;
+        _autoPlaySteps = catalog.Engine.AutoPlay.MaxSteps;
+        if (_autoPlaySteps < 1)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Kind='{CatalogKinds.EngineSettings}', EntryId='engine' field 'autoPlay.maxSteps': "
+                + $"{_autoPlaySteps} must be at least 1.");
+        }
+
+        var session = await SessionStore.LoadRolePlaySessionAsync(sessionId);
+        if (session is null)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-PRJ-001",
+                $"Session '{_record.SessionId}' has no role-play session header; the Drama workspace cannot open.");
+        }
+
+        _sessionTitle = session.Title;
+        if (!string.IsNullOrWhiteSpace(session.ScenarioId))
+        {
+            var scenario = await Scenarios.GetScenarioAsync(session.ScenarioId);
+            _scenarioName = scenario?.Name;
+        }
+
+        var allSteps = await DramaJournal.LoadStepsAsync(sessionId);
+        _currentAttempt = allSteps.Count > 0 ? allSteps[^1] : null;
+        var committedSteps = allSteps
+            .Where(step => step.Status == DramaStepStatus.Committed)
+            .ToList();
+        ReadJournalFailure(allSteps, committedSteps);
+
+        var snapshot = await DramaJournal.LoadLatestSnapshotAsync(sessionId);
+        if (snapshot is null)
+        {
+            if (_record.Status != DramaSessionStatus.Genesis)
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-JRN-001",
+                    $"Session '{_record.SessionId}' has no state snapshot.");
+            }
+
+            return;
+        }
+
+        var head = JsonSerializer.Deserialize<DramaState>(snapshot.StateJson, DramaJson.Options);
+        if (head is null)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-JRN-001",
+                $"Session '{_record.SessionId}' has an unreadable state snapshot.");
+        }
+
+        _transcript = BuildTranscript(committedSteps, head, catalog.Timeframe);
+        _clockLabel = ReadClockLabel(committedSteps, catalog.Timeframe);
+    }
+
+    private void ApplyStepResult(DramaStepResult result)
+    {
+        if (result.Status != DramaStepStatus.Failed)
+        {
+            return;
+        }
+
+        if (result.FailureCode is null || result.FailureMessage is null)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-JRN-001",
+                $"Step {result.StepIndex} failed without a diagnostic code and message.");
+        }
+
+        SetFailure(result.FailureCode, result.FailureMessage);
+    }
+
+    private void SetFailure(string code, string message)
+    {
+        _failureCode = code;
+        _failureMessage = StripCode(code, message);
+    }
+
+    private static string StripCode(string code, string message)
+    {
+        var prefix = code + ": ";
+        return message.StartsWith(prefix, StringComparison.Ordinal)
+            ? message[prefix.Length..]
+            : message;
+    }
+
+    private void ReadJournalFailure(
+        IReadOnlyList<DramaStepRecord> allSteps,
+        IReadOnlyList<DramaStepRecord> committedSteps)
+    {
+        var lastCommittedIndex = committedSteps.Count > 0 ? committedSteps[^1].StepIndex : 0;
+        DramaStepRecord? failed = null;
+        foreach (var step in allSteps)
+        {
+            if (step.Status == DramaStepStatus.Failed && step.StepIndex > lastCommittedIndex)
+            {
+                failed = step;
+            }
+        }
+
+        if (failed is null)
+        {
+            return;
+        }
+
+        var failure = ReadFailureJson(failed);
+        _journalFailureCode = failure.Code;
+        _journalFailureMessage = failure.Message;
+        _journalViolations = SplitViolations(failure.Message);
+        _journalRenders = ReadRenders(failed);
+    }
+
+    /// <summary>
+    /// The rejection reasons as separate bullets. The engine composes them into one sentence with " | " between them,
+    /// which is unreadable as a single line; the operator needs each reason on its own to judge whether it is fair.
+    /// </summary>
+    private static IReadOnlyList<string> SplitViolations(string message)
+    {
+        var separator = message.IndexOf(": ", StringComparison.Ordinal);
+        var body = separator >= 0 ? message[(separator + 2)..] : message;
+        return body.Split(" | ", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    }
+
+    /// <summary>
+    /// The prose a rejected attempt produced, so the operator can read what was refused rather than taking the failure
+    /// message on trust. A failed attempt keeps its renders even though it never committed.
+    /// </summary>
+    private static IReadOnlyList<RejectedRender> ReadRenders(DramaStepRecord step)
+    {
+        if (step.RendersJson is null)
+        {
+            return [];
+        }
+
+        using var document = JsonDocument.Parse(step.RendersJson);
+        if (!document.RootElement.TryGetProperty("renders", out var renders) || renders.ValueKind != JsonValueKind.Array)
+        {
+            return [];
+        }
+
+        var results = new List<RejectedRender>(renders.GetArrayLength());
+        foreach (var render in renders.EnumerateArray())
+        {
+            var isPublic = render.TryGetProperty("public", out var body) ? body.GetString() ?? string.Empty : string.Empty;
+            var isPrivate = render.TryGetProperty("private", out var inner) && inner.ValueKind == JsonValueKind.String
+                ? inner.GetString()
+                : null;
+            results.Add(new RejectedRender($"Position {results.Count + 1}", isPublic, isPrivate));
+        }
+
+        return results;
+    }
+
+    /// <summary>One rejected rendering position. Labeled by order: the UI never shows a raw agent id.</summary>
+    private sealed record RejectedRender(string Label, string Public, string? Private);
+
+    private static (string Code, string Message) ReadFailureJson(DramaStepRecord step)
+    {
+        if (step.FailureJson is null)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-JRN-001",
+                $"Failed step {step.StepIndex} has no FailureJson; its diagnostic cannot be shown.");
+        }
+
+        using var document = JsonDocument.Parse(step.FailureJson);
+        var root = document.RootElement;
+        if (!root.TryGetProperty("code", out var codeElement)
+            || !root.TryGetProperty("message", out var messageElement))
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-JRN-001",
+                $"Failed step {step.StepIndex} has a FailureJson without a code and message.");
+        }
+
+        var code = codeElement.GetString();
+        var message = messageElement.GetString();
+        if (code is null || message is null)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-JRN-001",
+                $"Failed step {step.StepIndex} has a FailureJson without a code and message.");
+        }
+
+        return (code, message);
+    }
+
+    private static IReadOnlyList<TranscriptLine> BuildTranscript(
+        IReadOnlyList<DramaStepRecord> committedSteps,
+        DramaState head,
+        TimeframeProfile timeframe)
+    {
+        var lines = new List<TranscriptLine>();
+        foreach (var step in committedSteps)
+        {
+            if (step.Kind == DramaStepKind.Genesis)
+            {
+                continue;
+            }
+
+            var plan = DeserializePlan(step);
+            var clockEnd = RequireClockEnd(step);
+            lines.Add(TranscriptLine.ForMarker(
+                FormatInstant(WorldAdvancer.InstantOf(timeframe, new WorldClock(clockEnd))),
+                GranularityLabel(step.InputJson)));
+
+            var rendersJson = step.RendersJson;
+            if (rendersJson is null)
+            {
+                if (step.Kind == DramaStepKind.Moment)
+                {
+                    throw new DramaConfigurationException(
+                        "DRAMA-JRN-001",
+                        $"Committed Moment step {step.StepIndex} has no RendersJson.");
+                }
+
+                continue;
+            }
+
+            var journaled = DeserializeRenders(step, rendersJson);
+            foreach (var render in journaled.Renders)
+            {
+                var position = RequirePosition(plan, render.AgentId, step);
+                if (!head.Agents.TryGetValue(render.AgentId, out var agent))
+                {
+                    throw new DramaConfigurationException(
+                        "DRAMA-JRN-001",
+                        $"Step {step.StepIndex} renders agent '{render.AgentId}', but the committed state has no such agent.");
+                }
+
+                var kind = position.Control == AgentControl.Operator
+                    ? TranscriptEntryKind.User
+                    : TranscriptEntryKind.Npc;
+                lines.Add(TranscriptLine.ForEntry(new TranscriptEntry(
+                    $"{step.StepIndex}:{render.AgentId}",
+                    agent.DisplayName,
+                    kind,
+                    BuildSegments(render, step))));
+            }
+
+            if (journaled.Close is not null)
+            {
+                if (string.IsNullOrWhiteSpace(journaled.Close))
+                {
+                    throw new DramaConfigurationException(
+                        "DRAMA-JRN-001",
+                        $"Step {step.StepIndex} has an empty reader close.");
+                }
+
+                lines.Add(TranscriptLine.ForEntry(new TranscriptEntry(
+                    $"{step.StepIndex}:close",
+                    NarrativeActorName,
+                    TranscriptEntryKind.Narrative,
+                    [new TranscriptSegment(journaled.Close, TranscriptSegmentStyle.Normal)])));
+            }
+        }
+
+        return lines;
+    }
+
+    private static IReadOnlyList<TranscriptSegment> BuildSegments(RenderRecord render, DramaStepRecord step)
+    {
+        var segments = new List<TranscriptSegment>(render.Covert.Count + 2);
+        if (!string.IsNullOrWhiteSpace(render.Public))
+        {
+            segments.Add(new TranscriptSegment(render.Public, TranscriptSegmentStyle.Normal));
+        }
+
+        foreach (var covert in render.Covert)
+        {
+            if (!string.IsNullOrWhiteSpace(covert.Text))
+            {
+                segments.Add(new TranscriptSegment(covert.Text, TranscriptSegmentStyle.Covert));
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(render.Private))
+        {
+            segments.Add(new TranscriptSegment(render.Private, TranscriptSegmentStyle.Private));
+        }
+
+        if (segments.Count == 0)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-JRN-001",
+                $"Step {step.StepIndex} has no reader text for rendered agent '{render.AgentId}'.");
+        }
+
+        return segments;
+    }
+
+    private static StepPlan DeserializePlan(DramaStepRecord step)
+    {
+        if (step.PlanJson is null)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-JRN-001",
+                $"Committed step {step.StepIndex} has no PlanJson.");
+        }
+
+        var plan = JsonSerializer.Deserialize<StepPlan>(step.PlanJson, DramaJson.Options);
+        if (plan is null)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-JRN-001",
+                $"Committed step {step.StepIndex} has an unreadable PlanJson.");
+        }
+
+        return plan;
+    }
+
+    private static JournaledRenders DeserializeRenders(DramaStepRecord step, string rendersJson)
+    {
+        var journaled = JsonSerializer.Deserialize<JournaledRenders>(rendersJson, DramaJson.Options);
+        if (journaled is null)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-JRN-001",
+                $"Step {step.StepIndex} has an unreadable RendersJson.");
+        }
+
+        return journaled;
+    }
+
+    private static PositionPlan RequirePosition(StepPlan plan, string agentId, DramaStepRecord step)
+    {
+        foreach (var position in plan.Positions)
+        {
+            if (string.Equals(position.AgentId, agentId, StringComparison.Ordinal))
+            {
+                return position;
+            }
+        }
+
+        throw new DramaConfigurationException(
+            "DRAMA-JRN-001",
+            $"Step {step.StepIndex} has no plan position for rendered agent '{agentId}'.");
+    }
+
+    private static int RequireClockEnd(DramaStepRecord step)
+    {
+        if (step.ClockEnd is null)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-JRN-001",
+                $"Committed step {step.StepIndex} has no ClockEnd.");
+        }
+
+        return step.ClockEnd.Value;
+    }
+
+    private static string? ReadClockLabel(
+        IReadOnlyList<DramaStepRecord> committedSteps,
+        TimeframeProfile timeframe)
+    {
+        if (committedSteps.Count == 0)
+        {
+            return null;
+        }
+
+        var clockEnd = RequireClockEnd(committedSteps[^1]);
+        return FormatInstant(WorldAdvancer.InstantOf(timeframe, new WorldClock(clockEnd)));
+    }
+
+    private static string FormatInstant(StoryInstant instant)
+        => $"Day {instant.DayIndex + 1}, {instant.MinuteOfDay / 60:00}:{instant.MinuteOfDay % 60:00}";
+
+    /// <summary>
+    /// The granularity a committed step ran at, read from the journal's InputJson. Normal is the default and shows no
+    /// marker; Collapse and PlayOut are shown so the operator can see what produced the prose.
+    /// </summary>
+    private static string? GranularityLabel(string? inputJson)
+    {
+        if (string.IsNullOrWhiteSpace(inputJson))
+        {
+            return null;
+        }
+
+        using var document = System.Text.Json.JsonDocument.Parse(inputJson);
+        if (!document.RootElement.TryGetProperty("granularity", out var value))
+        {
+            return null;
+        }
+
+        return value.GetString() switch
+        {
+            "Collapse" => "Collapsed",
+            "PlayOut" => "Played out",
+            _ => null,
+        };
+    }
+
+    /// <summary>One transcript line: a clock marker between steps, or one rendered entry.</summary>
+    private sealed record TranscriptLine(string? ClockLabel, string? Granularity, TranscriptEntry? Entry)
+    {
+        public static TranscriptLine ForMarker(string clockLabel, string? granularity) => new(clockLabel, granularity, null);
+
+        public static TranscriptLine ForEntry(TranscriptEntry entry) => new(null, null, entry);
+    }
+
+    /// <summary>The shape the orchestrator journals into <c>DramaSteps.RendersJson</c>.</summary>
+    private sealed record JournaledRenders(IReadOnlyList<RenderRecord> Renders, string? Close);
+}

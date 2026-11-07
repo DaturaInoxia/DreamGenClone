@@ -1,0 +1,481 @@
+using System.Text.Json;
+using DreamGenClone.Application.RolePlay;
+using DreamGenClone.Application.RolePlay.Drama;
+using DreamGenClone.Domain.RolePlay;
+using DreamGenClone.Domain.RolePlay.Drama;
+using DreamGenClone.Domain.RolePlay.Drama.Director;
+using DreamGenClone.Domain.RolePlay.Drama.Rendering;
+using DreamGenClone.Domain.RolePlay.Drama.State;
+using DreamGenClone.Web.Application.Sessions;
+using DreamGenClone.Web.Domain.RolePlay;
+
+namespace DreamGenClone.Web.Application.RolePlay.Drama.Projection;
+
+/// <summary>
+/// B-170 T-S2-41 / DATA-MODEL section 9: the compatibility projector. It writes one committed Drama step into the
+/// legacy reader transcript — one <see cref="RolePlayInteraction"/> per rendered position (plus the <c>Narrative</c>
+/// close) and exactly one <see cref="RolePlayTurn"/> — so the existing UI, export, debug tools, and image pipeline keep
+/// working (A-27, I-11).
+/// <para>
+/// Idempotency: every interaction id is derived from the committed <see cref="DramaStepRecord.StepId"/>, and the turn id
+/// is recorded on that step (<c>DramaSteps.TurnId</c>). Re-projecting the same step therefore replaces its own
+/// interactions instead of appending a second set, and reuses the turn instead of starting another (DATA-MODEL 9.4).
+/// </para>
+/// <para>
+/// A projection failure is a value (<see cref="DramaProjectionResult.Failure"/>) so the orchestrator can emit
+/// <c>DramaProjectionFailed</c> and block the next step without a recovery catch. The journal is never altered here; the
+/// step's <c>ProjectionStepIndex</c> stays behind its head until a catch-up succeeds.
+/// </para>
+/// </summary>
+public sealed class CompatibilityProjector : IDramaStepProjector
+{
+    private const string ProjectionFailureCode = "DRAMA-PRJ-001";
+    private const string TurnKind = "DramaStep";
+    private const string RenderCommand = "DramaRender";
+    private const string CloseCommand = "DramaClose";
+    private const string CloseActorName = "Narrative";
+
+    private readonly ISessionService _sessions;
+    private readonly IRolePlayStateRepository _turns;
+    private readonly IDramaJournalStore _journal;
+
+    public CompatibilityProjector(
+        ISessionService sessions,
+        IRolePlayStateRepository turns,
+        IDramaJournalStore journal)
+    {
+        _sessions = sessions;
+        _turns = turns;
+        _journal = journal;
+    }
+
+    public async Task<DramaProjectionResult> ProjectAsync(
+        DramaProjectionRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        try
+        {
+            return await ProjectCoreAsync(request, cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            if (ex is OperationCanceledException)
+            {
+                throw;
+            }
+
+            if (ex is DramaConfigurationException configuration)
+            {
+                return DramaProjectionResult.Failure(configuration.Code, configuration.Message);
+            }
+
+            return DramaProjectionResult.Failure(
+                ProjectionFailureCode,
+                $"Session '{request.SessionId}' step '{request.StepId}': {ex.Message}");
+        }
+    }
+
+    private async Task<DramaProjectionResult> ProjectCoreAsync(
+        DramaProjectionRequest request,
+        CancellationToken cancellationToken)
+    {
+        ValidateRequest(request);
+
+        var step = await _journal.LoadStepAsync(request.SessionId, request.StepId, cancellationToken);
+        if (step is null)
+        {
+            throw new DramaConfigurationException(
+                ProjectionFailureCode,
+                $"Session '{request.SessionId}' has no journal step '{request.StepId}' to project.");
+        }
+
+        if (step.Status != DramaStepStatus.Committed)
+        {
+            throw new DramaConfigurationException(
+                ProjectionFailureCode,
+                $"Step '{request.StepId}' is {step.Status}; only a committed step is projected to the transcript.");
+        }
+
+        if (step.StepIndex != request.StepIndex)
+        {
+            throw new DramaConfigurationException(
+                ProjectionFailureCode,
+                $"Step '{request.StepId}' is index {step.StepIndex}, but the projection request names index "
+                + $"{request.StepIndex}.");
+        }
+
+        if (step.Kind != request.Kind)
+        {
+            throw new DramaConfigurationException(
+                ProjectionFailureCode,
+                $"Step '{request.StepId}' is a {step.Kind} step, but the projection request says {request.Kind}.");
+        }
+
+        if (step.PlanJson is null)
+        {
+            throw new DramaConfigurationException(
+                ProjectionFailureCode,
+                $"Step '{request.StepId}' has no StepPlan; the projection needs its positions.");
+        }
+
+        var plan = JsonSerializer.Deserialize<StepPlan>(step.PlanJson, DramaJson.Options);
+        if (plan is null)
+        {
+            throw new DramaConfigurationException(
+                ProjectionFailureCode,
+                $"Step '{request.StepId}' has an unreadable StepPlan.");
+        }
+
+        var session = await _sessions.LoadRolePlaySessionAsync(request.SessionId, cancellationToken);
+        if (session is null)
+        {
+            throw new DramaConfigurationException(
+                ProjectionFailureCode,
+                $"Session '{request.SessionId}' has no role-play session header; the Drama engine cannot project its "
+                + "reader transcript.");
+        }
+
+        var calls = await LoadCallsAsync(request.SessionId, cancellationToken);
+        var positions = PositionsByAgent(plan, request.StepId);
+        var interactions = BuildInteractions(request, positions, calls);
+        MergeInteractions(session, request.StepId, interactions);
+
+        session.EngineKind = RolePlayEngineKind.Drama;
+        if (request.Kind == DramaStepKind.Closing)
+        {
+            session.Status = RolePlaySessionStatus.Completed;
+        }
+        else
+        {
+            session.Status = RolePlaySessionStatus.InProgress;
+        }
+
+        session.ModifiedAt = DateTime.UtcNow;
+        await _sessions.SaveRolePlaySessionAsync(session, cancellationToken);
+
+        var outputIds = new List<string>(interactions.Count);
+        foreach (var interaction in interactions)
+        {
+            outputIds.Add(interaction.Id);
+        }
+
+        var turnId = await ProjectTurnAsync(request, step, outputIds, cancellationToken);
+        return DramaProjectionResult.Projected(turnId);
+    }
+
+    private async Task<string> ProjectTurnAsync(
+        DramaProjectionRequest request,
+        DramaStepRecord step,
+        IReadOnlyList<string> outputIds,
+        CancellationToken cancellationToken)
+    {
+        if (!string.IsNullOrWhiteSpace(step.TurnId))
+        {
+            var turns = await _turns.LoadTurnsAsync(request.SessionId, take: 500, cancellationToken: cancellationToken);
+            var existing = FindTurn(turns, step.TurnId);
+            if (existing is null)
+            {
+                throw new DramaConfigurationException(
+                    ProjectionFailureCode,
+                    $"Step '{request.StepId}' records turn '{step.TurnId}', but that turn does not exist in session "
+                    + $"'{request.SessionId}'.");
+            }
+
+            await _turns.CompleteTurnAsync(
+                request.SessionId,
+                existing.TurnId,
+                outputIds,
+                succeeded: true,
+                failureReason: null,
+                cancellationToken: cancellationToken);
+            return existing.TurnId;
+        }
+
+        var turn = await _turns.StartTurnAsync(
+            request.SessionId,
+            TurnKind,
+            request.TriggerSource,
+            request.InitiatorDisplayName,
+            inputInteractionId: null,
+            cancellationToken: cancellationToken);
+
+        await _turns.CompleteTurnAsync(
+            request.SessionId,
+            turn.TurnId,
+            outputIds,
+            succeeded: true,
+            failureReason: null,
+            cancellationToken: cancellationToken);
+
+        await _journal.SetStepTurnIdAsync(request.SessionId, request.StepId, turn.TurnId, cancellationToken);
+        return turn.TurnId;
+    }
+
+    private static RolePlayTurn? FindTurn(IReadOnlyList<RolePlayTurn> turns, string turnId)
+    {
+        foreach (var turn in turns)
+        {
+            if (string.Equals(turn.TurnId, turnId, StringComparison.Ordinal))
+            {
+                return turn;
+            }
+        }
+
+        return null;
+    }
+
+    private List<RolePlayInteraction> BuildInteractions(
+        DramaProjectionRequest request,
+        IReadOnlyDictionary<string, PositionPlan> positions,
+        IReadOnlyDictionary<string, DramaLlmCallRecord> calls)
+    {
+        var interactions = new List<RolePlayInteraction>(request.Renders.Count + 1);
+
+        foreach (var render in request.Renders)
+        {
+            if (string.IsNullOrWhiteSpace(render.AgentId))
+            {
+                throw new DramaConfigurationException(
+                    ProjectionFailureCode,
+                    $"Step '{request.StepId}' has a render with no agent id.");
+            }
+
+            if (!positions.TryGetValue(render.AgentId, out var position))
+            {
+                throw new DramaConfigurationException(
+                    ProjectionFailureCode,
+                    $"Step '{request.StepId}' has no plan position for rendered agent '{render.AgentId}'.");
+            }
+
+            if (!request.AgentDisplayNames.TryGetValue(render.AgentId, out var displayName)
+                || string.IsNullOrWhiteSpace(displayName))
+            {
+                throw new DramaConfigurationException(
+                    ProjectionFailureCode,
+                    $"Step '{request.StepId}' has no display name for rendered agent '{render.AgentId}'.");
+            }
+
+            var interactionType = InteractionType.Npc;
+            if (position.Control == AgentControl.Operator)
+            {
+                interactionType = InteractionType.User;
+            }
+
+            var interaction = new RolePlayInteraction
+            {
+                Id = DramaProjectionIds.PositionInteractionId(request.StepId, render.AgentId),
+                InteractionType = interactionType,
+                ActorName = displayName,
+                Content = ReaderText(render, request.StepId, render.AgentId),
+                CreatedAt = DateTime.UtcNow,
+                GeneratedByCommand = RenderCommand,
+            };
+
+            ApplyModel(interaction, calls, FirstCallId(render), request.StepId, render.AgentId);
+            interactions.Add(interaction);
+        }
+
+        if (request.CloseText is not null)
+        {
+            var closeText = request.CloseText.Trim();
+            if (closeText.Length == 0)
+            {
+                throw new DramaConfigurationException(
+                    ProjectionFailureCode,
+                    $"Step '{request.StepId}' has an empty reader close; a close that exists must carry text.");
+            }
+
+            var close = new RolePlayInteraction
+            {
+                Id = DramaProjectionIds.CloseInteractionId(request.StepId),
+                InteractionType = InteractionType.System,
+                ActorName = CloseActorName,
+                Content = closeText,
+                CreatedAt = DateTime.UtcNow,
+                GeneratedByCommand = CloseCommand,
+            };
+
+            ApplyModel(close, calls, request.CloseCallId, request.StepId, CloseActorName);
+            interactions.Add(close);
+        }
+
+        return interactions;
+    }
+
+    private static void ApplyModel(
+        RolePlayInteraction interaction,
+        IReadOnlyDictionary<string, DramaLlmCallRecord> calls,
+        string? callId,
+        string stepId,
+        string agentId)
+    {
+        if (callId is null)
+        {
+            return;
+        }
+
+        if (!calls.TryGetValue(callId, out var call))
+        {
+            throw new DramaConfigurationException(
+                ProjectionFailureCode,
+                $"Step '{stepId}' names journaled call '{callId}' for '{agentId}', but that call does not exist.");
+        }
+
+        interaction.GeneratedByModelId = call.ModelIdentifier;
+        interaction.GeneratedByModelName = call.ModelIdentifier;
+        interaction.GeneratedByProvider = call.ProviderName;
+    }
+
+    private static string? FirstCallId(RenderRecord render)
+    {
+        foreach (var callId in render.CallIds)
+        {
+            if (!string.IsNullOrWhiteSpace(callId))
+            {
+                return callId;
+            }
+        }
+
+        return null;
+    }
+
+    private static string ReaderText(RenderRecord render, string stepId, string agentId)
+    {
+        var paragraphs = new List<string>(render.Covert.Count + 2);
+
+        if (!string.IsNullOrWhiteSpace(render.Public))
+        {
+            paragraphs.Add(render.Public.Trim());
+        }
+
+        foreach (var segment in render.Covert)
+        {
+            if (!string.IsNullOrWhiteSpace(segment.Text))
+            {
+                paragraphs.Add(segment.Text.Trim());
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(render.Private))
+        {
+            paragraphs.Add("*" + render.Private.Trim() + "*");
+        }
+
+        if (paragraphs.Count == 0)
+        {
+            throw new DramaConfigurationException(
+                ProjectionFailureCode,
+                $"Step '{stepId}' has no reader text for rendered agent '{agentId}'.");
+        }
+
+        return string.Join("\n\n", paragraphs);
+    }
+
+    private static SortedDictionary<string, PositionPlan> PositionsByAgent(StepPlan plan, string stepId)
+    {
+        var positions = new SortedDictionary<string, PositionPlan>(StringComparer.Ordinal);
+        foreach (var position in plan.Positions)
+        {
+            if (positions.ContainsKey(position.AgentId))
+            {
+                throw new DramaConfigurationException(
+                    ProjectionFailureCode,
+                    $"Step '{stepId}' has two plan positions for agent '{position.AgentId}'.");
+            }
+
+            positions[position.AgentId] = position;
+        }
+
+        return positions;
+    }
+
+    private static void MergeInteractions(
+        RolePlaySession session,
+        string stepId,
+        IReadOnlyList<RolePlayInteraction> projected)
+    {
+        var replacements = new SortedDictionary<string, RolePlayInteraction>(StringComparer.Ordinal);
+        foreach (var interaction in projected)
+        {
+            replacements[interaction.Id] = interaction;
+        }
+
+        var merged = new List<RolePlayInteraction>(session.Interactions.Count + projected.Count);
+        var emitted = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var existing in session.Interactions)
+        {
+            if (replacements.TryGetValue(existing.Id, out var replacement))
+            {
+                merged.Add(replacement);
+                emitted.Add(existing.Id);
+                continue;
+            }
+
+            if (DramaProjectionIds.IsForStep(existing.Id, stepId))
+            {
+                // A retry of the same step changes its positions; stale rows of that step are replaced, never kept.
+                continue;
+            }
+
+            merged.Add(existing);
+        }
+
+        foreach (var interaction in projected)
+        {
+            if (emitted.Add(interaction.Id))
+            {
+                merged.Add(interaction);
+            }
+        }
+
+        session.Interactions = merged;
+    }
+
+    private async Task<SortedDictionary<string, DramaLlmCallRecord>> LoadCallsAsync(
+        string sessionId,
+        CancellationToken cancellationToken)
+    {
+        var calls = await _journal.LoadLlmCallsAsync(sessionId, cancellationToken);
+        var byId = new SortedDictionary<string, DramaLlmCallRecord>(StringComparer.Ordinal);
+        foreach (var call in calls)
+        {
+            byId[call.CallId] = call;
+        }
+
+        return byId;
+    }
+
+    private static void ValidateRequest(DramaProjectionRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(request.SessionId))
+        {
+            throw new DramaConfigurationException(
+                ProjectionFailureCode,
+                "A projection request requires a session id.");
+        }
+
+        if (string.IsNullOrWhiteSpace(request.StepId))
+        {
+            throw new DramaConfigurationException(
+                ProjectionFailureCode,
+                $"Session '{request.SessionId}' supplied a projection request with no step id.");
+        }
+
+        if (string.IsNullOrWhiteSpace(request.TriggerSource))
+        {
+            throw new DramaConfigurationException(
+                ProjectionFailureCode,
+                $"Step '{request.StepId}' has no trigger source; the legacy turn requires one.");
+        }
+
+        if (string.IsNullOrWhiteSpace(request.InitiatorDisplayName))
+        {
+            throw new DramaConfigurationException(
+                ProjectionFailureCode,
+                $"Step '{request.StepId}' has no initiator display name; the legacy turn requires one.");
+        }
+    }
+}

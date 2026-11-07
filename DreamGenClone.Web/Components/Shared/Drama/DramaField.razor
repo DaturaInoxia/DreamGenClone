@@ -1,0 +1,93 @@
+@using DreamGenClone.Web.Application.RolePlay.Drama.Editors
+
+<div class="mb-3 drama-field" data-field="@Field.JsonPath">
+    <label class="form-label small fw-semibold">
+        @Field.Label
+        @if (Field.Required)
+        {
+            <span class="text-danger" title="Required">*</span>
+        }
+    </label>
+
+    @switch (Field.Editor)
+    {
+        case DramaFieldEditor.Text:
+            <DramaFieldText Model="Model" Path="@Path" />
+            break;
+        case DramaFieldEditor.Number:
+            <DramaFieldNumber Model="Model" Path="@Path" Field="Field" />
+            break;
+        case DramaFieldEditor.Bool:
+            <DramaFieldBool Model="Model" Path="@Path" />
+            break;
+        case DramaFieldEditor.Enum:
+            <DramaFieldEnum Model="Model" Path="@Path" Field="Field" />
+            break;
+        case DramaFieldEditor.Tags:
+            <DramaFieldTags Model="Model" Path="@Path" />
+            break;
+        case DramaFieldEditor.Cel:
+            <DramaFieldCel Model="Model" Path="@Path" Field="Field" Bindings="Bindings" />
+            break;
+        case DramaFieldEditor.CelList:
+            <DramaFieldCelList Model="Model" Path="@Path" Field="Field" Bindings="Bindings" />
+            break;
+        case DramaFieldEditor.Json:
+            <DramaFieldJson Model="Model" Path="@Path" />
+            break;
+        case DramaFieldEditor.Picker:
+            <DramaPicker Kind="@ReferenceKind" Scope="@Scope" Value="@Model.GetText(Path)" ValueChanged="OnPicked" />
+            break;
+        case DramaFieldEditor.PickerList:
+            <DramaFieldPickerList Model="Model" Path="@Path" Field="Field" Scope="@Scope" />
+            break;
+        case DramaFieldEditor.List:
+            <DramaFieldList Model="Model" Path="@Path" Field="Field" Scope="@Scope" Bindings="Bindings" />
+            break;
+        default:
+            throw new InvalidOperationException($"Field '{Field.JsonPath}' uses an editor the framework does not render.");
+    }
+
+    <div class="form-text">@Field.Help</div>
+    <div class="form-text"><span class="fw-semibold">Example:</span> <code>@Field.Example</code></div>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public DramaEditorModel Model { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public DramaFieldDescriptor Field { get; set; } = null!;
+
+    /// <summary>The absolute payload path this field binds to (a list row supplies its own prefix).</summary>
+    [Parameter, EditorRequired]
+    public string Path { get; set; } = null!;
+
+    /// <summary>The scope reference pickers resolve in.</summary>
+    [Parameter, EditorRequired]
+    public string Scope { get; set; } = null!;
+
+    /// <summary>
+    /// The role names the field's CEL context binds (empty in the generic form, which has no entry-specific roles). A
+    /// purpose-built editor passes its storylet or recognizer roles so the CEL editor validates against them.
+    /// </summary>
+    [Parameter]
+    public IReadOnlyList<string> Bindings { get; set; } = Array.Empty<string>();
+
+    private string ReferenceKind => Field.ReferenceKind
+        ?? throw new InvalidOperationException($"Field '{Field.JsonPath}' is a picker without a reference kind.");
+
+    private Task OnPicked(string value)
+    {
+        if (value.Length == 0)
+        {
+            Model.Clear(Path);
+        }
+        else
+        {
+            Model.SetText(Path, value);
+        }
+
+        return Task.CompletedTask;
+    }
+}

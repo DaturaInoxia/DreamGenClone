@@ -1,0 +1,604 @@
+using System.Text.Json;
+using DreamGenClone.Application.Abstractions;
+using DreamGenClone.Application.RolePlay.Drama;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+using DreamGenClone.Domain.RolePlay.Drama.Director;
+using DreamGenClone.Domain.RolePlay.Drama.Extraction;
+using DreamGenClone.Domain.RolePlay.Drama.Genesis;
+using DreamGenClone.Domain.RolePlay.Drama.Random;
+using DreamGenClone.Domain.RolePlay.Drama.Rendering;
+using DreamGenClone.Domain.RolePlay.Drama.Social;
+using DreamGenClone.Domain.RolePlay.Drama.State;
+using DreamGenClone.Domain.RolePlay.Drama.Verification;
+
+namespace DreamGenClone.Web.Application.RolePlay.Drama.Events;
+
+/// <summary>
+/// B-170 DATA-MODEL section 13: every Drama debug event, in one place. Each factory fixes the event kind, the
+/// <c>CorrelationId = StepId</c> contract, and the exact <c>MetadataJson</c> shape so the orchestrator, the repair loop,
+/// the clients, and the genesis/catalog services cannot drift apart or invent a second payload shape.
+/// <para>
+/// Events reference journal ids (step, call, fact) instead of embedding prompts or transcripts, per ARCHITECTURE-V2
+/// section 21. The sink remains the existing <see cref="IRolePlayDebugEventSink"/>.
+/// </para>
+/// </summary>
+public static class DramaDebugEvents
+{
+    public const string StepStarted = "DramaStepStarted";
+    public const string ConfigResolved = "DramaConfigResolved";
+    public const string WorldAdvanced = "DramaWorldAdvanced";
+    public const string IntentionsComputed = "DramaIntentionsComputed";
+    public const string StoryletSelected = "DramaStoryletSelected";
+    public const string CheckResolved = "DramaCheckResolved";
+    public const string ContractIssued = "DramaContractIssued";
+    public const string RenderCompleted = "DramaRenderCompleted";
+    public const string VerifierResult = "DramaVerifierResult";
+    public const string RepairAttempt = "DramaRepairAttempt";
+    public const string ProseDeviation = "DramaProseDeviation";
+    public const string ExtractionResult = "DramaExtractionResult";
+    public const string FactCommitted = "DramaFactCommitted";
+    public const string BeliefChanged = "DramaBeliefChanged";
+    public const string MilestoneRecorded = "DramaMilestoneRecorded";
+    public const string ArcRecognized = "DramaArcRecognized";
+    public const string SteerApplied = "DramaSteerApplied";
+    public const string BoundaryBlocked = "DramaBoundaryBlocked";
+    public const string GenesisCompleted = "DramaGenesisCompleted";
+    public const string ProjectionFailed = "DramaProjectionFailed";
+    public const string StepCommitted = "DramaStepCommitted";
+    public const string StepFailed = "DramaStepFailed";
+
+    /// <summary><c>{stepIndex, input}</c> where <c>input</c> is the classified step input.</summary>
+    public static RolePlayDebugEventRecord StepStartedEvent(
+        string sessionId,
+        string stepId,
+        int stepIndex,
+        string inputKind,
+        IReadOnlyDictionary<string, string> operatorPositions,
+        string? pickedStoryletId)
+        => Create(
+            sessionId,
+            stepId,
+            StepStarted,
+            "Information",
+            actorName: null,
+            modelIdentifier: null,
+            providerName: null,
+            durationMs: null,
+            $"Step {stepIndex} of session '{sessionId}' started ({inputKind}).",
+            new
+            {
+                stepIndex,
+                input = new
+                {
+                    kind = inputKind,
+                    operatorPositions,
+                    pickedStoryletId,
+                },
+            });
+
+    /// <summary><c>{kind, entryId, version, scope, source}</c> — the winning catalog entry and its scope.</summary>
+    public static RolePlayDebugEventRecord ConfigResolvedEvent(
+        string sessionId,
+        string kind,
+        string entryId,
+        int version,
+        string scope,
+        string source)
+        => Create(
+            sessionId,
+            null,
+            ConfigResolved,
+            "Information",
+            actorName: null,
+            modelIdentifier: null,
+            providerName: null,
+            durationMs: null,
+            $"Resolved {kind}/{entryId} from the {source} scope ({scope}).",
+            new { kind, entryId, version, scope, source });
+
+    /// <summary><c>{clockStart, clockEnd, tempo, draw}</c> plus the draw index for replay correlation.</summary>
+    public static RolePlayDebugEventRecord WorldAdvancedEvent(
+        string sessionId,
+        string stepId,
+        int clockStart,
+        int clockEnd,
+        string tempo,
+        RngDraw draw)
+        => Create(
+            sessionId,
+            stepId,
+            WorldAdvanced,
+            "Information",
+            actorName: null,
+            modelIdentifier: null,
+            providerName: null,
+            durationMs: null,
+            $"Advanced the clock from {clockStart} to {clockEnd} minutes at '{tempo}'.",
+            new
+            {
+                clockStart,
+                clockEnd,
+                tempo,
+                draw = draw.Value,
+                drawIndex = draw.Index,
+            });
+
+    /// <summary><c>{agents: {agentId: {agendaTag: strength}}}</c> from the derived-intentions snapshot.</summary>
+    public static RolePlayDebugEventRecord IntentionsComputedEvent(
+        string sessionId,
+        string stepId,
+        IntentionsSnapshot intentions)
+        => Create(
+            sessionId,
+            stepId,
+            IntentionsComputed,
+            "Information",
+            actorName: null,
+            modelIdentifier: null,
+            providerName: null,
+            durationMs: null,
+            $"Computed {intentions.Intentions.Count} live intention(s).",
+            new { agents = intentions.ToEventPayload() });
+
+    /// <summary>The DATA-MODEL 8 <c>EligibilityReport</c> itself.</summary>
+    public static RolePlayDebugEventRecord StoryletSelectedEvent(
+        string sessionId,
+        string stepId,
+        EligibilityReport report)
+        => Create(
+            sessionId,
+            stepId,
+            StoryletSelected,
+            "Information",
+            actorName: null,
+            modelIdentifier: null,
+            providerName: null,
+            durationMs: null,
+            $"Selected storylet '{report.Drawn}'.",
+            report);
+
+    /// <summary><c>{checkId, subject, propensity, terms, draw, outcome}</c>.</summary>
+    public static RolePlayDebugEventRecord CheckResolvedEvent(
+        string sessionId,
+        string stepId,
+        ResolvedCheck check)
+        => Create(
+            sessionId,
+            stepId,
+            CheckResolved,
+            "Information",
+            actorName: null,
+            modelIdentifier: null,
+            providerName: null,
+            durationMs: null,
+            $"Resolved check '{check.CheckId}' as '{check.OutcomeId}'.",
+            new
+            {
+                checkId = check.CheckId,
+                subject = check.SubjectAgentId,
+                propensity = check.Propensity.Effective,
+                terms = new
+                {
+                    raw = check.Propensity.Raw,
+                    scale = check.Propensity.Scale,
+                    effective = check.Propensity.Effective,
+                },
+                draw = check.Draw,
+                outcome = check.OutcomeId,
+            });
+
+    /// <summary><c>{agentId, contract}</c>.</summary>
+    public static RolePlayDebugEventRecord ContractIssuedEvent(
+        string sessionId,
+        string stepId,
+        string agentId,
+        string contract)
+        => Create(
+            sessionId,
+            stepId,
+            ContractIssued,
+            "Information",
+            actorName: agentId,
+            modelIdentifier: null,
+            providerName: null,
+            durationMs: null,
+            $"Issued the beat contract for '{agentId}'.",
+            new { agentId, contract });
+
+    /// <summary>
+    /// <c>{agentId, callId, durationMs, channels: {public, covert, private} lengths}</c>; a render that did not parse
+    /// reports <c>parsed: false</c> because it has no channels.
+    /// </summary>
+    public static RolePlayDebugEventRecord RenderCompletedEvent(
+        string sessionId,
+        string stepId,
+        string agentId,
+        DramaLlmCallRecord call,
+        RenderRecord? record)
+    {
+        if (record is null)
+        {
+            return Create(
+                sessionId,
+                stepId,
+                RenderCompleted,
+                "Warning",
+                agentId,
+                call.ModelIdentifier,
+                call.ProviderName,
+                call.DurationMs,
+                $"Rendered position '{agentId}' of step '{stepId}' (unparsed).",
+                new { agentId, callId = call.CallId, durationMs = call.DurationMs, parsed = false });
+        }
+
+        var covertLength = 0;
+        foreach (var segment in record.Covert)
+        {
+            covertLength += segment.Text.Length;
+        }
+
+        return Create(
+            sessionId,
+            stepId,
+            RenderCompleted,
+            "Information",
+            agentId,
+            call.ModelIdentifier,
+            call.ProviderName,
+            call.DurationMs,
+            $"Rendered position '{agentId}' of step '{stepId}'.",
+            new
+            {
+                agentId,
+                callId = call.CallId,
+                durationMs = call.DurationMs,
+                channels = new
+                {
+                    @public = record.Public.Length,
+                    covert = covertLength,
+                    @private = record.Private.Length,
+                },
+            });
+    }
+
+    /// <summary>The DATA-MODEL 8 <c>VerificationRecord</c> as <c>{attempt, pass, violations}</c>.</summary>
+    public static RolePlayDebugEventRecord VerifierResultEvent(
+        string sessionId,
+        string stepId,
+        VerificationRecord record)
+    {
+        var violations = new List<object>(record.Violations.Count);
+        foreach (var violation in record.Violations)
+        {
+            violations.Add(new
+            {
+                agentId = violation.AgentId,
+                @class = VerificationClasses.Name(violation.Class),
+                evidence = violation.Evidence,
+            });
+        }
+
+        var severity = "Warning";
+        if (record.Pass)
+        {
+            severity = "Information";
+        }
+
+        return Create(
+            sessionId,
+            stepId,
+            VerifierResult,
+            severity,
+            actorName: null,
+            modelIdentifier: null,
+            providerName: null,
+            durationMs: null,
+            record.Pass
+                ? $"Step '{stepId}' passed verification on attempt {record.Attempt}."
+                : $"Step '{stepId}' reported {record.Violations.Count} violation(s) on attempt {record.Attempt}.",
+            new { attempt = record.Attempt, pass = record.Pass, violations });
+    }
+
+    /// <summary><c>{agentId, attempt, violations}</c> before a re-render quotes the violations.</summary>
+    public static RolePlayDebugEventRecord RepairAttemptEvent(
+        string sessionId,
+        string stepId,
+        string agentId,
+        int attempt,
+        IReadOnlyList<VerificationViolation> violations)
+    {
+        var quoted = new List<object>(violations.Count);
+        foreach (var violation in violations)
+        {
+            quoted.Add(new
+            {
+                @class = VerificationClasses.Name(violation.Class),
+                evidence = violation.Evidence,
+            });
+        }
+
+        return Create(
+            sessionId,
+            stepId,
+            RepairAttempt,
+            "Warning",
+            agentId,
+            modelIdentifier: null,
+            providerName: null,
+            durationMs: null,
+            $"Re-rendering position '{agentId}' of step '{stepId}' (attempt {attempt}) with {violations.Count} violation(s) quoted.",
+            new { agentId, attempt, violations = quoted });
+    }
+
+    /// <summary><c>{class, policy, evidence}</c> for an accepted deviation.</summary>
+    public static RolePlayDebugEventRecord ProseDeviationEvent(
+        string sessionId,
+        string stepId,
+        string agentId,
+        VerificationClass violationClass,
+        VerifierAction policy,
+        string evidence)
+        => Create(
+            sessionId,
+            stepId,
+            ProseDeviation,
+            "Warning",
+            agentId,
+            modelIdentifier: null,
+            providerName: null,
+            durationMs: null,
+            $"Step '{stepId}' accepted a {VerificationClasses.Name(violationClass)} deviation.",
+            new
+            {
+                @class = VerificationClasses.Name(violationClass),
+                policy = policy.ToString(),
+                evidence,
+            });
+
+    /// <summary><c>{facts, reconciliation}</c> — the extraction output and its reconciliation against the plan.</summary>
+    public static RolePlayDebugEventRecord ExtractionResultEvent(
+        string sessionId,
+        string stepId,
+        IReadOnlyList<ExtractedFact> facts,
+        ReconciliationResult reconciliation)
+        => Create(
+            sessionId,
+            stepId,
+            ExtractionResult,
+            "Information",
+            actorName: null,
+            modelIdentifier: null,
+            providerName: null,
+            durationMs: null,
+            $"Step '{stepId}' extracted {facts.Count} load-bearing fact(s).",
+            new { facts, reconciliation });
+
+    /// <summary><c>{factId, factTypeId, args, provenance, channel}</c> for one committed fact.</summary>
+    public static RolePlayDebugEventRecord FactCommittedEvent(string sessionId, string stepId, Fact fact)
+        => Create(
+            sessionId,
+            stepId,
+            FactCommitted,
+            "Information",
+            actorName: null,
+            modelIdentifier: null,
+            providerName: null,
+            durationMs: null,
+            $"Step '{stepId}' committed fact '{fact.FactId}' ({fact.FactTypeId}).",
+            new
+            {
+                factId = fact.FactId,
+                factTypeId = fact.FactTypeId,
+                args = fact.Args,
+                provenance = fact.Provenance,
+                channel = fact.Channel,
+            });
+
+    /// <summary><c>{holderId, propositionKey, before, after}</c>; null <paramref name="before"/> means no prior belief.</summary>
+    public static RolePlayDebugEventRecord BeliefChangedEvent(
+        string sessionId,
+        string stepId,
+        BeliefUpdate update,
+        bool? before)
+        => Create(
+            sessionId,
+            stepId,
+            BeliefChanged,
+            "Information",
+            actorName: null,
+            modelIdentifier: null,
+            providerName: null,
+            durationMs: null,
+            $"Step '{stepId}' changed belief '{update.PropositionKey}' of '{update.HolderId}'.",
+            new
+            {
+                holderId = update.HolderId,
+                propositionKey = update.PropositionKey,
+                before,
+                after = update.BelievedValue,
+            });
+
+    /// <summary><c>{recognizerId, milestoneId, factId}</c>.</summary>
+    public static RolePlayDebugEventRecord MilestoneRecordedEvent(
+        string sessionId,
+        string stepId,
+        MilestoneUpdate milestone)
+        => Create(
+            sessionId,
+            stepId,
+            MilestoneRecorded,
+            "Information",
+            actorName: null,
+            modelIdentifier: null,
+            providerName: null,
+            durationMs: null,
+            $"Step '{stepId}' recorded milestone '{milestone.RecognizerId}:{milestone.MilestoneId}'.",
+            new
+            {
+                recognizerId = milestone.RecognizerId,
+                milestoneId = milestone.MilestoneId,
+                factId = milestone.FactId,
+            });
+
+    /// <summary><c>{instanceId, recognizerId, bindings, basin?}</c>.</summary>
+    public static RolePlayDebugEventRecord ArcRecognizedEvent(string sessionId, string stepId, ArcInstance arc)
+        => Create(
+            sessionId,
+            stepId,
+            ArcRecognized,
+            "Information",
+            actorName: null,
+            modelIdentifier: null,
+            providerName: null,
+            durationMs: null,
+            $"Step '{stepId}' recognized arc instance '{arc.InstanceId}' at basin '{arc.Basin}'.",
+            new
+            {
+                instanceId = arc.InstanceId,
+                recognizerId = arc.RecognizerId,
+                bindings = arc.Bindings,
+                basin = arc.Basin,
+            });
+
+    /// <summary><c>{text, target, rationalization?}</c> for an accepted operator steer.</summary>
+    public static RolePlayDebugEventRecord SteerAppliedEvent(
+        string sessionId,
+        string stepId,
+        string text,
+        string target,
+        string? rationalization)
+        => Create(
+            sessionId,
+            stepId,
+            SteerApplied,
+            "Information",
+            actorName: null,
+            modelIdentifier: null,
+            providerName: null,
+            durationMs: null,
+            $"Step '{stepId}' applied a steer to '{target}'.",
+            new { text, target, rationalization });
+
+    /// <summary><c>{ruleId, stage, evidence}</c> for a hard-boundary rejection.</summary>
+    public static RolePlayDebugEventRecord BoundaryBlockedEvent(
+        string sessionId,
+        string stepId,
+        string? ruleId,
+        string stage,
+        string evidence)
+        => Create(
+            sessionId,
+            stepId,
+            BoundaryBlocked,
+            "Warning",
+            actorName: null,
+            modelIdentifier: null,
+            providerName: null,
+            durationMs: null,
+            $"Step '{stepId}' was blocked by a hard boundary at '{stage}'.",
+            new { ruleId, stage, evidence });
+
+    /// <summary><c>{mode, acceptedBy, diagnostics, stateHash}</c>.</summary>
+    public static RolePlayDebugEventRecord GenesisCompletedEvent(
+        string sessionId,
+        string stepId,
+        string mode,
+        string? acceptedBy,
+        IReadOnlyList<GenesisDiagnostic> diagnostics,
+        string stateHash)
+        => Create(
+            sessionId,
+            stepId,
+            GenesisCompleted,
+            "Information",
+            actorName: null,
+            modelIdentifier: null,
+            providerName: null,
+            durationMs: null,
+            $"Genesis accepted for session '{sessionId}' ({mode}).",
+            new { mode, acceptedBy, diagnostics, stateHash });
+
+    /// <summary><c>{stepIndex, code, error}</c>; the journal step is already committed when this is emitted.</summary>
+    public static RolePlayDebugEventRecord ProjectionFailedEvent(
+        string sessionId,
+        string stepId,
+        int stepIndex,
+        string? code,
+        string? error)
+        => Create(
+            sessionId,
+            stepId,
+            ProjectionFailed,
+            "Error",
+            actorName: null,
+            modelIdentifier: null,
+            providerName: null,
+            durationMs: null,
+            $"Step {stepIndex} committed but its transcript projection failed.",
+            new { stepIndex, code, error });
+
+    /// <summary><c>{stepIndex, stateHash, durationMs, calls}</c>.</summary>
+    public static RolePlayDebugEventRecord StepCommittedEvent(
+        string sessionId,
+        string stepId,
+        int stepIndex,
+        string stateHash,
+        int durationMs,
+        int calls)
+        => Create(
+            sessionId,
+            stepId,
+            StepCommitted,
+            "Information",
+            actorName: null,
+            modelIdentifier: null,
+            providerName: null,
+            durationMs,
+            $"Step {stepIndex} committed at state hash {stateHash}.",
+            new { stepIndex, stateHash, durationMs, calls });
+
+    /// <summary><c>{stepIndex, code, message, stage}</c> for a failed step attempt.</summary>
+    public static RolePlayDebugEventRecord StepFailedEvent(
+        string sessionId,
+        string stepId,
+        int stepIndex,
+        string code,
+        string message,
+        string stage)
+        => Create(
+            sessionId,
+            stepId,
+            StepFailed,
+            "Error",
+            actorName: null,
+            modelIdentifier: null,
+            providerName: null,
+            durationMs: null,
+            $"Step {stepIndex} failed at '{stage}' with {code}.",
+            new { stepIndex, code, message, stage });
+
+    private static RolePlayDebugEventRecord Create(
+        string sessionId,
+        string? correlationId,
+        string eventKind,
+        string severity,
+        string? actorName,
+        string? modelIdentifier,
+        string? providerName,
+        int? durationMs,
+        string summary,
+        object metadata)
+        => new()
+        {
+            SessionId = sessionId,
+            CorrelationId = correlationId,
+            EventKind = eventKind,
+            Severity = severity,
+            ActorName = actorName,
+            ModelIdentifier = modelIdentifier,
+            ProviderName = providerName,
+            DurationMs = durationMs,
+            Summary = summary,
+            MetadataJson = JsonSerializer.Serialize(metadata, DramaJson.Options),
+        };
+}

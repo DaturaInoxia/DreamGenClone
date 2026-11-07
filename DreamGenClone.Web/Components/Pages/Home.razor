@@ -1,5 +1,6 @@
 @page "/"
 @rendermode InteractiveServer
+@using DreamGenClone.Web.Application.RolePlay
 @using DreamGenClone.Web.Application.Sessions
 @using DreamGenClone.Application.Processing
 
@@ -42,7 +43,7 @@
                                     <div class="fw-semibold text-truncate">@session.Title</div>
                                     <small class="text-muted">@session.LastUpdatedUtc.ToLocalTime().ToString("g") &middot; @session.Status &middot; @session.InteractionCount interactions</small>
                                 </div>
-                                <a href="roleplay/workspace/@session.Id" class="btn btn-sm btn-outline-success flex-shrink-0">Resume</a>
+                                <a href="@RolePlayRoutes.GetSessionWorkspace(session.Id, session.EngineKind)" class="btn btn-sm btn-outline-success flex-shrink-0">Resume</a>
                             </div>
                         }
                     }

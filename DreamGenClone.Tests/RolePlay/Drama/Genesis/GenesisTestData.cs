@@ -1,0 +1,321 @@
+using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+using DreamGenClone.Domain.RolePlay.Drama.Genesis;
+using DreamGenClone.Domain.RolePlay.Drama.State;
+using Range = DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads.Range;
+
+namespace DreamGenClone.Tests.RolePlay.Drama.Genesis;
+
+/// <summary>
+/// Crafted B-193 genesis inputs for the domain, client, and service tests. The Party-like setup has four cast members
+/// (wife, husband, other man, background host), one intimate pair, one marriage, the 13 seed rules, and one click rule.
+/// Tests replace single pieces to craft a diagnostic.
+/// </summary>
+internal static class GenesisTestData
+{
+    public const string ScenarioId = "sc-party";
+    public const string Becky = "becky";
+    public const string Ken = "ken";
+    public const string Dean = "dean";
+    public const string Host = "host";
+
+    public const string WifePreset = "wife.devoted";
+    public const string HusbandPreset = "husband.caring";
+    public const string OtherManPreset = "om.charmer";
+    public const string BackgroundPreset = "bg.host";
+    public const string SexualSelfPreset = "sexself.balanced";
+    public const string MarriagePreset = "marriage.routine";
+    public const string OriginPreset = "origin.husband-best-friend";
+
+    public static EngineSettings Engine(decimal clickSpread = 10m)
+        => new(
+            1,
+            0,
+            3,
+            0.5m,
+            clickSpread,
+            1,
+            new SectionBudgets(1, 1, 1, 1, 1, 1, 1, 1),
+            new ChannelFormat("[public]", "[covert]", "[private]"),
+            [new ModelSeed("DramaGenesis", 0.4m, 0.9m, 2000, "none")],
+            new AutoPlay(10),
+            new SessionDefaults(0.5m, 1m, 1, 5, GenesisMode.Review));
+
+    public static SessionSettings Settings(GenesisMode mode = GenesisMode.Review)
+        => new(
+            [],
+            0.5m,
+            1m,
+            new IntensitySettings(1, 5, null),
+            new SortedDictionary<string, AgentControl>(StringComparer.Ordinal),
+            "none",
+            mode,
+            false);
+
+    public static SortedDictionary<string, CharacterPreset> Presets()
+    {
+        var presets = new SortedDictionary<string, CharacterPreset>(StringComparer.Ordinal)
+        {
+            [WifePreset] = PersonalityPreset(WifePreset, "wife"),
+            [HusbandPreset] = PersonalityPreset(HusbandPreset, "husband"),
+            [OtherManPreset] = PersonalityPreset(OtherManPreset, "other"),
+            [BackgroundPreset] = PersonalityPreset(BackgroundPreset, "background"),
+            [SexualSelfPreset] = SexualSelfPresetDefinition(),
+            [MarriagePreset] = MarriagePresetDefinition(),
+        };
+
+        return presets;
+    }
+
+    public static SortedDictionary<string, CharacterDefinition> Characters()
+    {
+        var characters = new SortedDictionary<string, CharacterDefinition>(StringComparer.Ordinal)
+        {
+            ["char.becky"] = Character("char.becky", WifePreset, ["permanent-harm", "non-consent"]),
+            ["char.ken"] = Character("char.ken", HusbandPreset, ["non-consent"]),
+            ["char.dean"] = Character("char.dean", OtherManPreset, []),
+            ["char.host"] = Character("char.host", BackgroundPreset, []),
+        };
+
+        return characters;
+    }
+
+    public static SortedDictionary<string, OriginType> Origins()
+    {
+        var origins = new SortedDictionary<string, OriginType>(StringComparer.Ordinal)
+        {
+            [OriginPreset] = new OriginType(
+                new OriginRanges(
+                    new Range(70m, 90m),
+                    new Range(70m, 90m),
+                    new Range(70m, 90m),
+                    new Range(70m, 90m),
+                    new Range(70m, 90m),
+                    null),
+                ["husband-direct", "mutual-friends"],
+                [],
+                []),
+        };
+
+        return origins;
+    }
+
+    public static SortedDictionary<string, GenesisRule> SeedRules()
+    {
+        var rules = new SortedDictionary<string, GenesisRule>(StringComparer.Ordinal);
+        AddRule(rules, "seed.need.attention", GenesisRuleKind.NeedSeed, "need.attention", "55");
+        AddRule(rules, "seed.need.intimacy", GenesisRuleKind.NeedSeed, "need.intimacy", "50");
+        AddRule(rules, "seed.need.sexual", GenesisRuleKind.NeedSeed, "need.sexual", "60");
+        AddRule(rules, "seed.need.validation", GenesisRuleKind.NeedSeed, "need.validation", "45");
+        AddRule(rules, "seed.need.novelty", GenesisRuleKind.NeedSeed, "need.novelty", "40");
+        AddRule(rules, "seed.disposition.warmth", GenesisRuleKind.NeedSeed, "disposition.warmth", "50");
+        AddRule(rules, "seed.affect.arousal", GenesisRuleKind.AffectSeed, "affect.arousal", "20");
+        AddRule(rules, "seed.affect.guilt", GenesisRuleKind.AffectSeed, "affect.guilt", "15");
+        AddRule(rules, "seed.affect.thrill", GenesisRuleKind.AffectSeed, "affect.thrill", "25");
+        AddRule(rules, "seed.affect.tension", GenesisRuleKind.AffectSeed, "affect.tension", "30");
+        AddRule(rules, "seed.affect.jealousy", GenesisRuleKind.AffectSeed, "affect.jealousy", "10");
+        AddRule(rules, "seed.affect.intoxication", GenesisRuleKind.AffectSeed, "affect.intoxication", "5");
+        AddRule(rules, "seed.affect.confidence", GenesisRuleKind.AffectSeed, "affect.confidence", "55");
+        return rules;
+    }
+
+    public static SortedDictionary<string, CompatibilityRule> ClickRules(decimal amount = 20m)
+    {
+        var rules = new SortedDictionary<string, CompatibilityRule>(StringComparer.Ordinal)
+        {
+            ["click.6"] = new CompatibilityRule(
+                "agent(b).disposition.warmth >= 0",
+                [new CompatibilityEffect("attraction", amount.ToString(System.Globalization.CultureInfo.InvariantCulture))]),
+        };
+
+        return rules;
+    }
+
+    public static SortedDictionary<string, ReasonDefinition> Reasons(bool include = true)
+    {
+        var reasons = new SortedDictionary<string, ReasonDefinition>(StringComparer.Ordinal);
+        if (include)
+        {
+            reasons["reason.attention"] = new ReasonDefinition(
+                "wife",
+                "agent(self).need.attention > 0",
+                "agent(self).need.attention <= 0",
+                [],
+                null,
+                "0.5");
+        }
+
+        return reasons;
+    }
+
+    public static GenesisInput Input(
+        long seedValue = 42,
+        bool openPair = false,
+        decimal clickSpread = 10m,
+        decimal clickAmount = 20m,
+        bool includeReasons = true,
+        SortedDictionary<string, GenesisRule>? genesisRules = null,
+        SortedDictionary<string, CompatibilityRule>? compatibilityRules = null,
+        SortedDictionary<string, CharacterPreset>? presets = null,
+        SortedDictionary<string, CharacterDefinition>? characters = null)
+    {
+        var setup = Setup(openPair);
+        return new GenesisInput(
+            "session-1",
+            ScenarioId,
+            1,
+            new SortedDictionary<string, SortedDictionary<string, int>>(StringComparer.Ordinal),
+            seedValue,
+            GenesisSeedMode.Review,
+            setup,
+            Settings(),
+            characters ?? Characters(),
+            presets ?? Presets(),
+            Origins(),
+            genesisRules ?? SeedRules(),
+            compatibilityRules ?? ClickRules(clickAmount),
+            new SortedDictionary<string, FactType>(StringComparer.Ordinal),
+            new SortedDictionary<string, RoleDefinition>(StringComparer.Ordinal),
+            Reasons(includeReasons),
+            Engine(clickSpread),
+            ["wife", "husband", "other"]);
+    }
+
+    public static ScenarioSetup Setup(bool openPair = false)
+        => new(
+            "timeframe.party",
+            "style.party",
+            [
+                new CastMember(Becky, Becky, "char.becky", "wife", CastControl.Engine, true, []),
+                new CastMember(Ken, Ken, "char.ken", "husband", CastControl.Engine, true, []),
+                new CastMember(Dean, Dean, "char.dean", "other", CastControl.Engine, true, []),
+                new CastMember(Host, Host, "char.host", "background", CastControl.Engine, false, []),
+            ],
+            [
+                new PairDefinition(Becky, Dean, openPair ? null : OriginPreset, []),
+            ],
+            [
+                new CoupleDefinition(Becky, Ken, new PresetOptions([new PresetOption(MarriagePreset, 1m)]), null),
+            ],
+            "none",
+            [
+                new LocationDefinition("living-room", "Living room", null, 40m, []),
+            ],
+            [
+                new Presence(Becky, "living-room"),
+                new Presence(Ken, "living-room"),
+                new Presence(Dean, "living-room"),
+            ],
+            [],
+            [],
+            [],
+            null);
+
+    public static TimeframeProfile Timeframe()
+        => new(
+            new TimeOfDay(0, 1140),
+            480,
+            EndBehavior.Close,
+            [],
+            new HistoryWindow(10, 6));
+
+    private static CharacterPreset PersonalityPreset(string id, string role)
+    {
+        var ranges = new List<DimensionRange>();
+        foreach (var path in NonSeedDimensions)
+        {
+            ranges.Add(new DimensionRange(path, 40m, 60m));
+        }
+
+        return new CharacterPreset(
+            PresetLayer.Personality,
+            [role],
+            ranges,
+            ["kindness", "steadiness"],
+            ["confidence", "humor"],
+            null,
+            null,
+            null,
+            null,
+            "voice " + id);
+    }
+
+    private static CharacterPreset SexualSelfPresetDefinition()
+        => new(
+            PresetLayer.SexualSelf,
+            ["wife", "husband", "other", "background"],
+            [new DimensionRange("sex.libido", 40m, 60m)],
+            null,
+            ["confidence"],
+            new PoolAndCount(
+                [new TagWeight("kissing", 1m), new TagWeight("hands", 1m), new TagWeight("slow", 1m)],
+                new CountRange(1, 2)),
+            new PoolAndCount(
+                [new TagWeight("being-watched", 1m), new TagWeight("praise", 1m)],
+                new CountRange(1, 1)),
+            ["public-display"],
+            null,
+            "voice sexself");
+
+    private static CharacterPreset MarriagePresetDefinition()
+        => new(
+            PresetLayer.Marriage,
+            ["wife", "husband"],
+            [],
+            null,
+            null,
+            null,
+            null,
+            null,
+            new CouplePreset(
+                ["routine", "activeRegular"],
+                new Range(30m, 50m),
+                new Range(40m, 60m),
+                new Range(40m, 60m),
+                [new RoleRange("wife", new Range(40m, 60m)), new RoleRange("husband", new Range(40m, 60m))],
+                [new RoleRange("wife", new Range(60m, 80m)), new RoleRange("husband", new Range(60m, 80m))],
+                [new RoleRange("wife", new Range(70m, 90m)), new RoleRange("husband", new Range(70m, 90m))],
+                [new RoleRange("wife", new Range(5m, 15m)), new RoleRange("husband", new Range(5m, 15m))]),
+            "voice marriage");
+
+    private static CharacterDefinition Character(string id, string personalityPreset, IReadOnlyList<string> hardLimits)
+        => new(
+            new CharacterIdentity(CharacterIdentitySource.Persona, id),
+            new CharacterPresets(
+                new PresetOptions([new PresetOption(personalityPreset, 1m)]),
+                new PresetOptions([new PresetOption(SexualSelfPreset, 1m)]),
+                null),
+            null,
+            hardLimits,
+            [],
+            "voice " + id);
+
+    private static void AddRule(
+        SortedDictionary<string, GenesisRule> rules,
+        string id,
+        GenesisRuleKind kind,
+        string target,
+        string value)
+        => rules[id] = new GenesisRule(kind, target, value, null, null, null, null);
+
+    /// <summary>B-193 3.1 dimensions that a preset supplies; need.* and affect.* come from the seed rules.</summary>
+    public static readonly IReadOnlyList<string> NonSeedDimensions =
+    [
+        "disposition.warmth",
+        "disposition.impulseControl",
+        "disposition.assertiveness",
+        "disposition.conscience",
+        "disposition.guiltProneness",
+        "disposition.discretion",
+        "disposition.riskTolerance",
+        "disposition.attentiveness",
+        "disposition.perceptiveness",
+        "disposition.jealousy",
+        "disposition.compersion",
+        "disposition.receptivity",
+        "disposition.boundaryFirmness",
+        "disposition.attachment",
+        "disposition.sociability",
+        "drive.pursuit",
+        "drive.persistence",
+    ];
+}

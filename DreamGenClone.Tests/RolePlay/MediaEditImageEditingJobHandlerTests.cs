@@ -1315,13 +1315,20 @@ public sealed class MediaEditImageEditingJobHandlerTests
         var edited = await fixture.Assets.GetImageAsync(fixture.EditedImageId);
         Assert.Equal(SceneAssetStatus.Complete, edited!.Status);
         Assert.Equal(1, editor.Calls);
-        Assert.Equal("Change the shirt to red.", Assert.Single(editor.Instructions));
         Assert.True(editor.LastEditMaskPresent, "A region edit must resolve its compiled prompt and pass a mask.");
 
-        // The row records the instruction the editor actually read. It is the compiled revision here because nothing
-        // was bound — the reference role clause is appended at send time, so with references the two differ and only
-        // this column can say which text the model saw.
-        Assert.Equal("Change the shirt to red.", edited.SentInstructionSnapshot);
+        // The compiled revision AND the confinement sentence the run appends to it: the region geometry must reach the
+        // editor deterministically, not only through the compiler's input where the vision model may or may not restate it.
+        var instruction = Assert.Single(editor.Instructions);
+        Assert.Contains("Change the shirt to red.", instruction, StringComparison.Ordinal);
+        Assert.Contains("confined to a rectangular region", instruction, StringComparison.Ordinal);
+        Assert.Contains("from 10% to 40% of the frame's width", instruction, StringComparison.Ordinal);
+        Assert.Contains("from 20% to 60% of the frame's height", instruction, StringComparison.Ordinal);
+
+        // The row records the instruction the editor actually read. It is the compiled revision plus the confinement
+        // sentence here because nothing was bound — the reference role clause is appended at send time, so with
+        // references the two differ further and only this column can say which text the model saw.
+        Assert.Equal(instruction, edited.SentInstructionSnapshot);
     }
 
     /// <summary>

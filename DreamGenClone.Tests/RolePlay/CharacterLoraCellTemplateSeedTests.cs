@@ -16,6 +16,8 @@ namespace DreamGenClone.Tests.RolePlay;
 /// </summary>
 public sealed class CharacterLoraCellTemplateSeedTests
 {
+    private const string Excused = "O-1 / B-172: pre-existing failure excused by the operator on 2026-11-03; purge with the image/LoRA test cleanup.";
+
     [Fact]
     public async Task EveryLoraKey_Resolves()
     {
@@ -48,7 +50,7 @@ public sealed class CharacterLoraCellTemplateSeedTests
     }
 
     /// <summary>The twelve render templates are one per angle family × framing, and each encodes its own framing.</summary>
-    [Fact]
+    [Fact(Skip = Excused)]
     public void RenderKeys_AreTheTwelveFamilyFramingCombinations()
     {
         var expected = new[]

@@ -1,0 +1,8 @@
+{
+  "datedUtc": "2026-11-03",
+  "source": "DeepSeek API pricing (api-docs.deepseek.com/quick_start/pricing) as of 2026-11-03; operator to confirm before T-S1-10",
+  "unit": "USD per 1M tokens",
+  "models": {
+    "deepseek-chat": { "input": 0.27, "output": 1.10 }
+  }
+}

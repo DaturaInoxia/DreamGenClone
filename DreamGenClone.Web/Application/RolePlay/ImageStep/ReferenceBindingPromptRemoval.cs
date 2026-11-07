@@ -101,12 +101,18 @@ public static class ReferenceBindingPromptRemoval
 
     /// <summary>
     /// The removals a character LoRA implies (B-166 D6). A LoRA trained on a character carries that character's
-    /// identity the way a face reference does, so the prompt must stop describing the appearance the model is already
+    /// identity the way a body reference does, so the prompt must stop describing the appearance the model is already
     /// being conditioned on — otherwise the text competes with the LoRA and the render drifts between the two.
     ///
     /// <para>
-    /// Only the FACE element is removed: clothing stays text-controlled until it is measured (D6). The key is the
-    /// character's PROFILE id, which is the same key the compiled brief and the appearance override map use.
+    /// FACE and BUILD are both removed. The LoRA is trained on the whole character (B-122's dataset is body-complete),
+    /// not on a face plate, so "the face is supplied, the build is text" would re-describe a body the LoRA already
+    /// carries — and the operator sees the character's appearance written out beside a LoRA that is supposed to own it
+    /// (reported live 2026-11-06). Clothing remains text-controlled until it is measured (D6).
+    /// </para>
+    /// <para>
+    /// The key is the character's PROFILE id, which is the same key the compiled brief and the appearance override map
+    /// use.
     /// </para>
     /// </summary>
     public static IReadOnlyList<ScenePromptFieldOverride> DeriveForCharacterLoras(
@@ -129,7 +135,8 @@ public static class ReferenceBindingPromptRemoval
                     + "whose appearance the LoRA supplies. Fix the artifact's character ownership.");
             }
 
-            foreach (var scope in StepPromptElementPlan.ScopesFor(ImageStepSlotKind.Face, key))
+            // A Body reference owns exactly the face and the build; a character LoRA owns the same pair.
+            foreach (var scope in StepPromptElementPlan.ScopesFor(ImageStepSlotKind.Body, key))
             {
                 if (seen.Add(scope))
                 {

@@ -114,11 +114,7 @@ public abstract class SceneImageEditPromptCompilerBase : ISceneImageEditPromptCo
     /// percent, plus the instruction to change only inside it and hold everything outside at input fidelity. A
     /// non-region run carries none, so the instruction and the mask can never disagree.
     /// </summary>
-    private static string RegionConfinementClause(MediaEditRegionOperation region)
-        => "The edit is confined to a rectangular region of the source image: "
-            + $"from {region.LeftPercent:0.#}% to {region.LeftPercent + region.WidthPercent:0.#}% of the frame's width, "
-            + $"and from {region.TopPercent:0.#}% to {region.TopPercent + region.HeightPercent:0.#}% of the frame's height. "
-            + "Change only what is inside that rectangle; hold everything outside it at input fidelity.";
+    private static string RegionConfinementClause(MediaEditRegionOperation region) => region.ConfinementClause();
 
     /// <summary>
     /// The geometry clause an outpaint run's compiled prompt carries (CASE-24): the frame grows by the operator's
@@ -132,7 +128,8 @@ public abstract class SceneImageEditPromptCompilerBase : ISceneImageEditPromptCo
             + "ready with an empty targets list, one requestedChanges entry naming the extension, and a preserve list "
             + "naming what must stay continuous (background, lighting, style).";
 
-    public SceneImageEditCompilationResult Parse(string rawResponse, int imageWidth = 0, int imageHeight = 0)
+    public SceneImageEditCompilationResult Parse(
+        string rawResponse, int imageWidth = 0, int imageHeight = 0, MediaEditRegionOperation? region = null)
     {
         if (string.IsNullOrWhiteSpace(rawResponse))
             throw new InvalidOperationException("Scene image edit compiler returned empty output.");
@@ -173,7 +170,7 @@ public abstract class SceneImageEditPromptCompilerBase : ISceneImageEditPromptCo
                 CompiledPrompt = OptionalString(root, "compiledPrompt")
             };
 
-            NormalizeTerminalState(result);
+            NormalizeTerminalState(result, region);
             return result;
         }
         catch (JsonException ex)
@@ -245,7 +242,7 @@ public abstract class SceneImageEditPromptCompilerBase : ISceneImageEditPromptCo
     /// rather than failing the whole compilation. Nothing is fabricated: if the essential field for
     /// the declared status is missing, the parse still fails.
     /// </summary>
-    private void NormalizeTerminalState(SceneImageEditCompilationResult result)
+    private void NormalizeTerminalState(SceneImageEditCompilationResult result, MediaEditRegionOperation? region)
     {
         switch (result.Status)
         {
@@ -258,6 +255,18 @@ public abstract class SceneImageEditPromptCompilerBase : ISceneImageEditPromptCo
                         "A ready compiler result requires changes, preservation, and a compiled prompt; "
                         + "targets may be empty for a whole-frame or outpaint edit.");
                 RequireProseInstruction(result.CompiledPrompt);
+
+                // A REGION is the application's half of the instruction, like preservation: the rectangle is a fact
+                // the operator drew, not something the vision model is trusted to restate. Appended here, where the
+                // compiled prompt becomes the revision, so it ALWAYS appears in "the prompt after compiled" - the
+                // operator reads the same geometry the mask will enforce, and a region run can never be mistaken for
+                // a whole-frame one. (N5 put the clause only in the compiler's input, which is why it appeared
+                // sometimes and not others, depending on the model's prose.)
+                if (region is not null
+                    && !result.CompiledPrompt!.Contains(region.ConfinementClause(), StringComparison.Ordinal))
+                {
+                    result.CompiledPrompt = $"{result.CompiledPrompt!.TrimEnd()} {region.ConfinementClause()}";
+                }
 
                 // The preservation sentence is the APPLICATION's half of the instruction, not the model's: it is built
                 // from `preserve` — which this same check already requires to be non-empty — so what is held at input

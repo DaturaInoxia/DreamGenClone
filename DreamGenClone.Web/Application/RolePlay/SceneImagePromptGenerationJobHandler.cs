@@ -4,6 +4,7 @@ using DreamGenClone.Application.ModelManager;
 using DreamGenClone.Application.RolePlay;
 using DreamGenClone.Domain.ModelManager;
 using DreamGenClone.Domain.RolePlay;
+using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.StoryAnalysis;
 using DreamGenClone.Web.Application.BackgroundJobs;
 using DreamGenClone.Web.Application.RolePlay.Evaluation;
@@ -14,6 +15,7 @@ using DreamGenClone.Web.Application.Sessions;
 using DreamGenClone.Web.Application.StoryAnalysis;
 using DreamGenClone.Web.Domain.RolePlay;
 using Microsoft.Extensions.Logging;
+using RolePlayNarrativePhase = DreamGenClone.Domain.RolePlay.NarrativePhase;
 
 namespace DreamGenClone.Web.Application.RolePlay;
 
@@ -35,6 +37,7 @@ public sealed class SceneImagePromptGenerationJobHandler : IBackgroundJobHandler
     private readonly ISceneImagePromptCompilerRegistry _compilerRegistry;
     private readonly IRolePlayStateRepository _stateRepository;
     private readonly IRolePlayDebugEventSink _debugEventSink;
+    private readonly ISceneImageNarrativeContext _narrativeContext;
     private readonly StoryAnalysisFacade _storyAnalysis;
     private readonly IScenarioService _scenarioService;
     private readonly ICharacterIdentityBodyService _identityBodies;
@@ -55,6 +58,7 @@ public sealed class SceneImagePromptGenerationJobHandler : IBackgroundJobHandler
         ISceneImagePromptCompilerRegistry compilerRegistry,
         IRolePlayStateRepository stateRepository,
         IRolePlayDebugEventSink debugEventSink,
+        ISceneImageNarrativeContext narrativeContext,
         StoryAnalysisFacade storyAnalysis,
         IScenarioService scenarioService,
         ICharacterIdentityBodyService identityBodies,
@@ -74,6 +78,7 @@ public sealed class SceneImagePromptGenerationJobHandler : IBackgroundJobHandler
         _compilerRegistry = compilerRegistry;
         _stateRepository = stateRepository;
         _debugEventSink = debugEventSink;
+        _narrativeContext = narrativeContext;
         _storyAnalysis = storyAnalysis;
         _scenarioService = scenarioService;
         _identityBodies = identityBodies;
@@ -189,12 +194,20 @@ public sealed class SceneImagePromptGenerationJobHandler : IBackgroundJobHandler
             var resolvedTextModel = await _modelResolutionService.ResolveImagePromptModelAsync(
                 session.SessionModelId,
                 cancellationToken);
+            // B-170 T-S2-42 / DATA-MODEL 9.3: the explicitness input is a separate port. The legacy implementation returns
+            // the same phase this method used to read from AdaptiveState; a Drama session returns its rung's phase name.
+            var explicitnessPhaseName = await _narrativeContext.GetExplicitnessPhaseNameAsync(
+                session.Id,
+                interaction.Id,
+                cancellationToken);
+            var explicitnessPhase = ParseExplicitnessPhase(session.Id, interaction.Id, explicitnessPhaseName);
             var (systemPrompt, userPrompt) = compiler.PromptBuilder.BuildMessages(
                 session,
                 fullTurn,
                 session.AdaptiveState,
                 settings,
                 resolvedImageModel.ContentPolicy,
+                explicitnessPhase,
                 null,
                 record.RefineInstruction,
                 characters,
@@ -205,7 +218,7 @@ public sealed class SceneImagePromptGenerationJobHandler : IBackgroundJobHandler
             await WriteDebugEventAsync("SceneImagePromptProjected", session.Id, interaction.Id, new
             {
                 promptRecordId = record.Id,
-                narrativePhase = session.AdaptiveState.CurrentPhase.ToString(),
+                narrativePhase = explicitnessPhase.ToString(),
                 settingsJson = record.SettingsJson,
                 turnId = fullTurn.Turn?.TurnId,
                 beatAnalysisId = record.BeatAnalysisId,
@@ -326,10 +339,17 @@ public sealed class SceneImagePromptGenerationJobHandler : IBackgroundJobHandler
             // substitutions so the compiler sees exactly one value per element. The render's reference bindings
             // are merged in BEHIND those: an image that supplies an element means the prompt need not describe it
             // either, but a deliberate operator edit always outranks a binding-derived default.
-            // B-166 D6: a character LoRA supplies identity the way a face reference does, so it contributes the same
+            // B-166 D6: a character LoRA supplies identity the way a body reference does, so it contributes the same
             // removal from the ONE table rather than a family special-case.
-            var characterLoraRemovals = ReferenceBindingPromptRemoval.DeriveForCharacterLoras(
-                await ResolveCharacterLorasAsync(resolvedImageModel, settings, cancellationToken));
+            var characterLoras = await ResolveCharacterLorasAsync(resolvedImageModel, settings, cancellationToken);
+            var characterLoraRemovals = ReferenceBindingPromptRemoval.DeriveForCharacterLoras(characterLoras);
+            // A LoRA is a NAME ANCHOR even though it is not a reference binding (B-166 D9): the trigger token states the
+            // character in the prompt and the artifact carries their identity. Without this the name check sees a
+            // character whose appearance text was deliberately removed and refuses the very name the LoRA supplies.
+            var loraAnchoredNames = characterLoras
+                .Select(lora => lora.CharacterName)
+                .Where(name => !string.IsNullOrWhiteSpace(name))
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
             var effectiveOverrides = ReferenceBindingPromptRemoval.Merge(
                 settings.PromptOverrides, referenceApplications, characterLoraRemovals);
             var promptPayload = ScenePromptOverridesApplier.Apply(brief, effectiveOverrides);
@@ -420,7 +440,8 @@ public sealed class SceneImagePromptGenerationJobHandler : IBackgroundJobHandler
                 textDescribed,
                 cancellationToken,
                 record.PromptSource == SceneImagePromptSource.UserIntent ? record.UserIntent : null,
-                group.Pov);
+                group.Pov,
+                loraAnchoredNames);
             reasoning = effectiveReasoning;
 
             var advisory = contractViolations.Where(violation => !violation.Blocking).ToList();
@@ -521,7 +542,8 @@ public sealed class SceneImagePromptGenerationJobHandler : IBackgroundJobHandler
             var appearanceLine = SceneAppearanceStatement.For(
                 povProjection,
                 CanonicalCharacterAppearance.ResolveByProfileKey(
-                    brief, group.Pov, characters, promptPayload.AppearanceOverrides, canonicalAppearance));
+                    brief, group.Pov, characters, promptPayload.AppearanceOverrides, canonicalAppearance,
+                    promptPayload.AppearanceElementOverrides));
 
             var appended = new[] { framingLine, stagingLine, holderBodyLine, appearanceLine }
                 .Where(line => !string.IsNullOrWhiteSpace(line))
@@ -667,7 +689,8 @@ public sealed class SceneImagePromptGenerationJobHandler : IBackgroundJobHandler
         IReadOnlySet<string>? textDescribed,
         CancellationToken cancellationToken,
         string? operatorIntent = null,
-        string? povOfRecord = null)
+        string? povOfRecord = null,
+        IReadOnlySet<string>? loraAnchoredNames = null)
     {
         const int MaxCorrectivePasses = 3;
 
@@ -683,7 +706,9 @@ public sealed class SceneImagePromptGenerationJobHandler : IBackgroundJobHandler
 
         while (true)
         {
-            violations = ValidateContract(current.Prompt, projection, bindings, family, textDescribed, operatorIntent, povOfRecord);
+            violations = ValidateContract(
+                current.Prompt, projection, bindings, family, textDescribed, operatorIntent, povOfRecord,
+                loraAnchoredNames);
             var corrective = SceneImagePromptContractValidator.BuildCorrectiveInstruction(violations);
             if (corrective.Length == 0 || passes >= MaxCorrectivePasses)
             {
@@ -724,8 +749,9 @@ public sealed class SceneImagePromptGenerationJobHandler : IBackgroundJobHandler
         SceneImageModelFamily family,
         IReadOnlySet<string>? textDescribed,
         string? operatorIntent,
-        string? povOfRecord)
-        => SceneImagePromptContractValidator.Validate(prompt, projection, bindings, textDescribed)
+        string? povOfRecord,
+        IReadOnlySet<string>? loraAnchoredNames)
+        => SceneImagePromptContractValidator.Validate(prompt, projection, bindings, textDescribed, loraAnchoredNames)
             .Concat(SceneImagePromptContractValidator.ValidateReferenceTags(prompt, bindings, family))
             .Concat(SceneImagePromptContractValidator.ValidateCaptionShape(prompt))
             .Concat(SceneImagePromptContractValidator.ValidateCameraHolderBody(prompt, projection?.CameraHolderParts))
@@ -880,6 +906,24 @@ public sealed class SceneImagePromptGenerationJobHandler : IBackgroundJobHandler
         RolePlayInteraction interaction,
         CancellationToken cancellationToken)
         => _turnResolver.ResolveAsync(session, interaction.Id, cancellationToken);
+
+    /// <summary>
+    /// B-170 T-S2-42 / SLICE-S2 section 3: the explicitness port returns a phase NAME; the handler parses it into the
+    /// legacy enum and refuses a value that names no declared phase. The message names the session, interaction, and
+    /// value so a bad <c>IntensityRung.imageNarrativePhase</c> is fixable without reading the database.
+    /// </summary>
+    private static RolePlayNarrativePhase ParseExplicitnessPhase(string sessionId, string interactionId, string phaseName)
+    {
+        if (!Enum.TryParse<RolePlayNarrativePhase>(phaseName, ignoreCase: false, out var phase) || !Enum.IsDefined(phase))
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Session '{sessionId}' interaction '{interactionId}': image-explicitness phase '{phaseName}' is not a "
+                + "declared narrative-phase name.");
+        }
+
+        return phase;
+    }
 
     private async Task ResolveIntensityLabelAsync(RolePlaySession session, CancellationToken cancellationToken)
     {

@@ -1,0 +1,19 @@
+{
+  "scenarioName": "The Party",
+  "title": "The Party",
+  "scenarioId": "a3f6e87d-a6b0-4161-9888-efec7db35039",
+  "personaCharacterId": null,
+  "personaName": "You",
+  "themeSelections": [
+    { "themeId": "wife-reawakening", "tier": 0 },
+    { "themeId": "ntr-open-world", "tier": 1 },
+    { "themeId": "threesome-stag-vixen", "tier": 1 },
+    { "themeId": "exhibitionism-v3", "tier": 2 }
+  ],
+  "characterStatOverrides": {
+    "4a3e7417-119a-4a86-a1b0-2284f9032d0b": { "Desire": 40, "Restraint": 85, "Dominance": 45, "Loyalty": 95, "SelfRespect": 80 },
+    "a9e0782a-137e-4016-8e9c-d99fdc16a94e": { "Desire": 70, "Restraint": 85, "Dominance": 90, "Loyalty": 15, "SelfRespect": 90 }
+  },
+  "characterEncounterProfileIds": {},
+  "maxMilestonesToInject": null
+}

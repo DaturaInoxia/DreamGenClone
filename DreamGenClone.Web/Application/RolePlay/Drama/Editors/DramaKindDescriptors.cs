@@ -1,0 +1,850 @@
+using DreamGenClone.Domain.RolePlay.Drama;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+using PayloadTypes = DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+using DreamGenClone.Domain.RolePlay.Drama.State;
+
+namespace DreamGenClone.Web.Application.RolePlay.Drama.Editors;
+
+/// <summary>
+/// B-170 EDITORS-S2 sections 1 and 8 (I-16): one descriptor for every S2 catalog kind. Each field names its payload path,
+/// its renderer, its help text, and a real example; reference fields name the catalog kind they resolve and CEL fields
+/// name their evaluation context. <c>DramaEditorChecklistTests</c> asserts the mechanical guarantees (every kind has a
+/// descriptor and a template, every field has help and a resolvable example, references use pickers, CEL uses the CEL
+/// editor, and the field set equals the payload record's JSON properties).
+/// </summary>
+public static class DramaKindDescriptors
+{
+    private static readonly SortedDictionary<string, DramaKindDescriptor> Descriptors = Build();
+
+    /// <summary>Every S2 kind by name (<see cref="StringComparer.Ordinal"/> order).</summary>
+    public static IReadOnlyDictionary<string, DramaKindDescriptor> All => Descriptors;
+
+    /// <summary>Returns the descriptor for <paramref name="kind"/>; an unknown kind is a configuration error.</summary>
+    public static DramaKindDescriptor Get(string kind)
+    {
+        if (Descriptors.TryGetValue(kind, out var descriptor))
+        {
+            return descriptor;
+        }
+
+        throw new DramaConfigurationException(
+            "DRAMA-CFG-002",
+            $"Kind='{kind}': no guided-editor descriptor is registered for this catalog kind.");
+    }
+
+    /// <summary>Looks up a descriptor without throwing, for tab lists and tests.</summary>
+    public static bool TryGet(string kind, out DramaKindDescriptor descriptor)
+        => Descriptors.TryGetValue(kind, out descriptor!);
+
+    /// <summary>The seeded entries a new entry of <paramref name="kind"/> can start from.</summary>
+    public static IReadOnlyList<string> Templates(string kind) => Get(kind).TemplateEntryIds;
+
+    private static SortedDictionary<string, DramaKindDescriptor> Build()
+    {
+        var descriptors = new SortedDictionary<string, DramaKindDescriptor>(StringComparer.Ordinal);
+
+        Add(descriptors, DimensionDefinition());
+        Add(descriptors, FactType());
+        Add(descriptors, Storylet());
+        Add(descriptors, ArcRecognizer());
+        Add(descriptors, ReasonDefinition());
+        Add(descriptors, DriftRule());
+        Add(descriptors, BoundaryRule());
+        Add(descriptors, IntensityRung());
+        Add(descriptors, TimeframeProfile());
+        Add(descriptors, TempoBounds());
+        Add(descriptors, VerifierPolicy());
+        Add(descriptors, TendencyBundle());
+        Add(descriptors, EngineSettings());
+        Add(descriptors, WritingStyle());
+        Add(descriptors, RoleDefinition());
+        Add(descriptors, CharacterPreset());
+        Add(descriptors, CharacterDefinition());
+        Add(descriptors, OriginType());
+        Add(descriptors, CompatibilityRule());
+        Add(descriptors, GenesisRule());
+        Add(descriptors, Vocabulary());
+        Add(descriptors, ScenarioSetup());
+
+        return descriptors;
+    }
+
+    private static void Add(IDictionary<string, DramaKindDescriptor> descriptors, DramaKindDescriptor descriptor)
+        => descriptors.Add(descriptor.Kind, descriptor);
+
+    // ── DimensionDefinition ──────────────────────────────────────────────────────────────────────────────────────────
+
+    private static DramaKindDescriptor DimensionDefinition() => new(
+        CatalogKinds.DimensionDefinition,
+        "Dimension",
+        "One state path: its owner, type, bounds, overflow behavior, and who may write it.",
+        typeof(PayloadTypes.DimensionDefinition),
+        [
+            Section("Identity", "The path a CEL expression reads. The path is also the entry's identity, so renaming it means creating a new dimension.",
+                TextField("path", "Path", "The dotted registry path, without its owner root (agent, dyad, couple, location, world, session).", "need.attention"),
+                EnumField<DimensionOwner>("owner", "Owner", "What carries the value. Dyad values are directional unless marked symmetric.", "Agent"),
+                EnumField<DimensionType>("type", "Type", "Numbers use min/max/precision; Enum needs a value list; Bool has no bounds.", "Number")),
+            Section("Bounds and value", "Numeric bounds are inclusive. Overflow decides whether a write past the bound clamps or is rejected.",
+                NumberField("min", "Minimum", "The lowest value this dimension may hold.", "0", false),
+                NumberField("max", "Maximum", "The highest value this dimension may hold.", "100", false),
+                NumberField("precision", "Precision", "Decimal places committed to the journal, from 0 to 4.", "2", false),
+                TagsField("enumValues", "Enum values", "The allowed values when the type is Enum; leave empty otherwise.", "Low,Quiet,Open", false),
+                BoolField("symmetric", "Symmetric", "True when the dyad value is the same in both directions; required for Dyad owners.", "true", false),
+                EnumField<Overflow>("overflow", "Overflow", "Clamp keeps the value at the bound; Reject fails the step that tried to pass it.", "Clamp")),
+            Section("Who may write it", "Effects paste into a step and fail at validation when the context is not listed here.",
+                TagsField("writableBy", "Writable by", "The validator scopes allowed to write this path: Effect, Drift, Genesis.", "Effect,Drift,Genesis")),
+            Section("Help and example", "This text is what the editor shows and what a reader of the pack sees.",
+                TextField("label", "Label", "The operator-facing name of the dimension.", "Attention need"),
+                TextField("help", "Help", "One or two sentences on what a high or low value means in play.", "How much attention this character needs from a partner; high values make neglect land harder."),
+                TextField("example", "Example", "A concrete sentence using the value in play, shown beside the field.", "agent(becky).need.attention is 72 after a day of being ignored."))
+        ],
+        [DramaPreviewKinds.UsedBy],
+        ["need.attention", "trust"]);
+
+    // ── FactType ─────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    private static DramaKindDescriptor FactType() => new(
+        CatalogKinds.FactType,
+        "Fact type",
+        "A fact schema, its effects, and the influence it has only on a named perceiver.",
+        typeof(PayloadTypes.FactType),
+        [
+            Section("Category", "Load-bearing facts belong to one of the five outcome classes; texture facts record colour without deciding anything.",
+                EnumField<FactCategory>("category", "Category", "LoadBearing facts may resolve a planned outcome; Texture facts only colour the moment.", "LoadBearing"),
+                EnumField<OutcomeClass>("outcomeClass", "Outcome class", "Required for LoadBearing facts; the verifier uses it to check the planned outcome.", "Disclosure", false),
+                BoolField("milestoneCandidate", "Milestone candidate", "True when an arc recognizer may record this fact as a milestone.", "true"),
+                TextField("extractionHint", "Extraction hint", "A plain-language hint for the extraction model: what a committed fact of this type means.", "A character discloses a secret to another character.")),
+            Section("Arguments", "Arguments are named and typed. A fact pattern that leaves an argument unspecified matches any value for it.",
+                ListField("args", "Arguments", "One row per fact argument.", "Argument",
+                    TextField("name", "Name", "The argument name used inside fact patterns and effect bindings.", "a"),
+                    EnumField<FactArgType>("type", "Type", "Agent and Location resolve to bindings; Tag and Text are strings; Number is decimal.", "Agent"),
+                    BoolField("required", "Required", "Require the argument in every committed fact of this type.", "true"))),
+            Section("Effects", "Effects run when the fact commits. They are CEL source, never prose.",
+                CelListField("effects", "Effects", "One expression per row; each must be a CEL effect such as add(...) or believe(...).", "add(agent(a).affect.guilt, 5)", DramaCelContext.FactTypeEffects),
+                ListField("influence", "Influence on perceivers", "Effects applied only to a named perceiver, in addition to the fact's shared effects.", "Perceiver",
+                    TextField("perceiver", "Perceiver", "The role or argument name of the agent who notices the fact.", "husband"),
+                    CelListField("effects", "Effects", "One CEL effect per row, applied only to this perceiver.", "add(agent(husband).affect.jealousy, 4)", DramaCelContext.FactTypeEffects)))
+        ],
+        [DramaPreviewKinds.UsedBy],
+        ["told", "arrived", "intimacy-step"]);
+
+    // ── Storylet ─────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    private static DramaKindDescriptor Storylet() => new(
+        CatalogKinds.Storylet,
+        "Storylet",
+        "A situation: someone wants something, the state allows it, and the check outcomes are decided before the prose is written.",
+        typeof(PayloadTypes.Storylet),
+        [
+            Section("Who starts it", "A situation happens because someone wants it. A world storylet starts because the clock or presence changed, not because a character wanted it.",
+                TextField("initiator.role", "Initiator role", "One of this storylet's role names, or leave empty and mark it a world storylet.", "wife", false),
+                BoolField("initiator.world", "World storylet", "True when the world starts the situation; leave the initiator role empty.", "false", false),
+                CelField("intention.predicate", "Intention predicate", "The initiator's intention in CEL, in this storylet's context (self is the role named above).", "agent(wife).need.attention > 60", DramaCelContext.Storylet, false),
+                CelField("intention.strength", "Intention strength", "A CEL decimal that scales salience, never a threshold that orders situations.", "agent(wife).need.attention / 100", DramaCelContext.Storylet, false)),
+            Section("Who takes part", "Every role is a local binding name. Eligibility is CEL over the agent bound to that name.",
+                ListField("roles", "Roles", "One row per role. The order sets the reading order of positions.", "Role",
+                    TextField("name", "Name", "The local role name used by the initiator, checks, and effects.", "wife"),
+                    CelField("eligibility", "Eligibility", "A CEL predicate the bound agent must satisfy to take this role.", "agent(wife).need.attention > 40", DramaCelContext.Storylet),
+                    BoolField("renders", "Renders", "True when this role gets prose of its own in the rendered moment.", "true"),
+                    NumberField("order", "Order", "Reading order of this role's position, starting at 1.", "1"))),
+            Section("When it can happen", "Only state and committed facts. Counts, phases, and arc positions are not eligible evidence.",
+                CelField("preconditions", "Preconditions", "A CEL predicate over state and facts that must hold before the storylet is eligible.", "agent(wife).affect.intoxication > 20 and together(wife, dean)", DramaCelContext.Storylet),
+                CelField("interest", "Interest", "A CEL decimal that ranks eligible storylets. recent.* is allowed here and only here.", "recent.tension > 0.4", DramaCelContext.Storylet),
+                TagsField("tags", "Tags", "Vocabulary tags used by tendencies to bias selection.", "flirtation,public")),
+            Section("What can happen", "Outcomes are decided before prose. Each check names its class, subject, and propensity; each outcome carries its effects and prose contract.",
+                ListField("checks", "Checks", "One row per check. A storylet with no checks still renders its contract.", "Check",
+                    TextField("id", "Id", "The check id used by the step plan and debug events.", "kiss-attempt"),
+                    EnumField<OutcomeClass>("class", "Class", "The load-bearing class this check resolves.", "Crossing"),
+                    TextField("subjectRole", "Subject role", "The role whose propensity is tested.", "wife"),
+                    CelField("propensity", "Propensity", "A CEL decimal 0..1 built from state terms; no random draw is written here.", "agent(wife).drive.pursuit / 100", DramaCelContext.Storylet),
+                    ListField("outcomes", "Outcomes", "One row per possible result of this check.", "Outcome",
+                        TextField("id", "Id", "The outcome id the step plan records.", "accept"),
+                        CelListField("effects", "Effects", "CEL effects applied only when this outcome is drawn.", "add(dyad(wife, dean).attraction, 5)", DramaCelContext.Storylet),
+                        BoolField("endsEncounter", "Ends encounter", "True when this outcome closes the current encounter.", "false"),
+                        TagsField("contract.mustInclude", "Must include", "Prose requirements for this outcome.", "She leans in first"),
+                        TagsField("contract.mustNot", "Must not", "Prose prohibitions for this outcome.", "He confesses his love")))),
+            Section("What the prose must do", "The contract describes only this moment. The arc-direction lexicon is checked live, so no phrase may point at a future stage.",
+                CelListField("effects", "Storylet effects", "Effects applied when the storylet commits, before the outcome-specific effects.", "add(agent(wife).affect.thrill, 3)", DramaCelContext.Storylet),
+                TagsField("contract.mustInclude", "Must include", "What the prose must contain, in plain words.", "She glances at her husband"),
+                TagsField("contract.mustNot", "Must not", "What the prose must not contain, in plain words.", "Anyone reaches a conclusion about the marriage"),
+                TextField("contract.stopCondition", "Stop condition", "The moment ends when this is true in the prose; it is not a stage transition.", "The kiss either lands or is refused."),
+                ListField("contract.covertActions", "Covert actions", "Actions the prose must hide from at least one present character.", "Covert action",
+                    TextField("id", "Id", "The covert action id used in the render record.", "watch-husband"),
+                    TextField("actorRole", "Actor role", "The role that performs the covert action.", "wife"),
+                    TextField("description", "Description", "What happens covertly, in plain words.", "She checks where her husband is standing before she answers."),
+                    ListField("noticing", "Noticing", "Who may notice, and how likely, per observer.", "Observer",
+                        TextField("observer", "Observer", "The role that may notice the covert action.", "husband"),
+                        CelField("propensity", "Propensity", "A CEL decimal 0..1 for this observer noticing.", "agent(husband).disposition.perceptiveness / 100", DramaCelContext.Storylet)))),
+            Section("Pacing and heat", "Tempo advances the clock. The intensity band is an envelope the moment permits, never a command to escalate.",
+                PickerField("tempo", "Tempo", "A TempoBounds entry: how this beat is paced and how many words it takes.", "tempo.linger", CatalogKinds.TempoBounds),
+            NumberField("duration.min", "Scene minutes (min)", "The fewest story minutes this scene takes. The clock advances by this plus the gap.", "10", true, 0m, 10080m),
+            NumberField("duration.max", "Scene minutes (max)", "The most story minutes this scene takes.", "30", true, 0m, 10080m),
+            NumberField("gap.min", "Gap minutes (min)", "The fewest minutes that passed before this beat; 0 when it follows directly.", "0", true, 0m, 44640m),
+            NumberField("gap.max", "Gap minutes (max)", "The most minutes that passed before this beat. A long gap is how a story spans months.", "0", true, 0m, 44640m),                NumberField("intensityBand.min", "Intensity floor", "The lowest rung this moment permits.", "1", false, 1m, 5m),
+                NumberField("intensityBand.max", "Intensity ceiling", "The highest rung this moment permits.", "3", false, 1m, 5m)),
+            Section("Repetition", "Cooldowns only suppress repetition; they never schedule or gate a situation.",
+                NumberField("cooldown.minutes", "Cooldown minutes", "Clock minutes before this storylet may repeat; empty means no minute cooldown.", "30", false),
+                NumberField("cooldown.steps", "Cooldown steps", "Steps before this storylet may repeat; empty means no step cooldown.", "2", false),
+                TextField("cooldown.scope", "Cooldown scope", "Storylet, Binding, or a tag shared by the storylets the cooldown suppresses.", "Binding")),
+            Section("What it records", "Milestones record what happened. They never move an arc to a next position.",
+                ListField("milestones", "Milestones", "One row per milestone this storylet may record.", "Milestone",
+                    PickerField("recognizerId", "Recognizer", "The ArcRecognizer that owns the milestone.", "arc.affair", CatalogKinds.ArcRecognizer),
+                    TextField("milestoneId", "Milestone id", "The milestone id declared by that recognizer.", "engaged"),
+                    TextField("onOutcome", "On outcome", "Record the milestone only for this check outcome; empty records it on commit.", "accept", false))),
+            Section("Closing", "Only a closing storylet names the basins it closes. Everything else leaves this empty.",
+                TagsField("closesBasins", "Closes basins", "Basin ids from the recognizer, e.g. arc.affair:fling-ended.", "fling-ended", false))
+        ],
+        [DramaPreviewKinds.EligibleNow, DramaPreviewKinds.SelectionSimulator, DramaPreviewKinds.Propensity, DramaPreviewKinds.HeadlessWhatIf],
+        ["world.arrival", "ladder.1a", "wife.socialize"]);
+
+    // ── ArcRecognizer ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    private static DramaKindDescriptor ArcRecognizer() => new(
+        CatalogKinds.ArcRecognizer,
+        "Arc recognizer",
+        "Observes milestones and ending basins. It observes, never steers: nothing here makes a storylet eligible.",
+        typeof(PayloadTypes.ArcRecognizer),
+        [
+            Section("Roles", "The roles an arc instance binds. The same role names are used by milestone facts and basin predicates.",
+                ListField("roles", "Roles", "One row per arc role.", "Role",
+                    TextField("name", "Name", "The role name this recognizer binds once per eligible cast member.", "wife"),
+                    CelField("eligibility", "Eligibility", "A CEL predicate the agent must satisfy for this role.", "agent(wife).need.attention > 40", DramaCelContext.ArcRecognizer))),
+            Section("Milestones", "Milestones are milestones, not stages: any order is valid and none is required.",
+                ListField("milestones", "Milestones", "One row per recordable milestone.", "Milestone",
+                    TextField("id", "Id", "The milestone id storylets use when they record it.", "engaged"),
+                    TextField("label", "Label", "The operator-facing name of the milestone.", "They agree to meet alone"),
+                    BoolField("repeatable", "Repeatable", "True when the milestone fact may be recorded more than once.", "false"),
+                    TextField("factPattern", "Fact pattern", "The fact pattern that satisfies the milestone, e.g. intimacy-step(a=wife,b=dean,code=...).", "intimacy-step(a=wife,b=dean,code=...)")),
+                CelField("episode.start", "Episode start", "A CEL predicate that opens a new re-entrant episode; empty means no episodes.", "agent(wife).affect.arousal > 30", DramaCelContext.ArcRecognizer, false),
+                CelField("episode.end", "Episode end", "A CEL predicate that closes the current episode.", "agent(wife).affect.arousal < 20", DramaCelContext.ArcRecognizer, false)),
+            Section("Basins", "At least two named basins plus the unnamed basin. A basin records where the arc ended up; it never decides prose.",
+                ListField("basins", "Basins", "One row per named ending basin.", "Basin",
+                    TextField("id", "Id", "The basin id closing storylets reference.", "fling-ended"),
+                    TextField("label", "Label", "The operator-facing name of the ending.", "The fling ends"),
+                    TextField("ending", "Ending", "The O-15 ending id this basin maps to.", "fling-ended"),
+                    CelField("predicate", "Predicate", "A CEL predicate that selects this basin from the final state.", "agent(wife).disposition.conscience > 60", DramaCelContext.ArcRecognizer),
+                    TagsField("closingTags", "Closing tags", "Tags the closing prose must honour.", "resolved")),
+                TextField("unnamedBasin.label", "Unnamed basin label", "The always-present basin for an arc that ended in none of the named ways.", "Whatever happens"),
+                TagsField("unnamedBasin.closingTags", "Unnamed basin closing tags", "Tags the unnamed basin's closing prose must honour.", "unresolved"))
+        ],
+        [DramaPreviewKinds.HeadlessWhatIf, DramaPreviewKinds.UsedBy],
+        ["arc.affair", "arc.discovery"]);
+
+    // ── ReasonDefinition ────────────────────────────────────────────────────────────────────────────────────────────
+
+    private static DramaKindDescriptor ReasonDefinition() => new(
+        CatalogKinds.ReasonDefinition,
+        "Reason",
+        "A reason to transgress: when it starts, when it stops, what advances it, and how it supports a crossing check.",
+        typeof(PayloadTypes.ReasonDefinition),
+        [
+            Section("Subject and track", "Entry and exit are state predicates over the subject role. Crossing support is read by checks that cross a boundary.",
+                TextField("subjectRole", "Subject role", "The role that carries this reason track.", "wife"),
+                CelField("entry", "Entry", "A CEL predicate that starts the reason track.", "agent(wife).need.attention > 70 and agent(wife).disposition.conscience < 40", DramaCelContext.Reason),
+                CelField("exit", "Exit", "A CEL predicate that ends the reason track.", "agent(wife).need.attention < 30", DramaCelContext.Reason),
+                CelField("crossingSupport", "Crossing support", "A CEL decimal 0..1 that crossing checks read as propensity support.", "agent(wife).drive.pursuit / 100", DramaCelContext.Reason)),
+            Section("Progress", "Progress advances on committed facts. Amount is CEL so a fact can advance the track by any amount.",
+                ListField("progress", "Progress rules", "One row per fact-driven advance.", "Progress rule",
+                    PickerField("factTypeId", "Fact type", "The fact type that advances the track.", "told", CatalogKinds.FactType),
+                    CelField("condition", "Condition", "An extra CEL predicate over the fact's arguments; empty advances on any fact of the type.", "agent(wife).affect.guilt > 20", DramaCelContext.Reason, false),
+                    CelField("amount", "Amount", "A CEL decimal added to progress when the condition holds.", "5", DramaCelContext.Reason))),
+            Section("Drift", "Drift is optional. It is a CEL effect applied per elapsed hour, not a per-step formula.",
+                CelField("driftPerHour", "Drift per hour", "A CEL effect applied each elapsed clock hour; empty means no drift.", "add(reason(self, 'reason.neglect').progress, 1)", DramaCelContext.Reason, false))
+        ],
+        [DramaPreviewKinds.Propensity, DramaPreviewKinds.HeadlessWhatIf],
+        ["reason.neglect", "reason.intimacy-gap"]);
+
+    // ── DriftRule ────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    private static DramaKindDescriptor DriftRule() => new(
+        CatalogKinds.DriftRule,
+        "Drift rule",
+        "A time-based effect applied per elapsed clock hour: unmet needs grow, met needs fall, affect decays.",
+        typeof(PayloadTypes.DriftRule),
+        [
+            Section("Owner and applicability", "The owner decides which bindings the applies predicate sees: self for an agent, a and b for a dyad or couple.",
+                EnumField<DriftOwner>("owner", "Owner", "Agent rules bind self; Dyad and Couple rules bind a and b.", "Agent"),
+                CelField("applies", "Applies", "A CEL predicate over the owner's bindings; the rule runs only when it holds.", "true", DramaCelContext.DriftRule)),
+            Section("Per-hour effects", "Effects run once per elapsed clock hour, in row order.",
+                CelListField("perHour", "Per hour", "One CEL effect per row, applied each elapsed hour.", "add(agent(self).need.attention, 2)", DramaCelContext.DriftRule))
+        ],
+        [DramaPreviewKinds.ResolvedValue],
+        ["drift.attention", "drift.trust"]);
+
+    // ── BoundaryRule ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    private static DramaKindDescriptor BoundaryRule() => new(
+        CatalogKinds.BoundaryRule,
+        "Boundary rule",
+        "A hard content boundary. It is always a filter, never a weight, and a steer can never override it.",
+        typeof(PayloadTypes.BoundaryRule),
+        [
+            Section("Scope", "A boundary applies globally, to one scenario, or to one character. Character hard limits are edited on the character, not here.",
+                TextField("scope", "Scope", "Global, or a scenario/character scope supplied by the host page.", "Global")),
+            Section("Kind and values", "Exactly the value matching the kind is used: tags, a predicate, or a lexicon.",
+                EnumField<BoundaryKind>("kind", "Kind", "Tag filters matching tags; Predicate fails when a CEL predicate holds; Lexicon filters the listed terms.", "Tag"),
+                TagsField("tags", "Tags", "Tags blocked by this rule when the kind is Tag.", "same-sex", false),
+                CelField("predicate", "Predicate", "A CEL predicate that blocks when it holds; used only when the kind is Predicate.", "agent(self).affect.arousal > 80", DramaCelContext.Storylet, false),
+                TagsField("lexicon", "Lexicon", "Terms whose presence blocks the prose; used only when the kind is Lexicon.", "mind-reading", false))
+        ],
+        [DramaPreviewKinds.EligibleNow],
+        ["boundary.no-same-sex"]);
+
+    // ── IntensityRung ───────────────────────────────────────────────────────────────────────────────────────────────
+
+    private static DramaKindDescriptor IntensityRung() => new(
+        CatalogKinds.IntensityRung,
+        "Intensity rung",
+        "Heat directives for one rung. Storylets and the scenario's envelope permit a rung; a rung never commands escalation.",
+        typeof(PayloadTypes.IntensityRung),
+        [
+            Section("Rung", "Rungs are numbered 1..n and are unique; the number is the entry's identity.",
+                NumberField("rung", "Rung", "The positive rung number this entry defines.", "1", true, 1m, 5m),
+                TextField("label", "Label", "The operator-facing name of the rung.", "Emotional")),
+            Section("Directives", "The six directives are the whole rung contract; they describe the moment, never a stage of a plot.",
+                TextField("directives.scene", "Scene", "What the scene itself looks like at this rung.", "Small gestures and eye contact carry the heat."),
+                TextField("directives.prose", "Prose", "How the prose is built at this rung.", "Short sentences; let silence do the work."),
+                TextField("directives.voice", "Voice", "How characters sound at this rung.", "Careful, indirect, a little too polite."),
+                TextField("directives.tone", "Tone", "The emotional tone of the moment.", "Charged but restrained."),
+                TextField("directives.focus", "Focus", "What the prose lingers on.", "Hands, glances, the space between two people."),
+                TextField("directives.heat", "Heat", "The explicit content ceiling at this rung.", "Suggestive; no explicit anatomy.")),
+            Section("Rules of thumb and avoid", "Plain-language guidance the renderer reads. The arc-direction lexicon is checked against the avoid list.",
+                TagsField("rulesOfThumb", "Rules of thumb", "One rule per row, in the operator's words.", "Let the reader notice before the characters say it"),
+                TagsField("avoid", "Avoid", "One forbidden move per row.", "Any promise of what happens next"),
+                TextField("imageNarrativePhase", "Image narrative phase", "The legacy image-pipeline explicitness label this rung maps to: BuildUp, Committed, Approaching, Climax.", "BuildUp"))
+        ],
+        [DramaPreviewKinds.ResolvedValue],
+        ["rung.1", "rung.2"]);
+
+    // ── TimeframeProfile ────────────────────────────────────────────────────────────────────────────────────────────
+
+    private static DramaKindDescriptor TimeframeProfile() => new(
+        CatalogKinds.TimeframeProfile,
+        "Timeframe",
+        "The session clock, its span, the intensity envelope that permits rungs over time, and the history window.",
+        typeof(PayloadTypes.TimeframeProfile),
+        [
+            Section("Start", "Day 0 is the first day. Minutes are 0..1439, so 19:00 is 1140.",
+                NumberField("start.dayIndex", "Start day", "The day index the session clock starts at.", "0", true, 0m, 30m),
+                NumberField("start.minuteOfDay", "Start minute", "Minutes after midnight (0..1439).", "1140", true, 0m, 1439m)),
+            Section("Span and end", "A span is a length, not a count of steps. The end behavior decides whether the session closes or offers an extend.",
+                NumberField("spanMinutes", "Span minutes", "How long the session may run in clock minutes.", "900", true, 1m, 10080m),
+                EnumField<EndBehavior>("endBehavior", "End behavior", "Close ends the session; OfferExtend offers the operator an extension.", "Close")),
+            Section("Intensity envelope", "Envelope points permit a maximum rung for a time window. Gaps are validation errors; the envelope never commands escalation.",
+                ListField("intensityEnvelope", "Envelope points", "One row per time window.", "Envelope point",
+                    NumberField("fromMinute", "From minute", "Window start, minutes after session start.", "0", true, 0m, 10080m),
+                    NumberField("toMinute", "To minute", "Window end, minutes after session start.", "240", true, 0m, 10080m),
+                    NumberField("maxRung", "Maximum rung", "The highest rung this window permits.", "3", true, 1m, 5m))),
+            Section("History window", "How much recent history prompt sections may read. The window is a budget, not a countdown.",
+                NumberField("historyWindow.steps", "History steps", "How many recent steps the history section may read.", "6", true, 0m, 100m),
+                NumberField("historyWindow.hours", "History hours", "How many recent clock hours the history section may read.", "24", true, 0m, 240m))
+        ],
+        [DramaPreviewKinds.ResolvedValue],
+        ["timeframe.the-party"]);
+
+    // ── TempoBounds ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+    private static DramaKindDescriptor TempoBounds() => new(
+        CatalogKinds.TempoBounds,
+        "Tempo",
+        "Narrative speed and the word band for one tempo name.",
+        typeof(PayloadTypes.TempoBounds),
+        [
+            Section("Speed", "How this beat relates to story time. The clock is NOT here: a storylet's own duration advances it.",
+                EnumField<PayloadTypes.TempoMode>("mode", "Mode", "Scene plays the moment out, Summary compresses it, Ellipsis skips it, Pause holds the clock still.", "Scene")),
+            Section("Word target", "The prose word band for this tempo. The verifier checks the band with its tolerance.",
+                NumberField("wordTarget.min", "Minimum words", "The fewest words a moment at this tempo should render.", "200", true, 1m, 20000m),
+                NumberField("wordTarget.max", "Maximum words", "The most words a moment at this tempo should render.", "400", true, 1m, 20000m))
+        ],
+        [DramaPreviewKinds.ResolvedValue],
+        ["tempo.linger", "tempo.steady"]);
+
+    // ── VerifierPolicy ──────────────────────────────────────────────────────────────────────────────────────────────
+
+    private static DramaKindDescriptor VerifierPolicy() => new(
+        CatalogKinds.VerifierPolicy,
+        "Verifier policy",
+        "The repair limit, the acceptance policy per violation class, and the deterministic checks.",
+        typeof(PayloadTypes.VerifierPolicy),
+        [
+            Section("Repairs", "A step may be repaired this many times before its class policy decides the outcome.",
+                NumberField("maxRepairs", "Maximum repairs", "How many repair attempts a step gets before rejection.", "2", true, 0m, 10m)),
+            Section("Per-class policy", "Each of the ten violation classes has exactly one policy. RejectStep fails the step; AcceptWithDeviation journals the deviation.",
+                EnumField<VerifierAction>("perClass.Crossing", "Crossing", "Policy for a crossing violation.", "RejectStep"),
+                EnumField<VerifierAction>("perClass.Disclosure", "Disclosure", "Policy for a disclosure violation.", "RejectStep"),
+                EnumField<VerifierAction>("perClass.Perception", "Perception", "Policy for a perception violation.", "RejectStep"),
+                EnumField<VerifierAction>("perClass.Commitment", "Commitment", "Policy for a commitment violation.", "RejectStep"),
+                EnumField<VerifierAction>("perClass.Presence", "Presence", "Policy for a presence violation.", "RejectStep"),
+                EnumField<VerifierAction>("perClass.Style", "Style", "Policy for a style violation.", "AcceptWithDeviation"),
+                EnumField<VerifierAction>("perClass.Tempo", "Tempo", "Policy for a tempo violation.", "AcceptWithDeviation"),
+                EnumField<VerifierAction>("perClass.Format", "Format", "Policy for a channel-format violation.", "RejectStep"),
+                EnumField<VerifierAction>("perClass.Leak", "Leak", "Policy for a covert-text leak.", "RejectStep"),
+                EnumField<VerifierAction>("perClass.Boundary", "Boundary", "Policy for a hard-boundary violation.", "RejectStep")),
+            Section("Deterministic checks", "These checks run in code, not through a model.",
+                NumberField("deterministic.wordBandTolerancePercent", "Word band tolerance", "How far outside the word band a step may land before it is a Tempo violation.", "10", true, 0m, 100m),
+                BoolField("deterministic.absentNameCheck", "Absent-name check", "Fail when a position names an agent who is not present.", "true"),
+                BoolField("deterministic.covertLeakCheck", "Covert-leak check", "Fail when covert text appears in a public channel.", "true"))
+        ],
+        [DramaPreviewKinds.ResolvedValue],
+        ["verifier.default"]);
+
+    // ── TendencyBundle ──────────────────────────────────────────────────────────────────────────────────────────────
+
+    private static DramaKindDescriptor TendencyBundle() => new(
+        CatalogKinds.TendencyBundle,
+        "Tendency bundle",
+        "Session-level biases over storylet tags. A tendency biases selection; it never makes anything eligible.",
+        typeof(PayloadTypes.TendencyBundle),
+        [
+            Section("Tag weights", "A weight multiplies the salience of storylets carrying the tag. Weight is a bias, never a gate.",
+                ListField("tagWeights", "Tag weights", "One row per tag this tendency biases.", "Tag weight",
+                    TextField("tag", "Tag", "The storylet tag to bias.", "flirtation"),
+                    NumberField("weight", "Weight", "The salience multiplier; 1 leaves the storylet unchanged.", "1.5", true, 0m, 10m))),
+            Section("Recognizers and distinction", "The recognizers a tendency cares about, and the note that tells two tendencies apart in the same scenario.",
+                PickerListField("recognizers", "Recognizers", "Arc recognizers whose basins this tendency is judged by (headless what-if shows the difference).", "arc.affair", CatalogKinds.ArcRecognizer),
+                TextField("scenarioDistinction", "Scenario distinction", "How this tendency differs from the others in the same scenario, in plain words.", "This one keeps the affair brief rather than public.", false))
+        ],
+        [DramaPreviewKinds.HeadlessWhatIf],
+        ["tendency.brief-disappearance", "tendency.public-facade"]);
+
+    // ── EngineSettings ─────────────────────────────────────────────────────────────────────────────────────────────
+
+    private static DramaKindDescriptor EngineSettings() => new(
+        CatalogKinds.EngineSettings,
+        "Engine settings",
+        "Engine-wide settings: snapshot cadence, prompt budgets, channel format, model seeds, auto-play, and session defaults.",
+        typeof(PayloadTypes.EngineSettings),
+        [
+            Section("Cadence and limits", "These values shape the journal and the repair loop; they never gate selection.",
+                NumberField("snapshotEveryK", "Snapshot every K steps", "Write a state snapshot every K committed steps.", "4", true, 1m, 1000m),
+                NumberField("promptRetentionSteps", "Prompt retention steps", "Keep full prompts for this many steps, then compact them.", "20", true, 0m, 10000m),
+                NumberField("suggestionsTopK", "Suggestions top K", "How many storylet suggestions the workspace offers.", "5", true, 0m, 100m),
+                NumberField("tendencyInfluenceCap", "Tendency influence cap", "The largest tendency influence a session may choose, 0..1.", "0.5", true, 0m, 1m),
+                NumberField("genesisClickSpread", "Genesis click spread", "How far genesis may spread sampled compatibility clicks.", "5", true, 0m, 100m),
+                NumberField("maxRepairsGenesis", "Maximum genesis repairs", "How many repairs a genesis call gets.", "2", true, 0m, 10m)),
+            Section("Section budgets", "Characters allowed per prompt section. An over-budget section fails with DRAMA-BUD-001 rather than truncating silently.",
+                NumberField("sectionBudgets.system", "System", "Budget for the system section.", "1200", true, 0m, 100000m),
+                NumberField("sectionBudgets.self", "Self", "Budget for the character's self section.", "1600", true, 0m, 100000m),
+                NumberField("sectionBudgets.location", "Location", "Budget for the location section.", "400", true, 0m, 100000m),
+                NumberField("sectionBudgets.history", "History", "Budget for the history section.", "2000", true, 0m, 100000m),
+                NumberField("sectionBudgets.beliefs", "Beliefs", "Budget for the beliefs section.", "800", true, 0m, 100000m),
+                NumberField("sectionBudgets.contract", "Contract", "Budget for the contract section.", "900", true, 0m, 100000m),
+                NumberField("sectionBudgets.style", "Style", "Budget for the style section.", "600", true, 0m, 100000m),
+                NumberField("sectionBudgets.format", "Format", "Budget for the channel-format section.", "300", true, 0m, 100000m)),
+            Section("Channel format", "The tags the renderer must use for public, covert, and private text (A-35). The parser rejects anything else.",
+                TextField("channelFormat.publicTag", "Public tag", "The tag that marks public text.", "[public]"),
+                TextField("channelFormat.covertTag", "Covert tag", "The tag that marks covert text.", "[covert]"),
+                TextField("channelFormat.privateTag", "Private tag", "The tag that marks private text.", "[private]")),
+            Section("Model seeds", "One row per Drama role. Seeds are the starting sampling parameters, journaled with every call.",
+                ListField("modelSeeds", "Model seeds", "One row per LLM role (render, close, verifier, extraction, genesis, intent).", "Model seed",
+                    TextField("role", "Role", "The Drama role this seed applies to.", "render"),
+                    NumberField("temperature", "Temperature", "Sampling temperature; 0 is deterministic.", "0.8", true, 0m, 2m),
+                    NumberField("topP", "Top-p", "Nucleus sampling threshold, 0..1.", "0.95", true, 0m, 1m),
+                    NumberField("maxTokens", "Maximum tokens", "The response token ceiling.", "2048", true, 1m, 1000000m),
+                    TextField("thinking", "Thinking", "The provider's thinking control for this role (off, low, high).", "off"))),
+            Section("Auto-play", "The default auto-play limit. A session may choose a smaller N; Completed stops it sooner.",
+                NumberField("autoPlay.maxSteps", "Maximum auto-play steps", "How many steps auto-play runs before stopping.", "20", true, 0m, 1000m)),
+            Section("Session defaults", "Pre-fill values on session creation. Every one is shown with its source (A-20).",
+                NumberField("sessionDefaults.tendencyInfluence", "Tendency influence", "The default tendency influence, 0..1.", "0.25", true, 0m, 1m),
+                NumberField("sessionDefaults.crossingPropensityScale", "Crossing propensity scale", "The default scale applied to crossing propensity.", "1", true, 0m, 10m),
+                NumberField("sessionDefaults.intensityFloor", "Intensity floor", "The default lowest permitted rung.", "1", true, 0m, 5m),
+                NumberField("sessionDefaults.intensityCeiling", "Intensity ceiling", "The default highest permitted rung.", "5", true, 0m, 5m),
+                EnumField<GenesisMode>("sessionDefaults.genesisMode", "Genesis mode", "Review shows the genesis seed before it is accepted; AutoAccept starts without review.", "Review"))
+        ],
+        [DramaPreviewKinds.ResolvedValue],
+        ["engine"]);
+
+    // ── WritingStyle ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    private static DramaKindDescriptor WritingStyle() => new(
+        CatalogKinds.WritingStyle,
+        "Writing style",
+        "Prose directives shared by every render in a scenario.",
+        typeof(PayloadTypes.WritingStyle),
+        [
+            Section("Directives", "One directive per row. Directives describe how to write the moment, never what happens in it.",
+                TagsField("directives", "Directives", "One prose directive per row.", "Write in close third person,Keep sentences short"),
+                TextField("perspective", "Perspective", "The narrative perspective.", "Close third person, alternating by position."),
+                TextField("tense", "Tense", "The narrative tense.", "Past tense."),
+                TagsField("avoid", "Avoid", "One forbidden prose move per row.", "Purple prose,Summarising the scene instead of showing it"))
+        ],
+        [DramaPreviewKinds.UsedBy],
+        ["style.sultry", "style.atmospheric"]);
+
+    // ── RoleDefinition ──────────────────────────────────────────────────────────────────────────────────────────────
+
+    private static DramaKindDescriptor RoleDefinition() => new(
+        CatalogKinds.RoleDefinition,
+        "Role",
+        "A role, its agenda families, its preset layers, and the dimension bounds every preset for it must sit inside.",
+        typeof(PayloadTypes.RoleDefinition),
+        [
+            Section("Identity", "The role id is what a scenario cast member names as their role.",
+                TextField("roleId", "Role id", "The short role id used by cast members and agendas.", "wife")),
+            Section("Agenda families", "Agenda tags classify situations by what the character wants. Transgression agendas are the subset that crosses a line.",
+                TagsField("agendaTags", "Agenda tags", "The agenda tags this role may initiate.", "socialize,couple-time,seek-attention"),
+                TagsField("transgressionAgendaTags", "Transgression agenda tags", "The agenda tags that count as transgression for this role.", "seek-attention,conceal")),
+            Section("Preset layers", "Which preset layers apply to this role. All four layers may apply to a principal character.",
+                TagsField("presetLayers", "Preset layers", "One layer name per row: Personality, SexualSelf, Marriage, Circumstance.", "Personality,SexualSelf,Marriage")),
+            Section("Dimension bounds", "Every preset range and every sampled value for this role must sit inside these bounds (V-008).",
+                ListField("dimensionRanges", "Dimension ranges", "One row per bounded dimension.", "Range",
+                    PickerField("path", "Dimension", "The DimensionDefinition this bound applies to.", "need.attention", CatalogKinds.DimensionDefinition),
+                    NumberField("min", "Minimum", "The lowest value a preset may set for this role.", "0", true, 0m, 100m),
+                    NumberField("max", "Maximum", "The highest value a preset may set for this role.", "100", true, 0m, 100m)))
+        ],
+        [DramaPreviewKinds.UsedBy],
+        ["role.wife", "role.other-man"]);
+
+    // ── CharacterPreset ─────────────────────────────────────────────────────────────────────────────────────────────
+
+    private static DramaKindDescriptor CharacterPreset() => new(
+        CatalogKinds.CharacterPreset,
+        "Character preset",
+        "A B-193 layer preset: ranges for its layer, tag pools, soft limits, and (for marriage) the couple block.",
+        typeof(PayloadTypes.CharacterPreset),
+        [
+            Section("Layer and roles", "A preset belongs to one layer and applies to the roles listed here.",
+                EnumField<PresetLayer>("layer", "Layer", "Personality, SexualSelf, Marriage, or Circumstance.", "Personality"),
+                TagsField("roles", "Roles", "The role ids this preset applies to.", "wife")),
+            Section("Ranges", "Ranges must sit inside the registry bounds and the role's bounds (V-008).",
+                ListField("ranges", "Ranges", "One row per dimension this preset sets.", "Range",
+                    PickerField("path", "Dimension", "The DimensionDefinition this preset sets.", "need.attention", CatalogKinds.DimensionDefinition),
+                    NumberField("min", "Minimum", "The lowest value genesis may sample for this preset.", "40", true, 0m, 100m),
+                    NumberField("max", "Maximum", "The highest value genesis may sample for this preset.", "70", true, 0m, 100m))),
+            Section("Tags", "Trait, attraction, and soft-limit tags come from the vocabularies. Soft limits are preferences, not hard limits.",
+                TagsField("traitTags", "Trait tags", "Trait tags this preset adds.", "warm,observant", false),
+                TagsField("attractions", "Attractions", "Attraction tags this preset adds.", "confidence,humour", false),
+                TagsField("softLimits", "Soft limits", "Tags this preset prefers to avoid but may still sample.", "pain-play", false)),
+            Section("Desire and fantasy pools", "Genesis draws the count range from the weighted pool on the genesis.sample stream.",
+                ListField("desires.pool", "Desire pool", "One row per weighted desire tag.", "Desire",
+                    TextField("tag", "Tag", "The desire vocabulary tag.", "recognition"),
+                    NumberField("weight", "Weight", "The relative draw weight.", "1", true, 0m, 100m)),
+                NumberField("desires.count.min", "Desires minimum", "The fewest desires to draw.", "1", false, 0m, 20m),
+                NumberField("desires.count.max", "Desires maximum", "The most desires to draw.", "3", false, 0m, 20m),
+                ListField("fantasies.pool", "Fantasy pool", "One row per weighted fantasy tag.", "Fantasy",
+                    TextField("tag", "Tag", "The fantasy vocabulary tag.", "being-watched"),
+                    NumberField("weight", "Weight", "The relative draw weight.", "1", true, 0m, 100m)),
+                NumberField("fantasies.count.min", "Fantasies minimum", "The fewest fantasies to draw.", "1", false, 0m, 20m),
+                NumberField("fantasies.count.max", "Fantasies maximum", "The most fantasies to draw.", "2", false, 0m, 20m)),
+            Section("Marriage block", "Present only for a Marriage-layer preset. Frequency, variety, and initiative balance are couple-level; the four role ranges are per partner.",
+                TagsField("couple.types", "Marriage types", "One marriage type per row.", "companionate,romantic", false),
+                NumberField("couple.frequency.min", "Frequency minimum", "The lowest couple intimacy frequency.", "30", false, 0m, 100m),
+                NumberField("couple.frequency.max", "Frequency maximum", "The highest couple intimacy frequency.", "60", false, 0m, 100m),
+                NumberField("couple.variety.min", "Variety minimum", "The lowest couple variety value.", "20", false, 0m, 100m),
+                NumberField("couple.variety.max", "Variety maximum", "The highest couple variety value.", "50", false, 0m, 100m),
+                NumberField("couple.initiativeBalance.min", "Initiative minimum", "The lowest initiative balance.", "40", false, 0m, 100m),
+                NumberField("couple.initiativeBalance.max", "Initiative maximum", "The highest initiative balance.", "60", false, 0m, 100m),
+                ListField("couple.satisfaction", "Satisfaction by role", "One row per role.", "Role range",
+                    TextField("role", "Role", "The role this range applies to.", "wife"),
+                    NumberField("range.min", "Minimum", "The lowest satisfaction genesis may sample.", "40", true, 0m, 100m),
+                    NumberField("range.max", "Maximum", "The highest satisfaction genesis may sample.", "70", true, 0m, 100m)),
+                ListField("couple.love", "Love by role", "One row per role.", "Role range",
+                    TextField("role", "Role", "The role this range applies to.", "wife"),
+                    NumberField("range.min", "Minimum", "The lowest love genesis may sample.", "50", true, 0m, 100m),
+                    NumberField("range.max", "Maximum", "The highest love genesis may sample.", "80", true, 0m, 100m)),
+                ListField("couple.commitment", "Commitment by role", "One row per role.", "Role range",
+                    TextField("role", "Role", "The role this range applies to.", "wife"),
+                    NumberField("range.min", "Minimum", "The lowest commitment genesis may sample.", "60", true, 0m, 100m),
+                    NumberField("range.max", "Maximum", "The highest commitment genesis may sample.", "90", true, 0m, 100m)),
+                ListField("couple.resentment", "Resentment by role", "One row per role.", "Role range",
+                    TextField("role", "Role", "The role this range applies to.", "wife"),
+                    NumberField("range.min", "Minimum", "The lowest resentment genesis may sample.", "0", true, 0m, 100m),
+                    NumberField("range.max", "Maximum", "The highest resentment genesis may sample.", "20", true, 0m, 100m))),
+            Section("Voice", "Optional free-text voice notes that the character definition may inherit.",
+                TextField("voice", "Voice", "How this preset sounds in prose.", "Warm, indirect, laughs at her own jokes.", false))
+        ],
+        [DramaPreviewKinds.SampleCharacters, DramaPreviewKinds.UsedBy],
+        ["wife.devoted", "om.charmer", "sexself.balanced", "bg.host"]);
+
+    // ── CharacterDefinition ─────────────────────────────────────────────────────────────────────────────────────────
+
+    private static DramaKindDescriptor CharacterDefinition() => new(
+        CatalogKinds.CharacterDefinition,
+        "Character definition",
+        "A character across scenarios: identity, weighted presets, narrowing ranges, hard limits, stated facts, and voice.",
+        typeof(PayloadTypes.CharacterDefinition),
+        [
+            Section("Identity", "Where the character's name and look come from. The reference is required except for the session persona.",
+                EnumField<CharacterIdentitySource>("identity.source", "Identity source", "LegacyCharacterTemplate, ScenarioCharacter, or Persona.", "ScenarioCharacter"),
+                TextField("identity.ref", "Identity reference", "The template or scenario-character reference; the persona slot needs none.", "scenario-character-becky", false)),
+            Section("Presets", "Each pool lists the preset options genesis may draw from, with weights. Options are sampled on the genesis.sample stream.",
+                ListField("presets.personality.options", "Personality options", "One row per weighted personality preset.", "Preset option",
+                    PickerField("presetId", "Preset", "The personality CharacterPreset.", "wife.devoted", CatalogKinds.CharacterPreset),
+                    NumberField("weight", "Weight", "The relative draw weight; a single option fixes the preset.", "1", true, 0m, 100m)),
+                ListField("presets.sexualSelf.options", "Sexual-self options", "One row per weighted sexual-self preset.", "Preset option",
+                    PickerField("presetId", "Preset", "The sexual-self CharacterPreset.", "sexself.balanced", CatalogKinds.CharacterPreset),
+                    NumberField("weight", "Weight", "The relative draw weight.", "1", true, 0m, 100m)),
+                ListField("presets.circumstance.options", "Circumstance options", "One row per weighted circumstance preset; empty means none apply.", "Preset option",
+                    PickerField("presetId", "Preset", "The circumstance CharacterPreset.", "bg.host", CatalogKinds.CharacterPreset),
+                    NumberField("weight", "Weight", "The relative draw weight.", "1", true, 0m, 100m))),
+            Section("Narrowing", "Narrowing ranges must sit inside every selected option's ranges; genesis samples within them.",
+                ListField("narrow", "Narrowing ranges", "One row per narrowed dimension.", "Range",
+                    PickerField("path", "Dimension", "The DimensionDefinition to narrow.", "need.attention", CatalogKinds.DimensionDefinition),
+                    NumberField("min", "Minimum", "The lowest value genesis may sample.", "40", true, 0m, 100m),
+                    NumberField("max", "Maximum", "The highest value genesis may sample.", "60", true, 0m, 100m))),
+            Section("Hard limits", "Edited only here, shown as locked everywhere else, and never sampled (O-16). An empty list is explicit and valid.",
+                TagsField("hardLimits", "Hard limits", "One hard-limit tag per row.", "same-sex")),
+            Section("Stated facts", "Facts that are true from the start, seeded at genesis on the Backstory channel.",
+                ListField("statedFacts", "Stated facts", "One row per stated fact.", "Stated fact",
+                    PickerField("factTypeId", "Fact type", "The FactType this fact commits.", "told", CatalogKinds.FactType),
+                    JsonField("args", "Arguments", "One entry per argument the fact type declares; the purpose-built editor replaces this with one picker per argument.", "{\"a\":\"becky\",\"b\":\"dean\"}"),
+                    BoolField("truth", "Truth", "True for a true proposition; false for a stated lie.", "true"),
+                    EnumFieldValues("channel", "Channel", "Stated facts always seed on the Backstory channel.", "Backstory", ["Backstory"]))),
+            Section("Voice", "How this character sounds in prose. The renderer reads it with the selected presets.",
+                TextField("voice", "Voice", "The character's voice notes.", "Loving and careful; second-guesses herself out loud."))
+        ],
+        [DramaPreviewKinds.GenesisDraft, DramaPreviewKinds.UsedBy],
+        ["char.becky", "char.dean"]);
+
+    // ── OriginType ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+    private static DramaKindDescriptor OriginType() => new(
+        CatalogKinds.OriginType,
+        "Origin type",
+        "How two people know each other: ranges, discovery channels, implied off-screen relations, and backstory facts.",
+        typeof(PayloadTypes.OriginType),
+        [
+            Section("Ranges", "The ranges genesis samples for a dyad with this origin. Optional ranges are used only when present.",
+                NumberField("ranges.access.min", "Access minimum", "The lowest access value.", "50", true, 0m, 100m),
+                NumberField("ranges.access.max", "Access maximum", "The highest access value.", "80", true, 0m, 100m),
+                NumberField("ranges.familiarity.min", "Familiarity minimum", "The lowest familiarity value.", "40", true, 0m, 100m),
+                NumberField("ranges.familiarity.max", "Familiarity maximum", "The highest familiarity value.", "70", true, 0m, 100m),
+                NumberField("ranges.stakes.min", "Stakes minimum", "The lowest stakes value.", "30", true, 0m, 100m),
+                NumberField("ranges.stakes.max", "Stakes maximum", "The highest stakes value.", "60", true, 0m, 100m),
+                NumberField("ranges.trustWithHusband.min", "Trust with husband minimum", "Optional; use only when this origin colours the marriage.", "40", false, 0m, 100m),
+                NumberField("ranges.trustWithHusband.max", "Trust with husband maximum", "Optional upper bound.", "70", false, 0m, 100m),
+                NumberField("ranges.closenessWithHusband.min", "Closeness with husband minimum", "Optional; use only when this origin colours the marriage.", "30", false, 0m, 100m),
+                NumberField("ranges.closenessWithHusband.max", "Closeness with husband maximum", "Optional upper bound.", "60", false, 0m, 100m),
+                NumberField("ranges.power.min", "Power minimum", "Optional; set for an origin with a power imbalance.", "50", false, 0m, 100m),
+                NumberField("ranges.power.max", "Power maximum", "Optional upper bound.", "80", false, 0m, 100m)),
+            Section("Discovery", "Channels describe how the relationship could become visible.",
+                TagsField("discoveryChannels", "Discovery channels", "One channel per row.", "mutual-friends,coworkers")),
+            Section("Implied relations", "Off-screen people this origin brings with it, and how they relate to the pair.",
+                ListField("impliedRelations", "Implied relations", "One row per off-screen person.", "Implied relation",
+                    TextField("label", "Label", "The person's label, e.g. His wife.", "His wife"),
+                    TextField("relation", "Relation", "The relation to the pair.", "married-to-husband"))),
+            Section("Backstory facts", "Facts that are true before the session starts, seeded at genesis with the Backstory channel.",
+                ListField("backstoryFacts", "Backstory facts", "One row per backstory fact.", "Backstory fact",
+                    PickerField("factTypeId", "Fact type", "The FactType this backstory fact commits.", "intimacy-step", CatalogKinds.FactType),
+                    JsonField("args", "Arguments", "One entry per argument the fact type declares; the purpose-built editor replaces this with one picker per argument.", "{\"a\":\"becky\",\"b\":\"dean\"}")))
+        ],
+        [DramaPreviewKinds.HeadlessWhatIf],
+        ["origin.her-ex", "origin.wife-friend"]);
+
+    // ── CompatibilityRule ──────────────────────────────────────────────────────────────────────────────────────────
+
+    private static DramaKindDescriptor CompatibilityRule() => new(
+        CatalogKinds.CompatibilityRule,
+        "Compatibility rule",
+        "A click rule over the a and b bindings: when it applies and which dimensions it moves.",
+        typeof(PayloadTypes.CompatibilityRule),
+        [
+            Section("Applies", "The predicate decides whether the rule runs for a pair. Bindings a and b are the two people.",
+                CelField("applies", "Applies", "A CEL predicate over a and b.", "dyad(a, b).attraction > 50", DramaCelContext.CompatibilityRule)),
+            Section("Effects", "Each row moves one dimension by a CEL amount.",
+                ListField("effects", "Effects", "One row per affected dimension.", "Effect",
+                    PickerField("dimension", "Dimension", "The DimensionDefinition the rule writes.", "trust", CatalogKinds.DimensionDefinition),
+                    CelField("amount", "Amount", "A CEL decimal amount to add.", "set(dyad(a, b).friction, dyad(a, b).friction + 2)", DramaCelContext.CompatibilityRule)))
+        ],
+        [DramaPreviewKinds.ClickMatrix],
+        ["click.1", "click.2"]);
+
+    // ── GenesisRule ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    private static DramaKindDescriptor GenesisRule() => new(
+        CatalogKinds.GenesisRule,
+        "Genesis rule",
+        "A need/affect seed, a contradiction, or a requirement checked while genesis runs.",
+        typeof(PayloadTypes.GenesisRule),
+        [
+            Section("Kind", "NeedSeed and AffectSeed use target and value. Contradiction and Requirement use predicate, code, message, and resolutions.",
+                EnumField<GenesisRuleKind>("ruleKind", "Rule kind", "NeedSeed, AffectSeed, Contradiction, or Requirement.", "NeedSeed")),
+            Section("Seed", "For seed rules, target names a dimension and value is the CEL amount written at genesis.",
+                PickerField("target", "Target dimension", "The dimension path a seed writes.", "need.attention", CatalogKinds.DimensionDefinition, false),
+                CelField("value", "Value", "A CEL decimal amount to write for the seed.", "clamp(agent(self).need.attention + 5, 0, 100)", DramaCelContext.GenesisRule, false)),
+            Section("Contradiction and requirement", "A predicate that should not hold (contradiction) or must hold (requirement), with a code, a message, and the resolutions offered.",
+                CelField("predicate", "Predicate", "A CEL predicate checked against the draft seed.", "agent(self).disposition.conscience > 80 and agent(self).affect.guilt < 10", DramaCelContext.GenesisRule, false),
+                TextField("code", "Diagnostic code", "The GEN-xxx code this rule reports when it fails.", "GEN-005", false),
+                TextField("message", "Message", "The operator-facing message when the rule fails.", "A caring husband with no guilt contradicts the neglect story.", false),
+                TagsField("resolutions", "Resolutions", "One actionable resolution per row.", "Raise guilt to at least 20", false))
+        ],
+        [DramaPreviewKinds.GenesisDraft],
+        ["seed.need.attention", "contradiction.neglected-marriage"]);
+
+    // ── Vocabulary ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    private static DramaKindDescriptor Vocabulary() => new(
+        CatalogKinds.Vocabulary,
+        "Vocabulary",
+        "A named tag list: sexual tags, attraction tags, agenda tags, the arc-direction lexicon, or a leak lexicon.",
+        typeof(PayloadTypes.Vocabulary),
+        [
+            Section("List", "The list id is how every other entry refers to this vocabulary.",
+                TextField("listId", "List id", "The vocabulary's stable id.", "sexual-tags")),
+            Section("Entries", "Each entry has a key, a label, and a description. The key is what payloads store; the label is what editors show.",
+                ListField("entries", "Entries", "One row per vocabulary entry.", "Entry",
+                    TextField("key", "Key", "The stored value.", "slow-kiss"),
+                    TextField("label", "Label", "The operator-facing label.", "Slow kiss"),
+                    TextField("description", "Description", "What the tag means in play.", "A kiss that lingers and is deliberately unhurried.")))
+        ],
+        [DramaPreviewKinds.UsedBy],
+        ["sexual-tags", "agenda-tags"]);
+
+    // ── ScenarioSetup ─────────────────────────────────────────────────────────────────────────────────────────────
+
+    private static DramaKindDescriptor ScenarioSetup() => new(
+        CatalogKinds.ScenarioSetup,
+        "Scenario setup",
+        "A scenario's Drama section: timeline, cast, relationships, couples, places, openings, tendencies, and boundaries.",
+        typeof(PayloadTypes.ScenarioSetup),
+        [
+            Section("Timeline", "The scenario's clock and prose style. Both resolve from the scenario scope first (A-20).",
+                PickerField("timeframeId", "Timeframe", "The TimeframeProfile the scenario runs on.", "timeframe.the-party", CatalogKinds.TimeframeProfile),
+                PickerField("writingStyleId", "Writing style", "The WritingStyle every render in this scenario uses.", "style.sultry", CatalogKinds.WritingStyle)),
+            Section("Cast", "Every principal and background agent the scenario places. Control decides who plays the character; hard limits stay on the character definition.",
+                ListField("cast", "Cast", "One row per agent in the scenario.", "Cast member",
+                    TextField("agentId", "Agent", "The scenario agent this row binds.", "becky"),
+                    PickerField("characterDefinitionId", "Character definition", "The CharacterDefinition that gives the agent its presets and hard limits.", "char.becky", CatalogKinds.CharacterDefinition),
+                    TextField("role", "Role", "The role this agent fills in the scenario.", "wife"),
+                    EnumField<CastControl>("control", "Control", "Engine plays the character; OperatorChoice lets the operator decide at session creation.", "Engine"),
+                    BoolField("principal", "Principal", "True for a principal character; background agents are not principals.", "true"),
+                    ListField("statedFacts", "Stated facts", "Facts that are true for this cast member from the start.", "Stated fact",
+                        PickerField("factTypeId", "Fact type", "The FactType this fact commits.", "told", CatalogKinds.FactType),
+                        JsonField("args", "Arguments", "One entry per argument the fact type declares; the purpose-built editor replaces this with one picker per argument.", "{\"a\":\"becky\",\"b\":\"dean\"}"),
+                        BoolField("truth", "Truth", "True for a true proposition; false for a stated lie.", "true"),
+                        EnumFieldValues("channel", "Channel", "Stated facts always seed on the Backstory channel.", "Backstory", ["Backstory"])))),
+            Section("Relationships", "One row per principal pair. Leaving the origin empty makes genesis propose one; naming an origin is an explicit choice.",
+                ListField("pairs", "Pairs", "One row per principal pair.", "Pair",
+                    TextField("a", "First agent", "The first agent in the pair.", "becky"),
+                    TextField("b", "Second agent", "The second agent in the pair.", "dean"),
+                    PickerField("originTypeId", "Origin type", "The OriginType that explains how they know each other; empty lets genesis propose one.", "origin.her-ex", CatalogKinds.OriginType, false),
+                    ListField("statedFacts", "Stated facts", "Facts that are true for this pair from the start.", "Stated fact",
+                        PickerField("factTypeId", "Fact type", "The FactType this fact commits.", "told", CatalogKinds.FactType),
+                        JsonField("args", "Arguments", "One entry per argument the fact type declares; the purpose-built editor replaces this with one picker per argument.", "{\"a\":\"becky\",\"b\":\"dean\"}"),
+                        BoolField("truth", "Truth", "True for a true proposition; false for a stated lie.", "true"),
+                        EnumFieldValues("channel", "Channel", "Stated facts always seed on the Backstory channel.", "Backstory", ["Backstory"])))),
+            Section("Couples", "A married pair and the marriage presets genesis may draw from. Stated values override the draw.",
+                ListField("couples", "Couples", "One row per married pair.", "Couple",
+                    TextField("a", "First agent", "The first spouse.", "becky"),
+                    TextField("b", "Second agent", "The second spouse.", "husband"),
+                    ListField("marriage.options", "Marriage options", "One row per weighted marriage preset.", "Preset option",
+                        PickerField("presetId", "Preset", "The Marriage CharacterPreset.", "wife.devoted", CatalogKinds.CharacterPreset),
+                        NumberField("weight", "Weight", "The relative draw weight.", "1", true, 0m, 100m)),
+                    TextField("stated.type", "Stated type", "A marriage type that overrides the draw; empty uses the drawn value.", "companionate", false),
+                    NumberField("stated.frequency", "Stated frequency", "A stated intimacy frequency that overrides the draw.", "45", false, 0m, 100m))),
+            Section("Arrangement", "The sanctioned arrangement at the start of the scenario; empty lets the session choose or genesis propose one.",
+                TextField("arrangement", "Arrangement", "none, hotwife, or open; empty leaves the choice to session creation.", "hotwife", false)),
+            Section("Places", "The scenario's locations with privacy and adjacency. Adjacency is mutual unless listed again on the other side.",
+                ListField("locations", "Locations", "One row per Drama location.", "Location",
+                    TextField("id", "Id", "The location id used by presence and facts.", "guest-room"),
+                    TextField("label", "Label", "The operator-facing name.", "Guest Room"),
+                    TextField("legacyLocationId", "Legacy location", "The legacy location id when this place maps onto one.", "591db697-f95e-4aff-b8b6-34ad4c53d3e8", false),
+                    NumberField("privacy", "Privacy", "How private the place is, 0..100.", "80", true, 0m, 100m),
+                    TagsField("adjacent", "Adjacent", "One adjacent location id per row.", "hallway,game-room"))),
+            Section("Start presence", "Where everyone is when the session opens.",
+                ListField("startPresence", "Start presence", "One row per agent.", "Presence",
+                    TextField("agentId", "Agent", "The agent this row places.", "becky"),
+                    TextField("locationId", "Location", "The location the agent starts in.", "guest-room"))),
+            Section("Openings, tendencies, boundaries", "Opening storylets are offered first; tendencies bias selection; boundary rules filter content.",
+                PickerListField("openingStoryletIds", "Opening storylets", "Storylets the scenario offers as openings.", "world.arrival", CatalogKinds.Storylet),
+                ListField("tendencies", "Tendencies", "One row per tendency and its starting weight.", "Tendency",
+                    PickerField("tendencyId", "Tendency", "The TendencyBundle to enable.", "tendency.brief-disappearance", CatalogKinds.TendencyBundle),
+                    NumberField("weight", "Weight", "The starting weight for this tendency.", "1", true, 0m, 10m)),
+                PickerListField("boundaryRuleIds", "Boundary rules", "Hard boundary rules that apply to this scenario.", "boundary.no-same-sex", CatalogKinds.BoundaryRule)),
+            Section("Session defaults", "Optional overrides of EngineSettings.sessionDefaults for sessions created from this scenario.",
+                NumberField("sessionDefaults.intensityFloor", "Intensity floor", "The scenario's default lowest rung.", "1", false, 0m, 5m),
+                NumberField("sessionDefaults.intensityCeiling", "Intensity ceiling", "The scenario's default highest rung.", "5", false, 0m, 5m))
+        ],
+        [DramaPreviewKinds.ResolvedValue],
+        ["a3f6e87d-a6b0-4161-9888-efec7db35039"]);
+
+    // ── Builders ────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    private static DramaSectionDescriptor Section(string title, string help, params DramaFieldDescriptor[] fields)
+        => new(title, help, fields);
+
+    private static DramaFieldDescriptor TextField(string path, string label, string help, string example, bool required = true)
+        => new(path, label, help, example, DramaFieldEditor.Text, required);
+
+    private static DramaFieldDescriptor NumberField(
+        string path,
+        string label,
+        string help,
+        string example,
+        bool required = true,
+        decimal? min = null,
+        decimal? max = null)
+        => new(path, label, help, example, DramaFieldEditor.Number, required, Min: min, Max: max);
+
+    private static DramaFieldDescriptor BoolField(string path, string label, string help, string example, bool required = true)
+        => new(path, label, help, example, DramaFieldEditor.Bool, required);
+
+    private static DramaFieldDescriptor EnumField<TEnum>(string path, string label, string help, string example, bool required = true)
+        where TEnum : struct, System.Enum
+        => new(path, label, help, example, DramaFieldEditor.Enum, required, EnumValues: System.Enum.GetNames<TEnum>());
+
+    private static DramaFieldDescriptor EnumFieldValues(
+        string path,
+        string label,
+        string help,
+        string example,
+        IReadOnlyList<string> values,
+        bool required = true)
+        => new(path, label, help, example, DramaFieldEditor.Enum, required, EnumValues: values);
+
+    private static DramaFieldDescriptor TagsField(string path, string label, string help, string example, bool required = true)
+        => new(path, label, help, example, DramaFieldEditor.Tags, required);
+
+    private static DramaFieldDescriptor JsonField(string path, string label, string help, string example, bool required = true)
+        => new(path, label, help, example, DramaFieldEditor.Json, required);
+
+    private static DramaFieldDescriptor CelField(
+        string path,
+        string label,
+        string help,
+        string example,
+        DramaCelContext context,
+        bool required = true)
+        => new(path, label, help, example, DramaFieldEditor.Cel, required, CelContext: context);
+
+    private static DramaFieldDescriptor CelListField(
+        string path,
+        string label,
+        string help,
+        string example,
+        DramaCelContext context,
+        bool required = true)
+        => new(path, label, help, example, DramaFieldEditor.CelList, required, CelContext: context);
+
+    private static DramaFieldDescriptor PickerField(
+        string path,
+        string label,
+        string help,
+        string example,
+        string referenceKind,
+        bool required = true)
+        => new(path, label, help, example, DramaFieldEditor.Picker, required, ReferenceKind: referenceKind);
+
+    private static DramaFieldDescriptor PickerListField(
+        string path,
+        string label,
+        string help,
+        string example,
+        string referenceKind,
+        bool required = true)
+        => new(path, label, help, example, DramaFieldEditor.PickerList, required, ReferenceKind: referenceKind);
+
+    private static DramaFieldDescriptor ListField(
+        string path,
+        string label,
+        string help,
+        string itemLabel,
+        params DramaFieldDescriptor[] fields)
+    {
+        var example = itemLabel + ": " + string.Join(
+            ", ",
+            System.Linq.Enumerable.Select(fields, field => field.Example));
+        return new DramaFieldDescriptor(path, label, help, example, DramaFieldEditor.List, true, Fields: fields, ItemLabel: itemLabel);
+    }
+}

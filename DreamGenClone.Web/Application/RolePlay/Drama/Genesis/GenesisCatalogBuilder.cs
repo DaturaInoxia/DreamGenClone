@@ -1,0 +1,321 @@
+using DreamGenClone.Application.RolePlay.Drama;
+using DreamGenClone.Domain.RolePlay.Drama;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+using DreamGenClone.Domain.RolePlay.Drama.Genesis;
+using DreamGenClone.Domain.RolePlay.Drama.State;
+using DomainGenesisMode = DreamGenClone.Domain.RolePlay.Drama.Genesis.GenesisSeedMode;
+
+namespace DreamGenClone.Web.Application.RolePlay.Drama.Genesis;
+
+/// <summary>Everything genesis reads from the pinned catalog for one scenario.</summary>
+public sealed record GenesisCatalogSnapshot(
+    GenesisInput Input,
+    ScenarioSetup Setup,
+    TimeframeProfile Timeframe,
+    SessionSettings Settings);
+
+/// <summary>
+/// B-193 8.1 step 1 / B-170 DATA-MODEL 2.1: loads the scenario's current catalog entries with scope inheritance
+/// (<c>Scenario:&lt;id&gt;</c> overrides <c>Global</c>), pins the resolved versions, and builds the pure
+/// <see cref="GenesisInput"/>. Every missing entry is <c>DRAMA-CFG-001</c>; every invalid payload is the schema
+/// validator's own diagnostic. There are no implicit defaults: the scenario setup must exist in its scenario scope and
+/// the engine settings row must be <c>engine</c>.
+/// </summary>
+public sealed class GenesisCatalogBuilder
+{
+    private const string GlobalScope = "Global";
+    private const string EngineSettingsId = "engine";
+
+    private readonly IDramaCatalogStore _store;
+
+    public GenesisCatalogBuilder(IDramaCatalogStore store)
+    {
+        _store = store;
+    }
+
+    /// <summary>
+    /// The same pin map with every version moved to whatever is active now. A pinned catalog is authoritative, so a
+    /// content fix never reaches an existing session on its own - the engine fails with DRAMA-CFG-001 version drift and
+    /// names re-pinning as the operator action that resolves it. Only versions move: the seed, its facts and its
+    /// diagnostics are untouched. An entry that is no longer active fails rather than being dropped, because a session
+    /// cannot be re-pinned onto an entry that no longer exists.
+    /// </summary>
+    public async Task<SortedDictionary<string, SortedDictionary<string, int>>> RepinToActiveAsync(
+        SortedDictionary<string, SortedDictionary<string, int>> pinned,
+        string sessionId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(pinned);
+
+        var repinned = new SortedDictionary<string, SortedDictionary<string, int>>(StringComparer.Ordinal);
+        foreach (var pair in pinned)
+        {
+            var versions = new SortedDictionary<string, int>(StringComparer.Ordinal);
+            foreach (var entry in pair.Value)
+            {
+                var current = await _store.GetCurrentAsync(pair.Key, entry.Key, cancellationToken);
+                if (current is null)
+                {
+                    throw new DramaConfigurationException(
+                        "DRAMA-CFG-001",
+                        $"Session '{sessionId}' pins {pair.Key}/{entry.Key} at version {entry.Value}, but no version of "
+                        + "it is active, so the session cannot be re-pinned onto it.");
+                }
+
+                versions[entry.Key] = current.Version;
+            }
+
+            repinned[pair.Key] = versions;
+        }
+
+        return repinned;
+    }
+
+    public async Task<GenesisCatalogSnapshot> LoadAsync(
+        DramaSessionRecord session,
+        SessionSettings settings,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(settings);
+
+        var scenarioId = session.ScenarioId;
+
+        var setupEntries = await LoadScopedAsync(CatalogKinds.ScenarioSetup, scenarioId, cancellationToken);
+        var characterEntries = await LoadScopedAsync(CatalogKinds.CharacterDefinition, scenarioId, cancellationToken);
+        var presetEntries = await LoadScopedAsync(CatalogKinds.CharacterPreset, scenarioId, cancellationToken);
+        var originEntries = await LoadScopedAsync(CatalogKinds.OriginType, scenarioId, cancellationToken);
+        var genesisRuleEntries = await LoadScopedAsync(CatalogKinds.GenesisRule, scenarioId, cancellationToken);
+        var compatibilityEntries = await LoadScopedAsync(CatalogKinds.CompatibilityRule, scenarioId, cancellationToken);
+        var factTypeEntries = await LoadScopedAsync(CatalogKinds.FactType, scenarioId, cancellationToken);
+        var roleEntries = await LoadScopedAsync(CatalogKinds.RoleDefinition, scenarioId, cancellationToken);
+        var reasonEntries = await LoadScopedAsync(CatalogKinds.ReasonDefinition, scenarioId, cancellationToken);
+        var storyletEntries = await LoadScopedAsync(CatalogKinds.Storylet, scenarioId, cancellationToken);
+        var recognizerEntries = await LoadScopedAsync(CatalogKinds.ArcRecognizer, scenarioId, cancellationToken);
+        var timeframeEntries = await LoadScopedAsync(CatalogKinds.TimeframeProfile, scenarioId, cancellationToken);
+        var engineEntries = await LoadScopedAsync(CatalogKinds.EngineSettings, scenarioId, cancellationToken);
+
+        var setupEntry = FindScenarioSetup(setupEntries, scenarioId);
+        var setup = Parse<ScenarioSetup>(CatalogKinds.ScenarioSetup, setupEntry);
+        if (!engineEntries.TryGetValue(EngineSettingsId, out var engineEntry))
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-001",
+                $"Required catalog entry is missing: Kind='{CatalogKinds.EngineSettings}', EntryId='{EngineSettingsId}'.");
+        }
+
+        if (!timeframeEntries.TryGetValue(setup.TimeframeId, out var timeframeEntry))
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-001",
+                $"Required catalog entry is missing: Kind='{CatalogKinds.TimeframeProfile}', EntryId='{setup.TimeframeId}'.");
+        }
+
+        var characters = ParseAll<CharacterDefinition>(CatalogKinds.CharacterDefinition, characterEntries);
+        var presets = ParseAll<CharacterPreset>(CatalogKinds.CharacterPreset, presetEntries);
+        var originTypes = ParseAll<OriginType>(CatalogKinds.OriginType, originEntries);
+        var genesisRules = ParseAll<GenesisRule>(CatalogKinds.GenesisRule, genesisRuleEntries);
+        var compatibilityRules = ParseAll<CompatibilityRule>(CatalogKinds.CompatibilityRule, compatibilityEntries);
+        var factTypes = ParseAll<FactType>(CatalogKinds.FactType, factTypeEntries);
+        var roles = ParseAll<RoleDefinition>(CatalogKinds.RoleDefinition, roleEntries);
+        var reasons = ParseAll<ReasonDefinition>(CatalogKinds.ReasonDefinition, reasonEntries);
+        var storylets = ParseAll<Storylet>(CatalogKinds.Storylet, storyletEntries);
+        var recognizers = ParseAll<ArcRecognizer>(CatalogKinds.ArcRecognizer, recognizerEntries);
+        var engine = Parse<EngineSettings>(CatalogKinds.EngineSettings, engineEntry);
+        var timeframe = Parse<TimeframeProfile>(CatalogKinds.TimeframeProfile, timeframeEntry);
+
+        var boundRoles = CollectBoundRoles(storylets, recognizers);
+        var pinned = BuildPinned(
+            (CatalogKinds.ScenarioSetup, setupEntries),
+            (CatalogKinds.CharacterDefinition, characterEntries),
+            (CatalogKinds.CharacterPreset, presetEntries),
+            (CatalogKinds.OriginType, originEntries),
+            (CatalogKinds.GenesisRule, genesisRuleEntries),
+            (CatalogKinds.CompatibilityRule, compatibilityEntries),
+            (CatalogKinds.FactType, factTypeEntries),
+            (CatalogKinds.RoleDefinition, roleEntries),
+            (CatalogKinds.ReasonDefinition, reasonEntries),
+            (CatalogKinds.Storylet, storyletEntries),
+            (CatalogKinds.ArcRecognizer, recognizerEntries),
+            (CatalogKinds.TimeframeProfile, timeframeEntries),
+            (CatalogKinds.EngineSettings, engineEntries));
+
+        var input = new GenesisInput(
+            session.SessionId,
+            session.ScenarioId,
+            setupEntry.Version,
+            pinned,
+            session.SeedValue,
+            MapMode(settings.GenesisMode),
+            setup,
+            settings,
+            characters,
+            presets,
+            originTypes,
+            genesisRules,
+            compatibilityRules,
+            factTypes,
+            roles,
+            reasons,
+            engine,
+            boundRoles);
+
+        return new GenesisCatalogSnapshot(input, setup, timeframe, settings);
+    }
+
+    private async Task<SortedDictionary<string, DramaCatalogEntry>> LoadScopedAsync(
+        string kind,
+        string scenarioId,
+        CancellationToken cancellationToken)
+    {
+        var result = new SortedDictionary<string, DramaCatalogEntry>(StringComparer.Ordinal);
+
+        var global = await _store.QueryAsync(kind, GlobalScope, DramaCatalogStatus.Active, cancellationToken);
+        foreach (var entry in global)
+        {
+            if (!result.ContainsKey(entry.EntryId))
+            {
+                result[entry.EntryId] = entry;
+            }
+        }
+
+        var scenario = await _store.QueryAsync(kind, "Scenario:" + scenarioId, DramaCatalogStatus.Active, cancellationToken);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var entry in scenario)
+        {
+            if (!seen.Add(entry.EntryId))
+            {
+                continue;
+            }
+
+            result[entry.EntryId] = entry;
+        }
+
+        return result;
+    }
+
+    private static DramaCatalogEntry FindScenarioSetup(
+        SortedDictionary<string, DramaCatalogEntry> entries,
+        string scenarioId)
+    {
+        var scope = "Scenario:" + scenarioId;
+        DramaCatalogEntry? found = null;
+        foreach (var entry in entries.Values)
+        {
+            if (!string.Equals(entry.Scope, scope, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (found is not null)
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"Scenario '{scenarioId}' has more than one active ScenarioSetup entry; exactly one is required.");
+            }
+
+            found = entry;
+        }
+
+        if (found is null)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-001",
+                $"Required catalog entry is missing: Kind='{CatalogKinds.ScenarioSetup}', Scope='{scope}'.");
+        }
+
+        return found;
+    }
+
+    private static SortedDictionary<string, T> ParseAll<T>(
+        string kind,
+        SortedDictionary<string, DramaCatalogEntry> entries)
+        where T : class
+    {
+        var result = new SortedDictionary<string, T>(StringComparer.Ordinal);
+        foreach (var entry in entries.Values)
+        {
+            if (!result.TryAdd(entry.EntryId, Parse<T>(kind, entry)))
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"Catalog kind '{kind}' has duplicate entry '{entry.EntryId}'.");
+            }
+        }
+
+        return result;
+    }
+
+    private static T Parse<T>(string kind, DramaCatalogEntry entry)
+        where T : class
+    {
+        var payload = PayloadSchemaValidator.Validate(kind, entry.EntryId, entry.PayloadJson);
+        if (payload is T typed)
+        {
+            return typed;
+        }
+
+        throw new DramaConfigurationException(
+            "DRAMA-CFG-002",
+            $"Kind='{kind}', EntryId='{entry.EntryId}': payload is not a {typeof(T).Name}.");
+    }
+
+    private static IReadOnlyList<string> CollectBoundRoles(
+        SortedDictionary<string, Storylet> storylets,
+        SortedDictionary<string, ArcRecognizer> recognizers)
+    {
+        var roles = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var storylet in storylets.Values)
+        {
+            if (storylet.Initiator.Role is not null)
+            {
+                roles.Add(storylet.Initiator.Role);
+            }
+
+            foreach (var role in storylet.Roles)
+            {
+                roles.Add(role.Name);
+            }
+        }
+
+        foreach (var recognizer in recognizers.Values)
+        {
+            foreach (var role in recognizer.Roles)
+            {
+                roles.Add(role.Name);
+            }
+        }
+
+        return roles.ToList();
+    }
+
+    private static SortedDictionary<string, SortedDictionary<string, int>> BuildPinned(
+        params (string Kind, SortedDictionary<string, DramaCatalogEntry> Entries)[] kinds)
+    {
+        var pinned = new SortedDictionary<string, SortedDictionary<string, int>>(StringComparer.Ordinal);
+        foreach (var kind in kinds)
+        {
+            var inner = new SortedDictionary<string, int>(StringComparer.Ordinal);
+            foreach (var entry in kind.Entries)
+            {
+                inner[entry.Key] = entry.Value.Version;
+            }
+
+            pinned[kind.Kind] = inner;
+        }
+
+        return pinned;
+    }
+
+    private static DomainGenesisMode MapMode(GenesisMode mode)
+    {
+        return mode switch
+        {
+            GenesisMode.AutoAccept => DomainGenesisMode.AutoAccept,
+            GenesisMode.Review => DomainGenesisMode.Review,
+            _ => throw new DramaConfigurationException("DRAMA-CFG-002", $"Unknown genesis mode '{mode}'."),
+        };
+    }
+}
+

@@ -1,3 +1,4 @@
+using DreamGenClone.Web.Application.RolePlay.Drama;
 using CoreAutoSaveCoordinator = DreamGenClone.Application.Sessions.AutoSaveCoordinator;
 using CoreAutoSaveCoordinatorContract = DreamGenClone.Application.Sessions.IAutoSaveCoordinator;
 using DreamGenClone.Components;
@@ -25,6 +26,7 @@ using DreamGenClone.Web.Application.RolePlay.Prompts;
 using DreamGenClone.Web.Application.RolePlay.Prompts.Slots;
 using DreamGenClone.Web.Application.RolePlay.Spatial;
 using DreamGenClone.Infrastructure.RolePlay.Spatial;
+using DreamGenClone.Infrastructure.RolePlay.Drama.Seeding;
 using DreamGenClone.Web.Application.Scenarios;
 using DreamGenClone.Web.Application.Sessions;
 using DreamGenClone.Web.Application.StoryParser;
@@ -68,7 +70,8 @@ builder.Services.Configure<RolePlayDecisionOptions>(builder.Configuration.GetSec
 builder.Services.Configure<RolePlayFeatureFlagsOptions>(builder.Configuration.GetSection(RolePlayFeatureFlagsOptions.SectionName));
 // B-169: the image-side flag is separate so the Studio surface rolls back independently of the RP prompt.
 builder.Services.Configure<SceneImageFeatureFlagsOptions>(builder.Configuration.GetSection(SceneImageFeatureFlagsOptions.SectionName));
-builder.Services.Configure<RolePlayMemoryOptions>(builder.Configuration.GetSection(RolePlayMemoryOptions.SectionName));
+RolePlayMemoryOptionsRegistration.Add(builder.Services, builder.Configuration);
+builder.Services.AddDramaEngine(builder.Configuration);
 builder.Services.Configure<RolePlayPromptOptions>(builder.Configuration.GetSection(RolePlayPromptOptions.SectionName));
 
 // Add services to the container.
@@ -820,6 +823,19 @@ using (var scope = app.Services.CreateScope())
 
     var characterProfileService = scope.ServiceProvider.GetRequiredService<ICharacterProfileService>();
     await characterProfileService.EnsureDefaultsAsync();
+
+    // B-170 T-S2-15: the Drama content seeder. Idempotent; seeds the six Drama Model Manager rows (copying the
+    // RolePlayGeneration model) and every entry of the versioned content pack under content/drama/. It runs after the
+    // existing seeders so the FunctionModelDefaults rows it copies from already exist.
+    var dramaSeeder = scope.ServiceProvider.GetRequiredService<DramaContentSeeder>();
+    var dramaContentDirectory = Path.GetFullPath(Path.Combine(app.Environment.ContentRootPath, "..", "content", "drama"));
+    var dramaSeedReport = await dramaSeeder.SeedAsync(dramaContentDirectory);
+    app.Logger.LogInformation(
+        "Drama Engine content seed: inserted={Inserted} upgraded={Upgraded} skippedOperatorEdited={Skipped} unchanged={Unchanged}.",
+        dramaSeedReport.Inserted.Count,
+        dramaSeedReport.Upgraded.Count,
+        dramaSeedReport.SkippedOperatorEdited.Count,
+        dramaSeedReport.Unchanged);
 }
 
 // Health checks are manual only: Model Manager → "Re-check All" or a row's "Test" button.
@@ -922,3 +938,6 @@ app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 
 app.Run();
+
+// B-177 (S1): makes the entry-point type visible to the SessionHarness project's WebApplicationFactory<Program>.
+public partial class Program { }

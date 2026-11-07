@@ -1,14 +1,17 @@
 @page "/roleplay/sessions"
-@rendermode InteractiveServer
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@implements IDisposable
 
 @using DreamGenClone.Web.Application.RolePlay
 @using DreamGenClone.Web.Domain.RolePlay
 @using DreamGenClone.Components.Shared
 @using DreamGenClone.Web.Application.Scenarios
+@using DreamGenClone.Web.Application.Sessions
 @using DreamGenClone.Application.RolePlay
 @using DreamGenClone.Application.StoryAnalysis.Abstractions
 
 @inject IRolePlayEngineService RolePlayEngine
+@inject ISessionService SessionService
 @inject IScenarioService ScenarioService
 @inject IRPThemeService RPThemeService
 @inject ICharacterProfileService CharacterProfileService
@@ -21,7 +24,13 @@
     <div class="d-flex justify-content-between align-items-center mb-3">
         <h1>Role-Play Saved Sessions</h1>
         <div class="d-flex gap-2">
-            <button class="btn btn-outline-secondary" @onclick="ReloadAsync">Refresh</button>
+            <button class="btn btn-outline-secondary" @onclick="RefreshAsync" disabled="@_loading">
+                @if (_loading)
+                {
+                    <span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>
+                }
+                Refresh
+            </button>
             <button class="btn btn-primary" @onclick="GoToCreate">Create Session</button>
         </div>
     </div>
@@ -29,10 +38,17 @@
 
     @if (!string.IsNullOrWhiteSpace(_statusMessage))
     {
-        <div class="alert alert-info">@_statusMessage</div>
+        <div class="alert @(_statusIsError ? "alert-danger" : "alert-info")">@_statusMessage</div>
     }
 
-    @if (_sessions.Count == 0)
+    @if (_loading && _sessions.Count == 0)
+    {
+        <div class="d-flex align-items-center gap-2 text-muted py-4" role="status">
+            <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+            <span>Loading sessions…</span>
+        </div>
+    }
+    else if (_sessions.Count == 0)
     {
         <div class="alert alert-info">No role-play sessions saved yet. Create one to begin.</div>
     }
@@ -41,16 +57,17 @@
         <div class="list-group">
             @foreach (var session in _sessions)
             {
-                <RolePlaySessionRow
+                <RolePlaySessionRow @key="session.Id"
                     Title="@session.Title"
-                    StatusLabel="@session.Status.ToString()"
-                    InteractionCount="@session.Interactions.Count"
+                    StatusLabel='@GetStatusLabel(session)'
+                    InteractionCount="@session.InteractionCount"
                     LastUpdatedLabel='@session.ModifiedAt.ToLocalTime().ToString("g")'
-                    PrimaryActionLabel='@(session.Status == RolePlaySessionStatus.NotStarted ? "Start" : "Continue")'
+                    PrimaryActionLabel='@GetPrimaryActionLabel(session)'
                     ScenarioName="@GetScenarioName(session)"
                     ThemeSummary="@GetThemeSummary(session)"
                     PersonaSummary="@GetPersonaSummary(session)"
                     CharactersSummary="@GetCharactersSummary(session)"
+                    IsBusy="@(_busySessionId == session.Id)"
                     OnPrimaryAction="@(() => OpenSessionAsync(session))"
                     OnDeleteAction="@(() => AskDelete(session))" />
 
@@ -60,8 +77,10 @@
                         <div class="d-flex justify-content-between align-items-center">
                             <span>Delete <strong>@session.Title</strong>? This cannot be undone.</span>
                             <div class="d-flex gap-2">
-                                <button class="btn btn-sm btn-danger" @onclick="() => ConfirmDeleteAsync(session.Id)">Confirm Delete</button>
-                                <button class="btn btn-sm btn-outline-secondary" @onclick="CancelDelete">Cancel</button>
+                                <button class="btn btn-sm btn-danger" disabled="@_loading"
+                                        @onclick="() => ConfirmDeleteAsync(session.Id)">Confirm Delete</button>
+                                <button class="btn btn-sm btn-outline-secondary" disabled="@_loading"
+                                        @onclick="CancelDelete">Cancel</button>
                             </div>
                         </div>
                     </div>
@@ -72,40 +91,107 @@
 </div>
 
 @code {
-    private readonly List<RolePlaySession> _sessions = [];
+    private readonly List<RolePlaySessionSummary> _sessions = [];
+    private readonly CancellationTokenSource _disposeCts = new();
     private string _statusMessage = string.Empty;
+    private bool _statusIsError;
     private string? _pendingDeleteSessionId;
+    private string? _busySessionId;
+    private bool _loading = true;
+    private bool _reloading;
+    private bool _disposed;
     private Dictionary<string, string> _scenarioNames = new(StringComparer.OrdinalIgnoreCase);
     private Dictionary<string, string> _themeLabels = new(StringComparer.OrdinalIgnoreCase);
     private Dictionary<string, string> _characterProfileNames = new(StringComparer.OrdinalIgnoreCase);
 
-    protected override async Task OnInitializedAsync()
+    // Prerendering is intentionally off for this page. The list is the expensive part of the page,
+    // and a prerendered-but-not-yet-interactive button is a silent no-op. Waiting for the circuit
+    // before rendering any button means every button the operator can see is wired to a handler.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && !_disposed)
+        {
+            await ReloadAsync();
+        }
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        _disposeCts.Cancel();
+    }
+
+    private async Task RefreshAsync()
     {
         await ReloadAsync();
     }
 
     private async Task ReloadAsync()
     {
-        var sessionsTask = RolePlayEngine.GetSessionsAsync();
-        var scenariosTask = ScenarioService.GetAllScenariosAsync();
-        var themesTask = RPThemeService.ListThemesAsync();
-        var profilesTask = CharacterProfileService.GetAllAsync();
-        await Task.WhenAll(sessionsTask, scenariosTask, themesTask, profilesTask);
-        _sessions.Clear();
-        _sessions.AddRange(sessionsTask.Result);
-        _scenarioNames = scenariosTask.Result.ToDictionary(s => s.Id, s => s.Name, StringComparer.OrdinalIgnoreCase);
-        _themeLabels = themesTask.Result.ToDictionary(t => t.Id, t => t.Label ?? string.Empty, StringComparer.OrdinalIgnoreCase);
-        _characterProfileNames = profilesTask.Result.ToDictionary(p => p.Id, p => (string)(p.Name ?? string.Empty), StringComparer.OrdinalIgnoreCase);
+        if (_reloading || _disposed)
+        {
+            return;
+        }
 
-        _statusMessage = string.Empty;
+        _reloading = true;
+        _loading = true;
+        SafeStateHasChanged();
+
+        try
+        {
+            var cancellationToken = _disposeCts.Token;
+            var sessionsTask = SessionService.GetRolePlaySessionSummariesAsync(cancellationToken);
+            var scenariosTask = ScenarioService.GetAllScenariosAsync();
+            var themesTask = RPThemeService.ListThemesAsync();
+            var profilesTask = CharacterProfileService.GetAllAsync();
+            await Task.WhenAll(sessionsTask, scenariosTask, themesTask, profilesTask);
+
+            if (_disposed)
+            {
+                return;
+            }
+
+            _sessions.Clear();
+            _sessions.AddRange(sessionsTask.Result);
+            _scenarioNames = scenariosTask.Result.ToDictionary(s => s.Id, s => s.Name ?? string.Empty, StringComparer.OrdinalIgnoreCase);
+            _themeLabels = themesTask.Result.ToDictionary(t => t.Id, t => t.Label ?? string.Empty, StringComparer.OrdinalIgnoreCase);
+            _characterProfileNames = profilesTask.Result.ToDictionary(p => p.Id, p => p.Name ?? string.Empty, StringComparer.OrdinalIgnoreCase);
+
+            _statusMessage = string.Empty;
+            _statusIsError = false;
+        }
+        catch (OperationCanceledException)
+        {
+            // The circuit went away. There is nothing left to render.
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Failed to load role-play sessions");
+            _statusMessage = "Could not load sessions. Use Refresh to try again.";
+            _statusIsError = true;
+        }
+        finally
+        {
+            _reloading = false;
+            _loading = false;
+            SafeStateHasChanged();
+        }
     }
 
-    private string GetScenarioName(RolePlaySession session) =>
+    private void SafeStateHasChanged()
+    {
+        if (!_disposed)
+        {
+            StateHasChanged();
+        }
+    }
+
+    private string GetScenarioName(RolePlaySessionSummary session) =>
         string.IsNullOrEmpty(session.ScenarioId)
             ? string.Empty
             : _scenarioNames.GetValueOrDefault(session.ScenarioId, string.Empty);
 
-    private string GetThemeSummary(RolePlaySession session)
+    private string GetThemeSummary(RolePlaySessionSummary session)
     {
         if (session.SessionThemeSelections.Count == 0) return string.Empty;
         const int maxLabels = 3;
@@ -120,13 +206,13 @@
         return extra > 0 ? $"Themes: {summary} (+{extra} more)" : $"Themes: {summary}";
     }
 
-    private string GetPersonaSummary(RolePlaySession session)
+    private string GetPersonaSummary(RolePlaySessionSummary session)
     {
         var name = string.IsNullOrWhiteSpace(session.PersonaName) ? "You" : session.PersonaName;
         var role = string.IsNullOrWhiteSpace(session.PersonaRole) ? null : session.PersonaRole;
         // Resolve persona encounter profile name
         string? profileName = null;
-        if (session.AdaptiveState.CharacterEncounterProfileIds.TryGetValue("__persona__", out var personaProfileId)
+        if (session.CharacterEncounterProfileIds.TryGetValue("__persona__", out var personaProfileId)
             && _characterProfileNames.TryGetValue(personaProfileId, out var pName))
         {
             profileName = pName;
@@ -137,17 +223,17 @@
         return $"{name}{rolePart}{profilePart}";
     }
 
-    private string GetCharactersSummary(RolePlaySession session)
+    private string GetCharactersSummary(RolePlaySessionSummary session)
     {
         var parts = new List<string>();
         foreach (var cp in session.CharacterPerspectives)
         {
             var label = cp.CharacterName;
             // Resolve role from adaptive state
-            session.AdaptiveState.CharacterRoles.TryGetValue(cp.CharacterId, out var role);
+            session.CharacterRoles.TryGetValue(cp.CharacterId, out var role);
             // Resolve encounter profile name
             string? profileName = null;
-            if (session.AdaptiveState.CharacterEncounterProfileIds.TryGetValue(cp.CharacterId, out var profileId)
+            if (session.CharacterEncounterProfileIds.TryGetValue(cp.CharacterId, out var profileId)
                 && _characterProfileNames.TryGetValue(profileId, out var pName))
             {
                 profileName = pName;
@@ -160,8 +246,35 @@
         return parts.Count > 0 ? string.Join(", ", parts) : string.Empty;
     }
 
-    private async Task OpenSessionAsync(RolePlaySession session)
+    private string GetStatusLabel(RolePlaySessionSummary session)
+        => session.Status.ToString();
+
+    private static string GetPrimaryActionLabel(RolePlaySessionSummary session)
     {
+        if (session.EngineKind == RolePlayEngineKind.Drama)
+        {
+            return "Open";
+        }
+
+        return session.Status == RolePlaySessionStatus.NotStarted ? "Start" : "Continue";
+    }
+
+    private async Task OpenSessionAsync(RolePlaySessionSummary session)
+    {
+        if (_busySessionId is not null || _disposed)
+        {
+            return;
+        }
+
+        if (session.EngineKind == RolePlayEngineKind.Drama)
+        {
+            // B-170 A-13: a Drama session's lifecycle is owned by the Drama Engine; the legacy open path only knows
+            // NotStarted/InProgress and must not be asked to rewrite a Drama session's status.
+            Navigation.NavigateTo(RolePlayRoutes.GetSessionWorkspace(session.Id, session.EngineKind));
+            return;
+        }
+
+        _busySessionId = session.Id;
         try
         {
             var action = session.Status == RolePlaySessionStatus.NotStarted
@@ -175,18 +288,31 @@
         {
             Logger.LogWarning(ex, "Open session failed for {SessionId}", session.Id);
             _statusMessage = "That session is no longer available or cannot be opened in its current state. The list was refreshed.";
+            _statusIsError = true;
             await ReloadAsync();
         }
         catch (Exception ex)
         {
             Logger.LogError(ex, "Open session failed for {SessionId}", session.Id);
             _statusMessage = "Could not open session. Please refresh and try again.";
+            _statusIsError = true;
+        }
+        finally
+        {
+            _busySessionId = null;
         }
     }
 
-    private void AskDelete(RolePlaySession session)
+    private void AskDelete(RolePlaySessionSummary session)
     {
+        if (_busySessionId is not null)
+        {
+            return;
+        }
+
         _pendingDeleteSessionId = session.Id;
+        _statusMessage = string.Empty;
+        _statusIsError = false;
     }
 
     private void CancelDelete()
@@ -196,22 +322,34 @@
 
     private async Task ConfirmDeleteAsync(string sessionId)
     {
+        if (_busySessionId is not null || _disposed)
+        {
+            return;
+        }
+
+        _busySessionId = sessionId;
         try
         {
             var deleted = await RolePlayEngine.DeleteSessionAsync(sessionId);
             _pendingDeleteSessionId = null;
 
+            await ReloadAsync();
+
             if (!deleted)
             {
                 _statusMessage = "Session was already removed. The list was refreshed.";
+                _statusIsError = false;
             }
-
-            await ReloadAsync();
         }
         catch (Exception ex)
         {
             Logger.LogError(ex, "Delete session failed for {SessionId}", sessionId);
             _statusMessage = "Could not delete session. Please try again.";
+            _statusIsError = true;
+        }
+        finally
+        {
+            _busySessionId = null;
         }
     }
 

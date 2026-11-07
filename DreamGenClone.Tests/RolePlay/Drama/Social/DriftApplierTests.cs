@@ -1,0 +1,170 @@
+using DreamGenClone.Domain.RolePlay.Drama;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+using DreamGenClone.Domain.RolePlay.Drama.Social;
+using DreamGenClone.Domain.RolePlay.Drama.State;
+
+namespace DreamGenClone.Tests.RolePlay.Drama.Social;
+
+public sealed class DriftApplierTests
+{
+    [Theory]
+    [InlineData(1, 52)]
+    [InlineData(3, 56)]
+    [InlineData(24, 98)]
+    public void Apply_ScalesPerHourEffectsByElapsedHours(int hours, int expected)
+    {
+        var rule = Rule("drift.attention", DriftOwner.Agent, "true", "add(agent(self).need.attention, 2)");
+        var state = DramaFixtures.State();
+        var view = DramaFixtures.View(state);
+        var bindings = DriftApplier.BindingsFor([rule], [DramaFixtures.Agent("becky", "wife")], [], []);
+
+        var result = DriftApplier.Apply(hours, [rule], bindings, view, 1, state.Clock.Minute, DramaFixtures.FactIds());
+
+        var update = Assert.Single(result.DimensionUpdates);
+        Assert.Equal("agent.becky.need.attention", update.Path);
+        Assert.Equal(50m, update.Before);
+        Assert.Equal(expected, update.After);
+    }
+
+    [Fact]
+    public void Apply_ScalesFractionalHours()
+    {
+        var rule = Rule("drift.attention", DriftOwner.Agent, "true", "add(agent(self).need.attention, 2)");
+        var state = DramaFixtures.State();
+        var view = DramaFixtures.View(state);
+        var bindings = DriftApplier.BindingsFor([rule], [DramaFixtures.Agent("becky", "wife")], [], []);
+
+        var result = DriftApplier.Apply(0.25m, [rule], bindings, view, 1, state.Clock.Minute, DramaFixtures.FactIds());
+
+        var update = Assert.Single(result.DimensionUpdates);
+        Assert.Equal(50.5m, update.After);
+    }
+
+    [Fact]
+    public void Apply_WithNoElapsedHours_ProducesNothing()
+    {
+        var rule = Rule("drift.attention", DriftOwner.Agent, "true", "add(agent(self).need.attention, 2)");
+        var state = DramaFixtures.State();
+        var bindings = DriftApplier.BindingsFor([rule], [DramaFixtures.Agent("becky", "wife")], [], []);
+
+        var result = DriftApplier.Apply(0m, [rule], bindings, DramaFixtures.View(state), 1, state.Clock.Minute, DramaFixtures.FactIds());
+
+        Assert.Empty(result.DimensionUpdates);
+        Assert.Empty(result.Applications);
+    }
+
+    [Fact]
+    public void Apply_SkipsWhenTheRulesOwnAppliesPredicateIsFalse()
+    {
+        var rule = Rule("drift.attention", DriftOwner.Agent, "agent(self).affect.arousal > 100", "add(agent(self).need.attention, 2)");
+        var state = DramaFixtures.State();
+        var bindings = DriftApplier.BindingsFor([rule], [DramaFixtures.Agent("becky", "wife")], [], []);
+
+        var result = DriftApplier.Apply(3m, [rule], bindings, DramaFixtures.View(state), 1, state.Clock.Minute, DramaFixtures.FactIds());
+
+        Assert.Empty(result.DimensionUpdates);
+    }
+
+    [Fact]
+    public void Apply_DyadRuleBindsBothPartners()
+    {
+        var rule = Rule("drift.trust", DriftOwner.Dyad, "true", "add(dyad(a, b).trust, 1)");
+        var state = DramaFixtures.State(dyads: [DramaFixtures.Dyad("becky", "dean")]);
+        var bindings = DriftApplier.BindingsFor([rule], [], state.Dyads.Values.ToList(), []);
+
+        var result = DriftApplier.Apply(2m, [rule], bindings, DramaFixtures.View(state), 1, state.Clock.Minute, DramaFixtures.FactIds());
+
+        var update = Assert.Single(result.DimensionUpdates);
+        Assert.Equal("dyad.becky|dean.trust", update.Path);
+        Assert.Equal(42m, update.After);
+    }
+
+    [Fact]
+    public void Apply_CoupleRuleWritesCoupleItems()
+    {
+        var rule = Rule("drift.satisfaction", DriftOwner.Couple, "true", "add(couple(a, b).intimacy.frequency, 5)");
+        var state = DramaFixtures.State(couples: [DramaFixtures.Couple("becky", "ken")]);
+        var bindings = DriftApplier.BindingsFor([rule], [], [], state.Couples.Values.ToList());
+
+        var result = DriftApplier.Apply(2m, [rule], bindings, DramaFixtures.View(state), 1, state.Clock.Minute, DramaFixtures.FactIds());
+
+        var update = Assert.Single(result.DimensionUpdates);
+        Assert.Equal("couple.becky|ken.intimacy.frequency", update.Path);
+        Assert.Equal(40m, update.After);
+    }
+
+    [Fact]
+    public void Apply_ClampsAtTheRegistryBound()
+    {
+        var rule = Rule("drift.extreme", DriftOwner.Agent, "true", "add(agent(self).need.attention, 100)");
+        var state = DramaFixtures.State(agents: [DramaFixtures.Agent("becky", "wife", attention: 90m)]);
+        var bindings = DriftApplier.BindingsFor([rule], [DramaFixtures.Agent("becky", "wife", attention: 90m)], [], []);
+
+        var result = DriftApplier.Apply(5m, [rule], bindings, DramaFixtures.View(state), 1, state.Clock.Minute, DramaFixtures.FactIds());
+
+        var update = Assert.Single(result.DimensionUpdates);
+        Assert.Equal(100m, update.After);
+    }
+
+    [Fact]
+    public void Apply_RejectsAPerHourEffectThatIsNotAnAdd()
+    {
+        var rule = Rule("drift.set", DriftOwner.Agent, "true", "set(agent(self).need.attention, 5)");
+        var state = DramaFixtures.State();
+        var bindings = DriftApplier.BindingsFor([rule], [DramaFixtures.Agent("becky", "wife")], [], []);
+
+        var ex = Assert.Throws<DramaConfigurationException>(
+            () => DriftApplier.Apply(1m, [rule], bindings, DramaFixtures.View(state), 1, state.Clock.Minute, DramaFixtures.FactIds()));
+
+        Assert.Equal("DRAMA-CFG-002", ex.Code);
+        Assert.Contains("perHour[0]", ex.Message);
+    }
+
+    [Fact]
+    public void Apply_ThrowsForAnUnknownRule()
+    {
+        var rule = Rule("drift.attention", DriftOwner.Agent, "true", "add(agent(self).need.attention, 2)");
+        var state = DramaFixtures.State();
+        var bindings = new List<DriftBinding> { new("drift.missing", "becky", new SortedDictionary<string, object> { ["self"] = "becky" }) };
+
+        var ex = Assert.Throws<DramaConfigurationException>(
+            () => DriftApplier.Apply(1m, [rule], bindings, DramaFixtures.View(state), 1, state.Clock.Minute, DramaFixtures.FactIds()));
+
+        Assert.Equal("DRAMA-CFG-001", ex.Code);
+    }
+
+    [Fact]
+    public void Apply_ThrowsOnNegativeElapsedHours()
+    {
+        var state = DramaFixtures.State();
+
+        var ex = Assert.Throws<DramaConfigurationException>(
+            () => DriftApplier.Apply(-1m, [], [], DramaFixtures.View(state), 1, state.Clock.Minute, DramaFixtures.FactIds()));
+
+        Assert.Equal("DRAMA-CFG-002", ex.Code);
+    }
+
+    [Fact]
+    public void BindingsFor_BuildsOneBindingPerOwnerAndNeverCrossesOwnerTypes()
+    {
+        var agentRule = Rule("drift.attention", DriftOwner.Agent, "true", "add(agent(self).need.attention, 1)");
+        var dyadRule = Rule("drift.trust", DriftOwner.Dyad, "true", "add(dyad(a, b).trust, 1)");
+        var coupleRule = Rule("drift.frequency", DriftOwner.Couple, "true", "add(couple(a, b).intimacy.frequency, 1)");
+
+        var bindings = DriftApplier.BindingsFor(
+            [agentRule, dyadRule, coupleRule],
+            [DramaFixtures.Agent("becky", "wife"), DramaFixtures.Agent("dean", "other")],
+            [DramaFixtures.Dyad("becky", "dean")],
+            [DramaFixtures.Couple("becky", "ken")]);
+
+        Assert.Equal(4, bindings.Count);
+        Assert.Equal(2, bindings.Where(binding => binding.RuleId == "drift.attention").Count());
+        Assert.Equal("drift.trust", bindings[2].RuleId);
+        Assert.Equal("becky|dean", bindings[2].TargetId);
+        Assert.Equal("becky|ken", bindings[3].TargetId);
+    }
+
+    private static DriftRuleEntry Rule(string id, DriftOwner owner, string applies, params string[] perHour)
+        => new(id, new DriftRule(owner, applies, perHour));
+}

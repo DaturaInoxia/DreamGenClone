@@ -1,0 +1,85 @@
+using System.Text.Json;
+using DreamGenClone.Domain.RolePlay.Drama;
+using DreamGenClone.Domain.RolePlay.Drama.Extraction;
+using DreamGenClone.Domain.RolePlay.Drama.State;
+
+namespace DreamGenClone.Infrastructure.RolePlay.Drama.Llm;
+
+/// <summary>
+/// B-170 ARCHITECTURE-V2 section 14: the adjudication prompt for a prose-originated fact claim.
+/// <para>
+/// The extraction model reports facts the plan did not decide. That report is an accusation about already-written prose,
+/// not an observation: acting on it directly failed steps whose prose was innocent - "ante's a secret this round" is a
+/// rule of the game being played, not a character disclosing a secret, and "the moment between them stood there in the
+/// lamplight" is atmosphere, not a crossing. This prompt asks one narrow question about the quoted passage, so only a
+/// confirmed claim can block a step and a misreading is discarded instead of ending the scene.
+/// </para>
+/// </summary>
+public static class AdjudicationPromptTemplate
+{
+    public const string SystemPrompt = """
+        You judge one claim about a passage of role-play prose that is already written.
+        You never rewrite the prose and never comment on its quality.
+        Return exactly one JSON object and nothing else: no markdown, no code fences, no commentary.
+        The JSON object must have this shape:
+        {"establishes": true|false, "reason": "<one short line>"}
+
+        Answer true only when the passage itself shows the named event happening between the named characters.
+        Answer false when the passage is a rule of a game, an idiom, a joke, a hypothetical, a memory of an earlier
+        scene, a description of atmosphere or mood, or when it otherwise does not show the event itself.
+        """;
+
+    public static string BuildUserPrompt(ExtractedFact fact, string renderText)
+    {
+        ArgumentNullException.ThrowIfNull(fact);
+        ArgumentNullException.ThrowIfNull(renderText);
+
+        return JsonSerializer.Serialize(
+            new
+            {
+                question = "Does the passage show this event happening, so that the prose itself established it?",
+                claim = new
+                {
+                    factTypeId = fact.FactTypeId,
+                    subjectAgentId = fact.AgentId,
+                    channel = fact.Channel,
+                },
+                passage = fact.EvidenceSpan,
+                render = renderText,
+            },
+            DramaJson.Options);
+    }
+
+    /// <summary>
+    /// Reads the verdict. An answer that cannot be read returns <c>null</c> so the caller keeps the claim: the guard
+    /// against prose deciding outcomes must not quietly weaken because one judgement was unreadable.
+    /// </summary>
+    public static bool? ParseVerdict(string content)
+    {
+        if (string.IsNullOrWhiteSpace(content) || content[0] != '{')
+        {
+            return null;
+        }
+
+        var reader = new Utf8JsonReader(System.Text.Encoding.UTF8.GetBytes(content));
+        if (!JsonDocument.TryParseValue(ref reader, out var document) || document is null)
+        {
+            return null;
+        }
+
+        using (document)
+        {
+            if (!document.RootElement.TryGetProperty("establishes", out var establishes))
+            {
+                return null;
+            }
+
+            return establishes.ValueKind switch
+            {
+                JsonValueKind.True => true,
+                JsonValueKind.False => false,
+                _ => null,
+            };
+        }
+    }
+}

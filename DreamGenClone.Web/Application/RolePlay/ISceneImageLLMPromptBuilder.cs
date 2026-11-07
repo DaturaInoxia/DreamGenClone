@@ -1,3 +1,4 @@
+using DreamGenClone.Application.RolePlay;
 using DreamGenClone.Domain.ModelManager;
 using DreamGenClone.Domain.RolePlay;
 using DreamGenClone.Web.Application.RolePlay.Models;
@@ -76,6 +77,24 @@ public interface ISceneImageLLMPromptBuilder
         AdaptiveScenarioState scenarioState,
         SceneImageStudioSettings settings,
         ImageContentPolicy resolvedPolicy,
+        string? excerptOverride,
+        string? refineInstruction,
+        IReadOnlyList<Character>? characters = null,
+        SceneImageBeat? selectedBeat = null,
+        string? pov = null);
+
+    /// <summary>
+    /// B-170 T-S2-42 / DATA-MODEL 9.3: the same full-turn composition with the explicitness phase supplied by
+    /// <see cref="ISceneImageNarrativeContext"/> instead of read from <c>AdaptiveScenarioState.CurrentPhase</c>. The
+    /// legacy overload above delegates here with that phase, so its output is byte-identical.
+    /// </summary>
+    (string SystemPrompt, string UserPrompt) BuildMessages(
+        RolePlaySession session,
+        FullTurnContext fullTurn,
+        AdaptiveScenarioState scenarioState,
+        SceneImageStudioSettings settings,
+        ImageContentPolicy resolvedPolicy,
+        NarrativePhase explicitnessPhase,
         string? excerptOverride,
         string? refineInstruction,
         IReadOnlyList<Character>? characters = null,

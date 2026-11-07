@@ -75,6 +75,23 @@ public sealed class CompositionComposerNativeReferenceContractTests
     }
 
     /// <summary>
+    /// The character LoRAs must reach the PROMPT GENERATOR as well as the render (B-166 D6). The generator derives the
+    /// appearance removal from those same selections; when the page handed them only to the render, the prompt described
+    /// a character whose identity the LoRA was about to supply — the operator's report "it has Becky's LoRA linked so it
+    /// should not have the textual description of the character" (2026-11-06).
+    /// </summary>
+    [Fact]
+    public void TheCharacterLorasAlsoReachThePromptGenerator()
+    {
+        var occurrences = Page.Split("CharacterLoras = _characterLoras").Length - 1;
+
+        Assert.True(
+            occurrences >= 2,
+            $"The composition page must hand its character LoRAs to the prompt generator as well as the render, but "
+            + $"'CharacterLoras = _characterLoras' appears {occurrences} time(s).");
+    }
+
+    /// <summary>
     /// The flag can no longer pick the mode on its own: with it off the page used to hardcode <c>PromptOnly</c>, which
     /// is what threw the bound face away.
     /// </summary>

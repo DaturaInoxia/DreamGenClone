@@ -84,7 +84,8 @@ public sealed class ModelResolutionService : IModelResolutionService, IMultimoda
             {
                 SupportsThinkingControl = sessionModel.SupportsThinkingControl,
                 ThinkingMode = functionDefault?.ThinkingMode ?? ThinkingMode.Default,
-                PresencePenalty = functionDefault?.PresencePenalty
+                PresencePenalty = functionDefault?.PresencePenalty,
+                IsSelfHostedRuntime = IsSelfHostedRuntime(sessionProvider.BaseUrl)
             };
 
             totalStopwatch.Stop();
@@ -144,7 +145,8 @@ public sealed class ModelResolutionService : IModelResolutionService, IMultimoda
         {
             SupportsThinkingControl = model.SupportsThinkingControl,
             ThinkingMode = funcDefault.ThinkingMode,
-            PresencePenalty = funcDefault.PresencePenalty
+            PresencePenalty = funcDefault.PresencePenalty,
+            IsSelfHostedRuntime = IsSelfHostedRuntime(provider.BaseUrl)
         };
 
         totalStopwatch.Stop();
@@ -754,7 +756,11 @@ public sealed class ModelResolutionService : IModelResolutionService, IMultimoda
             functionDefault.TopP,
             RequirePositive(functionDefault.MaxTokens, "maximum output tokens", function),
             model.RuntimeRevision,
-            model.ArtifactRevision);
+            model.ArtifactRevision)
+        {
+            SupportsThinkingControl = model.SupportsThinkingControl,
+            ThinkingMode = functionDefault.ThinkingMode
+        };
     }
 
     private static IReadOnlySet<string> RequireMediaTypes(string? configured, AppFunction function)
@@ -765,6 +771,31 @@ public sealed class ModelResolutionService : IModelResolutionService, IMultimoda
         if (values.Count == 0 || values.Any(value => !value.StartsWith("image/", StringComparison.OrdinalIgnoreCase)))
             throw new ModelResolutionException($"Function '{function}' has invalid accepted input media types.");
         return values;
+    }
+
+    /// <summary>
+    /// True for a loopback or RFC1918 base endpoint — an inference server this app runs itself (LM Studio,
+    /// llama.cpp, Ollama). Used to decide whether llama.cpp-style reasoning suppression may be sent.
+    /// </summary>
+    private static bool IsSelfHostedRuntime(string? baseUrl)
+    {
+        if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var uri))
+            return false;
+        if (uri.IsLoopback)
+            return true;
+        if (!System.Net.IPAddress.TryParse(uri.Host, out var address))
+            return false;
+
+        var bytes = address.GetAddressBytes();
+        if (address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)
+        {
+            return bytes[0] == 10
+                || (bytes[0] == 172 && bytes[1] >= 16 && bytes[1] <= 31)
+                || (bytes[0] == 192 && bytes[1] == 168);
+        }
+
+        // IPv6: fc00::/7 unique-local, fe80::/10 link-local.
+        return (bytes[0] & 0xFE) == 0xFC || (bytes[0] == 0xFE && (bytes[1] & 0xC0) == 0x80);
     }
 
     private static void ValidateSceneImagePromptMetadata(RegisteredModel model)

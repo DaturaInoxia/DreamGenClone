@@ -27,8 +27,15 @@ public static class FrameInclusion
     /// <summary>
     /// The sentence a realised prompt carries: what is IN the frame, phrased as a fact about the picture.
     /// </summary>
+    /// <remarks>
+    /// It states the WHOLE person and nothing about the picture's edge. A sentence that named the edge ("uncropped by
+    /// the edge of the picture") taught the compile model the very words the frame-exclusion contract refuses, so a
+    /// caption that echoed it was rejected three times and the prompt failed (reported live 2026-11-06, with the
+    /// camera holder's parts in frame). What is in frame is stated affirmatively; where the frame stops is never a fact
+    /// the caption has any use for.
+    /// </remarks>
     public const string Sentence =
-        "Every person in frame is in frame from crown to feet, whole and uncropped by the edge of the picture.";
+        "Every person in frame is in frame from crown to feet, whole.";
 
     /// <summary>True when the text already states the inclusion, so a caller does not say it twice.</summary>
     public static bool IsStated(string? text)
@@ -48,7 +55,7 @@ public static class FrameInclusion
     /// disembodied hands growing out of the subject's hips.
     /// </para>
     /// <para>
-    /// The SUBJECT is still whole and uncropped — that half of the rule exists so a shot-size word is never read as a
+    /// The SUBJECT is still whole — that half of the rule exists so a shot-size word is never read as a
     /// licence to crop, and it still applies. Only the camera holder is exempt, because they are the camera.
     /// </para>
     /// </remarks>
@@ -56,9 +63,8 @@ public static class FrameInclusion
     public static string ParticipantSentence(string? parts)
     {
         var named = string.IsNullOrWhiteSpace(parts) ? "the parts the request names" : parts.Trim();
-        return "FIRST-PERSON POV: the subject is in frame from crown to feet, whole and uncropped by the edge of the "
-            + "picture. The camera holder is the camera, not a second person: only their " + named + " are in the "
-            + "picture, entering from the bottom edge of the frame in the near foreground, and the rest of them is "
-            + "behind the camera.";
+        return "FIRST-PERSON POV: the subject is in frame from crown to feet, whole. The camera holder is the camera, "
+            + "not a second person: only their " + named + " are in the picture, in the near foreground at the bottom "
+            + "of the frame, and the rest of them is behind the camera.";
     }
 }

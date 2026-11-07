@@ -1,0 +1,17 @@
+---
+kind: Storylet
+entryId: bg.games
+scope: Global
+title: Run the games
+---
+
+## Description
+Deal cards and keep the game moving.
+
+## Source
+- generated: CONTENT-S2.md (section 3.3 bg.games)
+
+## Payload
+```json
+{"initiator":{"role":"background","world":null},"intention":{"predicate":"agent(background).need.attention \u003E= 0","strength":"agent(background).need.attention"},"roles":[{"name":"background","eligibility":"true","renders":true,"order":0},{"name":"husband","eligibility":"true","renders":true,"order":1}],"preconditions":"true","interest":"8","tags":["agenda:games"],"checks":[{"id":"beat","class":"Perception","subjectRole":"background","propensity":"agent(background).need.attention / 100","outcomes":[{"id":"lands","effects":["fact(\u0027noticed\u0027, {a: background, b: husband}, channel: \u0027Private\u0027)","add(agent(background).affect.tension, 2)"],"contract":{"mustInclude":["Deal cards and keep the game moving."],"mustNot":[]},"endsEncounter":false},{"id":"falls-flat","effects":["add(agent(background).affect.tension, 4)","add(agent(background).affect.confidence, -2)"],"contract":{"mustInclude":["the attempt lands on nobody"],"mustNot":[]},"endsEncounter":false}]}],"effects":[],"contract":{"mustInclude":["Deal cards and keep the game moving."],"mustNot":["a kiss","sexual contact","a confession of the affair","a discovery of the affair","a character noticing something they were not told about","a character hiding what they know"],"stopCondition":"Stop when the moment has passed.","covertActions":[]},"tempo":"tempo.steady","duration":{"min":10,"max":25},"gap":{"min":0,"max":0},"intensityBand":{"min":1,"max":3},"cooldown":{"minutes":null,"steps":1,"scope":"Storylet"},"milestones":[],"closesBasins":null}
+```

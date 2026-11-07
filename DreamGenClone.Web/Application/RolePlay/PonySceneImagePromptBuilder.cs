@@ -104,9 +104,38 @@ public sealed class PonySceneImagePromptBuilder : IPonySceneImagePromptBuilder, 
         IReadOnlyList<Character>? characters = null,
         SceneImageBeat? selectedBeat = null,
         string? pov = null)
+        => BuildMessages(
+            session,
+            fullTurn,
+            scenarioState,
+            settings,
+            resolvedPolicy,
+            scenarioState.CurrentPhase,
+            excerptOverride,
+            refineInstruction,
+            characters,
+            selectedBeat,
+            pov);
+
+    /// <summary>
+    /// B-170 T-S2-42 / DATA-MODEL 9.3: the full-turn composition with the explicitness phase supplied by the
+    /// engine-neutral <c>ISceneImageNarrativeContext</c> port.
+    /// </summary>
+    public (string SystemPrompt, string UserPrompt) BuildMessages(
+        RolePlaySession session,
+        FullTurnContext fullTurn,
+        AdaptiveScenarioState scenarioState,
+        SceneImageStudioSettings settings,
+        ImageContentPolicy resolvedPolicy,
+        NarrativePhase explicitnessPhase,
+        string? excerptOverride,
+        string? refineInstruction,
+        IReadOnlyList<Character>? characters = null,
+        SceneImageBeat? selectedBeat = null,
+        string? pov = null)
     {
         var selected = fullTurn.SelectedInteraction;
-        var baseUser = BuildUserPrompt(session, selected, scenarioState, settings, resolvedPolicy, scenarioState.CurrentPhase, excerptOverride, refineInstruction, characters, selectedBeat, pov);
+        var baseUser = BuildUserPrompt(session, selected, scenarioState, settings, resolvedPolicy, explicitnessPhase, excerptOverride, refineInstruction, characters, selectedBeat, pov);
 
         // Append the full-turn context (sibling interactions + Narrative synthesis) so the
         // pre-processor has the complete scene, not just the selected actor's slice.

@@ -1,0 +1,296 @@
+using DreamGenClone.Domain.RolePlay.Drama;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+using DreamGenClone.Domain.RolePlay.Drama.Director;
+using DreamGenClone.Domain.RolePlay.Drama.Rendering;
+using DreamGenClone.Domain.RolePlay.Drama.State;
+using DreamGenClone.Domain.RolePlay.Drama.Verification;
+
+namespace DreamGenClone.Tests.RolePlay.Drama.Verification;
+
+/// <summary>
+/// T-S2-37: table-style coverage of the deterministic verifier — one test per violation class, plus the passing render
+/// and the operator-position rules (ARCHITECTURE-V2 section 13).
+/// </summary>
+public sealed class DeterministicVerifierTests
+{
+    private const string ValidRender =
+        "<public>She leans in and holds his gaze across the table while the game goes on around them and nobody "
+        + "notices her hand resting on the green felt.</public>\n"
+        + "<covert id=\"touch\">her fingertips find his knee beneath the table</covert>\n"
+        + "<private>her pulse is loud in her ears</private>";
+
+    [Fact]
+    public void ValidRender_HasNoViolations()
+    {
+        var violations = Verify(Contract(covertActionIds: ["touch"]), ValidRender);
+
+        Assert.Empty(violations);
+    }
+
+    [Fact]
+    public void UnparseableRender_IsFormatViolation()
+    {
+        var violations = Verify(Contract(), "no channel tags at all");
+
+        Assert.NotEmpty(violations);
+        Assert.All(violations, violation => Assert.Equal(VerificationClass.Format, violation.Class));
+        Assert.Contains(violations, violation => violation.Evidence.Contains("CH-001", StringComparison.Ordinal));
+        Assert.All(violations, violation =>
+            Assert.StartsWith("format: ", violation.Evidence, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ShortRender_IsStyleViolation()
+    {
+        var violations = Verify(Contract(), "<public>Too short.</public>");
+
+        var violation = Assert.Single(violations);
+        Assert.Equal(VerificationClass.Style, violation.Class);
+        Assert.StartsWith("wordBandMissed: ", violation.Evidence, StringComparison.Ordinal);
+        Assert.Equal("becky", violation.AgentId);
+    }
+
+    [Fact]
+    public void LongRender_IsStopOverrunTempoViolation()
+    {
+        var violations = Verify(Contract(), "<public>" + DramaVerifyFixtures.Words(200) + "</public>");
+
+        var violation = Assert.Single(violations);
+        Assert.Equal(VerificationClass.Tempo, violation.Class);
+        Assert.StartsWith("stopOverrun: ", violation.Evidence, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void WordBandTolerance_WidensTheBand()
+    {
+        const string sixWords = "<public>One two three four five six.</public>";
+
+        Assert.Equal(VerificationClass.Style, Assert.Single(Verify(Contract(), sixWords)).Class);
+
+        var tolerated = Verify(
+            Contract(),
+            sixWords,
+            policy: DramaVerifyFixtures.Policy(wordBandTolerancePercent: 50));
+
+        Assert.Empty(tolerated);
+    }
+
+    [Fact]
+    public void CovertTextInPublicChannel_IsLeakViolation()
+    {
+        const string leaked =
+            "<public>She leans in and her fingertips find his knee beneath the table while the game goes on.</public>\n"
+            + "<covert id=\"touch\">her fingertips find his knee beneath the table</covert>";
+
+        var violations = Verify(Contract(covertActionIds: ["touch"]), leaked);
+
+        var violation = Assert.Single(violations);
+        Assert.Equal(VerificationClass.Leak, violation.Class);
+        Assert.StartsWith("covertInPublic: ", violation.Evidence, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PrivateTextInPublicChannel_IsLeakViolation()
+    {
+        const string leaked =
+            "<public>She leans in, her pulse is loud in her ears, and nobody notices her hand.</public>\n"
+            + "<private>her pulse is loud in her ears</private>";
+
+        var violations = Verify(Contract(), leaked);
+
+        var violation = Assert.Single(violations);
+        Assert.Equal(VerificationClass.Leak, violation.Class);
+        Assert.StartsWith("privateInPublic: ", violation.Evidence, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PlannedCovertActionWithoutCovertSegment_IsLeakViolation()
+    {
+        const string publicOnly =
+            "<public>She leans in and holds his gaze across the table while the game goes on around them.</public>";
+
+        var violations = Verify(Contract(covertActionIds: ["touch"]), publicOnly);
+
+        var violation = Assert.Single(violations);
+        Assert.Equal(VerificationClass.Leak, violation.Class);
+        Assert.StartsWith("covertActionMissing: ", violation.Evidence, StringComparison.Ordinal);
+        Assert.Contains("touch", violation.Evidence, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CovertActionOutsideTheContract_IsLeakViolation()
+    {
+        const string unplanned =
+            "<public>She leans in and holds his gaze across the table while the game goes on around them.</public>\n"
+            + "<covert id=\"kiss\">his mouth finds hers</covert>";
+
+        var violations = Verify(Contract(), unplanned);
+
+        var violation = Assert.Single(violations);
+        Assert.Equal(VerificationClass.Leak, violation.Class);
+        Assert.StartsWith("unknownCovertAction: ", violation.Evidence, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnotherPositionsCovertTextInPublic_IsLeakViolation()
+    {
+        var becky = new PositionRender(
+            "becky",
+            "<public>She leans in and her fingertips find his knee beneath the table while the game goes on.</public>");
+        var dean = new PositionRender(
+            "dean",
+            "<public>He watches the cards.</public>\n"
+            + "<covert id=\"touch\">her fingertips find his knee beneath the table</covert>");
+
+        var violations = DeterministicVerifier.Verify(new DeterministicVerifyRequest(
+            [
+                DramaVerifyFixtures.Position("becky", Contract("becky")),
+                DramaVerifyFixtures.Position("dean", Contract("dean", covertActionIds: ["touch"])),
+            ],
+            [becky, dean],
+            DramaVerifyFixtures.Presence(),
+            [],
+            DramaVerifyFixtures.Policy(),
+            DramaVerifyFixtures.Format));
+
+        Assert.Contains(
+            violations,
+            violation => violation.AgentId == "becky"
+                && violation.Class == VerificationClass.Leak
+                && violation.Evidence.StartsWith("covertInPublic: ", StringComparison.Ordinal));
+        Assert.DoesNotContain(violations, violation => violation.AgentId == "dean");
+    }
+
+    [Fact]
+    public void AbsentAgentNamedInPublic_IsPerceptionViolation()
+    {
+        const string namesKen =
+            "<public>She leans in, Ken is across the room, and nobody notices her hand on the green felt.</public>";
+
+        var violations = Verify(Contract(), namesKen);
+
+        var violation = Assert.Single(violations);
+        Assert.Equal(VerificationClass.Perception, violation.Class);
+        Assert.StartsWith("absentAgentNamed: ", violation.Evidence, StringComparison.Ordinal);
+        Assert.Contains("Ken", violation.Evidence, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void BoundaryLexiconTerm_IsBoundaryViolation()
+    {
+        const string violationText =
+            "<public>She leans in with a cuckold's smile and nobody notices her hand on the green felt.</public>";
+
+        var violations = Verify(
+            Contract(),
+            violationText,
+            boundaries: [DramaVerifyFixtures.LexiconBoundary("boundary.deal-breaker.x", "cuckold")]);
+
+        var violation = Assert.Single(violations);
+        Assert.Equal(VerificationClass.Boundary, violation.Class);
+        Assert.StartsWith("boundaryHit: ", violation.Evidence, StringComparison.Ordinal);
+        Assert.Contains("boundary.deal-breaker.x", violation.Evidence, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void MissingMustIncludeClause_IsCommitmentViolation()
+    {
+        var contract = Contract(mustInclude: ["an open confrontation"], covertActionIds: ["touch"]);
+
+        var violations = Verify(contract, ValidRender);
+
+        var violation = Assert.Single(violations);
+        Assert.Equal(VerificationClass.Commitment, violation.Class);
+        Assert.StartsWith("mustIncludeMissing: ", violation.Evidence, StringComparison.Ordinal);
+        Assert.Contains("confrontation", violation.Evidence, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PresentMustNotClause_IsCommitmentViolation()
+    {
+        var contract = Contract(mustNot: ["her hand"], covertActionIds: ["touch"]);
+
+        var violations = Verify(contract, ValidRender);
+
+        var violation = Assert.Single(violations);
+        Assert.Equal(VerificationClass.Commitment, violation.Class);
+        Assert.StartsWith("mustNotPresent: ", violation.Evidence, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void MustIncludeClauseWithOnlyFunctionWords_IsLeftToTheModel()
+    {
+        var contract = Contract(mustInclude: ["and the of"], covertActionIds: ["touch"]);
+
+        var violations = Verify(contract, ValidRender);
+
+        Assert.Empty(violations);
+    }
+
+    [Fact]
+    public void OperatorPositionText_IsPublicAndSkipsChannelChecks()
+    {
+        const string operatorText = "She sits still and lets the game move around her, saying nothing at all.";
+
+        var violations = Verify(Contract("becky"), operatorText, control: AgentControl.Operator);
+
+        Assert.Empty(violations);
+    }
+
+    [Fact]
+    public void OperatorPositionText_StillFailsTheBoundaryCheck()
+    {
+        const string operatorText = "She smiles a cuckold's smile and lets the game move around her.";
+
+        var violations = Verify(
+            Contract("becky"),
+            operatorText,
+            control: AgentControl.Operator,
+            boundaries: [DramaVerifyFixtures.LexiconBoundary("boundary.deal-breaker.x", "cuckold")]);
+
+        var violation = Assert.Single(violations);
+        Assert.Equal(VerificationClass.Boundary, violation.Class);
+    }
+
+    [Fact]
+    public void RenderWithoutAPlan_ThrowsDramaCfg002()
+    {
+        var ex = Assert.Throws<DramaConfigurationException>(() => DeterministicVerifier.Verify(
+            new DeterministicVerifyRequest(
+                [DramaVerifyFixtures.Position("becky", Contract("becky"))],
+                [new PositionRender("dean", ValidRender)],
+                DramaVerifyFixtures.Presence(),
+                [],
+                DramaVerifyFixtures.Policy(),
+                DramaVerifyFixtures.Format)));
+
+        Assert.Equal("DRAMA-CFG-002", ex.Code);
+    }
+
+    private static BeatContract Contract(
+        string agentId = "becky",
+        IReadOnlyList<string>? mustInclude = null,
+        IReadOnlyList<string>? mustNot = null,
+        IReadOnlyList<string>? covertActionIds = null)
+        => DramaVerifyFixtures.Contract(
+            agentId,
+            mustInclude: mustInclude,
+            mustNot: mustNot,
+            covertActionIds: covertActionIds);
+
+    private static IReadOnlyList<VerificationViolation> Verify(
+        BeatContract contract,
+        string rawText,
+        IReadOnlyList<AgentPresence>? presence = null,
+        IReadOnlyList<BoundaryRuleEntry>? boundaries = null,
+        VerifierPolicy? policy = null,
+        AgentControl control = AgentControl.Engine)
+        => DeterministicVerifier.Verify(new DeterministicVerifyRequest(
+            [DramaVerifyFixtures.Position(contract.AgentId, contract, control)],
+            [new PositionRender(contract.AgentId, rawText)],
+            presence ?? DramaVerifyFixtures.Presence(),
+            boundaries ?? [],
+            policy ?? DramaVerifyFixtures.Policy(),
+            DramaVerifyFixtures.Format));
+}

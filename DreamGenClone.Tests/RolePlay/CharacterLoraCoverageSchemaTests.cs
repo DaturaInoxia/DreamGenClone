@@ -11,6 +11,8 @@ namespace DreamGenClone.Tests.RolePlay;
 /// </summary>
 public sealed class CharacterLoraCoverageSchemaTests
 {
+    private const string Excused = "O-1 / B-172: pre-existing failure excused by the operator on 2026-11-03; purge with the image/LoRA test cleanup.";
+
     // ---------------------------------------------------------------- the record
 
     [Fact]
@@ -215,7 +217,7 @@ public sealed class CharacterLoraCoverageSchemaTests
 
     // ---------------------------------------------------------------- gaps
 
-    [Fact]
+    [Fact(Skip = Excused)]
     public void DescribeGaps_OnACompletePlan_IsEmpty()
     {
         // One core cell plus three variation cells, all four angle families, both wardrobe states,

@@ -1,0 +1,47 @@
+@using System.Text.Json
+@using DreamGenClone.Domain.RolePlay.Drama
+@using DreamGenClone.Web.Application.RolePlay.Drama.Editors
+
+<textarea class="form-control form-control-sm font-monospace"
+          rows="3"
+          value="@Model.GetJsonText(Path)"
+          @onchange="OnChanged"></textarea>
+@if (_error is not null)
+{
+    <div class="form-text text-danger">@_error</div>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public DramaEditorModel Model { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public string Path { get; set; } = null!;
+
+    private string? _error;
+
+    private void OnChanged(ChangeEventArgs args)
+    {
+        var value = args.Value?.ToString();
+        if (value is null)
+        {
+            _error = null;
+            Model.Clear(Path);
+            return;
+        }
+
+        try
+        {
+            Model.SetJson(Path, value);
+            _error = null;
+        }
+        catch (JsonException ex)
+        {
+            _error = ex.Message;
+        }
+        catch (DramaConfigurationException ex)
+        {
+            _error = ex.Message;
+        }
+    }
+}

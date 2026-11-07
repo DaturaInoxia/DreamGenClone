@@ -441,6 +441,14 @@
             return;
         }
 
+        // A Drama session has no legacy prompt configuration, so every action on this page - Continue included - failed
+        // with "MissingPromptConfig" and showed the operator nothing at all. Send it to the workspace that owns it.
+        if (_session.EngineKind == RolePlayEngineKind.Drama)
+        {
+            Navigation.NavigateTo(RolePlayRoutes.GetDramaWorkspace(_session.Id));
+            return;
+        }
+
         await HydrateV2AdaptiveStateAsync();
 
         if (_climaxBeatsByCode.Count == 0)
@@ -8186,6 +8194,32 @@ private void CloseInteractionInfo()
         _kebabMenuInteractionId = null;
     }
 
+    // B-170 T-S2-57: the transcript text body moved into the shared TranscriptEntryView. A legacy interaction is one
+    // Normal segment; the chrome around it (header, toolbar, alternatives, read cursor) stays in this page.
+    private static TranscriptEntry BuildTranscriptEntry(RolePlayInteraction interaction)
+        => new(
+            interaction.Id,
+            interaction.ActorName,
+            interaction.InteractionType switch
+            {
+                InteractionType.User => TranscriptEntryKind.User,
+                InteractionType.Npc => TranscriptEntryKind.Npc,
+                InteractionType.Custom => TranscriptEntryKind.Npc,
+                InteractionType.System => TranscriptEntryKind.System,
+                _ => throw new InvalidOperationException(
+                    $"Interaction '{interaction.Id}' has unknown interaction type '{interaction.InteractionType}'.")
+            },
+            [new TranscriptSegment(interaction.Content, TranscriptSegmentStyle.Normal)]);
+
+    private string? GetEditText(string interactionId)
+        => _editContent.TryGetValue(interactionId, out var text) ? text : null;
+
+    private string? GetRetryError(string interactionId)
+        => _retryErrors.TryGetValue(interactionId, out var message) ? message : null;
+
+    private void SetEditText(string interactionId, string? text)
+        => _editContent[interactionId] = text ?? string.Empty;
+
     private async Task ToggleKebabMenu(string interactionId)
     {
         if (_kebabMenuInteractionId == interactionId)
@@ -8709,24 +8743,11 @@ private void CloseInteractionInfo()
                                         }
                                     </div>
                                 </div>
-                                <div class="rw-interaction-text">
-                                    @if (_generatingIds.Contains(interactionId))
-                                    {
-                                        <div class="rw-generating-indicator">Generating...</div>
-                                    }
-                                    @if (_editContent.ContainsKey(interactionId))
-                                    {
-                                        <CommittedTextInput Multiline="true" class="rw-edit-textarea" Live="@_editContent[interactionId]" LiveChanged="args => _editContent[interactionId] = args ?? string.Empty" />
-                                    }
-                                    else
-                                    {
-                                        @interaction.Content
-                                    }
-                                    @if (_retryErrors.TryGetValue(interactionId, out var errorMsg))
-                                    {
-                                        <div class="rw-error-inline">@errorMsg</div>
-                                    }
-                                </div>
+                                <TranscriptEntryView Entry="@BuildTranscriptEntry(interaction)"
+                                                     IsGenerating="@_generatingIds.Contains(interactionId)"
+                                                     EditText="@GetEditText(interactionId)"
+                                                     EditTextChanged="args => SetEditText(interactionId, args)"
+                                                     ErrorMessage="@GetRetryError(interactionId)" />
                                 @{
                                     var originalId = interaction.ParentInteractionId ?? interaction.Id;
                                     var altCount = GetAlternativeCount(originalId);

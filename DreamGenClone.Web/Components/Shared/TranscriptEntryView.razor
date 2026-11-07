@@ -1,0 +1,71 @@
+@*
+    B-170 T-S2-57 / EDITORS-S2 section 7: one transcript entry's body.
+
+    This is the block the legacy RolePlayWorkspace used to inline: the same rw-interaction-text wrapper and the same
+    CSS classes, so a single Normal segment renders exactly as the legacy interaction content did. The optional legacy
+    presentation parameters (IsGenerating, EditText, ErrorMessage) keep the legacy per-interaction states identical
+    without moving the workspace's editing state or toolbar into this shared component. A Drama entry passes only
+    Entry: its public, covert, and private channels become separately styled segments (DATA-MODEL 9.2).
+*@
+<div class="rw-interaction-text">
+    @if (IsGenerating)
+    {
+        <div class="rw-generating-indicator">Generating...</div>
+    }
+    @if (EditText is not null)
+    {
+        <CommittedTextInput Multiline="true"
+                            class="rw-edit-textarea"
+                            Live="@EditText"
+                            LiveChanged="@EditTextChanged" />
+    }
+    else
+    {
+        @foreach (var segment in Entry.Segments)
+        {
+            if (segment.Style == TranscriptSegmentStyle.Normal)
+            {
+                @segment.Text
+            }
+            else if (segment.Style == TranscriptSegmentStyle.Covert)
+            {
+                <span class="rw-transcript-covert">@segment.Text</span>
+            }
+            else if (segment.Style == TranscriptSegmentStyle.Private)
+            {
+                <span class="rw-transcript-private">@segment.Text</span>
+            }
+            else
+            {
+                throw new InvalidOperationException(
+                    $"Transcript segment style '{segment.Style}' is not rendered by TranscriptEntryView.");
+            }
+        }
+    }
+    @if (ErrorMessage is not null)
+    {
+        <div class="rw-error-inline">@ErrorMessage</div>
+    }
+</div>
+
+@code {
+    /// <summary>The engine-neutral entry to render.</summary>
+    [Parameter, EditorRequired]
+    public TranscriptEntry Entry { get; set; } = null!;
+
+    /// <summary>The legacy workspace's "Generating..." state for this interaction.</summary>
+    [Parameter]
+    public bool IsGenerating { get; set; }
+
+    /// <summary>The legacy workspace's live edit text; null when the interaction is not being edited.</summary>
+    [Parameter]
+    public string? EditText { get; set; }
+
+    /// <summary>Raised on every keystroke of the legacy edit box (the host owns the edit state).</summary>
+    [Parameter]
+    public EventCallback<string?> EditTextChanged { get; set; }
+
+    /// <summary>The legacy workspace's inline retry error for this interaction, if any.</summary>
+    [Parameter]
+    public string? ErrorMessage { get; set; }
+}

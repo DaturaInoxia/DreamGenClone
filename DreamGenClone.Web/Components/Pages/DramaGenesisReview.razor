@@ -1,0 +1,1279 @@
+@page "/drama/session/{sessionId}/genesis"
+@page "/drama/genesis/{sessionId}"
+@rendermode InteractiveServer
+
+@using System.Globalization
+@using System.Text.Json
+@using DreamGenClone.Application.RolePlay.Drama
+@using DreamGenClone.Domain.RolePlay.Drama
+@using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads
+@using DreamGenClone.Domain.RolePlay.Drama.Genesis
+@using DreamGenClone.Domain.RolePlay.Drama.State
+@using DreamGenClone.Web.Application.RolePlay
+@using DreamGenClone.Web.Application.RolePlay.Drama
+@using DreamGenClone.Web.Application.RolePlay.Drama.Genesis
+@using DreamGenClone.Web.Application.Scenarios
+@using DreamGenClone.Web.Application.Sessions
+@using DreamGenClone.Web.Domain.RolePlay
+
+@*
+    B-170 T-S2-56 / B-193 DESIGN-SPEC 8.2 / EDITORS-S2 section 5: the genesis review screen. It shows the draft
+    (cast and sexual selves, relationships, the marriage and its climate, the click matrix, likely reasons, the
+    arrangement, and the backstory with stated facts), the diagnostics (blocking vs warning), lets the operator edit
+    values through pickers and numeric inputs, re-roll one section (only that section changes), regenerate the narrative
+    proposals, accept (disabled while any blocking diagnostic remains), auto-accept, pin an accepted seed, and cancel.
+    On accept it routes to the Drama workspace. Nothing here displays a raw catalog id: every reference is shown by the
+    label the catalog gives it.
+*@
+
+@inject IDramaSessionService Drama
+@inject DramaGenesisService Genesis
+@inject IDramaSessionStore DramaSessions
+@inject IDramaCatalogStore Store
+@inject ISessionService Sessions
+@inject IScenarioService Scenarios
+@inject NavigationManager Navigation
+
+<PageTitle>Genesis review</PageTitle>
+
+<div class="container-fluid py-3 drama-genesis-review">
+    @if (_loadErrorCode is not null)
+    {
+        <div class="alert alert-danger">
+            <span class="fw-semibold">@_loadErrorCode</span>
+            <span class="ms-1">@_loadErrorMessage</span>
+        </div>
+    }
+    else if (_record is null)
+    {
+        <div class="text-muted">Loading the session...</div>
+    }
+    else
+    {
+        <div class="d-flex justify-content-between align-items-start mb-3">
+            <div>
+                <h1 class="h4 mb-0">Genesis review</h1>
+                <div class="text-muted">@_sessionTitle</div>
+                @if (_scenarioName is not null)
+                {
+                    <div class="small text-muted">@_scenarioName</div>
+                }
+                <div class="small text-muted mt-1">
+                    <span class="badge text-bg-secondary">@_record.Status</span>
+                    @if (_seed?.AcceptedBy is string acceptedBy)
+                    {
+                        <span class="badge text-bg-success ms-1">Accepted by @acceptedBy</span>
+                    }
+                    else
+                    {
+                        <span class="badge text-bg-info ms-1">Draft</span>
+                    }
+                    @if (_settings is not null)
+                    {
+                        <span class="text-muted ms-2">Genesis mode: @_settings.GenesisMode</span>
+                    }
+                </div>
+            </div>
+            <div class="d-flex flex-column flex-sm-row gap-2">
+                @if (_seed is not null && _seed.AcceptedBy is null)
+                {
+                    <button class="btn btn-success" type="button" @onclick="AcceptAsync"
+                            disabled="@(_busy || HasBlockingDiagnostics)">
+                        Accept and start
+                    </button>
+                    <button class="btn btn-outline-success" type="button" @onclick="AutoAcceptAsync" disabled="@_busy">
+                        Auto-accept
+                    </button>
+                    <button class="btn btn-outline-primary" type="button" @onclick="RegenerateProposalsAsync" disabled="@_busy">
+                        Regenerate narrative proposals
+                    </button>
+                }
+                else if (_seed is not null)
+                {
+                    <a class="btn btn-success" href="@RolePlayRoutes.GetDramaWorkspace(SessionId)">Open the workspace</a>
+                    <button class="btn btn-outline-primary" type="button" @onclick="PinAsync" disabled="@_busy">
+                        Pin: start a new session from this seed
+                    </button>
+                }
+                <a class="btn btn-outline-secondary" href="@RolePlayRoutes.Sessions">Cancel</a>
+            </div>
+        </div>
+
+        @if (_actionErrorCode is not null)
+        {
+            <div class="alert alert-danger">
+                <span class="fw-semibold">@_actionErrorCode</span>
+                <span class="ms-1">@_actionErrorMessage</span>
+            </div>
+        }
+        else if (_status is not null)
+        {
+            <div class="alert alert-success py-2 small">@_status</div>
+        }
+
+        @if (_generating)
+        {
+            <div class="alert alert-info">Generating the genesis draft...</div>
+        }
+        else if (_seed is null)
+        {
+            <div class="alert alert-danger">This session has no genesis draft.</div>
+        }
+        else
+        {
+            @if (HasBlockingDiagnostics)
+            {
+                <div class="alert alert-danger">
+                    <span class="fw-semibold">Accept is blocked</span> until every error below is resolved. Warnings do
+                    not block: a story where nothing happens is a valid basin.
+                </div>
+            }
+
+            <div class="card mb-3">
+                <div class="card-header fw-semibold">Diagnostics</div>
+                <div class="card-body">
+                    @if (_seed.Diagnostics.Count == 0)
+                    {
+                        <div class="text-muted small">No diagnostics.</div>
+                    }
+                    else
+                    {
+                        @foreach (var diagnostic in _seed.Diagnostics)
+                        {
+                            var severityClass = diagnostic.BlocksStart ? "alert-danger" : "alert-warning";
+                            <div class="alert @severityClass py-2">
+                                <span class="badge @(diagnostic.BlocksStart ? "text-bg-danger" : "text-bg-warning")">@diagnostic.Code</span>
+                                <span class="badge text-bg-secondary">@diagnostic.Severity</span>
+                                <span class="ms-2">@diagnostic.Message</span>
+                                @if (diagnostic.Field is string field)
+                                {
+                                    <span class="small text-muted ms-2">(@field)</span>
+                                }
+                            </div>
+                        }
+                    }
+                </div>
+            </div>
+
+            <div class="d-flex justify-content-end mb-3">
+                @* Editing a draft never needs a warning-free seed; validation reports the blocked fields on save. *@
+                <button class="btn btn-outline-primary" type="button" @onclick="SaveEditsAsync" disabled="@_busy">
+                    Save the edited draft
+                </button>
+            </div>
+
+            <div class="card mb-3">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <span class="fw-semibold">@GenesisReviewSectionInfo.Title(GenesisReviewSection.Agents)</span>
+                    @RerollButton(GenesisReviewSection.Agents)
+                </div>
+                <div class="card-body">
+                    @foreach (var agent in _seed.Agents)
+                    {
+                        <div class="border rounded p-2 mb-3">
+                            <div class="d-flex justify-content-between align-items-start">
+                                <div>
+                                    <span class="fw-semibold">@agent.DisplayName</span>
+                                    <span class="badge text-bg-secondary ms-2">@Labels.Role(agent.Role)</span>
+                                    @if (agent.Principal)
+                                    {
+                                        <span class="badge text-bg-info ms-1">Principal</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge text-bg-secondary ms-1">Background</span>
+                                    }
+                                    <div class="small text-muted">@Labels.CharacterDefinition(agent.CharacterDefinitionId)</div>
+                                </div>
+                                <div style="min-width: 12rem;">
+                                    <label class="form-label small mb-0">Control</label>
+                                    <select class="form-select form-select-sm" value="@agent.Control.ToString()"
+                                            @onchange="@(args => OnAgentControlChanged(agent, args))">
+                                        <option value="@nameof(AgentControl.Engine)">Engine auto-plays</option>
+                                        <option value="@nameof(AgentControl.Operator)">Operator controls</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div class="row g-2 mt-2">
+                                <div class="col-12 col-md-4">
+                                    <label class="form-label small mb-0">Personality preset</label>
+                                    <select class="form-select form-select-sm" value="@agent.PresetRefs.Personality"
+                                            @onchange="@(args => OnAgentPresetChanged(agent, PresetLayer.Personality, args))">
+                                        @foreach (var preset in Labels.PresetsForLayer(PresetLayer.Personality))
+                                        {
+                                            <option value="@preset.Key">@preset.Value</option>
+                                        }
+                                    </select>
+                                </div>
+                                <div class="col-12 col-md-4">
+                                    <label class="form-label small mb-0">Sexual-self preset</label>
+                                    <select class="form-select form-select-sm" value="@agent.PresetRefs.SexualSelf"
+                                            @onchange="@(args => OnAgentPresetChanged(agent, PresetLayer.SexualSelf, args))">
+                                        @foreach (var preset in Labels.PresetsForLayer(PresetLayer.SexualSelf))
+                                        {
+                                            <option value="@preset.Key">@preset.Value</option>
+                                        }
+                                    </select>
+                                </div>
+                                <div class="col-12 col-md-4">
+                                    <label class="form-label small mb-0">Circumstance preset</label>
+                                    <select class="form-select form-select-sm" value="@(agent.PresetRefs.Circumstance ?? string.Empty)"
+                                            @onchange="@(args => OnAgentPresetChanged(agent, PresetLayer.Circumstance, args))">
+                                        <option value="">(none)</option>
+                                        @foreach (var preset in Labels.PresetsForLayer(PresetLayer.Circumstance))
+                                        {
+                                            <option value="@preset.Key">@preset.Value</option>
+                                        }
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div class="row g-2 mt-1">
+                                <div class="col-12 col-md-6">
+                                    <div class="small fw-semibold mt-2">
+                                        Desires
+                                        <span class="badge text-bg-secondary">@ProvenanceSource("agent." + agent.AgentId + ".desires")</span>
+                                    </div>
+                                    <div class="small">@(agent.Desires.Count == 0 ? "(none)" : string.Join(", ", agent.Desires))</div>
+                                    <div class="small fw-semibold mt-2">
+                                        Fantasies
+                                        <span class="badge text-bg-secondary">@ProvenanceSource("agent." + agent.AgentId + ".fantasies")</span>
+                                    </div>
+                                    <div class="small">@(agent.Fantasies.Count == 0 ? "(none)" : string.Join(", ", agent.Fantasies))</div>
+                                </div>
+                                <div class="col-12 col-md-6">
+                                    <div class="small fw-semibold mt-2">
+                                        Hard limits (locked)
+                                        <span class="badge text-bg-secondary">@ProvenanceSource("agent." + agent.AgentId + ".limits")</span>
+                                    </div>
+                                    <div class="small">
+                                        @{
+                                            var hardLimits = agent.Limits.Where(limit => limit.Hard).ToList();
+                                        }
+                                        @if (hardLimits.Count == 0)
+                                        {
+                                            <span class="text-muted">(explicitly none)</span>
+                                        }
+                                        else
+                                        {
+                                            @string.Join(", ", hardLimits.Select(limit => limit.Tag))
+                                        }
+                                        <span class="badge text-bg-dark ms-1">Edited only on the character definition</span>
+                                    </div>
+                                    <div class="small fw-semibold mt-2">Soft limits</div>
+                                    <div class="small">
+                                        @{
+                                            var softLimits = agent.Limits.Where(limit => !limit.Hard).ToList();
+                                        }
+                                        @(softLimits.Count == 0 ? "(none)" : string.Join(", ", softLimits.Select(limit => limit.Tag)))
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="table-responsive mt-2">
+                                <table class="table table-sm align-middle mb-0">
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">Dimension</th>
+                                            <th scope="col">Value</th>
+                                            <th scope="col">Source</th>
+                                            <th scope="col">Help</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var dimension in agent.Dimensions)
+                                        {
+                                            var info = Labels.Dimension(dimension.Key);
+                                            <tr>
+                                                <td>@info.Label</td>
+                                                <td style="max-width: 9rem;">
+                                                    <input type="number" class="form-control form-control-sm" step="0.01"
+                                                           value="@dimension.Value.ToString(CultureInfo.InvariantCulture)"
+                                                           @onchange="@(args => OnAgentDimensionChanged(agent, dimension.Key, args))" />
+                                                </td>
+                                                <td class="small">@AgentDimensionSource(agent, dimension.Key)</td>
+                                                <td class="small text-muted">
+                                                    @info.Help
+                                                    @if (info.Min is decimal min && info.Max is decimal max)
+                                                    {
+                                                        <span>(@min.ToString(CultureInfo.InvariantCulture)–@max.ToString(CultureInfo.InvariantCulture))</span>
+                                                    }
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <div class="card mb-3">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <span class="fw-semibold">@GenesisReviewSectionInfo.Title(GenesisReviewSection.Dyads)</span>
+                    @RerollButton(GenesisReviewSection.Dyads)
+                </div>
+                <div class="card-body">
+                    @foreach (var dyad in _seed.Dyads)
+                    {
+                        <div class="border rounded p-2 mb-3">
+                            <div class="d-flex justify-content-between align-items-start">
+                                <span class="fw-semibold">@AgentName(dyad.A) → @AgentName(dyad.B)</span>
+                                <div style="min-width: 16rem;">
+                                    <label class="form-label small mb-0">Origin type</label>
+                                    <select class="form-select form-select-sm" value="@(dyad.OriginTypeId ?? string.Empty)"
+                                            @onchange="@(args => OnDyadOriginChanged(dyad, args))">
+                                        <option value="">(no origin; the spouses' own pair)</option>
+                                        @foreach (var origin in Labels.OriginTypes)
+                                        {
+                                            <option value="@origin.Key">@origin.Value</option>
+                                        }
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="small text-muted">
+                                History: @(dyad.HistoryPropositionIds.Count == 0 ? "none stated" : dyad.HistoryPropositionIds.Count + " fact(s)")
+                            </div>
+                            <div class="table-responsive mt-2">
+                                <table class="table table-sm align-middle mb-0">
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">Dimension</th>
+                                            <th scope="col">Value</th>
+                                            <th scope="col">Source</th>
+                                            <th scope="col">Help</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var dimension in dyad.Vector)
+                                        {
+                                            var info = Labels.Dimension(dimension.Key);
+                                            <tr>
+                                                <td>@info.Label</td>
+                                                <td style="max-width: 9rem;">
+                                                    <input type="number" class="form-control form-control-sm" step="0.01"
+                                                           value="@dimension.Value.ToString(CultureInfo.InvariantCulture)"
+                                                           @onchange="@(args => OnDyadDimensionChanged(dyad, dimension.Key, args))" />
+                                                </td>
+                                                <td class="small">@DyadDimensionSource(dyad, dimension.Key)</td>
+                                                <td class="small text-muted">@info.Help</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <div class="card mb-3">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <span class="fw-semibold">@GenesisReviewSectionInfo.Title(GenesisReviewSection.Couples)</span>
+                    @RerollButton(GenesisReviewSection.Couples)
+                </div>
+                <div class="card-body">
+                    @if (_seed.Couples.Count == 0)
+                    {
+                        <div class="text-muted small">The start declares no married couple.</div>
+                    }
+                    @foreach (var couple in _seed.Couples)
+                    {
+                        <div class="border rounded p-2 mb-3">
+                            <div class="fw-semibold">@AgentName(couple.A) &amp; @AgentName(couple.B)</div>
+                            <div class="row g-2 mt-1">
+                                <div class="col-12 col-md-4">
+                                    <label class="form-label small mb-0">
+                                        Sex-life type
+                                        <span class="badge text-bg-secondary">@CoupleSource(couple, "type")</span>
+                                    </label>
+                                    <input type="text" class="form-control form-control-sm" value="@couple.Type"
+                                           @onchange="@(args => OnCoupleTextChanged(couple, args))" />
+                                </div>
+                                <div class="col-12 col-md-2">
+                                    <label class="form-label small mb-0">
+                                        Frequency
+                                        <span class="badge text-bg-secondary">@CoupleSource(couple, "frequency")</span>
+                                    </label>
+                                    <input type="number" class="form-control form-control-sm" step="0.01"
+                                           value="@couple.Frequency.ToString(CultureInfo.InvariantCulture)"
+                                           @onchange="@(args => OnCoupleNumberChanged(couple, CoupleField.Frequency, args))" />
+                                </div>
+                                <div class="col-12 col-md-2">
+                                    <label class="form-label small mb-0">
+                                        Variety
+                                        <span class="badge text-bg-secondary">@CoupleSource(couple, "variety")</span>
+                                    </label>
+                                    <input type="number" class="form-control form-control-sm" step="0.01"
+                                           value="@couple.Variety.ToString(CultureInfo.InvariantCulture)"
+                                           @onchange="@(args => OnCoupleNumberChanged(couple, CoupleField.Variety, args))" />
+                                </div>
+                                <div class="col-12 col-md-2">
+                                    <label class="form-label small mb-0">
+                                        Initiative balance
+                                        <span class="badge text-bg-secondary">@CoupleSource(couple, "initiativeBalance")</span>
+                                    </label>
+                                    <input type="number" class="form-control form-control-sm" step="0.01"
+                                           value="@couple.InitiativeBalance.ToString(CultureInfo.InvariantCulture)"
+                                           @onchange="@(args => OnCoupleNumberChanged(couple, CoupleField.InitiativeBalance, args))" />
+                                </div>
+                            </div>
+                            <div class="small fw-semibold mt-2">Satisfaction</div>
+                            <div class="row g-2">
+                                @foreach (var satisfaction in couple.Satisfaction)
+                                {
+                                    <div class="col-12 col-md-3">
+                                        <label class="form-label small mb-0">@AgentName(satisfaction.Key)</label>
+                                        <input type="number" class="form-control form-control-sm" step="0.01"
+                                               value="@satisfaction.Value.ToString(CultureInfo.InvariantCulture)"
+                                               @onchange="@(args => OnCoupleSatisfactionChanged(couple, satisfaction.Key, args))" />
+                                    </div>
+                                }
+                            </div>
+                            <div class="small text-muted mt-2">
+                                Marriage preset: @Labels.Preset(couple.MarriagePresetRef)
+                            </div>
+                        </div>
+                    }
+
+                    <div class="small fw-semibold mt-2">Climate</div>
+                    <p class="small">
+                        @if (string.IsNullOrWhiteSpace(_seed.Climate))
+                        {
+                            <span class="text-muted">No climate summary was proposed.</span>
+                        }
+                        else
+                        {
+                            @_seed.Climate
+                        }
+                    </p>
+                </div>
+            </div>
+
+            <div class="card mb-3">
+                <div class="card-header fw-semibold">Click matrix</div>
+                <div class="card-body">
+                    <p class="small text-muted">Display bands only; selection never reads them.</p>
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle">
+                            <thead>
+                                <tr>
+                                    <th scope="col">From</th>
+                                    <th scope="col">To</th>
+                                    <th scope="col">Attraction</th>
+                                    <th scope="col">Band</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var pair in ClickMatrix())
+                                {
+                                    <tr>
+                                        <td>@pair.From</td>
+                                        <td>@pair.To</td>
+                                        <td>@pair.Attraction.ToString(CultureInfo.InvariantCulture)</td>
+                                        <td>@pair.Band</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card mb-3">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <span class="fw-semibold">@GenesisReviewSectionInfo.Title(GenesisReviewSection.Reasons)</span>
+                    @RerollButton(GenesisReviewSection.Reasons)
+                </div>
+                <div class="card-body">
+                    @if (_seed.Reasons.Count == 0)
+                    {
+                        <div class="text-muted small">No reason track starts.</div>
+                    }
+                    else
+                    {
+                        <table class="table table-sm align-middle">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Agent</th>
+                                    <th scope="col">Reason</th>
+                                    <th scope="col">Progress</th>
+                                    <th scope="col">Active</th>
+                                    <th scope="col">Source</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var reason in _seed.Reasons)
+                                {
+                                    <tr>
+                                        <td>@AgentName(reason.AgentId)</td>
+                                        <td>@Labels.Reason(reason.ReasonId)</td>
+                                        <td style="max-width: 9rem;">
+                                            <input type="number" class="form-control form-control-sm" step="0.01"
+                                                   value="@reason.Progress.ToString(CultureInfo.InvariantCulture)"
+                                                   @onchange="@(args => OnReasonProgressChanged(reason, args))" />
+                                        </td>
+                                        <td>
+                                            @if (reason.Active)
+                                            {
+                                                <span class="badge text-bg-danger">Active</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="badge text-bg-secondary">Not active</span>
+                                            }
+                                        </td>
+                                        <td class="small">@ReasonSource(reason)</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    }
+                </div>
+            </div>
+
+            <div class="card mb-3">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <span class="fw-semibold">@GenesisReviewSectionInfo.Title(GenesisReviewSection.Arrangement)</span>
+                    @RerollButton(GenesisReviewSection.Arrangement)
+                </div>
+                <div class="card-body">
+                    <label class="form-label small">Starting arrangement</label>
+                    <input type="text" class="form-control form-control-sm" value="@ArrangementValue"
+                           @onchange="OnArrangementChanged" />
+                    <div class="form-text">Source: @_seed.Arrangement.Source</div>
+                </div>
+            </div>
+
+            <div class="card mb-3">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <span class="fw-semibold">@GenesisReviewSectionInfo.Title(GenesisReviewSection.Backstory)</span>
+                    @RerollButton(GenesisReviewSection.Backstory)
+                </div>
+                <div class="card-body">
+                    <p class="small text-muted">
+                        Stated facts carry the Scenario badge; facts the genesis proposal added carry Genesis. Re-rolling
+                        the backstory keeps the relationships' values and re-points their history links at the new facts.
+                    </p>
+                    @if (_seed.Backstory.Count == 0)
+                    {
+                        <div class="text-muted small">No backstory fact is stated or proposed.</div>
+                    }
+                    else
+                    {
+                        <ol class="small mb-0">
+                            @for (var index = 0; index < _seed.Backstory.Count; index++)
+                            {
+                                var fact = _seed.Backstory[index];
+                                <li class="mb-1">
+                                    <span class="fw-semibold">@Labels.FactType(fact.FactTypeId)</span>
+                                    @foreach (var argument in fact.Args)
+                                    {
+                                        <span class="ms-1">@(argument.Key)=@FactValue(argument.Value)</span>
+                                    }
+                                    @if (string.Equals(fact.Channel, "Backstory", StringComparison.Ordinal))
+                                    {
+                                        <span class="badge text-bg-secondary ms-1">Backstory</span>
+                                    }
+                                    @if (fact.Truth is false)
+                                    {
+                                        <span class="badge text-bg-warning ms-1">False belief</span>
+                                    }
+                                    <span class="badge text-bg-info ms-1">@BackstorySource(index)</span>
+                                </li>
+                            }
+                        </ol>
+                    }
+                </div>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    /// <summary>The Drama session whose genesis seed is reviewed.</summary>
+    [Parameter, EditorRequired]
+    public string SessionId { get; set; } = null!;
+
+    private DramaSessionRecord? _record;
+    private SessionSettings? _settings;
+    private GenesisSeed? _seed;
+    private GenesisReviewLabels? _labels;
+    private string? _sessionTitle;
+    private string? _scenarioName;
+    private string? _loadErrorCode;
+    private string? _loadErrorMessage;
+    private string? _actionErrorCode;
+    private string? _actionErrorMessage;
+    private string? _status;
+    private bool _busy;
+    private bool _generating;
+
+    private bool HasBlockingDiagnostics => _seed is not null && _seed.Diagnostics.Any(diagnostic => diagnostic.BlocksStart);
+
+    /// <summary>The catalog labels every reference is shown by; a missing load is a named diagnostic, not an empty label.</summary>
+    private GenesisReviewLabels Labels
+    {
+        get
+        {
+            if (_labels is null)
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"Session '{SessionId}': the review screen has no catalog labels loaded.");
+            }
+
+            return _labels;
+        }
+    }
+
+    /// <summary>The arrangement value the operator edits (the seed's own arrangement id; never rendered as a label).</summary>
+    private string ArrangementValue
+    {
+        get
+        {
+            if (_seed is null)
+            {
+                throw new DramaConfigurationException(
+                    "GEN-001",
+                    "Field='arrangement': the review screen has no draft to read the arrangement from.");
+            }
+
+            return _seed.Arrangement.Id;
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _record = null;
+        _settings = null;
+        _seed = null;
+        _labels = null;
+        _sessionTitle = null;
+        _scenarioName = null;
+        _loadErrorCode = null;
+        _loadErrorMessage = null;
+        _actionErrorCode = null;
+        _actionErrorMessage = null;
+        _status = null;
+        _generating = false;
+
+        try
+        {
+            _record = await DramaSessions.GetSessionAsync(SessionId)
+                ?? throw new DramaConfigurationException(
+                    "DRAMA-CFG-001",
+                    $"Session '{SessionId}' has no Drama session record.");
+
+            var session = await Sessions.LoadRolePlaySessionAsync(SessionId)
+                ?? throw new DramaConfigurationException(
+                    "DRAMA-CFG-001",
+                    $"Session '{SessionId}' has no role-play session header; the genesis review cannot open.");
+            _sessionTitle = session.Title;
+
+            var scenario = await Scenarios.GetScenarioAsync(_record.ScenarioId);
+            _scenarioName = scenario?.Name;
+
+            var settings = JsonSerializer.Deserialize<SessionSettings>(_record.SettingsJson, DramaJson.Options);
+            _settings = settings
+                ?? throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"Session '{SessionId}' has no readable SessionSettings JSON.");
+
+            _labels = await GenesisReviewLabelsLoader.LoadAsync(Store, _record.ScenarioId);
+
+            var seed = await Drama.GetGenesisDraftAsync(SessionId);
+            if (seed is null)
+            {
+                if (_record.Status != DramaSessionStatus.Genesis)
+                {
+                    throw new DramaConfigurationException(
+                        "DRAMA-CFG-002",
+                        $"Session '{SessionId}' is {_record.Status} and has no genesis seed.");
+                }
+
+                _generating = true;
+                seed = await Drama.CreateGenesisDraftAsync(SessionId);
+                _generating = false;
+            }
+
+            _seed = seed;
+        }
+        catch (DramaConfigurationException ex)
+        {
+            _loadErrorCode = ex.Code;
+            _loadErrorMessage = ex.Message;
+        }
+        catch (JsonException ex)
+        {
+            _loadErrorCode = "DRAMA-CFG-002";
+            _loadErrorMessage = ex.Message;
+        }
+    }
+
+    private async Task AcceptAsync()
+    {
+        if (_seed is null)
+        {
+            return;
+        }
+
+        _busy = true;
+        _actionErrorCode = null;
+        _actionErrorMessage = null;
+        try
+        {
+            // Accept what the review screen shows: any unsaved edit is validated and persisted first.
+            _seed = await Drama.EditGenesisDraftAsync(SessionId, _seed);
+            _seed = await Drama.AcceptGenesisAsync(SessionId);
+            Navigation.NavigateTo(RolePlayRoutes.GetDramaWorkspace(SessionId));
+        }
+        catch (DramaConfigurationException ex)
+        {
+            _actionErrorCode = ex.Code;
+            _actionErrorMessage = ex.Message;
+        }
+        catch (InvalidOperationException ex)
+        {
+            _actionErrorCode = "DRAMA-CFG-002";
+            _actionErrorMessage = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task AutoAcceptAsync()
+    {
+        _busy = true;
+        _actionErrorCode = null;
+        _actionErrorMessage = null;
+        try
+        {
+            _seed = await Drama.EditGenesisDraftAsync(SessionId, _seed);
+            _seed = await Drama.AutoAcceptGenesisAsync(SessionId);
+            Navigation.NavigateTo(RolePlayRoutes.GetDramaWorkspace(SessionId));
+        }
+        catch (DramaConfigurationException ex)
+        {
+            _actionErrorCode = ex.Code;
+            _actionErrorMessage = ex.Message;
+        }
+        catch (InvalidOperationException ex)
+        {
+            _actionErrorCode = "DRAMA-CFG-002";
+            _actionErrorMessage = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task RegenerateProposalsAsync()
+    {
+        _busy = true;
+        _actionErrorCode = null;
+        _actionErrorMessage = null;
+        _status = null;
+        try
+        {
+            _seed = await Drama.CreateGenesisDraftAsync(SessionId);
+            _status = "Regenerated the genesis draft and its narrative proposals.";
+        }
+        catch (DramaConfigurationException ex)
+        {
+            _actionErrorCode = ex.Code;
+            _actionErrorMessage = ex.Message;
+        }
+        catch (InvalidOperationException ex)
+        {
+            _actionErrorCode = "DRAMA-CFG-002";
+            _actionErrorMessage = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task RerollAsync(GenesisReviewSection section)
+    {
+        _busy = true;
+        _actionErrorCode = null;
+        _actionErrorMessage = null;
+        _status = null;
+        try
+        {
+            _seed = await Genesis.RerollSectionAsync(SessionId, section);
+            _status = $"Re-rolled {GenesisReviewSectionInfo.Title(section)}; every other section is unchanged.";
+        }
+        catch (DramaConfigurationException ex)
+        {
+            _actionErrorCode = ex.Code;
+            _actionErrorMessage = ex.Message;
+        }
+        catch (InvalidOperationException ex)
+        {
+            _actionErrorCode = "DRAMA-CFG-002";
+            _actionErrorMessage = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task SaveEditsAsync()
+    {
+        if (_seed is null)
+        {
+            return;
+        }
+
+        _busy = true;
+        _actionErrorCode = null;
+        _actionErrorMessage = null;
+        _status = null;
+        try
+        {
+            _seed = await Drama.EditGenesisDraftAsync(SessionId, _seed);
+            _status = "Saved the edited draft.";
+        }
+        catch (DramaConfigurationException ex)
+        {
+            _actionErrorCode = ex.Code;
+            _actionErrorMessage = ex.Message;
+        }
+        catch (InvalidOperationException ex)
+        {
+            _actionErrorCode = "DRAMA-CFG-002";
+            _actionErrorMessage = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task PinAsync()
+    {
+        if (_seed is null)
+        {
+            return;
+        }
+
+        _busy = true;
+        _actionErrorCode = null;
+        _actionErrorMessage = null;
+        _status = null;
+        try
+        {
+            var newSessionId = Guid.NewGuid().ToString();
+            var pinned = await Drama.PinGenesisAsync(
+                SessionId,
+                newSessionId,
+                DramaSessionCreation.NewSeedValue());
+            Navigation.NavigateTo(RolePlayRoutes.GetDramaWorkspace(pinned.SessionId));
+        }
+        catch (DramaConfigurationException ex)
+        {
+            _actionErrorCode = ex.Code;
+            _actionErrorMessage = ex.Message;
+        }
+        catch (InvalidOperationException ex)
+        {
+            _actionErrorCode = "DRAMA-CFG-002";
+            _actionErrorMessage = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private RenderFragment RerollButton(GenesisReviewSection section)
+    {
+        return @<button class="btn btn-sm btn-outline-secondary" type="button"
+                        @onclick="@(() => RerollAsync(section))"
+                        disabled="@(_busy || _seed?.AcceptedBy is not null)">
+            Re-roll this section
+        </button>;
+    }
+
+    private void OnAgentControlChanged(AgentSeed agent, ChangeEventArgs args)
+    {
+        var value = args.Value?.ToString();
+        var control = value switch
+        {
+            nameof(AgentControl.Engine) => AgentControl.Engine,
+            nameof(AgentControl.Operator) => AgentControl.Operator,
+            _ => throw new InvalidOperationException($"Unknown agent control '{value}'."),
+        };
+
+        ReplaceAgent(agent with { Control = control });
+    }
+
+    private void OnAgentPresetChanged(AgentSeed agent, PresetLayer layer, ChangeEventArgs args)
+    {
+        var presetId = args.Value?.ToString() ?? string.Empty;
+        var refs = agent.PresetRefs;
+        switch (layer)
+        {
+            case PresetLayer.Personality:
+                refs = refs with { Personality = presetId };
+                break;
+            case PresetLayer.SexualSelf:
+                refs = refs with { SexualSelf = presetId };
+                break;
+            case PresetLayer.Circumstance:
+                refs = refs with { Circumstance = string.IsNullOrEmpty(presetId) ? null : presetId };
+                break;
+            default:
+                throw new InvalidOperationException($"Preset layer '{layer}' is not an agent preset reference.");
+        }
+
+        ReplaceAgent(agent with { PresetRefs = refs });
+    }
+
+    private void OnAgentDimensionChanged(AgentSeed agent, string path, ChangeEventArgs args)
+    {
+        if (!TryParseDecimal(args.Value, out var value))
+        {
+            return;
+        }
+
+        var dimensions = new SortedDictionary<string, decimal>(agent.Dimensions, StringComparer.Ordinal)
+        {
+            [path] = value,
+        };
+        ReplaceAgent(agent with { Dimensions = dimensions });
+    }
+
+    private void OnDyadOriginChanged(DyadSeed dyad, ChangeEventArgs args)
+    {
+        var value = args.Value?.ToString();
+        ReplaceDyad(dyad with { OriginTypeId = string.IsNullOrEmpty(value) ? null : value });
+    }
+
+    private void OnDyadDimensionChanged(DyadSeed dyad, string path, ChangeEventArgs args)
+    {
+        if (!TryParseDecimal(args.Value, out var value))
+        {
+            return;
+        }
+
+        var vector = new SortedDictionary<string, decimal>(dyad.Vector, StringComparer.Ordinal)
+        {
+            [path] = value,
+        };
+        ReplaceDyad(dyad with { Vector = vector });
+    }
+
+    private void OnCoupleTextChanged(CoupleSeed couple, ChangeEventArgs args)
+    {
+        var value = args.Value?.ToString() ?? string.Empty;
+        ReplaceCouple(couple with { Type = value });
+    }
+
+    private void OnCoupleNumberChanged(CoupleSeed couple, CoupleField field, ChangeEventArgs args)
+    {
+        if (!TryParseDecimal(args.Value, out var value))
+        {
+            return;
+        }
+
+        var updated = field switch
+        {
+            CoupleField.Frequency => couple with { Frequency = value },
+            CoupleField.Variety => couple with { Variety = value },
+            CoupleField.InitiativeBalance => couple with { InitiativeBalance = value },
+            _ => throw new InvalidOperationException($"Unknown couple field '{field}'."),
+        };
+        ReplaceCouple(updated);
+    }
+
+    private void OnCoupleSatisfactionChanged(CoupleSeed couple, string agentId, ChangeEventArgs args)
+    {
+        if (!TryParseDecimal(args.Value, out var value))
+        {
+            return;
+        }
+
+        var satisfaction = new SortedDictionary<string, decimal>(couple.Satisfaction, StringComparer.Ordinal)
+        {
+            [agentId] = value,
+        };
+        ReplaceCouple(couple with { Satisfaction = satisfaction });
+    }
+
+    private void OnReasonProgressChanged(ReasonSeed reason, ChangeEventArgs args)
+    {
+        if (_seed is null || !TryParseDecimal(args.Value, out var value))
+        {
+            return;
+        }
+
+        var reasons = new List<ReasonSeed>(_seed.Reasons.Count);
+        foreach (var candidate in _seed.Reasons)
+        {
+            if (string.Equals(candidate.AgentId, reason.AgentId, StringComparison.Ordinal)
+                && string.Equals(candidate.ReasonId, reason.ReasonId, StringComparison.Ordinal))
+            {
+                reasons.Add(candidate with { Progress = value });
+                continue;
+            }
+
+            reasons.Add(candidate);
+        }
+
+        _seed = _seed with { Reasons = reasons };
+    }
+
+    private void OnArrangementChanged(ChangeEventArgs args)
+    {
+        if (_seed is null)
+        {
+            return;
+        }
+
+        var value = args.Value?.ToString() ?? string.Empty;
+        _seed = _seed with { Arrangement = new ArrangementSeed(value, GenesisSource.Operator) };
+    }
+
+    private void ReplaceAgent(AgentSeed updated)
+    {
+        if (_seed is null)
+        {
+            return;
+        }
+
+        var agents = new List<AgentSeed>(_seed.Agents.Count);
+        foreach (var agent in _seed.Agents)
+        {
+            if (string.Equals(agent.AgentId, updated.AgentId, StringComparison.Ordinal))
+            {
+                agents.Add(updated);
+                continue;
+            }
+
+            agents.Add(agent);
+        }
+
+        _seed = _seed with { Agents = agents };
+    }
+
+    private void ReplaceDyad(DyadSeed updated)
+    {
+        if (_seed is null)
+        {
+            return;
+        }
+
+        var dyads = new List<DyadSeed>(_seed.Dyads.Count);
+        foreach (var dyad in _seed.Dyads)
+        {
+            if (string.Equals(dyad.A, updated.A, StringComparison.Ordinal)
+                && string.Equals(dyad.B, updated.B, StringComparison.Ordinal))
+            {
+                dyads.Add(updated);
+                continue;
+            }
+
+            dyads.Add(dyad);
+        }
+
+        _seed = _seed with { Dyads = dyads };
+    }
+
+    private void ReplaceCouple(CoupleSeed updated)
+    {
+        if (_seed is null)
+        {
+            return;
+        }
+
+        var couples = new List<CoupleSeed>(_seed.Couples.Count);
+        foreach (var couple in _seed.Couples)
+        {
+            if (string.Equals(couple.A, updated.A, StringComparison.Ordinal)
+                && string.Equals(couple.B, updated.B, StringComparison.Ordinal))
+            {
+                couples.Add(updated);
+                continue;
+            }
+
+            couples.Add(couple);
+        }
+
+        _seed = _seed with { Couples = couples };
+    }
+
+    private string AgentName(string agentId)
+    {
+        if (_seed is not null)
+        {
+            foreach (var agent in _seed.Agents)
+            {
+                if (string.Equals(agent.AgentId, agentId, StringComparison.Ordinal))
+                {
+                    return agent.DisplayName;
+                }
+            }
+        }
+
+        throw new DramaConfigurationException(
+            "GEN-011",
+            $"Field='agents': the seed references agent '{agentId}', which the cast does not hold.");
+    }
+
+    private string FactValue(object value)
+    {
+        // The persisted seed round-trips its fact arguments through JSON, so an argument read back is a JsonElement.
+        if (value is JsonElement element)
+        {
+            return element.ValueKind switch
+            {
+                JsonValueKind.String => FactValue(element.GetString()
+                    ?? throw new DramaConfigurationException(
+                        "GEN-007",
+                        "Field='backstory': a fact argument is a null JSON string.")),
+                JsonValueKind.Number => element.GetDecimal().ToString(CultureInfo.InvariantCulture),
+                JsonValueKind.True => "true",
+                JsonValueKind.False => "false",
+                _ => throw new DramaConfigurationException(
+                    "GEN-007",
+                    $"Field='backstory': a fact argument has JSON kind '{element.ValueKind}', which is not a value."),
+            };
+        }
+
+        if (value is string text && _seed is not null)
+        {
+            foreach (var agent in _seed.Agents)
+            {
+                if (string.Equals(agent.AgentId, text, StringComparison.Ordinal))
+                {
+                    return agent.DisplayName;
+                }
+            }
+        }
+
+        return value switch
+        {
+            string stringValue => stringValue,
+            decimal number => number.ToString(CultureInfo.InvariantCulture),
+            bool flag => flag ? "true" : "false",
+            _ => throw new DramaConfigurationException(
+                "GEN-007",
+                $"Field='backstory': unsupported fact argument value type '{value.GetType().Name}'."),
+        };
+    }
+
+    private string BackstorySource(int index)
+    {
+        if (_seed is null)
+        {
+            return "Unknown";
+        }
+
+        var key = "backstory." + index.ToString("D4", CultureInfo.InvariantCulture);
+        if (_seed.Provenance.TryGetValue(key, out var provenance))
+        {
+            return provenance.Source.ToString();
+        }
+
+        throw new DramaConfigurationException(
+            "GEN-007",
+            $"Field='provenance': the seed has no provenance for backstory fact {index}.");
+    }
+
+    /// <summary>
+    /// B-193 8.2 / EDITORS-S2 section 5: the provenance badge of one seed value. A value the builder recorded no source
+    /// for is shown as "Not recorded" — the review screen states the absence rather than inventing a source.
+    /// </summary>
+    private string ProvenanceSource(string key)
+    {
+        if (_seed is null)
+        {
+            throw new DramaConfigurationException(
+                "GEN-001",
+                "Field='provenance': the review screen has no draft to read provenance from.");
+        }
+
+        return _seed.Provenance.TryGetValue(key, out var provenance)
+            ? provenance.Source.ToString()
+            : "Not recorded";
+    }
+
+    private string AgentDimensionSource(AgentSeed agent, string path)
+        => ProvenanceSource("agent." + agent.AgentId + ".dimensions." + path);
+
+    private string DyadDimensionSource(DyadSeed dyad, string path)
+        => ProvenanceSource("dyad." + GenesisCollections.DirectedKey(dyad.A, dyad.B) + ".dimensions." + path);
+
+    private string CoupleSource(CoupleSeed couple, string field)
+        => ProvenanceSource("couple." + GenesisCollections.OrderedKey(couple.A, couple.B) + "." + field);
+
+    private string ReasonSource(ReasonSeed reason)
+        => ProvenanceSource("reason." + reason.AgentId + "." + reason.ReasonId);
+
+    private IReadOnlyList<ClickRow> ClickMatrix()
+    {
+        if (_seed is null)
+        {
+            return [];
+        }
+
+        var names = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var agent in _seed.Agents)
+        {
+            names[agent.AgentId] = agent.DisplayName;
+        }
+
+        var rows = new List<ClickRow>();
+        foreach (var dyad in _seed.Dyads)
+        {
+            if (!names.TryGetValue(dyad.A, out var from) || !names.TryGetValue(dyad.B, out var to))
+            {
+                throw new DramaConfigurationException(
+                    "GEN-011",
+                    $"Field='dyads': a pair names an agent the cast does not hold.");
+            }
+
+            if (!dyad.Vector.TryGetValue("attraction", out var attraction))
+            {
+                throw new DramaConfigurationException(
+                    "GEN-007",
+                    $"Field='dyads': pair '{dyad.A}' + '{dyad.B}' has no attraction value.");
+            }
+
+            rows.Add(new ClickRow(from, to, attraction, GenesisClickBands.Band(attraction).ToString()));
+        }
+
+        return rows;
+    }
+
+    private static bool TryParseDecimal(object? value, out decimal result)
+        => decimal.TryParse(
+            value?.ToString(),
+            NumberStyles.Number,
+            CultureInfo.InvariantCulture,
+            out result);
+
+    private enum CoupleField
+    {
+        Frequency,
+        Variety,
+        InitiativeBalance,
+    }
+
+    private sealed record ClickRow(string From, string To, decimal Attraction, string Band);
+}

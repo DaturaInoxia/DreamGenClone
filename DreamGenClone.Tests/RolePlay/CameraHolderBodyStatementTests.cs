@@ -1,6 +1,7 @@
 using DreamGenClone.Domain.ModelManager;
 using DreamGenClone.Domain.RolePlay;
 using DreamGenClone.Web.Application.RolePlay;
+using DreamGenClone.Web.Application.RolePlay.Evaluation;
 using DreamGenClone.Web.Application.RolePlay.ImageStep;
 using DreamGenClone.Web.Application.RolePlay.Models;
 
@@ -25,10 +26,10 @@ public sealed class CameraHolderBodyStatementTests
         Assert.Contains("hips", text, StringComparison.Ordinal);
         Assert.Contains("hands", text, StringComparison.Ordinal);
         // The documented POV cues (Qwen Image Edit / Kontext guide, "change first-person view showing hands"): the view
-        // must be NAMED as first-person, and the hands must enter from the bottom edge in the near foreground, or the
+        // must be NAMED as first-person, and the hands must sit at the bottom of the frame in the near foreground, or the
         // model renders a third person whose hands happen to be near her hips.
         Assert.Contains("FIRST-PERSON POV", text, StringComparison.Ordinal);
-        Assert.Contains("BOTTOM EDGE", text, StringComparison.Ordinal);
+        Assert.Contains("bottom of the frame", text, StringComparison.Ordinal);
         Assert.Contains("NEAR FOREGROUND", text, StringComparison.Ordinal);
         // The geometry that was missing: they come from the CAMERA, not from the subject's arms.
         Assert.Contains("never out of the subject's own arms", text, StringComparison.Ordinal);
@@ -64,8 +65,39 @@ public sealed class CameraHolderBodyStatementTests
         Assert.Contains("FIRST-PERSON POV", text, StringComparison.Ordinal);
         Assert.Contains("the subject is in frame from crown to feet", text, StringComparison.Ordinal);
         Assert.Contains("only their hands and hips are in the picture", text, StringComparison.Ordinal);
-        Assert.Contains("bottom edge", text, StringComparison.Ordinal);
+        Assert.Contains("bottom of the frame", text, StringComparison.Ordinal);
         Assert.DoesNotContain("Every person in frame", text, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The statements the pipeline puts IN FRONT of the caption writer must never contain the wording the frame-exclusion
+    /// contract refuses. This is the self-contradiction that failed three corrective passes live (2026-11-06): the
+    /// inclusion sentence said "uncropped by the edge of the picture", the writer echoed it, and the validator rejected
+    /// the caption for describing the edge.
+    /// </summary>
+    [Fact]
+    public void MandatedFrameStatementsNeverTripTheFrameExclusionContract()
+    {
+        var statements = new[]
+        {
+            FrameInclusion.Sentence,
+            FrameInclusion.ParticipantSentence("hands and hips"),
+            CameraHolderBodyStatement.For(Projection("Dean", Snapshot)),
+            SceneCameraStatement.For(
+                SceneImageModelFamily.Krea2,
+                new SceneBlocking(
+                    "frame",
+                    [],
+                    new SceneBlockingCamera("eye level perspective", "medium shot", null),
+                    [],
+                    string.Empty),
+                FrameInclusion.ParticipantSentence("hands and hips"))
+        };
+
+        foreach (var statement in statements)
+        {
+            Assert.Empty(SceneImagePromptContractValidator.ValidateNoFrameExclusions(statement));
+        }
     }
 
     /// <summary>

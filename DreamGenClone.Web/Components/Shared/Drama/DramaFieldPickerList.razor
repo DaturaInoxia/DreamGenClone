@@ -1,0 +1,49 @@
+@using DreamGenClone.Web.Application.RolePlay.Drama.Editors
+
+@foreach (var index in Model.GetRowIndexes(Path))
+{
+    <div class="input-group input-group-sm mb-2">
+        <DramaPicker Kind="@ReferenceKind"
+                     Scope="@Scope"
+                     Value="@Model.GetText(DramaFieldPath.Row(Path, index))"
+                     ValueChanged="@(value => OnPicked(index, value))" />
+        <button class="btn btn-outline-danger" type="button" @onclick="@(() => Model.RemoveRow(Path, index))">Remove</button>
+    </div>
+}
+<button class="btn btn-sm btn-outline-secondary" type="button" @onclick="AddRow">+ Add @ItemLabel</button>
+
+@code {
+    [Parameter, EditorRequired]
+    public DramaEditorModel Model { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public string Path { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public DramaFieldDescriptor Field { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public string Scope { get; set; } = null!;
+
+    private string ReferenceKind => Field.ReferenceKind
+        ?? throw new InvalidOperationException($"Field '{Field.JsonPath}' is a reference list without a reference kind.");
+
+    private string ItemLabel => Field.ItemLabel is null ? "entry" : Field.ItemLabel;
+
+    private void AddRow() => Model.AddStringRow(Path);
+
+    private Task OnPicked(int index, string value)
+    {
+        var rowPath = DramaFieldPath.Row(Path, index);
+        if (value.Length == 0)
+        {
+            Model.Clear(rowPath);
+        }
+        else
+        {
+            Model.SetText(rowPath, value);
+        }
+
+        return Task.CompletedTask;
+    }
+}

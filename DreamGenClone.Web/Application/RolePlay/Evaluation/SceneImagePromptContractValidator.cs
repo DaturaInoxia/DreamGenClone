@@ -55,11 +55,17 @@ public static class SceneImagePromptContractValidator
     /// Characters whose appearance the prompt is allowed to describe in words (their appearance element was NOT
     /// supplied by a reference). A name is qualified by a reference OR by this description (D9).
     /// </param>
+    /// <param name="loraAnchoredNames">
+    /// Characters whose identity is supplied by a character LoRA this render applies. A LoRA is an identity anchor in
+    /// exactly the sense a reference image is — its trigger token names the person and its artifact carries the
+    /// identity — so a caption may use the name even though the appearance text was deliberately removed (D6/D9).
+    /// </param>
     public static IReadOnlyList<PromptContractViolation> Validate(
         string prompt,
         SceneImagePovProjection.Projection? projection,
         IReadOnlyList<ReferenceApplicationSelection>? bindings,
-        IReadOnlySet<string>? textDescribedNames = null)
+        IReadOnlySet<string>? textDescribedNames = null,
+        IReadOnlySet<string>? loraAnchoredNames = null)
     {
         ArgumentNullException.ThrowIfNull(prompt);
 
@@ -80,7 +86,8 @@ public static class SceneImagePromptContractValidator
             if (!Names(prompt, character.Name)) continue;
             var qualified = referencedKeys.Contains(character.ProfileKey)
                 || textDescribed.Contains(character.Name)
-                || textDescribed.Contains(character.ProfileKey);
+                || textDescribed.Contains(character.ProfileKey)
+                || (loraAnchoredNames?.Contains(character.Name) ?? false);
             if (!qualified)
             {
                 violations.Add(new PromptContractViolation(
@@ -727,10 +734,18 @@ public static class SceneImagePromptContractValidator
     /// Phrasings that state a crop. Deliberately about the EDGE of the picture — a body part that is hidden behind a
     /// bench is a recorded occlusion, not a frame exclusion, and reads differently.
     /// </summary>
+    /// <remarks>
+    /// A bare "edge of the frame/picture" is NOT a crop. The camera holder's visible body legitimately enters the
+    /// picture at the frame's bottom edge, and the projection tells the caption writer to say so; refusing that wording
+    /// rejected every holder-parts caption that used it, three corrective passes in a row (reported live 2026-11-06).
+    /// What is refused is a statement that a person or part is REMOVED by the picture's boundary.
+    /// </remarks>
     private static readonly Regex FrameExclusion = new(
         @"\b(?:not\s+visible\b|is\s+not\s+shown\b|are\s+not\s+shown\b|cuts?\s+off\b|cut\s+off\b|below\s+the\s+frame"
         + @"|above\s+the\s+frame|outside\s+the\s+(?:frame|picture)|out\s+of\s+(?:frame|shot)|off[-\s]?screen"
-        + @"|frame\s+line|edge\s+of\s+the\s+(?:frame|picture)|hidden\s+by\s+the\s+(?:frame|crop))\b",
+        + @"|frame\s+line|hidden\s+by\s+the\s+(?:frame|crop)"
+        + @"|cropp(?:ed|ing)\s+(?:at|by|to)\s+the\s+(?:frame|picture|image)"
+        + @"|(?:disappears|passes|extends|runs)\s+(?:past|beyond|off)\s+the\s+(?:edge\s+of\s+the\s+)?(?:frame|picture))\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     /// <summary>

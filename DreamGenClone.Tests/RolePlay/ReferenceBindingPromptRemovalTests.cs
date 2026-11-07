@@ -136,17 +136,20 @@ public sealed class ReferenceBindingPromptRemovalTests
     }
 
     [Fact]
-    public void DeriveForCharacterLoras_RemovesTheFaceElementForEachCharacter()
+    public void DeriveForCharacterLoras_RemovesTheWholeAppearanceForEachCharacter()
     {
-        // B-166 D6: a character LoRA carries identity the way a face reference does.
+        // B-166 D6: a character LoRA carries the whole character's identity (the dataset is body-complete), so the
+        // prompt must stop stating the face AND the build — not the face alone, which left the body description
+        // competing with the LoRA (reported live 2026-11-06).
         var fields = ReferenceBindingPromptRemoval.DeriveForCharacterLoras(
         [
             new ResolvedCharacterLora("a1", "p-becky", "Becky", "becky_token", "becky.safetensors", 0.8, "sha")
         ]);
 
-        var field = Assert.Single(fields);
-        Assert.Equal("character:p-becky.appearance.face", field.ElementKey);
-        Assert.True(field.Removed);
+        Assert.Equal(
+            ["character:p-becky.appearance.face", "character:p-becky.appearance.build"],
+            fields.Select(field => field.ElementKey));
+        Assert.All(fields, field => Assert.True(field.Removed));
     }
 
     [Fact]

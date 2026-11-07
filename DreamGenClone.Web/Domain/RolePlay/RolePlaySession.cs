@@ -3,11 +3,24 @@ using DreamGenClone.Domain.RolePlay;
 
 namespace DreamGenClone.Web.Domain.RolePlay;
 
+/// <summary>
+/// B-170 DATA-MODEL 2.9 (A-13): which engine owns a role-play session. Every pre-existing session is legacy by
+/// definition, so the enum's zero value is the correct reading of an old payload; new sessions always set it explicitly.
+/// </summary>
+public enum RolePlayEngineKind
+{
+    Legacy = 0,
+    Drama = 1,
+}
+
 public sealed class RolePlaySession
 {
     public string Id { get; set; } = Guid.NewGuid().ToString();
 
     public string Title { get; set; } = "Untitled Role-Play";
+
+    /// <summary>B-170 A-13: the engine that owns this session (legacy role-play or the Drama Engine).</summary>
+    public RolePlayEngineKind EngineKind { get; set; } = RolePlayEngineKind.Legacy;
 
     public string? ScenarioId { get; set; }
 

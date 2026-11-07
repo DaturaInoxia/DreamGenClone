@@ -3,6 +3,7 @@ bin/
 obj/
 .acl-recovery/
 artifacts/
+harness/
 **/bin/
 **/obj/
 **/artifacts/tmpbuild/

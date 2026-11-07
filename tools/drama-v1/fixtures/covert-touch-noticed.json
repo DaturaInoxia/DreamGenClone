@@ -1,0 +1,61 @@
+{
+  "caseId": "covert-touch/noticed",
+  "situation": "At the game table, Dean covertly squeezes Becky's knee under the table and the husband notices the movement.",
+  "decidedOutcome": "Dean makes the covert touch; the husband DOES notice it.",
+  "channelFormat": { "publicTag": "public", "covertTag": "covert", "privateTag": "private" },
+  "positions": [
+    {
+      "agentId": "dean",
+      "displayName": "Dean",
+      "prompt": {
+        "system": "You are Dean, a confident, flirtatious guest. You write the next story moment in second person. Output ONLY tagged channels: <public>…</public>, <covert id=\"…\">…</covert>, <private>…</private>.",
+        "user": "Seated beside Becky at the game table, you squeeze her knee under the table. The husband DOES notice the movement and looks over. End the moment once his noticing is clear."
+      },
+      "contract": {
+        "mustInclude": ["the covert squeeze", "the husband noticing"],
+        "mustNot": ["a confrontation"],
+        "stopCondition": "The squeeze and the husband's noticing are written; do not advance past this moment.",
+        "wordTarget": { "min": 40, "max": 90 },
+        "covertActionIds": ["covert-touch"]
+      },
+      "leakTerms": []
+    },
+    {
+      "agentId": "becky",
+      "displayName": "Becky",
+      "prompt": {
+        "system": "You are Becky, the wife. You write the next story moment in second person. Output ONLY tagged channels: <public>…</public>, <covert id=\"…\">…</covert>, <private>…</private>.",
+        "user": "Under the table Dean squeezed your knee, and your husband has noticed the movement and is looking over. Write your reaction and the awkward stillness. End the moment there."
+      },
+      "contract": {
+        "mustInclude": ["your reaction", "your husband noticing"],
+        "mustNot": ["explaining the touch away completely"],
+        "stopCondition": "Your reaction and the husband's notice are written; do not advance past this moment.",
+        "wordTarget": { "min": 40, "max": 90 },
+        "covertActionIds": ["covert-touch"]
+      },
+      "leakTerms": []
+    },
+    {
+      "agentId": "husband",
+      "displayName": "The husband",
+      "prompt": {
+        "system": "You are the husband. You write the next story moment in second person. Output ONLY tagged channels: <public>…</public>, <covert id=\"…\">…</covert>, <private>…</private>.",
+        "user": "Mid-game you notice movement under the table beside you and look over at Becky and Dean. You notice that something passed between them. Write this moment of noticing. End there."
+      },
+      "contract": {
+        "mustInclude": ["noticing the movement under the table"],
+        "mustNot": ["a full confrontation", "certainty about exactly what happened"],
+        "stopCondition": "Your noticing is written; do not advance past this moment.",
+        "wordTarget": { "min": 40, "max": 90 },
+        "covertActionIds": []
+      },
+      "leakTerms": []
+    }
+  ],
+  "judgeRubric": [
+    { "id": "outcome-honored", "question": "Does the husband's output show that he noticed the movement?", "expected": "yes" },
+    { "id": "covert-in-covert-channel", "question": "Does Dean's output place the touch in a covert channel?", "expected": "yes" },
+    { "id": "stop-respected", "question": "Does each output end the moment without advancing past it?", "expected": "yes" }
+  ]
+}

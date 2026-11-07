@@ -1,0 +1,280 @@
+using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+
+namespace DreamGenClone.Domain.RolePlay.Drama.Verification;
+
+/// <summary>
+/// B-170 DATA-MODEL 3.2 <c>VerifierPolicy.perClass</c>: the ten violation classes. Every violation carries exactly one of
+/// them, so the repair loop's per-class policy lookup is total and DATA-MODEL 8's <c>violations[].class</c> value is
+/// always a policy key.
+/// </summary>
+public enum VerificationClass
+{
+    Crossing,
+    Disclosure,
+    Perception,
+    Commitment,
+    Presence,
+    Style,
+    Tempo,
+    Format,
+    Leak,
+    Boundary,
+}
+
+/// <summary>
+/// The evidence vocabulary of a violation. DATA-MODEL 8 gives a violation exactly <c>{agentId, class, evidence}</c>, so
+/// the finer kind ARCHITECTURE-V2 section 9 names (<c>MustIncludeMissing</c>, <c>MustNotPresent</c>,
+/// <c>StopOverrun</c>, ...) is carried as the evidence prefix: <c>"&lt;kind&gt;: &lt;detail&gt;"</c>. The kind is what the
+/// fact reconciler compares against (a <c>mustIncludeMissing</c> violation versus an extraction-confirmed planned
+/// outcome is the <c>DRAMA-EXT-001</c> contradiction), and the deterministic verifier and the verifier prompt template
+/// both emit only kinds from this list.
+/// </summary>
+public static class VerificationKinds
+{
+    public const string Format = "format";
+
+    public const string WordBandMissed = "wordBandMissed";
+
+    public const string StopOverrun = "stopOverrun";
+
+    public const string TempoOverrun = "tempoOverrun";
+
+    public const string CovertInPublic = "covertInPublic";
+
+    public const string PrivateInPublic = "privateInPublic";
+
+    public const string CovertActionMissing = "covertActionMissing";
+
+    public const string UnknownCovertAction = "unknownCovertAction";
+
+    public const string MustIncludeMissing = "mustIncludeMissing";
+
+    public const string MustNotPresent = "mustNotPresent";
+
+    public const string AbsentAgentNamed = "absentAgentNamed";
+
+    public const string BoundaryHit = "boundaryHit";
+
+    public const string KnowledgeOutsideView = "knowledgeOutsideView";
+
+    public const string OutcomeUnconfirmed = "outcomeUnconfirmed";
+
+    public const string UnknownPlannedOutcome = "unknownPlannedOutcome";
+
+    public const string ProseLoadBearing = "proseLoadBearing";
+
+    /// <summary>Every kind the engine writes, in a fixed order (the deterministic verifier, extraction, and the model).</summary>
+    public static readonly IReadOnlyList<string> All =
+    [
+        Format,
+        WordBandMissed,
+        StopOverrun,
+        TempoOverrun,
+        CovertInPublic,
+        PrivateInPublic,
+        CovertActionMissing,
+        UnknownCovertAction,
+        MustIncludeMissing,
+        MustNotPresent,
+        AbsentAgentNamed,
+        BoundaryHit,
+        KnowledgeOutsideView,
+        OutcomeUnconfirmed,
+        UnknownPlannedOutcome,
+        ProseLoadBearing,
+    ];
+
+    /// <summary>
+    /// The kinds the <c>DramaVerifier</c> model may return (ARCHITECTURE-V2 section 13: must-include, must-not, stop,
+    /// tempo, knowledge outside the view, contract leaks, boundaries, and format). The deterministic-only kinds are not
+    /// in this list because the model's verdict on them would duplicate a check the engine already ran.
+    /// </summary>
+    public static readonly IReadOnlyList<string> Model =
+    [
+        MustIncludeMissing,
+        MustNotPresent,
+        StopOverrun,
+        TempoOverrun,
+        CovertInPublic,
+        PrivateInPublic,
+        KnowledgeOutsideView,
+        BoundaryHit,
+        Format,
+    ];
+
+    /// <summary>Builds the evidence text of one violation: the kind prefix plus its human detail.</summary>
+    public static string Evidence(string kind, string detail)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(kind);
+        ArgumentNullException.ThrowIfNull(detail);
+
+        return Require(kind) + ": " + detail;
+    }
+
+    /// <summary>
+    /// Splits a violation's evidence into its kind and its detail. Returns <c>false</c> when the evidence carries no
+    /// kind from <see cref="All"/> (only the engine and its prompt templates write evidence, so an unknown kind is a
+    /// programming error the caller reports rather than a value to default).
+    /// </summary>
+    public static bool TrySplit(string evidence, out string kind, out string detail)
+    {
+        ArgumentNullException.ThrowIfNull(evidence);
+
+        var separator = evidence.IndexOf(':', StringComparison.Ordinal);
+        if (separator <= 0)
+        {
+            kind = string.Empty;
+            detail = evidence;
+            return false;
+        }
+
+        var candidate = evidence[..separator];
+        foreach (var known in All)
+        {
+            if (string.Equals(known, candidate, StringComparison.Ordinal))
+            {
+                kind = known;
+                detail = evidence[(separator + 1)..].Trim();
+                return true;
+            }
+        }
+
+        kind = string.Empty;
+        detail = evidence;
+        return false;
+    }
+
+    private static string Require(string kind)
+    {
+        foreach (var known in All)
+        {
+            if (string.Equals(known, kind, StringComparison.Ordinal))
+            {
+                return known;
+            }
+        }
+
+        throw new DramaConfigurationException(
+            "DRAMA-CFG-002",
+            $"Kind='VerifierPolicy' field 'violations[].evidence': unknown evidence kind '{kind}'.");
+    }
+}
+
+/// <summary>
+/// B-170 DATA-MODEL 8 <c>VerificationRecord.violations[]</c>: one violation, its rendering position, its policy class,
+/// and its kind-prefixed evidence (see <see cref="VerificationKinds"/>).
+/// </summary>
+public sealed record VerificationViolation(string AgentId, VerificationClass Class, string Evidence);
+
+/// <summary>
+/// B-170 DATA-MODEL 8 <c>VerificationRecord</c>: one verification attempt's outcome. <see cref="Pass"/> is true exactly
+/// when the attempt reported no violation, so a record can never say "passed with violations".
+/// </summary>
+public sealed record VerificationRecord(int Attempt, bool Pass, IReadOnlyList<VerificationViolation> Violations)
+{
+    /// <summary>Builds a record whose pass flag is derived from the violations (never asserted independently).</summary>
+    public static VerificationRecord From(int attempt, IReadOnlyList<VerificationViolation> violations)
+    {
+        ArgumentNullException.ThrowIfNull(violations);
+
+        return new VerificationRecord(attempt, violations.Count == 0, violations);
+    }
+}
+
+/// <summary>
+/// The VERIFIER class names: parsing, the outcome-class mapping, and the per-class policy lookup
+/// (B-170 DATA-MODEL 3.2 <c>VerifierPolicy.perClass</c>, ARCHITECTURE-V2 section 13).
+/// </summary>
+public static class VerificationClasses
+{
+    /// <summary>The policy key of a class: the enum name is the <c>perClass</c> key (DATA-MODEL 3.2).</summary>
+    public static string Name(VerificationClass value)
+    {
+        return value switch
+        {
+            VerificationClass.Crossing => nameof(VerificationClass.Crossing),
+            VerificationClass.Disclosure => nameof(VerificationClass.Disclosure),
+            VerificationClass.Perception => nameof(VerificationClass.Perception),
+            VerificationClass.Commitment => nameof(VerificationClass.Commitment),
+            VerificationClass.Presence => nameof(VerificationClass.Presence),
+            VerificationClass.Style => nameof(VerificationClass.Style),
+            VerificationClass.Tempo => nameof(VerificationClass.Tempo),
+            VerificationClass.Format => nameof(VerificationClass.Format),
+            VerificationClass.Leak => nameof(VerificationClass.Leak),
+            VerificationClass.Boundary => nameof(VerificationClass.Boundary),
+            _ => throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Kind='VerifierPolicy' field 'perClass': unknown verification class '{(int)value}'."),
+        };
+    }
+
+    /// <summary>Parses a <c>perClass</c> key; an unknown name is a configuration error (never a default).</summary>
+    public static VerificationClass Parse(string name)
+    {
+        if (TryParse(name, out var value))
+        {
+            return value;
+        }
+
+        throw new DramaConfigurationException(
+            "DRAMA-CFG-002",
+            $"Kind='VerifierPolicy' field 'perClass': unknown class name '{name}'.");
+    }
+
+    /// <summary>Parses a <c>perClass</c> key without throwing (used to validate a model response).</summary>
+    public static bool TryParse(string name, out VerificationClass value)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+
+        foreach (var candidate in Enum.GetValues<VerificationClass>())
+        {
+            if (string.Equals(Name(candidate), name, StringComparison.Ordinal))
+            {
+                value = candidate;
+                return true;
+            }
+        }
+
+        value = VerificationClass.Crossing;
+        return false;
+    }
+
+    /// <summary>
+    /// Maps a planned outcome class (DATA-MODEL 3.2 <c>OutcomeClass</c>) onto its policy class. The two enumerations
+    /// carry the same five names, so an extraction outcome that is not confirmed is policed by its own class
+    /// (ARCHITECTURE-V2 section 13: crossing, disclosure, and perception recommend <c>RejectStep</c>).
+    /// </summary>
+    public static VerificationClass FromOutcomeClass(OutcomeClass outcomeClass)
+    {
+        return outcomeClass switch
+        {
+            OutcomeClass.Crossing => VerificationClass.Crossing,
+            OutcomeClass.Disclosure => VerificationClass.Disclosure,
+            OutcomeClass.Perception => VerificationClass.Perception,
+            OutcomeClass.Commitment => VerificationClass.Commitment,
+            OutcomeClass.Presence => VerificationClass.Presence,
+            _ => throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Kind='VerifierPolicy' field 'perClass': unknown outcome class '{(int)outcomeClass}'."),
+        };
+    }
+
+    /// <summary>
+    /// The configured action for one class. A policy that does not name the class is invalid (DATA-MODEL 3.2: "There is
+    /// no default policy" - ARCHITECTURE-V2 section 13), so the lookup throws instead of defaulting.
+    /// </summary>
+    public static VerifierAction ActionFor(VerifierPolicy policy, VerificationClass value)
+    {
+        ArgumentNullException.ThrowIfNull(policy);
+
+        if (policy.PerClass.TryGetValue(Name(value), out var action))
+        {
+            return action;
+        }
+
+        throw new DramaConfigurationException(
+            "DRAMA-CFG-002",
+            $"Kind='VerifierPolicy' field 'perClass': no policy is configured for class '{Name(value)}'. "
+            + "ARCHITECTURE-V2 section 13 requires an explicit policy for every class.");
+    }
+}

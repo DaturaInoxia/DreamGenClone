@@ -1,0 +1,691 @@
+using System.Text.Json;
+using DreamGenClone.Application.RolePlay.Drama;
+using DreamGenClone.Domain.RolePlay.Drama;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+using DreamGenClone.Domain.RolePlay.Drama.Director;
+using DreamGenClone.Domain.RolePlay.Drama.Extraction;
+using DreamGenClone.Domain.RolePlay.Drama.Journal;
+using DreamGenClone.Domain.RolePlay.Drama.Random;
+using DreamGenClone.Domain.RolePlay.Drama.Rendering;
+using DreamGenClone.Domain.RolePlay.Drama.Social;
+using DreamGenClone.Domain.RolePlay.Drama.State;
+using DreamGenClone.Domain.RolePlay.Drama.Verification;
+using DreamGenClone.Web.Application.RolePlay.Drama.Journal;
+using ChannelFormat = DreamGenClone.Domain.RolePlay.Drama.Rendering.ChannelFormat;
+
+namespace DreamGenClone.Web.Application.RolePlay.Drama.Orchestration;
+
+/// <summary>
+/// B-170 T-S2-40 / ARCHITECTURE-V2 section 15: the two journal edits S2 offers.
+/// <para>
+/// <b>Retry prose</b> re-renders, re-verifies, re-extracts, and re-commits the <em>same</em> committed step with the
+/// <em>same</em> plan and draws: the step's journaled <see cref="StepPlan"/> is reused byte for byte, its draws are not
+/// redrawn, and only the prose facts it commits can differ. The replacement is journaled as the next attempt at the same
+/// step index and the superseded attempt is kept as <c>Truncated</c>.
+/// </para>
+/// <para>
+/// <b>Retry step</b> withdraws the head attempt and plays the step again from the state before it with new draws: the
+/// attempt number is raised and <see cref="RandomStreams.AttemptSeed"/> mixes it into the session seed, so the world
+/// advance, selection, and checks all draw new values while the journal keeps both attempts distinguishable.
+/// </para>
+/// <para>
+/// Both edits are limited to the <b>head</b> step. Editing an older step would truncate everything after it, which is
+/// S6's truncation/editing surface (SLICE-S2 section 1), not S2's.
+/// </para>
+/// </summary>
+public sealed partial class DramaStepOrchestrator
+{
+    /// <summary>
+    /// T-S2-40 / ARCHITECTURE-V2 section 15: re-renders the head step with its journaled plan and draws. The plan JSON and
+    /// the draws JSON of the replacement are byte-identical to the superseded attempt's; only the renders, verifier
+    /// records, extraction, and the prose facts committed from it change. The state before the step is replayed first and
+    /// checked against the attempt's recorded <c>StateHashBefore</c>, so a tampered journal is <c>DRAMA-JRN-001</c> before
+    /// any model call.
+    /// </summary>
+    public async Task<DramaStepResult> RetryProseAsync(
+        string sessionId,
+        int stepIndex,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
+
+        var session = await RequireSessionAsync(sessionId, cancellationToken);
+        RequireRetryable(session, stepIndex);
+
+        var settings = ParseSettings(session);
+        var catalog = await _catalogBuilder.LoadAsync(session, settings, cancellationToken);
+        var committed = await _journal.LoadCommittedStepsAsync(sessionId, cancellationToken);
+        var head = RequireRetriedStep(session, committed, stepIndex);
+        var planJson = head.PlanJson ?? throw new DramaConfigurationException(
+            "DRAMA-JRN-001",
+            $"Step {stepIndex} of session '{sessionId}' has no PlanJson; there is no plan to retry the prose with "
+            + "(DRAMA-JRN-001).");
+        var plan = DeserializePlan(planJson, stepIndex);
+        var storylet = catalog.RequireStorylet(plan.StoryletId);
+        if (storylet.Version != plan.StoryletVersion)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-001",
+                $"Step {stepIndex} of session '{sessionId}' planned storylet '{plan.StoryletId}' at version "
+                + $"{plan.StoryletVersion} but the pinned catalog has version {storylet.Version}; a pinned catalog "
+                + "version is authoritative (re-pin is an explicit operator action).");
+        }
+
+        var previous = await _replayer.ReplayToAsync(sessionId, stepIndex - 1, cancellationToken);
+        if (head.StateHashBefore is null
+            || !string.Equals(head.StateHashBefore, previous.StateHash, StringComparison.Ordinal))
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-JRN-001",
+                $"Step {stepIndex} of session '{sessionId}' records state hash before {head.StateHashBefore} but replay "
+                + $"of step {stepIndex - 1} recomputes {previous.StateHash} (DRAMA-JRN-001).");
+        }
+
+        var before = new List<DramaStepRecord>();
+        foreach (var earlierStep in committed)
+        {
+            if (earlierStep.StepIndex < stepIndex)
+            {
+                before.Add(earlierStep);
+            }
+        }
+
+        var recent = BuildRecentWindow(before, catalog);
+        var (driftState, drift) = RebuildDrift(previous.State, plan, catalog, settings, recent);
+        var driftCel = new StateCelView(driftState, settings, catalog.LocationPrivacy, recent);
+        var intentions = IntentionCalculator.Compute(
+            new List<AgentRuntime>(driftState.Agents.Values),
+            catalog.Storylets,
+            driftCel);
+
+        var seed = RandomStreams.AttemptSeed((ulong)session.SeedValue, head.Attempt);
+        var checks = CheckResolver.Resolve(new CheckRequest(
+            storylet,
+            plan.RoleBindings,
+            driftCel,
+            settings.CrossingPropensityScale,
+            seed,
+            NextIndex(driftState, CheckResolver.ChecksStream),
+            NextIndex(driftState, CheckResolver.NoticingStream)));
+
+        EnsurePlanChecksMatch(stepIndex, checks.Checks, plan.Checks);
+
+        var attempt = await NextAttemptAsync(sessionId, stepIndex, cancellationToken);
+        var stepId = BuildStepId(sessionId, stepIndex, attempt);
+        var request = ParseRetryRequest(sessionId, head.InputJson);
+        var journal = new StepAttempt(
+            stepId,
+            stepIndex,
+            attempt,
+            head.Kind,
+            head.InputJson,
+            previous.StateHash)
+        {
+            ClockStart = plan.ClockStart,
+            ClockEnd = plan.ClockEnd,
+            Plan = plan,
+        };
+
+        var closing = journal.Kind == DramaStepKind.Closing;
+        var clockEnd = plan.ClockEnd;
+        var factIds = CreateFactIdSequence(stepIndex);
+        var sceneLocation = ResolveSceneLocation(storylet, plan.RoleBindings, driftState);
+        var presence = AgentPresence.ForState(driftState, sceneLocation);
+        var format = ChannelFormat.FromSettings(catalog.Engine.ChannelFormat);
+        var intensity = IntensityExecutor.Resolve(
+            catalog.Timeframe,
+            clockEnd,
+            settings.Intensity,
+            storylet.Payload.IntensityBand,
+            catalog.IntensityRungs);
+
+        journal.Stage = "views";
+        var views = ViewBuilder.Build(new ViewRequest(
+            driftState,
+            plan.Positions,
+            [],
+            checks.Noticing,
+            plan.RoleBindings,
+            storylet.Payload.Contract.CovertActions,
+            intentions,
+            sceneLocation,
+            catalog.Timeframe.HistoryWindow,
+            catalog.Voices));
+
+        journal.Stage = "prompts";
+        var positions = BuildRepairPositions(
+            sessionId,
+            stepId,
+            catalog,
+            views,
+            plan.Positions,
+            request,
+            format);
+
+        var renders = new List<RenderRecord>();
+        IReadOnlyList<PositionRender> renderTexts = [];
+        string? closeText = null;
+        string? closeCallId = null;
+
+        if (positions.Count > 0)
+        {
+            journal.Stage = "render-verify";
+            var outcome = await _repairLoop.RunAsync(
+                new RepairRequest(
+                    sessionId,
+                    plan with { StepId = stepId },
+                    positions,
+                    presence,
+                    catalog.BoundaryRules,
+                    catalog.Policy,
+                    format),
+                cancellationToken);
+
+            journal.Attempts.AddRange(outcome.Attempts);
+            journal.Calls.AddRange(outcome.Calls);
+            journal.VerificationJson = Serialize(new { attempts = journal.Attempts });
+
+            if (outcome is RepairOutcome.Rejected rejected)
+            {
+                await JournalFailureAsync(session, journal, rejected.Code, rejected.Message, cancellationToken);
+                return DramaStepResult.Failed(stepId, stepIndex, journal.Kind, rejected.Code, rejected.Message);
+            }
+
+            renders = new List<RenderRecord>(outcome.Renders);
+            renderTexts = outcome.RenderTexts;
+
+            journal.Stage = "close";
+            var close = await CloseAsync(sessionId, stepId, plan, storylet, intensity, catalog, renders, cancellationToken);
+            journal.Calls.Add(close.Call);
+            closeText = close.Text;
+            closeCallId = close.Call.CallId;
+            journal.RendersJson = Serialize(new { renders, close = closeText });
+            EnsureCloseObeysBoundaries(closeText, catalog.BoundaryRules);
+        }
+        else
+        {
+            journal.Kind = closing ? DramaStepKind.Closing : DramaStepKind.TimeSkip;
+        }
+
+        var acceptedProseFacts = new List<Fact>();
+        if (positions.Count > 0)
+        {
+            journal.Stage = "extraction";
+            var extractionPositions = BuildExtractionPositions(plan.Positions, renderTexts, driftState);
+            var extraction = await _extraction.ExtractAsync(
+                new ExtractionRequest(
+                    sessionId,
+                    stepId,
+                    stepIndex,
+                    clockEnd,
+                    extractionPositions,
+                    plan.Checks,
+                    catalog.LoadBearingFactTypes),
+                cancellationToken);
+            journal.Calls.AddRange(extraction.Calls);
+
+            await EmitAsync(
+                sessionId,
+                stepId,
+                ExtractionResultEvent,
+                "Information",
+                $"Step {stepIndex} re-extracted {extraction.Facts.Count} load-bearing fact(s).",
+                new { facts = extraction.Facts },
+                cancellationToken);
+
+            journal.Stage = "reconcile";
+            var verificationRecord = journal.Attempts[journal.Attempts.Count - 1];
+            var reconciliation = FactReconciler.Reconcile(new ReconciliationRequest(
+                plan,
+                extraction.Facts,
+                catalog.LoadBearingFactTypes,
+                verificationRecord,
+                catalog.Policy));
+
+            foreach (var deviation in reconciliation.Deviations)
+            {
+                await EmitAsync(
+                    sessionId,
+                    stepId,
+                    ProseDeviationEvent,
+                    "Warning",
+                    $"Step {stepIndex} accepted a {VerificationClasses.Name(deviation.Class)} prose deviation.",
+                    new
+                    {
+                        agentId = deviation.AgentId,
+                        @class = VerificationClasses.Name(deviation.Class),
+                        policy = deviation.Policy.ToString(),
+                        evidence = deviation.Evidence,
+                    },
+                    cancellationToken);
+            }
+
+            var rejecting = new List<VerificationViolation>();
+            foreach (var violation in reconciliation.Violations)
+            {
+                if (VerificationClasses.ActionFor(catalog.Policy, violation.Class) == VerifierAction.RejectStep)
+                {
+                    rejecting.Add(violation);
+                }
+            }
+
+            journal.VerificationJson = Serialize(new
+            {
+                attempts = journal.Attempts,
+                reconciliation = new
+                {
+                    violations = reconciliation.Violations,
+                    deviations = reconciliation.Deviations,
+                    rejected = reconciliation.Rejected,
+                },
+            });
+
+            if (rejecting.Count > 0)
+            {
+                var message = BuildReconciliationMessage(stepIndex, rejecting);
+                await JournalFailureAsync(session, journal, "DRAMA-EXT-001", message, cancellationToken);
+                return DramaStepResult.Failed(stepId, stepIndex, journal.Kind, "DRAMA-EXT-001", message);
+            }
+
+            acceptedProseFacts.AddRange(BuildCommittedFacts(reconciliation.Accepted, plan, factIds));
+        }
+
+        journal.Stage = "commit";
+        var commit = StateCommitter.Commit(
+            new CommitInput(
+                driftState,
+                plan,
+                storylet,
+                catalog.FactTypes,
+                catalog.Recognizers,
+                catalog.Storylets,
+                checks.Noticing,
+                catalog.Timeframe,
+                settings,
+                catalog.LocationPrivacy,
+                recent,
+                sceneLocation,
+                factIds),
+            acceptedProseFacts);
+
+        journal.Stage = "completion";
+        var completion = CompletionCheck.Evaluate(new CompletionInput(
+            commit.State,
+            catalog.Timeframe,
+            catalog.Storylets,
+            closing));
+
+        var finalState = commit.State;
+        var completed = false;
+        if (completion.Decision != CompletionDecision.None)
+        {
+            finalState = finalState with { Completion = completion.Completion };
+            completed = completion.Decision == CompletionDecision.Completed;
+        }
+
+        var stateHash = StateHasher.Compute(finalState);
+        journal.FactsJson = Serialize(commit.NewFacts);
+        journal.DeltasJson = DramaJournalDelta.Serialize(DramaJournalDelta.Create(
+            BuildDeltas(drift.DimensionUpdates, commit.DimensionUpdates),
+            commit.BeliefUpdates,
+            commit.Cooldowns,
+            commit.Moves,
+            commit.Arcs,
+            finalState.Completion));
+
+        var step = new DramaStepRecord(
+            stepId,
+            sessionId,
+            stepIndex,
+            attempt,
+            DramaStepStatus.Committed,
+            journal.Kind,
+            null,
+            head.InputJson,
+            planJson,
+            head.IntentionsJson,
+            head.EligibilityJson,
+            head.DrawsJson,
+            journal.RendersJson,
+            journal.VerificationJson,
+            journal.FactsJson,
+            journal.DeltasJson,
+            plan.ClockStart,
+            plan.ClockEnd,
+            previous.StateHash,
+            stateHash,
+            null,
+            null,
+            DateTime.UtcNow);
+
+        await _journal.AppendReplacementStepAsync(step, journal.Calls, finalState, commit.NewFacts, cancellationToken);
+
+        await _sessions.UpsertSessionAsync(
+            session with
+            {
+                Status = completed ? DramaSessionStatus.Completed : DramaSessionStatus.Running,
+                HeadStepIndex = stepIndex,
+                HeadStateHash = stateHash,
+                CompletionJson = CompletionJson(finalState.Completion),
+                UpdatedUtc = DateTime.UtcNow,
+            },
+            cancellationToken);
+
+        await EmitAsync(
+            sessionId,
+            stepId,
+            StepCommittedEvent,
+            "Information",
+            $"Step {stepIndex} re-rendered (attempt {attempt}) at state hash {stateHash}.",
+            new
+            {
+                stepIndex,
+                attempt,
+                retry = "prose",
+                stateHash,
+                closeCallId,
+                durationMs = (int)journal.Clock.ElapsedMilliseconds,
+                calls = journal.Calls.Count,
+            },
+            cancellationToken);
+
+        return new DramaStepResult(
+            stepId,
+            stepIndex,
+            DramaStepStatus.Committed,
+            journal.Kind,
+            null,
+            null,
+            stateHash,
+            completed,
+            null,
+            false,
+            null);
+    }
+
+    /// <summary>
+    /// T-S2-40 / ARCHITECTURE-V2 section 15: withdraws the head step and plays it again from the state before it. The
+    /// withdrawn attempt keeps its row as <c>Truncated</c>; the new attempt draws on a seed that mixes in its attempt
+    /// number, so the clock jitter, selection, and checks all draw new values.
+    /// </summary>
+    public async Task<DramaStepResult> RetryStepAsync(
+        string sessionId,
+        int stepIndex,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
+
+        var session = await RequireSessionAsync(sessionId, cancellationToken);
+        RequireRetryable(session, stepIndex);
+
+        var committed = await _journal.LoadCommittedStepsAsync(sessionId, cancellationToken);
+        var head = RequireRetriedStep(session, committed, stepIndex);
+        var request = ParseRetryRequest(sessionId, head.InputJson);
+        var previous = await _replayer.ReplayToAsync(sessionId, stepIndex - 1, cancellationToken);
+
+        await _journal.TruncateAsync(sessionId, stepIndex, cancellationToken);
+
+        var projectionStepIndex = session.ProjectionStepIndex;
+        if (projectionStepIndex > stepIndex - 1)
+        {
+            projectionStepIndex = stepIndex - 1;
+        }
+
+        await _sessions.UpsertSessionAsync(
+            session with
+            {
+                Status = DramaSessionStatus.Running,
+                HeadStepIndex = stepIndex - 1,
+                HeadStateHash = previous.StateHash,
+                ProjectionStepIndex = projectionStepIndex,
+                CompletionJson = CompletionJson(previous.State.Completion),
+                UpdatedUtc = DateTime.UtcNow,
+            },
+            cancellationToken);
+
+        return await PlayStepAsync(request, cancellationToken);
+    }
+
+    /// <summary>
+    /// The plan's checks are what makes the step's outcome; re-deriving them from the pre-step state must reproduce the
+    /// journaled ones exactly, or the plan (not the prose) is what changed and the retry is refused.
+    /// </summary>
+    private static void EnsurePlanChecksMatch(
+        int stepIndex,
+        IReadOnlyList<ResolvedCheck> rederived,
+        IReadOnlyList<ResolvedCheck> journaled)
+    {
+        ArgumentNullException.ThrowIfNull(rederived);
+        ArgumentNullException.ThrowIfNull(journaled);
+
+        if (rederived.Count != journaled.Count)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-JRN-001",
+                $"Step {stepIndex} journals {journaled.Count} resolved check(s) but replay resolves {rederived.Count}; "
+                + "the plan was tampered with (DRAMA-JRN-001).");
+        }
+
+        for (var i = 0; i < rederived.Count; i++)
+        {
+            if (rederived[i] != journaled[i])
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-JRN-001",
+                    $"Step {stepIndex} journals check '{journaled[i].CheckId}' as '{journaled[i].OutcomeId}' at draw "
+                    + $"{journaled[i].Draw} but replay resolves '{rederived[i].OutcomeId}' at draw {rederived[i].Draw}; "
+                    + "the plan was tampered with (DRAMA-JRN-001).");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Rebuilds the deterministic post-drift state of a journaled step: the clock advance the plan recorded, then the
+    /// drift pass over the pre-step state (it draws nothing, so it reproduces exactly). The prose is never part of this
+    /// state; it is rendered from it.
+    /// </summary>
+    private static (DramaState DriftState, DriftResult Drift) RebuildDrift(
+        DramaState previousState,
+        StepPlan plan,
+        DramaStepCatalog catalog,
+        SessionSettings settings,
+        RecentBeatWindow recent)
+    {
+        ArgumentNullException.ThrowIfNull(previousState);
+        ArgumentNullException.ThrowIfNull(plan);
+        ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(recent);
+
+        var advanced = previousState with { Clock = new WorldClock(plan.ClockEnd) };
+        var view = new StateCelView(advanced, settings, catalog.LocationPrivacy, recent);
+        var bindings = DriftApplier.BindingsFor(
+            catalog.DriftRules,
+            new List<AgentRuntime>(advanced.Agents.Values),
+            new List<DyadRuntime>(advanced.Dyads.Values),
+            new List<CoupleRuntime>(advanced.Couples.Values));
+        var elapsedHours = (decimal)(plan.ClockEnd - plan.ClockStart) / 60m;
+        var drift = DriftApplier.Apply(
+            elapsedHours,
+            catalog.DriftRules,
+            bindings,
+            view,
+            plan.StepIndex,
+            plan.ClockEnd,
+            CreateFactIdSequence(plan.StepIndex));
+
+        var driftState = StateCommitter.ApplyDelta(
+            advanced,
+            new StateDelta(drift.DimensionUpdates, [], [], [], [], []),
+            previousState.StepIndex,
+            plan.ClockEnd,
+            advanced.Arcs,
+            advanced.Completion,
+            []);
+
+        return (driftState, drift);
+    }
+
+    private static StepPlan DeserializePlan(string planJson, int stepIndex)
+    {
+        StepPlan? plan;
+        try
+        {
+            plan = JsonSerializer.Deserialize<StepPlan>(planJson, DramaJson.Options);
+        }
+        catch (JsonException exception)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-JRN-001",
+                $"Step {stepIndex} has an unreadable PlanJson ({exception.Message}) (DRAMA-JRN-001).");
+        }
+
+        if (plan is null)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-JRN-001",
+                $"Step {stepIndex} has an empty PlanJson (DRAMA-JRN-001).");
+        }
+
+        return plan;
+    }
+
+    /// <summary>
+    /// Reads the journaled step input back into a request: a retry replays the same input (operator positions are never
+    /// re-generated), so the operator text of the original attempt is what the retried attempt uses.
+    /// </summary>
+    private static DramaStepRequest ParseRetryRequest(string sessionId, string inputJson)
+    {
+        JsonDocument document;
+        try
+        {
+            document = JsonDocument.Parse(inputJson);
+        }
+        catch (JsonException exception)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-JRN-001",
+                $"Session '{sessionId}' has an unreadable step InputJson ({exception.Message}) (DRAMA-JRN-001).");
+        }
+
+        using (document)
+        {
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-JRN-001",
+                    $"Session '{sessionId}' has a step InputJson that is not a JSON object (DRAMA-JRN-001).");
+            }
+
+            if (!root.TryGetProperty("operatorPositions", out var positions)
+                || positions.ValueKind != JsonValueKind.Object)
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-JRN-001",
+                    $"Session '{sessionId}' has a step InputJson without an operatorPositions object (DRAMA-JRN-001).");
+            }
+
+            var operatorPositions = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            foreach (var property in positions.EnumerateObject())
+            {
+                if (property.Value.ValueKind != JsonValueKind.String)
+                {
+                    throw new DramaConfigurationException(
+                        "DRAMA-JRN-001",
+                        $"Session '{sessionId}' has a non-string operator position for agent '{property.Name}' "
+                        + "(DRAMA-JRN-001).");
+                }
+
+                var text = property.Value.GetString();
+                if (string.IsNullOrWhiteSpace(text))
+                {
+                    throw new DramaConfigurationException(
+                        "DRAMA-JRN-001",
+                        $"Session '{sessionId}' has an empty operator position for agent '{property.Name}' "
+                        + "(DRAMA-JRN-001).");
+                }
+
+                operatorPositions[property.Name] = text;
+            }
+
+            string? pickedStoryletId = null;
+            if (root.TryGetProperty("pickedStoryletId", out var picked)
+                && picked.ValueKind == JsonValueKind.String)
+            {
+                pickedStoryletId = picked.GetString();
+            }
+
+            return new DramaStepRequest(sessionId, operatorPositions, pickedStoryletId);
+        }
+    }
+
+    /// <summary>
+    /// Both retries are head-only in S2 (an older step's edit truncates everything after it, which is S6): the genesis
+    /// seed is immutable, and a <c>Failed</c> session has no step to retry.
+    /// </summary>
+    private static void RequireRetryable(DramaSessionRecord session, int stepIndex)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+
+        if (stepIndex < 1)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Step {stepIndex} of session '{session.SessionId}' is the genesis seed; an accepted genesis seed is "
+                + "immutable and no retry replays it (I-19).");
+        }
+
+        if (session.HeadStepIndex != stepIndex)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Only the head step of session '{session.SessionId}' can be retried (its head is "
+                + $"{session.HeadStepIndex}, the request names {stepIndex}); editing an older step truncates the journal "
+                + "after it, which is S6's truncation surface, not S2's (ARCHITECTURE-V2 section 15).");
+        }
+
+        switch (session.Status)
+        {
+            case DramaSessionStatus.Ready:
+            case DramaSessionStatus.Running:
+            case DramaSessionStatus.Completed:
+                return;
+            case DramaSessionStatus.Genesis:
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"Session '{session.SessionId}' is in Genesis; no step has committed to retry (I-19).");
+            case DramaSessionStatus.Failed:
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"Session '{session.SessionId}' is Failed; it has no committed head step to retry.");
+            default:
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"Session '{session.SessionId}' has unknown status '{session.Status}'.");
+        }
+    }
+
+    private static DramaStepRecord RequireRetriedStep(
+        DramaSessionRecord session,
+        IReadOnlyList<DramaStepRecord> committed,
+        int stepIndex)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(committed);
+
+        for (var i = committed.Count - 1; i >= 0; i--)
+        {
+            if (committed[i].StepIndex == stepIndex)
+            {
+                return committed[i];
+            }
+        }
+
+        throw new DramaConfigurationException(
+            "DRAMA-JRN-001",
+            $"Session '{session.SessionId}' has no committed step at index {stepIndex}; there is no attempt to retry "
+            + "(DRAMA-JRN-001).");
+    }
+}

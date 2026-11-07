@@ -1,0 +1,109 @@
+@using DreamGenClone.Web.Application.RolePlay.Drama.Editors
+
+@inject CelPlainLanguage PlainLanguage
+
+@*
+    B-170 T-S2-47 / EDITORS-S2 section 2: the CEL builder input. It is a plain textarea (no JSON, no raw ids), a live
+    plain-language rendering of whatever the operator has typed, and the live static validation for the field's own
+    DramaCelContext. The renderer and the validator are services so the behaviour is the same one the tests exercise.
+*@
+<div class="mb-3">
+    @if (!string.IsNullOrWhiteSpace(Label))
+    {
+        <label class="form-label small fw-semibold">@Label</label>
+    }
+    <div class="input-group input-group-sm">
+        <span class="input-group-text">CEL</span>
+        <textarea class="form-control form-control-sm font-monospace"
+                  rows="@Rows"
+                  placeholder="@Example"
+                  value="@Value"
+                  disabled="@Disabled"
+                  @oninput="OnInputAsync"></textarea>
+    </div>
+    @if (!string.IsNullOrWhiteSpace(Help))
+    {
+        <div class="form-text">@Help</div>
+    }
+    <div class="small mt-1">
+        <span class="fw-semibold">Plain language:</span>
+        <span class="@PlainLanguageClass">@_plain.Text</span>
+    </div>
+    @if (_validation.IsValid)
+    {
+        <div class="form-text text-success">@_validation.Display</div>
+    }
+    else
+    {
+        <div class="alert alert-danger py-1 px-2 mt-1 mb-0 small">@_validation.Display</div>
+    }
+    <div class="form-text">
+        Evaluation context: @Context
+        @if (Bindings.Count > 0)
+        {
+            <span> · bindings in scope: @string.Join(", ", Bindings)</span>
+        }
+    </div>
+</div>
+
+@code {
+    /// <summary>The CEL source the operator is editing.</summary>
+    [Parameter]
+    public string Value { get; set; } = string.Empty;
+
+    /// <summary>Raised on every keystroke with the new source.</summary>
+    [Parameter]
+    public EventCallback<string> ValueChanged { get; set; }
+
+    /// <summary>The field's CEL context (DATA-MODEL 5.3), used for the live type check.</summary>
+    [Parameter, EditorRequired]
+    public DramaCelContext Context { get; set; }
+
+    /// <summary>The field's label, help, and example (EDITORS-S2 section 8 item 3).</summary>
+    [Parameter]
+    public string? Label { get; set; }
+
+    /// <inheritdoc cref="Label" />
+    [Parameter]
+    public string? Help { get; set; }
+
+    /// <inheritdoc cref="Label" />
+    [Parameter]
+    public string? Example { get; set; }
+
+    /// <summary>The role (or argument) names in scope for this field's context.</summary>
+    [Parameter]
+    public IReadOnlyList<string> Bindings { get; set; } = Array.Empty<string>();
+
+    /// <summary>The textarea height.</summary>
+    [Parameter]
+    public int Rows { get; set; } = 2;
+
+    /// <summary>Disables the input while a save or reload is in flight.</summary>
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    private CelPlainLanguageResult _plain = null!;
+    private CelValidationResult _validation = null!;
+
+    private string PlainLanguageClass => _plain.IsAvailable ? "text-body" : "text-warning-emphasis";
+
+    protected override void OnParametersSet()
+    {
+        Refresh();
+    }
+
+    private async Task OnInputAsync(ChangeEventArgs args)
+    {
+        var text = args.Value is null ? string.Empty : args.Value.ToString() ?? string.Empty;
+        Value = text;
+        Refresh();
+        await ValueChanged.InvokeAsync(text);
+    }
+
+    private void Refresh()
+    {
+        _validation = CelEditorValidator.Validate(Value, Context, Bindings);
+        _plain = PlainLanguage.Render(Value);
+    }
+}

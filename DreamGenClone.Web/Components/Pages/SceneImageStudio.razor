@@ -1039,57 +1039,122 @@
                                                         <div class="small text-muted mb-3">@_locationSuggestion.MatchReason</div>
                                                     }
 
-                                                    @if (MatchedLocationContainer is { } matchedContainer)
-                                                    {
-                                                        @* The list is the MATCHED location's own images, and nothing else: a grid of every
-                                                           place's images is not a list of candidates for this moment, it is the whole library
-                                                           wearing a location's label. Searching beyond it is the button below. *@
-                                                        <div class="small text-muted mb-2">
-                                                            Images of <span class="fw-semibold">@matchedContainer.Name</span> — the location asset this moment matched.
+                                                    @* B-168 follow-up: the stage lists the SAME location tree the Asset Manager shows —
+                                                       every World / Location / Sub-space node, with the kind it plays and its parent
+                                                       path, whether or not it has an image yet. A list built from images made a
+                                                       fresh sub-room disappear from the Studio entirely (reported 2026-11-06).
+                                                       Selecting a node shows that node's own images, so the list stays a candidate
+                                                       list for one place rather than a grid of the whole library. *@
+                                                    <div class="border rounded p-2 mb-3" aria-label="Location tree">
+                                                        <div class="d-flex justify-content-between align-items-baseline gap-2 mb-2">
+                                                            <strong class="small">Locations</strong>
+                                                            <span class="small text-muted">
+                                                                Every Asset Manager node — World, Location and sub-space — with its parent path.
+                                                            </span>
                                                         </div>
                                                         <div class="mb-2">
-                                                            <label class="form-label small mb-1" for="location-search">Search this location's images</label>
+                                                            <label class="form-label small mb-1" for="location-search">Search locations and images</label>
                                                             <CommittedTextInput id="location-search" type="search" class="form-control form-control-sm"
                                                                                 Live="@_locationSearchText" LiveChanged="args => _locationSearchText = args ?? string.Empty"
-                                                                                placeholder="Filter by image name" />
+                                                                                placeholder="Location name, parent path, kind, or image name" />
                                                         </div>
-                                                        @if (_locationSearchCards.Count == 0)
+
+                                                        @if (_locationStageNodes.Count == 0)
                                                         {
-                                                            <div class="small text-muted">No image of this location matches.</div>
+                                                            <div class="small text-muted">
+                                                                No location nodes yet — create one in the Asset Manager, or use
+                                                                <strong>Create location from this moment</strong> below.
+                                                            </div>
+                                                        }
+                                                        else if (LocationStageVisibleNodes.Count == 0)
+                                                        {
+                                                            <div class="small text-muted">No location or image matches "@_locationSearchText".</div>
                                                         }
                                                         else
                                                         {
-                                                            <div class="d-flex flex-wrap gap-2" aria-label="Location image results">
-                                                                @foreach (var card in _locationSearchCards)
+                                                            <ul class="list-group list-group-flush">
+                                                                @foreach (var node in LocationStageVisibleNodes)
                                                                 {
-                                                                    <div class="card" style="width:200px;">
-                                                                        @if (card.Image is { FileRelativePath: not null } image)
+                                                                    var isSelected = string.Equals(node.Entry.Id, _selectedLocationNodeId, StringComparison.Ordinal);
+                                                                    var isMatched = string.Equals(node.Entry.Id, MatchedLocationContainer?.Id, StringComparison.Ordinal);
+                                                                    <li class="list-group-item px-0 py-2">
+                                                                        <div class="d-flex justify-content-between align-items-start gap-2">
+                                                                            <button type="button" class="btn btn-link p-0 text-start text-decoration-none"
+                                                                                    aria-expanded="@isSelected.ToString().ToLowerInvariant()"
+                                                                                    @onclick="() => SelectLocationNode(node.Entry.Id)">
+                                                                                <span class="fw-semibold">@node.Entry.Name</span>
+                                                                                <span class="badge text-bg-secondary ms-1">@node.Entry.KindLabel</span>
+                                                                                @if (isMatched)
+                                                                                {
+                                                                                    <span class="badge text-bg-info text-dark ms-1">matched</span>
+                                                                                }
+                                                                                <span class="d-block small text-muted">
+                                                                                    @(string.IsNullOrWhiteSpace(node.Entry.ParentPath) ? "root" : node.Entry.ParentPath)
+                                                                                </span>
+                                                                            </button>
+                                                                            <span class="small text-muted text-nowrap">
+                                                                                @node.Images.Count image@(node.Images.Count == 1 ? string.Empty : "s")
+                                                                            </span>
+                                                                        </div>
+
+                                                                        @if (isSelected)
                                                                         {
-                                                                            <img src="/scene-images/@image.FileRelativePath" class="card-img-top" style="height:110px;object-fit:cover;background:#101010;" alt="@card.ImageName" />
-                                                                        }
-                                                                        <div class="card-body p-2 small">
-                                                                            <div class="text-truncate fw-semibold" title="@card.ImageName">@card.ImageName</div>
-                                                                            <div class="text-muted text-truncate" title="@card.ContainerName">@card.ContainerName</div>
-                                                                            @if (card.Selectable)
+                                                                            @if (node.Images.Count == 0)
                                                                             {
-                                                                                <button type="button" class="btn btn-sm btn-primary py-0 mt-1" disabled="@_locationStageBusy" @onclick="() => BindBackdropAsync(card.ImageId)">Bind</button>
+                                                                                <div class="small text-muted mt-2">
+                                                                                    No image of this location exists yet — add one in
+                                                                                    <a href="/locations/@node.Entry.Id">Location Studio</a>.
+                                                                                </div>
                                                                             }
                                                                             else
                                                                             {
-                                                                                <div class="text-muted mt-1">@card.Reason</div>
-                                                                                <a class="small" href="/locations/@card.ContainerId">Finish in Location Studio</a>
+                                                                                var cards = LocationStageCards(node);
+                                                                                @if (cards.Count == 0)
+                                                                                {
+                                                                                    <div class="small text-muted mt-2">
+                                                                                        No image of this location matches "@_locationSearchText".
+                                                                                        Clear the search to see the rest.
+                                                                                    </div>
+                                                                                }
+                                                                                else
+                                                                                {
+                                                                                    <div class="d-flex flex-wrap gap-2 mt-2" aria-label="Location image results">
+                                                                                        @foreach (var card in cards)
+                                                                                        {
+                                                                                            <div class="card" style="width:200px;">
+                                                                                                @if (card.Image is { FileRelativePath: not null } image)
+                                                                                                {
+                                                                                                    <img src="/scene-images/@image.FileRelativePath" class="card-img-top" style="height:110px;object-fit:cover;background:#101010;" alt="@card.ImageName" />
+                                                                                                }
+                                                                                                <div class="card-body p-2 small">
+                                                                                                    <div class="text-truncate fw-semibold" title="@card.ImageName">@card.ImageName</div>
+                                                                                                    <div class="text-muted text-truncate" title="@card.ContainerPath">@card.ContainerName · @card.ContainerKind</div>
+                                                                                                    @if (card.Selectable)
+                                                                                                    {
+                                                                                                        <button type="button" class="btn btn-sm btn-primary py-0 mt-1" disabled="@_locationStageBusy" @onclick="() => BindBackdropAsync(card.ImageId)">Bind</button>
+                                                                                                    }
+                                                                                                    else
+                                                                                                    {
+                                                                                                        <div class="text-muted mt-1">@card.Reason</div>
+                                                                                                        <a class="small" href="/locations/@card.ContainerId">Finish in Location Studio</a>
+                                                                                                    }
+                                                                                                </div>
+                                                                                            </div>
+                                                                                        }
+                                                                                    </div>
+                                                                                }
                                                                             }
-                                                                        </div>
-                                                                    </div>
+                                                                        }
+                                                                    </li>
                                                                 }
-                                                            </div>
+                                                            </ul>
                                                         }
-                                                    }
-                                                    else
+                                                    </div>
+                                                    @if (MatchedLocationContainer is null)
                                                     {
                                                         <div class="small text-muted mb-2">
-                                                            No existing location asset matches this moment's place, so there is no image list for it yet.
-                                                            Search the whole image library below, or create the location from this moment.
+                                                            No scenario location matched this moment's place. Pick a location above,
+                                                            search the whole image library below, or create the location from this moment.
                                                         </div>
                                                     }
 
@@ -3214,11 +3279,27 @@
     {
         public string ContainerId { get; init; } = string.Empty;
         public string ContainerName { get; init; } = string.Empty;
+        public string ContainerKind { get; init; } = string.Empty;
+        public string ContainerPath { get; init; } = string.Empty;
         public string ImageId { get; init; } = string.Empty;
         public string ImageName { get; init; } = string.Empty;
         public SceneAssetImage? Image { get; init; }
         public bool Selectable { get; init; }
         public string Reason { get; init; } = string.Empty;
+    }
+
+    /// <summary>One node of the Asset-Manager-style tree the Location stage lists, with all of its images.</summary>
+    private sealed class LocationStageNode
+    {
+        public LocationStageNode(LocationNodeEntry entry, IReadOnlyList<SceneAssetImage> images)
+        {
+            Entry = entry;
+            Images = images;
+        }
+
+        public LocationNodeEntry Entry { get; }
+
+        public IReadOnlyList<SceneAssetImage> Images { get; }
     }
 
     private bool _locationStageSelected;
@@ -3234,11 +3315,22 @@
     private SceneMomentLocationSuggestion? _locationSuggestion;
     private SceneMomentPlaceSeed? _locationSeedNotes;
     private string _locationSearchText = string.Empty;
-    private Dictionary<string, List<SceneAssetImage>> _locationImagesByAsset = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Every location node in the Asset Manager tree, with its kind and parent path. Built on the same read as the
+    /// images, so a node with no image is still listed instead of disappearing from the stage.
+    /// </summary>
+    private LocationNodeTree _locationTree = LocationNodeTree.Empty;
+
+    /// <summary>The tree rows shown in the stage: directory entries paired with their own images.</summary>
+    private List<LocationStageNode> _locationStageNodes = [];
+
+    /// <summary>Which node's images are expanded, or null when the tree has no node to show.</summary>
+    private string? _selectedLocationNodeId;
 
     /// <summary>
     /// The image this POV bound as its backdrop, looked up by the backdrop's own image id. The stage's candidate list
-    /// holds only the MATCHED location's images, so a binding made from the full library — or a location that no longer
+    /// expands one location node at a time, so a binding made from the full library — or a location that no longer
     /// matches the moment's place — would otherwise be invisible even though the stage reports it as bound.
     /// </summary>
     private SceneAssetImage? _boundLocationImage;
@@ -3247,8 +3339,9 @@
     private string? _boundLocationImageError;
 
     /// <summary>
-    /// The location asset the moment's place resolved to. The stage lists THIS asset's images and nothing else, so a
-    /// null here means there is no list to show — not that the list was filtered away.
+    /// The location asset the moment's place resolved to, or null when no scenario location matched. It decides which
+    /// node the tree opens on and carries the "matched" badge; the tree still lists every location node, because a
+    /// sub-space the resolver did not name is exactly the place an operator comes here to find.
     /// </summary>
     private SceneAsset? MatchedLocationContainer => _locationSuggestion?.Container;
 
@@ -3280,22 +3373,46 @@
         return string.Join(' ', classes);
     }
 
-    private IReadOnlyList<LocationSearchCard> _locationSearchCards => BuildLocationSearchCards();
-
-    private IReadOnlyList<LocationSearchCard> BuildLocationSearchCards()
+    /// <summary>
+    /// The nodes the tree shows for the current query: a node stays visible when its own name/path/kind matches, or when
+    /// any of its images matches. With no query every node is shown, including nodes that have no image yet.
+    /// </summary>
+    private IReadOnlyList<LocationStageNode> LocationStageVisibleNodes
     {
-        var cards = new List<LocationSearchCard>();
-        if (MatchedLocationContainer is not { } container)
+        get
         {
-            return cards;
-        }
+            var query = _locationSearchText?.Trim();
+            if (string.IsNullOrWhiteSpace(query))
+            {
+                return _locationStageNodes;
+            }
 
-        _locationImagesByAsset.TryGetValue(container.Id, out var images);
+            return _locationStageNodes
+                .Where(node => node.Entry.Matches(query)
+                    || node.Images.Any(image => image.DisplayName?.Contains(query, StringComparison.OrdinalIgnoreCase) == true))
+                .ToList();
+        }
+    }
+
+    private void SelectLocationNode(string nodeId)
+        => _selectedLocationNodeId = string.Equals(_selectedLocationNodeId, nodeId, StringComparison.Ordinal)
+            ? null
+            : nodeId;
+
+    /// <summary>
+    /// The cards for one expanded node. The node's own name/path/kind matching keeps every image visible when the
+    /// operator searched for the place rather than for a picture; otherwise only the images whose name matches survive.
+    /// </summary>
+    private IReadOnlyList<LocationSearchCard> LocationStageCards(LocationStageNode node)
+    {
         var query = _locationSearchText?.Trim();
-        foreach (var image in images ?? [])
+        var nodeMatches = !string.IsNullOrWhiteSpace(query) && node.Entry.Matches(query);
+        var cards = new List<LocationSearchCard>();
+        foreach (var image in node.Images)
         {
             var named = !string.IsNullOrWhiteSpace(image.DisplayName);
             var matches = string.IsNullOrWhiteSpace(query)
+                || nodeMatches
                 || (named && image.DisplayName!.Contains(query, StringComparison.OrdinalIgnoreCase));
 
             if (!matches)
@@ -3306,8 +3423,10 @@
             var blocker = SceneImageLocationBindGate.BlockerFor(image);
             cards.Add(new LocationSearchCard
             {
-                ContainerId = container.Id,
-                ContainerName = container.Name,
+                ContainerId = node.Entry.Id,
+                ContainerName = node.Entry.Name,
+                ContainerKind = node.Entry.KindLabel,
+                ContainerPath = node.Entry.Path,
                 ImageId = image.Id,
                 ImageName = named ? image.DisplayName! : image.Id,
                 Image = image,
@@ -3361,13 +3480,20 @@
                 ? await LocationService.ResolveSuggestionAsync(_productionFrozenState, scenario)
                 : null;
 
-            // Only the matched location's images: the stage's list is a candidate list for this moment's place, not a
-            // way to browse every place in the library (that is the full image search form).
-            _locationImagesByAsset.Clear();
-            if (MatchedLocationContainer is { } container)
+            // The tree is the Asset Manager's, not a list derived from images: a World / Location / Sub-space node is
+            // listed even when it has no image yet. The images are read once per node because the counts and the search
+            // both need them; the stage opens on the matched node, or the first node when the moment's place is new.
+            _locationTree = LocationNodeTree.Build(await AssetService.ListAssetsAsync());
+            _locationStageNodes = [];
+            foreach (var entry in _locationTree.Entries)
             {
-                _locationImagesByAsset[container.Id] = (await AssetService.ListImagesAsync(container.Id)).ToList();
+                var images = (await AssetService.ListImagesAsync(entry.Id)).ToList();
+                _locationStageNodes.Add(new LocationStageNode(entry, images));
             }
+
+            _selectedLocationNodeId = _locationTree.Contains(MatchedLocationContainer?.Id)
+                ? MatchedLocationContainer!.Id
+                : _locationStageNodes.FirstOrDefault()?.Entry.Id;
         }
         catch (Exception exception)
         {
@@ -4432,6 +4558,10 @@
         _locationStageError = null;
         _locationStageNotice = null;
         _locationSuggestion = null;
+        _locationTree = LocationNodeTree.Empty;
+        _locationStageNodes = [];
+        _selectedLocationNodeId = null;
+        _locationSearchText = string.Empty;
         _activeProductionStage = SceneImageProductionStage.Composition;
         _selectedParentAttemptId = null;
         _compareAttemptIds.Clear();

@@ -8,7 +8,9 @@
 @using DreamGenClone.Domain.Templates
 @using DreamGenClone.Domain.StoryAnalysis
 @using DreamGenClone.Web.Application.RolePlay
+@using DreamGenClone.Web.Application.RolePlay.Drama
 @using DreamGenClone.Web.Application.Scenarios
+@using DreamGenClone.Web.Domain.RolePlay
 
 @inject IRolePlayEngineService RolePlayEngine
 @inject IScenarioService ScenarioService
@@ -30,16 +32,34 @@
 
     <!-- Step indicator -->
     <div class="d-flex align-items-center mb-4 gap-2 flex-wrap">
-        <span class="badge @(_currentStep == 1 ? "bg-primary" : _currentStep > 1 ? "bg-success" : "bg-secondary") fs-6 px-3 py-2">1 — Scenario</span>
-        <span class="text-muted">›</span>
-        <span class="badge @(_currentStep == 2 ? "bg-primary" : _currentStep > 2 ? "bg-success" : "bg-secondary") fs-6 px-3 py-2">2 — Themes</span>
-        <span class="text-muted">›</span>
-        <span class="badge @(_currentStep == 3 ? "bg-primary" : "bg-secondary") fs-6 px-3 py-2">3 — Persona &amp; Profiles</span>
+        @if (_engineChoice == RolePlayEngineKind.Drama)
+        {
+            @* B-170 T-S2-55: with Drama chosen the legacy theme and persona steps are replaced by one Drama session step. *@
+            <span class="badge @(_currentStep == 1 ? "bg-primary" : "bg-success") fs-6 px-3 py-2">1 — Scenario</span>
+            <span class="text-muted">›</span>
+            <span class="badge @(_currentStep == 2 ? "bg-primary" : "bg-secondary") fs-6 px-3 py-2">2 — Drama session</span>
+        }
+        else
+        {
+            <span class="badge @(_currentStep == 1 ? "bg-primary" : _currentStep > 1 ? "bg-success" : "bg-secondary") fs-6 px-3 py-2">1 — Scenario</span>
+            <span class="text-muted">›</span>
+            <span class="badge @(_currentStep == 2 ? "bg-primary" : _currentStep > 2 ? "bg-success" : "bg-secondary") fs-6 px-3 py-2">2 — Themes</span>
+            <span class="text-muted">›</span>
+            <span class="badge @(_currentStep == 3 ? "bg-primary" : "bg-secondary") fs-6 px-3 py-2">3 — Persona &amp; Profiles</span>
+        }
     </div>
 
     <!-- ═══════════════════════════════════════════════════ STEP 1 ══ -->
     @if (_currentStep == 1)
     {
+        @* B-170 T-S2-55 / EDITORS-S2 section 4.2: the required engine choice, before the scenario pick. *@
+        <DramaSessionOptions Mode="DramaSessionOptionsMode.EngineChoice"
+                             ScenarioId="@_newSessionScenarioId"
+                             Title="@_newSessionTitle"
+                             Engine="@_engineChoice"
+                             ShowEngineRequired="@_showEngineRequired"
+                             EngineChanged="OnEngineChanged" />
+
         <div class="card">
             <div class="card-header"><h5 class="mb-0">Step 1 — Scenario</h5></div>
             <div class="card-body">
@@ -71,8 +91,18 @@
         </div>
     }
 
+    <!-- ═══════════════════════════════════════════ STEP 2 (DRAMA) ══ -->
+    @if (_currentStep == 2 && _engineChoice == RolePlayEngineKind.Drama)
+    {
+        @* B-170 T-S2-55 / EDITORS-S2 section 4.2: the Drama session step, pre-filled from the scenario's setup. *@
+        <DramaSessionOptions Mode="DramaSessionOptionsMode.DramaStep"
+                             ScenarioId="@_newSessionScenarioId"
+                             Title="@_newSessionTitle"
+                             Engine="@_engineChoice" />
+    }
+
     <!-- ═══════════════════════════════════════════════════ STEP 2 ══ -->
-    @if (_currentStep == 2)
+    @if (_currentStep == 2 && _engineChoice != RolePlayEngineKind.Drama)
     {
         <div class="card">
             <div class="card-header d-flex justify-content-between align-items-center">
@@ -134,7 +164,7 @@
     }
 
     <!-- ═══════════════════════════════════════════════════ STEP 3 ══ -->
-    @if (_currentStep == 3)
+    @if (_currentStep == 3 && _engineChoice != RolePlayEngineKind.Drama)
     {
         <!-- Persona card -->
         <div class="card mb-3">
@@ -212,7 +242,16 @@
         {
             <button class="btn btn-outline-secondary" @onclick="GoBack">Back</button>
         }
-        @if (_currentStep < 3)
+        @if (_currentStep == 1 && _engineChoice == RolePlayEngineKind.Drama)
+        {
+            @* The Drama step owns its own "Create Drama session" action. *@
+            <button class="btn btn-primary" @onclick="GoNextAsync" disabled="@(!CanGoNext)">Next</button>
+        }
+        else if (_currentStep == 2 && _engineChoice == RolePlayEngineKind.Drama)
+        {
+            @* The Drama step's create button (inside DramaSessionOptions) writes the session. *@
+        }
+        else if (_currentStep < 3)
         {
             <button class="btn btn-primary" @onclick="GoNextAsync" disabled="@(!CanGoNext)">Next</button>
         }
@@ -284,6 +323,10 @@
     private int? _maxMilestonesToInject;
     private readonly List<Scenario> _scenarios = [];
 
+    // B-170 T-S2-55: the required engine choice. Null until the operator picks one; never preselected.
+    private RolePlayEngineKind? _engineChoice;
+    private bool _showEngineRequired;
+
     private void OnScenarioSelected(ChangeEventArgs e)
     {
         _newSessionScenarioId = e.Value?.ToString() ?? string.Empty;
@@ -295,6 +338,19 @@
         {
             _step2DataLoaded = false;
             _step3DataLoaded = false;
+        }
+    }
+
+    private void OnEngineChanged(RolePlayEngineKind engine)
+    {
+        _engineChoice = engine;
+        _showEngineRequired = false;
+        _statusMessage = string.Empty;
+
+        // Switching engines restarts the flow: a Drama session's step 2 is not the legacy theme step.
+        if (_currentStep > 1)
+        {
+            _currentStep = 1;
         }
     }
 
@@ -344,6 +400,25 @@
     private async Task GoNextAsync()
     {
         _statusMessage = string.Empty;
+
+        if (_currentStep == 1)
+        {
+            if (_engineChoice is null)
+            {
+                // EDITORS-S2 section 4.2: the engine choice is required; nothing is preselected.
+                _showEngineRequired = true;
+                _statusMessage = "Choose an engine to continue.";
+                return;
+            }
+
+            if (_engineChoice == RolePlayEngineKind.Drama)
+            {
+                // The Drama step resolves its own options from the scenario's setup.
+                _currentStep = 2;
+                return;
+            }
+        }
+
         if (_currentStep == 1 && !_step2DataLoaded)
         {
             await LoadStep2DataAsync();

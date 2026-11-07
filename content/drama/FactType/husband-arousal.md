@@ -1,0 +1,18 @@
+---
+kind: FactType
+entryId: husband-arousal
+scope: Global
+title: husband-arousal
+---
+
+## Description
+The husband becomes aroused or visibly affected by the situation.
+
+## Source
+- legacy: RPThemeSemanticEventMappings#sv-sem-4 (husband-arousal)
+- legacy: RPThemeSemanticStatMappings#sv-stm-4 (Dominance increase)
+
+## Payload
+```json
+{"category":"LoadBearing","outcomeClass":"Perception","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).disposition.assertiveness, 1)"],"influence":[],"milestoneCandidate":false,"extractionHint":"The husband becomes aroused or visibly affected by the situation."}
+```

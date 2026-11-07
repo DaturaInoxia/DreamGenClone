@@ -154,6 +154,7 @@ internal static class CanonicalCharacterAppearance
     /// also stated, after the caption, the way the staging geometry and the camera are stated. This returns the same
     /// resolution <see cref="BuildBlock"/> uses (authored text, then the attribute block, then the description, then an
     /// operator override), keyed by profile key so the statement can name each person the way the staging block does.
+    /// A per-element owner (a face reference, a body reference, a character LoRA) removes only the half it supplies.
     /// </para>
     /// </summary>
     internal static IReadOnlyDictionary<string, string> ResolveByProfileKey(
@@ -161,7 +162,8 @@ internal static class CanonicalCharacterAppearance
         string pov,
         IReadOnlyList<Character>? characters,
         IReadOnlyDictionary<string, string>? appearanceOverrides,
-        IReadOnlyDictionary<string, string>? canonicalAppearance)
+        IReadOnlyDictionary<string, string>? canonicalAppearance,
+        IReadOnlyDictionary<string, string>? appearanceElementOverrides = null)
     {
         if (characters is null || characters.Count == 0)
         {
@@ -204,6 +206,33 @@ internal static class CanonicalCharacterAppearance
             }
 
             var character = ResolveCharacter(frozenCharacter, charactersById, charactersByName);
+
+            // B-166 D10 / D6: a per-element owner (a face reference, a body reference or a character LoRA) removes
+            // only the half it supplies. The deterministic statement below is appended AFTER the compile model, so it
+            // must obey the same ownership the compiler was given — otherwise a face the LoRA already carries is
+            // written out beside it (reported live 2026-11-06: a LoRA-linked character still had her full appearance
+            // in the prompt), and the image model is told two conflicting things about the same identity.
+            var faceRemoved = IsAppearanceElementRemoved(frozenCharacter, appearanceElementOverrides, "face");
+            var buildRemoved = IsAppearanceElementRemoved(frozenCharacter, appearanceElementOverrides, "build");
+            if (faceRemoved || buildRemoved)
+            {
+                var faceText = ResolveAppearanceElementText(frozenCharacter, appearanceElementOverrides, "face")
+                    ?? (faceRemoved ? null : PhysicalAttributesFormatter.FormatVisualFace(character?.PhysicalAttributes));
+                var buildText = ResolveAppearanceElementText(frozenCharacter, appearanceElementOverrides, "build")
+                    ?? (buildRemoved ? null : PhysicalAttributesFormatter.FormatVisualBody(character?.PhysicalAttributes));
+
+                if (string.IsNullOrWhiteSpace(faceText) && string.IsNullOrWhiteSpace(buildText))
+                {
+                    continue;
+                }
+
+                var owned = new List<string>(2);
+                if (!string.IsNullOrWhiteSpace(faceText)) owned.Add($"Face — {faceText}");
+                if (!string.IsNullOrWhiteSpace(buildText)) owned.Add($"Build — {buildText}");
+                result[frozenCharacter.ProfileKey] = string.Join("; ", owned);
+                continue;
+            }
+
             var appearance = ResolveCanonicalAppearance(frozenCharacter, canonicalAppearance) ?? string.Empty;
             if (string.IsNullOrWhiteSpace(appearance) && character is not null)
             {

@@ -68,6 +68,45 @@ public sealed class CanonicalCharacterAppearanceSplitTests
         Assert.DoesNotContain("Becky:", block, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// The DETERMINISTIC appearance statement appended after the caption must obey the same ownership as the block the
+    /// compiler reads. It used to ignore element overrides, so a face reference (and later a character LoRA) was
+    /// supplied by the image AND written out in the prompt beside it (reported live 2026-11-06).
+    /// </summary>
+    [Fact]
+    public void ResolveByProfileKey_WithTheFaceSupplied_ReturnsOnlyTheBuild()
+    {
+        var resolved = CanonicalCharacterAppearance.ResolveByProfileKey(
+            Brief(), SceneImagePovFramer.Omniscient, Characters(), appearanceOverrides: null,
+            canonicalAppearance: null,
+            appearanceElementOverrides: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["c0|face"] = string.Empty
+            });
+
+        var appearance = Assert.Single(resolved).Value;
+
+        Assert.DoesNotContain("Hair", appearance, StringComparison.Ordinal);
+        Assert.DoesNotContain("Iris", appearance, StringComparison.Ordinal);
+        Assert.Contains("Build —", appearance, StringComparison.Ordinal);
+        Assert.Contains("Physique", appearance, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ResolveByProfileKey_WithBothSupplied_DropsTheCharacter()
+    {
+        var resolved = CanonicalCharacterAppearance.ResolveByProfileKey(
+            Brief(), SceneImagePovFramer.Omniscient, Characters(), appearanceOverrides: null,
+            canonicalAppearance: null,
+            appearanceElementOverrides: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["c0|face"] = string.Empty,
+                ["c0|build"] = string.Empty
+            });
+
+        Assert.Empty(resolved);
+    }
+
     private static IReadOnlyList<Character> Characters() =>
     [
         new()

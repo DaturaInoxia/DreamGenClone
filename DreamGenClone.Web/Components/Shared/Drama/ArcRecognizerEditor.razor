@@ -1,0 +1,725 @@
+@using DreamGenClone.Application.RolePlay.Drama
+@using DreamGenClone.Domain.RolePlay.Drama
+@using DreamGenClone.Domain.RolePlay.Drama.Catalog
+@using DreamGenClone.Web.Application.RolePlay.Drama.Editors
+@using DreamGenClone.Web.Application.RolePlay.Drama.Editors.Previews
+
+@*
+    B-170 T-S2-51 / EDITORS-S2 section 3.2: the purpose-built ArcRecognizer screen. It composes the framework field
+    renderers (roles, the fact-pattern CEL editor, basin predicates, closing tags) and adds what the generic form cannot:
+    an "achieved once" toggle over the payload's repeatable flag, the fact types a milestone pattern matches, the O-15
+    ending picker, a milestone picker for the episode start, and an unnamed-basin card that can never be deleted.
+    It observes, never steers (A-38).
+*@
+
+@inject IDramaCatalogStore Store
+@inject NavigationManager Navigation
+
+<div class="drama-arc-recognizer-editor">
+    @if (_loadError is not null && _model is null)
+    {
+        <div class="alert alert-danger">@_loadError</div>
+    }
+    else if (_model is null)
+    {
+        <div class="alert alert-info">Loading the arc recognizer...</div>
+    }
+    else
+    {
+        <div class="card mb-3 sticky-top" style="top: 0.75rem; z-index: 1020;">
+            <div class="card-body py-3">
+                <div class="d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-3">
+                    <div>
+                        <h2 class="h5 mb-0">@_model.Descriptor.DisplayName</h2>
+                        <p class="small text-muted mb-0">@_layout.Intro</p>
+                        <p class="small text-muted mb-0">
+                            Scope @_model.Scope
+                            @if (_model.CurrentVersion is int version)
+                            {
+                                <span> · version @version</span>
+                            }
+                            else
+                            {
+                                <span> · new entry</span>
+                            }
+                        </p>
+                    </div>
+                    <div class="d-flex flex-column flex-sm-row gap-2">
+                        <button class="btn btn-success" type="button" @onclick="SaveAsync" disabled="@_saving">Save</button>
+                        <button class="btn btn-outline-primary" type="button" @onclick="ValidateEntry" disabled="@_saving">Validate</button>
+                        @if (!_model.IsNew)
+                        {
+                            <button class="btn btn-outline-danger" type="button" @onclick="RetireAsync" disabled="@_saving">Retire</button>
+                        }
+                        <a class="btn btn-outline-secondary" href="@DramaEditorRoutes.CatalogForKind(_model.Kind)">Back to catalog</a>
+                    </div>
+                </div>
+            </div>
+            @if (_error is not null)
+            {
+                <div class="alert alert-danger mb-0 rounded-0 border-start-0 border-end-0 py-2 small">@_error</div>
+            }
+            else if (_status is not null)
+            {
+                <div class="alert alert-success mb-0 rounded-0 border-start-0 border-end-0 py-2 small">@_status</div>
+            }
+        </div>
+
+        <div class="card mb-3">
+            <div class="card-header"><h3 class="h6 mb-0">Entry metadata</h3></div>
+            <div class="card-body">
+                @if (_model.IsNew)
+                {
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Entry id</label>
+                        <input type="text" class="form-control form-control-sm" value="@_model.EntryId" @onchange="OnEntryIdChanged" />
+                        <div class="form-text">The new entry's stable id. It cannot change after the first save.</div>
+                    </div>
+                }
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold">Title</label>
+                    <input type="text" class="form-control form-control-sm" value="@_model.Title" @onchange="OnTitleChanged" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold">Description</label>
+                    <textarea class="form-control form-control-sm" rows="2" value="@_model.Description" @onchange="OnDescriptionChanged"></textarea>
+                    <div class="form-text">What this recognizer records, in plain words (I-17). It never makes anything eligible.</div>
+                </div>
+            </div>
+        </div>
+
+        @if (_catalogError is not null)
+        {
+            <div class="alert alert-warning py-2 small">@_catalogError</div>
+        }
+
+        @foreach (var card in _layout.Cards)
+        {
+            <details class="card mb-3" open="@(string.Equals(card.Id, PurposeBuiltCardIds.RecognizerMilestones, StringComparison.Ordinal))">
+                <summary class="card-header fw-semibold">@card.Title</summary>
+                <div class="card-body">
+                    <p class="small text-muted">@card.Help</p>
+
+                    @if (string.Equals(card.Id, PurposeBuiltCardIds.RecognizerMilestones, StringComparison.Ordinal))
+                    {
+                        @foreach (var index in _model.GetRowIndexes("milestones"))
+                        {
+                            var rowPath = DramaFieldPath.Row("milestones", index);
+                            var idPath = rowPath + ".id";
+                            var labelPath = rowPath + ".label";
+                            var factPatternPath = rowPath + ".factPattern";
+                            var achievedOnceId = "achieved-once-" + index;
+                            var pattern = _model.GetText(factPatternPath);
+                            <div class="card mb-2">
+                                <div class="card-body p-2">
+                                    <div class="d-flex justify-content-between align-items-center mb-2">
+                                        <span class="small fw-semibold">Milestone @(index + 1)</span>
+                                        <button class="btn btn-sm btn-outline-danger" type="button"
+                                                @onclick="@(() => RemoveMilestone(index))">Remove</button>
+                                    </div>
+                                    <DramaField Model="_model" Field="_milestoneIdField" Path="@idPath" Scope="@_model.Scope" Bindings="RoleNames" />
+                                    <DramaField Model="_model" Field="_milestoneLabelField" Path="@labelPath" Scope="@_model.Scope" Bindings="RoleNames" />
+                                    <div class="mb-3">
+                                        <div class="form-check">
+                                            <input class="form-check-input" type="checkbox" id="@achievedOnceId"
+                                                   checked="@PurposeBuiltEditorControls.AchievedOnce(_model, rowPath)"
+                                                   @onchange="@(args => OnAchievedOnceChanged(index, args))" />
+                                            <label class="form-check-label small fw-semibold" for="@achievedOnceId">
+                                                Achieved once
+                                            </label>
+                                        </div>
+                                        <div class="form-text">
+                                            When checked, the milestone is recorded once per arc instance; unchecked, it can be
+                                            recorded again (the payload's repeatable flag).
+                                        </div>
+                                    </div>
+                                    <DramaField Model="_model" Field="_factPatternField" Path="@factPatternPath" Scope="@_model.Scope" Bindings="RoleNames" />
+                                    <div class="form-text">
+                                        <span class="fw-semibold">Matching fact types:</span>
+                                        @if (MatchingFactTypes(pattern).Error is string matchingError)
+                                        {
+                                            <span class="text-danger">@matchingError</span>
+                                        }
+                                        else if (MatchingFactTypes(pattern).Targets.Count == 0)
+                                        {
+                                            <span>none named yet</span>
+                                        }
+                                        else
+                                        {
+                                            @foreach (var target in MatchingFactTypes(pattern).Targets)
+                                            {
+                                                <span class="me-2">
+                                                    @if (target.Known)
+                                                    {
+                                                        <a href="@DramaEditorRoutes.Entry(CatalogKinds.FactType, target.EntryId)">@target.Title</a>
+                                                    }
+                                                    else
+                                                    {
+                                                        <span>@target.EntryId (not a fact type in scope @_model.Scope)</span>
+                                                    }
+                                                </span>
+                                            }
+                                        }
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                        @if (_model.GetRowIndexes("milestones").Count == 0)
+                        {
+                            <p class="small text-muted">No milestone yet. A recognizer with no milestone never creates an arc instance.</p>
+                        }
+                        <button class="btn btn-sm btn-outline-secondary" type="button" @onclick="AddMilestone">+ Add milestone</button>
+                    }
+                    else if (string.Equals(card.Id, PurposeBuiltCardIds.Episodes, StringComparison.Ordinal))
+                    {
+                        <div class="mb-2">
+                            <span class="fw-semibold small">Re-entrant episodes:</span>
+                            @(PurposeBuiltEditorControls.HasEpisode(_model) ? "present" : "none")
+                        </div>
+                        @if (!PurposeBuiltEditorControls.HasEpisode(_model))
+                        {
+                            <p class="small text-muted">
+                                This recognizer has no episodes. Without episodes an arc instance never re-enters; the arc
+                                rests in its first basin.
+                            </p>
+                            <button class="btn btn-sm btn-outline-secondary" type="button" @onclick="AddEpisode">+ Add re-entrant episodes</button>
+                        }
+                        else
+                        {
+                            <div class="mb-3">
+                                <label class="form-label small fw-semibold">Episode start milestone</label>
+                                <select class="form-select form-select-sm" value="@_model.GetText("episode.start")" @onchange="OnEpisodeStartChanged">
+                                    <option value="">(choose one of this recognizer's milestones)</option>
+                                    @if (_model.GetText("episode.start").Length > 0 && !MilestoneIds().Contains(_model.GetText("episode.start")))
+                                    {
+                                        <option value="@_model.GetText("episode.start")">@_model.GetText("episode.start") (not a milestone of this recognizer)</option>
+                                    }
+                                    @foreach (var milestone in MilestoneOptions())
+                                    {
+                                        <option value="@milestone.Id">@milestone.Label</option>
+                                    }
+                                </select>
+                                <div class="form-text">
+                                    DATA-MODEL 3.2: the episode start names a milestone of this recognizer; recording it opens a
+                                    new episode.
+                                </div>
+                            </div>
+                            <DramaField Model="_model" Field="_episodeEndField" Path="episode.end" Scope="@_model.Scope" Bindings="RoleNames" />
+                            <button class="btn btn-sm btn-outline-danger" type="button" @onclick="RemoveEpisode">Remove episodes</button>
+                        }
+                    }
+                    else if (string.Equals(card.Id, PurposeBuiltCardIds.Basins, StringComparison.Ordinal))
+                    {
+                        @foreach (var index in _model.GetRowIndexes("basins"))
+                        {
+                            var rowPath = DramaFieldPath.Row("basins", index);
+                            var idPath = rowPath + ".id";
+                            var labelPath = rowPath + ".label";
+                            var predicatePath = rowPath + ".predicate";
+                            var closingTagsPath = rowPath + ".closingTags";
+                            var ending = _model.GetText(rowPath + ".ending");
+                            <div class="card mb-2">
+                                <div class="card-body p-2">
+                                    <div class="d-flex justify-content-between align-items-center mb-2">
+                                        <span class="small fw-semibold">Basin @(index + 1)</span>
+                                        <button class="btn btn-sm btn-outline-danger" type="button"
+                                                @onclick="@(() => RemoveBasin(index))">Remove</button>
+                                    </div>
+                                    <DramaField Model="_model" Field="_basinIdField" Path="@idPath" Scope="@_model.Scope" Bindings="RoleNames" />
+                                    <DramaField Model="_model" Field="_basinLabelField" Path="@labelPath" Scope="@_model.Scope" Bindings="RoleNames" />
+                                    <div class="mb-3">
+                                        <label class="form-label small fw-semibold">O-15 ending</label>
+                                        <select class="form-select form-select-sm" value="@ending" @onchange="@(args => OnEndingChanged(index, args))">
+                                            <option value="">(choose an O-15 ending)</option>
+                                            @if (ending.Length > 0 && DramaEndings.KnownLabel(ending) is null)
+                                            {
+                                                <option value="@ending">@ending (not in the O-15 list)</option>
+                                            }
+                                            @foreach (var choice in DramaEndings.All)
+                                            {
+                                                <option value="@choice.Id">@choice.Label</option>
+                                            }
+                                        </select>
+                                        <div class="form-text">The archived ending this basin maps to. The unnamed basin covers O-15's "surprise me".</div>
+                                    </div>
+                                    <DramaField Model="_model" Field="_basinPredicateField" Path="@predicatePath" Scope="@_model.Scope" Bindings="RoleNames" />
+                                    <DramaField Model="_model" Field="_basinClosingTagsField" Path="@closingTagsPath" Scope="@_model.Scope" Bindings="RoleNames" />
+                                </div>
+                            </div>
+                        }
+                        @if (_model.GetRowIndexes("basins").Count < 2)
+                        {
+                            <div class="alert alert-warning py-2 small">
+                                A recognizer needs at least two named basins (A-42); this one declares
+                                @_model.GetRowIndexes("basins").Count.
+                            </div>
+                        }
+                        <button class="btn btn-sm btn-outline-secondary" type="button" @onclick="AddBasin">+ Add basin</button>
+                    }
+                    else if (string.Equals(card.Id, PurposeBuiltCardIds.UnnamedBasin, StringComparison.Ordinal))
+                    {
+                        <div class="alert alert-secondary py-2 small">
+                            This basin is always present and cannot be deleted; an arc that ends in none of the named
+                            ways rests here (O-15).
+                        </div>
+                        <DramaField Model="_model" Field="_unnamedBasinLabelField" Path="unnamedBasin.label" Scope="@_model.Scope" Bindings="RoleNames" />
+                        <DramaField Model="_model" Field="_unnamedBasinClosingTagsField" Path="unnamedBasin.closingTags" Scope="@_model.Scope" Bindings="RoleNames" />
+                    }
+                    else
+                    {
+                        @foreach (var field in PurposeBuiltEditors.GenericFields(_layout, card))
+                        {
+                            <DramaField Model="_model" Field="field" Path="@field.JsonPath" Scope="@_model.Scope" Bindings="RoleNames" />
+                        }
+                    }
+                </div>
+            </details>
+        }
+
+        <details class="card mb-3">
+            <summary class="card-header fw-semibold">Read-only JSON</summary>
+            <div class="card-body">
+                <pre class="small mb-0" style="white-space: pre-wrap;">@_model.PayloadJson</pre>
+            </div>
+        </details>
+
+        @if (!_model.IsNew)
+        {
+            <VersionHistoryPanel Kind="@_model.Kind"
+                                 EntryId="@_model.EntryId"
+                                 Scope="@_model.Scope"
+                                 EntryVersion="@_model.CurrentVersion"
+                                 Reverted="OnEntryVersionChanged" />
+            <MarkdownImportExport Kind="@_model.Kind"
+                                  EntryId="@_model.EntryId"
+                                  Scope="@_model.Scope"
+                                  Imported="OnEntryVersionChanged" />
+        }
+
+        <div class="card mb-3">
+            <div class="card-header fw-semibold">Previews</div>
+            <div class="card-body">
+                <p class="small text-muted">
+                    A preview runs against one chosen session snapshot; it never reads the live catalog or moves an arc.
+                </p>
+                @if (Snapshot is null)
+                {
+                    <div class="alert alert-info py-2 small mb-0">
+                        No session snapshot is selected, so the previews cannot run yet. Open this entry from a session's
+                        catalog preview to choose one.
+                    </div>
+                }
+                else if (_model.IsNew)
+                {
+                    <div class="alert alert-info py-2 small mb-0">
+                        Previews run against the saved entry. Save this new entry first, then reopen it to run them.
+                    </div>
+                }
+                else if (_model.Title.Length == 0)
+                {
+                    <div class="alert alert-info py-2 small mb-0">
+                        Give the entry a title first: every preview result is labelled with it, and Save requires one.
+                    </div>
+                }
+                else
+                {
+                    var wiring = PreviewWiring;
+                    <DramaPreviewPanel Snapshot="Snapshot"
+                                       Kind="@_model.Kind"
+                                       EntryId="@_model.EntryId"
+                                       EntryLabel="@wiring.EntryLabel"
+                                       Previews="wiring.Previews"
+                                       EditedEntry="wiring.EditedEntry"
+                                       ResolvedCel="wiring.ResolvedCel" />
+                }
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    /// <summary>The entry to edit; empty starts a new entry from <see cref="TemplateEntryId"/>.</summary>
+    [Parameter]
+    public string? EntryId { get; set; }
+
+    /// <summary>The seeded template a new entry starts from.</summary>
+    [Parameter]
+    public string? TemplateEntryId { get; set; }
+
+    /// <summary>The scope for a new entry: Global, or Scenario:&lt;id&gt;. Existing entries keep their stored scope.</summary>
+    [Parameter]
+    public string Scope { get; set; } = string.Empty;
+
+    /// <summary>The session snapshot the previews run against; null when no session has been chosen.</summary>
+    [Parameter]
+    public DramaPreviewSnapshot? Snapshot { get; set; }
+
+    private readonly PurposeBuiltEditorLayout _layout = PurposeBuiltEditors.Get(CatalogKinds.ArcRecognizer);
+    private readonly DramaFieldDescriptor _milestoneIdField;
+    private readonly DramaFieldDescriptor _milestoneLabelField;
+    private readonly DramaFieldDescriptor _factPatternField;
+    private readonly DramaFieldDescriptor _episodeEndField;
+    private readonly DramaFieldDescriptor _basinIdField;
+    private readonly DramaFieldDescriptor _basinLabelField;
+    private readonly DramaFieldDescriptor _basinPredicateField;
+    private readonly DramaFieldDescriptor _basinClosingTagsField;
+    private readonly DramaFieldDescriptor _unnamedBasinLabelField;
+    private readonly DramaFieldDescriptor _unnamedBasinClosingTagsField;
+    private DramaEditorModel? _model;
+    private IReadOnlyList<FactTypeChoice> _factTypes = Array.Empty<FactTypeChoice>();
+    private string? _loadError;
+    private string? _catalogError;
+    private string? _error;
+    private string? _status;
+    private bool _saving;
+    private string? _loadedKey;
+
+    public ArcRecognizerEditor()
+    {
+        _milestoneIdField = PurposeBuiltEditors.Field(_layout, "milestones.id");
+        _milestoneLabelField = PurposeBuiltEditors.Field(_layout, "milestones.label");
+        _factPatternField = PurposeBuiltEditors.FactPatternField(_layout);
+        _episodeEndField = PurposeBuiltEditors.Field(_layout, "episode.end");
+        _basinIdField = PurposeBuiltEditors.Field(_layout, "basins.id");
+        _basinLabelField = PurposeBuiltEditors.Field(_layout, "basins.label");
+        _basinPredicateField = PurposeBuiltEditors.Field(_layout, "basins.predicate");
+        _basinClosingTagsField = PurposeBuiltEditors.Field(_layout, "basins.closingTags");
+        _unnamedBasinLabelField = PurposeBuiltEditors.Field(_layout, "unnamedBasin.label");
+        _unnamedBasinClosingTagsField = PurposeBuiltEditors.Field(_layout, "unnamedBasin.closingTags");
+    }
+
+    private PurposeBuiltPreviewWiring PreviewWiring => PurposeBuiltPreviews.For(_model
+        ?? throw new InvalidOperationException("The arc recognizer editor has no model to preview."));
+
+    private IReadOnlyList<string> RoleNames => PurposeBuiltEditorControls.RoleNames(_model!);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var key = EntryId + "\u0000" + TemplateEntryId + "\u0000" + Scope;
+        if (_model is not null && string.Equals(_loadedKey, key, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _loadedKey = key;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loadError = null;
+        _catalogError = null;
+        _error = null;
+        _status = null;
+        _factTypes = Array.Empty<FactTypeChoice>();
+
+        try
+        {
+            _model = await PurposeBuiltCatalog.LoadModelAsync(
+                Store,
+                CatalogKinds.ArcRecognizer,
+                EntryId,
+                TemplateEntryId,
+                Scope);
+        }
+        catch (DramaConfigurationException ex)
+        {
+            _loadError = ex.Message;
+            _model = null;
+            return;
+        }
+
+        try
+        {
+            _factTypes = PurposeBuiltCatalog.FactTypes(
+                await PurposeBuiltCatalog.ActiveAsync(Store, CatalogKinds.FactType, _model.Scope));
+        }
+        catch (DramaConfigurationException ex)
+        {
+            _catalogError = ex.Message;
+        }
+    }
+
+    private IReadOnlyList<MilestoneOption> MilestoneOptions()
+    {
+        var options = new List<MilestoneOption>();
+        foreach (var index in _model!.GetRowIndexes("milestones"))
+        {
+            var rowPath = DramaFieldPath.Row("milestones", index);
+            var id = _model.GetText(rowPath + ".id");
+            if (id.Length == 0)
+            {
+                continue;
+            }
+
+            var label = _model.GetText(rowPath + ".label");
+            options.Add(new MilestoneOption(id, label.Length == 0 ? "(no label yet)" : label));
+        }
+
+        return options;
+    }
+
+    private HashSet<string> MilestoneIds()
+    {
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var option in MilestoneOptions())
+        {
+            ids.Add(option.Id);
+        }
+
+        return ids;
+    }
+
+    private MatchingFactTypesResult MatchingFactTypes(string pattern)
+    {
+        var targets = new List<FactTypeTarget>();
+        if (string.IsNullOrWhiteSpace(pattern))
+        {
+            return new MatchingFactTypesResult(targets, Error: null);
+        }
+
+        try
+        {
+            foreach (var factTypeId in DramaFactPatterns.FactTypeIds(pattern))
+            {
+                FactTypeChoice? match = null;
+                foreach (var factType in _factTypes)
+                {
+                    if (string.Equals(factType.EntryId, factTypeId, StringComparison.Ordinal))
+                    {
+                        match = factType;
+                    }
+                }
+
+                targets.Add(match is null
+                    ? new FactTypeTarget(factTypeId, factTypeId, Known: false)
+                    : new FactTypeTarget(match.EntryId, match.Title, Known: true));
+            }
+        }
+        catch (DramaConfigurationException ex)
+        {
+            // The pattern is reported here as well as under its CEL editor, so the builder never silently drops a target.
+            return new MatchingFactTypesResult(targets, ex.Message);
+        }
+
+        return new MatchingFactTypesResult(targets, Error: null);
+    }
+
+    private void ValidateEntry()
+    {
+        if (_model is null)
+        {
+            return;
+        }
+
+        _error = null;
+        _status = null;
+        try
+        {
+            _model.Validate();
+            _status = "Validation passed.";
+        }
+        catch (DramaConfigurationException ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_model is null)
+        {
+            return;
+        }
+
+        _saving = true;
+        _error = null;
+        _status = null;
+        try
+        {
+            var saved = await _model.SaveAsync(Store);
+            _status = $"Saved '{saved.Title}' as version {saved.Version}.";
+            if (EntryId is null || EntryId.Length == 0)
+            {
+                Navigation.NavigateTo(DramaEditorRoutes.Entry(saved.Kind, saved.EntryId));
+            }
+        }
+        catch (DramaConfigurationException ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private async Task RetireAsync()
+    {
+        if (_model is null || _model.IsNew)
+        {
+            return;
+        }
+
+        _saving = true;
+        _error = null;
+        _status = null;
+        try
+        {
+            var retired = await Store.RetireAsync(_model.Kind, _model.EntryId);
+            _status = $"Retired '{retired.Title}' as version {retired.Version}.";
+            await LoadAsync();
+        }
+        catch (DramaConfigurationException ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private void OnEntryIdChanged(ChangeEventArgs args)
+    {
+        if (_model is null)
+        {
+            return;
+        }
+
+        var value = args.Value?.ToString();
+        _model.EntryId = value is null ? string.Empty : value.Trim();
+    }
+
+    private void OnTitleChanged(ChangeEventArgs args)
+    {
+        if (_model is null)
+        {
+            return;
+        }
+
+        var value = args.Value?.ToString();
+        _model.Title = value is null ? string.Empty : value;
+    }
+
+    private void OnDescriptionChanged(ChangeEventArgs args)
+    {
+        if (_model is null)
+        {
+            return;
+        }
+
+        var value = args.Value?.ToString();
+        _model.Description = value is null ? string.Empty : value;
+    }
+
+    private void OnAchievedOnceChanged(int index, ChangeEventArgs args)
+    {
+        if (_model is null)
+        {
+            return;
+        }
+
+        if (args.Value is not bool achievedOnce)
+        {
+            throw new InvalidOperationException("The achieved-once toggle produced a value that is not a boolean.");
+        }
+
+        PurposeBuiltEditorControls.SetAchievedOnce(_model, DramaFieldPath.Row("milestones", index), achievedOnce);
+    }
+
+    private void OnEpisodeStartChanged(ChangeEventArgs args)
+    {
+        if (_model is null)
+        {
+            return;
+        }
+
+        var value = args.Value?.ToString();
+        if (value is null || value.Length == 0)
+        {
+            _model.Clear("episode.start");
+            return;
+        }
+
+        if (!MilestoneIds().Contains(value))
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Kind='{CatalogKinds.ArcRecognizer}', Field='episode.start': '{value}' is not a milestone of this recognizer.");
+        }
+
+        _model.SetText("episode.start", value);
+    }
+
+    private void OnEndingChanged(int index, ChangeEventArgs args)
+    {
+        if (_model is null)
+        {
+            return;
+        }
+
+        var value = args.Value?.ToString();
+        _model.SetText(DramaFieldPath.Child("basins", index, "ending"), value is null ? string.Empty : value);
+    }
+
+    private void AddMilestone()
+    {
+        if (_model is not null)
+        {
+            _model.AddRow("milestones");
+        }
+    }
+
+    private void RemoveMilestone(int index)
+    {
+        if (_model is not null)
+        {
+            _model.RemoveRow("milestones", index);
+        }
+    }
+
+    private void AddBasin()
+    {
+        if (_model is not null)
+        {
+            _model.AddRow("basins");
+        }
+    }
+
+    private void RemoveBasin(int index)
+    {
+        if (_model is not null)
+        {
+            _model.RemoveRow("basins", index);
+        }
+    }
+
+    private void AddEpisode()
+    {
+        if (_model is not null)
+        {
+            PurposeBuiltEditorControls.CreateEpisode(_model);
+        }
+    }
+
+    private void RemoveEpisode()
+    {
+        if (_model is not null)
+        {
+            PurposeBuiltEditorControls.RemoveEpisode(_model);
+        }
+    }
+
+    // A revert or an import wrote a new version; reload so the header and fields show it as current.
+    private async Task OnEntryVersionChanged(DramaCatalogEntry entry)
+    {
+        await LoadAsync();
+    }
+
+    private sealed record MilestoneOption(string Id, string Label);
+
+    private sealed record FactTypeTarget(string EntryId, string Title, bool Known);
+
+    private sealed record MatchingFactTypesResult(IReadOnlyList<FactTypeTarget> Targets, string? Error);
+}

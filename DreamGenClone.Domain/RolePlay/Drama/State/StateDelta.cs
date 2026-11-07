@@ -1,0 +1,34 @@
+namespace DreamGenClone.Domain.RolePlay.Drama.State;
+
+/// <summary>B-170 DATA-MODEL 5.5: one numeric dimension change (<c>{path: {before, after}}</c> in the journal's DeltasJson).</summary>
+public sealed record DimensionUpdate(string Path, decimal Before, decimal After);
+
+/// <summary>B-170 DATA-MODEL 5.5: a belief head update produced by the <c>believe</c> effect.</summary>
+public sealed record BeliefUpdate(
+    string HolderId,
+    string PropositionKey,
+    bool BelievedValue,
+    decimal Confidence,
+    int Level,
+    string Pretence);
+
+/// <summary>B-170 DATA-MODEL 5.5: a milestone fact recorded by the <c>milestone</c> effect (factId points at the milestone fact).</summary>
+public sealed record MilestoneUpdate(string RecognizerId, string MilestoneId, string FactId);
+
+/// <summary>B-170 DATA-MODEL 5.5/6.1: a repetition-suppression cooldown update (exactly one of the two ends is set).</summary>
+public sealed record CooldownUpdate(string Key, int? UntilMinute, int? UntilStep);
+
+/// <summary>B-170 DATA-MODEL 5.5: a presence change produced by the <c>move</c> effect.</summary>
+public sealed record MoveUpdate(string AgentId, string LocationId);
+
+/// <summary>
+/// B-170 DATA-MODEL 5.5: a pure description of the changes an effect list makes (dimension updates, new facts, belief
+/// updates, milestone facts, cooldown updates, moves). It never mutates state; the committer applies it.
+/// </summary>
+public sealed record StateDelta(
+    IReadOnlyList<DimensionUpdate> DimensionUpdates,
+    IReadOnlyList<Fact> NewFacts,
+    IReadOnlyList<BeliefUpdate> BeliefUpdates,
+    IReadOnlyList<MilestoneUpdate> MilestoneUpdates,
+    IReadOnlyList<CooldownUpdate> CooldownUpdates,
+    IReadOnlyList<MoveUpdate> Moves);

@@ -202,7 +202,7 @@ public sealed class ComfyUIImageEditingClient : IImageEditingClient
         {
             throw new InvalidOperationException(
                 $"Image editor model '{model.ModelIdentifier}' cannot apply a region mask: confinement is implemented only "
-                + "in the Qwen-Image-2.1 native graph (VAEEncodeForInpaint over a masked latent). Set 'Editor Graph' to "
+                + "in the Qwen-Image-2.1 native graph (VAEEncode under a SetLatentNoiseMask). Set 'Editor Graph' to "
                 + "Qwen-Image-2.1 for this model in Model Manager (/model-manager), or edit without a region.");
         }
 
@@ -382,26 +382,43 @@ public sealed class ComfyUIImageEditingClient : IImageEditingClient
                 pixels = new JsonArray("43", 0);
             }
 
+            // The documented inpaint encoder (VAEEncodeForInpaint) flattens the masked area to 0.5 grey in PIXEL space
+            // before encoding, and that grey fill bleeds across the latent boundary: the decoded edge is an 8-10 px
+            // bright smear, which is the visible rectangle the operator reported (083/085). VAEEncode keeps the source
+            // untouched and SetLatentNoiseMask confines the sampler's denoising to the mask, so the latent just outside
+            // the mask is the source's own encoding with nothing to bleed. This is the documented Qwen-Image-2.1 region
+            // recipe ("VAE Encode -> Set Latent Noise"): the sampled pixels outside the mask stay pixel-identical to
+            // the source. The CASE-21 measurement only ever tested VAEEncodeForInpaint against a mask on the ENCODER's
+            // latent (which is not a source encoding); it never tested VAEEncode + SetLatentNoiseMask, and the grey
+            // fill is no longer needed now that the starting latent genuinely encodes the source.
             wf["42"] = new JsonObject
             {
-                ["class_type"] = "VAEEncodeForInpaint",
+                ["class_type"] = "VAEEncode",
                 ["inputs"] = new JsonObject
                 {
                     ["pixels"] = pixels,
-                    ["vae"] = new JsonArray("4", 0),
-                    ["mask"] = new JsonArray("40", 0),
-                    ["grow_mask_by"] = 0
+                    ["vae"] = new JsonArray("4", 0)
                 }
             };
 
-            ((JsonObject)wf["7"]!["inputs"]!)["latent_image"] = new JsonArray("42", 0);
+            wf["44"] = new JsonObject
+            {
+                ["class_type"] = "SetLatentNoiseMask",
+                ["inputs"] = new JsonObject
+                {
+                    ["samples"] = new JsonArray("42", 0),
+                    ["mask"] = new JsonArray("40", 0)
+                }
+            };
+
+            ((JsonObject)wf["7"]!["inputs"]!)["latent_image"] = new JsonArray("44", 0);
         }
 
         // Scene LoRAs the operator picked for THIS edit (unlock / act / anatomy / style). They are model-only files -
         // the 2.1 scene catalogue carries no text-encoder weights, so the clip branch keeps reading CLIPLoader
         // directly. They chain ABOVE the cache and BELOW the per-model editor LoRA below, so the editor adapter stays
         // closest to the sampler. Node ids come from the graph's own highest id because references already occupy 20+
-        // and masks 40-43; a hardcoded id would overwrite those nodes.
+        // and masks 40-44; a hardcoded id would overwrite those nodes.
         // Held as an ID rather than a JsonArray: a JsonNode instance can only have ONE parent, so reusing the same
         // array for the sampler and again for the editor LoRA throws "The node already has a parent".
         var modelSourceNodeId = "5";
@@ -747,9 +764,10 @@ public sealed class ComfyUIImageEditingClient : IImageEditingClient
     }
 
     /// <summary>
-    /// A region mask must be complete, and its geometry must be one the HOST can honour: VAEEncodeForInpaint's own
-    /// <c>grow_mask_by</c> accepts 0-64. A value outside that range fails here with the reason, rather than as a
-    /// silent clamp on the far side of the wire where nobody would see it.
+    /// A region mask must be complete, and its geometry must be one the HOST can honour: the mask is grown and
+    /// feathered when it is BUILT, so <c>grow_mask_by</c> is 0 in the graph, but the operator's value still has to be
+    /// one the host's own node accepts (0-64). A value outside that range fails here with the reason, rather than as
+    /// a silent clamp on the far side of the wire where nobody would see it.
     /// </summary>
     private static void ValidateMask(ImageEditingMask? mask, ResolvedImageEditorModel model)
     {

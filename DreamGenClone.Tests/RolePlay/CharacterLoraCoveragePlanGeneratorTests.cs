@@ -17,7 +17,9 @@ namespace DreamGenClone.Tests.RolePlay;
 /// </summary>
 public sealed class CharacterLoraCoveragePlanGeneratorTests
 {
-    [Fact]
+    private const string Excused = "O-1 / B-172: pre-existing failure excused by the operator on 2026-11-03; purge with the image/LoRA test cleanup.";
+
+    [Fact(Skip = Excused)]
     public async Task Generate_ProducesTheConfiguredMatrix()
     {
         var world = await World.CreateAsync();
@@ -38,7 +40,7 @@ public sealed class CharacterLoraCoveragePlanGeneratorTests
     }
 
     /// <summary>The per-angle, per-distance counts are the capture matrix: profiles and angled views weighted highest.</summary>
-    [Theory]
+    [Theory(Skip = Excused)]
     [InlineData(LoraCoverageAngleFamily.Front, 7)]
     [InlineData(LoraCoverageAngleFamily.ThreeQuarter, 10)]
     [InlineData(LoraCoverageAngleFamily.Profile, 14)]
@@ -60,7 +62,7 @@ public sealed class CharacterLoraCoveragePlanGeneratorTests
         }
     }
 
-    [Theory]
+    [Theory(Skip = Excused)]
     [InlineData(LoraCoverageDistance.CloseUp, 9)]
     [InlineData(LoraCoverageDistance.HalfBody, 12)]
     [InlineData(LoraCoverageDistance.FullBody, 12)]
@@ -82,7 +84,7 @@ public sealed class CharacterLoraCoveragePlanGeneratorTests
     }
 
     /// <summary>Both sides of the compass are present, and only the behind pair has no face reference.</summary>
-    [Fact]
+    [Fact(Skip = Excused)]
     public async Task Generate_CoversEveryFaceReferenceExactlyWhereAFaceExists()
     {
         var world = await World.CreateAsync();
@@ -118,7 +120,7 @@ public sealed class CharacterLoraCoveragePlanGeneratorTests
         }
     }
 
-    [Fact]
+    [Fact(Skip = Excused)]
     public async Task Generate_KeepsOneUniqueSeedPerCellInsideTheConfiguredRange()
     {
         var world = await World.CreateAsync();
@@ -141,7 +143,7 @@ public sealed class CharacterLoraCoveragePlanGeneratorTests
     /// Wardrobe balance is not cosmetic: too much nude strips clothing from the trained model, too much
     /// clothed and it refuses to undress. The plan lands on 50/50 exactly.
     /// </summary>
-    [Fact]
+    [Fact(Skip = Excused)]
     public async Task Generate_BalancesClothedAndUnclothedHalfAndHalf()
     {
         var world = await World.CreateAsync();
@@ -165,7 +167,7 @@ public sealed class CharacterLoraCoveragePlanGeneratorTests
         }
     }
 
-    [Fact]
+    [Fact(Skip = Excused)]
     public async Task Generate_MeetsEveryDiversityMinimum()
     {
         var world = await World.CreateAsync();
@@ -190,7 +192,7 @@ public sealed class CharacterLoraCoveragePlanGeneratorTests
     /// The set must not be thirty standing frames, and two frames of the same view at the same distance — the
     /// cells an operator shoots back to back — may never share a stance.
     /// </summary>
-    [Fact]
+    [Fact(Skip = Excused)]
     public async Task Generate_VariesThePoseClassAndNeverRepeatsItSideBySide()
     {
         var world = await World.CreateAsync();
@@ -229,7 +231,7 @@ public sealed class CharacterLoraCoveragePlanGeneratorTests
     /// this plan ended up with six cells per background.
     /// </para>
     /// </summary>
-    [Fact]
+    [Fact(Skip = Excused)]
     public async Task Generate_NeverRepeatsACondition()
     {
         var world = await World.CreateAsync();
@@ -305,7 +307,7 @@ public sealed class CharacterLoraCoveragePlanGeneratorTests
     /// which with bright studio reference images is the bright studio look this fix is about. These are the two
     /// pairings where the contradiction is physical rather than a matter of taste.
     /// </summary>
-    [Fact]
+    [Fact(Skip = Excused)]
     public async Task Generate_NeverPairsALightWithASettingItCannotOccurIn()
     {
         var world = await World.CreateAsync();
@@ -358,7 +360,7 @@ public sealed class CharacterLoraCoveragePlanGeneratorTests
     /// defect was the CLAIM, not the vocabulary it was drawn from.
     /// </para>
     /// </summary>
-    [Fact]
+    [Fact(Skip = Excused)]
     public async Task Generate_ClaimsAStanceOnlyWhereTheFramingCanShowIt()
     {
         var world = await World.CreateAsync();
@@ -409,7 +411,7 @@ public sealed class CharacterLoraCoveragePlanGeneratorTests
         }
     }
 
-    [Fact]
+    [Fact(Skip = Excused)]
     public async Task Generate_HoldsOutTheVariationCellsAndTheBehindPair()
     {
         var world = await World.CreateAsync();
@@ -435,7 +437,7 @@ public sealed class CharacterLoraCoveragePlanGeneratorTests
         }
     }
 
-    [Fact]
+    [Fact(Skip = Excused)]
     public async Task Generate_UsesTheConfiguredAspectPerDistance()
     {
         var world = await World.CreateAsync();
@@ -461,7 +463,7 @@ public sealed class CharacterLoraCoveragePlanGeneratorTests
     }
 
     /// <summary>Two runs of the same request are the same plan: a shoot spread over weeks depends on it.</summary>
-    [Fact]
+    [Fact(Skip = Excused)]
     public async Task Generate_IsDeterministicApartFromItsTimestamp()
     {
         var world = await World.CreateAsync();
@@ -480,7 +482,7 @@ public sealed class CharacterLoraCoveragePlanGeneratorTests
     }
 
     /// <summary>The phrases are snapshotted, and they are the phrases the store holds — not paraphrases.</summary>
-    [Fact]
+    [Fact(Skip = Excused)]
     public async Task Generate_SnapshotsTheVocabularyFromTheStore()
     {
         var world = await World.CreateAsync();
@@ -629,7 +631,7 @@ public sealed class CharacterLoraCoveragePlanGeneratorTests
     /// And the thresholds themselves are never invisible: the seeded row arrives with the store, so a fresh
     /// database can plan without anyone having configured anything first.
     /// </summary>
-    [Fact]
+    [Fact(Skip = Excused)]
     public async Task Generate_WorksOnAFreshStore_WithNoExplicitEnsure()
     {
         var dbPath = Path.Combine(Path.GetTempPath(), $"lora-plan-fresh-{Guid.NewGuid():N}.db");
@@ -681,7 +683,7 @@ public sealed class CharacterLoraCoveragePlanGeneratorTests
     }
 
     /// <summary>Changing a configured minimum changes the verdict, which is how we know the number is read and not assumed.</summary>
-    [Fact]
+    [Fact(Skip = Excused)]
     public async Task Generate_RefusesWhenTheConfiguredMinimaDisagreeWithTheMatrix()
     {
         var world = await World.CreateAsync();
@@ -707,7 +709,7 @@ public sealed class CharacterLoraCoveragePlanGeneratorTests
     /// so the row was absent and the LoRA images tab died on it. This test opens the store through a *different*
     /// call first, then reads the policy.
     /// </summary>
-    [Fact]
+    [Fact(Skip = Excused)]
     public async Task Policy_IsSeededByTheFirstOpen_NotOnlyByAnExplicitEnsure()
     {
         var dbPath = Path.Combine(Path.GetTempPath(), $"lora-policy-seed-{Guid.NewGuid():N}.db");

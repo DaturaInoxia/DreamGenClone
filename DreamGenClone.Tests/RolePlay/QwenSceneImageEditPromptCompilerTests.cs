@@ -81,6 +81,64 @@ public sealed class QwenSceneImageEditPromptCompilerTests
         Assert.DoesNotContain("Change only what is inside that rectangle", messages.UserMessage, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// The region is the APPLICATION's half of the instruction, like preservation: the operator's rectangle is a fact,
+    /// so it is appended to the COMPILED PROMPT the operator reads and the revision stores - not left to the vision
+    /// model to restate (it appeared only sometimes before, which is why a confined edit could not be told apart from a
+    /// whole-frame one).
+    /// </summary>
+    [Fact]
+    public void Parse_WithARegion_AppendsTheConfinementClauseToTheCompiledPrompt()
+    {
+        var region = new MediaEditRegionOperation(10, 20, 30, 40, GrowMaskBy: 8, FeatherPixels: 24);
+
+        var result = _compiler.Parse(ReadyJson(), region: region);
+
+        Assert.Equal(SceneImageEditCompilationResultStatus.Ready, result.Status);
+        Assert.Contains("confined to a rectangular region", result.CompiledPrompt!, StringComparison.Ordinal);
+        Assert.Contains("from 10% to 40% of the frame's width", result.CompiledPrompt!, StringComparison.Ordinal);
+        Assert.Contains("from 20% to 60% of the frame's height", result.CompiledPrompt!, StringComparison.Ordinal);
+        // The model's own change prose is still the front of the instruction.
+        Assert.StartsWith("Change the blue shirt to red", result.CompiledPrompt!, StringComparison.Ordinal);
+    }
+
+    /// <summary>The clause is appended once, not twice, when the model already restated the rectangle in its prose.</summary>
+    [Fact]
+    public void Parse_WithARegion_AppendsTheClauseOnceEvenWhenTheModelMentionedIt()
+    {
+        var region = new MediaEditRegionOperation(10, 20, 30, 40, GrowMaskBy: 8, FeatherPixels: 24);
+        var clause = region.ConfinementClause();
+
+        // A model answer that already carries the exact clause (the compiler's input invited it).
+        var json = ReadyWithPromptJson($"Change the blue shirt to red. {clause}");
+
+        var result = _compiler.Parse(json, region: region);
+
+        Assert.Equal(SceneImageEditCompilationResultStatus.Ready, result.Status);
+        Assert.Equal(1, CountOccurrences(result.CompiledPrompt!, clause));
+    }
+
+    /// <summary>A whole-frame run's compiled prompt is untouched by the region append.</summary>
+    [Fact]
+    public void Parse_WithoutARegion_LeavesTheCompiledPromptUnchanged()
+    {
+        var result = _compiler.Parse(ReadyJson());
+
+        Assert.Equal("Change the blue shirt to red while preserving all other visible details.", result.CompiledPrompt);
+    }
+
+    private static int CountOccurrences(string haystack, string needle)
+    {
+        var count = 0;
+        for (var index = haystack.IndexOf(needle, StringComparison.Ordinal); index >= 0;
+             index = haystack.IndexOf(needle, index + needle.Length, StringComparison.Ordinal))
+        {
+            count++;
+        }
+
+        return count;
+    }
+
     /// <summary>CASE-24: an outpaint run's compiled prompt carries the canvas-extension clause and the geometry.</summary>
     [Fact]
     public void BuildMessages_WithAnOutpaint_AddsTheOutpaintClause()

@@ -52,6 +52,42 @@ public sealed class MultimodalCompletionClientTests
     }
 
     [Theory]
+    [InlineData(false, ThinkingMode.Default, null)]
+    [InlineData(true, ThinkingMode.Enabled, null)]
+    [InlineData(true, ThinkingMode.Disabled, "none")]
+    public async Task GenerateAsync_ThinkingControl_SendsReasoningEffortOnlyWhenDisabled(
+        bool supportsThinkingControl,
+        ThinkingMode thinkingMode,
+        string? expectedReasoningEffort)
+    {
+        string? capturedBody = null;
+        var client = BuildClient(async request =>
+        {
+            capturedBody = await request.Content!.ReadAsStringAsync();
+            return JsonResponse(HttpStatusCode.OK, """
+                {"model":"qwen-vl","choices":[{"message":{"content":"{\"status\":\"ready\"}"}}]}
+                """);
+        });
+        var model = CreateModel() with
+        {
+            SupportsThinkingControl = supportsThinkingControl,
+            ThinkingMode = thinkingMode
+        };
+
+        await client.GenerateAsync(model, CreateRequest(CreateImage()));
+
+        var body = JsonSerializer.Deserialize<JsonElement>(capturedBody!);
+        if (expectedReasoningEffort is null)
+        {
+            Assert.False(body.TryGetProperty("reasoning_effort", out _));
+        }
+        else
+        {
+            Assert.Equal(expectedReasoningEffort, body.GetProperty("reasoning_effort").GetString());
+        }
+    }
+
+    [Theory]
     [InlineData("image/gif", 4, 4, false, "media type")]
     [InlineData("image/png", 5000, 4, false, "dimensions")]
     [InlineData("image/png", 4, 4, true, "checksum")]

@@ -1,0 +1,666 @@
+@using System.Globalization
+@using DreamGenClone.Application.RolePlay.Drama
+@using DreamGenClone.Domain.RolePlay.Drama
+@using DreamGenClone.Domain.RolePlay.Drama.State
+@using DreamGenClone.Web.Application.RolePlay
+@using DreamGenClone.Web.Application.RolePlay.Drama
+@using DreamGenClone.Web.Application.Sessions
+@using DreamGenClone.Web.Domain.RolePlay
+
+@*
+    B-170 T-S2-55 / EDITORS-S2 section 4.2: the engine choice and the Drama session step. The engine choice is required and
+    starts unselected (nothing is preselected). With Drama chosen, the Drama step is pre-filled from the scenario's
+    ScenarioSetup and EngineSettings.sessionDefaults and every value shows its source (A-20): Scenario, Engine default, or
+    Your choice once the operator changes it. A scenario whose setup is missing or invalid blocks creation with the named
+    diagnostic and a link to the scenario editor's Drama card. The legacy wizard is untouched: this component only offers
+    the engine cards and, for Drama, the session it writes before the genesis review (T-S2-56).
+*@
+
+@inject IDramaCatalogStore Store
+@inject IDramaSessionStore DramaSessions
+@inject IDramaSessionService Drama
+@inject ISessionService Sessions
+@inject IScenarioService Scenarios
+@inject NavigationManager Navigation
+
+<div class="drama-session-options">
+    @if (Mode == DramaSessionOptionsMode.EngineChoice)
+    {
+        <div class="card mb-3">
+            <div class="card-header"><h5 class="mb-0">Engine <span class="text-danger">*</span></h5></div>
+            <div class="card-body">
+                <p class="small text-muted">
+                    Choose which engine runs this session. The choice is required and nothing is preselected; the two
+                    engines do not share session data after creation.
+                </p>
+                <div class="row g-3">
+                    <div class="col-12 col-md-6">
+                        <div class="card h-100 @(Engine == RolePlayEngineKind.Legacy ? "border-primary" : string.Empty)">
+                            <div class="card-body">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="radio" name="drama-engine-choice"
+                                           id="engine-legacy"
+                                           checked="@(Engine == RolePlayEngineKind.Legacy)"
+                                           @onchange="@(args => OnEngineSelectedAsync(args, RolePlayEngineKind.Legacy))" />
+                                    <label class="form-check-label fw-semibold" for="engine-legacy">Classic role-play</label>
+                                </div>
+                                <div class="form-text mt-2">
+                                    The existing role-play engine: themes, persona profiles, and the transcript you know.
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-12 col-md-6">
+                        <div class="card h-100 @(Engine == RolePlayEngineKind.Drama ? "border-primary" : string.Empty)">
+                            <div class="card-body">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="radio" name="drama-engine-choice"
+                                           id="engine-drama"
+                                           checked="@(Engine == RolePlayEngineKind.Drama)"
+                                           @onchange="@(args => OnEngineSelectedAsync(args, RolePlayEngineKind.Drama))" />
+                                    <label class="form-check-label fw-semibold" for="engine-drama">Drama Engine</label>
+                                </div>
+                                <div class="form-text mt-2">
+                                    The Drama Engine: a scenario setup, genesis at session start, and the moment-by-moment
+                                    Drama workspace.
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                @if (ShowEngineRequired)
+                {
+                    <div class="text-danger small mt-2">Choose an engine to continue.</div>
+                }
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="card mb-3">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">Drama session</h5>
+                @if (_options is not null)
+                {
+                    <span class="small text-muted">Setup version @_options.SetupVersion</span>
+                }
+            </div>
+            <div class="card-body">
+                @if (_loadErrorCode is not null)
+                {
+                    <div class="alert alert-danger">
+                        <span class="fw-semibold">@_loadErrorCode</span>
+                        <span class="ms-1">@_loadErrorMessage</span>
+                        <div class="mt-2 small">
+                            <a href="@ScenarioEditorLink">Open this scenario's Drama card</a> to fix the setup, then come
+                            back to this step.
+                        </div>
+                    </div>
+                }
+                else if (_options is null)
+                {
+                    <div class="text-muted">Loading the scenario's Drama setup...</div>
+                }
+                else
+                {
+                    @if (_createErrorCode is not null)
+                    {
+                        <div class="alert alert-danger">
+                            <span class="fw-semibold">@_createErrorCode</span>
+                            <span class="ms-1">@_createErrorMessage</span>
+                        </div>
+                    }
+
+                    <h6 class="mt-1">Tendencies</h6>
+                    <p class="small text-muted">
+                        The scenario's enabled tendencies and their weights; influence is capped by the engine settings.
+                    </p>
+                    @if (_tendencies.Count == 0)
+                    {
+                        <div class="alert alert-info py-2 small">
+                            The scenario setup enables no tendency. The session runs without a tendency bias.
+                        </div>
+                    }
+                    else
+                    {
+                        <table class="table table-sm align-middle">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Tendency</th>
+                                    <th scope="col">Weight</th>
+                                    <th scope="col">Source</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var tendency in _tendencies)
+                                {
+                                    <tr>
+                                        <td>@tendency.Label</td>
+                                        <td style="max-width: 8rem;">
+                                            <input type="number" class="form-control form-control-sm"
+                                                   step="0.05" min="0"
+                                                   value="@tendency.Weight.ToString(CultureInfo.InvariantCulture)"
+                                                   @onchange="@(args => OnTendencyWeightChanged(tendency, args))" />
+                                        </td>
+                                        <td>
+                                            <span class="badge @SourceClass(tendency.Source)">@SourceLabel(tendency.Source)</span>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    }
+
+                    <div class="row g-3 mt-1">
+                        <div class="col-12 col-md-4">
+                            <label class="form-label small fw-semibold">Tendency influence</label>
+                            <input type="number" class="form-control form-control-sm" step="0.01" min="0"
+                                   max="@_options.TendencyInfluenceCap.ToString(CultureInfo.InvariantCulture)"
+                                   value="@_tendencyInfluence.ToString(CultureInfo.InvariantCulture)"
+                                   @onchange="OnTendencyInfluenceChanged" />
+                            <div class="form-text">
+                                0 to @_options.TendencyInfluenceCap.ToString(CultureInfo.InvariantCulture).
+                                <span class="badge @SourceClass(_tendencyInfluenceSource)">@SourceLabel(_tendencyInfluenceSource)</span>
+                            </div>
+                        </div>
+                        <div class="col-12 col-md-4">
+                            <label class="form-label small fw-semibold">Crossing propensity scale</label>
+                            <input type="number" class="form-control form-control-sm" step="0.01" min="0"
+                                   value="@_crossingScale.ToString(CultureInfo.InvariantCulture)"
+                                   @onchange="OnCrossingScaleChanged" />
+                            <div class="form-text">
+                                Scales every crossing check's propensity.
+                                <span class="badge @SourceClass(_crossingScaleSource)">@SourceLabel(_crossingScaleSource)</span>
+                            </div>
+                        </div>
+                        <div class="col-12 col-md-4">
+                            <label class="form-label small fw-semibold">Arrangement</label>
+                            <input type="text" class="form-control form-control-sm"
+                                   value="@_arrangement" @onchange="OnArrangementChanged" />
+                            <div class="form-text">
+                                The starting arrangement (for example none, secret-affair, open, hotwife, swinging,
+                                shared).
+                                <span class="badge @SourceClass(_arrangementSource)">@SourceLabel(_arrangementSource)</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <h6 class="mt-4">Intensity</h6>
+                    <div class="row g-3">
+                        <div class="col-12 col-md-4">
+                            <label class="form-label small fw-semibold">Floor</label>
+                            <select class="form-select form-select-sm" value="@RungValue(_floor)"
+                                    @onchange="OnFloorChanged">
+                                @foreach (var rung in _options.Rungs)
+                                {
+                                    <option value="@RungValue(rung.Rung)">@rung.Rung — @rung.Label</option>
+                                }
+                            </select>
+                            <div class="form-text">
+                                <span class="badge @SourceClass(_floorSource)">@SourceLabel(_floorSource)</span>
+                            </div>
+                        </div>
+                        <div class="col-12 col-md-4">
+                            <label class="form-label small fw-semibold">Ceiling</label>
+                            <select class="form-select form-select-sm" value="@RungValue(_ceiling)"
+                                    @onchange="OnCeilingChanged">
+                                @foreach (var rung in _options.Rungs)
+                                {
+                                    <option value="@RungValue(rung.Rung)">@rung.Rung — @rung.Label</option>
+                                }
+                            </select>
+                            <div class="form-text">
+                                <span class="badge @SourceClass(_ceilingSource)">@SourceLabel(_ceilingSource)</span>
+                            </div>
+                        </div>
+                        <div class="col-12 col-md-4">
+                            <label class="form-label small fw-semibold">Pin (optional)</label>
+                            <select class="form-select form-select-sm" value="@PinValue" @onchange="OnPinChanged">
+                                <option value="">(no pin)</option>
+                                @foreach (var rung in _options.Rungs)
+                                {
+                                    <option value="@RungValue(rung.Rung)">@rung.Rung — @rung.Label</option>
+                                }
+                            </select>
+                            <div class="form-text">
+                                A pinned band ignores the envelope's movement between the floor and the ceiling.
+                            </div>
+                        </div>
+                    </div>
+
+                    <h6 class="mt-4">Who controls each agent</h6>
+                    <table class="table table-sm align-middle">
+                        <thead>
+                            <tr>
+                                <th scope="col">Agent</th>
+                                <th scope="col">Control</th>
+                                <th scope="col">Source</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var member in _cast)
+                            {
+                                <tr>
+                                    <td>@member.DisplayName</td>
+                                    <td style="max-width: 12rem;">
+                                        <select class="form-select form-select-sm" value="@member.Control.ToString()"
+                                                @onchange="@(args => OnCastControlChanged(member, args))">
+                                            <option value="@nameof(AgentControl.Engine)">Engine auto-plays</option>
+                                            <option value="@nameof(AgentControl.Operator)">Operator controls</option>
+                                        </select>
+                                    </td>
+                                    <td>
+                                        <span class="badge @SourceClass(member.Source)">@SourceLabel(member.Source)</span>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+
+                    <h6 class="mt-4">Genesis</h6>
+                    <div class="form-check">
+                        <input class="form-check-input" type="radio" name="drama-genesis-mode" id="genesis-review"
+                               checked="@(_genesisMode == GenesisMode.Review)"
+                               @onchange="@(OnReviewModeSelected)" />
+                        <label class="form-check-label" for="genesis-review">
+                            Review the genesis draft before the session starts
+                        </label>
+                    </div>
+                    <div class="form-check">
+                        <input class="form-check-input" type="radio" name="drama-genesis-mode" id="genesis-auto"
+                               checked="@(_genesisMode == GenesisMode.AutoAccept)"
+                               @onchange="@(OnAutoAcceptModeSelected)" />
+                        <label class="form-check-label" for="genesis-auto">
+                            Auto-accept genesis and open the workspace
+                        </label>
+                    </div>
+                    <div class="form-check mt-2">
+                        <input class="form-check-input" type="checkbox" id="drama-auto-play" checked="@_autoPlay"
+                               @onchange="@(args => _autoPlay = (bool)(args.Value ?? false))" />
+                        <label class="form-check-label" for="drama-auto-play">Auto-play the first steps</label>
+                    </div>
+
+                    <div class="d-flex gap-2 mt-4">
+                        <button class="btn btn-success" type="button" @onclick="CreateAsync" disabled="@_creating">
+                            @(_creating ? "Creating…" : "Create Drama session")
+                        </button>
+                        <span class="small text-muted align-self-center">
+                            Writes the session in <span class="fw-semibold">Genesis</span>
+                            @if (_genesisMode == GenesisMode.Review)
+                            {
+                                <span>and opens the genesis review.</span>
+                            }
+                            else
+                            {
+                                <span>and opens the workspace after genesis.</span>
+                            }
+                        </span>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    /// <summary>Which part of the session-creation flow this instance renders.</summary>
+    [Parameter, EditorRequired]
+    public DramaSessionOptionsMode Mode { get; set; }
+
+    /// <summary>The scenario selected in step 1; the Drama step resolves its setup from it.</summary>
+    [Parameter]
+    public string? ScenarioId { get; set; }
+
+    /// <summary>The session title from step 1.</summary>
+    [Parameter]
+    public string? Title { get; set; }
+
+    /// <summary>The engine chosen so far; null means nothing is chosen yet.</summary>
+    [Parameter]
+    public RolePlayEngineKind? Engine { get; set; }
+
+    /// <summary>True when the host wants the required-choice message shown (the operator tried to continue).</summary>
+    [Parameter]
+    public bool ShowEngineRequired { get; set; }
+
+    /// <summary>Raised when the operator picks an engine.</summary>
+    [Parameter]
+    public EventCallback<RolePlayEngineKind> EngineChanged { get; set; }
+
+    private DramaSessionOptionSet? _options;
+    private string? _loadErrorCode;
+    private string? _loadErrorMessage;
+    private string? _createErrorCode;
+    private string? _createErrorMessage;
+    private string? _loadedKey;
+    private bool _creating;
+
+    private readonly List<DramaTendencyOption> _tendencies = [];
+    private readonly List<DramaCastControlOption> _cast = [];
+    private decimal _tendencyInfluence;
+    private DramaOptionSource _tendencyInfluenceSource = DramaOptionSource.Default;
+    private decimal _crossingScale;
+    private DramaOptionSource _crossingScaleSource = DramaOptionSource.Default;
+    private int _floor;
+    private DramaOptionSource _floorSource = DramaOptionSource.Default;
+    private int _ceiling;
+    private DramaOptionSource _ceilingSource = DramaOptionSource.Default;
+    /// <summary>The starting arrangement a session begins with when the scenario leaves it open.</summary>
+    private const string DefaultArrangement = "none";
+
+    private int? _pin;
+    private string _arrangement = DefaultArrangement;
+    private DramaOptionSource _arrangementSource = DramaOptionSource.Operator;
+    private GenesisMode _genesisMode = GenesisMode.Review;
+    private bool _autoPlay;
+
+    private string PinValue => _pin is int pin ? RungValue(pin) : string.Empty;
+
+    private string ScenarioEditorLink => "/scenarios/editor/" + Uri.EscapeDataString(ScenarioId ?? string.Empty);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Mode != DramaSessionOptionsMode.DramaStep)
+        {
+            return;
+        }
+
+        var key = ScenarioId ?? string.Empty;
+        if (string.Equals(_loadedKey, key, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _loadedKey = key;
+        await LoadOptionsAsync();
+    }
+
+    private async Task LoadOptionsAsync()
+    {
+        _options = null;
+        _loadErrorCode = null;
+        _loadErrorMessage = null;
+        _createErrorCode = null;
+        _createErrorMessage = null;
+        _tendencies.Clear();
+        _cast.Clear();
+        _pin = null;
+        _autoPlay = false;
+        _genesisMode = GenesisMode.Review;
+
+        if (string.IsNullOrWhiteSpace(ScenarioId))
+        {
+            _loadErrorCode = "DRAMA-CFG-002";
+            _loadErrorMessage = "Field='scenarioId': choose a scenario in step 1 before the Drama session step.";
+            return;
+        }
+
+        try
+        {
+            var scenario = await Scenarios.GetScenarioAsync(ScenarioId);
+            if (scenario is null)
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-001",
+                    $"Scenario='{ScenarioId}': the scenario does not exist.");
+            }
+
+            var options = await DramaSessionCreation.LoadOptionsAsync(Store, scenario, CancellationToken.None);
+            Apply(options);
+            _options = options;
+        }
+        catch (DramaConfigurationException ex)
+        {
+            _loadErrorCode = ex.Code;
+            _loadErrorMessage = ex.Message;
+        }
+    }
+
+    private void Apply(DramaSessionOptionSet options)
+    {
+        _tendencyInfluence = options.TendencyInfluence.Value;
+        _tendencyInfluenceSource = options.TendencyInfluence.Source;
+        _crossingScale = options.CrossingPropensityScale.Value;
+        _crossingScaleSource = options.CrossingPropensityScale.Source;
+        _floor = options.IntensityFloor.Value;
+        _floorSource = options.IntensityFloor.Source;
+        _ceiling = options.IntensityCeiling.Value;
+        _ceilingSource = options.IntensityCeiling.Source;
+        // The scenario deliberately leaves the starting arrangement open, and an empty box made every create fail with
+        // DRAMA-CFG-002. It now starts at "none" as the operator's default; they can still type anything else.
+        _arrangement = string.IsNullOrWhiteSpace(options.Arrangement.Value) ? DefaultArrangement : options.Arrangement.Value;
+        _arrangementSource = options.Arrangement.Source;
+
+        _tendencies.Clear();
+        _tendencies.AddRange(options.Tendencies);
+        _cast.Clear();
+        _cast.AddRange(options.AgentControl);
+    }
+
+    private async Task OnEngineSelectedAsync(ChangeEventArgs args, RolePlayEngineKind engine)
+    {
+        if (args.Value is false)
+        {
+            return;
+        }
+
+        await EngineChanged.InvokeAsync(engine);
+    }
+
+    private void OnTendencyWeightChanged(DramaTendencyOption tendency, ChangeEventArgs args)
+    {
+        if (!TryParseDecimal(args.Value, out var weight))
+        {
+            return;
+        }
+
+        var index = _tendencies.FindIndex(candidate =>
+            string.Equals(candidate.TendencyId, tendency.TendencyId, StringComparison.Ordinal));
+        if (index < 0)
+        {
+            return;
+        }
+
+        _tendencies[index] = tendency with { Weight = weight, Source = DramaOptionSource.Operator };
+    }
+
+    private void OnTendencyInfluenceChanged(ChangeEventArgs args)
+    {
+        if (!TryParseDecimal(args.Value, out var value))
+        {
+            return;
+        }
+
+        _tendencyInfluence = value;
+        _tendencyInfluenceSource = DramaOptionSource.Operator;
+    }
+
+    private void OnCrossingScaleChanged(ChangeEventArgs args)
+    {
+        if (!TryParseDecimal(args.Value, out var value))
+        {
+            return;
+        }
+
+        _crossingScale = value;
+        _crossingScaleSource = DramaOptionSource.Operator;
+    }
+
+    private void OnArrangementChanged(ChangeEventArgs args)
+    {
+        _arrangement = args.Value?.ToString() ?? string.Empty;
+        _arrangementSource = DramaOptionSource.Operator;
+    }
+
+    private void OnFloorChanged(ChangeEventArgs args)
+    {
+        if (!TryParseInt(args.Value, out var value))
+        {
+            return;
+        }
+
+        _floor = value;
+        _floorSource = DramaOptionSource.Operator;
+    }
+
+    private void OnCeilingChanged(ChangeEventArgs args)
+    {
+        if (!TryParseInt(args.Value, out var value))
+        {
+            return;
+        }
+
+        _ceiling = value;
+        _ceilingSource = DramaOptionSource.Operator;
+    }
+
+    private void OnPinChanged(ChangeEventArgs args)
+    {
+        var value = args.Value?.ToString();
+        if (string.IsNullOrEmpty(value))
+        {
+            _pin = null;
+            return;
+        }
+
+        if (!TryParseInt(args.Value, out var pin))
+        {
+            return;
+        }
+
+        _pin = pin;
+    }
+
+    private void OnReviewModeSelected(ChangeEventArgs args)
+    {
+        if (args.Value is false)
+        {
+            return;
+        }
+
+        _genesisMode = GenesisMode.Review;
+    }
+
+    private void OnAutoAcceptModeSelected(ChangeEventArgs args)
+    {
+        if (args.Value is false)
+        {
+            return;
+        }
+
+        _genesisMode = GenesisMode.AutoAccept;
+    }
+
+    private void OnCastControlChanged(DramaCastControlOption member, ChangeEventArgs args)
+    {
+        var value = args.Value?.ToString();
+        var control = value switch
+        {
+            nameof(AgentControl.Engine) => AgentControl.Engine,
+            nameof(AgentControl.Operator) => AgentControl.Operator,
+            _ => throw new InvalidOperationException($"Unknown agent control '{value}'."),
+        };
+
+        var index = _cast.FindIndex(candidate =>
+            string.Equals(candidate.AgentId, member.AgentId, StringComparison.Ordinal));
+        if (index < 0)
+        {
+            return;
+        }
+
+        _cast[index] = member with { Control = control, Source = DramaOptionSource.Operator };
+    }
+
+    private async Task CreateAsync()
+    {
+        if (_options is null)
+        {
+            return;
+        }
+
+        _creating = true;
+        _createErrorCode = null;
+        _createErrorMessage = null;
+        try
+        {
+            var settings = DramaSessionCreation.BuildSettings(
+                _options,
+                _tendencyInfluence,
+                _crossingScale,
+                _floor,
+                _ceiling,
+                _pin,
+                _tendencies,
+                _cast,
+                _arrangement,
+                _genesisMode,
+                _autoPlay);
+
+            var result = await DramaSessionCreation.CreateAsync(
+                Sessions,
+                DramaSessions,
+                scenarioId: _options.ScenarioId,
+                title: Title ?? string.Empty,
+                personaCharacterId: null,
+                personaName: "You",
+                settings: settings,
+                seedValue: DramaSessionCreation.NewSeedValue(),
+                cancellationToken: CancellationToken.None);
+
+            if (settings.GenesisMode == GenesisMode.AutoAccept)
+            {
+                await Drama.AutoAcceptGenesisAsync(result.SessionId, CancellationToken.None);
+                Navigation.NavigateTo(RolePlayRoutes.GetDramaWorkspace(result.SessionId));
+                return;
+            }
+
+            Navigation.NavigateTo(result.Route);
+        }
+        catch (DramaConfigurationException ex)
+        {
+            _createErrorCode = ex.Code;
+            _createErrorMessage = ex.Message;
+        }
+        catch (InvalidOperationException ex)
+        {
+            _createErrorCode = "DRAMA-CFG-002";
+            _createErrorMessage = ex.Message;
+        }
+        finally
+        {
+            _creating = false;
+        }
+    }
+
+    private static string RungValue(int rung) => rung.ToString(CultureInfo.InvariantCulture);
+
+    private static bool TryParseDecimal(object? value, out decimal result)
+        => decimal.TryParse(
+            value?.ToString(),
+            NumberStyles.Number,
+            CultureInfo.InvariantCulture,
+            out result);
+
+    private static bool TryParseInt(object? value, out int result)
+        => int.TryParse(
+            value?.ToString(),
+            NumberStyles.Integer,
+            CultureInfo.InvariantCulture,
+            out result);
+
+    private static string SourceLabel(DramaOptionSource source) => source switch
+    {
+        DramaOptionSource.Scenario => "Scenario",
+        DramaOptionSource.Default => "Engine default",
+        DramaOptionSource.Operator => "Your choice",
+        _ => throw new InvalidOperationException($"Unknown option source '{source}'."),
+    };
+
+    private static string SourceClass(DramaOptionSource source) => source switch
+    {
+        DramaOptionSource.Scenario => "text-bg-info",
+        DramaOptionSource.Default => "text-bg-secondary",
+        DramaOptionSource.Operator => "text-bg-primary",
+        _ => throw new InvalidOperationException($"Unknown option source '{source}'."),
+    };
+}

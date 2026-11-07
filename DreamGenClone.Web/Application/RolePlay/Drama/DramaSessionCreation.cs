@@ -1,0 +1,585 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using DreamGenClone.Application.RolePlay.Drama;
+using DreamGenClone.Domain.RolePlay;
+using DreamGenClone.Domain.RolePlay.Drama;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+using DreamGenClone.Domain.RolePlay.Drama.State;
+using DreamGenClone.Web.Application.Sessions;
+using DreamGenClone.Web.Domain.RolePlay;
+using DreamGenClone.Web.Domain.Scenarios;
+
+namespace DreamGenClone.Web.Application.RolePlay.Drama;
+
+/// <summary>
+/// B-170 EDITORS-S2 section 4.2 / A-20: where a Drama session-creation value came from. The session-creation step shows it
+/// next to every value, so the operator sees which values the scenario states and which ones the engine defaults supply.
+/// </summary>
+public enum DramaOptionSource
+{
+    /// <summary>The scenario's <c>ScenarioSetup</c> entry states the value.</summary>
+    Scenario,
+
+    /// <summary><c>EngineSettings.sessionDefaults</c> supplies the value.</summary>
+    Default,
+
+    /// <summary>The operator chose the value on the session-creation step.</summary>
+    Operator,
+}
+
+/// <summary>One resolved value and the source that supplied it.</summary>
+public sealed record DramaSourceValue<T>(T Value, DramaOptionSource Source);
+
+/// <summary>B-170 T-S2-55 / EDITORS-S2 section 4.2: one tendency the scenario enables, with its weight and source.</summary>
+public sealed record DramaTendencyOption(string TendencyId, string Label, decimal Weight, DramaOptionSource Source);
+
+/// <summary>One selectable intensity rung, shown by its number and label (never by a raw id).</summary>
+public sealed record DramaRungOption(int Rung, string Label);
+
+/// <summary>B-170 T-S2-55: one Drama cast member's control ("who controls the husband"), with its source.</summary>
+public sealed record DramaCastControlOption(string AgentId, string DisplayName, AgentControl Control, DramaOptionSource Source);
+
+/// <summary>
+/// B-170 T-S2-55 / EDITORS-S2 section 4.2: the Drama options a session is pre-filled from. Every value is resolved from the
+/// scenario's setup or from <c>EngineSettings.sessionDefaults</c>; the operator may override the mutable ones on the
+/// session-creation step, which records it as <see cref="DramaOptionSource.Operator"/>.
+/// </summary>
+public sealed record DramaSessionOptionSet(
+    string ScenarioId,
+    string SetupEntryId,
+    int SetupVersion,
+    IReadOnlyList<DramaTendencyOption> Tendencies,
+    DramaSourceValue<decimal> TendencyInfluence,
+    decimal TendencyInfluenceCap,
+    DramaSourceValue<decimal> CrossingPropensityScale,
+    DramaSourceValue<int> IntensityFloor,
+    DramaSourceValue<int> IntensityCeiling,
+    IReadOnlyList<DramaRungOption> Rungs,
+    IReadOnlyList<DramaCastControlOption> AgentControl,
+    DramaSourceValue<string> Arrangement);
+
+/// <summary>The created Drama session and the review route it opens.</summary>
+public sealed record DramaSessionCreationResult(string SessionId, string Title, string Route);
+
+/// <summary>
+/// B-170 T-S2-55: the two parts of the session-creation flow <c>DramaSessionOptions</c> renders. One component serves both
+/// steps, so the engine choice and the Drama step cannot disagree about the chosen engine or the scenario.
+/// </summary>
+public enum DramaSessionOptionsMode
+{
+    /// <summary>The required Legacy | Drama radio cards (step 1).</summary>
+    EngineChoice,
+
+    /// <summary>The Drama session step that replaces the legacy steps 2 and 3.</summary>
+    DramaStep,
+}
+
+/// <summary>
+/// B-170 T-S2-55 / EDITORS-S2 section 4.2 / DATA-MODEL 4.4: the Drama session-creation step behind
+/// <c>DramaSessionOptions</c>. It resolves the scenario's Drama setup and the engine's session defaults, validates every
+/// required value with a named diagnostic, builds the <see cref="SessionSettings"/>, and writes the session header: the
+/// <c>RolePlaySession</c> row with <see cref="RolePlayEngineKind.Drama"/> and the <c>DramaSessions</c> row in
+/// <see cref="DramaSessionStatus.Genesis"/>. Creating the genesis draft itself belongs to
+/// <see cref="DreamGenClone.Application.RolePlay.Drama.IDramaSessionService"/>; the session-creation step only writes the
+/// header, so a missing or invalid setup always blocks before any LLM call.
+/// </summary>
+public static class DramaSessionCreation
+{
+    /// <summary>The engine settings row every session reads (DATA-MODEL 3.2).</summary>
+    public const string EngineSettingsEntryId = "engine";
+
+    /// <summary>The role binding a generated, non-main-line cast member uses (CONTENT-S2 section 3.13).</summary>
+    private const string BackgroundRole = "background";
+
+    /// <summary>The scope a scenario's own catalog entries live in.</summary>
+    public static string ScenarioScope(string scenarioId)    {
+        if (string.IsNullOrWhiteSpace(scenarioId))
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                "Field='scenarioId': a scenario id is required to resolve its Drama setup.");
+        }
+
+        return "Scenario:" + scenarioId;
+    }
+
+    /// <summary>
+    /// Resolves the scenario's Drama options. Every failure is a <see cref="DramaConfigurationException"/> naming the
+    /// catalog kind, entry id, and field, so the creation step can block and show the diagnostic instead of guessing.
+    /// </summary>
+    public static async Task<DramaSessionOptionSet> LoadOptionsAsync(
+        IDramaCatalogStore store,
+        Scenario scenario,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        ArgumentNullException.ThrowIfNull(scenario);
+
+        var scenarioId = scenario.Id;
+        var scope = ScenarioScope(scenarioId);
+
+        var setupEntry = await FindOnlySetupAsync(store, scenarioId, cancellationToken);
+        var setup = Parse<ScenarioSetup>(CatalogKinds.ScenarioSetup, setupEntry);
+
+        var (engine, engineEntry) = await LoadEngineSettingsAsync(store, scenarioId, cancellationToken);
+
+        var timeframe = await FindScopedEntryAsync(
+            store,
+            CatalogKinds.TimeframeProfile,
+            setup.TimeframeId,
+            scenarioId,
+            cancellationToken);
+        if (timeframe is null)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-001",
+                $"Kind='{CatalogKinds.TimeframeProfile}', EntryId='{setup.TimeframeId}', Scope='{scope}' or 'Global': "
+                + "the scenario setup names a timeframe that does not exist.");
+        }
+
+        // The setup's timeframe must be a readable profile; an invalid payload is a named diagnostic before creation.
+        Parse<TimeframeProfile>(CatalogKinds.TimeframeProfile, timeframe);
+
+        var rungs = await LoadRungsAsync(store, scenarioId, cancellationToken);
+        var tendencies = await LoadTendenciesAsync(store, scenarioId, setup, cancellationToken);
+        var cast = LoadCastControls(scenario, setup);
+
+        var defaults = engine.SessionDefaults
+            ?? throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Kind='{CatalogKinds.EngineSettings}', EntryId='{EngineSettingsEntryId}', Field='sessionDefaults': "
+                + "the engine settings row has no session defaults to pre-fill a session from.");
+        var floorSource = DramaOptionSource.Default;
+        var ceilingSource = DramaOptionSource.Default;
+        var floor = defaults.IntensityFloor;
+        var ceiling = defaults.IntensityCeiling;
+        if (setup.SessionDefaults is not null)
+        {
+            if (setup.SessionDefaults.IntensityFloor is int setupFloor)
+            {
+                floor = setupFloor;
+                floorSource = DramaOptionSource.Scenario;
+            }
+
+            if (setup.SessionDefaults.IntensityCeiling is int setupCeiling)
+            {
+                ceiling = setupCeiling;
+                ceilingSource = DramaOptionSource.Scenario;
+            }
+        }
+
+        var arrangementSource = DramaOptionSource.Operator;
+        var arrangement = string.Empty;
+        if (!string.IsNullOrWhiteSpace(setup.Arrangement))
+        {
+            arrangement = setup.Arrangement;
+            arrangementSource = DramaOptionSource.Scenario;
+        }
+
+        return new DramaSessionOptionSet(
+            scenarioId,
+            setupEntry.EntryId,
+            setupEntry.Version,
+            tendencies,
+            new DramaSourceValue<decimal>(defaults.TendencyInfluence, DramaOptionSource.Default),
+            engine.TendencyInfluenceCap,
+            new DramaSourceValue<decimal>(defaults.CrossingPropensityScale, DramaOptionSource.Default),
+            new DramaSourceValue<int>(floor, floorSource),
+            new DramaSourceValue<int>(ceiling, ceilingSource),
+            rungs,
+            cast,
+            new DramaSourceValue<string>(arrangement, arrangementSource));
+    }
+
+    /// <summary>
+    /// DATA-MODEL 4.4: builds the session settings from the resolved options and the operator's choices. Every required
+    /// value is validated here; an out-of-range or missing value is a named diagnostic, never a silent clamp.
+    /// </summary>
+    public static SessionSettings BuildSettings(
+        DramaSessionOptionSet options,
+        decimal tendencyInfluence,
+        decimal crossingPropensityScale,
+        int intensityFloor,
+        int intensityCeiling,
+        int? intensityPin,
+        IReadOnlyList<DramaTendencyOption> tendencies,
+        IReadOnlyList<DramaCastControlOption> castControl,
+        string? arrangement,
+        GenesisMode genesisMode,
+        bool autoPlay)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(tendencies);
+        ArgumentNullException.ThrowIfNull(castControl);
+
+        if (tendencyInfluence < 0m || tendencyInfluence > options.TendencyInfluenceCap)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Kind='{CatalogKinds.EngineSettings}', EntryId='{EngineSettingsEntryId}', Field='sessionDefaults.tendencyInfluence': "
+                + $"{tendencyInfluence} must be between 0 and the engine's cap {options.TendencyInfluenceCap}.");
+        }
+
+        if (crossingPropensityScale < 0m)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Kind='{CatalogKinds.EngineSettings}', EntryId='{EngineSettingsEntryId}', Field='sessionDefaults.crossingPropensityScale': "
+                + $"{crossingPropensityScale} must not be negative.");
+        }
+
+        if (options.Rungs.Count == 0)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-001",
+                $"Kind='{CatalogKinds.IntensityRung}': no active intensity rung exists, so the intensity band cannot be chosen.");
+        }
+
+        var minRung = options.Rungs[0].Rung;
+        var maxRung = options.Rungs[^1].Rung;
+        if (intensityFloor < minRung || intensityFloor > maxRung)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Field='intensity.floor': {intensityFloor} must be a rung between {minRung} and {maxRung}.");
+        }
+
+        if (intensityCeiling < minRung || intensityCeiling > maxRung)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Field='intensity.ceiling': {intensityCeiling} must be a rung between {minRung} and {maxRung}.");
+        }
+
+        if (intensityFloor > intensityCeiling)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Field='intensity': the floor {intensityFloor} must not be above the ceiling {intensityCeiling}.");
+        }
+
+        if (intensityPin is int pin && (pin < intensityFloor || pin > intensityCeiling))
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Field='intensity.pin': {pin} must be between the floor {intensityFloor} and the ceiling {intensityCeiling}.");
+        }
+
+        if (string.IsNullOrWhiteSpace(arrangement))
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                "Field='arrangement': choose the starting arrangement; the scenario setup does not state one.");
+        }
+
+        var tendencySettings = new List<TendencySetting>(tendencies.Count);
+        foreach (var tendency in tendencies)
+        {
+            if (tendency.Weight < 0m)
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"Kind='{CatalogKinds.TendencyBundle}', EntryId='{tendency.TendencyId}', Field='weight': "
+                    + $"{tendency.Weight} must not be negative.");
+            }
+
+            tendencySettings.Add(new TendencySetting(tendency.TendencyId, tendency.Weight));
+        }
+
+        var agentControl = new SortedDictionary<string, AgentControl>(StringComparer.Ordinal);
+        foreach (var member in castControl)
+        {
+            agentControl[member.AgentId] = member.Control;
+        }
+
+        if (agentControl.Count == 0)
+        {
+            throw new DramaConfigurationException(
+                "GEN-001",
+                $"Scenario='{options.ScenarioId}', Kind='{CatalogKinds.ScenarioSetup}', EntryId='{options.SetupEntryId}': "
+                + "the setup's cast is empty, so the session has no agents to control.");
+        }
+
+        return new SessionSettings(
+            tendencySettings,
+            tendencyInfluence,
+            crossingPropensityScale,
+            new IntensitySettings(intensityFloor, intensityCeiling, intensityPin),
+            agentControl,
+            arrangement,
+            genesisMode,
+            autoPlay);
+    }
+
+    /// <summary>
+    /// Writes the Drama session header: the <c>RolePlaySession</c> row with <see cref="RolePlayEngineKind.Drama"/> and the
+    /// <c>DramaSessions</c> row in <see cref="DramaSessionStatus.Genesis"/> whose settings are the resolved
+    /// <see cref="SessionSettings"/>. The returned route is the genesis review page (T-S2-56).
+    /// </summary>
+    public static async Task<DramaSessionCreationResult> CreateAsync(
+        ISessionService sessions,
+        IDramaSessionStore dramaSessions,
+        string scenarioId,
+        string title,
+        string? personaCharacterId,
+        string personaName,
+        SessionSettings settings,
+        long seedValue,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(sessions);
+        ArgumentNullException.ThrowIfNull(dramaSessions);
+        ArgumentNullException.ThrowIfNull(settings);
+
+        if (string.IsNullOrWhiteSpace(scenarioId))
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                "Field='scenarioId': a Drama session requires a scenario.");
+        }
+
+        if (string.IsNullOrWhiteSpace(title))
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                "Field='title': a Drama session requires a title.");
+        }
+
+        var session = new RolePlaySession
+        {
+            Title = title.Trim(),
+            EngineKind = RolePlayEngineKind.Drama,
+            ScenarioId = scenarioId,
+            Status = RolePlaySessionStatus.NotStarted,
+            PersonaCharacterId = personaCharacterId,
+            PersonaName = string.IsNullOrWhiteSpace(personaName) ? "You" : personaName.Trim(),
+            SceneImageProductionSchemaGeneration = SceneImageProductionSchema.CurrentGeneration,
+        };
+
+        await sessions.SaveRolePlaySessionAsync(session, cancellationToken);
+
+        var now = DateTime.UtcNow;
+        var record = new DramaSessionRecord(
+            session.Id,
+            scenarioId,
+            DramaSessionStatus.Genesis,
+            seedValue,
+            "{}",
+            JsonSerializer.Serialize(settings, DramaJson.Options),
+            -1,
+            null,
+            -1,
+            null,
+            now,
+            now);
+
+        await dramaSessions.UpsertSessionAsync(record, cancellationToken);
+
+        return new DramaSessionCreationResult(session.Id, session.Title, RolePlayRoutes.GetDramaGenesis(session.Id));
+    }
+
+    /// <summary>A fresh 64-bit session seed (B-193 8.4: every session starts from its own seed).</summary>
+    public static long NewSeedValue() => BitConverter.ToInt64(RandomNumberGenerator.GetBytes(8));
+
+    private static async Task<DramaCatalogEntry> FindOnlySetupAsync(
+        IDramaCatalogStore store,
+        string scenarioId,
+        CancellationToken cancellationToken)
+    {
+        var scope = ScenarioScope(scenarioId);
+        var active = await store.QueryAsync(CatalogKinds.ScenarioSetup, scope, DramaCatalogStatus.Active, cancellationToken);
+
+        DramaCatalogEntry? found = null;
+        foreach (var entry in active)
+        {
+            if (found is not null)
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"Scenario='{scenarioId}', Scope='{scope}': more than one active ScenarioSetup entry exists; "
+                    + "exactly one is required.");
+            }
+
+            found = entry;
+        }
+
+        if (found is null)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-001",
+                $"Kind='{CatalogKinds.ScenarioSetup}', Scope='{scope}': the scenario has no Drama setup, so a Drama "
+                + "session cannot be created. Add one in the scenario editor's Drama card.");
+        }
+
+        return found;
+    }
+
+    private static async Task<(EngineSettings Settings, DramaCatalogEntry Entry)> LoadEngineSettingsAsync(
+        IDramaCatalogStore store,
+        string scenarioId,
+        CancellationToken cancellationToken)
+    {
+        var engineEntry = await FindScopedEntryAsync(
+            store,
+            CatalogKinds.EngineSettings,
+            EngineSettingsEntryId,
+            scenarioId,
+            cancellationToken);
+        if (engineEntry is null)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-001",
+                $"Kind='{CatalogKinds.EngineSettings}', EntryId='{EngineSettingsEntryId}', Scope='Global': "
+                + "the engine settings row every session pre-fills from is missing.");
+        }
+
+        return (Parse<EngineSettings>(CatalogKinds.EngineSettings, engineEntry), engineEntry);
+    }
+
+    private static async Task<IReadOnlyList<DramaRungOption>> LoadRungsAsync(
+        IDramaCatalogStore store,
+        string scenarioId,
+        CancellationToken cancellationToken)
+    {
+        var entries = new SortedDictionary<string, DramaCatalogEntry>(StringComparer.Ordinal);
+        foreach (var entry in await store.QueryAsync(CatalogKinds.IntensityRung, "Global", DramaCatalogStatus.Active, cancellationToken))
+        {
+            entries[entry.EntryId] = entry;
+        }
+
+        foreach (var entry in await store.QueryAsync(CatalogKinds.IntensityRung, ScenarioScope(scenarioId), DramaCatalogStatus.Active, cancellationToken))
+        {
+            entries[entry.EntryId] = entry;
+        }
+
+        var rungs = new List<DramaRungOption>(entries.Count);
+        foreach (var entry in entries.Values)
+        {
+            var payload = Parse<IntensityRung>(CatalogKinds.IntensityRung, entry);
+            rungs.Add(new DramaRungOption(payload.Rung, payload.Label));
+        }
+
+        rungs.Sort((left, right) => left.Rung.CompareTo(right.Rung));
+        return rungs;
+    }
+
+    private static async Task<IReadOnlyList<DramaTendencyOption>> LoadTendenciesAsync(
+        IDramaCatalogStore store,
+        string scenarioId,
+        ScenarioSetup setup,
+        CancellationToken cancellationToken)
+    {
+        var result = new List<DramaTendencyOption>(setup.Tendencies.Count);
+        foreach (var tendency in setup.Tendencies)
+        {
+            var entry = await FindScopedEntryAsync(
+                store,
+                CatalogKinds.TendencyBundle,
+                tendency.TendencyId,
+                scenarioId,
+                cancellationToken);
+            if (entry is null)
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-001",
+                    $"Kind='{CatalogKinds.TendencyBundle}', EntryId='{tendency.TendencyId}': the scenario setup enables a "
+                    + "tendency that the catalog does not hold.");
+            }
+
+            result.Add(new DramaTendencyOption(
+                tendency.TendencyId,
+                entry.Title,
+                tendency.Weight,
+                DramaOptionSource.Scenario));
+        }
+
+        return result;
+    }
+
+    private static IReadOnlyList<DramaCastControlOption> LoadCastControls(
+        Scenario scenario,
+        ScenarioSetup setup)
+    {
+        var names = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var character in scenario.Characters)
+        {
+            if (!string.IsNullOrWhiteSpace(character.Name))
+            {
+                names[character.Id] = character.Name;
+            }
+        }
+
+        var result = new List<DramaCastControlOption>(setup.Cast.Count);
+        foreach (var member in setup.Cast)
+        {
+            // A background cast member is not part of the main line, so the setup is not required to have a scenario
+            // character for it: the engine plays it from its generated character definition. Every other role - the
+            // wife, the other man and the persona alike, since a persona is an ordinary character - must name a real
+            // character of this scenario.
+            var isBackground = string.Equals(member.Role, BackgroundRole, StringComparison.Ordinal);
+            if (!names.TryGetValue(member.AgentId, out var displayName))
+            {
+                if (!isBackground)
+                {
+                    throw new DramaConfigurationException(
+                        "GEN-011",
+                        $"Kind='{CatalogKinds.ScenarioSetup}', Field='cast', AgentId='{member.AgentId}': the setup binds an "
+                        + "agent that is not a character of this scenario.");
+                }
+
+                displayName = member.AgentId;
+            }
+
+            var control = member.Control == CastControl.OperatorChoice
+                ? AgentControl.Operator
+                : AgentControl.Engine;
+            result.Add(new DramaCastControlOption(member.AgentId, displayName, control, DramaOptionSource.Scenario));
+        }
+
+        return result;
+    }
+
+    private static async Task<DramaCatalogEntry?> FindScopedEntryAsync(
+        IDramaCatalogStore store,
+        string kind,
+        string entryId,
+        string scenarioId,
+        CancellationToken cancellationToken)
+    {
+        var scopes = new List<string>();
+        if (!string.IsNullOrWhiteSpace(scenarioId))
+        {
+            scopes.Add(ScenarioScope(scenarioId));
+        }
+
+        scopes.Add("Global");
+
+        foreach (var scope in scopes)
+        {
+            foreach (var entry in await store.QueryAsync(kind, scope, DramaCatalogStatus.Active, cancellationToken))
+            {
+                if (string.Equals(entry.EntryId, entryId, StringComparison.Ordinal))
+                {
+                    return entry;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private static T Parse<T>(string kind, DramaCatalogEntry entry)
+        where T : class
+    {
+        var payload = PayloadSchemaValidator.Validate(kind, entry.EntryId, entry.PayloadJson);
+        if (payload is T typed)
+        {
+            return typed;
+        }
+
+        throw new DramaConfigurationException(
+            "DRAMA-CFG-002",
+            $"Kind='{kind}', EntryId='{entry.EntryId}': payload is not a {typeof(T).Name}.");
+    }
+}

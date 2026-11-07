@@ -1,0 +1,36 @@
+@using DreamGenClone.Web.Application.RolePlay.Drama.Editors
+
+<select class="form-select form-select-sm"
+        value="@Model.GetText(Path)"
+        @onchange="OnChanged">
+    <option value="">(choose)</option>
+    @foreach (var option in Options)
+    {
+        <option value="@option">@option</option>
+    }
+</select>
+
+@code {
+    [Parameter, EditorRequired]
+    public DramaEditorModel Model { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public string Path { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public DramaFieldDescriptor Field { get; set; } = null!;
+
+    private IReadOnlyList<string> Options => Field.EnumValues is null ? Array.Empty<string>() : Field.EnumValues;
+
+    private void OnChanged(ChangeEventArgs args)
+    {
+        var value = args.Value?.ToString();
+        if (value is null || value.Length == 0)
+        {
+            Model.Clear(Path);
+            return;
+        }
+
+        Model.SetText(Path, value);
+    }
+}

@@ -17,5 +17,13 @@
   <ItemGroup>
     <ProjectReference Include="..\DreamGenClone.Web\DreamGenClone.csproj" />
     <ProjectReference Include="..\DreamGenClone.CorpusRunner\DreamGenClone.CorpusRunner.csproj" />
+    <ProjectReference Include="..\DreamGenClone.SessionHarness\DreamGenClone.SessionHarness.csproj" />
+    <ProjectReference Include="..\DreamGenClone.DbQuery\DreamGenClone.DbQuery.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="Architecture\rp-fallback-debt.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
   </ItemGroup>
 </Project>

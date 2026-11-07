@@ -56,9 +56,8 @@ public sealed class RolePlayMemoryOptions
     /// Global confidence threshold for semantic encounter-start detection.
     /// Applied universally across all themes. Detection fires when the LLM
     /// inference confidence meets or exceeds this value.
-    /// Default: 0.70.
     /// </summary>
-    public decimal EncounterStartConfidenceThreshold { get; init; } = 0.70m;
+    public decimal? EncounterStartConfidenceThreshold { get; init; }
 
     /// <summary>
     /// Number of prior interactions to include as context for semantic
@@ -74,7 +73,6 @@ public sealed class RolePlayMemoryOptions
     /// when the theme has no explicit encounter-completed mapping. Themes WITH a mapping
     /// use their per-theme ConfidenceMin/ConfidenceMax instead. Applied universally so
     /// encounter-end detection works for all themes.
-    /// Default: 0.70.
     /// </summary>
-    public decimal EncounterEndConfidenceThreshold { get; init; } = 0.70m;
+    public decimal? EncounterEndConfidenceThreshold { get; init; }
 }

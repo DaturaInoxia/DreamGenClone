@@ -1,0 +1,47 @@
+@using DreamGenClone.Web.Application.RolePlay.Drama.Editors
+
+@foreach (var index in Model.GetRowIndexes(Path))
+{
+    <div class="card mb-2">
+        <div class="card-body p-2">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="small fw-semibold">@ItemLabel @(index + 1)</span>
+                <button class="btn btn-sm btn-outline-danger" type="button" @onclick="@(() => Model.RemoveRow(Path, index))">Remove</button>
+            </div>
+            @foreach (var child in ChildFields)
+            {
+                <DramaField Model="Model"
+                            Field="@child"
+                            Path="@(DramaFieldPath.Child(Path, index, child.JsonPath))"
+                            Scope="@Scope"
+                            Bindings="Bindings" />
+            }
+        </div>
+    </div>
+}
+<button class="btn btn-sm btn-outline-secondary" type="button" @onclick="AddRow">+ Add @ItemLabel</button>
+
+@code {
+    [Parameter, EditorRequired]
+    public DramaEditorModel Model { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public string Path { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public DramaFieldDescriptor Field { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public string Scope { get; set; } = null!;
+
+    /// <summary>The role names the row fields' CEL contexts bind (see <c>DramaField.Bindings</c>).</summary>
+    [Parameter]
+    public IReadOnlyList<string> Bindings { get; set; } = Array.Empty<string>();
+
+    private string ItemLabel => Field.ItemLabel is null ? "Row" : Field.ItemLabel;
+
+    private IReadOnlyList<DramaFieldDescriptor> ChildFields => Field.Fields
+        ?? throw new InvalidOperationException($"List field '{Field.JsonPath}' has no child field descriptors.");
+
+    private void AddRow() => Model.AddRow(Path);
+}

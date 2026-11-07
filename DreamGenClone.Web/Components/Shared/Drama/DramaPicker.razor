@@ -1,0 +1,98 @@
+@using DreamGenClone.Application.RolePlay.Drama
+@using DreamGenClone.Domain.RolePlay.Drama
+@using DreamGenClone.Web.Application.RolePlay.Drama.Editors
+
+@inject IDramaCatalogStore Store
+
+<select class="form-select form-select-sm" value="@Value" @onchange="OnChanged" disabled="@_loading">
+    <option value="">(choose)</option>
+    @if (CurrentValueMissing)
+    {
+        <option value="@Value">(not available in this scope)</option>
+    }
+    @foreach (var entry in _entries)
+    {
+        <option value="@entry.EntryId">@entry.Title</option>
+    }
+</select>
+@if (_loading)
+{
+    <div class="form-text">Loading @Kind entries...</div>
+}
+else if (_entries.Count == 0)
+{
+    <div class="form-text">No active @Kind entries exist in scope @Scope.</div>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public string Kind { get; set; } = null!;
+
+    /// <summary>The scope to resolve entries in: Global, or Scenario:&lt;id&gt;.</summary>
+    [Parameter, EditorRequired]
+    public string Scope { get; set; } = null!;
+
+    /// <summary>The selected entry id. The picker shows the entry's title, never its id.</summary>
+    [Parameter]
+    public string? Value { get; set; }
+
+    [Parameter]
+    public EventCallback<string> ValueChanged { get; set; }
+
+    private IReadOnlyList<DramaCatalogEntry> _entries = Array.Empty<DramaCatalogEntry>();
+    private bool _loading;
+
+    private bool CurrentValueMissing
+        => !_loading
+            && Value is not null
+            && Value.Length > 0
+            && !_entries.Any(entry => string.Equals(entry.EntryId, Value, StringComparison.Ordinal));
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _loading = true;
+        var entries = await LoadEntriesAsync();
+        _entries = entries
+            .OrderBy(entry => entry.Title, StringComparer.Ordinal)
+            .ThenBy(entry => entry.EntryId, StringComparer.Ordinal)
+            .ToList();
+        _loading = false;
+    }
+
+    // A scenario-scoped entry may reference either a global entry or one of its own overrides (A-20); the scenario
+    // entry wins when both exist, exactly as the resolver decides a single entry at runtime.
+    private async Task<IReadOnlyList<DramaCatalogEntry>> LoadEntriesAsync()
+    {
+        if (!Scope.StartsWith("Scenario:", StringComparison.Ordinal))
+        {
+            return await Store.QueryAsync(Kind, Scope, DramaCatalogStatus.Active);
+        }
+
+        var merged = new Dictionary<string, DramaCatalogEntry>(StringComparer.Ordinal);
+        foreach (var entry in await Store.QueryAsync(Kind, "Global", DramaCatalogStatus.Active))
+        {
+            merged[entry.EntryId] = entry;
+        }
+
+        foreach (var entry in await Store.QueryAsync(Kind, Scope, DramaCatalogStatus.Active))
+        {
+            merged[entry.EntryId] = entry;
+        }
+
+        return merged.Values.ToList();
+    }
+
+    private async Task OnChanged(ChangeEventArgs args)
+    {
+        var value = args.Value?.ToString();
+        if (value is not null && value.Length > 0
+            && !_entries.Any(entry => string.Equals(entry.EntryId, value, StringComparison.Ordinal)))
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-001",
+                $"Picker for Kind='{Kind}' has no active entry for the selected value in scope '{Scope}'.");
+        }
+
+        await ValueChanged.InvokeAsync(value is null ? string.Empty : value);
+    }
+}

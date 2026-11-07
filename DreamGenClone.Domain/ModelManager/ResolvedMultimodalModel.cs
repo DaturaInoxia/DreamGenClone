@@ -36,4 +36,18 @@ public sealed record ResolvedMultimodalModel(
     double TopP,
     int MaxTokens,
     string? RuntimeRevision,
-    string? ArtifactRevision);
+    string? ArtifactRevision)
+{
+    /// <summary>
+    /// When true the model row declares that its thinking/reasoning trace can be suppressed, and
+    /// <see cref="ThinkingMode"/> decides whether it is.
+    /// </summary>
+    /// <remarks>
+    /// Image-prompt compilation is a short strict-JSON task: a reasoning model that thinks first spends
+    /// its whole <see cref="MaxTokens"/> budget on the trace and returns empty content (measured on
+    /// Qwen3.5-9B under LM Studio, 2026-11-05: 256/512 tokens consumed by reasoning, contentLen=0).
+    /// </remarks>
+    public bool SupportsThinkingControl { get; init; }
+
+    public ThinkingMode ThinkingMode { get; init; }
+}

@@ -162,6 +162,24 @@ public sealed class MediaEditImageEditingJobHandler : IDurableBackgroundJobHandl
             var instruction = FinalImagePromptPlanBuilder.BuildEditInstruction(
                 parts.Prompt,
                 [.. parts.References.Select(reference => (reference.SlotKind, reference.Description, reference.AssetContainerId, reference.Directions))]);
+
+            // A region edit (and an outpaint) are EDITs that also carry a mask (CASE-21 / CASE-24): the mask is what
+            // pins everything outside the rectangle (or outside the newly exposed strip), and the instruction names its
+            // geometry too so the model is told what the mask will enforce — the instruction and the mask can never
+            // disagree. An outpaint names the direction so the model generates the new strip and not a new frame; a
+            // region names the rectangle so the model changes only inside it.
+            //
+            // A compiled region run already carries the rectangle in its revision (the compiler appends it, so the
+            // operator sees it before running). This append is therefore idempotent: it only fires when the revision
+            // does NOT already state the rectangle — a preset or multi-angle run (which assemble their own instruction
+            // without compiling), or a caller that queued a region against a prompt that predates the clause. Without
+            // the guard a compiled run would carry the sentence twice.
+            if (plan.Operation.Outpaint is { } outpaint)
+                instruction = $"{instruction} Extend the image to the {outpaint.Direction.ToString().ToLowerInvariant()}; generate only the newly revealed strip and keep the existing area exactly as it is at input fidelity.";
+            if (plan.Operation.Region is { } region
+                && !instruction.Contains(region.ConfinementClause(), StringComparison.Ordinal))
+                instruction = $"{instruction} {region.ConfinementClause()}";
+
             var bytes = await ExecuteAsync(plan, instruction, parts.References, resolved, source, cancellationToken);
             stopwatch.Stop();
 
@@ -169,7 +187,8 @@ public sealed class MediaEditImageEditingJobHandler : IDurableBackgroundJobHandl
                 bytes, MediaEditOperationKind.Edit,
                 resolved.ModelIdentifier, resolved.ProviderName, resolved.ContentPolicy,
                 // Recorded because this is the only text the editor reads and it is NOT the queued prompt: the role
-                // clause is appended here, at send time, from the references that survived validation.
+                // clause and the region/outpaint geometry are appended here, at send time, so the recorded instruction
+                // is the exact text the model saw.
                 SentInstruction: instruction), cancellationToken);
 
             _logger.LogInformation(
@@ -316,12 +335,6 @@ public sealed class MediaEditImageEditingJobHandler : IDurableBackgroundJobHandl
     {
         var sourceFileName = $"{plan.SourceImageId}.png";
 
-        // A region edit (and an outpaint) are EDITs that also carry a mask (CASE-21 / CASE-24): the instruction is
-        // untouched, and the mask is what pins everything outside the rectangle (or outside the newly exposed strip).
-        // An outpaint also names its geometry in the instruction, so the model generates the new strip and not a new frame.
-        if (plan.Operation.Outpaint is { } outpaint)
-            prompt = $"{prompt} Extend the image to the {outpaint.Direction.ToString().ToLowerInvariant()}; generate only the newly revealed strip and keep the existing area exactly as it is at input fidelity.";
-
         using var mask = await BuildMaskAsync(plan, source, resolved, cancellationToken);
 
         // A confined run needs the source's own pixels again AFTER the render: the mask the host confines with is
@@ -436,11 +449,12 @@ public sealed class MediaEditImageEditingJobHandler : IDurableBackgroundJobHandl
     }
 
     /// <summary>
-    /// How far the host may crop a frame before it encodes it: it encodes whole VAE blocks, so a canvas that is not a
-    /// multiple of the block size comes back a few pixels smaller. A render that is smaller than this is a size this
-    /// cannot place back on its own frame, and is refused rather than shifted.
+    /// How far the host may round a frame's size at encode time: a VAE encodes whole blocks, so a canvas that is not a
+    /// multiple of the block size comes back up to one block smaller (a centred crop) or larger (the encoder pads it).
+    /// A render that differs from the frame by more than this is a size this cannot place back, and is refused rather
+    /// than shifted.
     /// </summary>
-    private const int MaxEncodeCropPixels = 8;
+    private const int MaxEncodeRoundingPixels = 8;
 
     /// <summary>
     /// The frame a confined render is blended back over, with the rectangle that confinement means ON that frame, or
@@ -507,8 +521,13 @@ public sealed class MediaEditImageEditingJobHandler : IDurableBackgroundJobHandl
                 var outputRow = outputAccessor.GetRowSpan(y);
                 for (var x = 0; x < rendered.Width; x++)
                 {
-                    var weight = alpha[x + offsetX, y + offsetY].PackedValue;
-                    var source = frame.Base[x + offsetX, y + offsetY];
+                    // A render that came back rounded down is a centred crop of the frame, and one that came back
+                    // rounded up is the encoder's padding; either way the frame sits at half the difference, clamped
+                    // to the frame so a padded edge reads the nearest source pixel instead of running off it.
+                    var frameX = Math.Clamp(x + offsetX, 0, frame.Base.Width - 1);
+                    var frameY = Math.Clamp(y + offsetY, 0, frame.Base.Height - 1);
+                    var weight = alpha[frameX, frameY].PackedValue;
+                    var source = frame.Base[frameX, frameY];
                     var edit = renderRow[x];
                     outputRow[x] = new Rgb24(
                         Blend(source.R, edit.R, weight),
@@ -524,22 +543,22 @@ public sealed class MediaEditImageEditingJobHandler : IDurableBackgroundJobHandl
     }
 
     /// <summary>
-    /// Where a render sits on the frame it was rendered from. The host crops a frame it cannot encode whole, taking
-    /// half the remainder from the leading edge of each axis, so the render arrives centred and this is the offset that
-    /// puts it back. A size that is neither the frame nor that crop fails here, by name: a misplaced render is
-    /// invisible in the code and obvious in the picture.
+    /// Where a render sits on the frame it was rendered from. The host encodes whole VAE blocks, so a frame whose size
+    /// is not a block multiple comes back rounded: down, as a centred crop of the frame (the inpaint encoder), or up,
+    /// as the encoder's padding. Either way the frame sits at half the difference; a render that differs by more than
+    /// one block fails here, by name: a misplaced render is invisible in the code and obvious in the picture.
     /// </summary>
     private static int AlignRender(int frameExtent, int renderExtent, string axis)
     {
-        var crop = frameExtent - renderExtent;
-        if (crop < 0 || crop > MaxEncodeCropPixels)
+        var rounding = frameExtent - renderExtent;
+        if (rounding < -MaxEncodeRoundingPixels || rounding > MaxEncodeRoundingPixels)
         {
             throw new InvalidOperationException(
                 $"A confined render came back {renderExtent}px along the {axis} of a {frameExtent}px frame, which is not "
-                + "the centred crop the host's encode node makes. Refused rather than placed wrongly.");
+                + "the VAE block rounding the source encoding makes. Refused rather than placed wrongly.");
         }
 
-        return crop / 2;
+        return rounding / 2;
     }
 
     /// <summary>The render's share of one channel, with the source keeping the rest.</summary>

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using DreamGenClone.Application.RolePlay;
 using DreamGenClone.Domain.RolePlay;
@@ -158,6 +159,7 @@ public sealed class SessionService : ISessionService
                         status = RolePlaySessionStatus.InProgress;
                     }
 
+                    listItem.EngineKind = rolePlay.EngineKind;
                     listItem.Title = string.IsNullOrWhiteSpace(rolePlay.Title) ? name : rolePlay.Title;
                     listItem.Status = status.ToString();
                     listItem.InteractionCount = rolePlay.Interactions.Count;
@@ -174,6 +176,218 @@ public sealed class SessionService : ISessionService
             results.Count,
             sessionType);
         return results;
+    }
+
+    public async Task<IReadOnlyList<RolePlaySessionSummary>> GetRolePlaySessionSummariesAsync(CancellationToken cancellationToken = default)
+    {
+        var results = new List<RolePlaySessionSummary>();
+
+        await using var connection = new SqliteConnection(_connectionString);
+        await connection.OpenAsync(cancellationToken);
+
+        await using (var command = connection.CreateCommand())
+        {
+            command.CommandText = """
+                SELECT Id, Name, PayloadJson, UpdatedUtc
+                FROM Sessions
+                WHERE SessionType = $sessionType
+                ORDER BY UpdatedUtc DESC;
+                """;
+            command.Parameters.AddWithValue("$sessionType", RolePlaySessionType);
+
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                var rowId = reader.GetString(0);
+                var rowName = reader.GetString(1);
+                var payloadJson = reader.IsDBNull(2) ? string.Empty : reader.GetString(2);
+                var updatedUtc = DateTime.TryParse(
+                    reader.GetString(3),
+                    CultureInfo.InvariantCulture,
+                    DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal,
+                    out var parsedUpdatedUtc)
+                    ? parsedUpdatedUtc
+                    : DateTime.UtcNow;
+
+                results.Add(BuildSessionSummary(rowId, rowName, payloadJson, updatedUtc));
+            }
+        }
+
+        await AttachAdaptiveRoleSummariesAsync(connection, results, cancellationToken);
+
+        _logger.LogInformation("Retrieved {Count} role-play session summaries", results.Count);
+        return results;
+    }
+
+    private RolePlaySessionSummary BuildSessionSummary(
+        string rowId,
+        string rowName,
+        string payloadJson,
+        DateTime updatedUtc)
+    {
+        RolePlaySessionSummary? parsed = null;
+        if (!string.IsNullOrWhiteSpace(payloadJson))
+        {
+            try
+            {
+                parsed = JsonSerializer.Deserialize<RolePlaySessionSummary>(payloadJson, JsonOptions);
+            }
+            catch (JsonException ex)
+            {
+                _logger.LogWarning(ex, "Could not read the role-play summary for session {SessionId}", rowId);
+            }
+        }
+
+        var summary = parsed ?? new RolePlaySessionSummary();
+
+        // The row is authoritative for identity. A malformed or older payload must still produce a
+        // usable row rather than take the whole page down with it.
+        summary.Id = rowId;
+        if (string.IsNullOrWhiteSpace(summary.Title))
+        {
+            summary.Title = rowName;
+        }
+
+        if (summary.ModifiedAt == default)
+        {
+            summary.ModifiedAt = updatedUtc;
+        }
+
+        if (summary.Status == RolePlaySessionStatus.NotStarted && summary.InteractionCount > 0)
+        {
+            summary.Status = RolePlaySessionStatus.InProgress;
+        }
+
+        return summary;
+    }
+
+    /// <summary>
+    /// Adds the two adaptive-state lookups the list renders (character roles and encounter profile
+    /// ids) with one small query. The full <see cref="DreamGenClone.Domain.RolePlay.AdaptiveScenarioState"/>
+    /// is deliberately not loaded here: it carries large semantic/snapshot blobs that a list row
+    /// never reads.
+    /// </summary>
+    private async Task AttachAdaptiveRoleSummariesAsync(
+        SqliteConnection connection,
+        IReadOnlyList<RolePlaySessionSummary> summaries,
+        CancellationToken cancellationToken)
+    {
+        if (summaries.Count == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            var summariesById = summaries.ToDictionary(s => s.Id, StringComparer.OrdinalIgnoreCase);
+
+            // SQLite's default host-parameter limit is 999. A session list can outgrow that, so the
+            // ids are queried in bounded batches instead of one giant IN clause.
+            const int batchSize = 400;
+            for (var start = 0; start < summaries.Count; start += batchSize)
+            {
+                var count = Math.Min(batchSize, summaries.Count - start);
+                await using var command = connection.CreateCommand();
+                var parameterNames = new List<string>(count);
+                for (var i = 0; i < count; i++)
+                {
+                    var parameterName = $"$id{i}";
+                    parameterNames.Add(parameterName);
+                    command.Parameters.AddWithValue(parameterName, summaries[start + i].Id);
+                }
+
+                command.CommandText = $"""
+                    SELECT SessionId, CharacterSnapshotsJson, CharacterEncounterProfileIdsJson
+                    FROM RolePlayV2AdaptiveStates
+                    WHERE SessionId IN ({string.Join(", ", parameterNames)});
+                    """;
+
+                await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+                while (await reader.ReadAsync(cancellationToken))
+                {
+                    if (!summariesById.TryGetValue(reader.GetString(0), out var summary))
+                    {
+                        continue;
+                    }
+
+                    if (!reader.IsDBNull(1))
+                    {
+                        ApplyCharacterRoles(summary, reader.GetString(1));
+                    }
+
+                    if (!reader.IsDBNull(2))
+                    {
+                        ApplyEncounterProfiles(summary, reader.GetString(2));
+                    }
+                }
+            }
+        }
+        catch (SqliteException ex)
+        {
+            // A database created before the V2 store existed has no role rows. The list is still
+            // complete; only the role/profile suffixes are absent.
+            _logger.LogDebug(ex, "Adaptive role summaries are unavailable; listing sessions without them");
+        }
+    }
+
+    private static void ApplyCharacterRoles(RolePlaySessionSummary summary, string snapshotsJson)
+    {
+        List<CharacterRoleSnapshot>? snapshots;
+        try
+        {
+            snapshots = JsonSerializer.Deserialize<List<CharacterRoleSnapshot>>(snapshotsJson, JsonOptions);
+        }
+        catch (JsonException)
+        {
+            return;
+        }
+
+        if (snapshots is null)
+        {
+            return;
+        }
+
+        foreach (var snapshot in snapshots)
+        {
+            if (!string.IsNullOrWhiteSpace(snapshot.CharacterId)
+                && !string.IsNullOrWhiteSpace(snapshot.CharacterRole))
+            {
+                summary.CharacterRoles[snapshot.CharacterId] = snapshot.CharacterRole;
+            }
+        }
+    }
+
+    private static void ApplyEncounterProfiles(RolePlaySessionSummary summary, string profilesJson)
+    {
+        Dictionary<string, string>? profiles;
+        try
+        {
+            profiles = JsonSerializer.Deserialize<Dictionary<string, string>>(profilesJson, JsonOptions);
+        }
+        catch (JsonException)
+        {
+            return;
+        }
+
+        if (profiles is null)
+        {
+            return;
+        }
+
+        foreach (var (characterId, profileId) in profiles)
+        {
+            if (!string.IsNullOrWhiteSpace(characterId) && !string.IsNullOrWhiteSpace(profileId))
+            {
+                summary.CharacterEncounterProfileIds[characterId] = profileId;
+            }
+        }
+    }
+
+    private sealed class CharacterRoleSnapshot
+    {
+        public string? CharacterId { get; set; }
+
+        public string? CharacterRole { get; set; }
     }
 
     public async Task<SessionExportEnvelope?> GetExportEnvelopeAsync(string sessionId, CancellationToken cancellationToken = default)

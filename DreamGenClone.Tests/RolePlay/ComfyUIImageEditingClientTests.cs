@@ -59,11 +59,15 @@ public sealed class ComfyUIImageEditingClientTests
             mask: mask).ToJsonString();
 
         Assert.Contains("\"LoadImageMask\"", json, StringComparison.Ordinal);
-        Assert.Contains("\"VAEEncodeForInpaint\"", json, StringComparison.Ordinal);
-        // Grow and feather are baked into the mask when it is built, so the graph reads it as-is.
-        Assert.Contains("\"grow_mask_by\":0", json, StringComparison.Ordinal);
-        // The sampler now starts from the masked latent instead of the encoder's output[2].
-        Assert.Contains("\"latent_image\":[\"42\",0]", json, StringComparison.Ordinal);
+        // The region recipe is VAEEncode + SetLatentNoiseMask: the source's own encoding, with the sampler confined to
+        // the mask. VAEEncodeForInpaint's grey inpaint fill bleeds across the mask boundary and is the visible seam
+        // (085) - it must never come back.
+        Assert.Contains("\"VAEEncode\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"SetLatentNoiseMask\"", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("VAEEncodeForInpaint", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("grow_mask_by", json, StringComparison.Ordinal);
+        // The sampler now starts from the masked source latent instead of the encoder's output[2].
+        Assert.Contains("\"latent_image\":[\"44\",0]", json, StringComparison.Ordinal);
         // The host FeatherMask node feathers the frame border, not an interior region, so it is never emitted.
         Assert.DoesNotContain("FeatherMask", json, StringComparison.Ordinal);
     }
@@ -124,6 +128,8 @@ public sealed class ComfyUIImageEditingClientTests
 
         Assert.Contains("\"latent_image\":[\"6\",2]", json, StringComparison.Ordinal);
         Assert.DoesNotContain("VAEEncodeForInpaint", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("SetLatentNoiseMask", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("VAEEncode", json, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -468,13 +474,14 @@ public sealed class ComfyUIImageEditingClientTests
         Assert.Equal("LoadImage", workflow["20"]!["class_type"]!.GetValue<string>());
         Assert.Equal("LoadImage", workflow["21"]!["class_type"]!.GetValue<string>());
         Assert.Equal("LoadImageMask", workflow["40"]!["class_type"]!.GetValue<string>());
-        Assert.Equal("VAEEncodeForInpaint", workflow["42"]!["class_type"]!.GetValue<string>());
+        Assert.Equal("VAEEncode", workflow["42"]!["class_type"]!.GetValue<string>());
+        Assert.Equal("SetLatentNoiseMask", workflow["44"]!["class_type"]!.GetValue<string>());
 
-        // Highest existing node is 42, so the chain starts at 43 and the sampler reads the LAST chain node.
-        Assert.Equal("LoraLoaderModelOnly", workflow["43"]!["class_type"]!.GetValue<string>());
-        Assert.Equal("LoraLoaderModelOnly", workflow["44"]!["class_type"]!.GetValue<string>());
-        Assert.Equal(new JsonArray("43", 0).ToJsonString(), workflow["44"]!["inputs"]!["model"]!.ToJsonString());
-        Assert.Equal(new JsonArray("44", 0).ToJsonString(), workflow["7"]!["inputs"]!["model"]!.ToJsonString());
+        // Highest existing node is 44 (the latent mask), so the chain starts at 45 and the sampler reads the LAST chain node.
+        Assert.Equal("LoraLoaderModelOnly", workflow["45"]!["class_type"]!.GetValue<string>());
+        Assert.Equal("LoraLoaderModelOnly", workflow["46"]!["class_type"]!.GetValue<string>());
+        Assert.Equal(new JsonArray("45", 0).ToJsonString(), workflow["46"]!["inputs"]!["model"]!.ToJsonString());
+        Assert.Equal(new JsonArray("46", 0).ToJsonString(), workflow["7"]!["inputs"]!["model"]!.ToJsonString());
     }
 
     /// <summary>

@@ -48,7 +48,7 @@ public static class CameraHolderBodyStatement
         return $"""
             {Marker} (first-person POV: the camera is the holder's own eyes):
             - This is a FIRST-PERSON POV photograph: the frame is what the camera holder sees from where they stand, at their own eye height, looking straight ahead at the subject.
-            - The only parts of the camera holder inside the picture are: {phrase}. They are in the NEAR FOREGROUND, closest to the lens, entering from the BOTTOM EDGE of the frame: the hands reach forward from below the picture with the forearms foreshortened and receding back toward the camera, and the top of the hips shows at the very bottom of the frame.
+            - The only parts of the camera holder inside the picture are: {phrase}. They are in the NEAR FOREGROUND, closest to the lens, at the bottom of the frame: the hands reach forward from below the picture with the forearms foreshortened and receding back toward the camera, and the top of the hips shows at the very bottom of the frame.
             - They are the CAMERA's body, not the subject's: the hands come from OUTSIDE the picture toward the subject, never out of the subject's own arms, and nothing is attached to the subject's body where they hold.
             - Everything else of the camera holder is behind the camera and never appears: no head, no face, no hair, no shoulders, no chest, no further torso, no legs. There is no second person behind the subject — the body the contacts name IS this camera.
             """;

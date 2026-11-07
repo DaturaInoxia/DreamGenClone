@@ -1,0 +1,13 @@
+/* B-170 T-S2-57: covert and private channels are marked; the Normal channel keeps the legacy transcript styling. */
+.rw-transcript-covert {
+    display: block;
+    color: #b9a2e0;
+    font-style: italic;
+}
+
+.rw-transcript-private {
+    display: block;
+    color: #93aec9;
+    font-style: italic;
+    opacity: 0.92;
+}

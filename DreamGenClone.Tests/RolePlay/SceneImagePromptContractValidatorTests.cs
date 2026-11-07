@@ -235,8 +235,18 @@ public sealed class SceneImagePromptContractValidatorTests
     [Theory]
     [InlineData("A close view from above in which her whole body lies across the frame, head low over the bench.")]
     [InlineData("Her back is to the lens and her face is turned away toward the tin wall.")]
+    // The camera holder's visible body legitimately enters the picture at the frame's bottom edge. The projection TELLS
+    // the caption writer to say so, so refusing this wording was a self-contradiction that failed every corrective pass
+    // (reported live 2026-11-06).
+    [InlineData("A first-person view in which his hand enters the picture at the bottom edge of the frame, in the near foreground.")]
     public void ValidateNoFrameExclusions_AcceptsWhatTheFrameContains(string caption)
         => Assert.Empty(SceneImagePromptContractValidator.ValidateNoFrameExclusions(caption));
+
+    [Theory]
+    [InlineData("Her head disappears past the edge of the frame, leaving her torso in view.")]
+    [InlineData("The framing is cropped at the frame so only her shoulders are shown.")]
+    public void ValidateNoFrameExclusions_RefusesAnEdgeThatRemovesAPerson(string caption)
+        => Assert.Single(SceneImagePromptContractValidator.ValidateNoFrameExclusions(caption));
 
     [Fact]
     public void ValidateThirdPerson_RefusesAFirstPersonShotDescription()
@@ -278,6 +288,24 @@ public sealed class SceneImagePromptContractValidatorTests
             "The person on the LEFT, Becky, kneels in the CENTER.",
             Projection(),
             bindings: [Binding("p-becky")]);
+
+        Assert.Empty(violations);
+    }
+
+    /// <summary>
+    /// A character LoRA is an identity anchor even though the appearance text was deliberately removed (B-166 D6/D9):
+    /// the trigger token names the person and the artifact carries their identity. The name check must not refuse a
+    /// name whose only anchor is the LoRA this render applies.
+    /// </summary>
+    [Fact]
+    public void Validate_AcceptsANameAnchoredByACharacterLora()
+    {
+        var violations = SceneImagePromptContractValidator.Validate(
+            "The person on the LEFT, Becky, kneels in the CENTER.",
+            Projection(),
+            bindings: null,
+            textDescribedNames: new HashSet<string>(StringComparer.OrdinalIgnoreCase),
+            loraAnchoredNames: new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Becky" });
 
         Assert.Empty(violations);
     }

@@ -125,9 +125,9 @@ public static class SceneImagePovProjection
         CAMERA HOLDER'S VISIBLE BODY. The operator writes that note in their own words and it may be as short as "hands
         on her hips": it is a NOTE TO EXPAND, not a finished clause — state it INSIDE the caption, in the same
         continuous paragraph as the in-frame subject, at the point where their body sits in the frame, saying where those
-        parts enter the frame and how much of them is visible. Never a separate sentence at the end, never a numbered
-        list, and never a note about the camera. They are the CAMERA's OWN BODY: his hands come into the picture from
-        BELOW THE BOTTOM EDGE of the frame, in the near foreground and foreshortened toward the subject, and the rest of
+        parts sit in the picture and how much of them is visible. Never a separate sentence at the end, never a numbered
+        list, and never a note about the camera. They are the CAMERA's OWN BODY: his hands come into the picture at the
+        bottom of the frame, in the near foreground and foreshortened toward the subject, and the rest of
         him — face, head, hair, shoulders, chest — is behind the camera and not in the picture. Name the parts with their
         owner ("his hands", "his hips"), never as growths on the subject, never merging the two bodies, never describing
         the subject's own hands where his are, and never inventing a part the note does not name. The camera holder
@@ -637,7 +637,7 @@ public static class SceneImagePovProjection
             // them to write an image prompt, which is the one thing the field exists to avoid.
             sb.AppendLine("- CAMERA HOLDER'S VISIBLE BODY (part of the caption, not an addendum — state it IN the paragraph, as a separate person behind the in-frame subject). This is the operator's own short note, NOT a finished clause:");
             sb.AppendLine($"  \"{projection.CameraHolderParts}\"");
-            sb.AppendLine("  Expand it into one or two clauses of the caption: where those parts enter the frame and how much of them is visible (a hand at the frame edge, forearms only, his hips level with hers), and what they touch. Keep every body part it names, add no body part it does not name, and add no face, head or hair. Never re-word the relation as the subject being behind the camera, never attach these parts to the subject, and never write that anyone is alone.");
+            sb.AppendLine("  Expand it into one or two clauses of the caption: where those parts sit in the picture and how much of them is visible (a hand at the bottom of the frame, forearms only, his hips level with hers), and what they touch. Keep every body part it names, add no body part it does not name, and add no face, head or hair. Never re-word the relation as the subject being behind the camera, never attach these parts to the subject, and never write that anyone is alone.");
         }
         sb.AppendLine(projection.OutOfFrame.Count == 0
             ? "- Nobody else is in the picture."

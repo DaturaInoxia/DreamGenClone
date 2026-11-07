@@ -2749,6 +2749,161 @@ public sealed class SqlitePersistence : ISqlitePersistence
             _logger.LogInformation("Migrated: created ScenarioEngineSettings table");
         }
 
+        // -- Drama Engine (B-170) -------------------------------------------------------
+        // DATA-MODEL sections 2.1-2.8. Idempotent: every statement is guarded, so running
+        // InitializeAsync twice (or on an existing database) succeeds without changes.
+        var dramaSchemaCommand = connection.CreateCommand();
+        dramaSchemaCommand.CommandText = """
+            CREATE TABLE IF NOT EXISTS DramaCatalogEntries (
+                Kind TEXT NOT NULL,
+                EntryId TEXT NOT NULL,
+                Version INTEGER NOT NULL,
+                Scope TEXT NOT NULL,
+                Status TEXT NOT NULL,
+                Origin TEXT NOT NULL,
+                PackVersion TEXT NULL,
+                Title TEXT NOT NULL,
+                Description TEXT NOT NULL,
+                SourceJson TEXT NOT NULL,
+                PayloadJson TEXT NOT NULL,
+                PayloadHash TEXT NOT NULL,
+                CreatedUtc TEXT NOT NULL,
+                CreatedBy TEXT NOT NULL,
+                PRIMARY KEY (Kind, EntryId, Scope, Version)
+            );
+            CREATE INDEX IF NOT EXISTS IX_DramaCatalogEntries_Kind_Scope_Status
+                ON DramaCatalogEntries (Kind, Scope, Status);
+
+            CREATE TABLE IF NOT EXISTS DramaContentPackState (
+                PackId TEXT NOT NULL PRIMARY KEY,
+                PackVersion TEXT NOT NULL,
+                PackHash TEXT NOT NULL,
+                AppliedUtc TEXT NOT NULL,
+                ReportJson TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS DramaSessions (
+                SessionId TEXT NOT NULL PRIMARY KEY,
+                ScenarioId TEXT NOT NULL,
+                Status TEXT NOT NULL,
+                SeedValue INTEGER NOT NULL,
+                PinnedCatalogJson TEXT NOT NULL,
+                SettingsJson TEXT NOT NULL,
+                HeadStepIndex INTEGER NOT NULL,
+                HeadStateHash TEXT NULL,
+                ProjectionStepIndex INTEGER NOT NULL,
+                CompletionJson TEXT NULL,
+                CreatedUtc TEXT NOT NULL,
+                UpdatedUtc TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS IX_DramaSessions_Scenario ON DramaSessions (ScenarioId);
+
+            CREATE TABLE IF NOT EXISTS DramaGenesisSeeds (
+                SessionId TEXT NOT NULL PRIMARY KEY,
+                Status TEXT NOT NULL,
+                Mode TEXT NOT NULL,
+                SeedJson TEXT NOT NULL,
+                DiagnosticsJson TEXT NOT NULL,
+                AcceptedBy TEXT NULL,
+                AcceptedUtc TEXT NULL,
+                DerivedFromSessionId TEXT NULL,
+                CreatedUtc TEXT NOT NULL,
+                UpdatedUtc TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS DramaSteps (
+                StepId TEXT NOT NULL PRIMARY KEY,
+                SessionId TEXT NOT NULL,
+                StepIndex INTEGER NOT NULL,
+                Attempt INTEGER NOT NULL,
+                Status TEXT NOT NULL,
+                Kind TEXT NOT NULL,
+                ParentStepId TEXT NULL,
+                InputJson TEXT NOT NULL,
+                PlanJson TEXT NULL,
+                IntentionsJson TEXT NULL,
+                EligibilityJson TEXT NULL,
+                DrawsJson TEXT NOT NULL,
+                RendersJson TEXT NULL,
+                VerificationJson TEXT NULL,
+                FactsJson TEXT NULL,
+                DeltasJson TEXT NULL,
+                ClockStart INTEGER NULL,
+                ClockEnd INTEGER NULL,
+                StateHashBefore TEXT NULL,
+                StateHashAfter TEXT NULL,
+                FailureJson TEXT NULL,
+                TurnId TEXT NULL,
+                CreatedUtc TEXT NOT NULL
+            );
+            CREATE UNIQUE INDEX IF NOT EXISTS UX_DramaSteps_Committed
+                ON DramaSteps (SessionId, StepIndex) WHERE Status = 'Committed';
+            CREATE INDEX IF NOT EXISTS IX_DramaSteps_Session
+                ON DramaSteps (SessionId, StepIndex, Attempt);
+
+            CREATE TABLE IF NOT EXISTS DramaLlmCalls (
+                CallId TEXT NOT NULL PRIMARY KEY,
+                SessionId TEXT NOT NULL,
+                StepId TEXT NOT NULL,
+                Role TEXT NOT NULL,
+                Purpose TEXT NOT NULL,
+                Attempt INTEGER NOT NULL,
+                ModelIdentifier TEXT NOT NULL,
+                ProviderName TEXT NOT NULL,
+                RequestJson TEXT NULL,
+                ResponseText TEXT NOT NULL,
+                ParsedJson TEXT NULL,
+                DurationMs INTEGER NOT NULL,
+                CreatedUtc TEXT NOT NULL,
+                CompactedUtc TEXT NULL
+            );
+            CREATE INDEX IF NOT EXISTS IX_DramaLlmCalls_Session_Step
+                ON DramaLlmCalls (SessionId, StepId);
+
+            CREATE TABLE IF NOT EXISTS DramaStateSnapshots (
+                SessionId TEXT NOT NULL,
+                StepIndex INTEGER NOT NULL,
+                StateHash TEXT NOT NULL,
+                StateJson TEXT NOT NULL,
+                CreatedUtc TEXT NOT NULL,
+                PRIMARY KEY (SessionId, StepIndex)
+            );
+
+            CREATE TABLE IF NOT EXISTS DramaFacts (
+                FactId TEXT NOT NULL,
+                SessionId TEXT NOT NULL,
+                StepIndex INTEGER NOT NULL,
+                FactTypeId TEXT NOT NULL,
+                ArgsJson TEXT NOT NULL,
+                Provenance TEXT NOT NULL,
+                Channel TEXT NOT NULL,
+                Truth INTEGER NOT NULL,
+                ClockMinute INTEGER NOT NULL,
+                IsMilestone INTEGER NOT NULL,
+                PlannedCheckId TEXT NULL,
+                EvidenceSpan TEXT NULL,
+                PRIMARY KEY (SessionId, FactId)
+            );
+            CREATE INDEX IF NOT EXISTS IX_DramaFacts_Session_Type
+                ON DramaFacts (SessionId, FactTypeId, StepIndex);
+
+            CREATE TABLE IF NOT EXISTS DramaBeliefs (
+                SessionId TEXT NOT NULL,
+                HolderId TEXT NOT NULL,
+                PropositionKey TEXT NOT NULL,
+                BelievedValue INTEGER NOT NULL,
+                Confidence TEXT NOT NULL,
+                Level INTEGER NOT NULL,
+                AboutAgentId TEXT NULL,
+                Pretence TEXT NOT NULL,
+                SourceFactId TEXT NULL,
+                StepIndex INTEGER NOT NULL,
+                PRIMARY KEY (SessionId, HolderId, PropositionKey)
+            );
+            """;
+        await dramaSchemaCommand.ExecuteNonQueryAsync(cancellationToken);
+        _logger.LogInformation("Ensured Drama Engine (B-170) tables and indexes exist");
+
         _logger.LogInformation("SQLite persistence initialized using {ConnectionString}", _options.ConnectionString);
     }
 

@@ -1,0 +1,632 @@
+using System.Text.Json;
+using DreamGenClone.Application.Abstractions;
+using DreamGenClone.Application.RolePlay.Drama;
+using DreamGenClone.Domain.RolePlay.Drama;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+using DreamGenClone.Domain.RolePlay.Drama.Genesis;
+using DreamGenClone.Domain.RolePlay.Drama.State;
+using DreamGenClone.Domain.RolePlay.Drama.World;
+using DreamGenClone.Web.Application.RolePlay.Drama.Events;
+using DomainGenesisMode = DreamGenClone.Domain.RolePlay.Drama.Genesis.GenesisSeedMode;
+using RecordGenesisMode = DreamGenClone.Application.RolePlay.Drama.GenesisSeedMode;
+
+namespace DreamGenClone.Web.Application.RolePlay.Drama.Genesis;
+
+/// <summary>
+/// B-193 8.1 / B-170 DATA-MODEL 2.4 and 7: the S2 genesis service. It loads the pinned scenario catalog, builds the
+/// deterministic draft, calls <c>DramaGenesis</c>, validates and applies the proposal, persists the draft, and on
+/// accept journals step 0 (<c>Kind = Genesis</c>) with its state snapshot and backstory facts atomically, marks the seed
+/// accepted (immutable from then on), advances the session to Ready, and emits <c>DramaGenesisCompleted</c>. Pin copies
+/// an accepted seed into a new session with its step 0. <see cref="DramaSessionService"/> composes this with the step
+/// orchestrator behind the <see cref="IDramaSessionService"/> port.
+/// </summary>
+public sealed class DramaGenesisService
+{
+    private const string AcceptedByOperator = "Operator";
+    private const string AcceptedByAutoAccept = "AutoAccept";
+
+    private readonly IDramaSessionStore _sessions;
+    private readonly IDramaJournalStore _journal;
+    private readonly IDramaGenesisClient _genesis;
+    private readonly IRolePlayDebugEventSink _debugEvents;
+    private readonly GenesisCatalogBuilder _catalogBuilder;
+
+    public DramaGenesisService(
+        IDramaSessionStore sessions,
+        IDramaJournalStore journal,
+        IDramaGenesisClient genesis,
+        IRolePlayDebugEventSink debugEvents,
+        GenesisCatalogBuilder catalogBuilder)
+    {
+        _sessions = sessions;
+        _journal = journal;
+        _genesis = genesis;
+        _debugEvents = debugEvents;
+        _catalogBuilder = catalogBuilder;
+    }
+
+    /// <summary>
+    /// Re-pins the session's catalog to the versions active now. A session that has committed a played step is refused:
+    /// those steps were decided against the old pins, and moving the catalog under them would make the head state
+    /// unaccountable. A session still at genesis (draft or accepted, nothing played) can be re-pinned, which is what
+    /// lets a content fix reach a session that has not started.
+    /// </summary>
+    public async Task<GenesisSeed> RepinAsync(string sessionId, CancellationToken cancellationToken = default)
+    {
+        var session = await RequireSessionAsync(sessionId, cancellationToken);
+        var record = await _sessions.GetSeedAsync(sessionId, cancellationToken);
+        if (record is null)
+        {
+            throw new DramaConfigurationException(
+                "GEN-001",
+                $"Session '{sessionId}' has no genesis seed, so there is no pinned catalog to re-pin.");
+        }
+
+        // A played session may still be re-pinned. Committed steps are self-contained: their renders, facts, and state
+        // are journaled against the versions they ran with, so moving the pins governs the NEXT step only. Refusing here
+        // stranded every session that had played once, which is the opposite of what an explicit operator action is for.
+        // The console shows what the session last did if a storylet's meaning changed underneath it.
+
+        var seed = DeserializeSeed(record.SeedJson, sessionId);
+        var repinned = await _catalogBuilder.RepinToActiveAsync(seed.PinnedCatalog, sessionId, cancellationToken);
+        var now = DateTime.UtcNow;
+
+        // Only the session record is written. An accepted genesis seed is immutable by design, and the seed's own pins
+        // are not what a step reads: DramaStepCatalogBuilder parses the session's PinnedCatalogJson, so moving that is
+        // the whole re-pin. Rewriting the seed would mean mutating an accepted seed for a reason the immutability rule
+        // exists to forbid.
+        await _sessions.UpsertSessionAsync(
+            session with { PinnedCatalogJson = Serialize(repinned), UpdatedUtc = now },
+            cancellationToken);
+
+        return seed with { PinnedCatalog = repinned };
+    }
+
+    public async Task<GenesisSeed> CreateGenesisDraftAsync(string sessionId, CancellationToken cancellationToken = default)
+    {
+        var session = await RequireSessionAsync(sessionId, cancellationToken);
+        RequireDraftable(session);
+
+        var existing = await _sessions.GetSeedAsync(sessionId, cancellationToken);
+        if (existing is not null && existing.Status == GenesisSeedStatus.Accepted)
+        {
+            throw AcceptedSeedError(sessionId);
+        }
+
+        var settings = ParseSettings(session);
+        var snapshot = await _catalogBuilder.LoadAsync(session, settings, cancellationToken);
+        var draft = GenesisDraftBuilder.Build(snapshot.Input);
+
+        var stepId = GenesisStepId(sessionId);
+        var request = new DramaGenesisProposalRequest(
+            sessionId,
+            stepId,
+            session.ScenarioId,
+            session.SeedValue,
+            draft.Seed,
+            GenesisProposalContext.Create(snapshot.Input));
+
+        var result = await _genesis.ProposeAsync(request, cancellationToken);
+        if (result.Calls.Count > 0)
+        {
+            await _journal.AppendLlmCallsAsync(sessionId, result.Calls, cancellationToken);
+        }
+
+        var callIds = new List<string>(result.Calls.Count);
+        foreach (var call in result.Calls)
+        {
+            callIds.Add(call.CallId);
+        }
+
+        var seed = GenesisSeedAssembler.Apply(snapshot.Input, draft, result.Proposal, callIds);
+        await SaveDraftAsync(sessionId, seed, existing, cancellationToken);
+        return seed;
+    }
+
+    public async Task<GenesisSeed?> GetGenesisDraftAsync(string sessionId, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(sessionId))
+        {
+            throw new ArgumentException("SessionId is required.", nameof(sessionId));
+        }
+
+        var record = await _sessions.GetSeedAsync(sessionId, cancellationToken);
+        if (record is null)
+        {
+            return null;
+        }
+
+        return DeserializeSeed(record.SeedJson, sessionId);
+    }
+
+    public async Task<GenesisSeed> EditGenesisDraftAsync(
+        string sessionId,
+        GenesisSeed seed,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(seed);
+
+        var session = await RequireSessionAsync(sessionId, cancellationToken);
+        var existing = await _sessions.GetSeedAsync(sessionId, cancellationToken);
+        if (existing is null)
+        {
+            throw new DramaConfigurationException(
+                "GEN-001",
+                $"Session '{sessionId}' has no genesis draft to edit; create the draft first.");
+        }
+
+        if (existing.Status == GenesisSeedStatus.Accepted)
+        {
+            throw AcceptedSeedError(sessionId);
+        }
+
+        GenesisSeedIdentity.RequireMatches(seed, sessionId, session.ScenarioId);
+        if (seed.SeedValue != session.SeedValue)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"An edited draft must keep the session seed value {session.SeedValue}.");
+        }
+
+        var settings = ParseSettings(session);
+        var snapshot = await _catalogBuilder.LoadAsync(session, settings, cancellationToken);
+        GenesisValidator.Validate(snapshot.Input, seed, allowOpenPairs: true);
+
+        var updated = seed with
+        {
+            Diagnostics = GenesisDraftBuilder.SeedDiagnostics(snapshot.Input, seed),
+            AcceptedBy = null,
+            AcceptedUtc = null,
+        };
+
+        await SaveDraftAsync(sessionId, updated, existing, cancellationToken);
+        return updated;
+    }
+
+    public Task<GenesisSeed> AcceptGenesisAsync(string sessionId, CancellationToken cancellationToken = default)
+        => AcceptCoreAsync(sessionId, AcceptedByOperator, cancellationToken);
+
+    public async Task<GenesisSeed> AutoAcceptGenesisAsync(string sessionId, CancellationToken cancellationToken = default)
+    {
+        var session = await RequireSessionAsync(sessionId, cancellationToken);
+        var settings = ParseSettings(session);
+        if (settings.GenesisMode != GenesisMode.AutoAccept)
+        {
+            throw new InvalidOperationException(
+                $"Session '{sessionId}' is configured for genesis mode {settings.GenesisMode}, so auto-accept is not available.");
+        }
+
+        var record = await _sessions.GetSeedAsync(sessionId, cancellationToken);
+        if (record is null)
+        {
+            await CreateGenesisDraftAsync(sessionId, cancellationToken);
+        }
+
+        return await AcceptCoreAsync(sessionId, AcceptedByAutoAccept, cancellationToken);
+    }
+
+    /// <summary>
+    /// B-193 8.2 / T-S2-56: re-rolls one draft section. A candidate draft is built on the section's own seeded reroll
+    /// stream (with a fresh <c>DramaGenesis</c> proposal, so open origins and narrative items stay valid), and only that
+    /// section is merged into the current draft; every other section keeps its values. The merged draft is validated and
+    /// persisted through <see cref="EditGenesisDraftAsync"/>, so an accepted seed stays immutable and a blocking
+    /// diagnostic keeps the accept button disabled.
+    /// </summary>
+    public async Task<GenesisSeed> RerollSectionAsync(
+        string sessionId,
+        GenesisReviewSection section,
+        CancellationToken cancellationToken = default)
+    {
+        var session = await RequireSessionAsync(sessionId, cancellationToken);
+        RequireDraftable(session);
+
+        var record = await _sessions.GetSeedAsync(sessionId, cancellationToken);
+        if (record is null)
+        {
+            throw new DramaConfigurationException(
+                "GEN-001",
+                $"Session '{sessionId}' has no genesis draft to re-roll; create the draft first.");
+        }
+
+        if (record.Status == GenesisSeedStatus.Accepted)
+        {
+            throw AcceptedSeedError(sessionId);
+        }
+
+        var current = DeserializeSeed(record.SeedJson, sessionId);
+        var settings = ParseSettings(session);
+        var snapshot = await _catalogBuilder.LoadAsync(session, settings, cancellationToken);
+
+        var attempt = GenesisSectionReroll.NextAttempt(current, section);
+        var rerollSeedValue = GenesisSectionReroll.RerollSeedValue(current.SeedValue, section, attempt);
+        var candidateInput = snapshot.Input with
+        {
+            SeedValue = rerollSeedValue,
+            Mode = current.Mode,
+        };
+
+        var draft = GenesisDraftBuilder.Build(candidateInput);
+        var stepId = GenesisStepId(sessionId);
+        var request = new DramaGenesisProposalRequest(
+            sessionId,
+            stepId,
+            session.ScenarioId,
+            rerollSeedValue,
+            draft.Seed,
+            GenesisProposalContext.Create(candidateInput));
+
+        var result = await _genesis.ProposeAsync(request, cancellationToken);
+        if (result.Calls.Count > 0)
+        {
+            await _journal.AppendLlmCallsAsync(sessionId, result.Calls, cancellationToken);
+        }
+
+        var callIds = new List<string>(result.Calls.Count);
+        foreach (var call in result.Calls)
+        {
+            callIds.Add(call.CallId);
+        }
+
+        var redraft = GenesisSeedAssembler.Apply(candidateInput, draft, result.Proposal, callIds);
+        var merged = GenesisSectionReroll.Apply(snapshot.Input, current, redraft, section, attempt);
+        return await EditGenesisDraftAsync(sessionId, merged, cancellationToken);
+    }
+
+    public async Task<GenesisSeed> PinGenesisAsync(
+        string sourceSessionId,
+        string newSessionId,
+        long seedValue,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(sourceSessionId))
+        {
+            throw new ArgumentException("SourceSessionId is required.", nameof(sourceSessionId));
+        }
+
+        if (string.IsNullOrWhiteSpace(newSessionId))
+        {
+            throw new ArgumentException("NewSessionId is required.", nameof(newSessionId));
+        }
+
+        if (string.Equals(sourceSessionId, newSessionId, StringComparison.Ordinal))
+        {
+            throw new ArgumentException("A pin must create a new session id.", nameof(newSessionId));
+        }
+
+        var sourceSession = await RequireSessionAsync(sourceSessionId, cancellationToken);
+        var sourceRecord = await _sessions.GetSeedAsync(sourceSessionId, cancellationToken);
+        if (sourceRecord is null || sourceRecord.Status != GenesisSeedStatus.Accepted)
+        {
+            throw new InvalidOperationException(
+                $"Session '{sourceSessionId}' has no accepted genesis seed to pin.");
+        }
+
+        var existingTarget = await _sessions.GetSessionAsync(newSessionId, cancellationToken);
+        if (existingTarget is not null)
+        {
+            throw new InvalidOperationException($"Session '{newSessionId}' already exists.");
+        }
+
+        var sourceSeed = DeserializeSeed(sourceRecord.SeedJson, sourceSessionId);
+        var settings = ParseSettings(sourceSession);
+        var snapshot = await _catalogBuilder.LoadAsync(sourceSession, settings, cancellationToken);
+
+        var now = DateTime.UtcNow;
+        var pinned = sourceSeed with
+        {
+            SessionId = newSessionId,
+            SeedValue = seedValue,
+            AcceptedBy = AcceptedByOperator,
+            AcceptedUtc = now,
+            DerivedFromSessionId = sourceSessionId,
+        };
+
+        var pinnedInput = snapshot.Input with
+        {
+            SessionId = newSessionId,
+            SeedValue = seedValue,
+            Mode = pinned.Mode,
+        };
+
+        GenesisValidator.Validate(pinnedInput, pinned, allowOpenPairs: false);
+
+        var startMinute = StartMinute(snapshot.Timeframe);
+        var state = GenesisStateBuilder.BuildState(pinned, startMinute, snapshot.Setup);
+        var facts = GenesisStateBuilder.BuildFacts(pinned);
+        var stateHash = StateHasher.Compute(state);
+        var stepId = GenesisStepId(newSessionId);
+        var step = BuildGenesisStep(newSessionId, pinned, stepId, startMinute, stateHash, facts, now);
+
+        await EnsureGenesisCommittedAsync(step, state, facts, cancellationToken);
+
+        var newSession = sourceSession with
+        {
+            SessionId = newSessionId,
+            SeedValue = seedValue,
+            Status = DramaSessionStatus.Ready,
+            PinnedCatalogJson = Serialize(pinned.PinnedCatalog),
+            HeadStepIndex = 0,
+            HeadStateHash = stateHash,
+            // Step 0 is journaled and has no transcript row, so the transcript is caught up through genesis.
+            ProjectionStepIndex = 0,
+            CompletionJson = null,
+            UpdatedUtc = now,
+            CreatedUtc = now,
+        };
+
+        await _sessions.UpsertSessionAsync(newSession, cancellationToken);
+
+        var seedRecord = new DramaGenesisSeedRecord(
+            newSessionId,
+            GenesisSeedStatus.Accepted,
+            ToRecordMode(pinned.Mode),
+            Serialize(pinned),
+            Serialize(pinned.Diagnostics),
+            AcceptedByOperator,
+            now,
+            sourceSessionId,
+            now,
+            now);
+
+        await _sessions.UpsertSeedAsync(seedRecord, cancellationToken);
+        await EmitCompletedAsync(newSessionId, stepId, pinned, stateHash, cancellationToken);
+        return pinned;
+    }
+
+    private async Task<GenesisSeed> AcceptCoreAsync(
+        string sessionId,
+        string acceptedBy,
+        CancellationToken cancellationToken)
+    {
+        var session = await RequireSessionAsync(sessionId, cancellationToken);
+        var record = await _sessions.GetSeedAsync(sessionId, cancellationToken);
+        if (record is null)
+        {
+            throw new DramaConfigurationException(
+                "GEN-001",
+                $"Session '{sessionId}' has no genesis draft to accept; create the draft first.");
+        }
+
+        if (session.Status != DramaSessionStatus.Genesis)
+        {
+            throw new InvalidOperationException(
+                $"Session '{sessionId}' is {session.Status}; genesis can only be accepted while the session is in Genesis.");
+        }
+
+        if (record.Status == GenesisSeedStatus.Accepted)
+        {
+            throw AcceptedSeedError(sessionId);
+        }
+
+        var seed = DeserializeSeed(record.SeedJson, sessionId);
+        var settings = ParseSettings(session);
+        var snapshot = await _catalogBuilder.LoadAsync(session, settings, cancellationToken);
+        GenesisValidator.Validate(snapshot.Input, seed, allowOpenPairs: false);
+
+        var now = DateTime.UtcNow;
+        var startMinute = StartMinute(snapshot.Timeframe);
+        var state = GenesisStateBuilder.BuildState(seed, startMinute, snapshot.Setup);
+        var facts = GenesisStateBuilder.BuildFacts(seed);
+        var stateHash = StateHasher.Compute(state);
+        var stepId = GenesisStepId(sessionId);
+        var step = BuildGenesisStep(sessionId, seed, stepId, startMinute, stateHash, facts, now);
+
+        await EnsureGenesisCommittedAsync(step, state, facts, cancellationToken);
+
+        var accepted = seed with
+        {
+            AcceptedBy = acceptedBy,
+            AcceptedUtc = now,
+        };
+
+        var seedRecord = new DramaGenesisSeedRecord(
+            sessionId,
+            GenesisSeedStatus.Accepted,
+            ToRecordMode(accepted.Mode),
+            Serialize(accepted),
+            Serialize(accepted.Diagnostics),
+            acceptedBy,
+            now,
+            accepted.DerivedFromSessionId,
+            record.CreatedUtc,
+            now);
+
+        await _sessions.UpsertSeedAsync(seedRecord, cancellationToken);
+
+        var updatedSession = session with
+        {
+            Status = DramaSessionStatus.Ready,
+            PinnedCatalogJson = Serialize(accepted.PinnedCatalog),
+            HeadStepIndex = 0,
+            HeadStateHash = stateHash,
+            // Step 0 is journaled and has no transcript row, so the transcript is caught up through genesis.
+            ProjectionStepIndex = 0,
+            UpdatedUtc = now,
+        };
+
+        await _sessions.UpsertSessionAsync(updatedSession, cancellationToken);
+        await EmitCompletedAsync(sessionId, stepId, accepted, stateHash, cancellationToken);
+        return accepted;
+    }
+
+    private async Task EnsureGenesisCommittedAsync(
+        DramaStepRecord step,
+        DramaState state,
+        IReadOnlyList<Fact> facts,
+        CancellationToken cancellationToken)
+    {
+        var committed = await _journal.LoadCommittedStepsAsync(step.SessionId, cancellationToken);
+        foreach (var existing in committed)
+        {
+            if (existing.StepIndex == 0 && existing.Kind == DramaStepKind.Genesis)
+            {
+                return;
+            }
+        }
+
+        await _journal.AppendGenesisAsync(step, [], state, facts, cancellationToken);
+    }
+
+    private static DramaStepRecord BuildGenesisStep(
+        string sessionId,
+        GenesisSeed seed,
+        string stepId,
+        int startMinute,
+        string stateHash,
+        IReadOnlyList<Fact> facts,
+        DateTime createdUtc)
+    {
+        var inputJson = JsonSerializer.Serialize(new
+        {
+            mode = seed.Mode.ToString(),
+            seedValue = seed.SeedValue,
+            scenarioId = seed.ScenarioId,
+            pinnedCatalog = seed.PinnedCatalog,
+        }, DramaJson.Options);
+
+        return new DramaStepRecord(
+            stepId,
+            sessionId,
+            0,
+            1,
+            DramaStepStatus.Committed,
+            DramaStepKind.Genesis,
+            null,
+            inputJson,
+            null,
+            null,
+            null,
+            JsonSerializer.Serialize(seed.Draws, DramaJson.Options),
+            null,
+            null,
+            JsonSerializer.Serialize(facts, DramaJson.Options),
+            null,
+            startMinute,
+            startMinute,
+            null,
+            stateHash,
+            null,
+            null,
+            createdUtc);
+    }
+
+    private async Task EmitCompletedAsync(
+        string sessionId,
+        string stepId,
+        GenesisSeed seed,
+        string stateHash,
+        CancellationToken cancellationToken)
+    {
+        await _debugEvents.WriteAsync(
+            DramaDebugEvents.GenesisCompletedEvent(
+                sessionId,
+                stepId,
+                seed.Mode.ToString(),
+                seed.AcceptedBy,
+                seed.Diagnostics,
+                stateHash),
+            cancellationToken);
+    }
+
+    private async Task SaveDraftAsync(
+        string sessionId,
+        GenesisSeed seed,
+        DramaGenesisSeedRecord? existing,
+        CancellationToken cancellationToken)
+    {
+        var now = DateTime.UtcNow;
+        var created = now;
+        if (existing is not null)
+        {
+            created = existing.CreatedUtc;
+        }
+
+        var record = new DramaGenesisSeedRecord(
+            sessionId,
+            GenesisSeedStatus.Draft,
+            ToRecordMode(seed.Mode),
+            Serialize(seed),
+            Serialize(seed.Diagnostics),
+            null,
+            null,
+            seed.DerivedFromSessionId,
+            created,
+            now);
+
+        await _sessions.UpsertSeedAsync(record, cancellationToken);
+    }
+
+    private async Task<DramaSessionRecord> RequireSessionAsync(string sessionId, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(sessionId))
+        {
+            throw new ArgumentException("SessionId is required.", nameof(sessionId));
+        }
+
+        var session = await _sessions.GetSessionAsync(sessionId, cancellationToken);
+        if (session is null)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Drama session '{sessionId}' does not exist; create the session header before genesis.");
+        }
+
+        return session;
+    }
+
+    private static void RequireDraftable(DramaSessionRecord session)
+    {
+        if (session.Status != DramaSessionStatus.Genesis)
+        {
+            throw new InvalidOperationException(
+                $"Session '{session.SessionId}' is {session.Status}; a genesis draft can only be created while the session is in Genesis.");
+        }
+    }
+
+    private static InvalidOperationException AcceptedSeedError(string sessionId)
+        => new($"The genesis seed for session '{sessionId}' is accepted and immutable; re-genesis is available by pin only.");
+
+    private static int StartMinute(TimeframeProfile timeframe)
+        => WorldAdvancer.StartMinute(timeframe);
+
+    private static string GenesisStepId(string sessionId) => "genesis:" + sessionId;
+
+    private static SessionSettings ParseSettings(DramaSessionRecord session)
+    {
+        var settings = JsonSerializer.Deserialize<SessionSettings>(session.SettingsJson, DramaJson.Options);
+        if (settings is null)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Session '{session.SessionId}' has no valid SessionSettings JSON.");
+        }
+
+        return settings;
+    }
+
+    private static GenesisSeed DeserializeSeed(string seedJson, string sessionId)
+    {
+        var seed = JsonSerializer.Deserialize<GenesisSeed>(seedJson, DramaJson.Options);
+        if (seed is null)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Session '{sessionId}' has an unreadable GenesisSeed JSON.");
+        }
+
+        return seed;
+    }
+
+    private static string Serialize<T>(T value) => JsonSerializer.Serialize(value, DramaJson.Options);
+
+    private static RecordGenesisMode ToRecordMode(DomainGenesisMode mode)
+    {
+        return mode switch
+        {
+            DomainGenesisMode.Review => RecordGenesisMode.Review,
+            DomainGenesisMode.AutoAccept => RecordGenesisMode.AutoAccept,
+            DomainGenesisMode.Interview => RecordGenesisMode.Interview,
+            _ => throw new DramaConfigurationException("DRAMA-CFG-002", $"Unknown genesis seed mode '{mode}'."),
+        };
+    }
+}

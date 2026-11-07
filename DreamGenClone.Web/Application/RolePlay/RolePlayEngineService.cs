@@ -5576,7 +5576,10 @@ public sealed class RolePlayEngineService : IRolePlayEngineService
         if (state.IsEncounterActive || state.CurrentTimeSkipPhase != TimeSkipPhase.None)
             return;
 
-        var threshold = _memoryOptions?.Value.EncounterStartConfidenceThreshold ?? 0.70m;
+        var memoryOptions = _memoryOptions?.Value
+            ?? throw new InvalidOperationException("B-171: RolePlayMemory options are not registered; encounter detection needs RolePlayMemory:EncounterStartConfidenceThreshold.");
+        var threshold = memoryOptions.EncounterStartConfidenceThreshold
+            ?? throw new InvalidOperationException("B-171: RolePlayMemory:EncounterStartConfidenceThreshold is not configured.");
 
         // Build context window (same pattern as TryDetectEncounterBoundaryAsync).
         var cwSize = Math.Max(12, session.ContextWindowSize);
@@ -5783,7 +5786,10 @@ public sealed class RolePlayEngineService : IRolePlayEngineService
             return;
         }
 
-        var threshold = _memoryOptions?.Value.EncounterEndConfidenceThreshold ?? 0.70m;
+        var memoryOptions = _memoryOptions?.Value
+            ?? throw new InvalidOperationException("B-171: RolePlayMemory options are not registered; encounter detection needs RolePlayMemory:EncounterEndConfidenceThreshold.");
+        var threshold = memoryOptions.EncounterEndConfidenceThreshold
+            ?? throw new InvalidOperationException("B-171: RolePlayMemory:EncounterEndConfidenceThreshold is not configured.");
 
         var cwSize = Math.Max(12, session.ContextWindowSize);
         var ixIdx = session.Interactions.FindIndex(x => string.Equals(x.Id, interaction.Id, StringComparison.OrdinalIgnoreCase));

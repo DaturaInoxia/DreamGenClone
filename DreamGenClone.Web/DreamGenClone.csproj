@@ -32,6 +32,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="DreamGenClone.Tests" />
+    <InternalsVisibleTo Include="DreamGenClone.SessionHarness" />
   </ItemGroup>
 
 </Project>

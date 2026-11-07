@@ -1,0 +1,584 @@
+@using System.Globalization
+@using DreamGenClone.Application.RolePlay.Drama
+@using DreamGenClone.Domain.RolePlay.Drama
+@using DreamGenClone.Domain.RolePlay.Drama.Catalog
+@using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads
+@using DreamGenClone.Web.Application.RolePlay.Drama.Editors
+@using DreamGenClone.Web.Domain.Scenarios
+
+@inject IDramaCatalogStore Store
+
+<details class="card mb-4">
+    <summary class="card-header">
+        <h5 class="d-inline mb-0">Drama Engine</h5>
+    </summary>
+    <div class="card-body">
+        <div class="form-text mb-3">
+            This scenario's Drama setup: cast role bindings, the timeline and prose style, the opening storylets,
+            tendencies, boundary rules, and the scenario's session-default overrides of the Drama Engine settings.
+            Saving appends a new setup version; the current version is never overwritten, and "Save Scenario" above
+            never touches this setup.
+        </div>
+
+        @if (_loadError is not null)
+        {
+            <div class="alert alert-danger">@_loadError</div>
+        }
+        else if (_model is null)
+        {
+            <div class="alert alert-info">Loading the Drama setup...</div>
+        }
+        else
+        {
+            <div class="d-flex flex-wrap gap-3 small text-muted mb-3">
+                <span><span class="fw-semibold">Engine:</span> Drama</span>
+                <span><span class="fw-semibold">Scope:</span> @_scope</span>
+                <span><span class="fw-semibold">Setup:</span> @VersionText()</span>
+                <span><span class="fw-semibold">Origin:</span> @_model.OriginalEntry.Origin</span>
+                <span><span class="fw-semibold">Status:</span> @_model.OriginalEntry.Status</span>
+            </div>
+
+            @if (_error is not null)
+            {
+                <div class="alert alert-danger">@_error</div>
+            }
+            else if (_validationError is not null)
+            {
+                <div class="alert alert-warning py-2 small">
+                    <span class="fw-semibold">Setup needs attention:</span> @_validationError
+                </div>
+            }
+            else if (_status is not null)
+            {
+                <div class="alert alert-success py-2 small">@_status</div>
+            }
+
+            @foreach (var descriptorSection in _descriptor.Sections)
+            {
+                var castSection = IsCastSection(descriptorSection);
+                <details class="card mb-2" open="@castSection">
+                    <summary class="card-header fw-semibold">@descriptorSection.Title</summary>
+                    <div class="card-body">
+                        <p class="small text-muted">@descriptorSection.Help</p>
+
+                        @if (castSection)
+                        {
+                            <table class="table table-sm align-middle">
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Agent</th>
+                                        <th scope="col">Role</th>
+                                        <th scope="col">Character definition</th>
+                                        <th scope="col">Control</th>
+                                        <th scope="col">Principal</th>
+                                        <th scope="col"></th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var index in _model.GetRowIndexes("cast"))
+                                    {
+                                        var rowPath = DramaFieldPath.Row("cast", index);
+                                        var agentId = _model.GetText(rowPath + ".agentId");
+                                        var roleId = _model.GetText(rowPath + ".role");
+                                        var seed = FindSeed(agentId);
+                                        <tr>
+                                            <td>
+                                                <select class="form-select form-select-sm"
+                                                        value="@agentId"
+                                                        @onchange="@(args => OnAgentChanged(index, args))">
+                                                    <option value="">(choose a scenario character)</option>
+                                                    @if (seed is null && agentId.Length > 0)
+                                                    {
+                                                        <option value="@agentId">(not a character in this scenario)</option>
+                                                    }
+                                                    @foreach (var member in CastSeeds)
+                                                    {
+                                                        <option value="@member.AgentId">@member.DisplayName</option>
+                                                    }
+                                                </select>
+                                                @if (seed is not null && seed.IsPersona)
+                                                {
+                                                    <span class="badge text-bg-info mt-1">Persona</span>
+                                                }
+                                                else if (seed is not null && seed.IsBackground)
+                                                {
+                                                    <span class="badge text-bg-secondary mt-1">Background</span>
+                                                }
+                                                @if (seed is not null)
+                                                {
+                                                    <div class="form-text">Scenario role: @seed.LegacyRole</div>
+                                                }
+                                            </td>
+                                            <td>
+                                                <select class="form-select form-select-sm"
+                                                        value="@roleId"
+                                                        @onchange="@(args => OnRoleChanged(index, args))">
+                                                    <option value="">(choose a role)</option>
+                                                    @if (roleId.Length > 0 && !HasRole(roleId))
+                                                    {
+                                                        <option value="@roleId">(not in the role catalog)</option>
+                                                    }
+                                                    @foreach (var role in _roles)
+                                                    {
+                                                        <option value="@role.RoleId">@role.Label</option>
+                                                    }
+                                                </select>
+                                            </td>
+                                            <td>
+                                                <DramaPicker Kind="@CatalogKinds.CharacterDefinition"
+                                                             Scope="@_scope"
+                                                             Value="@_model.GetText(rowPath + ".characterDefinitionId")"
+                                                             ValueChanged="@(value => OnDefinitionChanged(index, value))" />
+                                            </td>
+                                            <td>
+                                                <select class="form-select form-select-sm"
+                                                        value="@_model.GetText(rowPath + ".control")"
+                                                        @onchange="@(args => OnControlChanged(index, args))">
+                                                    @foreach (var control in Enum.GetValues<CastControl>())
+                                                    {
+                                                        <option value="@control">@ControlLabel(control)</option>
+                                                    }
+                                                </select>
+                                            </td>
+                                            <td>
+                                                <input class="form-check-input"
+                                                       type="checkbox"
+                                                       checked="@_model.GetBool(rowPath + ".principal")"
+                                                       @onchange="@(args => OnPrincipalChanged(index, args))" />
+                                            </td>
+                                            <td>
+                                                <button type="button" class="btn btn-sm btn-outline-danger"
+                                                        @onclick="@(() => RemoveCastRow(index))">
+                                                    Remove
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+
+                            <div class="row g-2 align-items-end">
+                                <div class="col-md-6">
+                                    <label class="form-label small fw-semibold">Add a scenario character to the cast</label>
+                                    <select class="form-select form-select-sm"
+                                            value="@_newCastAgentId"
+                                            @onchange="OnNewCastAgentChanged">
+                                        <option value="">(choose)</option>
+                                        @foreach (var member in AvailableCastSeeds)
+                                        {
+                                            <option value="@member.AgentId">@member.DisplayName</option>
+                                        }
+                                    </select>
+                                    @if (CastSeeds.Count == 0)
+                                    {
+                                        <div class="form-text">
+                                            This scenario has no characters yet; add them in the Characters card below.
+                                        </div>
+                                    }
+                                    else if (AvailableCastSeeds.Count == 0)
+                                    {
+                                        <div class="form-text">
+                                            Every character in this scenario is already in the cast. Background agents are
+                                            scenario characters with the Background Characters role.
+                                        </div>
+                                    }
+                                </div>
+                                <div class="col-auto">
+                                    <button type="button" class="btn btn-sm btn-outline-secondary"
+                                            @onclick="AddCastRow" disabled="@(_newCastAgentId.Length == 0)">
+                                        + Add to cast
+                                    </button>
+                                </div>
+                            </div>
+                        }
+                        else
+                        {
+                            @foreach (var field in descriptorSection.Fields)
+                            {
+                                <DramaField Model="_model" Field="field" Path="@field.JsonPath" Scope="@_scope" />
+                            }
+                        }
+                    </div>
+                </details>
+            }
+
+            <div class="d-flex flex-column flex-sm-row gap-2 mt-3">
+                <button type="button" class="btn btn-success" @onclick="SaveAsync" disabled="@_busy">
+                    Save Drama setup
+                </button>
+                <button type="button" class="btn btn-outline-primary" @onclick="ValidateSetup" disabled="@_busy">
+                    Validate
+                </button>
+            </div>
+            <div class="form-text">Saving appends a new ScenarioSetup version for this scenario.</div>
+        }
+    </div>
+</details>
+
+@code {
+    /// <summary>The scenario being edited; its characters seed the cast table and its id addresses the setup entry.</summary>
+    [Parameter, EditorRequired]
+    public Scenario Scenario { get; set; } = null!;
+
+    private readonly DramaKindDescriptor _descriptor = DramaKindDescriptors.Get(CatalogKinds.ScenarioSetup);
+    private DramaEditorModel? _model;
+    private IReadOnlyList<ScenarioRoleOption> _roles = Array.Empty<ScenarioRoleOption>();
+    private string _scope = string.Empty;
+    private string _newCastAgentId = string.Empty;
+    private string? _loadError;
+    private string? _error;
+    private string? _validationError;
+    private string? _status;
+    private bool _busy;
+    private string? _loadedScenarioId;
+
+    private IReadOnlyList<ScenarioCastSeed> CastSeeds => ScenarioDramaSetup.CastSeeds(Scenario);
+
+    private IReadOnlyList<ScenarioCastSeed> AvailableCastSeeds
+    {
+        get
+        {
+            if (_model is null)
+            {
+                return Array.Empty<ScenarioCastSeed>();
+            }
+
+            var bound = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var index in _model.GetRowIndexes("cast"))
+            {
+                bound.Add(_model.GetText(DramaFieldPath.Row("cast", index) + ".agentId"));
+            }
+
+            var available = new List<ScenarioCastSeed>();
+            foreach (var seed in CastSeeds)
+            {
+                if (!bound.Contains(seed.AgentId))
+                {
+                    available.Add(seed);
+                }
+            }
+
+            return available;
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (string.Equals(_loadedScenarioId, Scenario.Id, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _loadedScenarioId = Scenario.Id;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _model = null;
+        _roles = Array.Empty<ScenarioRoleOption>();
+        _loadError = null;
+        _error = null;
+        _validationError = null;
+        _status = null;
+        _newCastAgentId = string.Empty;
+
+        try
+        {
+            _scope = ScenarioDramaSetup.Scope(Scenario.Id);
+            _model = await ScenarioDramaSetup.LoadAsync(Store, Scenario);
+            _roles = await ScenarioDramaSetup.RoleOptionsAsync(Store, _scope);
+            ValidateModel();
+        }
+        catch (DramaConfigurationException ex)
+        {
+            _loadError = ex.Message;
+            _model = null;
+        }
+    }
+
+    private void ValidateModel()
+    {
+        _validationError = null;
+        if (_model is null)
+        {
+            return;
+        }
+
+        try
+        {
+            _model.Validate();
+        }
+        catch (DramaConfigurationException ex)
+        {
+            _validationError = ex.Message;
+        }
+    }
+
+    private void ValidateSetup()
+    {
+        _error = null;
+        ValidateModel();
+        if (_validationError is null)
+        {
+            _status = "The setup is valid.";
+        }
+        else
+        {
+            _status = null;
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_model is null)
+        {
+            return;
+        }
+
+        _busy = true;
+        _error = null;
+        _validationError = null;
+        _status = null;
+        try
+        {
+            var saved = await _model.SaveAsync(Store);
+            if (saved.Version > 1)
+            {
+                _status = $"Saved the Drama setup as version {saved.Version}; version {saved.Version - 1} and earlier are unchanged.";
+            }
+            else
+            {
+                _status = "Saved the Drama setup as version 1.";
+            }
+
+            ValidateModel();
+        }
+        catch (DramaConfigurationException ex)
+        {
+            _error = ex.Message;
+            _validationError = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private static bool IsCastSection(DramaSectionDescriptor section)
+    {
+        foreach (var field in section.Fields)
+        {
+            if (string.Equals(field.JsonPath, "cast", StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private ScenarioCastSeed? FindSeed(string agentId)
+    {
+        foreach (var seed in CastSeeds)
+        {
+            if (string.Equals(seed.AgentId, agentId, StringComparison.Ordinal))
+            {
+                return seed;
+            }
+        }
+
+        return null;
+    }
+
+    private bool HasRole(string roleId)
+    {
+        foreach (var role in _roles)
+        {
+            if (string.Equals(role.RoleId, roleId, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private string VersionText()
+    {
+        if (_model is null)
+        {
+            return string.Empty;
+        }
+
+        if (_model.IsNew)
+        {
+            return "new setup (saving creates version 1)";
+        }
+
+        var version = _model.CurrentVersion;
+        if (version is null)
+        {
+            throw new InvalidOperationException("A saved Drama setup has no current version.");
+        }
+
+        return "version " + version.Value.ToString(CultureInfo.InvariantCulture);
+    }
+
+    private static string ControlLabel(CastControl control)
+    {
+        return control switch
+        {
+            CastControl.Engine => "Engine",
+            CastControl.OperatorChoice => "Operator choice",
+            _ => throw new InvalidOperationException($"Unknown cast control '{control}'."),
+        };
+    }
+
+    private static string RowPath(int index, string field) => DramaFieldPath.Child("cast", index, field);
+
+    private void OnAgentChanged(int index, ChangeEventArgs args)
+    {
+        if (_model is null)
+        {
+            return;
+        }
+
+        var value = args.Value?.ToString();
+        if (value is null || value.Length == 0)
+        {
+            _model.Clear(RowPath(index, "agentId"));
+            return;
+        }
+
+        _model.SetText(RowPath(index, "agentId"), value);
+    }
+
+    private void OnRoleChanged(int index, ChangeEventArgs args)
+    {
+        if (_model is null)
+        {
+            return;
+        }
+
+        var value = args.Value?.ToString();
+        if (value is null || value.Length == 0)
+        {
+            _model.Clear(RowPath(index, "role"));
+            return;
+        }
+
+        _model.SetText(RowPath(index, "role"), value);
+    }
+
+    private void OnControlChanged(int index, ChangeEventArgs args)
+    {
+        if (_model is null)
+        {
+            return;
+        }
+
+        var value = args.Value?.ToString();
+        if (value is null)
+        {
+            throw new InvalidOperationException("The control selector produced no value.");
+        }
+
+        _model.SetText(RowPath(index, "control"), value);
+    }
+
+    private void OnPrincipalChanged(int index, ChangeEventArgs args)
+    {
+        if (_model is null)
+        {
+            return;
+        }
+
+        if (args.Value is not bool principal)
+        {
+            throw new InvalidOperationException("The principal control produced a value that is not a boolean.");
+        }
+
+        _model.SetBool(RowPath(index, "principal"), principal);
+    }
+
+    private Task OnDefinitionChanged(int index, string value)
+    {
+        if (_model is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        var path = RowPath(index, "characterDefinitionId");
+        if (value.Length == 0)
+        {
+            _model.Clear(path);
+        }
+        else
+        {
+            _model.SetText(path, value);
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private void RemoveCastRow(int index)
+    {
+        if (_model is null)
+        {
+            return;
+        }
+
+        _model.RemoveRow("cast", index);
+    }
+
+    private void OnNewCastAgentChanged(ChangeEventArgs args)
+    {
+        var value = args.Value?.ToString();
+        if (value is null)
+        {
+            _newCastAgentId = string.Empty;
+            return;
+        }
+
+        _newCastAgentId = value;
+    }
+
+    private void AddCastRow()
+    {
+        if (_model is null)
+        {
+            return;
+        }
+
+        ScenarioCastSeed? seed = null;
+        foreach (var candidate in CastSeeds)
+        {
+            if (string.Equals(candidate.AgentId, _newCastAgentId, StringComparison.Ordinal))
+            {
+                seed = candidate;
+            }
+        }
+
+        if (seed is null)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Field='cast': '{_newCastAgentId}' is not a character in this scenario.");
+        }
+
+        _model.AddRow("cast");
+        var index = _model.GetRowIndexes("cast").Count - 1;
+        _model.SetText(RowPath(index, "agentId"), seed.AgentId);
+
+        var control = CastControl.Engine;
+        if (seed.IsPersona)
+        {
+            control = CastControl.OperatorChoice;
+        }
+
+        _model.SetText(RowPath(index, "control"), control.ToString());
+        _model.SetBool(RowPath(index, "principal"), !seed.IsBackground);
+        _newCastAgentId = string.Empty;
+    }
+}

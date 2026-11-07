@@ -2070,7 +2070,12 @@
                     Explicitness = _explicitness,
                     CameraHolderParts = _cameraHolderParts,
                     // B-167: the parts come from the moment's recorded contacts, so no custom text travels with the prompt.
-                    CameraHolderPartsText = null
+                    CameraHolderPartsText = null,
+                    // B-166 D6: the prompt is drafted with the LoRAs this composition will render, so the appearance a
+                    // LoRA already carries is not written out beside it. The prompt generator derives the removal from
+                    // these same selections; omitting them here made the prompt describe a character whose identity
+                    // the render was about to supply (reported live 2026-11-06).
+                    CharacterLoras = _characterLoras.Count > 0 ? _characterLoras.ToList() : null
                 },
                 ProductionGroupId = _productionGroup!.Id,
                 CompiledMediaBriefId = _compiledMediaBrief!.Id,
