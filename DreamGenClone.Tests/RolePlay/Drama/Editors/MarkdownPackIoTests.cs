@@ -118,7 +118,7 @@ public sealed class MarkdownPackIoTests
         const string setupScope = "Scenario:the-party";
         var store = new FakeDramaCatalogStore();
         var setupPayload = """
-            {"timeframeId":"timeframe.the-party","writingStyleId":"style.sultry","cast":[],"pairs":[],"couples":[],"locations":[],"startPresence":[],"openingStoryletIds":[],"tendencies":[],"boundaryRuleIds":[]}
+            {"timeframeId":"timeframe.the-party","writingStyleId":"style.sultry","settingAnchor":"The party has just begun.","cast":[],"pairs":[],"couples":[],"locations":[],"startPresence":[],"openingStoryletIds":[],"tendencies":[],"boundaryRuleIds":[]}
             """;
         var markdown = Markdown(setupKind, setupId, setupScope, setupPayload);
 

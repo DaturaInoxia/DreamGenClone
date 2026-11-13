@@ -184,9 +184,11 @@ public sealed class SceneImagePromptContractValidatorTests
     }
 
     /// <summary>
-    /// The caption must attribute the holder's body to a SECOND person. Live failure 2026-10-25: the note said "hands on
-    /// Becky's thighs" and the caption wrote "hands clenching tightly around her thighs to steady herself" — her own
-    /// hands — and a sibling render drew no hands at all.
+    /// The caption must attribute the holder's body to the CAMERA HOLDER, not to the subject. Live failure 2026-10-25:
+    /// the note said "hands on Becky's thighs" and the caption wrote "hands clenching tightly around her thighs to steady
+    /// herself" — her own hands — and a sibling render drew no hands at all. The corrective wording deliberately does
+    /// NOT ask for a second person behind the subject: the holder is the camera, and the recorded position may put them
+    /// in front (reported live 2026-11-06).
     /// </summary>
     [Fact]
     public void ValidateCameraHolderBody_RefusesPartsAttributedToTheSubject()
@@ -199,7 +201,8 @@ public sealed class SceneImagePromptContractValidatorTests
             caption, "the camera holder's hands on Becky's thighs (clenching tightly)"));
 
         Assert.True(violation.Blocking);
-        Assert.Contains("SECOND PERSON", violation.Detail, StringComparison.Ordinal);
+        Assert.Contains("CAMERA HOLDER", violation.Detail, StringComparison.Ordinal);
+        Assert.Contains("never as a second person", violation.Detail, StringComparison.Ordinal);
     }
 
     [Fact]

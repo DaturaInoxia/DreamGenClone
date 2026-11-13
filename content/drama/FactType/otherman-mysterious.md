@@ -18,5 +18,5 @@ The OtherMan draws the Wife in through mystery and controlled revelation.
 
 ## Payload
 ```json
-{"category":"Texture","outcomeClass":"Crossing","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).disposition.impulseControl, -2)","add(agent(a).disposition.conscience, -2)"],"influence":[],"milestoneCandidate":false,"extractionHint":"The OtherMan draws the Wife in through mystery and controlled revelation."}
+{"category":"Texture","observability":"Interpretive","outcomeClass":"Crossing","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).disposition.impulseControl, -2)","add(agent(a).disposition.conscience, -2)"],"influence":[],"milestoneCandidate":false,"extractionHint":"The OtherMan draws the Wife in through mystery and controlled revelation."}
 ```

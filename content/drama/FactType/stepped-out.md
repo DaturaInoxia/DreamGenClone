@@ -13,5 +13,5 @@ A character stepped outside for air.
 
 ## Payload
 ```json
-{"category":"Texture","outcomeClass":"Crossing","args":[{"name":"a","type":"Agent","required":true}],"effects":["add(agent(a).affect.tension, -5)"],"influence":[],"milestoneCandidate":false,"extractionHint":"A character stepped outside for air."}
+{"category":"Texture","observability":"Observable","outcomeClass":"Crossing","args":[{"name":"a","type":"Agent","required":true}],"effects":["add(agent(a).affect.tension, -5)"],"influence":[],"milestoneCandidate":false,"extractionHint":"A character stepped outside for air."}
 ```

@@ -456,6 +456,30 @@ public sealed class SceneAsset
     /// </summary>
     public int? SortOrder { get; set; }
 
+    /// <summary>
+    /// Whether this location participates in a Drama session. World nodes are never projected; a location or
+    /// sub-space is included when its scenario links it (or a linked parent owns it) and this flag is true.
+    /// </summary>
+    public bool DramaInclude { get; set; } = true;
+
+    /// <summary>
+    /// The stable Drama location id used by presence, storylets and the opening's legacy-location mapping. Null means
+    /// "derive a deterministic slug from the node name" at projection time.
+    /// </summary>
+    public string? DramaLocationId { get; set; }
+
+    /// <summary>
+    /// Explicit 0–100 Drama privacy score. Null means "project from <see cref="PathHints"/>"; an explicit value always
+    /// wins, so the operator owns the gameplay meaning.
+    /// </summary>
+    public int? DramaPrivacy { get; set; }
+
+    /// <summary>
+    /// Explicit adjacent Drama location ids as a JSON array. Null means "derive from the parent/children tree"; the
+    /// engine does not consume adjacency yet, but the value is carried for the editor and future movement work.
+    /// </summary>
+    public string? DramaAdjacentJson { get; set; }
+
     public string? SourceApprovalDecisionId { get; set; }
 
     public string? SourceSceneImageId { get; set; }
@@ -685,11 +709,16 @@ public sealed record SceneAssetImageValidation(
 /// artifact each step contributed to that image's chain. A step the image's own lineage does not contain is
 /// recorded as <see cref="CharacterIdentityBuildStepStatus.Skipped"/> with no artifact: it was not run for
 /// this image, and recording that is the point (B-121 note 002).
+///
+/// <see cref="LineageNote"/> is set when the descent could not be resolved at all — the image was approved as the
+/// canonical front by explicit choice, but the steps cannot be claimed either way. It carries the reason so the
+/// image says "descent unverified" instead of quietly reading as "the operator skipped three edits".
 /// </summary>
 public sealed record SceneAssetImagePipeline(
     string FrontArtifactId,
     IReadOnlyList<SceneAssetImagePipelineStep> Steps,
-    DateTime RecordedUtc);
+    DateTime RecordedUtc,
+    string? LineageNote = null);
 
 /// <summary>
 /// One step of a <see cref="SceneAssetImagePipeline"/>. <see cref="Outcome"/> is

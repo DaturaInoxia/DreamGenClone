@@ -1,6 +1,9 @@
 using System.Text.Json;
 using DreamGenClone.Application.RolePlay.Drama;
+using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+using DreamGenClone.Domain.RolePlay.Drama.Director;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 
 namespace DreamGenClone.Infrastructure.RolePlay.Drama.Llm;
@@ -15,7 +18,8 @@ namespace DreamGenClone.Infrastructure.RolePlay.Drama.Llm;
 public static class ExtractionPromptTemplate
 {
     public const string SystemPrompt = """
-        You extract load-bearing facts from rendered role-play positions.
+        You extract load-bearing facts from one rendered step of a live drama. You are given the shared scene (the public
+        prose every reader saw) and each rendering position's own reader-visible channels.
         You read prose that is already written. You never continue the story, never re-judge the outcome, and never
         invent facts the prose does not state.
         Return exactly one JSON object and nothing else: no markdown, no code fences, no commentary.
@@ -30,21 +34,38 @@ public static class ExtractionPromptTemplate
               "args": { "<argument name>": "<string or number>" },
               "channel": "Public" | "Covert" | "Private",
               "confidence": 0.0,
-              "evidenceSpan": "<a short verbatim quote from the render>"
+              "evidenceSpan": "<a short verbatim quote from the reader-visible text>"
             }
           ]
         }
 
         Rules:
-        - Always include "facts"; answer {"facts": []} when the render originates no load-bearing fact.
+        - Always include "facts"; answer {"facts": []} when the step originates no load-bearing fact.
         - Every factTypeId must be one of the listed fact types, and every fact must fill each argument marked
           required, using the declared type: numbers as JSON numbers, everything else as JSON strings.
+        - A "loc" argument is a place, not a phrase. Use one of the ids in the step's "locations" list, never a display
+          label, a description, or what the prose calls the place. When the prose says "the garden" and the list gives
+          id "garden" with label "Garden", write "garden". A place absent from that list is not a place you may name.
+          The ONLY non-place destination is the reserved value "off-stage": use it only when a departure takes the
+          character off the scene's page entirely, never for a move between rooms ("left the room" is not off stage).
         - Set plannedCheckId only when the prose realizes that planned check. Use the check's own subject agent for it.
+          A planned outcome counts as realized when the shared scene shows it; the positions' interiority is not needed.
+        - The checks list carries "resolvedClauses": what the resolved branch told the writer to render. Those clauses
+          describe the realization to look for; they are not evidence by themselves. Confirm a planned outcome only when
+          the shared scene actually depicts the act those clauses name, and quote that scene passage in evidenceSpan.
+        - A planned outcome is delivered by the shared scene even when the fact's channel is Private or Covert. For a
+          planned check, quote the scene; do not confirm it from the plan's decision or the clause text alone.
         - plannedCheckId is null for a fact the prose originated on its own. That is allowed and it is reported, not
           suppressed.
         - "channel" is where the prose states it: Public, Covert, or Private. Never report a covert fact as Public.
+        - A prose-originated Public fact must quote the shared scene (or an operator position's own public text). A
+          prose-originated Covert or Private fact must quote that position's covert or private text. A position's
+          discarded <public> segment is not prose the reader saw and is never evidence.
         - "confidence" is 0..1. "evidenceSpan" is required: the shortest verbatim passage that states the fact.
         - Report one fact per distinct event; do not restate the same fact per position.
+        - A prologue step lists the aspects its scene must establish. For each one the prose actually establishes, report
+          a "prologue-aspect" fact with args {"code": "<the declared aspect code>"}. Never report an aspect the prose does
+          not establish; a missing aspect is reported by its absence.
         - Never infer facts from what is missing, from earlier steps, or from your own expectations.
         - Report a fact only when the prose shows it happening between characters. Never report one from a rule of a
           game, an idiom, a joke, a hypothetical, a memory of an earlier scene, or from atmosphere and mood. A line like
@@ -54,18 +75,26 @@ public static class ExtractionPromptTemplate
     public static string BuildUserPrompt(ExtractionRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        var locations = RequireLocations(request);
 
         var summary = new
         {
             stepId = request.StepId,
             stepIndex = request.StepIndex,
             clockMinute = request.ClockMinute,
+            scene = request.SceneText,
+            locations = locations.Select(location => new
+            {
+                id = location.Id,
+                label = location.Label,
+            }),
             checks = request.Checks.Select(check => new
             {
                 checkId = check.CheckId,
                 @class = check.Class.ToString(),
                 subjectAgentId = check.SubjectAgentId,
                 outcomeId = check.OutcomeId,
+                resolvedClauses = ResolvedClausesFor(request, check.CheckId),
             }),
             factTypes = request.FactTypes.Select(entry => new
             {
@@ -85,16 +114,68 @@ public static class ExtractionPromptTemplate
                 control = position.Control.ToString(),
                 render = position.RenderText,
             }),
+            prologueAspects = request.Aspects is { Count: > 0 }
+                ? request.Aspects.Select(aspect => new
+                {
+                    code = aspect.Code,
+                    description = aspect.Description,
+                })
+                : null,
         };
 
-        return "Extract the load-bearing facts of this rendered step:\n"
-            + JsonSerializer.Serialize(summary, DramaJson.Options)
-            + "\nReturn the facts JSON object only.";
+        var prompt = "Extract the load-bearing facts of this rendered step:\n"
+            + JsonSerializer.Serialize(summary, DramaJson.Options);
+
+        prompt += "\nA location argument must be one of the ids in the \"locations\" list above. The label is what the "
+            + "prose calls the place; the id is what the state records. Never write a label, a description, or a place "
+            + "that is not in the list.";
+
+        // ARCHITECTURE-V2 section 16.1 rule 4 (amended 2026-11-10): off stage is a signal, never an inference. The
+        // reserved value keeps a real exit expressible while "left the room" stays an ordinary move.
+        prompt += "\nThe one destination that is not in that list is the reserved value \"off-stage\". Use it for a "
+            + "departure only when the prose takes the character off the scene's page entirely (they drive away, are "
+            + "taken away, are gone for the night); never use it for a move between rooms, and never leave a departure's "
+            + "\"loc\" empty when the prose shows where they went.";
+
+        if (request.Aspects is { Count: > 0 })
+        {
+            prompt += "\nThis step is a PROLOGUE. For each declared prologue aspect the prose actually establishes, "
+                + "report a fact with factTypeId \"" + PrologueAspectProgress.FactTypeId
+                + "\", args {\"code\":\"<the declared aspect code>\"}, channel \"Public\", and an evidenceSpan quoted "
+                + "verbatim from a render. Report no fact for an aspect the prose does not establish. These facts record "
+                + "coverage only; they never change the story or decide an outcome.";
+        }
+
+        return prompt + "\nReturn the facts JSON object only.";
+    }
+
+    private static IReadOnlyList<string>? ResolvedClausesFor(ExtractionRequest request, string checkId)
+        => request.ResolvedClauses is not null
+            && request.ResolvedClauses.TryGetValue(checkId, out var clauses)
+            && clauses.Count > 0
+                ? clauses
+                : null;
+
+    /// <summary>
+    /// The extraction cannot be asked to address a place without the scenario's vocabulary: an empty list would let the
+    /// model invent a place ("the garden" when the id is "garden"), and the failure would arrive later as a silently
+    /// refused movement. A missing catalog is a configuration failure naming the field, never a guess.
+    /// </summary>
+    private static IReadOnlyList<LocationDefinition> RequireLocations(ExtractionRequest request)
+    {
+        if (request.Locations is null || request.Locations.Count == 0)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Step '{request.StepId}' extraction request has no scenario location vocabulary (ScenarioSetup.locations); "
+                + "the extractor cannot address a place without the pinned ids and labels.");
+        }
+
+        return request.Locations;
     }
 
     public static string BuildRepairPrompt(ExtractionRequest request, string previousResponse, IReadOnlyList<string> errors)
-    {
-        ArgumentNullException.ThrowIfNull(request);
+    {        ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(errors);
 
         return "Your previous extraction answer was unusable. Fix every problem and return the complete corrected JSON"

@@ -6,7 +6,7 @@ title: wife-desire-other
 ---
 
 ## Description
-The wife desires the other man (or another partner).
+The wife admits or acts on desire for the other man in the scene: says it, seeks him out, responds to him. Not a passing appraisal of an attractive man.
 
 ## Source
 - legacy: RPThemeSemanticEventMappings#exv2-sem-3 (wife-desire-other)
@@ -16,5 +16,5 @@ The wife desires the other man (or another partner).
 
 ## Payload
 ```json
-{"category":"LoadBearing","outcomeClass":"Disclosure","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).sex.libido, 2)"],"influence":[],"milestoneCandidate":false,"extractionHint":"The wife desires the other man (or another partner)."}
+{"category":"LoadBearing","observability":"Interpretive","outcomeClass":"Disclosure","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).sex.libido, 2)"],"influence":[],"milestoneCandidate":false,"extractionHint":"The wife admits or acts on desire for the other man in the scene: says it, seeks him out, responds to him. Not a passing appraisal of an attractive man."}
 ```

@@ -14,6 +14,7 @@ public sealed class FakeCelState : ICelState
     private readonly Dictionary<string, decimal> _location = new(StringComparer.Ordinal);
     private readonly Dictionary<string, decimal> _session = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _presence = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _knownAgents = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _spouse = new(StringComparer.Ordinal);
     private readonly HashSet<string> _recentTags = new(StringComparer.Ordinal);
     private readonly HashSet<string> _achieved = new(StringComparer.Ordinal);
@@ -49,6 +50,9 @@ public sealed class FakeCelState : ICelState
     public void AddAchieved(string binding, string milestoneId) => _achieved.Add($"{binding}|{milestoneId}");
 
     public void SetPresence(string agentId, string locationId) => _presence[agentId] = locationId;
+
+    /// <summary>An agent the state knows but that is not on stage (no location).</summary>
+    public void AddAgent(string agentId) => _knownAgents.Add(agentId);
 
     public void RemovePresence(string agentId) => _presence.Remove(agentId);
 
@@ -118,6 +122,9 @@ public sealed class FakeCelState : ICelState
     }
 
     public bool IsPresent(string agentId) => _presence.ContainsKey(agentId);
+
+    public bool HasAgent(string agentId)
+        => _knownAgents.Contains(agentId) || _presence.ContainsKey(agentId) || _spouse.ContainsKey(agentId);
 
     public string? LocationOf(string agentId) => _presence.TryGetValue(agentId, out var location) ? location : null;
 

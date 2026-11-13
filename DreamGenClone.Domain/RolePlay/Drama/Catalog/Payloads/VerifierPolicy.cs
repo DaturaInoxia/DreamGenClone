@@ -6,6 +6,12 @@ namespace DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 /// its content words; it defaults on for direct construction, and the seeded catalog turns it off, because a clause like
 /// "Ask how she is doing and mean it." reduces to the single word "mean" and fails a render that delivers it in
 /// substance. ARCHITECTURE-V2 section 13 gives must-include to the LLM verifier.
+/// <para>
+/// <paramref name="MustNotTermCheck"/> is the mirror check and stays ON in the seed: it reports a clause present only
+/// when EVERY content word of it appears, so the any-one-word false positive above has no analogue. It is deterministic
+/// (no model call), and a forbidden act the writer put on the page ("a kiss", "sexual contact") is exactly what a
+/// conservative every-word match catches. See the live DRAMA-EXT-001 note in <c>DeterministicVerifier</c>.
+/// </para>
 /// </summary>
 public sealed record DeterministicVerifierSettings(
     int WordBandTolerancePercent,

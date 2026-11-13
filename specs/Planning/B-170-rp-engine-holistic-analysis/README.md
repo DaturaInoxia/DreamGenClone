@@ -30,6 +30,10 @@ As of 2026-11-03 the binding documents are, in authority order:
    on 2026-11-03 (O-19).
 8. The implementation plans (2026-11-03): `DATA-MODEL.md`, `SLICE-S0/S1/S2.md`, `TASKS-S0/S1/S2.md`, `CONTENT-S2.md`,
    `EDITORS-S2.md`.
+9. `DRAMA-LOCATION-BRIDGE-PLAN.md` (implemented 2026-11-08/09): the current location projection and
+   session-snapshot implementation, including the **profile-driven voyeur amendment**
+   (`CastMember.Voyeur` from the scenario character's encounter profile; not the generated
+   `disposition.voyeurism`). Read this alongside the B-168 location spec for the current behaviour.
 
 The rest of this README remains the as-built analysis and the decision history. Sections changed by round 4 carry
 a "ROUND-4" note.

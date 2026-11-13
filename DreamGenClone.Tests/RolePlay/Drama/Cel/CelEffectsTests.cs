@@ -106,6 +106,19 @@ public sealed class CelEffectsTests
     }
 
     [Fact]
+    public void Fact_BooleanArgument_IsRejectedNamingTheFactTypeAndArg()
+    {
+        var exception = Assert.Throws<DramaConfigurationException>(
+            () => ApplyClamp("fact('kissed', {a: x, hidden: true}, channel: 'Public')", new FakeCelState(), 0, 0));
+
+        Assert.Equal("DRAMA-CFG-002", exception.Code);
+        Assert.Contains("kissed", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("hidden", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("boolean (true)", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("engine effect", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Fact_ProducesExactFact()
     {
         var delta = ApplyClamp("fact('kissed', {a: x, b: y}, channel: 'Public')", new FakeCelState(), 3, 42);
@@ -155,7 +168,9 @@ public sealed class CelEffectsTests
 
         var update = Assert.Single(delta.CooldownUpdates);
         Assert.Equal("kissed", update.Key);
-        Assert.Equal(7, update.UntilStep);
+        // UntilStep is the first ALLOWED step: steps: 2 at step 5 blocks 6 and 7, so it writes 8 (was 7, the same
+        // off-by-one the declared-cooldown writer had).
+        Assert.Equal(8, update.UntilStep);
         Assert.Null(update.UntilMinute);
     }
 
@@ -167,6 +182,49 @@ public sealed class CelEffectsTests
         var move = Assert.Single(delta.Moves);
         Assert.Equal("becky", move.AgentId);
         Assert.Equal("bedroom", move.LocationId);
+    }
+
+    [Fact]
+    public void MoveTo_MovesTheFirstAgentToTheSecondAgentsLocation()
+    {
+        var state = new FakeCelState();
+        state.SetPresence("becky", "living-room");
+        state.SetPresence("dean", "bedroom");
+
+        var delta = ApplyClamp("move_to(x, y)", state, 0, 0);
+
+        var move = Assert.Single(delta.Moves);
+        Assert.Equal("becky", move.AgentId);
+        Assert.Equal("bedroom", move.LocationId);
+    }
+
+    [Fact]
+    public void MoveTo_TargetOffStage_FailsFast()
+    {
+        var state = new FakeCelState();
+        state.SetPresence("becky", "living-room");
+        state.AddAgent("offstage");
+
+        var ex = Assert.Throws<DramaConfigurationException>(
+            () => ApplyClamp("move_to(x, 'offstage')", state, 0, 0));
+
+        Assert.Equal("DRAMA-CEL-003", ex.Code);
+        Assert.Contains("has no location", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void MoveTo_UnknownAgent_FailsFast()
+    {
+        var state = new FakeCelState();
+        state.SetPresence("becky", "living-room");
+
+        var targetUnknown = Assert.Throws<DramaConfigurationException>(
+            () => ApplyClamp("move_to(x, 'nobody')", state, 0, 0));
+        Assert.Equal("DRAMA-CEL-003", targetUnknown.Code);
+
+        var sourceUnknown = Assert.Throws<DramaConfigurationException>(
+            () => ApplyClamp("move_to('nobody', x)", state, 0, 0));
+        Assert.Equal("DRAMA-CEL-003", sourceUnknown.Code);
     }
 
     [Fact]

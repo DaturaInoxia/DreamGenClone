@@ -13,5 +13,5 @@ An unmet need for closeness grows while she is alone in a room of people.
 
 ## Payload
 ```json
-{"owner":"Agent","applies":"true","perHour":["add(agent(self).need.intimacy, 1)"]}
+{"owner":"Agent","applies":"agent(self).need.intimacy \u003E 20 and agent(self).need.intimacy \u003C 95","perHour":["add(agent(self).need.intimacy, 1)"]}
 ```

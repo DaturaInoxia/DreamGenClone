@@ -32,6 +32,14 @@
                 <button class="rw-popup-action-btn @(_working.Span == SceneSpan.ExtendedArc ? "is-primary" : null)" @onclick="() => SelectSpan(SceneSpan.ExtendedArc)">Extended Arc</button>
             </div>
             <div style="opacity:.7;">@CurrentSpanDescription()</div>
+            <div style="margin-top:4px; display:flex; gap:6px; align-items:center;">
+                <input type="number" min="1" max="10" style="width:90px;" @bind="_working.SpanTurnBudget" />
+                <span style="opacity:.6;">turn budget (1–10, empty = Span preset decides)</span>
+            </div>
+            @if (_working.SpanTurnBudget.HasValue)
+            {
+                <div style="opacity:.7;">@ContinuationMarkerCatalog.DescribeSpanTurnBudget(_working.SpanTurnBudget.Value)</div>
+            }
         </div>
 
         @* ── Advanced: raw scene-direction fields (power users) ── *@
@@ -65,6 +73,10 @@
                     <button class="rw-popup-action-btn @(_working.BeatScope == BeatScope.Extended ? "is-primary" : null)" @onclick="() => _working.BeatScope = BeatScope.Extended" disabled="@IsBeatScopeExtendedDisabled()">Extended</button>
                 </div>
                 <div style="opacity:.7;">@CurrentBeatScopeDescription()</div>
+                @if (IsSlowSingleConflict())
+                {
+                    <div style="color:#d9534f;">Slow + Single resolves every moment in one turn — pick Span Scene / Extended Arc above for multi-turn moments.</div>
+                }
             </div>
 
             @* ── Time Shift ── *@
@@ -77,7 +89,7 @@
                     <button class="rw-popup-action-btn @(_working.TimeShift == TimeShiftPolicy.Medium ? "is-primary" : null)" @onclick="() => _working.TimeShift = TimeShiftPolicy.Medium">Medium</button>
                     <button class="rw-popup-action-btn @(_working.TimeShift == TimeShiftPolicy.Large ? "is-primary" : null)" @onclick="() => _working.TimeShift = TimeShiftPolicy.Large">Large</button>
                 </div>
-                <div style="opacity:.7;">@CurrentTimeShiftDescription()</div>
+                <div style="opacity:.7;">@CurrentTimeShiftDescription()@if (IsRawTimeShiftDead()) { <span style="opacity:.6;"> — inactive: only read when Pacing is Fast</span> }</div>
             </div>
 
             @* ── Granularity ── *@
@@ -90,7 +102,7 @@
                     <button class="rw-popup-action-btn @(_working.Granularity == NarrativeGranularity.Macro ? "is-primary" : null)" @onclick="() => _working.Granularity = NarrativeGranularity.Macro" disabled="@IsGranularitySpanDisabled()">Macro</button>
                     <button class="rw-popup-action-btn @(_working.Granularity == NarrativeGranularity.Montage ? "is-primary" : null)" @onclick="() => _working.Granularity = NarrativeGranularity.Montage" disabled="@IsGranularitySpanDisabled()">Montage</button>
                 </div>
-                <div style="opacity:.7;">@CurrentGranularityDescription()</div>
+                <div style="opacity:.7;">@CurrentGranularityDescription()@if (IsRawTimeShiftDead()) { <span style="opacity:.6;"> — inactive: only read when Pacing is Fast</span> }</div>
             </div>
 
             @* ── Deepening ── *@
@@ -185,6 +197,7 @@
             _working.TimeShift = src.TimeShift;
             _working.Granularity = src.Granularity;
             _working.Deepening = src.Deepening;
+            _working.SpanTurnBudget = src.SpanTurnBudget;
             _working.ForceMultiEncounterClimax = src.ForceMultiEncounterClimax;
             _working.ForceAftermathHusbandContrast = src.ForceAftermathHusbandContrast;
             _working.WordTargetMin = src.WordTargetMin;
@@ -298,4 +311,24 @@
     private bool IsBeatScopeSingleDisabled() => _working.Pacing == ScenePacing.Slow;
     private bool IsBeatScopeExtendedDisabled() => _working.Pacing == ScenePacing.Fast;
     private bool IsGranularitySpanDisabled() => _working.Deepening == DeepeningPolicy.SubsequentActors;
+
+    // ── Debug 088 clarity helpers ──
+    // Raw Time Shift / Granularity have no prompt consumer of their own; they are only read by
+    // TempoFrom in the Fast branch (choosing Push vs Leap). An explicit Tempo override owns the
+    // whole bundle, so the raw fields are dead in every other case.
+    private bool IsRawTimeShiftDead()
+    {
+        if (_working.Tempo.HasValue) return true;
+        if (_working.Pacing.HasValue) return _working.Pacing.Value != ScenePacing.Fast;
+        return (EffectiveDirection?.Pacing ?? ScenePacing.Medium) != ScenePacing.Fast;
+    }
+
+    // Slow + Single is the contradictory combo from debug 088: Linger density with a 1-turn
+    // budget renders "conclude it now" on every prompt — the opposite of the slow intent.
+    private bool IsSlowSingleConflict()
+    {
+        var pacing = _working.Pacing ?? EffectiveDirection?.Pacing ?? ScenePacing.Medium;
+        var beatScope = _working.BeatScope ?? EffectiveDirection?.BeatScope ?? BeatScope.Short;
+        return pacing == ScenePacing.Slow && beatScope == BeatScope.Single;
+    }
 }

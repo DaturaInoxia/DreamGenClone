@@ -120,7 +120,7 @@ public sealed class HeadlessWhatIfPreview
             snapshot.OpeningTempoId,
             snapshot.Settings,
             snapshot.LocationPrivacy,
-            snapshot.SceneLocationId,
+            snapshot.Locations,
             snapshot.TendencyInfluenceCap);
 
     /// <summary>The snapshot's storylets with the edited entry in place of the saved one (an edited application only).</summary>

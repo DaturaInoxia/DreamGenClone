@@ -47,10 +47,17 @@ public sealed class DramaVerifierClient : IDramaVerifierClient
         }
 
         var resolved = await ResolveModelAsync(cancellationToken);
-        var agentIds = new List<string>(request.Positions.Count);
+        var agentIds = new List<string>(request.Positions.Count + 1);
         foreach (var position in request.Positions)
         {
             agentIds.Add(position.AgentId);
+        }
+
+        if (request.Scene is not null)
+        {
+            // The scene is not a plan position, but it is the render the contract is judged against, so the model must be
+            // allowed to report violations attributed to it.
+            agentIds.Add(DeterministicVerifier.SceneAgentId);
         }
 
         var calls = new List<DramaLlmCallRecord>(2);

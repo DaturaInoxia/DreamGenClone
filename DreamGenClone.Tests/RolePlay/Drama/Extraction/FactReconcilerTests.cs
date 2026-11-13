@@ -1,4 +1,5 @@
 using DreamGenClone.Domain.RolePlay.Drama;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
 using DreamGenClone.Domain.RolePlay.Drama.Extraction;
@@ -12,8 +13,13 @@ namespace DreamGenClone.Tests.RolePlay.Drama.Extraction;
 /// </summary>
 public sealed class FactReconcilerTests
 {
+    /// <summary>
+    /// ARCHITECTURE-V2 section 14 (amended 2026-11-10): silence is not a contradiction. A planned <c>lands</c> outcome the
+    /// extraction did not confirm is a journaled deviation that names the check as withheld, never a step-blocking
+    /// violation - even when the class is configured <c>RejectStep</c>.
+    /// </summary>
     [Fact]
-    public void PlannedOutcomeUnconfirmed_IsAViolationOfTheCheckClass()
+    public void PlannedLandsOutcomeUnconfirmed_IsAWithheldDeviation_NotAViolation()
     {
         var plan = Plan(DramaVerifyFixtures.Check());
 
@@ -22,14 +28,56 @@ public sealed class FactReconcilerTests
             [],
             [DramaVerifyFixtures.FactType("fact.crossing", OutcomeClass.Crossing)],
             DramaVerifyFixtures.Verified(),
-            DramaVerifyFixtures.Policy()));
+            DramaVerifyFixtures.Policy(crossing: VerifierAction.RejectStep)));
 
-        var violation = Assert.Single(result.Violations);
-        Assert.Equal("becky", violation.AgentId);
-        Assert.Equal(VerificationClass.Crossing, violation.Class);
-        Assert.StartsWith("outcomeUnconfirmed: ", violation.Evidence, StringComparison.Ordinal);
-        Assert.Contains("kiss", violation.Evidence, StringComparison.Ordinal);
-        Assert.Empty(result.Accepted);
+        // Nothing blocks the step: the miss is a deviation.
+        Assert.Empty(result.Violations);
+        Assert.Empty(result.Rejected);
+
+        // The check is named in the withheld set the committer receives, so the branch's effects do not move state.
+        var checkId = Assert.Single(result.UnconfirmedCheckIds);
+        Assert.Equal("kiss", checkId);
+
+        var deviation = Assert.Single(result.Deviations);
+        Assert.Equal("becky", deviation.AgentId);
+        Assert.Equal(VerificationClass.Crossing, deviation.Class);
+        Assert.Equal(VerifierAction.AcceptWithDeviation, deviation.Policy);
+        Assert.StartsWith("unconfirmedWithheld: ", deviation.Evidence, StringComparison.Ordinal);
+        Assert.Contains("kiss", deviation.Evidence, StringComparison.Ordinal);
+        Assert.Contains("WITHHELD", deviation.Evidence, StringComparison.Ordinal);
+        Assert.Contains("Silence is not a contradiction", deviation.Evidence, StringComparison.Ordinal);
+        Assert.Contains("RejectStep", deviation.Evidence, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The same miss when the extraction answer itself was unreadable after its one repair: the deviation's evidence kind
+    /// is <c>extractionUnusable</c> (so the operator can tell it from ordinary silence) and the answer's code and reason
+    /// are quoted. It is still a deviation, not a rejection, and the check is still withheld.
+    /// </summary>
+    [Fact]
+    public void PlannedLandsOutcomeUnconfirmed_ByAnUnreadableExtraction_IsAnExtractionUnusableDeviation()
+    {
+        var plan = Plan(DramaVerifyFixtures.Check());
+        var unusable = new ExtractionUnusable(
+            "DRAMA-EXT-003",
+            "the DramaExtraction answer stayed unusable after one repair: the extraction response is not a JSON object.");
+
+        var result = FactReconciler.Reconcile(new ReconciliationRequest(
+            plan,
+            [],
+            [DramaVerifyFixtures.FactType("fact.crossing", OutcomeClass.Crossing)],
+            DramaVerifyFixtures.Verified(),
+            DramaVerifyFixtures.Policy(crossing: VerifierAction.RejectStep),
+            unusable));
+
+        Assert.Empty(result.Violations);
+        var checkId = Assert.Single(result.UnconfirmedCheckIds);
+        Assert.Equal("kiss", checkId);
+        var deviation = Assert.Single(result.Deviations);
+        Assert.StartsWith("extractionUnusable: ", deviation.Evidence, StringComparison.Ordinal);
+        Assert.Contains("DRAMA-EXT-003", deviation.Evidence, StringComparison.Ordinal);
+        Assert.Contains("unusable after its one repair", deviation.Evidence, StringComparison.Ordinal);
+        Assert.Contains("WITHHELD", deviation.Evidence, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -49,8 +97,13 @@ public sealed class FactReconcilerTests
         Assert.Single(result.Accepted);
     }
 
+    /// <summary>
+    /// ARCHITECTURE-V2 section 14 (amended 2026-11-10): a plan-less fact that contradicts no decided branch and no must-not
+    /// clause is an ADDITION. The class's RejectStep policy no longer ends the step: the fact is accepted, journaled as a
+    /// visible deviation, and its effects apply.
+    /// </summary>
     [Fact]
-    public void ProseOriginatedLoadBearingFact_RejectStepPolicy_IsAViolation()
+    public void ProseOriginatedLoadBearingFact_WithNoDecidedCheck_IsAnAddition()
     {
         var result = FactReconciler.Reconcile(new ReconciliationRequest(
             Plan(),
@@ -59,13 +112,18 @@ public sealed class FactReconcilerTests
             DramaVerifyFixtures.Verified(),
             DramaVerifyFixtures.Policy(perception: VerifierAction.RejectStep)));
 
-        var violation = Assert.Single(result.Violations);
-        Assert.Equal(VerificationClass.Perception, violation.Class);
-        Assert.StartsWith("proseLoadBearing: ", violation.Evidence, StringComparison.Ordinal);
-        var rejected = Assert.Single(result.Rejected);
-        Assert.Equal("fact.perception", rejected.FactTypeId);
-        Assert.Empty(result.Accepted);
-        Assert.Empty(result.Deviations);
+        Assert.Empty(result.Violations);
+        Assert.Empty(result.Rejected);
+        Assert.Single(result.Accepted);
+        Assert.Empty(result.WithheldProseFacts);
+        var deviation = Assert.Single(result.Deviations);
+        Assert.Equal("becky", deviation.AgentId);
+        Assert.Equal(VerificationClass.Perception, deviation.Class);
+        Assert.Equal(VerifierAction.AcceptWithDeviation, deviation.Policy);
+        Assert.StartsWith("proseAddition: ", deviation.Evidence, StringComparison.Ordinal);
+        Assert.Contains("ADDITION", deviation.Evidence, StringComparison.Ordinal);
+        Assert.Contains("APPLY", deviation.Evidence, StringComparison.Ordinal);
+        Assert.Contains("RejectStep", deviation.Evidence, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -85,7 +143,216 @@ public sealed class FactReconcilerTests
         Assert.Equal("becky", deviation.AgentId);
         Assert.Equal(VerificationClass.Perception, deviation.Class);
         Assert.Equal(VerifierAction.AcceptWithDeviation, deviation.Policy);
-        Assert.StartsWith("proseLoadBearing: ", deviation.Evidence, StringComparison.Ordinal);
+        Assert.StartsWith("proseAddition: ", deviation.Evidence, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The live failure (session adfcc9a2 step 3, <c>DRAMA-EXT-001</c>): the prose originated <c>husband-attentive</c>, a
+    /// Perception type the plan did not decide, and the class policy rejects. Attentiveness is a reading of a scene, not
+    /// an event, so ARCHITECTURE-V2 section 14 (amended 2026-11-10) makes an Interpretive type a journaled deviation with
+    /// its effects withheld - never a step-blocking violation.
+    /// </summary>
+    [Fact]
+    public void ProseOriginatedInterpretiveFact_RejectStepPolicy_IsADeviationWithWithheldEffects()
+    {
+        var result = FactReconciler.Reconcile(new ReconciliationRequest(
+            Plan(),
+            [DramaVerifyFixtures.Fact("becky", "husband-attentive")],
+            [DramaVerifyFixtures.FactType(
+                "husband-attentive",
+                OutcomeClass.Perception,
+                observability: FactObservability.Interpretive)],
+            DramaVerifyFixtures.Verified(),
+            DramaVerifyFixtures.Policy(perception: VerifierAction.RejectStep)));
+
+        // No step-blocking violation: the class policy would have rejected, and the type's observability overrides it.
+        Assert.Empty(result.Violations);
+
+        // The claim is accepted and recorded, and separately named as withheld so the committer applies nothing from it.
+        Assert.Single(result.Accepted);
+        var withheld = Assert.Single(result.WithheldProseFacts);
+        Assert.Equal("husband-attentive", withheld.FactTypeId);
+
+        var deviation = Assert.Single(result.Deviations);
+        Assert.Equal("becky", deviation.AgentId);
+        Assert.Equal(VerificationClass.Perception, deviation.Class);
+        Assert.Equal(VerifierAction.AcceptWithDeviation, deviation.Policy);
+        Assert.StartsWith("interpretiveWithheld: ", deviation.Evidence, StringComparison.Ordinal);
+        Assert.Contains("Interpretive", deviation.Evidence, StringComparison.Ordinal);
+        Assert.Contains("WITHHELD", deviation.Evidence, StringComparison.Ordinal);
+        Assert.Contains("RejectStep", deviation.Evidence, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// ARCHITECTURE-V2 section 14 (amended 2026-11-10) clause (a), the genuine contradiction: the plan decided a Crossing
+    /// check for Becky and the branch REFUSED it (the contract records <c>Lands == false</c>), and the prose shows Becky
+    /// crossing the line. The fact names two roles (<c>a=becky, b=dean</c>) while the check bound one (Becky); the
+    /// intersection is what makes it a contradiction. The confirming fact is supplied so the only violation under test
+    /// is the contradiction, not an unconfirmed outcome.
+    /// </summary>
+    [Fact]
+    public void ProseOriginatedObservableFact_ContradictingTheRefusedBranch_StillRejects()
+    {
+        var plan = RefusedCrossingPlan();
+
+        var result = FactReconciler.Reconcile(new ReconciliationRequest(
+            plan,
+            [
+                DramaVerifyFixtures.Fact("becky", "fact.crossing", plannedCheckId: "kiss"),
+                DramaVerifyFixtures.Fact("becky", "fact.crossing"),
+            ],
+            [DramaVerifyFixtures.FactType("fact.crossing", OutcomeClass.Crossing)],
+            DramaVerifyFixtures.Verified(),
+            DramaVerifyFixtures.Policy(crossing: VerifierAction.RejectStep)));
+
+        var violation = Assert.Single(result.Violations);
+        Assert.Equal(VerificationClass.Crossing, violation.Class);
+        Assert.StartsWith("proseContradiction: ", violation.Evidence, StringComparison.Ordinal);
+        Assert.Contains("falls-flat", violation.Evidence, StringComparison.Ordinal);
+        Assert.Contains("'becky'", violation.Evidence, StringComparison.Ordinal);
+        var rejected = Assert.Single(result.Rejected);
+        Assert.Equal("fact.crossing", rejected.FactTypeId);
+        Assert.Single(result.Accepted);
+        Assert.Empty(result.Deviations);
+    }
+
+    /// <summary>
+    /// The mirror of the contradiction: the same refused check, but the added fact names only roles the check never bound
+    /// (<c>a=dean, b=ken</c>), so it is an addition and commits.
+    /// </summary>
+    [Fact]
+    public void RefusedCheck_ProseShowsTheOutcomeForAnotherRole_IsAnAddition()
+    {
+        var plan = RefusedCrossingPlan();
+
+        var result = FactReconciler.Reconcile(new ReconciliationRequest(
+            plan,
+            [
+                DramaVerifyFixtures.Fact("becky", "fact.crossing", plannedCheckId: "kiss"),
+                DramaVerifyFixtures.Fact(
+                    "dean",
+                    "fact.crossing",
+                    args: new SortedDictionary<string, object>(StringComparer.Ordinal)
+                    {
+                        ["a"] = "dean",
+                        ["b"] = "ken",
+                    }),
+            ],
+            [DramaVerifyFixtures.FactType("fact.crossing", OutcomeClass.Crossing)],
+            DramaVerifyFixtures.Verified(),
+            DramaVerifyFixtures.Policy(crossing: VerifierAction.RejectStep)));
+
+        Assert.Empty(result.Violations);
+        Assert.Empty(result.Rejected);
+        Assert.Equal(2, result.Accepted.Count);
+        var deviation = Assert.Single(result.Deviations);
+        Assert.Equal("dean", deviation.AgentId);
+        Assert.StartsWith("proseAddition: ", deviation.Evidence, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// ARCHITECTURE-V2 section 14 (amended 2026-11-10) clause (b): a prose fact that carries every content word of the
+    /// beat's must-not clause is a contradiction and stays step-blocking. The lexical match is the deterministic
+    /// verifier's own (<c>ContentWords</c> + whole-word <c>ContainsWord</c>), reported as the same
+    /// <c>Commitment</c> / <c>mustNotPresent</c> violation the verifier writes for that clause.
+    /// </summary>
+    [Fact]
+    public void AddedFact_ViolatingTheBeatsMustNotClause_IsAContradiction()
+    {
+        var plan = DramaVerifyFixtures.Plan(
+            positions:
+            [
+                DramaVerifyFixtures.Position(
+                    "becky",
+                    DramaVerifyFixtures.Contract("becky", mustNot: ["a confession about the ring"])),
+            ]);
+
+        var result = FactReconciler.Reconcile(new ReconciliationRequest(
+            plan,
+            [
+                DramaVerifyFixtures.Fact(
+                    "becky",
+                    "fact.perception",
+                    evidence: "she makes a confession about the ring"),
+            ],
+            [DramaVerifyFixtures.FactType("fact.perception", OutcomeClass.Perception)],
+            DramaVerifyFixtures.Verified(),
+            DramaVerifyFixtures.Policy(perception: VerifierAction.AcceptWithDeviation)));
+
+        var violation = Assert.Single(result.Violations);
+        Assert.Equal(VerificationClass.Commitment, violation.Class);
+        Assert.StartsWith("mustNotPresent: ", violation.Evidence, StringComparison.Ordinal);
+        Assert.Contains("confession about the ring", violation.Evidence, StringComparison.Ordinal);
+        Assert.Single(result.Rejected);
+        Assert.Empty(result.Accepted);
+        Assert.Empty(result.Deviations);
+    }
+
+    /// <summary>
+    /// An addition for roles the plan never bound: no role binding names the fact's agent or its args, so no decided check
+    /// can bind it and the fact commits even though its class is configured <c>RejectStep</c>.
+    /// </summary>
+    [Fact]
+    public void ProseAddition_ForRolesThePlanNeverBound_Commits()
+    {
+        var plan = RefusedCrossingPlan();
+
+        var result = FactReconciler.Reconcile(new ReconciliationRequest(
+            plan,
+            [
+                DramaVerifyFixtures.Fact("becky", "fact.crossing", plannedCheckId: "kiss"),
+                DramaVerifyFixtures.Fact(
+                    "stranger",
+                    "fact.crossing",
+                    args: new SortedDictionary<string, object>(StringComparer.Ordinal)
+                    {
+                        ["a"] = "stranger",
+                        ["b"] = "passer-by",
+                    },
+                    evidence: "a stranger crosses the room"),
+            ],
+            [DramaVerifyFixtures.FactType("fact.crossing", OutcomeClass.Crossing)],
+            DramaVerifyFixtures.Verified(),
+            DramaVerifyFixtures.Policy(crossing: VerifierAction.RejectStep)));
+
+        Assert.Empty(result.Violations);
+        Assert.Empty(result.Rejected);
+        Assert.Equal(2, result.Accepted.Count);
+        var deviation = Assert.Single(result.Deviations);
+        Assert.Equal("stranger", deviation.AgentId);
+        Assert.StartsWith("proseAddition: ", deviation.Evidence, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A pinned fact type that reaches the reconciler without an observability cannot be classified by the enum's zero
+    /// value, so the missing field is a configuration error that names the entry and the field.
+    /// </summary>
+    [Fact]
+    public void FactTypeWithoutObservability_ThrowsDramaCfg002NamingTheField()
+    {
+        var entry = new FactTypeEntry(
+            "husband-attentive",
+            new FactType(
+                FactCategory.LoadBearing,
+                null,
+                OutcomeClass.Perception,
+                [new FactArg("a", FactArgType.Agent, true), new FactArg("b", FactArgType.Agent, true)],
+                [],
+                [],
+                false,
+                "The husband gives the wife focused attention."));
+
+        var ex = Assert.Throws<DramaConfigurationException>(() => FactReconciler.Reconcile(
+            new ReconciliationRequest(
+                Plan(),
+                [DramaVerifyFixtures.Fact("becky", "husband-attentive")],
+                [entry],
+                DramaVerifyFixtures.Verified(),
+                DramaVerifyFixtures.Policy())));
+
+        Assert.Equal("DRAMA-CFG-002", ex.Code);
+        Assert.Contains("husband-attentive", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("'observability'", ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -148,11 +415,13 @@ public sealed class FactReconcilerTests
                 VerificationKinds.UnknownPlannedOutcome + ": ",
                 StringComparison.Ordinal));
         Assert.Single(result.Rejected);
-        Assert.Contains(
-            result.Violations,
-            violation => violation.Evidence.StartsWith(
-                VerificationKinds.OutcomeUnconfirmed + ": ",
-                StringComparison.Ordinal));
+
+        // The check the fake claim named is still unconfirmed, and that miss is now a withheld deviation rather than a
+        // second step-blocking violation (ARCHITECTURE-V2 section 14, amended 2026-11-10).
+        Assert.Equal("kiss", Assert.Single(result.UnconfirmedCheckIds));
+        Assert.Single(result.Deviations, deviation => deviation.Evidence.StartsWith(
+            VerificationKinds.UnconfirmedWithheld + ": ",
+            StringComparison.Ordinal));
     }
 
     [Fact]
@@ -185,4 +454,29 @@ public sealed class FactReconcilerTests
 
     private static StepPlan Plan(params ResolvedCheck[] checks)
         => DramaVerifyFixtures.Plan(checks: checks);
+
+    /// <summary>
+    /// A plan whose Crossing check for Becky took the refused branch (<c>falls-flat</c>): the subject position's contract
+    /// records <c>Lands == false</c>, which is the plan data the reconciler tests a contradiction against.
+    /// </summary>
+    private static StepPlan RefusedCrossingPlan()
+        => DramaVerifyFixtures.Plan(
+            positions:
+            [
+                DramaVerifyFixtures.PositionWithOutcome(
+                    "becky",
+                    "kiss",
+                    OutcomeClass.Crossing,
+                    "falls-flat",
+                    "cross",
+                    lands: false),
+            ],
+            checks:
+            [
+                DramaVerifyFixtures.Check(
+                    checkId: "kiss",
+                    outcomeClass: OutcomeClass.Crossing,
+                    subjectAgentId: "becky",
+                    outcomeId: "falls-flat"),
+            ]);
 }

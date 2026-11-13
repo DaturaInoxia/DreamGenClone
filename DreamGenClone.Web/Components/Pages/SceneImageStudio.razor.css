@@ -523,6 +523,12 @@
     padding-right: 2px;
 }
 
+/* Session-wide beat batch progress block at the top of the Story arc panel. */
+.scene-batch-progress {
+    border-color: #355b63;
+    background: #121a1c;
+}
+
 /* Pinned selected-turn area just below the Story arc heading (non-scrollable). */
 .scene-story-arc-selected {
     padding: 8px;

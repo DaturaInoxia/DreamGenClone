@@ -3,7 +3,12 @@ using DreamGenClone.Domain.RolePlay.Drama.State;
 namespace DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 
 /// <summary>B-170 DATA-MODEL 3.2 <c>EngineSettings.sectionBudgets</c> (characters per prompt section).</summary>
-public sealed record SectionBudgets(int System, int Self, int Location, int History, int Beliefs, int Contract, int Style, int Format);
+/// <remarks>
+/// <c>Anchor</c> is the budget of the <c>SETTING AND TIME</c> section: the scenario's standing setting anchor plus the
+/// current story time. It is its own key because it is its own section (A5-01/A5-02); the alternative was to charge two
+/// unrelated sections to <c>Location</c>, which would make an overflow name the wrong section.
+/// </remarks>
+public sealed record SectionBudgets(int System, int Self, int Location, int History, int Beliefs, int Contract, int Style, int Format, int Anchor);
 
 /// <summary>B-170 DATA-MODEL 3.2 <c>EngineSettings.channelFormat</c> (A-35).</summary>
 public sealed record ChannelFormat(string PublicTag, string CovertTag, string PrivateTag);

@@ -53,7 +53,7 @@ migration; every phase leaves the suite green (NFR-B168-04).
 | # | Task |
 |---|---|
 | T5.1 | RP narrative slot: emit world (ambient) + current node text (two elements). |
-| T5.2 | Voyeur slot: inject `VoyeurNarrativeDescription`/`VoyeurImagePrompt` into a voyeur-path character's **own** prompt — `CharacterProfile.HiddenVoyeur` set, OR `EncounterStats["Voyeurism"] > 45`. |
+| T5.2 | Voyeur slot: inject `VoyeurNarrativeDescription`/`VoyeurImagePrompt` into a voyeur-path character's **own** prompt — `CharacterProfile.HiddenVoyeur` set, OR `EncounterStats["Voyeurism"] > 45`. Drama reuses this profile rule, snapshotted as `CastMember.Voyeur` (bridge amendment 2026-11-09). |
 | T5.3 | Studio render path: Krea compiles the node's image prompt (+ world environment clause) per-model; Qwen binds the node's views. |
 
 ## Phase 6 — Validation

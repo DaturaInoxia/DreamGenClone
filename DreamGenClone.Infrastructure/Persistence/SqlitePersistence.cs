@@ -2793,6 +2793,7 @@ public sealed class SqlitePersistence : ISqlitePersistence
                 HeadStateHash TEXT NULL,
                 ProjectionStepIndex INTEGER NOT NULL,
                 CompletionJson TEXT NULL,
+                ResolvedSetupJson TEXT NOT NULL DEFAULT '',
                 CreatedUtc TEXT NOT NULL,
                 UpdatedUtc TEXT NOT NULL
             );
@@ -2903,6 +2904,21 @@ public sealed class SqlitePersistence : ISqlitePersistence
             """;
         await dramaSchemaCommand.ExecuteNonQueryAsync(cancellationToken);
         _logger.LogInformation("Ensured Drama Engine (B-170) tables and indexes exist");
+
+        // Drama location bridge: the per-session resolved setup snapshot. CREATE TABLE IF NOT EXISTS never reaches an
+        // existing database, so the column is added explicitly when absent.
+        await using (var ensureResolvedSetup = connection.CreateCommand())
+        {
+            ensureResolvedSetup.CommandText =
+                "SELECT COUNT(*) FROM pragma_table_info('DramaSessions') WHERE name = 'ResolvedSetupJson'";
+            if (Convert.ToInt32(await ensureResolvedSetup.ExecuteScalarAsync(cancellationToken)) == 0)
+            {
+                await using var addResolvedSetup = connection.CreateCommand();
+                addResolvedSetup.CommandText =
+                    "ALTER TABLE DramaSessions ADD COLUMN ResolvedSetupJson TEXT NOT NULL DEFAULT ''";
+                await addResolvedSetup.ExecuteNonQueryAsync(cancellationToken);
+            }
+        }
 
         _logger.LogInformation("SQLite persistence initialized using {ConnectionString}", _options.ConnectionString);
     }

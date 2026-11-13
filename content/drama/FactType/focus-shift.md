@@ -34,5 +34,5 @@ A character's attention and focus shift away from their partner.
 
 ## Payload
 ```json
-{"category":"Texture","outcomeClass":"Crossing","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).disposition.assertiveness, -3)","add(agent(a).sex.libido, 1)","add(agent(a).disposition.impulseControl, -2)","add(agent(a).sex.libido, 2)"],"influence":[],"milestoneCandidate":false,"extractionHint":"A character\u0027s attention and focus shift away from their partner."}
+{"category":"Texture","observability":"Interpretive","outcomeClass":"Crossing","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).disposition.assertiveness, -3)","add(agent(a).sex.libido, 2)","add(agent(a).disposition.impulseControl, -2)"],"influence":[],"milestoneCandidate":false,"extractionHint":"A character\u0027s attention and focus shift away from their partner."}
 ```

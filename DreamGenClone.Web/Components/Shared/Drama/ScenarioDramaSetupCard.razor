@@ -20,6 +20,12 @@
             never touches this setup.
         </div>
 
+        <div class="form-text mb-3">
+            Every new Drama session projects its places from the scenario-linked Asset Manager locations and snapshots
+            them on the session. Edit a place's name, prose, voyeur text and Drama metadata in Location Studio; existing
+            sessions keep their snapshot.
+        </div>
+
         @if (_loadError is not null)
         {
             <div class="alert alert-danger">@_loadError</div>
@@ -69,7 +75,6 @@
                                         <th scope="col">Agent</th>
                                         <th scope="col">Role</th>
                                         <th scope="col">Character definition</th>
-                                        <th scope="col">Control</th>
                                         <th scope="col">Principal</th>
                                         <th scope="col"></th>
                                     </tr>
@@ -96,11 +101,7 @@
                                                         <option value="@member.AgentId">@member.DisplayName</option>
                                                     }
                                                 </select>
-                                                @if (seed is not null && seed.IsPersona)
-                                                {
-                                                    <span class="badge text-bg-info mt-1">Persona</span>
-                                                }
-                                                else if (seed is not null && seed.IsBackground)
+                                                @if (seed is not null && seed.IsBackground)
                                                 {
                                                     <span class="badge text-bg-secondary mt-1">Background</span>
                                                 }
@@ -129,16 +130,6 @@
                                                              Scope="@_scope"
                                                              Value="@_model.GetText(rowPath + ".characterDefinitionId")"
                                                              ValueChanged="@(value => OnDefinitionChanged(index, value))" />
-                                            </td>
-                                            <td>
-                                                <select class="form-select form-select-sm"
-                                                        value="@_model.GetText(rowPath + ".control")"
-                                                        @onchange="@(args => OnControlChanged(index, args))">
-                                                    @foreach (var control in Enum.GetValues<CastControl>())
-                                                    {
-                                                        <option value="@control">@ControlLabel(control)</option>
-                                                    }
-                                                </select>
                                             </td>
                                             <td>
                                                 <input class="form-check-input"
@@ -425,16 +416,6 @@
         return "version " + version.Value.ToString(CultureInfo.InvariantCulture);
     }
 
-    private static string ControlLabel(CastControl control)
-    {
-        return control switch
-        {
-            CastControl.Engine => "Engine",
-            CastControl.OperatorChoice => "Operator choice",
-            _ => throw new InvalidOperationException($"Unknown cast control '{control}'."),
-        };
-    }
-
     private static string RowPath(int index, string field) => DramaFieldPath.Child("cast", index, field);
 
     private void OnAgentChanged(int index, ChangeEventArgs args)
@@ -469,22 +450,6 @@
         }
 
         _model.SetText(RowPath(index, "role"), value);
-    }
-
-    private void OnControlChanged(int index, ChangeEventArgs args)
-    {
-        if (_model is null)
-        {
-            return;
-        }
-
-        var value = args.Value?.ToString();
-        if (value is null)
-        {
-            throw new InvalidOperationException("The control selector produced no value.");
-        }
-
-        _model.SetText(RowPath(index, "control"), value);
     }
 
     private void OnPrincipalChanged(int index, ChangeEventArgs args)
@@ -571,13 +536,9 @@
         var index = _model.GetRowIndexes("cast").Count - 1;
         _model.SetText(RowPath(index, "agentId"), seed.AgentId);
 
-        var control = CastControl.Engine;
-        if (seed.IsPersona)
-        {
-            control = CastControl.OperatorChoice;
-        }
-
-        _model.SetText(RowPath(index, "control"), control.ToString());
+        // The scenario authors the cast, not the player: every row starts engine-controlled and the persona is chosen
+        // when a session is created.
+        _model.SetText(RowPath(index, "control"), CastControl.Engine.ToString());
         _model.SetBool(RowPath(index, "principal"), !seed.IsBackground);
         _newCastAgentId = string.Empty;
     }

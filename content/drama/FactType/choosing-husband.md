@@ -6,7 +6,7 @@ title: choosing-husband
 ---
 
 ## Description
-Legacy semantic event 'choosing-husband'.
+A character deliberately chooses the husband over the other man in a moment that could have gone either way: declines the other's invitation, leaves with the husband, ends the affair. Not routine marital affection.
 
 ## Source
 - legacy: RPThemeSemanticEventMappings#ow-ev-choosing-husband (choosing-husband)
@@ -14,5 +14,5 @@ Legacy semantic event 'choosing-husband'.
 
 ## Payload
 ```json
-{"category":"LoadBearing","outcomeClass":"Crossing","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).disposition.conscience, 3)"],"influence":[],"milestoneCandidate":false,"extractionHint":"Legacy semantic event \u0027choosing-husband\u0027."}
+{"category":"LoadBearing","observability":"Observable","outcomeClass":"Crossing","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).disposition.conscience, 3)"],"influence":[],"milestoneCandidate":false,"extractionHint":"A character deliberately chooses the husband over the other man in a moment that could have gone either way: declines the other\u0027s invitation, leaves with the husband, ends the affair. Not routine marital affection."}
 ```

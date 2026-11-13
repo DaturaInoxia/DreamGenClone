@@ -1396,6 +1396,29 @@ public sealed class CharacterIdentityBodyServiceTests
         }
     }
 
+    [Fact]
+    public async Task ExtendedEditInstruction_NamesTheRequestedRotationAndPosition()
+    {
+        var world = CreateWorld();
+        try
+        {
+            var build = await StartBodyBuildAsync(world);
+            var extended = CharacterIdentityBodyViewKey.Extended(
+                SceneImageReferenceBodyState.Clothed, 45, "kneeling");
+
+            var instruction = await world.Body.ResolveEditInstructionAsync(build.Id, extended, "Becky");
+
+            // The seeded rotation instruction says "the requested rotation and body position" and names neither. The
+            // values are the operator's own input, so they are appended rather than left to the editor to guess.
+            Assert.Contains("45", instruction, StringComparison.Ordinal);
+            Assert.Contains("kneeling", instruction, StringComparison.Ordinal);
+        }
+        finally
+        {
+            world.Dispose();
+        }
+    }
+
     [Theory]
     [InlineData(SceneImageReferenceBodyView.Front, 45, "standing", "cannot also carry")]
     [InlineData(null, null, "standing", "requires its rotation")]

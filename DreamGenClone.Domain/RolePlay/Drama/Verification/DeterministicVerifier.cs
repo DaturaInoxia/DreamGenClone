@@ -18,17 +18,27 @@ public sealed record AgentPresence(string AgentId, string DisplayName, bool Pres
 {
     /// <summary>
     /// Derives presence from runtime state: an agent is present at the step's scene when its location is the scene's
-    /// location (ARCHITECTURE-V2 section 12.1, "co-location otherwise").
+    /// location (ARCHITECTURE-V2 section 12.1, "co-location otherwise"). <paramref name="arrivingAgentIds"/> names the
+    /// agents the beat's own declared movement brings into the scene (16.1 rule 3): they are present for the beat's cast
+    /// because the movement commits with it.
     /// </summary>
-    public static IReadOnlyList<AgentPresence> ForState(DramaState state, string sceneLocationId)
+    public static IReadOnlyList<AgentPresence> ForState(
+        DramaState state,
+        string sceneLocationId,
+        IReadOnlyCollection<string>? arrivingAgentIds = null)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentException.ThrowIfNullOrWhiteSpace(sceneLocationId);
 
+        var arriving = arrivingAgentIds is null
+            ? null
+            : new HashSet<string>(arrivingAgentIds, StringComparer.Ordinal);
+
         var presence = new List<AgentPresence>(state.Agents.Count);
         foreach (var entry in state.Agents)
         {
-            var present = string.Equals(entry.Value.LocationId, sceneLocationId, StringComparison.Ordinal);
+            var present = string.Equals(entry.Value.LocationId, sceneLocationId, StringComparison.Ordinal)
+                || (arriving is not null && arriving.Contains(entry.Key));
             presence.Add(new AgentPresence(entry.Key, entry.Value.DisplayName, present));
         }
 
@@ -37,13 +47,38 @@ public sealed record AgentPresence(string AgentId, string DisplayName, bool Pres
 }
 
 /// <summary>The inputs of one deterministic verification pass (ARCHITECTURE-V2 section 13, DATA-MODEL 3.2).</summary>
+/// <param name="Scene">
+/// The shared scene render, when the caller has one. ARCHITECTURE-V2 12.1a makes the scene the step's public prose, so
+/// the scene — not each position — is held to the beat's contract: its word band, its must-include / must-not clauses,
+/// the absent-name check, and the hard boundaries. When it is present, position renders keep only the checks that are
+/// about perception and containment (format, covert actions, leaks, boundaries), because a position is interiority by
+/// design and can never satisfy "must include an exchange" or the scene's length. When it is null the verifier keeps
+/// the legacy per-position contract checks (the unit-test and pre-scene paths).
+/// </param>
+/// <param name="ScenePositions">
+/// The rendering positions the shared scene carries, when the caller knows them (the plan's positions). The scene's word
+/// band scales with them (<see cref="ContractBuilder.SceneWordBand"/>): the scene is the beat's one public prose and
+/// renders every position's part of the beat plus the close, so one position's tempo band cannot describe it. Null falls
+/// back to the verified plans. The band is derived the first time for the verifier's legacy scene path; the production
+/// repair loop passes the exact band the scene prompt was built with.
+/// </param>
+/// <param name="SceneWordBand">
+/// The word band the scene prompt actually states, when the caller has it. Supplying it makes the prompt and the
+/// verifier enforce the same band by construction; null derives it from <paramref name="ScenePositions"/> and the
+/// policy's tolerance.
+/// </param>
 public sealed record DeterministicVerifyRequest(
     IReadOnlyList<PositionPlan> Plans,
     IReadOnlyList<PositionRender> Renders,
     IReadOnlyList<AgentPresence> Presence,
     IReadOnlyList<BoundaryRuleEntry> Boundaries,
     VerifierPolicy Policy,
-    ChannelFormat Format);
+    ChannelFormat Format,
+    PositionRender? Scene = null,
+    IReadOnlyList<PositionPlan>? ScenePositions = null,
+    WordRange? SceneWordBand = null,
+    IReadOnlyList<string>? BoundAgentIds = null,
+    string? SceneLocationId = null);
 
 /// <summary>
 /// B-170 T-S2-37 / ARCHITECTURE-V2 section 13: the deterministic verifier. Per rendering position it checks the channel
@@ -76,6 +111,9 @@ public sealed record DeterministicVerifyRequest(
 /// </summary>
 public static class DeterministicVerifier
 {
+    /// <summary>The agent id the shared scene's violations carry. It is not a plan position: the scene is the beat.</summary>
+    public const string SceneAgentId = "scene";
+
     /// <summary>
     /// The shortest text fragment the leak checks compare. Shorter fragments ("a hand", "he") match by accident; the
     /// threshold is the one the V1 experiment used for the same check (<c>V1Checks</c>, B-178).
@@ -132,7 +170,83 @@ public static class DeterministicVerifier
             parsed[render.AgentId] = ((ChannelParseResult.Ok)parse).Channels;
         }
 
-        // Pass 2: the contract, channel, presence, and boundary checks over the parsed (or operator) text.
+        // Pass 2: the beat contract is verified against the shared scene when there is one; positions are then interiority
+        // and keep only perception/containment checks. Without a scene the legacy per-position contract checks remain, so
+        // callers that verify bare position renders (unit tests, the pre-scene path) are unchanged.
+        var sceneText = request.Scene?.RawText;
+        var hasSceneProse = !string.IsNullOrWhiteSpace(sceneText);
+        if (request.Scene is not null)
+        {
+            if (request.Plans.Count == 0)
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    "A scene render cannot be verified without a plan: the beat contract lives on the plan's positions.");
+            }
+
+            var sceneContract = request.Plans[0].Contract;
+            var sceneChannels = new ParsedChannels(request.Scene.RawText, [], string.Empty);
+
+            // The scene's band is NOT one position's band: the scene is the beat's one public prose, it carries every
+            // rendering position's part of the beat and the reader close. The prompt, this verifier and the model
+            // verifier therefore share one band: the exact one the scene prompt stated when the caller supplies it,
+            // otherwise the band derived from the positions it renders.
+            IReadOnlyList<PositionPlan> scenePositions;
+            if (request.ScenePositions is null)
+            {
+                scenePositions = request.Plans;
+            }
+            else
+            {
+                scenePositions = request.ScenePositions;
+            }
+
+            WordRange sceneWordBand;
+            if (request.SceneWordBand is null)
+            {
+                sceneWordBand = ContractBuilder.SceneWordBand(
+                    scenePositions,
+                    request.Policy.Deterministic.WordBandTolerancePercent);
+            }
+            else
+            {
+                sceneWordBand = request.SceneWordBand;
+            }
+
+            CheckWordBand(
+                SceneAgentId,
+                ContractBuilder.SceneWordTarget(scenePositions),
+                sceneWordBand,
+                request.Policy.Deterministic.WordBandTolerancePercent,
+                sceneContract.StopCondition,
+                sceneChannels,
+                violations);
+            CheckContractClauses(
+                SceneAgentId,
+                sceneContract,
+                sceneChannels,
+                request.Policy.Deterministic.MustIncludeTermCheck,
+                request.Policy.Deterministic.MustNotTermCheck,
+                violations);
+
+            if (request.Policy.Deterministic.AbsentNameCheck)
+            {
+                CheckAbsentAgents(SceneAgentId, sceneChannels.Public, request.Presence, violations);
+            }
+
+            // ARCHITECTURE-V2 section 16.1 rule 5 (amended 2026-11-10): the scene happens at the plan's recorded
+            // location, so every role the beat BOUND must be present there. Selection already refuses to bind a role
+            // elsewhere; this is the verifier's own rejection of a scene that stages a character away from where the
+            // state says they are (a plan replayed against a state that moved on, or a bound role the scene leaves out).
+            CheckBoundRolesPresent(
+                request.Presence,
+                request.BoundAgentIds,
+                request.SceneLocationId,
+                violations);
+
+            CheckBoundaries(SceneAgentId, sceneChannels, request.Boundaries, violations);
+        }
+
         foreach (var render in request.Renders)
         {
             if (!parsed.TryGetValue(render.AgentId, out var channels))
@@ -144,28 +258,53 @@ public static class DeterministicVerifier
             var contract = plan.Contract;
             var isOperator = operatorPositions.Contains(render.AgentId);
 
+            // The shared scene is the reader's public channel; a position's own structural public is discarded by the
+            // engine, so a leak is checked against the scene when one exists.
+            var publicText = hasSceneProse ? sceneText! : channels.Public;
+
             if (!isOperator)
             {
-                CheckWordBand(render.AgentId, contract, channels, request.Policy, violations);
-                CheckCovertChannels(render.AgentId, contract, channels, violations);
-                CheckPrivateLeak(render.AgentId, channels, violations);
-                CheckCrossPositionLeak(render.AgentId, channels, parsed, violations);
-                CheckContractClauses(
-                    render.AgentId,
-                    contract,
-                    channels,
-                    request.Policy.Deterministic.MustIncludeTermCheck,
-                    request.Policy.Deterministic.MustNotTermCheck,
-                    violations);
+                if (!hasSceneProse)
+                {
+                    // No scene prose to hold to the beat: keep the legacy per-position contract checks.
+                    var tolerance = request.Policy.Deterministic.WordBandTolerancePercent;
+                    CheckWordBand(
+                        render.AgentId,
+                        contract.WordTarget,
+                        Tolerate(contract.WordTarget, tolerance),
+                        tolerance,
+                        contract.StopCondition,
+                        channels,
+                        violations);
+                    CheckContractClauses(
+                        render.AgentId,
+                        contract,
+                        channels,
+                        request.Policy.Deterministic.MustIncludeTermCheck,
+                        request.Policy.Deterministic.MustNotTermCheck,
+                        violations);
+                }
+
+                CheckCovertChannels(render.AgentId, contract, channels, publicText, violations);
+                CheckPrivateLeak(render.AgentId, channels, publicText, violations);
+                CheckCrossPositionLeak(render.AgentId, channels, parsed, publicText, violations);
+
+                if (hasSceneProse)
+                {
+                    // A position renders interiority only; using another position's private text in its own render is a
+                    // leak of material it never perceived.
+                    CheckCrossPositionPrivateLeak(render.AgentId, channels, parsed, violations);
+                }
             }
 
             // The catalog decides whether this heuristic runs. It cannot tell "spoken about" from "present in the
             // scene", so an affair story trips it every time a wife mentions her husband; when the policy turns it off
-            // it must actually be off.
-            if (request.Policy.Deterministic.AbsentNameCheck)
+            // it must actually be off. With a scene present the check belongs to the scene (the public prose).
+            if (!hasSceneProse && request.Policy.Deterministic.AbsentNameCheck)
             {
                 CheckAbsentAgents(render.AgentId, channels.Public, request.Presence, violations);
             }
+
             CheckBoundaries(render.AgentId, channels, request.Boundaries, violations);
         }
 
@@ -174,9 +313,11 @@ public static class DeterministicVerifier
 
     private static void CheckWordBand(
         string agentId,
-        BeatContract contract,
+        WordRange target,
+        WordRange band,
+        int tolerancePercent,
+        string stopCondition,
         ParsedChannels channels,
-        VerifierPolicy policy,
         List<VerificationViolation> violations)
     {
         var text = Combine(channels);
@@ -192,37 +333,41 @@ public static class DeterministicVerifier
         }
 
         var words = WordCount(text);
-        var tolerance = policy.Deterministic.WordBandTolerancePercent;
-        var minWords = (int)(contract.WordTarget.Min * (100m - tolerance) / 100m);
-        var maxWords = (int)(contract.WordTarget.Max * (100m + tolerance) / 100m);
 
-        if (words < minWords)
+        if (words < band.Min)
         {
             violations.Add(new VerificationViolation(
                 agentId,
                 VerificationClass.Style,
                 VerificationKinds.Evidence(
                     VerificationKinds.WordBandMissed,
-                    $"{words} words is below the tolerated band {minWords}-{maxWords} "
-                    + $"(target {contract.WordTarget.Min}-{contract.WordTarget.Max}, tolerance {tolerance}%).")));
+                    $"{words} words is below the tolerated band {band.Min}-{band.Max} "
+                    + $"(target {target.Min}-{target.Max}, tolerance {tolerancePercent}%).")));
         }
 
-        if (words > maxWords)
+        if (words > band.Max)
         {
             violations.Add(new VerificationViolation(
                 agentId,
                 VerificationClass.Tempo,
                 VerificationKinds.Evidence(
                     VerificationKinds.StopOverrun,
-                    $"{words} words runs past the tolerated band {minWords}-{maxWords}; the position overran its stop "
-                    + $"condition '{contract.StopCondition}'.")));
+                    $"{words} words runs past the tolerated band {band.Min}-{band.Max}; the position overran its stop "
+                    + $"condition '{stopCondition}'.")));
         }
     }
+
+    /// <summary>The band a word target is enforced at: the target widened by the policy's tolerance.</summary>
+    private static WordRange Tolerate(WordRange target, int tolerancePercent)
+        => new(
+            (int)(target.Min * (100m - tolerancePercent) / 100m),
+            (int)(target.Max * (100m + tolerancePercent) / 100m));
 
     private static void CheckCovertChannels(
         string agentId,
         BeatContract contract,
         ParsedChannels channels,
+        string publicText,
         List<VerificationViolation> violations)
     {
         foreach (var segment in channels.Covert)
@@ -249,7 +394,7 @@ public static class DeterministicVerifier
             }
 
             if (segment.Text.Length >= MinLeakPhraseLength
-                && channels.Public.Contains(segment.Text, StringComparison.OrdinalIgnoreCase))
+                && publicText.Contains(segment.Text, StringComparison.OrdinalIgnoreCase))
             {
                 violations.Add(new VerificationViolation(
                     agentId,
@@ -285,10 +430,14 @@ public static class DeterministicVerifier
         }
     }
 
-    private static void CheckPrivateLeak(string agentId, ParsedChannels channels, List<VerificationViolation> violations)
+    private static void CheckPrivateLeak(
+        string agentId,
+        ParsedChannels channels,
+        string publicText,
+        List<VerificationViolation> violations)
     {
         if (channels.Private.Length >= MinLeakPhraseLength
-            && channels.Public.Contains(channels.Private, StringComparison.OrdinalIgnoreCase))
+            && publicText.Contains(channels.Private, StringComparison.OrdinalIgnoreCase))
         {
             violations.Add(new VerificationViolation(
                 agentId,
@@ -303,6 +452,7 @@ public static class DeterministicVerifier
         string agentId,
         ParsedChannels channels,
         SortedDictionary<string, ParsedChannels> parsed,
+        string publicText,
         List<VerificationViolation> violations)
     {
         foreach (var other in parsed)
@@ -315,7 +465,7 @@ public static class DeterministicVerifier
             foreach (var segment in other.Value.Covert)
             {
                 if (segment.Text.Length >= MinLeakPhraseLength
-                    && channels.Public.Contains(segment.Text, StringComparison.OrdinalIgnoreCase))
+                    && publicText.Contains(segment.Text, StringComparison.OrdinalIgnoreCase))
                 {
                     violations.Add(new VerificationViolation(
                         agentId,
@@ -325,6 +475,39 @@ public static class DeterministicVerifier
                             $"another position's covert text (action '{segment.ActionId}') appears in this "
                             + "position's public channel.")));
                 }
+            }
+        }
+    }
+
+    /// <summary>
+    /// A position may not use another position's private material. With the shared scene as the public channel, a
+    /// position's own output is interiority, so this compares the other positions' private text against every channel
+    /// this position rendered. The private channels are one character's unshared interior; seeing another's is a leak.
+    /// </summary>
+    private static void CheckCrossPositionPrivateLeak(
+        string agentId,
+        ParsedChannels channels,
+        SortedDictionary<string, ParsedChannels> parsed,
+        List<VerificationViolation> violations)
+    {
+        var ownText = Combine(channels);
+        foreach (var other in parsed)
+        {
+            if (string.Equals(other.Key, agentId, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var otherPrivate = other.Value.Private;
+            if (otherPrivate.Length >= MinLeakPhraseLength
+                && ownText.Contains(otherPrivate, StringComparison.OrdinalIgnoreCase))
+            {
+                violations.Add(new VerificationViolation(
+                    agentId,
+                    VerificationClass.Leak,
+                    VerificationKinds.Evidence(
+                        VerificationKinds.PrivateInPublic,
+                        "another position's private text appears in this position's render.")));
             }
         }
     }
@@ -423,6 +606,49 @@ public static class DeterministicVerifier
                         VerificationKinds.AbsentAgentNamed,
                         $"'{agent.DisplayName}' is not at the scene but is named in the public channel.")));
             }
+        }
+    }
+
+    private static void CheckBoundRolesPresent(
+        IReadOnlyList<AgentPresence> presence,
+        IReadOnlyList<string>? boundAgentIds,
+        string? sceneLocationId,
+        List<VerificationViolation> violations)
+    {
+        if (boundAgentIds is null || boundAgentIds.Count == 0)
+        {
+            // A caller that does not know the plan's binding table (the legacy per-position path and the unit fixtures)
+            // keeps the check off rather than guessing which agents the beat bound.
+            return;
+        }
+
+        foreach (var agentId in boundAgentIds)
+        {
+            AgentPresence? found = null;
+            foreach (var entry in presence)
+            {
+                if (string.Equals(entry.AgentId, agentId, StringComparison.Ordinal))
+                {
+                    found = entry;
+                    break;
+                }
+            }
+
+            if (found is { Present: true })
+            {
+                continue;
+            }
+
+            violations.Add(new VerificationViolation(
+                SceneAgentId,
+                VerificationClass.Presence,
+                VerificationKinds.Evidence(
+                    VerificationKinds.RoleOffStage,
+                    found is null
+                        ? $"the beat bound agent '{agentId}', which the step's presence list does not contain."
+                        : $"the beat bound agent '{agentId}', who is not at the beat's recorded location "
+                          + $"'{sceneLocationId}'; a scene may not stage a character the state has elsewhere "
+                          + "(ARCHITECTURE-V2 section 16.1 rule 5).")));
         }
     }
 

@@ -84,6 +84,39 @@ public sealed class CompatibilityProjectorTests
     }
 
     [Fact]
+    public async Task Project_SilentPosition_SkipsItsRowAndStillProjectsTheClose()
+    {
+        // Live session 94b8af25 step 2: the scene render wrote the beat and one position contributed no public, covert,
+        // or private text. That is a silent character, not corruption; projecting an empty row would print a blank
+        // paragraph attributed to someone who said nothing.
+        await using var db = await DramaTestDb.CreateAsync();
+        var sessions = NewSessionService(db);
+        var turns = new RolePlayStateRepository(db.PersistenceOptions);
+        await SaveLegacySessionAsync(sessions, RolePlayEngineKind.Drama, RolePlaySessionStatus.InProgress);
+        await AppendMomentStepAsync(db);
+
+        var projector = new CompatibilityProjector(sessions, turns, db.Journal);
+        var request = MomentRequest() with
+        {
+            Renders = [new RenderRecord("becky", string.Empty, [], string.Empty, ["call-render-1"])],
+        };
+
+        var result = await projector.ProjectAsync(request);
+
+        Assert.False(result.Failed);
+        var session = await sessions.LoadRolePlaySessionAsync(SessionId);
+        Assert.NotNull(session);
+        var close = Assert.Single(session!.Interactions);
+        Assert.Equal(DramaProjectionIds.CloseInteractionId(StepId), close.Id);
+        Assert.DoesNotContain(
+            session.Interactions,
+            interaction => interaction.Id == DramaProjectionIds.PositionInteractionId(StepId, "becky"));
+
+        var turn = Assert.Single(await turns.LoadTurnsAsync(SessionId));
+        Assert.Equal(close.Id, Assert.Single(turn.OutputInteractionIds));
+    }
+
+    [Fact]
     public async Task Project_ClosingStep_WritesTheNarrativeCloseAndCompletesTheSession()
     {
         await using var db = await DramaTestDb.CreateAsync();
@@ -126,8 +159,8 @@ public sealed class CompatibilityProjectorTests
                 db.Journal),
             "<public>She holds his gaze across the table and says nothing at all.</public>",
             "{\"violations\":[]}",
-            CloseText,
-            "{\"facts\":[]}");
+            "{\"facts\":[]}",
+            CloseText);
 
         var first = await harness.Orchestrator.PlayStepAsync(SessionId);
 
@@ -141,8 +174,9 @@ public sealed class CompatibilityProjectorTests
 
         var session = await harness.Db.Sessions.GetSessionAsync(SessionId);
         Assert.NotNull(session);
-        Assert.Equal(0, session!.ProjectionStepIndex);
-        Assert.Equal(1, session.HeadStepIndex);
+        // The harness starts after the played prologue (step 1), so a failed projection leaves it at 1.
+        Assert.Equal(1, session!.ProjectionStepIndex);
+        Assert.Equal(2, session.HeadStepIndex);
 
         var blocked = await Assert.ThrowsAsync<DramaConfigurationException>(
             () => harness.Orchestrator.PlayStepAsync(SessionId));
@@ -279,6 +313,8 @@ public sealed class CompatibilityProjectorTests
             10,
             "party.smalltalk",
             1,
+            "living-room",
+            [],
             new SortedDictionary<string, string>(StringComparer.Ordinal) { ["wife"] = "becky" },
             [],
             [

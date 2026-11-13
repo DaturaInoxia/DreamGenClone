@@ -6,7 +6,7 @@ title: secret-voyeur-watch
 ---
 
 ## Description
-Legacy semantic event 'secret-voyeur-watch'.
+A character secretly watches a sexual or intimate act they are not part of, without being seen. Not overhearing, and not watching openly.
 
 ## Source
 - legacy: RPThemeSemanticStatMappings#054C25C5BC44364303ECDB5695DFC77A (Desire increase)
@@ -17,5 +17,5 @@ Legacy semantic event 'secret-voyeur-watch'.
 
 ## Payload
 ```json
-{"category":"LoadBearing","outcomeClass":"Perception","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).sex.libido, 4)"],"influence":[],"milestoneCandidate":false,"extractionHint":"Legacy semantic event \u0027secret-voyeur-watch\u0027."}
+{"category":"LoadBearing","observability":"Observable","outcomeClass":"Perception","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).sex.libido, 4)"],"influence":[],"milestoneCandidate":false,"extractionHint":"A character secretly watches a sexual or intimate act they are not part of, without being seen. Not overhearing, and not watching openly."}
 ```

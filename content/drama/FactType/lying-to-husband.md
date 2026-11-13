@@ -6,7 +6,7 @@ title: lying-to-husband
 ---
 
 ## Description
-Legacy semantic event 'lying-to-husband'.
+A character tells the husband a direct lie about the affair or her whereabouts, and he does not see through it. Not a lie of omission, and not a lie told to someone else.
 
 ## Source
 - legacy: RPThemeSemanticEventMappings#ow-ev-lying-to-husband (lying-to-husband)
@@ -14,5 +14,5 @@ Legacy semantic event 'lying-to-husband'.
 
 ## Payload
 ```json
-{"category":"LoadBearing","outcomeClass":"Disclosure","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).disposition.conscience, -3)"],"influence":[],"milestoneCandidate":false,"extractionHint":"Legacy semantic event \u0027lying-to-husband\u0027."}
+{"category":"LoadBearing","observability":"Observable","outcomeClass":"Disclosure","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).disposition.conscience, -3)"],"influence":[],"milestoneCandidate":false,"extractionHint":"A character tells the husband a direct lie about the affair or her whereabouts, and he does not see through it. Not a lie of omission, and not a lie told to someone else."}
 ```

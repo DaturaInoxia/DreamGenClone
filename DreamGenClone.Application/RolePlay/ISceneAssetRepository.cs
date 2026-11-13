@@ -141,6 +141,21 @@ public interface ISceneAssetRepository
         => throw new NotSupportedException(
             $"'{nameof(SetSortOrderAsync)}' is not implemented by {GetType().Name}, so this asset's order cannot be saved.");
 
+    /// <summary>
+    /// Writes the explicit Drama-location metadata for one asset (Drama location bridge): inclusion, stable Drama id,
+    /// 0–100 privacy and a JSON array of adjacent Drama ids. A narrow UPDATE, so an operator's Drama values are not
+    /// erased by an unrelated asset save.
+    /// </summary>
+    Task SetDramaLocationMetadataAsync(
+        string assetId,
+        bool dramaInclude,
+        string? dramaLocationId,
+        int? dramaPrivacy,
+        string? dramaAdjacentJson,
+        CancellationToken cancellationToken = default)
+        => throw new NotSupportedException(
+            $"'{nameof(SetDramaLocationMetadataAsync)}' is not implemented by {GetType().Name}, so this asset's Drama metadata cannot be saved.");
+
     /// <summary>Moves every image of one asset to another, keeping the images' identity, approval and version (B-168
     /// merge). Returns how many images moved.</summary>
     Task<int> ReassignImagesAsync(

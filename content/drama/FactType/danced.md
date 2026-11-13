@@ -13,5 +13,5 @@ A character danced.
 
 ## Payload
 ```json
-{"category":"Texture","outcomeClass":"Crossing","args":[{"name":"a","type":"Agent","required":true}],"effects":["add(agent(a).affect.arousal, 5)"],"influence":[],"milestoneCandidate":false,"extractionHint":"A character danced."}
+{"category":"Texture","observability":"Observable","outcomeClass":"Crossing","args":[{"name":"a","type":"Agent","required":true}],"effects":["add(agent(a).affect.arousal, 5)"],"influence":[],"milestoneCandidate":false,"extractionHint":"A character danced."}
 ```

@@ -6,7 +6,7 @@ title: husband-arousal
 ---
 
 ## Description
-The husband becomes aroused or visibly affected by the situation.
+The husband's arousal is shown in the scene: an erection, a visible physical reaction, or him acting on it (a is the husband, b is who or what aroused him). Not him noticing the wife's body without a physical response.
 
 ## Source
 - legacy: RPThemeSemanticEventMappings#sv-sem-4 (husband-arousal)
@@ -14,5 +14,5 @@ The husband becomes aroused or visibly affected by the situation.
 
 ## Payload
 ```json
-{"category":"LoadBearing","outcomeClass":"Perception","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).disposition.assertiveness, 1)"],"influence":[],"milestoneCandidate":false,"extractionHint":"The husband becomes aroused or visibly affected by the situation."}
+{"category":"LoadBearing","observability":"Interpretive","outcomeClass":"Perception","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).disposition.assertiveness, 1)"],"influence":[],"milestoneCandidate":false,"extractionHint":"The husband\u0027s arousal is shown in the scene: an erection, a visible physical reaction, or him acting on it (a is the husband, b is who or what aroused him). Not him noticing the wife\u0027s body without a physical response."}
 ```

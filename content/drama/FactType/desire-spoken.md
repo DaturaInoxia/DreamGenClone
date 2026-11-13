@@ -6,7 +6,7 @@ title: desire-spoken
 ---
 
 ## Description
-A character openly voices or admits their desire.
+A character says out loud that they want someone or something sexual: names the desire, asks for it, admits it in words. Not a look, a touch, or an implication.
 
 ## Source
 - legacy: RPThemeSemanticEventMappings#01CCDEC6E9CE1BE733265D170A3FB66E (desire-spoken)
@@ -41,5 +41,5 @@ A character openly voices or admits their desire.
 
 ## Payload
 ```json
-{"category":"LoadBearing","outcomeClass":"Disclosure","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).sex.libido, 1)","add(agent(a).disposition.impulseControl, -1)","add(agent(a).sex.libido, 3)","add(agent(a).sex.libido, 2)"],"influence":[],"milestoneCandidate":false,"extractionHint":"A character openly voices or admits their desire."}
+{"category":"LoadBearing","observability":"Observable","outcomeClass":"Disclosure","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).sex.libido, 1)","add(agent(a).disposition.impulseControl, -1)"],"influence":[],"milestoneCandidate":false,"extractionHint":"A character says out loud that they want someone or something sexual: names the desire, asks for it, admits it in words. Not a look, a touch, or an implication."}
 ```

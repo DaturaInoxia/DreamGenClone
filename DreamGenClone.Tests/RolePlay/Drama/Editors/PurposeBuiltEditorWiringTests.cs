@@ -426,7 +426,7 @@ public sealed class PurposeBuiltEditorWiringTests
             """;
 
         internal const string FactType = """
-            {"category":"LoadBearing","outcomeClass":"Disclosure","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).affect.guilt, 5)"],"influence":[],"milestoneCandidate":false,"extractionHint":"A character tells another a secret."}
+            {"category":"LoadBearing","observability":"Observable","outcomeClass":"Disclosure","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).affect.guilt, 5)"],"influence":[],"milestoneCandidate":false,"extractionHint":"A character tells another a secret."}
             """;
 
         internal const string RoleDefinition = """
@@ -434,7 +434,7 @@ public sealed class PurposeBuiltEditorWiringTests
             """;
 
         internal const string EngineSettings = """
-            {"snapshotEveryK":4,"promptRetentionSteps":20,"suggestionsTopK":5,"tendencyInfluenceCap":0.5,"genesisClickSpread":5,"maxRepairsGenesis":2,"sectionBudgets":{"system":1200,"self":1600,"location":400,"history":2000,"beliefs":800,"contract":900,"style":600,"format":300},"channelFormat":{"publicTag":"[public]","covertTag":"[covert]","privateTag":"[private]"},"modelSeeds":[{"role":"render","temperature":0.8,"topP":0.95,"maxTokens":2048,"thinking":"off"}],"autoPlay":{"maxSteps":20},"sessionDefaults":{"tendencyInfluence":0.25,"crossingPropensityScale":1,"intensityFloor":1,"intensityCeiling":5,"genesisMode":"Review"}}
+            {"snapshotEveryK":4,"promptRetentionSteps":20,"suggestionsTopK":5,"tendencyInfluenceCap":0.5,"genesisClickSpread":5,"maxRepairsGenesis":2,"sectionBudgets":{"system":1200,"self":1600,"location":400,"history":2000,"beliefs":800,"contract":900,"style":600,"format":300,"anchor":800},"channelFormat":{"publicTag":"[public]","covertTag":"[covert]","privateTag":"[private]"},"modelSeeds":[{"role":"render","temperature":0.8,"topP":0.95,"maxTokens":2048,"thinking":"off"}],"autoPlay":{"maxSteps":20},"sessionDefaults":{"tendencyInfluence":0.25,"crossingPropensityScale":1,"intensityFloor":1,"intensityCeiling":5,"genesisMode":"Review"}}
             """;
     }
 }

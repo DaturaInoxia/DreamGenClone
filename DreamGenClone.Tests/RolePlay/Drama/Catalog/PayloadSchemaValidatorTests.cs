@@ -1,5 +1,6 @@
 using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 
 namespace DreamGenClone.Tests.RolePlay.Drama.Catalog;
 
@@ -16,8 +17,8 @@ public sealed class PayloadSchemaValidatorTests
         yield return new object[]
         {
             CatalogKinds.FactType,
-            """{"category":"LoadBearing","outcomeClass":"Crossing","args":[{"name":"a","type":"Agent","required":true}],"effects":["set('need.intimacy', 50)"],"influence":[],"milestoneCandidate":false,"extractionHint":"Who kissed whom."}""",
-            """{"category":"LoadBearing","args":[],"effects":[],"influence":[],"milestoneCandidate":false,"extractionHint":"hint"}""",
+            """{"category":"LoadBearing","observability":"Observable","outcomeClass":"Crossing","args":[{"name":"a","type":"Agent","required":true}],"effects":["set('need.intimacy', 50)"],"influence":[],"milestoneCandidate":false,"extractionHint":"Who kissed whom."}""",
+            """{"category":"LoadBearing","observability":"Observable","args":[],"effects":[],"influence":[],"milestoneCandidate":false,"extractionHint":"hint"}""",
         };
         yield return new object[]
         {
@@ -82,8 +83,8 @@ public sealed class PayloadSchemaValidatorTests
         yield return new object[]
         {
             CatalogKinds.EngineSettings,
-            """{"snapshotEveryK":1,"promptRetentionSteps":5,"suggestionsTopK":10,"tendencyInfluenceCap":0.5,"genesisClickSpread":0.1,"maxRepairsGenesis":2,"sectionBudgets":{"system":100,"self":100,"location":50,"history":50,"beliefs":50,"contract":50,"style":50,"format":50},"channelFormat":{"publicTag":"public","covertTag":"covert","privateTag":"private"},"modelSeeds":[{"role":"DramaRender","temperature":0.7,"topP":0.9,"maxTokens":2048,"thinking":"on"}],"autoPlay":{"maxSteps":100},"sessionDefaults":{"tendencyInfluence":0.3,"crossingPropensityScale":1.0,"intensityFloor":1,"intensityCeiling":5,"genesisMode":"Review"}}""",
-            """{"snapshotEveryK":1,"promptRetentionSteps":5,"suggestionsTopK":10,"tendencyInfluenceCap":1.5,"genesisClickSpread":0.1,"maxRepairsGenesis":2,"sectionBudgets":{"system":100,"self":100,"location":50,"history":50,"beliefs":50,"contract":50,"style":50,"format":50},"channelFormat":{"publicTag":"public","covertTag":"covert","privateTag":"private"},"modelSeeds":[],"autoPlay":{"maxSteps":100},"sessionDefaults":{"tendencyInfluence":0.3,"crossingPropensityScale":1.0,"intensityFloor":1,"intensityCeiling":5,"genesisMode":"Review"}}""",
+            """{"snapshotEveryK":1,"promptRetentionSteps":5,"suggestionsTopK":10,"tendencyInfluenceCap":0.5,"genesisClickSpread":0.1,"maxRepairsGenesis":2,"sectionBudgets":{"system":100,"self":100,"location":50,"history":50,"beliefs":50,"contract":50,"style":50,"format":50,"anchor":50},"channelFormat":{"publicTag":"public","covertTag":"covert","privateTag":"private"},"modelSeeds":[{"role":"DramaRender","temperature":0.7,"topP":0.9,"maxTokens":2048,"thinking":"on"}],"autoPlay":{"maxSteps":100},"sessionDefaults":{"tendencyInfluence":0.3,"crossingPropensityScale":1.0,"intensityFloor":1,"intensityCeiling":5,"genesisMode":"Review"}}""",
+            """{"snapshotEveryK":1,"promptRetentionSteps":5,"suggestionsTopK":10,"tendencyInfluenceCap":1.5,"genesisClickSpread":0.1,"maxRepairsGenesis":2,"sectionBudgets":{"system":100,"self":100,"location":50,"history":50,"beliefs":50,"contract":50,"style":50,"format":50,"anchor":50},"channelFormat":{"publicTag":"public","covertTag":"covert","privateTag":"private"},"modelSeeds":[],"autoPlay":{"maxSteps":100},"sessionDefaults":{"tendencyInfluence":0.3,"crossingPropensityScale":1.0,"intensityFloor":1,"intensityCeiling":5,"genesisMode":"Review"}}""",
         };
         yield return new object[]
         {
@@ -136,9 +137,70 @@ public sealed class PayloadSchemaValidatorTests
         yield return new object[]
         {
             CatalogKinds.ScenarioSetup,
-            """{"timeframeId":"tf.1","writingStyleId":"ws.1","cast":[],"pairs":[],"couples":[],"locations":[],"startPresence":[],"openingStoryletIds":[],"tendencies":[],"boundaryRuleIds":[]}""",
-            """{"timeframeId":"tf.1","writingStyleId":"ws.1","cast":[],"pairs":[],"couples":[],"locations":[{"id":"l1","label":"Room","privacy":150,"adjacent":[]}],"startPresence":[],"openingStoryletIds":[],"tendencies":[],"boundaryRuleIds":[]}""",
+            """{"timeframeId":"tf.1","writingStyleId":"ws.1","settingAnchor":"A party in a house, on the night it begins.","cast":[],"pairs":[],"couples":[],"locations":[],"startPresence":[],"openingStoryletIds":[],"tendencies":[],"boundaryRuleIds":[]}""",
+            """{"timeframeId":"tf.1","writingStyleId":"ws.1","settingAnchor":"A party in a house, on the night it begins.","cast":[],"pairs":[],"couples":[],"locations":[{"id":"l1","label":"Room","privacy":150,"adjacent":[]}],"startPresence":[],"openingStoryletIds":[],"tendencies":[],"boundaryRuleIds":[]}""",
         };
+    }
+
+    [Fact]
+    public void ScenarioSetup_WithoutASettingAnchor_IsANamedSchemaFailure()
+    {
+        // A5-02: the anchor is what keeps "the party has just begun" in every prompt after the prologue. It is required:
+        // there is no default and no derivation from another field, so the validator must name it.
+        const string json =
+            """{"timeframeId":"tf.1","writingStyleId":"ws.1","cast":[],"pairs":[],"couples":[],"locations":[],"startPresence":[],"openingStoryletIds":[],"tendencies":[],"boundaryRuleIds":[]}""";
+
+        var ex = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.ScenarioSetup, "setup", json));
+
+        Assert.Equal("DRAMA-SEED-001", ex.Code);
+        Assert.Contains("Field='settingAnchor'", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("is required", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ScenarioSetup_WithABlankSettingAnchor_IsANamedSchemaFailure()
+    {
+        const string json =
+            """{"timeframeId":"tf.1","writingStyleId":"ws.1","settingAnchor":"  ","cast":[],"pairs":[],"couples":[],"locations":[],"startPresence":[],"openingStoryletIds":[],"tendencies":[],"boundaryRuleIds":[]}""";
+
+        var ex = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.ScenarioSetup, "setup", json));
+
+        Assert.Equal("DRAMA-SEED-001", ex.Code);
+        Assert.Contains("Field='settingAnchor'", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("non-empty", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void FactType_WithoutObservability_IsANamedSchemaFailure()
+    {
+        // ARCHITECTURE-V2 section 14 (amended 2026-11-10): every fact type declares whether it names an event prose can
+        // show (Observable) or a reading of a scene (Interpretive). There is no default - the enum's zero value is
+        // Observable, which would let an unclassified interpretive type reject a step - so the validator names the field.
+        const string json =
+            """{"category":"LoadBearing","outcomeClass":"Perception","args":[],"effects":[],"influence":[],"milestoneCandidate":false,"extractionHint":"The husband gives the wife focused attention."}""";
+
+        var ex = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.FactType, "husband-attentive", json));
+
+        Assert.Equal("DRAMA-SEED-001", ex.Code);
+        Assert.Contains("Field='observability'", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("is required", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("Interpretive", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void FactType_WithAnUnknownObservability_IsANamedSchemaFailure()
+    {
+        const string json =
+            """{"category":"LoadBearing","observability":"Sometimes","outcomeClass":"Perception","args":[],"effects":[],"influence":[],"milestoneCandidate":false,"extractionHint":"hint"}""";
+
+        var ex = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.FactType, "husband-attentive", json));
+
+        Assert.Equal("DRAMA-SEED-001", ex.Code);
+        Assert.Contains("observability", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Theory]
@@ -158,5 +220,33 @@ public sealed class PayloadSchemaValidatorTests
         Assert.Equal("DRAMA-SEED-001", ex.Code);
         Assert.Contains(kind, ex.Message);
         Assert.Contains("test-entry", ex.Message);
+    }
+
+    // W7 Option A: interest is either a constant number (every non-ladder family) or a CEL expression. Both forms
+    // normalise to CEL source text at the payload layer, so the rest of the pipeline sees one shape.
+    private const string StoryletTemplate = """
+        {"initiator":{"role":"wife"},"intention":{"predicate":"agent(wife).need.intimacy > 0","strength":"agent(wife).need.intimacy"},"roles":[{"name":"wife","eligibility":"true","renders":true,"order":0}],"preconditions":"true","interest":__INTEREST__,"tags":["ladder"],"checks":[],"effects":[],"contract":{"mustInclude":[],"mustNot":[],"stopCondition":"stop","covertActions":[]},"tempo":"tempo.steady","duration":{"min":10,"max":30},"gap":{"min":0,"max":0},"intensityBand":{"min":1,"max":2},"cooldown":{"steps":1,"scope":"Storylet"},"milestones":[],"closesBasins":null}
+        """;
+
+    [Theory]
+    [InlineData("8", "8")]
+    [InlineData("\"8\"", "8")]
+    [InlineData("\"8 + (agent(wife).need.intimacy - 50) / 2\"", "8 + (agent(wife).need.intimacy - 50) / 2")]
+    public void StoryletInterest_AcceptsANumberOrACelExpression(string authored, string expected)
+    {
+        var payload = (Storylet)PayloadSchemaValidator.Validate(
+            CatalogKinds.Storylet, "test-entry", StoryletTemplate.Replace("__INTEREST__", authored));
+
+        Assert.Equal(expected, payload.Interest);
+    }
+
+    [Fact]
+    public void StoryletInterest_RejectsANonNumberNonStringValue()
+    {
+        var ex = Assert.Throws<DramaConfigurationException>(() => PayloadSchemaValidator.Validate(
+            CatalogKinds.Storylet, "test-entry", StoryletTemplate.Replace("__INTEREST__", "true")));
+
+        Assert.Equal("DRAMA-SEED-001", ex.Code);
+        Assert.Contains("interest", ex.Message);
     }
 }

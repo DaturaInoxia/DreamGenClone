@@ -185,7 +185,7 @@ public static class GenesisHistory
             var fact = backstory[index];
             var normalized = new PropositionSeed(
                 fact.FactTypeId,
-                GenesisValues.NormalizeArgs(fact.Args, "Backstory fact " + index),
+                GenesisValues.NormalizeArgs(fact.Args, $"Backstory fact {index} of type '{fact.FactTypeId}'"),
                 fact.Truth,
                 fact.Channel);
             ids.Add(GenesisProposition.FactId(index, normalized));
@@ -208,8 +208,9 @@ public static class GenesisHistory
 
 /// <summary>
 /// Fact arguments arrive as <see cref="System.Text.Json.JsonElement"/> from catalog payloads and from the genesis
-/// proposal. The canonical form is <see cref="string"/> / <see cref="decimal"/> / <see cref="bool"/>
-/// (DATA-MODEL 6.3), so every genesis path normalizes once instead of comparing boxes.
+/// proposal. The canonical form is <see cref="string"/> / <see cref="decimal"/> (DATA-MODEL 6.3), so every genesis path
+/// normalises once instead of comparing boxes. A boolean, null, array, or object is rejected here - at the genesis
+/// boundary that accepts the model's backstory facts - naming the fact type, the argument, and the source.
 /// </summary>
 public static class GenesisValues
 {
@@ -231,36 +232,21 @@ public static class GenesisValues
 
     public static object Normalize(object value, string owner, string field)
     {
-        if (value is string or decimal or bool)
+        if (FactArgs.TryNormalise(value, out var normalised, out var observed))
         {
-            return value;
+            return normalised;
         }
 
-        if (value is int integer)
-        {
-            return (decimal)integer;
-        }
-
-        if (value is long longValue)
-        {
-            return (decimal)longValue;
-        }
-
-        if (value is System.Text.Json.JsonElement element)
-        {
-            return element.ValueKind switch
-            {
-                System.Text.Json.JsonValueKind.String => element.GetString() ?? throw new DramaConfigurationException("GEN-007", $"{owner}.{field} is a null JSON string."),
-                System.Text.Json.JsonValueKind.Number => element.GetDecimal(),
-                System.Text.Json.JsonValueKind.True => true,
-                System.Text.Json.JsonValueKind.False => false,
-                _ => throw new DramaConfigurationException("GEN-007", $"{owner}.{field} must be a string, number, or boolean."),
-            };
-        }
-
-        throw new DramaConfigurationException("GEN-007", $"{owner}.{field} has unsupported value type '{value.GetType().Name}'.");
+        throw Unsupported(owner, field, observed);
     }
+
+    private static DramaConfigurationException Unsupported(string owner, string field, string observed)
+        => new(
+            "GEN-007",
+            $"{owner}.{field} is {observed}; {FactArgs.DataModelSection} allows a string or decimal fact argument only "
+            + "(source: genesis).");
 }
+
 
 /// <summary>
 /// B-193 8.4: the seed is identified by its session, so the genesis factory rejects a seed whose identity fields do

@@ -71,7 +71,7 @@ internal sealed class DramaStepHarness : IAsyncDisposable
         IReadOnlyList<StoryletEntry> storylets,
         Completion? completion,
         params string[] responses)
-        => CreateCoreAsync(maxRepairs, storylets, [], completion, responses);
+        => CreateCoreAsync(maxRepairs, storylets, [], completion, null, responses);
 
     /// <summary>
     /// T-S2-61: the same harness with hard <c>BoundaryRule</c> entries in the pinned catalog, so a step can be observed
@@ -82,14 +82,63 @@ internal sealed class DramaStepHarness : IAsyncDisposable
         IReadOnlyList<StoryletEntry> storylets,
         IReadOnlyList<BoundaryRuleEntry> boundaryRules,
         params string[] responses)
-        => CreateCoreAsync(maxRepairs, storylets, boundaryRules, null, responses);
+        => CreateCoreAsync(maxRepairs, storylets, boundaryRules, null, null, responses);
+
+    /// <summary>The same harness with an explicit committed head state (arcs, completion, clock), for completion-kind tests.</summary>
+    internal static Task<DramaStepHarness> CreateWithStateAsync(
+        int maxRepairs,
+        IReadOnlyList<StoryletEntry> storylets,
+        DramaState head,
+        params string[] responses)
+        => CreateCoreAsync(maxRepairs, storylets, [], null, head, responses);
+
+    /// <summary>
+    /// The same harness with an explicit head state and pinned arc recognizers. Completion needs the recognizers to
+    /// choose a span-end unnamed closing and to keep an existing arc instance across a commit.
+    /// </summary>
+    internal static Task<DramaStepHarness> CreateWithStateAndRecognizersAsync(
+        int maxRepairs,
+        IReadOnlyList<StoryletEntry> storylets,
+        IReadOnlyList<ArcRecognizerEntry> recognizers,
+        DramaState head,
+        params string[] responses)
+        => CreateCoreAsync(maxRepairs, storylets, [], null, head, responses, recognizers);
+
+    /// <summary>
+    /// The same harness with extra pinned load-bearing fact types. A class the shared harness does not model (for
+    /// example Perception's <c>noticed</c>) can be exercised end to end without changing the fact-type set every other
+    /// measurement test sees.
+    /// </summary>
+    internal static Task<DramaStepHarness> CreateWithFactTypesAsync(
+        int maxRepairs,
+        IReadOnlyList<StoryletEntry> storylets,
+        IReadOnlyList<FactTypeEntry> factTypes,
+        params string[] responses)
+        => CreateCoreAsync(maxRepairs, storylets, [], null, null, responses, null, factTypes);
+
+    /// <summary>
+    /// The same harness with an explicit verifier policy. A test that needs the permissive seeded policy (Commitment
+    /// accepted with a deviation) rather than the harness default (rejects it) can state exactly which class is
+    /// repairable, which is what decides whether the repair loop gates a pass or rejects it outright.
+    /// </summary>
+    internal static Task<DramaStepHarness> CreateWithFactTypesAndPolicyAsync(
+        int maxRepairs,
+        IReadOnlyList<StoryletEntry> storylets,
+        IReadOnlyList<FactTypeEntry> factTypes,
+        VerifierPolicy policy,
+        params string[] responses)
+        => CreateCoreAsync(maxRepairs, storylets, [], null, null, responses, null, factTypes, policy);
 
     private static async Task<DramaStepHarness> CreateCoreAsync(
         int maxRepairs,
         IReadOnlyList<StoryletEntry> storylets,
         IReadOnlyList<BoundaryRuleEntry> boundaryRules,
         Completion? completion,
-        params string[] responses)
+        DramaState? headOverride,
+        string[] responses,
+        IReadOnlyList<ArcRecognizerEntry>? recognizers = null,
+        IReadOnlyList<FactTypeEntry>? extraFactTypes = null,
+        VerifierPolicy? policy = null)
     {
         var db = await DramaTestDb.CreateAsync();
         var completionClient = new ScriptedCompletionClient(responses);
@@ -100,13 +149,16 @@ internal sealed class DramaStepHarness : IAsyncDisposable
         var close = new DramaCloseClient(completionClient, new FixedModelResolver(AppFunction.DramaNarrativeClose));
         var extraction = new DramaExtractionClient(completionClient, new FixedModelResolver(AppFunction.DramaExtraction));
         var repairLoop = new RepairLoop(render, verifier, sink);
-        var catalog = BuildCatalog(maxRepairs, storylets, boundaryRules);
+        var catalog = BuildCatalog(maxRepairs, storylets, boundaryRules, recognizers, extraFactTypes, policy);
 
-        var head = DramaFixtures.State(
+        var head = headOverride ?? DramaFixtures.State(
             agents: DefaultAgents(),
             dyads: [DramaFixtures.Dyad("becky", "dean")],
             clockMinute: 0,
-            stepIndex: 0,
+            // The prologue is step 1 of every session and establishes only (no effects), so these fixtures start from
+            // "genesis plus the played prologue": head step 1, first played moment step 2. The prologue itself has its
+            // own tests over the real pack.
+            stepIndex: 1,
             completion: completion);
 
         await db.Journal.WriteSnapshotAsync(head);
@@ -119,9 +171,9 @@ internal sealed class DramaStepHarness : IAsyncDisposable
             42L,
             "{}",
             JsonSerializer.Serialize(DramaFixtures.Settings(), DramaJson.Options),
-            0,
+            1,
             StateHasher.Compute(head),
-            0,
+            1,
             null,
             now,
             now);
@@ -177,11 +229,18 @@ internal sealed class DramaStepHarness : IAsyncDisposable
     private static InMemoryDramaCatalogStore BuildCatalog(
         int maxRepairs,
         IReadOnlyList<StoryletEntry> storylets,
-        IReadOnlyList<BoundaryRuleEntry> boundaryRules)
+        IReadOnlyList<BoundaryRuleEntry> boundaryRules,
+        IReadOnlyList<ArcRecognizerEntry>? recognizers = null,
+        IReadOnlyList<FactTypeEntry>? extraFactTypes = null,
+        VerifierPolicy? policy = null)
     {
         var catalog = new InMemoryDramaCatalogStore();
         catalog.AddPayload(CatalogKinds.EngineSettings, "engine", "Global", BuildEngineSettings());
-        catalog.AddPayload(CatalogKinds.VerifierPolicy, "verifier.default", "Global", BuildVerifierPolicy(maxRepairs));
+        catalog.AddPayload(
+            CatalogKinds.VerifierPolicy,
+            "verifier.default",
+            "Global",
+            policy ?? BuildVerifierPolicy(maxRepairs));
         catalog.AddPayload(CatalogKinds.TimeframeProfile, "timeframe.the-party", "Global", DramaFixtures.Timeframe());
         catalog.AddPayload(CatalogKinds.WritingStyle, "style.sultry", "Global", BuildWritingStyle());
         catalog.AddPayload(
@@ -207,9 +266,47 @@ internal sealed class DramaStepHarness : IAsyncDisposable
 
         catalog.AddPayload(CatalogKinds.ScenarioSetup, ScenarioId, "Scenario:" + ScenarioId, BuildScenarioSetup(storylets[0].Id, boundaryRules));
 
+        // The real catalog's disclosure fact type, so an end-to-end step can commit told{a,b} (Private) and watch the
+        // influence block run exactly as it does over the content pack.
+        catalog.AddPayload(CatalogKinds.FactType, "told", "Global", ToldFactType());
+
+        // The refusal the content pack's couple-time beats commit on a failed advance. Kept in the harness so an
+        // end-to-end falls-flat step can assert its effects reached state.
+        catalog.AddPayload(CatalogKinds.FactType, "advance-refused", "Global", AdvanceRefusedFactType());
+
+        // A Presence-class fact type: the harness policy accepts Presence with deviation, so a prose-originated claim of
+        // this type survives reconciliation and exercises the extraction commit path end to end.
+        catalog.AddPayload(
+            CatalogKinds.FactType,
+            "saw",
+            "Global",
+            DramaFixtures.MakeFactType("saw", outcomeClass: OutcomeClass.Presence).Payload);
+
+        // The pack's declared presence types (ARCHITECTURE-V2 section 16.1 rule 4): each declares what its address means,
+        // so a scripted extraction can move the cast and the committer applies it on the move-effect path.
+        catalog.AddPayload(CatalogKinds.FactType, "moved", "Global", PresenceFactType("moved", PresenceEffect.Move));
+        catalog.AddPayload(CatalogKinds.FactType, "arrived", "Global", PresenceFactType("arrived", PresenceEffect.Arrive));
+        catalog.AddPayload(CatalogKinds.FactType, "left", "Global", PresenceFactType("left", PresenceEffect.Depart));
+
+        if (extraFactTypes is not null)
+        {
+            foreach (var entry in extraFactTypes)
+            {
+                catalog.AddPayload(CatalogKinds.FactType, entry.Id, "Global", entry.Payload);
+            }
+        }
+
         foreach (var entry in storylets)
         {
             catalog.AddPayload(CatalogKinds.Storylet, entry.Id, "Global", entry.Payload);
+        }
+
+        if (recognizers is not null)
+        {
+            foreach (var entry in recognizers)
+            {
+                catalog.AddPayload(CatalogKinds.ArcRecognizer, entry.Id, "Global", entry.Payload);
+            }
         }
 
         foreach (var rule in boundaryRules)
@@ -230,6 +327,53 @@ internal sealed class DramaStepHarness : IAsyncDisposable
         return catalog;
     }
 
+    private static FactType PresenceFactType(string id, PresenceEffect effect)
+        => new(
+            FactCategory.LoadBearing,
+            FactObservability.Observable,
+            OutcomeClass.Presence,
+            [new FactArg("a", FactArgType.Agent, true), new FactArg("loc", FactArgType.Location, false)],
+            [],
+            [],
+            true,
+            "The character " + (effect switch
+            {
+                PresenceEffect.Move => "needs a declared place.",
+                PresenceEffect.Arrive => "enters the named place, or the scene's place.",
+                _ => "leaves for the named place; off stage only when the destination is 'off-stage'.",
+            }),
+            PresenceEffect: effect);
+
+    private static FactType ToldFactType()
+        => new(
+            FactCategory.LoadBearing,
+            FactObservability.Observable,
+            OutcomeClass.Disclosure,
+            [new FactArg("a", FactArgType.Agent, true), new FactArg("b", FactArgType.Agent, true)],
+            [],
+            [
+                new FactInfluence(
+                    "b",
+                    ["believe(perceiver, fact('told', {a: a, b: b}), value: true, confidence: 0.7, level: 2, pretence: '')"]),
+            ],
+            true,
+            "A character discloses something that changes what the other knows.");
+
+    private static FactType AdvanceRefusedFactType()
+        => new(
+            FactCategory.LoadBearing,
+            FactObservability.Observable,
+            OutcomeClass.Disclosure,
+            [
+                new FactArg("a", FactArgType.Agent, true),
+                new FactArg("b", FactArgType.Agent, true),
+                new FactArg("beat", FactArgType.Tag, true),
+            ],
+            [],
+            [],
+            true,
+            "A character's advance fell flat: the attempt did not land.");
+
     private static EngineSettings BuildEngineSettings()
         => new(
             SnapshotEveryK: 1,
@@ -238,7 +382,7 @@ internal sealed class DramaStepHarness : IAsyncDisposable
             TendencyInfluenceCap: 0.5m,
             GenesisClickSpread: 5m,
             MaxRepairsGenesis: 1,
-            SectionBudgets: new SectionBudgets(20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000),
+            SectionBudgets: new SectionBudgets(20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000),
             ChannelFormat: new ChannelFormat("public", "covert", "private"),
             ModelSeeds: [],
             AutoPlay: new AutoPlay(5),
@@ -280,8 +424,10 @@ internal sealed class DramaStepHarness : IAsyncDisposable
             Arrangement: "monogamous",
             Locations:
             [
-                new LocationDefinition("living-room", "Living room", null, 30m, []),
-                new LocationDefinition("kitchen", "Kitchen", null, 60m, []),
+                // ARCHITECTURE-V2 section 16.1: adjacency is authored data, so a prose move between the two rooms has a
+                // route and a move to a place the setup does not declare is refusable by name.
+                new LocationDefinition("living-room", "Living room", null, 30m, ["kitchen"], "A room used by the tests."),
+                new LocationDefinition("kitchen", "Kitchen", null, 60m, ["living-room"], "A room used by the tests."),
             ],
             StartPresence:
             [
@@ -292,7 +438,16 @@ internal sealed class DramaStepHarness : IAsyncDisposable
             OpeningStoryletIds: [openingStoryletId],
             Tendencies: [],
             BoundaryRuleIds: boundaryRules.Select(rule => rule.Id).ToList(),
-            SessionDefaults: null);
+            SessionDefaults: null,
+            SettingAnchor: "A small party in a house; the evening is just beginning and the couple has just arrived.",
+            // The prologue is derived from the setup on every catalog load, so a fixture setup needs its premise and the
+            // authored opening the prologue must establish.
+            Premise: new ScenarioPremise(
+                "A small party of friends and co-workers, staying the night.",
+                "A house with a garden and a hot tub.",
+                "An evening, a night, and a morning."),
+            OpeningTitle: "Arrival",
+            OpeningText: "The couple has just arrived at the party house, and the party has not started yet.");
 
     private static CharacterDefinition BuildCharacterDefinition(string id, string voice)
         => new(
@@ -301,7 +456,10 @@ internal sealed class DramaStepHarness : IAsyncDisposable
             null,
             [],
             [],
-            voice);
+            voice,
+            Description: null,
+            PhysicalAttributes: null,
+            BaseStats: null);
 
     private static PresetOptions BuildPreset()
         => new([new PresetOption("preset.default", 1m)]);

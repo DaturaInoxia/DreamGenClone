@@ -215,8 +215,41 @@ public static class PayloadSchemaValidator
 
     private static void ValidateFactType(string kind, string entryId, FactType p)
     {
+        // ARCHITECTURE-V2 section 14 (amended 2026-11-10): every fact type declares its observability. A missing value is
+        // rejected by name rather than defaulting to the enum's zero value (Observable), because that default would let
+        // an unclassified interpretive type reject a step.
+        if (p.Observability is null)
+            throw Invalid(
+                kind,
+                entryId,
+                "observability",
+                "is required: every fact type declares whether it names an event prose can show (Observable) or a "
+                + "reading of a scene (Interpretive), and only an Observable type may reject a step as a prose-originated "
+                + "load-bearing fact (ARCHITECTURE-V2 section 14, amended 2026-11-10).");
+
         if (p.Category == FactCategory.LoadBearing && p.OutcomeClass is null)
             throw Invalid(kind, entryId, "outcomeClass", "is required when category is LoadBearing.");
+
+        // ARCHITECTURE-V2 section 16.1 rule 4 (amended 2026-11-10): a presence effect is what makes the committer apply a
+        // committed fact to agent locations, so the declaration has to be coherent with the type or the world model would
+        // either move nobody (a Move type with no destination argument) or move somebody for a fact that is not about
+        // presence at all.
+        if (p.PresenceEffect is { } presenceEffect)
+        {
+            if (p.Category != FactCategory.LoadBearing || p.OutcomeClass != OutcomeClass.Presence)
+                throw Invalid(
+                    kind,
+                    entryId,
+                    "presenceEffect",
+                    $"'{presenceEffect}' is only valid on a LoadBearing fact type whose outcomeClass is Presence.");
+
+            if (!p.Args.Any(arg => string.Equals(arg.Name, "a", StringComparison.Ordinal) && arg.Type == FactArgType.Agent))
+                throw Invalid(kind, entryId, "presenceEffect", "requires an Agent argument named 'a': that is who moves.");
+
+            if (presenceEffect == PresenceEffect.Move
+                && !p.Args.Any(arg => string.Equals(arg.Name, "loc", StringComparison.Ordinal) && arg.Type == FactArgType.Location))
+                throw Invalid(kind, entryId, "presenceEffect", "Move requires a Location argument named 'loc': that is the destination.");
+        }
 
         RequireItems(kind, entryId, "args", p.Args, (i, arg) =>
         {
@@ -254,6 +287,8 @@ public static class PayloadSchemaValidator
         });
 
         RequireString(kind, entryId, "preconditions", p.Preconditions);
+        // Storylet.interest accepts a number or a CEL string at the JSON layer; StoryletInterestJsonConverter normalises
+        // both to the non-empty CEL source text checked here and type-checked by CatalogValidator (V-002/V-003).
         RequireString(kind, entryId, "interest", p.Interest);
         RequireStringList(kind, entryId, "tags", p.Tags);
 
@@ -289,6 +324,12 @@ public static class PayloadSchemaValidator
         });
 
         RequireOptionalStringList(kind, entryId, "closesBasins", p.ClosesBasins);
+
+        // ARCHITECTURE-V2 section 16.1 rule 2 (amended 2026-11-10): a storylet may declare the place its beat happens in.
+        // The declaration is one of the scenario's locations, which is scenario data rather than a catalog entry, so the
+        // id is checked against the scenario setup when the step resolves it (a named DRAMA-CFG-002 there). An empty
+        // string is not a declaration and is rejected here rather than read as "no location".
+        RequireOptionalString(kind, entryId, "location", p.Location);
     }
 
     private static void ValidateInitiator(string kind, string entryId, StoryletInitiator? initiator)
@@ -561,6 +602,7 @@ public static class PayloadSchemaValidator
         RequireNonNegative(kind, entryId, "sectionBudgets.contract", p.SectionBudgets.Contract);
         RequireNonNegative(kind, entryId, "sectionBudgets.style", p.SectionBudgets.Style);
         RequireNonNegative(kind, entryId, "sectionBudgets.format", p.SectionBudgets.Format);
+        RequireNonNegative(kind, entryId, "sectionBudgets.anchor", p.SectionBudgets.Anchor);
 
         if (p.ChannelFormat is null)
             throw Invalid(kind, entryId, "channelFormat", "is required.");
@@ -752,6 +794,11 @@ public static class PayloadSchemaValidator
         RequireString(kind, entryId, "timeframeId", p.TimeframeId);
         RequireString(kind, entryId, "writingStyleId", p.WritingStyleId);
 
+        // A5-02: what is true of the setting at every beat, not only the prologue. Required: there is no default and no
+        // derivation from another field, so a setup that omits it is a named schema failure instead of a setting the
+        // writer has to invent.
+        RequireString(kind, entryId, "settingAnchor", p.SettingAnchor);
+
         RequireItems(kind, entryId, "cast", p.Cast, (i, member) =>
         {
             RequireString(kind, entryId, $"cast[{i}].agentId", member.AgentId);
@@ -795,6 +842,7 @@ public static class PayloadSchemaValidator
             if (location.Privacy < 0m || location.Privacy > 100m)
                 throw Invalid(kind, entryId, $"locations[{i}].privacy", "must be between 0 and 100.");
             RequireStringList(kind, entryId, $"locations[{i}].adjacent", location.Adjacent);
+            RequireOptionalString(kind, entryId, $"locations[{i}].voyeurDescription", location.VoyeurDescription);
         });
 
         RequireItems(kind, entryId, "startPresence", p.StartPresence, (i, presence) =>
@@ -821,6 +869,32 @@ public static class PayloadSchemaValidator
             if (p.SessionDefaults.IntensityFloor is not null && p.SessionDefaults.IntensityCeiling is not null
                 && p.SessionDefaults.IntensityFloor.Value > p.SessionDefaults.IntensityCeiling.Value)
                 throw Invalid(kind, entryId, "sessionDefaults.intensityFloor", "exceeds sessionDefaults.intensityCeiling.");
+        }
+
+        // The authored opening is optional in the payload (a scenario may author none), but a present value is never
+        // blank: an omitted field is the only way to say "absent". The prologue enforces that an opening exists.
+        RequireOptionalString(kind, entryId, "openingTitle", p.OpeningTitle);
+        RequireOptionalString(kind, entryId, "openingText", p.OpeningText);
+        RequireOptionalString(kind, entryId, "openingLocationId", p.OpeningLocationId);
+        RequireOptionalString(kind, entryId, "openingGuidanceText", p.OpeningGuidanceText);
+
+        // The premise's orientation lists are optional and may be empty; a present entry is never blank.
+        if (p.Premise is not null)
+        {
+            RequireOptionalStringList(kind, entryId, "premise.goals", p.Premise.Goals);
+            RequireOptionalStringList(kind, entryId, "premise.conflicts", p.Premise.Conflicts);
+        }
+
+        // The prologue's declared aspects are optional (a scenario may need only one establishing beat), but a present
+        // aspect always names a non-blank code and a non-blank description. Code uniqueness is enforced where the
+        // prologue is built (PrologueBuilder, DRAMA-CFG-002), because a duplicate code makes completion ambiguous.
+        if (p.PrologueAspects is not null)
+        {
+            RequireItems(kind, entryId, "prologueAspects", p.PrologueAspects, (i, aspect) =>
+            {
+                RequireString(kind, entryId, $"prologueAspects[{i}].code", aspect.Code);
+                RequireString(kind, entryId, $"prologueAspects[{i}].description", aspect.Description);
+            });
         }
     }
 

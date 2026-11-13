@@ -1578,12 +1578,21 @@ public sealed class RolePlayEngineService : IRolePlayEngineService
             //                when [Aftermath:husband-contrast] marker present, otherwise AdvanceTime.
             //   AftermathCoupleInteraction → inject aftermath contrast directive, advance to AdvanceTime
             //                               (multi-encounter active) or None (aftermath-only).
-            //   AdvanceTime → inject advance directive, advance phase to None.
-            // FR-005: defer when a recent user-authored instruction exists.
+            //   AdvanceTime → inject advance directive, advance to ScenarioInterlude (Climax) or None.
+            //   ScenarioInterlude → inject return-to-regular-activities directive; the phase stays
+            //                       ScenarioInterlude through this turn's prompt builds (the prompt
+            //                       renders the Reset phase's voice) and is cleared after the turn.
+            //                       Fires for ALL themes in Climax — marker-less themes enter the
+            //                       interlude directly at the boundary advance.
+            // FR-005: defer when a recent user-authored instruction exists. The interlude leg is
+            //   skipped and cleared instead of deferred — a deferred Reset-voice prompt would
+            //   fight the user's instruction on the next turn.
             RolePlayInteraction? injectedTimeSkipInstruction = null;
-            var isAftermathPhase = session.AdaptiveState.CurrentTimeSkipPhase == TimeSkipPhase.AftermathCoupleInteraction;
+            var currentSkipPhase = session.AdaptiveState.CurrentTimeSkipPhase;
+            var isAftermathPhase = currentSkipPhase == TimeSkipPhase.AftermathCoupleInteraction;
+            var isInterludeLeg = currentSkipPhase == TimeSkipPhase.ScenarioInterlude;
             if ((isClimaxPhase || isAftermathPhase)
-                && session.AdaptiveState.CurrentTimeSkipPhase != TimeSkipPhase.None
+                && currentSkipPhase != TimeSkipPhase.None
                 && session.AdaptiveState.CurrentEncounterNumber > 0
                 && _rpThemeService is not null
                 && !string.IsNullOrWhiteSpace(session.AdaptiveState.ActiveScenarioId))
@@ -1596,7 +1605,7 @@ public sealed class RolePlayEngineService : IRolePlayEngineService
                 var hasAftermath = ContinuationOverrideResolver.ResolveAftermathHusbandContrast(session, theme,
                     session.AdaptiveState.CurrentPhase.ToString());
 
-                if (hasMulti || hasAftermath)
+                if (hasMulti || hasAftermath || isInterludeLeg)
                 {
                     // B-089 T5: the engine time-skip directive consumes the same resolved Tempo the
                     // prompt renders. Under Linger/Steady the AdvanceTime step stays small ("a short
@@ -1604,10 +1613,28 @@ public sealed class RolePlayEngineService : IRolePlayEngineService
                     // Tempo HC and the engine instruction can no longer contradict.
                     var tempo = ResolveEffectiveTempo(session, theme, session.AdaptiveState.CurrentPhase);
 
-                    // FR-005: defer when the user recently authored an instruction
-                    if (!HasRecentUserInstruction(session, 3))
+                    if (isInterludeLeg && HasRecentUserInstruction(session, 3))
                     {
-                        var currentSkipPhase = session.AdaptiveState.CurrentTimeSkipPhase;
+                        // The user is actively steering — skip the interlude entirely and clear it
+                        // rather than deferring: a deferred Reset-voice prompt would fight the
+                        // user's instruction on the next turn.
+                        session.AdaptiveState.CurrentTimeSkipPhase = TimeSkipPhase.None;
+                        await _debugEventSink.WriteAsync(new RolePlayDebugEventRecord
+                        {
+                            SessionId = session.Id,
+                            EventKind = "ScenarioInterludeSkippedUserInstruction",
+                            Severity = "Info",
+                            Summary = "Post-encounter interlude skipped and cleared — recent user instruction takes precedence.",
+                            MetadataJson = JsonSerializer.Serialize(new
+                            {
+                                encounterNumber = session.AdaptiveState.CurrentEncounterNumber,
+                                phase = session.AdaptiveState.CurrentPhase.ToString()
+                            })
+                        }, cancellationToken);
+                    }
+                    // FR-005: defer when the user recently authored an instruction
+                    else if (!HasRecentUserInstruction(session, 3))
+                    {
                         _logger.LogInformation(
                             "B057Trace Overflow_Enter: Phase={Phase} Enc={Enc} Global={Global} TimeSkip={TimeSkip} IxnInEnc={IxnInEnc}",
                             session.AdaptiveState.CurrentPhase, session.AdaptiveState.CurrentEncounterNumber,
@@ -1646,6 +1673,19 @@ public sealed class RolePlayEngineService : IRolePlayEngineService
                                 session.AdaptiveState.CurrentEncounterNumber, session.AdaptiveState.GlobalEncounterCount,
                                 session.AdaptiveState.CurrentTimeSkipPhase, session.AdaptiveState.TurnsInCurrentEncounter);
                         }
+                        else if (currentSkipPhase == TimeSkipPhase.ScenarioInterlude)
+                        {
+                            // Post-encounter interlude: the directive returns the scene to the
+                            // scenario's regular activities. The phase intentionally stays
+                            // ScenarioInterlude through this turn's prompt builds so the prompt
+                            // renders the Reset phase's voice; it is cleared after the turn.
+                            directive = "The encounter has ended. Let the moment close naturally — bodies settle, the afterglow passes — then move time forward to the next ordinary moment and return to the scenario's regular activities and the people involved in them. This response is a breather: no sexual content, and do not reopen the encounter. Ground the scene in everyday life.";
+                            _logger.LogInformation(
+                                "B057Trace Overflow_ScenarioInterlude_Directive: Phase={Phase} Enc={Enc} Global={Global} TimeSkip={TimeSkip} IxnInEnc={IxnInEnc}",
+                                session.AdaptiveState.CurrentPhase, session.AdaptiveState.CurrentEncounterNumber,
+                                session.AdaptiveState.GlobalEncounterCount, currentSkipPhase,
+                                session.AdaptiveState.TurnsInCurrentEncounter);
+                        }
                         else // AdvanceTime
                         {
                             // B-089 T5: Tempo-aware advance. Leap → full day+ skip; Linger/Steady →
@@ -1653,18 +1693,29 @@ public sealed class RolePlayEngineService : IRolePlayEngineService
                             directive = tempo == SceneTempo.Leap
                                 ? "Advance time to a new moment — a different day or time, a new context, a new circumstance. Establish ordinary life."
                                 : "Move forward a short time — later the same day or the next morning — to a new context or circumstance. Establish ordinary life.";
-                            session.AdaptiveState.CurrentTimeSkipPhase = TimeSkipPhase.None;
-                            // B-058 Phase 2.3: AdvanceTime → None marks the start of the next encounter
-                            // (the next interaction will be part of the new encounter). Capture the
-                            // interaction-list index BEFORE that next interaction is appended.
-                            session.AdaptiveState.CurrentEncounterStartInteractionIndex = session.Interactions.Count;
-                            session.AdaptiveState.IsEncounterActive = true; // Next encounter is now active
+                            if (isClimaxPhase)
+                            {
+                                // In Climax the chain continues into the post-encounter interlude
+                                // instead of re-arming the next encounter immediately. The
+                                // encounter-start detector re-arms when sexual content resumes
+                                // after the interlude, so no manual re-arm/index capture here.
+                                session.AdaptiveState.CurrentTimeSkipPhase = TimeSkipPhase.ScenarioInterlude;
+                            }
+                            else
+                            {
+                                session.AdaptiveState.CurrentTimeSkipPhase = TimeSkipPhase.None;
+                                // B-058 Phase 2.3: AdvanceTime → None marks the start of the next encounter
+                                // (the next interaction will be part of the new encounter). Capture the
+                                // interaction-list index BEFORE that next interaction is appended.
+                                session.AdaptiveState.CurrentEncounterStartInteractionIndex = session.Interactions.Count;
+                                session.AdaptiveState.IsEncounterActive = true; // Next encounter is now active
+                            }
                             // Pipeline persists time-skip state at end of turn.
                             _logger.LogInformation(
-                                "B057Trace Overflow_AdvanceTime_To_None: Phase={Phase} Enc={Enc} Global={Global} TimeSkip={TimeSkip} IxnInEnc={IxnInEnc}",
-                                session.AdaptiveState.CurrentPhase, session.AdaptiveState.CurrentEncounterNumber,
-                                session.AdaptiveState.GlobalEncounterCount, session.AdaptiveState.CurrentTimeSkipPhase,
-                                session.AdaptiveState.TurnsInCurrentEncounter);
+                                "B057Trace Overflow_AdvanceTime_To_{Next}: Phase={Phase} Enc={Enc} Global={Global} TimeSkip={TimeSkip} IxnInEnc={IxnInEnc}",
+                                session.AdaptiveState.CurrentTimeSkipPhase, session.AdaptiveState.CurrentPhase,
+                                session.AdaptiveState.CurrentEncounterNumber, session.AdaptiveState.GlobalEncounterCount,
+                                session.AdaptiveState.CurrentTimeSkipPhase, session.AdaptiveState.TurnsInCurrentEncounter);
                         }
 
                         var timeSkipInstruction = new RolePlayInteraction
@@ -1746,6 +1797,26 @@ public sealed class RolePlayEngineService : IRolePlayEngineService
             if (lastBatchInteraction is not null)
             {
                 await TryDetectEncounterBoundaryAsync(session, lastBatchInteraction, session.AdaptiveState, cancellationToken);
+            }
+
+            // ScenarioInterlude: this turn's prompt builds rendered the interlude (Reset) voice.
+            // Clear the leg only now, after the turn's interactions exist, so the next turn
+            // resumes the actual phase's voice and the encounter-start detector can re-arm.
+            if (session.AdaptiveState.CurrentTimeSkipPhase == TimeSkipPhase.ScenarioInterlude)
+            {
+                session.AdaptiveState.CurrentTimeSkipPhase = TimeSkipPhase.None;
+                await _debugEventSink.WriteAsync(new RolePlayDebugEventRecord
+                {
+                    SessionId = session.Id,
+                    EventKind = "ScenarioInterludeCompleted",
+                    Severity = "Info",
+                    Summary = "Post-encounter interlude turn completed; time-skip phase cleared.",
+                    MetadataJson = JsonSerializer.Serialize(new
+                    {
+                        encounterNumber = session.AdaptiveState.CurrentEncounterNumber,
+                        phase = session.AdaptiveState.CurrentPhase.ToString()
+                    })
+                }, cancellationToken);
             }
 
             // Exclude the time-skip instruction after this turn completes so it does not
@@ -3260,12 +3331,13 @@ public sealed class RolePlayEngineService : IRolePlayEngineService
             catch { /* Best-effort; scenario may not be loaded. */ }
         }
 
-        // Resolve active theme for phase guidance.
-        if (_rpThemeService is not null && !string.IsNullOrWhiteSpace(v2State?.ActiveScenarioId))
+        // Resolve active theme for phase guidance (canonical identity — the same theme the panel shows).
+        var steerActiveThemeId = v2State?.ResolveActiveThemeId();
+        if (_rpThemeService is not null && !string.IsNullOrWhiteSpace(steerActiveThemeId))
         {
             try
             {
-                var theme = await _rpThemeService.GetThemeAsync(v2State.ActiveScenarioId);
+                var theme = await _rpThemeService.GetThemeAsync(steerActiveThemeId);
                 if (theme is not null)
                 {
                     themeLabel = string.IsNullOrWhiteSpace(theme.Label) ? theme.Id : theme.Label;
@@ -3332,7 +3404,7 @@ public sealed class RolePlayEngineService : IRolePlayEngineService
             ScenarioId = session.ScenarioId,
             CharacterSnapshots = characterSnapshots,
             Phase = v2State?.CurrentPhase.ToString(),
-            PrimaryThemeId = v2State?.PrimaryThemeId,
+            PrimaryThemeId = steerActiveThemeId,
             CurrentLocation = v2State?.CurrentSceneLocation,
             RecentInteractionTexts = recentInteractions,
             SessionModelId = session.SessionModelId,
@@ -3576,11 +3648,15 @@ public sealed class RolePlayEngineService : IRolePlayEngineService
             encState.EnteredEncounterUtc ??= DateTime.UtcNow;
         }
 
-        // Per-interaction counter increment (universal, not Climax-only).
+        // Per-turn counter increment (universal, not Climax-only). Debug 088: counts USER
+        // TURNS, not generated interactions — only a user submission advances the encounter's
+        // turn clock, so the multi-encounter minimum-length guard measures encounter length in
+        // turns regardless of how many actors/narrative interactions a turn generates.
         // Gated on IsEncounterActive — during aftermath the encounter is no longer active,
         // so the counter does NOT increment, keeping TurnsInCurrentEncounter at 0 for
         // the next encounter start detection when it fires.
-        if (session.AdaptiveState.IsEncounterActive)
+        if (session.AdaptiveState.IsEncounterActive
+            && interaction.InteractionType == InteractionType.User)
         {
             session.AdaptiveState.TurnsInCurrentEncounter++;
         }
@@ -4039,8 +4115,9 @@ public sealed class RolePlayEngineService : IRolePlayEngineService
     private static int ResolveBeatStyleTurnBudget(RolePlaySession session, RPTheme? theme, NarrativePhase phase)
     {
         var baseDir = SceneDirectionResolver.Resolve(phase.ToString(), theme, ClimaxSubPhase.None, PromptIntent.Message);
-        var beatScope = ContinuationOverrideResolver.ResolveBeatScope(baseDir, session.ContinuationOverride);
-        return ContinuationMarkerCatalog.GetBeatStyleTurnBudget(beatScope);
+        // Debug 088: same single decision path as the prompt's Span directive — explicit
+        // override budget first, then the Span preset mapping (Moment=1, Scene=3, ExtendedArc=5).
+        return ContinuationOverrideResolver.ResolveTurnBudget(baseDir, session.ContinuationOverride);
     }
 
     /// <summary>
@@ -4372,6 +4449,15 @@ public sealed class RolePlayEngineService : IRolePlayEngineService
             var firstScenarioSelectionInBuildUp = currentPhase == DreamGenClone.Domain.RolePlay.NarrativePhase.BuildUp
                 && !hasActiveScenario;
 
+            // Theme selection observation window: no scenario may be committed by the gate while the
+            // tracker is still observing candidates, in ANY phase. This guard used to live only in the
+            // BuildUp first-selection branch, so an Opening-phase evaluation could commit a theme on
+            // turn 1 of a multi-theme session — long before the observation window configured by the
+            // RP theme profile had elapsed, and while the Adaptive panel still reported "Observing".
+            var observationWindowActive = session.AdaptiveState.SelectionMinimumTurns > 0
+                && session.AdaptiveState.ObservedTurnCount <= session.AdaptiveState.SelectionMinimumTurns
+                && !hasActiveScenario;
+
             if (suppressActiveScenarioSwitch)
             {
                 _logger.LogInformation(
@@ -4381,56 +4467,59 @@ public sealed class RolePlayEngineService : IRolePlayEngineService
                     v2State.ActiveScenarioId,
                     commitResult.ScenarioId);
             }
+            else if (observationWindowActive)
+            {
+                _logger.LogInformation(
+                    "RolePlayV2 scenario selection deferred (observation window active): SessionId={SessionId} Phase={Phase} ScenarioId={ScenarioId} ObservedTurnCount={ObservedTurns} SelectionMinimumTurns={MinTurns}",
+                    session.Id,
+                    currentPhase,
+                    commitResult.ScenarioId,
+                    session.AdaptiveState.ObservedTurnCount,
+                    session.AdaptiveState.SelectionMinimumTurns);
+                await _debugEventSink.WriteAsync(new RolePlayDebugEventRecord
+                {
+                    SessionId = session.Id,
+                    EventKind = "AdaptiveCommitDeferredObservationWindow",
+                    Severity = "Info",
+                    Summary = "Scenario commit deferred until the theme observation window elapses.",
+                    MetadataJson = JsonSerializer.Serialize(new
+                    {
+                        phase = currentPhase.ToString(),
+                        scenarioId = commitResult.ScenarioId,
+                        observedTurnCount = session.AdaptiveState.ObservedTurnCount,
+                        selectionMinimumTurns = session.AdaptiveState.SelectionMinimumTurns
+                    })
+                }, cancellationToken);
+            }
             else if (firstScenarioSelectionInBuildUp)
             {
-                // Observation window guard: do not select a scenario while the theme tracker is
-                // still in its configured observation window (ObservedTurnCount <= SelectionMinimumTurns).
-                // The backfill path below handles first-scenario assignment once the observation
-                // window expires. Without this guard, a low TurnsSinceCommitment threshold on
-                // the configured gate profile would allow the commit gate to fire before the minimum
-                // observation turns have elapsed � bypassing the SelectionMinimumTurns setting.
-                var fsInObservationWindow = session.AdaptiveState.SelectionMinimumTurns > 0
-                    && session.AdaptiveState.ObservedTurnCount <= session.AdaptiveState.SelectionMinimumTurns;
-
-                if (fsInObservationWindow)
+                BindActiveScenario(v2State, commitResult.ScenarioId);
+                // Do NOT reset TurnCountInPhase here. The interactions that accumulated
+                // before the scenario was selected were scored against this scenario's candidacy;
+                // resetting to 0 forces the gate to re-count from scratch, causing the session
+                // to remain in BuildUp for another full threshold window despite the gate having
+                // already passed. The counter continues from its current value so the next gate
+                // evaluation correctly sees the legitimate interaction count.
+                // Phase remains BuildUp. Do not set commitApplied=true: the configured BuildUp
+                // narrative gate must still be evaluated against post-selection turn counts.
+                _logger.LogInformation(
+                    "RolePlayV2 first scenario selected during BuildUp; phase commit deferred until configured BuildUp narrative gate is met against post-selection turns. SessionId={SessionId} ScenarioId={ScenarioId} CurrentTurnCountInPhase={CurrentTurnCountInPhase}",
+                    session.Id,
+                    commitResult.ScenarioId,
+                    v2State.TurnCountInPhase);
+                await _debugEventSink.WriteAsync(new RolePlayDebugEventRecord
                 {
-                    _logger.LogInformation(
-                        "RolePlayV2 first scenario selection deferred (observation window active): SessionId={SessionId} ScenarioId={ScenarioId} ObservedTurnCount={ObservedTurns} SelectionMinimumTurns={MinTurns}",
-                        session.Id,
-                        commitResult.ScenarioId,
-                        session.AdaptiveState.ObservedTurnCount,
-                        session.AdaptiveState.SelectionMinimumTurns);
-                }
-                else
-                {
-                    v2State.ActiveScenarioId = commitResult.ScenarioId;
-                    // Do NOT reset TurnCountInPhase here. The interactions that accumulated
-                    // before the scenario was selected were scored against this scenario's candidacy;
-                    // resetting to 0 forces the gate to re-count from scratch, causing the session
-                    // to remain in BuildUp for another full threshold window despite the gate having
-                    // already passed. The counter continues from its current value so the next gate
-                    // evaluation correctly sees the legitimate interaction count.
-                    // Phase remains BuildUp. Do not set commitApplied=true: the configured BuildUp
-                    // narrative gate must still be evaluated against post-selection turn counts.
-                    _logger.LogInformation(
-                        "RolePlayV2 first scenario selected during BuildUp; phase commit deferred until configured BuildUp narrative gate is met against post-selection turns. SessionId={SessionId} ScenarioId={ScenarioId} CurrentTurnCountInPhase={CurrentTurnCountInPhase}",
-                        session.Id,
-                        commitResult.ScenarioId,
-                        v2State.TurnCountInPhase);
-                    await _debugEventSink.WriteAsync(new RolePlayDebugEventRecord
+                    SessionId = session.Id,
+                    EventKind = "AdaptiveScenarioFirstSelected",
+                    Severity = "Info",
+                    Summary = "First scenario selected in BuildUp; commit deferred to satisfy configured narrative gate.",
+                    MetadataJson = JsonSerializer.Serialize(new
                     {
-                        SessionId = session.Id,
-                        EventKind = "AdaptiveScenarioFirstSelected",
-                        Severity = "Info",
-                        Summary = "First scenario selected in BuildUp; commit deferred to satisfy configured narrative gate.",
-                        MetadataJson = JsonSerializer.Serialize(new
-                        {
-                            scenarioId = commitResult.ScenarioId,
-                            currentTurnCountInPhase = v2State.TurnCountInPhase,
-                            reason = commitResult.Reason
-                        })
-                    }, cancellationToken);
-                }
+                        scenarioId = commitResult.ScenarioId,
+                        currentTurnCountInPhase = v2State.TurnCountInPhase,
+                        reason = commitResult.Reason
+                    })
+                }, cancellationToken);
             }
             else
             {
@@ -4451,7 +4540,7 @@ public sealed class RolePlayEngineService : IRolePlayEngineService
                     }, cancellationToken);
                 }
 
-                v2State.ActiveScenarioId = commitResult.ScenarioId;
+                BindActiveScenario(v2State, commitResult.ScenarioId);
                 // Only advance/reset to Committed when entering a fresh arc from BuildUp or Reset.
                 // Do NOT revert an already-advanced phase (Approaching, Climax) back to Committed �
                 // that would undo any /nextphase advances the user has already made.
@@ -4552,7 +4641,7 @@ public sealed class RolePlayEngineService : IRolePlayEngineService
 
                 if (!string.IsNullOrWhiteSpace(inferredScenarioId))
                 {
-                    v2State.ActiveScenarioId = inferredScenarioId;
+                    BindActiveScenario(v2State, inferredScenarioId);
                     // Reset BuildUp's phase-local interaction cadence to the moment a scenario is
                     // actually selected. Without this, turns accumulated while Observing (when no
                     // scenario was committed yet) count toward BuildUp's lifecycle gate and the
@@ -5283,12 +5372,13 @@ public sealed class RolePlayEngineService : IRolePlayEngineService
         // ---- Multi-encounter Climax lifecycle -----------------------------------------------
         // SINGLE DECISION PATH: resolve through ContinuationOverrideResolver — session
         // Continuation Settings override first, then the theme's [ClimaxMode:multi-encounter]
-        // marker. This MUST stay the same source as the minIxns guard in
-        // TryDetectEncounterBoundaryAsync and the time-skip injection gate, because the guard
-        // reads TurnsInCurrentEncounter and this is the ONLY block that increments it.
-        // Reading the marker alone here left the guard demanding TurnsInCurrentEncounter >= 4
-        // while the counter it reads was never incremented — the 4-turn minimum was inert
-        // whenever the override (rather than the marker) was what enabled multi-encounter.
+        // marker. This MUST stay the same source as the minimum-length guard in
+        // TryDetectEncounterBoundaryAsync.
+        // Debug 088: TurnsInCurrentEncounter is incremented in exactly ONE place — the
+        // per-interaction path in UpdateStateAndDetectEncounterAsync, gated to User
+        // interactions, so the guard measures encounter length in USER TURNS. This block no
+        // longer adds generatedSinceLastEval (a pipeline run is not a turn; adding it here
+        // double-counted the same turn the user interaction already counted).
         var isMultiEncounterClimax = ContinuationOverrideResolver.ResolveMultiEncounterClimax(session, beatCursorTheme);
 
         if (isMultiEncounterClimax
@@ -5318,15 +5408,10 @@ public sealed class RolePlayEngineService : IRolePlayEngineService
             _logger.LogInformation("MultiEncounterClimax initialized: SessionId={SessionId} ThemeId={ThemeId} EncounterNumber={EncounterNumber}", session.Id, v2State.ActiveScenarioId, climacticEncounterNumber);
             await _debugEventSink.WriteAsync(new RolePlayDebugEventRecord { SessionId = session.Id, EventKind = "MultiEncounterClimaxInitialized", Severity = "Info", Summary = $"Multi-encounter Climax initialized (theme={v2State.ActiveScenarioId}, encounter={climacticEncounterNumber})", MetadataJson = JsonSerializer.Serialize(new { themeId = v2State.ActiveScenarioId, encounterNumber = climacticEncounterNumber, priorPhase = priorPhase?.ToString(), finalPhase = finalPhase.ToString() }) }, cancellationToken);
         }
-        else if (isMultiEncounterClimax
-            && finalPhase == DreamGenClone.Domain.RolePlay.NarrativePhase.Climax
-            && priorPhase == DreamGenClone.Domain.RolePlay.NarrativePhase.Climax
-            && generatedSinceLastEval > 0
-            && v2State.CurrentTimeSkipPhase == TimeSkipPhase.None)
-        {
-            v2State.TurnsInCurrentEncounter += generatedSinceLastEval;
-        }
-        else if (finalPhase != DreamGenClone.Domain.RolePlay.NarrativePhase.Climax && v2State.CurrentEncounterNumber != 0)
+        // Debug 088: no pipeline-run increment branch — TurnsInCurrentEncounter counts user
+        // turns and is incremented only by the per-interaction path (User interactions).
+        // See block comment above.
+        if (finalPhase != DreamGenClone.Domain.RolePlay.NarrativePhase.Climax && v2State.CurrentEncounterNumber != 0)
         {
             v2State.CurrentEncounterNumber = 0;
             v2State.IsEncounterActive = false;
@@ -5426,6 +5511,33 @@ public sealed class RolePlayEngineService : IRolePlayEngineService
         // V2 tables are the single source of truth. session.AdaptiveState IS v2State
         // (same reference from HydrateV2State). Just rebuild cache.
         v2State.RebuildCharacterStatsCache();
+    }
+
+    /// <summary>
+    /// Commits a theme/scenario as active and mirrors it into the tracker's primary slot.
+    /// <para>
+    /// The two fields must move together. The foreground theme recalculation
+    /// (<c>RecalculateSelectedThemes</c>) does not run while <c>EnableAdaptiveStateUpdates</c> is
+    /// false — which is the shipped configuration — so a commit that only set
+    /// <see cref="DreamGenClone.Domain.RolePlay.AdaptiveScenarioState.ActiveScenarioId"/> left
+    /// <see cref="DreamGenClone.Domain.RolePlay.AdaptiveScenarioState.PrimaryThemeId"/> null until
+    /// the observation window expired. Every consumer of the primary slot (prompt theme contract,
+    /// steer payload, encounter summaries, concept injection) then lagged behind the Adaptive panel,
+    /// which reads the committed scenario. Keep them in lockstep here instead.
+    /// </para>
+    /// </summary>
+    internal static void BindActiveScenario(
+        DreamGenClone.Domain.RolePlay.AdaptiveScenarioState state,
+        string scenarioId)
+    {
+        state.ActiveScenarioId = scenarioId;
+        state.PrimaryThemeId = scenarioId;
+        if (!string.Equals(state.ThemeSelectionRule, "ManualOverride", StringComparison.OrdinalIgnoreCase))
+        {
+            state.ThemeSelectionRule = "ActiveScenarioLock";
+        }
+
+        state.ThemeTrackerUpdatedUtc = DateTime.UtcNow;
     }
 
     // SyncThemeTrackerFromV2State removed — theme state is flat fields on AdaptiveScenarioState.
@@ -5873,16 +5985,19 @@ public sealed class RolePlayEngineService : IRolePlayEngineService
         // Multi-encounter premature-advance guard.
         // SHARED DECISION PATH: `isMulti` above resolves the session override first, then the
         // theme marker. The multi-encounter lifecycle in RunRolePlayV2PipelinesAsync must resolve
-        // through the same resolver — it is the only code that increments TurnsInCurrentEncounter,
-        // which is the counter this guard reads. Do not read the theme marker directly here or
-        // there; doing so leaves this guard waiting on a counter nothing ever increments.
+        // through the same resolver.
+        // Debug 088: the minimum encounter length is the RESOLVED SPAN TURN BUDGET (explicit
+        // override budget first, then the Span preset mapping) counted in USER TURNS — the same
+        // single decision path as the prompt's Span directive and the engine beat cursor. The
+        // old hardcoded minIxns=4 counted generated interactions, which a single multi-actor
+        // turn satisfies, so encounters could never be held across turns.
         if (isMulti)
         {
-            const int minIxns = 4;
-            if (state.TurnsInCurrentEncounter < minIxns)
+            var minTurns = ResolveBeatStyleTurnBudget(session, theme, state.CurrentPhase);
+            if (state.TurnsInCurrentEncounter < minTurns)
             {
-                _logger.LogDebug("TryDetectEncounterBoundary: below minimum encounter length ({Current}/{Min}) SessionId={SessionId}",
-                    state.TurnsInCurrentEncounter, minIxns, session.Id);
+                _logger.LogDebug("TryDetectEncounterBoundary: below minimum encounter length ({Current}/{Min} user turns) SessionId={SessionId}",
+                    state.TurnsInCurrentEncounter, minTurns, session.Id);
                 return;
             }
         }
@@ -5916,6 +6031,13 @@ public sealed class RolePlayEngineService : IRolePlayEngineService
         if (isMulti || isAftermath)
         {
             state.CurrentTimeSkipPhase = TimeSkipPhase.CloseScene;
+        }
+        else if (state.CurrentPhase == NarrativePhase.Climax)
+        {
+            // Marker-less themes get no time-skip chain, so without this leg an encounter
+            // close in Climax produces no structural breather at all. The interlude turn
+            // renders the Reset phase's prompt voice, then clears back to None.
+            state.CurrentTimeSkipPhase = TimeSkipPhase.ScenarioInterlude;
         }
         state.CharacterEncounterStates.Clear();
 
@@ -9664,11 +9786,12 @@ Requirements:
     private static List<DreamGenClone.Domain.RolePlay.BehavioralConcept> BuildConceptCandidates(RolePlaySession session)
     {
         var list = new List<DreamGenClone.Domain.RolePlay.BehavioralConcept>();
-        if (!string.IsNullOrWhiteSpace(session.AdaptiveState.PrimaryThemeId))
+        var activeThemeId = session.AdaptiveState.ResolveActiveThemeId();
+        if (!string.IsNullOrWhiteSpace(activeThemeId))
         {
             list.Add(new DreamGenClone.Domain.RolePlay.BehavioralConcept
             {
-                ConceptId = $"theme:{session.AdaptiveState.PrimaryThemeId}",
+                ConceptId = $"theme:{activeThemeId}",
                 Category = "Scenario",
                 Priority = 100,
                 GuidanceText = "Maintain primary-theme continuity.",

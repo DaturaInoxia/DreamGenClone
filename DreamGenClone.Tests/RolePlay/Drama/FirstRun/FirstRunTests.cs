@@ -35,31 +35,34 @@ public sealed class FirstRunTests
         Assert.Equal(GenesisSeedStatus.Accepted, seedRecord!.Status);
         Assert.Equal("AutoAccept", seedRecord.AcceptedBy);
 
-        // --- Auto-play: two steps (the moment schedules the closing, the closing completes) and no manual input. ---
+        // --- Auto-play: three steps (the prologue, then the moment that schedules the closing, then the closing) and
+        // no manual input. The prologue is step 1 of every session now, so every count below moved by one. ---
         var autoPlay = await harness.Service.PlayToEndAsync(FirstRunFixture.SessionId);
 
-        Assert.True(autoPlay.Completed);
+        Assert.True(autoPlay.Completed, autoPlay.FailedStep?.FailureCode + ": " + autoPlay.FailedStep?.FailureMessage);
         Assert.False(autoPlay.LimitReached);
         Assert.Null(autoPlay.FailedStep);
-        Assert.Equal(2, autoPlay.Steps.Count);
+        Assert.Equal(3, autoPlay.Steps.Count);
         Assert.All(autoPlay.Steps, step => Assert.Equal(DramaStepStatus.Committed, step.Status));
 
         var session = await harness.Db.Sessions.GetSessionAsync(FirstRunFixture.SessionId);
         Assert.NotNull(session);
         Assert.Equal(DramaSessionStatus.Completed, session!.Status);
-        Assert.Equal(2, session.HeadStepIndex);
+        Assert.Equal(3, session.HeadStepIndex);
         Assert.False(string.IsNullOrWhiteSpace(session.HeadStateHash));
         Assert.Equal(session.HeadStepIndex, session.ProjectionStepIndex);
 
-        // --- The journal holds genesis plus the two committed beats. ---
+        // --- The journal holds genesis, the prologue, the moment, and the closing beat. ---
         var committed = await harness.Db.Journal.LoadCommittedStepsAsync(FirstRunFixture.SessionId);
-        Assert.Equal(3, committed.Count);
+        Assert.Equal(4, committed.Count);
         Assert.Equal(0, committed[0].StepIndex);
         Assert.Equal(DramaStepKind.Genesis, committed[0].Kind);
         Assert.Equal(1, committed[1].StepIndex);
-        Assert.Equal(DramaStepKind.Moment, committed[1].Kind);
+        Assert.Equal(DramaStepKind.Opening, committed[1].Kind);
         Assert.Equal(2, committed[2].StepIndex);
-        Assert.Equal(DramaStepKind.Closing, committed[2].Kind);
+        Assert.Equal(DramaStepKind.Moment, committed[2].Kind);
+        Assert.Equal(3, committed[3].StepIndex);
+        Assert.Equal(DramaStepKind.Closing, committed[3].Kind);
 
         foreach (var step in committed)
         {
@@ -80,7 +83,8 @@ public sealed class FirstRunTests
         var replay = await harness.Replayer.ReplayToAsync(FirstRunFixture.SessionId, session.HeadStepIndex);
 
         Assert.Equal(session.HeadStateHash, replay.StateHash);
-        Assert.Equal(3, replay.HashChain.Count);
+        // The genesis snapshot plus the prologue, the moment, and the closing.
+        Assert.Equal(4, replay.HashChain.Count);
         Assert.Equal(replay.Snapshot.StateHash, replay.HashChain[0].StateHash);
 
         foreach (var entry in replay.HashChain)
@@ -96,20 +100,42 @@ public sealed class FirstRunTests
         Assert.NotNull(legacy);
         Assert.Equal(RolePlayEngineKind.Drama, legacy!.EngineKind);
         Assert.Equal(RolePlaySessionStatus.Completed, legacy.Status);
-        Assert.Equal(3, legacy.Interactions.Count);
+        // One interaction per rendered position, plus one Narrative close per rendered step. Both are counted from the
+        // committed plans so the assertions stay exact now that the prologue is also a rendered step.
+        var renderedPositions = 0;
+        var renderedSteps = 0;
+        for (var i = 1; i < committed.Count; i++)
+        {
+            using var plan = JsonDocument.Parse(committed[i].PlanJson!);
+            var positions = plan.RootElement.GetProperty("positions").GetArrayLength();
+            if (positions > 0)
+            {
+                renderedSteps++;
+                renderedPositions += positions;
+            }
+        }
 
-        var narrative = Assert.Single(legacy.Interactions, interaction => interaction.ActorName == "Narrative");
-        Assert.Equal(InteractionType.System, narrative.InteractionType);
-        Assert.Equal("DramaClose", narrative.GeneratedByCommand);
-        Assert.Equal(FirstRunFixture.CloseText, narrative.Content);
+        Assert.Equal(renderedPositions + renderedSteps, legacy.Interactions.Count);
+
+        var narratives = legacy.Interactions
+            .Where(interaction => interaction.ActorName == "Narrative")
+            .ToList();
+        Assert.Equal(renderedSteps, narratives.Count);
+        Assert.All(narratives, narrative =>
+        {
+            Assert.Equal(InteractionType.System, narrative.InteractionType);
+            Assert.Equal("DramaClose", narrative.GeneratedByCommand);
+            Assert.Equal(FirstRunFixture.CloseText, narrative.Content);
+        });
 
         var turns = new RolePlayStateRepository(harness.Db.PersistenceOptions);
         var writtenTurns = await turns.LoadTurnsAsync(FirstRunFixture.SessionId);
-        Assert.Equal(2, writtenTurns.Count);
+        // One turn per played beat: the prologue is a beat.
+        Assert.Equal(3, writtenTurns.Count);
         Assert.All(writtenTurns, turn => Assert.Equal(RolePlayTurnStatus.Completed, turn.Status));
 
-        // --- The genesis-completed event and both step-committed events were emitted. ---
+        // --- The genesis-completed event and every step-committed event were emitted. ---
         Assert.Contains(harness.Sink.Events, record => record.EventKind == "DramaGenesisCompleted");
-        Assert.Equal(2, harness.Sink.Events.Count(record => record.EventKind == "DramaStepCommitted"));
+        Assert.Equal(3, harness.Sink.Events.Count(record => record.EventKind == "DramaStepCommitted"));
     }
 }

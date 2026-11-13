@@ -270,7 +270,8 @@ The journal is the only writer of state.
 | 3 | Drift | W3 | Pure | Time-based CEL effects applied; derived intentions recomputed | CEL runtime error: abort with path diagnostic |
 | 4 | Select | W2 | Pure (seeded) | `StepPlan`: storylet, role bindings, resolved checks (incl. noticing), positions + contracts, intensity rung, tempo | No eligible storylet: abort with the eligibility report (no fallback storylet) |
 | 5 | Build views | W15 | Pure | One `ActorView` per position; omniscient close view | Section budget overflow: abort naming the section (A-18) |
-| 6 | Render | W15 | LLM | `RenderOutput` per position (channels parsed) | Format violation: repair; then fail the step |
+| 6a | Scene render | W15 | LLM | One RenderOutput for the beat, Public only, from the BeatContract (12.1a) | Format violation: repair; then fail the step |
+| 6b | Position renders | W15 | LLM | RenderOutput per position, Covert and Private only | Format violation: repair; then fail the step |
 | 7 | Verify | W5 | Pure + LLM | `VerifierResult`; repairs up to K (config) per position | After K: apply the configured per-class policy (`RejectStep` or `AcceptWithDeviation`) |
 | 8 | Close | W15 | LLM | Reader close | Boundary hit: repair; then fail the step |
 | 9 | Extract (load-bearing) | W12 | LLM | `ExtractedFact` list with provenance; reconciliation against the plan | Extraction vs verifier contradiction: `RejectStep` |
@@ -505,6 +506,23 @@ happens next.
 | Covert | The covert action's participants + observers whose noticing check succeeded |
 | Private | The author only |
 
+**12.1a Who writes Public — amended 2026-11-07 (the scene render).**
+
+Public has exactly **one writer per beat: the scene render.** Until this amendment the rule above said *what* public
+is and never said *who produces it*, so every rendering position wrote its own account of the same moment and the
+engine shipped N contradictory versions of one beat. Observed in session `48ec6fe8`: Becky's render has Ken opening
+the guest-room window, Ken's render of the same beat has the window still stuck and Ken opening it for the first time.
+
+- The scene render is produced from the `BeatContract` — the director's decision — with every bound and present
+  character in one moment. It writes **Public only**.
+- A rendering position writes **Covert and Private only**. It never writes Public, so it cannot contradict the scene.
+  It is rendered *after* the scene, and the scene's public text is part of its view (it is what that character
+  perceived).
+- The reader transcript is the scene render plus every position's covert and private segments, in order.
+- This narrows rather than widens hard rule 7: a character prompt still carries only that character's `ActorView`,
+  which now includes the scene text it witnessed. The scene render is not a character prompt and is not bound by it.
+
+
 ### 12.2 Views and the reader transcript
 
 - A view contains: the agent's own renders (all channels), others' perceived public segments, covert segments it
@@ -519,6 +537,7 @@ happens next.
 - Sections (*proposed* order): System (role, voice, format rules), Self frame, Location and present agents, Perceived
   history, Relevant beliefs, Contract, Style (voice + rung heat), Output format. Each section has a configured budget;
   overflow fails fast naming the section (A-18).
+- The scene render sees the BeatContract, the location, the named present cast, and the authored voice of each character it writes; it does not see any position's Private or Covert material. Its output is `<public>` only (12.1a).
 - Output format (A-35: architect-owned configuration stored with the renderer template; the initial shape below is
   confirmed by V1): `<public>...</public>`, `<covert id="...">...</covert>`,
   `<private>...</private>`. The parser is deterministic; a format violation triggers repair, then step failure.
@@ -544,6 +563,27 @@ happens next.
   confirms planned outcomes and reports prose-originated load-bearing facts.
 - **Reconciliation**: a planned outcome that is not confirmed is a violation; a prose-originated load-bearing fact
   follows the deviation policy; a contradiction between extraction and the verifier rejects the step.
+- **Observable and interpretive types (amended 2026-11-10)**: each fact type declares `observability` - `Observable`
+  when it names an event prose can show (a touch, a telling, a confession, an arrival, a departure, a discovery),
+  or `Interpretive` when it names a reading of a scene (attentiveness, exclusion felt, degradation, mutual
+  engagement). Only an `Observable` type may reject a step as a prose-originated load-bearing fact. An
+  `Interpretive` claim follows the deviation policy and, where the plan did not decide it, its effects are
+  withheld: the prose stands and the state does not move. Rationale: the migrated catalogue carries legacy theme
+  vocabulary that a keyword scorer once produced and that a model reading prose can only guess at, so a
+  class-based `RejectStep` applied to it rejects a mood rather than a contradiction.
+- **Contradiction vs addition (amended 2026-11-10)**: a prose-originated load-bearing fact rejects a step only
+  when it CONTRADICTS the plan - it concerns a role the plan bound to a decided check and shows an outcome that
+  branch refused; or it violates one of the beat's must-not clauses; or it shows an outcome for a subject whose
+  planned check went unconfirmed. A fact that merely ADDS an event the plan did not mention (another character
+  speaks, a question is asked, a departure is observed) is a deviation, not a contradiction: it is recorded, its
+  effects apply because the prose showed it, and the step continues. Rationale: every scene contains speech, and a
+  class-based `RejectStep` applied to additions turns ordinary dialogue into a step-ending contradiction.
+- **Silence is not a contradiction (amended 2026-11-10)**: an outcome the extraction did not confirm is not, by
+  itself, evidence that the prose failed. Rejection is reserved for a CONTRADICTION - the prose showing the opposite
+  of what the plan decided. An unconfirmed `lands` outcome, and an extraction response that stays unreadable after
+  its one repair, both follow the deviation path: the step commits, the branch's effects are WITHHELD, and the miss
+  is journaled. Rationale: a reader can confirm presence, not absence, and the walkthrough of 322 beats showed that
+  every remaining session death came from a single extraction miss rather than from anything the engine decided.
 - **Asynchronous texture extraction** runs after commit; its facts apply at the next commit and are journaled.
 - Legacy semantic inference stays untouched for legacy sessions only.
 
@@ -572,6 +612,68 @@ happens next.
 - S5: scenario-relative schedules, world objects (location, holder, visibility, discoverability checks), off-screen
   storylets (effects with summary rendering), multi-moment montage steps, timeline end and extend.
 - Views render time, "day N of M", and weather when configured.
+
+### 16.1 The recorded beat location and presence (amended 2026-11-10)
+
+**Rationale.** Session `2922374f` showed Becky, Ken and Dean at `guest-room` in the state at every snapshot from step 1
+to step 12, while the prose danced (steps 1-4), swam (5-6), sat at the fire pit (7, 11, 12) and walked in the garden (9).
+The party stopped existing as a place: the state's map and the reader's map diverged at step 2 and never rejoined, every
+later prompt described the wrong room, and no record could answer "where did this beat happen?". The world model
+therefore states five rules, and they are normative:
+
+1. **Every beat records the location it happens in.** The place is part of the `StepPlan` (`SceneLocationId`), together
+   with the bound agents the beat itself brings there (`ArrivedAgentIds`), resolved once for the step, journaled with the
+   plan, and used by the scene prompt, the position prompts, the verifier, the close and the journal. It is never
+   re-derived at render time from an agent's current location.
+2. **A storylet may declare its location.** `Storylet.location` names one of the scenario's `locations`. Without a
+   declaration the beat happens where the initiator is (for a `World` beat, where its first bound agent is); a beat whose
+   own movements all gather to one bound role happens where THAT role is. A declared location the scenario does not
+   define is a named configuration failure (`DRAMA-CFG-002` naming the storylet and the id), never a silent default and
+   never a silent ignore.
+3. **A beat's bound roles must be co-present at that location.** A role is co-present when it is already there, or when
+   the beat ITSELF declares the movement that brings it there - a `move(role, location)` naming the recorded place, or a
+   `move_to(role, target)` whose target is co-present - which the plan records and the committer applies with the beat
+   (the party's `world.gather` and the closings gather this way). A role that would have to be moved without such a
+   declaration makes the storylet ineligible (`failed: presence:<role>`): the engine does not teleport a character into a
+   scene to make an authored situation fit, and every declared move is a visible event of the beat, not a silent catch-up.
+4. **Prose-originated presence facts are authoritative.** `moved`, `arrived` and `left` declare a presence effect on the
+   fact type (`presenceEffect: Move | Arrive | Depart`) and the committer applies it to agent locations on the same
+   commit path as `MoveUpdate` effects, so it appears in the journaled `moves` delta and replay reproduces it.
+   - `Move` names its destination in `loc`; `Arrive` names the place entered (`loc`, defaulting to the beat's recorded
+     location); `Depart` names where the character went in `loc`. A `Depart` with **no** destination - or with one that
+     does not resolve to a declared place - moves **nobody** and is journaled as a named rejection (`presenceRejected`
+     with `DRAMA-PRES-006`, "departure names no destination"), leaving the character exactly where they are. A bare
+     "she left the room" is a departure from the room, not from the story.
+   - Going **off stage** requires an explicit signal: the reserved destination `off-stage` (`loc: "off-stage"`), which
+     the location vocabulary defines as a presence signal rather than an address. This is the deliberate choice over a
+     dedicated intent: the off-stage decision stays on the page in the same `loc` argument every presence fact already
+     carries, it needs no new fact type or effect, and the journaled delta is unchanged (an explicit `MoveUpdate` with a
+     `null` location). Inference is forbidden: a missing `loc` is ordinary staging ("they went up"), and reading it as
+     "off stage" is exactly what removed the principals from session `3b52193b-96f6-4dd5-a29e-4a307195c101`.
+   - The target must be a declared scenario location and, for `Move` and for a `Depart` with a destination, reachable
+     from the character's current location through the declared `adjacent` graph. An unknown address, a missing
+     destination, or an unreachable one discards THAT fact with a named reason (`presenceRejected` with a code) and
+     moves nobody: it is a journaled deviation, never a silent ignore and never a step failure, because the prose
+     stood and only the state's map refuses to guess.
+   - **Why the amendment is normative (measured).** In session `3b52193b`, the prologue's prose describes the pair
+     moving ("they left the room / went up"); extraction emitted `left` with no `loc`; the pre-amendment rule read that
+     as off stage, so Becky and Ken were `LocationId` null from step 2 onward, 82 of about 116 candidates failed
+     eligibility with `presence:scene`, and nine of twelve committed beats were `ambient.*`/`world.*` because nothing
+     else could be cast. There was no error and no warning.
+5. **The verifier rejects a scene that places a character somewhere other than the recorded location.** Presence is
+   judged against the plan's recorded location, not a re-derived one: a character named in the scene's public prose must
+   be present there (absent-name check), and every role the scene STAGES - the plan's rendering positions, including the
+   ones a declared movement brings in - must be present there (`roleOffStage`). Relocation out of or into the recorded
+   location happens only through a declared movement - a prose presence fact under (4), or a `move`/`move_to` effect -
+   so a scene cannot silently be set somewhere else.
+6. **A committed state never leaves the whole principal cast off stage silently (added 2026-11-10).** If a commit
+   leaves every principal character of the scenario's setup (`ScenarioSetup.cast` with `principal: true`) with no
+   location, the engine emits a warning debug event (`DramaCastOffStage`) naming the off-stage agents. When the pinned
+   `VerifierPolicy.perClass` accepts the `Presence` class with a deviation, the same fact is journaled as a
+   `castOffStage` deviation; otherwise it is only the warning. It NEVER fails the step: a story's very end may
+   legitimately empty the stage. The rule exists because the session above emptied the stage and the engine kept
+   committing beats with nobody to cast, silently; the guard makes that shape visible instead of assuming it cannot
+   happen.
 
 ## 17. Content boundaries (W16)
 

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using DreamGenClone.Application.RolePlay.Drama;
 using DreamGenClone.Application.StoryAnalysis;
 using DreamGenClone.Domain.RolePlay.Drama;
@@ -32,7 +33,9 @@ public sealed class ScenarioDramaSetupTests
         Assert.Equal(CatalogKinds.ScenarioSetup, model.Kind);
         Assert.Equal(3, model.GetRowIndexes("cast").Count);
         Assert.Equal("becky", model.GetText("cast[0].agentId"));
-        Assert.Equal("OperatorChoice", model.GetText("cast[0].control"));
+        // The persona is a per-session choice now: the scenario does not bake an operator into its cast, even when
+        // DefaultPersonaCharacterId is set (it only preselects the session UI).
+        Assert.Equal("Engine", model.GetText("cast[0].control"));
         Assert.Equal("true", model.GetText("cast[0].principal"));
         Assert.Equal("ken", model.GetText("cast[1].agentId"));
         Assert.Equal("Engine", model.GetText("cast[1].control"));
@@ -41,6 +44,38 @@ public sealed class ScenarioDramaSetupTests
         Assert.Empty(model.GetRowIndexes("pairs"));
         Assert.Empty(model.GetRowIndexes("locations"));
         Assert.Empty(model.GetRowIndexes("tendencies"));
+    }
+
+    [Fact]
+    public void CreateInitialPayload_UsesEngineControlRegardlessOfTheStoredIsPersonaFlag()
+    {
+        var withoutFlag = BuildScenario();
+        var withFlag = BuildScenario();
+        withFlag.Characters[0].IsPersona = true;
+
+        var without = ScenarioDramaSetup.CreateInitialPayload(ScenarioDramaSetup.CastSeeds(withoutFlag));
+        var with = ScenarioDramaSetup.CreateInitialPayload(ScenarioDramaSetup.CastSeeds(withFlag));
+
+        // The legacy stored flag is ignored in the Drama path: the same authoring document either way.
+        Assert.Equal(without, with);
+
+        using var document = JsonDocument.Parse(without);
+        foreach (var row in document.RootElement.GetProperty("cast").EnumerateArray())
+        {
+            Assert.Equal("Engine", row.GetProperty("control").GetString());
+        }
+    }
+
+    [Fact]
+    public void CastSeeds_DanglingDefaultPersona_IsDramaConfiguration002()
+    {
+        var scenario = BuildScenario();
+        scenario.DefaultPersonaCharacterId = "no-such-character";
+
+        var ex = Assert.Throws<DramaConfigurationException>(() => ScenarioDramaSetup.CastSeeds(scenario));
+
+        Assert.Equal("DRAMA-CFG-002", ex.Code);
+        Assert.Contains("DefaultPersonaCharacterId", ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -176,6 +211,7 @@ public sealed class ScenarioDramaSetupTests
     {
         model.SetText("timeframeId", "timeframe.the-party");
         model.SetText("writingStyleId", "style.sultry");
+        model.SetText("settingAnchor", "The party has just begun; guests are arriving; they are staying the night.");
         foreach (var index in model.GetRowIndexes("cast"))
         {
             model.SetText($"cast[{index}].role", "wife");
@@ -185,7 +221,7 @@ public sealed class ScenarioDramaSetupTests
 
     private static string InitialSetupPayload()
         => """
-            {"timeframeId":"timeframe.the-party","writingStyleId":"style.sultry","cast":[{"agentId":"becky","characterDefinitionId":"char.becky","role":"wife","control":"Engine","principal":true,"statedFacts":[]}],"pairs":[],"couples":[],"locations":[],"startPresence":[],"openingStoryletIds":[],"tendencies":[],"boundaryRuleIds":[]}
+            {"timeframeId":"timeframe.the-party","writingStyleId":"style.sultry","settingAnchor":"The party has just begun; guests are arriving; they are staying the night.","cast":[{"agentId":"becky","characterDefinitionId":"char.becky","role":"wife","control":"Engine","principal":true,"statedFacts":[]}],"pairs":[],"couples":[],"locations":[],"startPresence":[],"openingStoryletIds":[],"tendencies":[],"boundaryRuleIds":[]}
             """;
 
     private static Scenario BuildScenario()

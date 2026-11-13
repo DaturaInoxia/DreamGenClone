@@ -49,6 +49,64 @@ public sealed class B168LocationNodePersistenceTests
     }
 
     [Fact]
+    public async Task DramaMetadata_RoundTrips_AndSurvivesAnOrdinaryUpsert()
+    {
+        var (repository, dbPath) = CreateRepository();
+        try
+        {
+            await SeedNodeAsync(repository);
+
+            await repository.SetDramaLocationMetadataAsync(
+                NodeId,
+                dramaInclude: true,
+                "guest-room",
+                75,
+                "[\"hallway\"]");
+
+            var saved = await repository.GetAsync(NodeId);
+            Assert.NotNull(saved);
+            Assert.True(saved!.DramaInclude);
+            Assert.Equal("guest-room", saved.DramaLocationId);
+            Assert.Equal(75, saved.DramaPrivacy);
+            Assert.Equal("[\"hallway\"]", saved.DramaAdjacentJson);
+
+            var loaded = await repository.GetAsync(NodeId);
+            loaded!.Name = "Guest room (renamed)";
+            await repository.UpsertAsync(loaded);
+
+            var after = await repository.GetAsync(NodeId);
+            Assert.Equal("Guest room (renamed)", after!.Name);
+            Assert.True(after.DramaInclude);
+            Assert.Equal("guest-room", after.DramaLocationId);
+            Assert.Equal(75, after.DramaPrivacy);
+            Assert.Equal("[\"hallway\"]", after.DramaAdjacentJson);
+        }
+        finally
+        {
+            DeleteDatabaseFiles(dbPath);
+        }
+    }
+
+    [Fact]
+    public async Task DramaPrivacyOutsideZeroToHundred_IsRefusedByName()
+    {
+        var (repository, dbPath) = CreateRepository();
+        try
+        {
+            await SeedNodeAsync(repository);
+
+            var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                repository.SetDramaLocationMetadataAsync(NodeId, true, "room", 101, null));
+
+            Assert.Contains("between 0 and 100", exception.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            DeleteDatabaseFiles(dbPath);
+        }
+    }
+
+    [Fact]
     public async Task VoyeurVariantText_RoundTrips_AndClearsWhenBothBlank()
     {
         var (repository, dbPath) = CreateRepository();

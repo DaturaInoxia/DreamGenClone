@@ -6,12 +6,12 @@ title: orgasm
 ---
 
 ## Description
-Legacy semantic event 'orgasm'.
+A character reaches orgasm in the scene and the prose shows it. Not arousal without release.
 
 ## Source
 - legacy: RPThemeSemanticEventMappings#ow-ev-orgasm (orgasm)
 
 ## Payload
 ```json
-{"category":"LoadBearing","outcomeClass":"Crossing","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":[],"influence":[],"milestoneCandidate":false,"extractionHint":"Legacy semantic event \u0027orgasm\u0027."}
+{"category":"LoadBearing","observability":"Observable","outcomeClass":"Crossing","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":[],"influence":[],"milestoneCandidate":false,"extractionHint":"A character reaches orgasm in the scene and the prose shows it. Not arousal without release."}
 ```

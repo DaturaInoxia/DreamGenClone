@@ -450,11 +450,15 @@ public static class ImageStepBlueprintFactory
 
     /// <summary>
     /// One body reference view (B-122 Phase 0) composed through the ONE shared step. The body set is the same
-    /// one-view-at-a-time contract the face pipeline uses, so the step offers the same three elements the asset
-    /// manager's image composition offers — face, build and pose — with no host-specific restriction: the face
+    /// one-view-at-a-time contract the face pipeline uses, so the step offers the same elements the asset manager's
+    /// image composition offers — face, build, pose and wardrobe — with no host-specific restriction: the face
     /// conditions the render on the character's approved identity face, the build on the character's approved body
-    /// reference, and the pose on a verified stance skeleton. Each is optional, because a body view is still built
-    /// from the body card when none is bound.
+    /// reference, the pose on a verified stance skeleton, and the wardrobe on the outfit that must be worn. Each is
+    /// optional, because a body view is still built from the body card when none is bound.
+    ///
+    /// The WARDROBE slot was missing, which left the operator no way to hand a render the outfit picture in a model
+    /// that takes reference images natively — the prose said "wearing …" with nothing to show it (reported
+    /// 2026-11-12, "the Body composition should have the wardrobe tab available for qwen image references").
     /// </summary>
     /// <param name="actor">The character whose body view is being composed.</param>
     public static ImageStepBlueprint ForBodyView(ImageStepActor actor)
@@ -467,6 +471,18 @@ public static class ImageStepBlueprintFactory
         // not scene assets).
         ImageStepReferenceSourceKind[] packSources = [ImageStepReferenceSourceKind.IdentityPackAsset];
 
+        // The wardrobe can come from any of the three sources a reference may: the character's pack (an approved
+        // wardrobe asset), an APPROVED wardrobe asset of the asset library, or an image the app already holds. The
+        // approved-asset source is what the editor form's own wardrobe dropdown and the image search's library picks
+        // produce — leaving it out meant a picked wardrobe item was refused by the planner and the tab never showed it
+        // (reported 2026-11-12: "the Wardrobe Tab does NOT have the image reference loaded that was selected").
+        ImageStepReferenceSourceKind[] wardrobeSources =
+        [
+            ImageStepReferenceSourceKind.IdentityPackAsset,
+            ImageStepReferenceSourceKind.ApprovedSceneAsset,
+            ImageStepReferenceSourceKind.AppImage
+        ];
+
         return Build(new ImageStepBlueprint(
             ImageStepKind.BodyView,
             "Body view",
@@ -475,6 +491,8 @@ public static class ImageStepBlueprintFactory
                 new ImageStepSlotBlueprint(ImageStepSlotKind.Face, ImageStepSlotPrefill.None, packSources,
                     resolved.ActorKey, ActorDisplayName: resolved.DisplayName),
                 new ImageStepSlotBlueprint(ImageStepSlotKind.Body, ImageStepSlotPrefill.None, packSources,
+                    resolved.ActorKey, ActorDisplayName: resolved.DisplayName),
+                new ImageStepSlotBlueprint(ImageStepSlotKind.Wardrobe, ImageStepSlotPrefill.None, wardrobeSources,
                     resolved.ActorKey, ActorDisplayName: resolved.DisplayName),
                 new ImageStepSlotBlueprint(ImageStepSlotKind.Pose, ImageStepSlotPrefill.CallerSupplied,
                     [ImageStepReferenceSourceKind.PoseLibrarySkeleton])

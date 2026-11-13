@@ -1,3 +1,4 @@
+using System.Text.Json;
 using DreamGenClone.Application.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
@@ -97,7 +98,14 @@ public sealed class GenesisCatalogBuilder
         var engineEntries = await LoadScopedAsync(CatalogKinds.EngineSettings, scenarioId, cancellationToken);
 
         var setupEntry = FindScenarioSetup(setupEntries, scenarioId);
-        var setup = Parse<ScenarioSetup>(CatalogKinds.ScenarioSetup, setupEntry);
+        var setup = string.IsNullOrWhiteSpace(session.ResolvedSetupJson)
+            ? ApplySessionControls(Parse<ScenarioSetup>(CatalogKinds.ScenarioSetup, setupEntry), settings)
+            : ApplySessionControls(
+                JsonSerializer.Deserialize<ScenarioSetup>(session.ResolvedSetupJson, DramaJson.Options)
+                ?? throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"Session '{session.SessionId}' has an unreadable projected ScenarioSetup snapshot."),
+                settings);
         if (!engineEntries.TryGetValue(EngineSettingsId, out var engineEntry))
         {
             throw new DramaConfigurationException(
@@ -162,6 +170,36 @@ public sealed class GenesisCatalogBuilder
             boundRoles);
 
         return new GenesisCatalogSnapshot(input, setup, timeframe, settings);
+    }
+
+    /// <summary>
+    /// The session's persona is the authority for control, not the scenario's stored cast flag. Genesis builds the
+    /// agents from <see cref="ScenarioSetup.Cast"/>, so the setup it sees is the pinned payload with each member's
+    /// control replaced by the session settings' <c>Operator</c>/<c>Engine</c> value. The catalog entry itself is not
+    /// modified (pinning stays intact); only this in-memory view is. The persona was chosen at session creation and is
+    /// already encoded in <see cref="SessionSettings.AgentControl"/>; a cast agent the session does not know about is a
+    /// configuration failure rather than a silent engine default.
+    /// </summary>
+    private static ScenarioSetup ApplySessionControls(ScenarioSetup setup, SessionSettings settings)
+    {
+        var cast = new List<CastMember>(setup.Cast.Count);
+        foreach (var member in setup.Cast)
+        {
+            if (!settings.AgentControl.TryGetValue(member.AgentId, out var control))
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"Kind='{CatalogKinds.ScenarioSetup}', Field='cast', AgentId='{member.AgentId}': the session "
+                    + "settings have no control for this agent, so the session persona cannot be the authority.");
+            }
+
+            cast.Add(member with
+            {
+                Control = control == AgentControl.Operator ? CastControl.OperatorChoice : CastControl.Engine,
+            });
+        }
+
+        return setup with { Cast = cast };
     }
 
     private async Task<SortedDictionary<string, DramaCatalogEntry>> LoadScopedAsync(

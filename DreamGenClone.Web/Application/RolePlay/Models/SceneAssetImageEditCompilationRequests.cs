@@ -151,6 +151,13 @@ public sealed class EnqueueSceneAssetImageCropRequest
     public string AssetId { get; set; } = string.Empty;
     public string SourceImageId { get; set; } = string.Empty;
     public MediaEditCropOperation? Crop { get; set; }
+
+    /// <summary>
+    /// The batch the derived image joins; defaults to the source's own batch. A surface that owns a batch — the
+    /// face-angle cards do — must name it: the card's source is the previous view's image, so inheriting the
+    /// source's batch files this card's crop under the card the source came from.
+    /// </summary>
+    public string? CandidateBatchId { get; set; }
 }
 
 /// <summary>
@@ -162,4 +169,10 @@ public sealed class EnqueueSceneAssetImageEnhanceRequest
     public string AssetId { get; set; } = string.Empty;
     public string SourceImageId { get; set; } = string.Empty;
     public MediaEditEnhanceOperation? Enhance { get; set; }
+
+    /// <summary>
+    /// The batch the derived image joins; defaults to the source's own batch. Same rule as the crop: a surface
+    /// that owns a batch names it, so its own enhance cannot land in the batch of the image it enhanced.
+    /// </summary>
+    public string? CandidateBatchId { get; set; }
 }

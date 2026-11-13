@@ -1,3 +1,4 @@
+using DreamGenClone.Domain.ModelManager;
 using DreamGenClone.Domain.RolePlay;
 using DreamGenClone.Domain.Templates;
 using Xunit;
@@ -290,6 +291,39 @@ public sealed class BodyPromptStructureValidatorTests
             f => f.Code == BodyPromptStructureValidator.OverLength);
 
         Assert.Contains(BodyPromptStructureValidator.PonyMaxChars.ToString(), finding.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The length cap belongs to the MODEL, not the dialect. A 1332-character prompt is a normal natural-language
+    /// brief for Qwen-Image / FLUX / the API models / Krea 2 — the operator's own case, refused with "The prompt is
+    /// 1332 characters; the Sdxl ceiling is 800" (2026-11-12). The tag/checkpoint families keep their own ceiling.
+    /// </summary>
+    [Fact]
+    public void TheCharacterCeiling_FollowsTheModel_NotTheDialect()
+    {
+        var prompt = new string('a', 1332);
+
+        foreach (var naturalLanguage in new[]
+                 {
+                     SceneImageModelFamily.QwenImage21,
+                     SceneImageModelFamily.Flux,
+                     SceneImageModelFamily.Api,
+                     SceneImageModelFamily.Krea2
+                 })
+        {
+            var cap = BodyPromptStructureValidator.CapFor(BodyPromptFamily.Sdxl, naturalLanguage);
+            Assert.Equal(BodyPromptStructureValidator.NaturalLanguageMaxChars, cap);
+            Assert.DoesNotContain(
+                BodyPromptStructureValidator.Validate(prompt, BodyPromptFamily.Sdxl, null, cap),
+                finding => finding.Code == BodyPromptStructureValidator.OverLength);
+        }
+
+        var checklistCap = BodyPromptStructureValidator.CapFor(
+            BodyPromptFamily.Sdxl, SceneImageModelFamily.Sdxl);
+        Assert.Equal(BodyPromptStructureValidator.SdxlMaxChars, checklistCap);
+        Assert.Contains(
+            BodyPromptStructureValidator.Validate(prompt, BodyPromptFamily.Sdxl, null, checklistCap),
+            finding => finding.Code == BodyPromptStructureValidator.OverLength);
     }
 
     /// <summary>A name inside a longer word is not a name match, so the check stays honest rather than a substring scan.</summary>

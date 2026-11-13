@@ -6,7 +6,7 @@ title: loyalty-reaffirmed
 ---
 
 ## Description
-Legacy semantic event 'loyalty-reaffirmed'.
+A character reaffirms loyalty to the marriage in words or a decisive act: turns the other man down, declares the commitment, chooses the husband publicly. Not a warm moment that merely implies it.
 
 ## Source
 - legacy: RPThemeSemanticEventMappings#ow-ev-loyalty-reaffirmed (loyalty-reaffirmed)
@@ -14,5 +14,5 @@ Legacy semantic event 'loyalty-reaffirmed'.
 
 ## Payload
 ```json
-{"category":"LoadBearing","outcomeClass":"Commitment","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).disposition.conscience, 4)"],"influence":[],"milestoneCandidate":false,"extractionHint":"Legacy semantic event \u0027loyalty-reaffirmed\u0027."}
+{"category":"LoadBearing","observability":"Observable","outcomeClass":"Commitment","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).disposition.conscience, 4)"],"influence":[],"milestoneCandidate":false,"extractionHint":"A character reaffirms loyalty to the marriage in words or a decisive act: turns the other man down, declares the commitment, chooses the husband publicly. Not a warm moment that merely implies it."}
 ```

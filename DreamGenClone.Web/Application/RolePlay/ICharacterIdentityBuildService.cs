@@ -51,10 +51,26 @@ public interface ICharacterIdentityBuildService
 
     /// <summary>
     /// Records the image the user approved in Panel B as the build's canonical front — the de-clothed /
-    /// cropped / enhanced result the later steps work from. This is a build-level choice, not a step
-    /// transition: the Front step is long since complete by the time an edit result exists, so nothing
-    /// here moves the pipeline or re-opens an earlier step.
+    /// cropped / enhanced result the later steps work from.
+    ///
+    /// Changing an EXISTING canonical front is a reset, not a swap: every step after Validate and every face-angle
+    /// view was derived from the front being replaced, so those rows are returned to <c>NotStarted</c> and the angle
+    /// records are deleted. Silently keeping them would leave the build supplying angles of the previous face.
+    ///
+    /// An image whose line of descent cannot be fully resolved is still accepted — it is the operator's explicit
+    /// choice — and the three pipeline steps are recorded as <c>Skipped</c> with the reason on the image's own
+    /// pipeline record. Refusing made the picker a dead end for any image whose edit source had been deleted.
     /// </summary>
     Task<CharacterIdentityBuild> SetCanonicalFrontAsync(
         string buildId, string imageId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Clears the canonical front so a different image can be chosen: the canonical pointer is removed, every step
+    /// after Validate is returned to <c>NotStarted</c>, the build returns to the first of them, and every face-angle
+    /// record of the build is deleted. It is the explicit undo of an approval, and it exists because approving is
+    /// otherwise a one-way door (operator request, 2026-11-11: "be able to Undo what has been set as the Canonical
+    /// Front Face and be allowed to choose another").
+    /// </summary>
+    Task<CharacterIdentityBuild> ClearCanonicalFrontAsync(
+        string buildId, CancellationToken cancellationToken = default);
 }

@@ -342,14 +342,21 @@ public sealed class SceneImagePromptGenerationJobHandler : IBackgroundJobHandler
             // B-166 D6: a character LoRA supplies identity the way a body reference does, so it contributes the same
             // removal from the ONE table rather than a family special-case.
             var characterLoras = await ResolveCharacterLorasAsync(resolvedImageModel, settings, cancellationToken);
-            var characterLoraRemovals = ReferenceBindingPromptRemoval.DeriveForCharacterLoras(characterLoras);
+            // A User Intent prompt never reads the brief, so its appearance prose is not something a LoRA competes with
+            // and there is no cast to resolve the artifact against. Resolving one anyway would refuse an intent prompt
+            // for a LoRA the brief happens not to freeze.
+            var isUserIntent = record.PromptSource == SceneImagePromptSource.UserIntent;
+            // The artifact names its character by TEMPLATE id while the brief freezes a scenario instance, so the
+            // removal is resolved against the brief's cast rather than trusting the two id spaces to coincide.
+            var characterLoraRemovals = isUserIntent
+                ? []
+                : ReferenceBindingPromptRemoval.DeriveForCharacterLoras(characterLoras, brief);
             // A LoRA is a NAME ANCHOR even though it is not a reference binding (B-166 D9): the trigger token states the
-            // character in the prompt and the artifact carries their identity. Without this the name check sees a
-            // character whose appearance text was deliberately removed and refuses the very name the LoRA supplies.
-            var loraAnchoredNames = characterLoras
-                .Select(lora => lora.CharacterName)
-                .Where(name => !string.IsNullOrWhiteSpace(name))
-                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            // character in the prompt and the artifact carries their identity. The anchor is the BRIEF's name for the
+            // person, because the artifact's own label may be a template id the brief never uses.
+            var loraAnchoredNames = isUserIntent
+                ? new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+                : ReferenceBindingPromptRemoval.ResolvedCharacterNames(characterLoras, brief);
             var effectiveOverrides = ReferenceBindingPromptRemoval.Merge(
                 settings.PromptOverrides, referenceApplications, characterLoraRemovals);
             var promptPayload = ScenePromptOverridesApplier.Apply(brief, effectiveOverrides);

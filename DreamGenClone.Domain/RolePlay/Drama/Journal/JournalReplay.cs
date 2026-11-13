@@ -89,12 +89,18 @@ public static class JournalReplay
 
             var replayed = StateCommitter.ApplyDelta(
                 state,
-                delta.ToStateDelta(facts),
+                delta.ToStateDelta(),
                 step.StepIndex,
                 clockEnd,
                 delta.Arcs,
                 delta.Completion,
                 draws);
+
+            // Facts are appended AFTER the journaled delta, never inside it: a presence fact is an EVENT, and its
+            // movement was resolved by the committer into delta.Moves. Handing facts to ApplyDelta is how a replay could
+            // re-derive a presence move from prose (the live DRAMA-JRN-001 shape: a moved{loc:"the garden"} fact must
+            // not move anyone here; the journaled move is the only movement). See DramaJournalDelta.ToStateDelta.
+            replayed = AppendJournaledFacts(replayed, facts);
 
             var recomputed = StateHasher.Compute(replayed);
             var recorded = step.StateHashAfter ?? throw new DramaConfigurationException(
@@ -113,7 +119,23 @@ public static class JournalReplay
             state = replayed;
         }
 
-        return new JournalReplayResult(state, StateHasher.Compute(state), entries);
+        // Facts read back from the journal carry JsonElement args; normalise before the state is handed on, so perception
+        // (ArgsNameAgent) and fact-pattern matching see strings and decimals, not JSON nodes.
+        var normalisedState = state.NormaliseFactArgs();
+        return new JournalReplayResult(normalisedState, StateHasher.Compute(normalisedState), entries);
+    }
+
+    private static DramaState AppendJournaledFacts(DramaState state, IReadOnlyList<Fact> facts)
+    {
+        if (facts.Count == 0)
+        {
+            return state;
+        }
+
+        var combined = new List<Fact>(state.Facts.Count + facts.Count);
+        combined.AddRange(state.Facts);
+        combined.AddRange(facts);
+        return state with { Facts = combined };
     }
 
     private static IReadOnlyList<Fact> ParseFacts(string? factsJson, int stepIndex)

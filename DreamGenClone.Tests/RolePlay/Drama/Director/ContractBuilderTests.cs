@@ -141,12 +141,431 @@ public sealed class ContractBuilderTests
         Assert.Contains("Stop when: stop when the beat is done", first);
     }
 
+    [Fact]
+    public void Build_FallsFlat_ReplacesTheSuccessClauseWithTheFailureInstruction()
+    {
+        const string success = "Get him alone for a few minutes and remember why she married him.";
+        const string failure = "the attempt is made and it goes nowhere";
+        var storylet = CoupleTime(success, failure);
+
+        var position = Assert.Single(Build(
+            storylet,
+            checks: [Check("falls-flat")]).Positions);
+
+        // The template's action clause is the attempt as it reads when it succeeds. A resolved failure replaces it; it
+        // is not appended beside it, so the writer is never told to land an attempt the engine decided did not land.
+        Assert.DoesNotContain(success, position.Contract.MustInclude);
+        Assert.Contains(failure, position.Contract.MustInclude);
+
+        var rendered = ContractBuilder.Render(position.Contract);
+        Assert.DoesNotContain(success, rendered);
+        Assert.Contains(failure, rendered);
+        Assert.Contains("This branch does NOT land", rendered);
+        Assert.DoesNotContain("This branch lands", rendered);
+        Assert.Contains("falls-flat", rendered);
+    }
+
+    [Fact]
+    public void Build_Lands_KeepsTheSuccessClauseAndStatesThatItLanded()
+    {
+        const string success = "Get him alone for a few minutes and remember why she married him.";
+        const string failure = "the attempt is made and it goes nowhere";
+        var storylet = CoupleTime(success, failure);
+
+        var position = Assert.Single(Build(
+            storylet,
+            checks: [Check("lands")]).Positions);
+
+        Assert.Contains(success, position.Contract.MustInclude);
+        Assert.DoesNotContain(failure, position.Contract.MustInclude);
+
+        var rendered = ContractBuilder.Render(position.Contract);
+        Assert.Contains(success, rendered);
+        Assert.DoesNotContain(failure, rendered);
+        Assert.Contains("This branch lands", rendered);
+        Assert.DoesNotContain("does NOT land", rendered);
+    }
+
+    [Theory]
+    // Every load-bearing class, on both branches, must render a playable instruction that is specific to the decision.
+    // The expected fragment must appear and the other branch's fragment must not. An ATTEMPT class's non-landing
+    // fragments say the attempt IS made and is refused / goes nowhere: the clause cannot be satisfied by writing no
+    // attempt at all. Perception and Presence are decided states, not attempts: their fragments never say "attempt".
+    [InlineData(OutcomeClass.Crossing, true, "crosses the line", "tries to cross the line")]
+    [InlineData(OutcomeClass.Crossing, false, "tries to cross the line with Ken and is refused", "the physical step the branch names is shown")]
+    [InlineData(OutcomeClass.Disclosure, true, "the disclosure is actually made", "tries to tell Ken")]
+    [InlineData(OutcomeClass.Disclosure, false, "tries to tell Ken and is refused", "the disclosure is actually made")]
+    [InlineData(OutcomeClass.Perception, true, "notices something about Ken", "does not notice")]
+    [InlineData(OutcomeClass.Perception, false, "does not notice anything about Ken", "notices something about Ken")]
+    [InlineData(OutcomeClass.Commitment, true, "commits to Ken", "tries to commit to Ken")]
+    [InlineData(OutcomeClass.Commitment, false, "tries to commit to Ken and is refused", "commits to Ken")]
+    [InlineData(OutcomeClass.Presence, true, "is present in the moment", "is not present")]
+    [InlineData(OutcomeClass.Presence, false, "is not present in the moment the beat establishes", "is present in the moment")]
+    public void Build_EveryClassAndBranch_RendersABranchSpecificClause(
+        OutcomeClass outcomeClass,
+        bool lands,
+        string expected,
+        string opposite)
+    {
+        var outcomeId = lands ? "lands" : "falls-flat";
+        var storylet = ClassStorylet(outcomeClass);
+
+        var position = Assert.Single(Build(
+            storylet,
+            checks: [ClassCheck(outcomeClass, outcomeId)],
+            agentNames: Names).Positions);
+        var rendered = ContractBuilder.Render(position.Contract);
+
+        // The resolved-outcome line and the lands/does-not-land line are unchanged and additive.
+        Assert.Contains($"Resolved outcome: check 'beat' took branch '{outcomeId}'", rendered, StringComparison.Ordinal);
+        Assert.Contains(lands ? "This branch lands" : "This branch does NOT land", rendered, StringComparison.Ordinal);
+        Assert.Contains(expected, rendered, StringComparison.Ordinal);
+        Assert.DoesNotContain(opposite, rendered, StringComparison.Ordinal);
+
+        // No must-not forbids the thing the resolved branch requires.
+        Assert.DoesNotContain(position.Contract.MustNot, ForbidsNoticing);
+    }
+
+    /// <summary>
+    /// The live DRAMA-VER-001 shape (step <c>12b950c7-71e9-4ccd-ae77-dc666afee88d:step:2:1</c>, <c>wife.conceal</c>):
+    /// a Perception check whose subject is the HIDER. A non-landing Perception branch is not a failed attempt - the
+    /// perceiver simply does not notice - so the clause states the non-event and the contract never says "attempt".
+    /// </summary>
+    [Fact]
+    public void Build_PerceptionFallsFlat_StatesTheNonEventAndKeepsItPlayable()
+    {
+        var storylet = ClassStorylet(OutcomeClass.Perception);
+
+        var position = Assert.Single(Build(
+            storylet,
+            checks: [ClassCheck(OutcomeClass.Perception, "falls-flat")],
+            agentNames: Names).Positions);
+        var rendered = ContractBuilder.Render(position.Contract);
+
+        Assert.Contains(
+            "Becky does not notice anything about Ken; the moment passes unremarked.",
+            rendered,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("attempt", rendered, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("goes nowhere", rendered, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(position.Contract.MustNot, ForbidsNoticing);
+    }
+
+    /// <summary>
+    /// The branch's must-include (written by the Agenda/Theme converters through <see cref="BranchWording"/>) and the
+    /// contract builder's playable clause must state the SAME decision for every class and branch. The live
+    /// DRAMA-VER-001 case disagreed: the must-include said "the attempt is made and it goes nowhere" while the
+    /// Perception clause said Becky did not notice - two opposite instructions to the writer.
+    /// </summary>
+    [Theory]
+    [InlineData(OutcomeClass.Crossing, "tries")]
+    [InlineData(OutcomeClass.Disclosure, "tries")]
+    [InlineData(OutcomeClass.Commitment, "tries")]
+    [InlineData(OutcomeClass.Perception, "notic")]
+    [InlineData(OutcomeClass.Presence, "not present")]
+    public void Build_MustIncludeAndPlayableClause_AgreeForEveryClassAndBranch(OutcomeClass outcomeClass, string failureMarker)
+    {
+        foreach (var lands in new[] { true, false })
+        {
+            var outcomeId = lands ? "lands" : "falls-flat";
+            var position = Assert.Single(Build(
+                ClassStorylet(outcomeClass),
+                checks: [ClassCheck(outcomeClass, outcomeId)],
+                agentNames: Names).Positions);
+            var outcome = Assert.Single(position.Contract.ResolvedOutcomes!);
+            var clauses = outcome.PlayableClauses!;
+            var rendered = ContractBuilder.Render(position.Contract);
+
+            Assert.Equal(lands, outcome.Lands);
+            if (lands)
+            {
+                // The landing half states the class's positive outcome and never the non-landing wording.
+                Assert.DoesNotContain("goes nowhere", rendered, StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain("does not notice", rendered, StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain("not present", rendered, StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain("the concealment holds", rendered, StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain("The attempt IS made", rendered, StringComparison.Ordinal);
+            }
+            else
+            {
+                // The clause and the must-include state the class's own failure, in the class's own vocabulary.
+                Assert.Contains(clauses, clause => clause.Contains(failureMarker, StringComparison.OrdinalIgnoreCase));
+                if (BranchWording.IsAttemptClass(outcomeClass))
+                {
+                    // Attempt classes keep the attempt wording on BOTH sides: the must-include and the headline.
+                    Assert.Contains(
+                        position.Contract.MustInclude,
+                        must => must == "the attempt is made and it goes nowhere");
+                    Assert.Contains(
+                        clauses,
+                        clause => clause.StartsWith("The attempt IS made and it does not land:", StringComparison.Ordinal));
+                    Assert.Contains("The attempt IS made and it does not land:", rendered, StringComparison.Ordinal);
+                    Assert.Contains("goes nowhere", rendered, StringComparison.OrdinalIgnoreCase);
+                }
+                else
+                {
+                    // Perception and Presence say their own decision on both sides, and never say "attempt".
+                    var clause = Assert.Single(clauses);
+                    Assert.Contains(failureMarker, clause, StringComparison.OrdinalIgnoreCase);
+                    Assert.Contains(
+                        position.Contract.MustInclude,
+                        must => must.Contains(failureMarker, StringComparison.OrdinalIgnoreCase));
+                    Assert.DoesNotContain("attempt", rendered, StringComparison.OrdinalIgnoreCase);
+                    Assert.DoesNotContain("goes nowhere", rendered, StringComparison.OrdinalIgnoreCase);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// FIX 1 (live DRAMA-VER-001, step 3bd4af41:step:7:1, storylet husband.encourage): the branch clause read "the attempt
+    /// lands on nobody", the writer satisfied it by having nothing happen ("Ken draws a breath to say it but Becky stands
+    /// up and leaves; no attempt is made"), and the verifier correctly rejected it. A decided non-landing branch must
+    /// instruct the writer to MAKE the attempt and show it failing, and the branch's must-include must agree.
+    /// </summary>
+    [Fact]
+    public void Build_FallsFlatDisclosure_RequiresTheAttemptAndItsFailure()
+    {
+        const string success = "Say the thing that makes it allowed.";
+        const string failure = "the attempt is made and it goes nowhere";
+        var storylet = Encourage(success, failure);
+
+        var position = Assert.Single(Build(storylet, checks: [Check("falls-flat")], agentNames: Names).Positions);
+        var rendered = ContractBuilder.Render(position.Contract);
+
+        // The instruction names the subject, the action the beat was trying to reach, and the failure.
+        Assert.Contains(
+            "The attempt IS made and it does not land: Becky tries to say the thing that makes it allowed and it goes "
+            + "nowhere.",
+            rendered,
+            StringComparison.Ordinal);
+
+        // The class clause says what the attempt looks like when it is refused, not what does not happen.
+        Assert.Contains("tries to tell Ken and is refused", rendered, StringComparison.Ordinal);
+        Assert.Contains("the words do not come", rendered, StringComparison.Ordinal);
+        Assert.DoesNotContain("does not make the disclosure", rendered, StringComparison.Ordinal);
+
+        // The must-include and the playable instruction agree: both say the attempt is made and it fails.
+        Assert.Contains(failure, position.Contract.MustInclude);
+        var outcome = Assert.Single(position.Contract.ResolvedOutcomes!);
+        Assert.False(outcome.Lands);
+        Assert.Contains(failure, outcome.Clauses!);
+    }
+
+    /// <summary>
+    /// FIX 2, live DRAMA-EXT-001 (session <c>456bbd83-0ac1-41fe-b565-27e33e106dea</c> step 5): the success branch's
+    /// must-include was the STATE "The fantasy is raised", and the attempt instruction spliced it into the verb slot —
+    /// <c>"Ken tries to the fantasy is raised and it goes nowhere."</c>. A clause that is not an action phrase uses the
+    /// grammatical generic form, which names the beat's action without embedding the clause.
+    /// </summary>
+    [Fact]
+    public void Build_FallsFlat_WithTheLiveNounPhraseSuccessClause_UsesTheGenericAttempt()
+    {
+        // The live storylet's success branch: theme.threesome-exclusion.spark's Crossing check, bound husband → Ken.
+        var storylet = DramaFixtures.MakeStorylet(
+            "theme.threesome-exclusion.spark",
+            roles:
+            [
+                DramaFixtures.Role("husband"),
+                DramaFixtures.Role("wife", order: 1, renders: false),
+            ],
+            tags: ["agenda:encourage"],
+            checks:
+            [
+                DramaFixtures.Check(
+                    "beat",
+                    subjectRole: "husband",
+                    outcomeClass: OutcomeClass.Crossing,
+                    propensity: "0.45",
+                    outcomes:
+                    [
+                        DramaFixtures.Outcome("lands", mustInclude: ["The fantasy is raised"]),
+                        DramaFixtures.Outcome("falls-flat", mustInclude: ["the attempt is made and it goes nowhere"]),
+                    ]),
+            ],
+            contract: new StoryletContract([], [], "Stop when the moment has passed.", []));
+
+        var position = Assert.Single(Build(
+            storylet,
+            checks: [new ResolvedCheck("beat", OutcomeClass.Crossing, "ken", new PropensityTerms(0.45m, 1m, 0.45m), 0.65m, "falls-flat")],
+            agentNames: Names).Positions);
+        var rendered = ContractBuilder.Render(position.Contract);
+
+        // The generic form names the action without splicing the state clause into "tries to".
+        Assert.Contains(
+            "The attempt IS made and it does not land: Ken tries to make the move the beat names and it goes nowhere.",
+            rendered,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("tries to the", rendered, StringComparison.Ordinal);
+        Assert.DoesNotContain("tries to the fantasy", rendered, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// FIX 2: the attempt clause is grammatical for either shape of success clause — an action phrase embeds cleanly,
+    /// a state or noun phrase uses the generic form — and neither produces "tries to the".
+    /// </summary>
+    [Theory]
+    [InlineData(
+        "Get him alone for a few minutes and remember why she married him.",
+        "The attempt IS made and it does not land: Becky tries to get him alone for a few minutes and remember why she "
+        + "married him and it goes nowhere.")]
+    [InlineData("The fantasy is raised", "The attempt IS made and it does not land: Becky tries to make the move the beat names and it goes nowhere.")]
+    [InlineData("a kiss", "The attempt IS made and it does not land: Becky tries to make the move the beat names and it goes nowhere.")]
+    [InlineData("Say the thing that makes it allowed.", "The attempt IS made and it does not land: Becky tries to say the thing that makes it allowed and it goes nowhere.")]
+    public void Build_FallsFlat_AttemptClause_IsGrammaticalForEverySuccessClause(string success, string expected)
+    {
+        var storylet = CoupleTime(success, "the attempt is made and it goes nowhere");
+
+        var position = Assert.Single(Build(storylet, checks: [Check("falls-flat")], agentNames: Names).Positions);
+        var rendered = ContractBuilder.Render(position.Contract);
+
+        Assert.Contains(expected, rendered, StringComparison.Ordinal);
+        Assert.DoesNotContain("tries to the", rendered, StringComparison.Ordinal);
+    }
+
+    private static StoryletEntry Encourage(string success, string failure)
+        => DramaFixtures.MakeStorylet(
+            "husband.encourage",
+            roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("husband", order: 1, renders: false)],
+            checks:
+            [
+                DramaFixtures.Check(
+                    "beat",
+                    outcomeClass: OutcomeClass.Disclosure,
+                    propensity: "0",
+                    outcomes:
+                    [
+                        DramaFixtures.Outcome("lands", mustInclude: [success]),
+                        DramaFixtures.Outcome("falls-flat", mustInclude: [failure]),
+                    ]),
+            ],
+            contract: new StoryletContract([success], [], "Stop when the moment has passed.", []));
+
+    private static readonly SortedDictionary<string, string> Names = new(StringComparer.Ordinal)
+    {
+        ["becky"] = "Becky",
+        ["ken"] = "Ken",
+    };
+
+    private static readonly IReadOnlyList<string> ScopedMustNots =
+    [
+        "a kiss",
+        "a character noticing something the beat did not establish (unfounded noticing; the resolved perception is exempt)",
+        "a character hiding what they know that the beat did not establish (unfounded concealment; the resolved perception is exempt)",
+    ];
+
+    /// <summary>
+    /// A must-not contradicts a resolved perception when it forbids noticing without scoping that prohibition to
+    /// unfounded noticing and exempting the resolved branch.
+    /// </summary>
+    private static bool ForbidsNoticing(string clause)
+        => clause.Contains("notic", StringComparison.OrdinalIgnoreCase)
+            && !clause.Contains("did not establish", StringComparison.OrdinalIgnoreCase)
+            && !clause.Contains("unfounded", StringComparison.OrdinalIgnoreCase)
+            && !clause.Contains("resolved perception is exempt", StringComparison.OrdinalIgnoreCase);
+
+    private static StoryletEntry ClassStorylet(OutcomeClass outcomeClass)
+        => DramaFixtures.MakeStorylet(
+            "class.beat",
+            roles:
+            [
+                DramaFixtures.Role("wife"),
+                DramaFixtures.Role("husband", order: 1, renders: false),
+            ],
+            checks:
+            [
+                DramaFixtures.Check(
+                    "beat",
+                    subjectRole: "wife",
+                    outcomeClass: outcomeClass,
+                    propensity: "0.5",
+                    outcomes:
+                    [
+                        DramaFixtures.Outcome(
+                            "lands",
+                            effects: LandsEffects(outcomeClass),
+                            mustInclude: ["Say the thing that makes it allowed."]),
+                        DramaFixtures.Outcome(
+                            "falls-flat",
+                            effects:
+                            [
+                                "fact('advance-refused', {a: wife, b: husband, beat: 'agenda:class'}, channel: 'Private')",
+                            ],
+                            // The converters write this through BranchWording; the fixture reads the same table so the
+                            // agreement theory below tests the production wording, not a copy of it.
+                            mustInclude:
+                            [
+                                BranchWording.FallsFlatMustInclude(
+                                    outcomeClass,
+                                    LandsEffects(outcomeClass)),
+                            ]),
+                    ]),
+            ],
+            contract: new StoryletContract(
+                ["Say the thing that makes it allowed."],
+                ScopedMustNots,
+                "stop when the moment has passed.",
+                []));
+
+    private static IReadOnlyList<string> LandsEffects(OutcomeClass outcomeClass)
+        => outcomeClass switch
+        {
+            OutcomeClass.Crossing =>
+                ["fact('intimacy-step', {a: wife, b: husband, code: '1c'}, channel: 'Private')"],
+            OutcomeClass.Disclosure =>
+                ["fact('told', {a: wife, b: husband}, channel: 'Private')"],
+            OutcomeClass.Perception =>
+                ["fact('noticed', {a: wife, b: husband}, channel: 'Private')"],
+            OutcomeClass.Commitment =>
+                ["fact('agreed', {a: wife, b: husband}, channel: 'Private')"],
+            OutcomeClass.Presence =>
+                ["fact('stepped-out', {a: wife}, channel: 'Public')"],
+            _ => [],
+        };
+
+    private static ResolvedCheck ClassCheck(OutcomeClass outcomeClass, string outcome)
+        => new(
+            "beat",
+            outcomeClass,
+            "becky",
+            new PropensityTerms(0.5m, 1m, 0.5m),
+            outcome == "lands" ? 0.1m : 0.9m,
+            outcome);
+
+    private static StoryletEntry CoupleTime(string success, string failure)
+        => DramaFixtures.MakeStorylet(
+            "wife.couple-time",
+            roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("husband", order: 1, renders: false)],
+            checks:
+            [
+                DramaFixtures.Check(
+                    "beat",
+                    outcomeClass: OutcomeClass.Disclosure,
+                    propensity: "0",
+                    outcomes:
+                    [
+                        DramaFixtures.Outcome("lands", mustInclude: [success]),
+                        DramaFixtures.Outcome("falls-flat", mustInclude: [failure]),
+                    ]),
+            ],
+            contract: new StoryletContract([success], [], "stop when the moment has passed.", []));
+
+    private static ResolvedCheck Check(string outcome)
+        => new(
+            "beat",
+            OutcomeClass.Disclosure,
+            "becky",
+            new PropensityTerms(0.5m, 1m, 0.5m),
+            0.9m,
+            outcome);
+
     private static ContractSet Build(
         StoryletEntry storylet,
         IReadOnlyList<ResolvedCheck>? checks = null,
         IReadOnlyList<ResolvedNoticing>? noticing = null,
         int rung = 2,
-        IReadOnlyList<string>? boundaryRuleIds = null)
+        IReadOnlyList<string>? boundaryRuleIds = null,
+        IReadOnlyDictionary<string, string>? agentNames = null)
         => ContractBuilder.Build(new ContractRequest(
             storylet,
             Bindings,
@@ -156,5 +575,6 @@ public sealed class ContractBuilderTests
             "tempo.steady",
             rung,
             boundaryRuleIds ?? [],
-            DramaFixtures.Settings().AgentControl));
+            DramaFixtures.Settings().AgentControl,
+            agentNames));
 }

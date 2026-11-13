@@ -37,7 +37,11 @@ public sealed record DramaTendencyOption(string TendencyId, string Label, decima
 /// <summary>One selectable intensity rung, shown by its number and label (never by a raw id).</summary>
 public sealed record DramaRungOption(int Rung, string Label);
 
-/// <summary>B-170 T-S2-55: one Drama cast member's control ("who controls the husband"), with its source.</summary>
+/// <summary>
+/// B-170 T-S2-55: one Drama cast member offered as the session persona LABEL. <c>Control</c> is always
+/// <see cref="AgentControl.Engine"/>: the label has no behavioural effect, and session creation never marks a position
+/// operator-controlled.
+/// </summary>
 public sealed record DramaCastControlOption(string AgentId, string DisplayName, AgentControl Control, DramaOptionSource Source);
 
 /// <summary>
@@ -144,6 +148,7 @@ public static class DramaSessionCreation
         var rungs = await LoadRungsAsync(store, scenarioId, cancellationToken);
         var tendencies = await LoadTendenciesAsync(store, scenarioId, setup, cancellationToken);
         var cast = LoadCastControls(scenario, setup);
+        ValidateDefaultPersona(scenario, cast);
 
         var defaults = engine.SessionDefaults
             ?? throw new DramaConfigurationException(
@@ -195,6 +200,10 @@ public static class DramaSessionCreation
     /// <summary>
     /// DATA-MODEL 4.4: builds the session settings from the resolved options and the operator's choices. Every required
     /// value is validated here; an out-of-range or missing value is a named diagnostic, never a silent clamp.
+    /// <para>
+    /// Every cast member is <see cref="AgentControl.Engine"/>: the persona is an optional recorded label with no
+    /// behavioural effect, so a session never has an operator position (A-29 remains a dormant invariant).
+    /// </para>
     /// </summary>
     public static SessionSettings BuildSettings(
         DramaSessionOptionSet options,
@@ -205,6 +214,7 @@ public static class DramaSessionCreation
         int? intensityPin,
         IReadOnlyList<DramaTendencyOption> tendencies,
         IReadOnlyList<DramaCastControlOption> castControl,
+        string? personaAgentId,
         string? arrangement,
         GenesisMode genesisMode,
         bool autoPlay)
@@ -287,10 +297,34 @@ public static class DramaSessionCreation
             tendencySettings.Add(new TendencySetting(tendency.TendencyId, tendency.Weight));
         }
 
+        // The persona is a recorded LABEL only. Session creation always produces an engine-controlled cast: the player
+        // watches the story, and no step ever asks them for text. The label is validated when set so a dangling persona
+        // id cannot be recorded, but it never changes control, genesis, prompts, selection, or checks.
         var agentControl = new SortedDictionary<string, AgentControl>(StringComparer.Ordinal);
         foreach (var member in castControl)
         {
-            agentControl[member.AgentId] = member.Control;
+            agentControl[member.AgentId] = AgentControl.Engine;
+        }
+
+        if (!string.IsNullOrWhiteSpace(personaAgentId))
+        {
+            var personaFound = false;
+            foreach (var member in castControl)
+            {
+                if (string.Equals(member.AgentId, personaAgentId, StringComparison.Ordinal))
+                {
+                    personaFound = true;
+                    break;
+                }
+            }
+
+            if (!personaFound)
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"Scenario='{options.ScenarioId}', Field='persona': '{personaAgentId}' is not a cast member of the "
+                    + "scenario setup, so the label cannot be recorded.");
+            }
         }
 
         if (agentControl.Count == 0)
@@ -326,6 +360,7 @@ public static class DramaSessionCreation
         string personaName,
         SessionSettings settings,
         long seedValue,
+        string? resolvedSetupJson = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(sessions);
@@ -344,6 +379,17 @@ public static class DramaSessionCreation
             throw new DramaConfigurationException(
                 "DRAMA-CFG-002",
                 "Field='title': a Drama session requires a title.");
+        }
+
+        // The header records the persona as a LABEL for display/telemetry. It is optional, and it has no behavioural
+        // effect: the settings' control map is authoritative and BuildSettings writes Engine for every agent. When the
+        // label is set it must still name an agent of this session, so a dangling id cannot be recorded.
+        if (!string.IsNullOrWhiteSpace(personaCharacterId)
+            && !settings.AgentControl.ContainsKey(personaCharacterId))
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Field='persona': '{personaCharacterId}' is not an agent in the session settings.");
         }
 
         var session = new RolePlaySession
@@ -372,7 +418,8 @@ public static class DramaSessionCreation
             -1,
             null,
             now,
-            now);
+            now,
+            resolvedSetupJson is null ? string.Empty : resolvedSetupJson);
 
         await dramaSessions.UpsertSessionAsync(record, cancellationToken);
 
@@ -381,6 +428,20 @@ public static class DramaSessionCreation
 
     /// <summary>A fresh 64-bit session seed (B-193 8.4: every session starts from its own seed).</summary>
     public static long NewSeedValue() => BitConverter.ToInt64(RandomNumberGenerator.GetBytes(8));
+
+    /// <summary>
+    /// Loads the scenario's active <see cref="ScenarioSetup"/> payload. The session-creation step uses it as the base
+    /// for the location projection; the projection owns the final locations, not this method.
+    /// </summary>
+    public static async Task<ScenarioSetup> LoadActiveSetupAsync(
+        IDramaCatalogStore store,
+        string scenarioId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        var entry = await FindOnlySetupAsync(store, scenarioId, cancellationToken);
+        return Parse<ScenarioSetup>(CatalogKinds.ScenarioSetup, entry);
+    }
 
     private static async Task<DramaCatalogEntry> FindOnlySetupAsync(
         IDramaCatalogStore store,
@@ -531,13 +592,43 @@ public static class DramaSessionCreation
                 displayName = member.AgentId;
             }
 
-            var control = member.Control == CastControl.OperatorChoice
-                ? AgentControl.Operator
-                : AgentControl.Engine;
-            result.Add(new DramaCastControlOption(member.AgentId, displayName, control, DramaOptionSource.Scenario));
+            // This list is the roster the operator chooses a persona from. The scenario's stored control is authoring
+            // metadata only: the session's chosen persona decides who is operator-controlled.
+            result.Add(new DramaCastControlOption(
+                member.AgentId,
+                displayName,
+                AgentControl.Engine,
+                DramaOptionSource.Scenario));
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// <c>Scenario.DefaultPersonaCharacterId</c> is a session-creation DEFAULT, not a control switch: when it is set it
+    /// must name a cast member, so the creation step can preselect it. A dangling default fails fast instead of being
+    /// silently ignored.
+    /// </summary>
+    private static void ValidateDefaultPersona(Scenario scenario, IReadOnlyList<DramaCastControlOption> cast)
+    {
+        var defaultPersona = scenario.DefaultPersonaCharacterId;
+        if (string.IsNullOrWhiteSpace(defaultPersona))
+        {
+            return;
+        }
+
+        foreach (var member in cast)
+        {
+            if (string.Equals(member.AgentId, defaultPersona, StringComparison.Ordinal))
+            {
+                return;
+            }
+        }
+
+        throw new DramaConfigurationException(
+            "DRAMA-CFG-002",
+            $"Scenario='{scenario.Id}', Field='DefaultPersonaCharacterId': '{defaultPersona}' is not a cast member of "
+            + "the scenario's Drama setup, so it cannot preselect the session persona.");
     }
 
     private static async Task<DramaCatalogEntry?> FindScopedEntryAsync(

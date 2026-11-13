@@ -14,7 +14,7 @@ namespace DreamGenClone.Tests.RolePlay.Drama.Replay;
 /// <para>
 /// The journal is the source of truth: a multi-step journal must rebuild the exact head state hash, a tampered delta must
 /// be <c>DRAMA-JRN-001</c> naming the step and both hashes, and a "retry prose" journal (two rows at step 1, the older one
-/// truncated) must replay to the same unit of state as the retried committed attempt — the withdrawn prose never leaks
+/// truncated) must replay to the same unit of state as the retried committed attempt â€” the withdrawn prose never leaks
 /// into the rebuilt state.
 /// </para>
 /// </summary>
@@ -31,16 +31,16 @@ public sealed class ReplayTests
             [DramaStepHarness.SmallTalk(), DramaStepHarness.AltSmallTalk(), ThirdSmallTalk()],
             DramaStepHarness.RenderText,
             DramaStepHarness.VerifierPass,
-            DramaStepHarness.CloseText,
             DramaStepHarness.ExtractionEmpty,
+            DramaStepHarness.CloseText,
             DramaStepHarness.RenderText,
             DramaStepHarness.VerifierPass,
-            DramaStepHarness.CloseText,
             DramaStepHarness.ExtractionEmpty,
+            DramaStepHarness.CloseText,
             DramaStepHarness.RenderText,
             DramaStepHarness.VerifierPass,
-            DramaStepHarness.CloseText,
-            DramaStepHarness.ExtractionEmpty);
+            DramaStepHarness.ExtractionEmpty,
+            DramaStepHarness.CloseText);
 
         var first = await harness.Orchestrator.PlayStepAsync(DramaStepHarness.SessionId);
         var second = await harness.Orchestrator.PlayStepAsync(DramaStepHarness.SessionId);
@@ -52,20 +52,21 @@ public sealed class ReplayTests
 
         var session = await harness.Db.Sessions.GetSessionAsync(DramaStepHarness.SessionId);
         Assert.NotNull(session);
-        Assert.Equal(3, session!.HeadStepIndex);
+        Assert.Equal(4, session!.HeadStepIndex);
 
-        var replay = await harness.Replayer.ReplayToAsync(DramaStepHarness.SessionId, 3);
+        var replay = await harness.Replayer.ReplayToAsync(DramaStepHarness.SessionId, 4);
 
         // The head hash is reproduced, both as the session recorded it and as the third step computed it.
         Assert.Equal(session.HeadStateHash, replay.StateHash);
         Assert.Equal(third.StateHashAfter, replay.StateHash);
         Assert.Equal(replay.StateHash, StateHasher.Compute(replay.State));
-        Assert.Equal(3, replay.State.StepIndex);
+        Assert.Equal(4, replay.State.StepIndex);
 
-        // Replay starts at the genesis snapshot and recreates every step's after-hash in order.
+        // Replay starts at the fixture's head snapshot (step 1, the played prologue) and recreates every step's
+        // after-hash in order.
         Assert.Equal(4, replay.HashChain.Count);
         Assert.True(replay.HashChain[0].FromSnapshot);
-        Assert.Equal(0, replay.HashChain[0].StepIndex);
+        Assert.Equal(1, replay.HashChain[0].StepIndex);
         Assert.Equal(first.StateHashAfter, replay.HashChain[1].StateHash);
         Assert.Equal(second.StateHashAfter, replay.HashChain[2].StateHash);
         Assert.Equal(third.StateHashAfter, replay.HashChain[3].StateHash);
@@ -75,8 +76,8 @@ public sealed class ReplayTests
         }
 
         // Every intermediate index replays too, not only the head.
-        Assert.Equal(first.StateHashAfter, (await harness.Replayer.ReplayToAsync(DramaStepHarness.SessionId, 1)).StateHash);
-        Assert.Equal(second.StateHashAfter, (await harness.Replayer.ReplayToAsync(DramaStepHarness.SessionId, 2)).StateHash);
+        Assert.Equal(first.StateHashAfter, (await harness.Replayer.ReplayToAsync(DramaStepHarness.SessionId, 2)).StateHash);
+        Assert.Equal(second.StateHashAfter, (await harness.Replayer.ReplayToAsync(DramaStepHarness.SessionId, 3)).StateHash);
     }
 
     [Fact]
@@ -87,12 +88,12 @@ public sealed class ReplayTests
             [DramaStepHarness.SmallTalk(), DramaStepHarness.AltSmallTalk()],
             DramaStepHarness.RenderText,
             DramaStepHarness.VerifierPass,
-            DramaStepHarness.CloseText,
             DramaStepHarness.ExtractionEmpty,
+            DramaStepHarness.CloseText,
             DramaStepHarness.RenderText,
             DramaStepHarness.VerifierPass,
-            DramaStepHarness.CloseText,
-            DramaStepHarness.ExtractionEmpty);
+            DramaStepHarness.ExtractionEmpty,
+            DramaStepHarness.CloseText);
 
         var first = await harness.Orchestrator.PlayStepAsync(DramaStepHarness.SessionId);
         var second = await harness.Orchestrator.PlayStepAsync(DramaStepHarness.SessionId);
@@ -100,13 +101,13 @@ public sealed class ReplayTests
         Assert.NotNull(first.StateHashAfter);
 
         // The delta still parses and still applies, so the failure is exactly the hash mismatch replay detects.
-        await TamperFirstCooldownAsync(harness.Db, stepIndex: 1);
+        await TamperFirstCooldownAsync(harness.Db, stepIndex: 2);
 
         var exception = await Assert.ThrowsAsync<DramaConfigurationException>(
-            () => harness.Replayer.ReplayToAsync(DramaStepHarness.SessionId, 2));
+            () => harness.Replayer.ReplayToAsync(DramaStepHarness.SessionId, 3));
 
         Assert.Equal("DRAMA-JRN-001", exception.Code);
-        Assert.Contains("Step 1", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("Step 2", exception.Message, StringComparison.Ordinal);
         Assert.Contains(first.StateHashAfter!, exception.Message, StringComparison.Ordinal);
     }
 
@@ -118,15 +119,15 @@ public sealed class ReplayTests
             [DramaStepHarness.SmallTalk()],
             DramaStepHarness.RenderText,
             DramaStepHarness.VerifierPass,
-            DramaStepHarness.CloseText,
             DramaStepHarness.ExtractionEmpty,
+            DramaStepHarness.CloseText,
             RetryRender,
             DramaStepHarness.VerifierPass,
-            RetryClose,
-            DramaStepHarness.ExtractionEmpty);
+            DramaStepHarness.ExtractionEmpty,
+            RetryClose);
 
         var first = await harness.Orchestrator.PlayStepAsync(DramaStepHarness.SessionId);
-        var retried = await harness.Orchestrator.RetryProseAsync(DramaStepHarness.SessionId, 1);
+        var retried = await harness.Orchestrator.RetryProseAsync(DramaStepHarness.SessionId, 2);
 
         Assert.Equal(DramaStepStatus.Committed, retried.Status);
         Assert.Equal(first.StateHashAfter, retried.StateHashAfter);
@@ -137,7 +138,7 @@ public sealed class ReplayTests
         Assert.Equal(DramaStepStatus.Truncated, Assert.Single(rows, row => row.Attempt == 1).Status);
         Assert.Equal(DramaStepStatus.Committed, Assert.Single(rows, row => row.Attempt == 2).Status);
 
-        var replay = await harness.Replayer.ReplayToAsync(DramaStepHarness.SessionId, 1);
+        var replay = await harness.Replayer.ReplayToAsync(DramaStepHarness.SessionId, 2);
 
         Assert.Equal(retried.StateHashAfter, replay.StateHash);
         Assert.Equal(first.StateHashAfter, replay.StateHash);

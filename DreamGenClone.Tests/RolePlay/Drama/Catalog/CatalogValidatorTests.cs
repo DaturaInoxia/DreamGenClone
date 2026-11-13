@@ -69,7 +69,10 @@ public sealed class CatalogValidatorTests
         null,
         hardLimits,
         Array.Empty<PropositionSeed>(),
-        "voice");
+        "voice",
+        Description: null,
+        PhysicalAttributes: null,
+        BaseStats: null);
 
     private static RoleDefinition Role(string roleId) => new(
         roleId,
@@ -110,7 +113,8 @@ public sealed class CatalogValidatorTests
         Array.Empty<string>(),
         Array.Empty<TendencyWeight>(),
         Array.Empty<string>(),
-        null);
+        null,
+        "A party in a house, on the night it begins.");
 
     // V-001: unknown path.
     [Fact]

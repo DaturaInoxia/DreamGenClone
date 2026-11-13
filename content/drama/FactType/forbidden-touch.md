@@ -6,7 +6,7 @@ title: forbidden-touch
 ---
 
 ## Description
-Physical contact charged with forbidden attraction.
+Physical contact the situation forbids and that carries sexual intent (a is the character for whom it is forbidden, b the person they touch): a touch between the wife and the other man that both know crosses the line, or a spouse's touch that betrays the affair or crosses a boundary one of them has stated. Not ordinary affection, grooming, a greeting, helping someone with their clothing, or a long-married couple's casual touch — straightening a husband's collar, however deliberate, is not this fact.
 
 ## Source
 - legacy: RPThemeSemanticEventMappings#0D6ECAE32C9A7EF22E0204FF9B2558C5 (forbidden-touch)
@@ -40,5 +40,5 @@ Physical contact charged with forbidden attraction.
 
 ## Payload
 ```json
-{"category":"LoadBearing","outcomeClass":"Crossing","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).sex.libido, 1)","add(agent(a).disposition.conscience, -3)","add(agent(a).disposition.impulseControl, -1)","add(agent(a).sex.libido, 2)","add(agent(a).sex.libido, 3)"],"influence":[],"milestoneCandidate":false,"extractionHint":"Physical contact charged with forbidden attraction."}
+{"category":"LoadBearing","observability":"Observable","outcomeClass":"Crossing","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).sex.libido, 1)","add(agent(a).disposition.conscience, -3)","add(agent(a).disposition.impulseControl, -1)"],"influence":[],"milestoneCandidate":false,"extractionHint":"Physical contact the situation forbids and that carries sexual intent (a is the character for whom it is forbidden, b the person they touch): a touch between the wife and the other man that both know crosses the line, or a spouse\u0027s touch that betrays the affair or crosses a boundary one of them has stated. Not ordinary affection, grooming, a greeting, helping someone with their clothing, or a long-married couple\u0027s casual touch \u2014 straightening a husband\u0027s collar, however deliberate, is not this fact."}
 ```

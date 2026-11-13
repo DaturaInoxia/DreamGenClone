@@ -83,7 +83,8 @@ public sealed class EligibleNowPreview
             state.StepIndex,
             snapshot.SessionSeed,
             snapshot.DrawIndex(StoryletSelector.SelectStream),
-            snapshot.DrawIndex(StoryletSelector.TiebreakStream)));
+            snapshot.DrawIndex(StoryletSelector.TiebreakStream),
+            snapshot.Locations));
 
         var candidates = new List<EligibleNowCandidate>(outcome.Report.Candidates.Count);
         foreach (var candidate in outcome.Report.Candidates)

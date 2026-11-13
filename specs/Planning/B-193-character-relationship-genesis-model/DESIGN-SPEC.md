@@ -8,6 +8,14 @@
 | Consumers | `../B-170-rp-engine-holistic-analysis/DATA-MODEL.md` (sections 4, 5, 7), `SLICE-S2.md` / `TASKS-S2.md` (minimal genesis), `CONTENT-S2.md` (Party cast presets), the S3 plans (full model) |
 | Binding rules | No script (I-18): nothing here is a stage, a counter, or an ordered list of situations. No fallback (I-01): every value has exactly one configured source; a missing value blocks the session start with a named diagnostic |
 
+> **Amendment 2026-11-09 — Drama voyeur gate.** The disposition mapping below
+> (`disposition.voyeurism`) is genesis state. The Drama prompt's voyeur gate is **not** that
+> dimension: it is the scenario character's encounter profile (`CharacterProfile.HiddenVoyeur` or
+> `EncounterStats["Voyeurism"] > 45`), resolved once at session creation by
+> `DramaCastVoyeurResolver` and snapshotted as `CastMember.Voyeur` in `ResolvedSetupJson`. See
+> `../B-170-rp-engine-holistic-analysis/DRAMA-LOCATION-BRIDGE-PLAN.md` §3.4. Presets such as
+> `sexself.voyeur` remain genesis flavour; they do not decide the prompt gate.
+
 ---
 
 ## 0. Summary
@@ -435,6 +443,10 @@ CoupleSeed { A, B, Type, Frequency, Variety, InitiativeBalance, Satisfaction { a
 | Husband: Cuckold | `sexself.cuckold` + arrangement option |
 | Husband: Fantasy-Driven / Hotwife; Proud Hotwife Partner | `sexself.cuckold` (merged pools) + arrangement `hotwife` |
 | Husband: Hidden Voyeur | `sexself.voyeur` |
+
+The preset map above is **genesis flavour**. It does not set the Drama prompt gate; that gate is the
+scenario character's encounter profile, snapshotted as `CastMember.Voyeur` (see the amendment at the
+top of this spec).
 | Husband: Swinger Fantasy; Swinger | `sexself.swinger` + arrangement `swinging` |
 | Husband: Shocked / Confused | Reachable state: contract texture for the `confronted` basin (not a preset) |
 | Husband: Suspicious | `husband.watchful` (disposition part); the suspicious belief is reachable, never a start state |

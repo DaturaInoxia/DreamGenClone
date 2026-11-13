@@ -21,6 +21,36 @@ internal sealed class PartyPack
     internal const string SceneLocationId = "living-room";
     internal const decimal TendencyInfluenceCap = 0.5m;
 
+    /// <summary>
+    /// The scenario's declared places (ARCHITECTURE-V2 section 16.1): co-presence, plan location resolution and prose
+    /// moves all read this one map. Living room is the hub; kitchen and garden open off it, so a prose move between the
+    /// two side rooms is a two-step route rather than a teleport.
+    /// </summary>
+    internal static IReadOnlyList<LocationDefinition> LocationDefinitions() =>
+    [
+        new LocationDefinition(
+            DramaFixtures.LivingRoom,
+            "Living room",
+            null,
+            30m,
+            [DramaFixtures.Kitchen, DramaFixtures.Garden],
+            "A long low room with the good sofa at one end."),
+        new LocationDefinition(
+            DramaFixtures.Kitchen,
+            "Kitchen",
+            null,
+            15m,
+            [DramaFixtures.LivingRoom],
+            "Bright, tiled, bottles in ranks on the counter."),
+        new LocationDefinition(
+            DramaFixtures.Garden,
+            "Garden",
+            null,
+            80m,
+            [DramaFixtures.LivingRoom],
+            "Gravel, a lit path, and the cold coming up off the ground."),
+    ];
+
     private PartyPack(
         IReadOnlyList<StoryletEntry> storylets,
         IReadOnlyList<ArcRecognizerEntry> recognizers,

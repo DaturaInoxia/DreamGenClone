@@ -28,6 +28,7 @@
 @inject ISceneBeatProductionPipelineService BeatProductionService
 @inject ISceneMomentDiscoveryPipelineService MomentDiscoveryService
 @inject ISceneMomentEnrichmentPipelineService MomentEnrichmentService
+@inject ISceneBeatBatchGenerationService BatchGenerationService
 @inject IRolePlayStateRepository StateRepository
 @inject ICharacterImageIdentityService IdentityService
 @inject IReferenceStrategyResolver ReferenceStrategies
@@ -98,15 +99,75 @@
         @* ── Story Arc: session turn overview + beat-pipeline activity ── *@
         <div class="card mb-3 scene-story-arc">
             <div class="card-header p-0">
-                <button class="studio-collapse-toggle studio-collapse-toggle-full px-3 py-2" @onclick="ToggleStoryArc" type="button">
-                    <strong>Story arc</strong>
-                    <i class="bi @(_storyArcOpen ? "bi-chevron-up" : "bi-chevron-down") ms-auto"></i>
-                </button>
+                <div class="d-flex align-items-center gap-2 px-3 py-2">
+                    <button class="studio-collapse-toggle flex-fill" @onclick="ToggleStoryArc" type="button">
+                        <strong>Story arc</strong>
+                        <i class="bi @(_storyArcOpen ? "bi-chevron-up" : "bi-chevron-down") ms-auto"></i>
+                    </button>
+                    @if (_batchProgress is { IsRunning: true })
+                    {
+                        <button class="btn btn-sm btn-outline-danger text-nowrap" disabled="@_busy" @onclick="StopBatchGenerationAsync" type="button">
+                            <i class="bi bi-stop-circle me-1"></i> Stop Batch
+                        </button>
+                    }
+                    else
+                    {
+                        <button class="btn btn-sm btn-primary text-nowrap" disabled="@_busy" @onclick="StartBatchGenerationAsync" type="button"
+                                title="For every completed turn: create the missing Beat Catalogue, then a Beat Production item for every beat, then a Moment Set for every plan. Existing items are never replaced; a failed item is skipped and the loop continues. Runs one item at a time, so a large session takes a while.">
+                            <i class="bi bi-stack me-1"></i> Generate All Beats &amp; Moments
+                        </button>
+                    }
+                </div>
             </div>
             @if (_storyArcOpen)
             {
                 var selectedTurn = _selectedArcTurn;
                 <div class="card-body small">
+                    @if (_batchProgress is not null)
+                    {
+                        <div class="scene-batch-progress mb-3 p-2 border rounded">
+                            <div class="d-flex justify-content-between align-items-center gap-2">
+                                <span class="fw-semibold">
+                                    @if (_batchProgress.IsRunning)
+                                    {
+                                        <span class="spinner-border spinner-border-sm me-1"></span>
+                                    }
+                                    else
+                                    {
+                                        <i class="bi @(_batchProgress.State == SceneBeatBatchRunState.Failed ? "bi-exclamation-triangle text-danger" : "bi-check2-circle text-success") me-1"></i>
+                                    }
+                                    Batch · @BatchPhaseLabel(_batchProgress.Phase)
+                                </span>
+                                <span class="text-muted text-nowrap">@BatchProgressSummary(_batchProgress)</span>
+                            </div>
+                            @if (BatchCurrentLabel(_batchProgress) is { } currentLabel)
+                            {
+                                <div class="small text-muted mt-1">Working on: @currentLabel</div>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(_batchProgress.Error))
+                            {
+                                <div class="alert alert-danger py-2 mt-2 mb-0">@_batchProgress.Error</div>
+                            }
+                            @if (BatchOutcomeRows(_batchProgress) is { Count: > 0 } outcomes)
+                            {
+                                <div class="scene-story-arc-scroll d-grid gap-1 mt-2">
+                                    @foreach (var outcome in outcomes)
+                                    {
+                                        <div class="d-flex justify-content-between align-items-center gap-2">
+                                            <span class="text-truncate">@outcome.Label</span>
+                                            <span class="text-nowrap">
+                                                <span class="badge @BatchOutcomeBadgeClass(outcome.Status)">@BatchOutcomeLabel(outcome.Status)</span>
+                                                @if (!string.IsNullOrWhiteSpace(outcome.Error))
+                                                {
+                                                    <span class="text-danger" title="@outcome.Error"><i class="bi bi-exclamation-triangle"></i></span>
+                                                }
+                                            </span>
+                                        </div>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    }
                     @if (_storyArcTurns.Count == 0)
                     {
                         <span class="text-muted">No persisted turns in this session.</span>
@@ -1160,7 +1221,7 @@
 
                                                     <div class="d-flex flex-wrap gap-2 mt-3">
                                                         <button type="button" class="btn btn-outline-primary btn-sm" disabled="@_locationStageBusy" @onclick="OpenLocationAssetSearchAsync"><i class="bi bi-search me-1"></i>Search all image assets</button>
-                                                        <button type="button" class="btn btn-primary btn-sm" disabled="@_locationStageBusy" @onclick="CreateLocationFromMomentAsync"><i class="bi bi-plus-lg me-1"></i>Create location from this moment</button>
+                                                        <button type="button" class="btn btn-primary btn-sm" disabled="@_locationStageBusy" title="Choose an existing location, or add a location or sub-location. Nothing is created until you confirm." @onclick="OpenLocationCreatorAsync"><i class="bi bi-plus-lg me-1"></i>Create location from this moment</button>
                                                         <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@_locationStageBusy" @onclick="SkipLocationAsync">Skip — text-only location</button>
                                                     </div>
                                                     @* What the new container will be described with, and what was deliberately left
@@ -1195,6 +1256,174 @@
                                                               RequireBindableImage="true"
                                                               CancelRequested="CloseLocationAssetSearch"
                                                               Picked="BindPickedLocationAssetAsync" />
+                                            @* The create-from-moment chooser. Clicking "Create location from this
+                                               moment" used to create a container immediately, so an operator who
+                                               wanted an existing node (or a sub-room of one) had a duplicate to clean
+                                               up before they could begin. Everything here is a suggestion until the
+                                               footer's confirm button is pressed. *@
+                                            @if (_locationCreatorOpen)
+                                            {
+                                                <div class="modal fade show d-block" tabindex="-1" style="background: rgba(0, 0, 0, 0.85); z-index: 1055;"
+                                                     role="dialog" aria-modal="true" aria-label="Create or choose a location" @onclick="CloseLocationCreator">
+                                                    <div class="modal-dialog modal-lg modal-dialog-scrollable" @onclick:stopPropagation="true">
+                                                        <div class="modal-content">
+                                                            <div class="modal-header">
+                                                                <h5 class="modal-title">Create or choose a location</h5>
+                                                                <button type="button" class="btn-close" title="Close" @onclick="CloseLocationCreator"></button>
+                                                            </div>
+                                                            <div class="modal-body">
+                                                                <p class="small text-muted">
+                                                                    Nothing is created until you confirm. Use an existing location, add a
+                                                                    location, or add a sub-location inside one — the defaults come from
+                                                                    this moment's place and are yours to change.
+                                                                </p>
+                                                                @if (!string.IsNullOrWhiteSpace(_locationCreateError))
+                                                                {
+                                                                    <div class="alert alert-danger py-2 small" role="alert">@_locationCreateError</div>
+                                                                }
+
+                                                                <div class="btn-group btn-group-sm mb-3" role="group" aria-label="Create or choose a location">
+                                                                    <button type="button"
+                                                                            class="btn @(_locationCreateKind == SceneMomentLocationCreationKind.UseExisting ? "btn-primary" : "btn-outline-secondary")"
+                                                                            aria-pressed="@(_locationCreateKind == SceneMomentLocationCreationKind.UseExisting).ToString().ToLowerInvariant()"
+                                                                            @onclick="() => SelectLocationCreationKind(SceneMomentLocationCreationKind.UseExisting)">
+                                                                        Use an existing location
+                                                                    </button>
+                                                                    <button type="button"
+                                                                            class="btn @(_locationCreateKind == SceneMomentLocationCreationKind.AddLocation ? "btn-primary" : "btn-outline-secondary")"
+                                                                            aria-pressed="@(_locationCreateKind == SceneMomentLocationCreationKind.AddLocation).ToString().ToLowerInvariant()"
+                                                                            @onclick="() => SelectLocationCreationKind(SceneMomentLocationCreationKind.AddLocation)">
+                                                                        Add a location
+                                                                    </button>
+                                                                    <button type="button"
+                                                                            class="btn @(_locationCreateKind == SceneMomentLocationCreationKind.AddSubLocation ? "btn-primary" : "btn-outline-secondary")"
+                                                                            aria-pressed="@(_locationCreateKind == SceneMomentLocationCreationKind.AddSubLocation).ToString().ToLowerInvariant()"
+                                                                            @onclick="() => SelectLocationCreationKind(SceneMomentLocationCreationKind.AddSubLocation)">
+                                                                        Add a sub-location
+                                                                    </button>
+                                                                </div>
+
+                                                                @if (_locationCreateKind == SceneMomentLocationCreationKind.UseExisting)
+                                                                {
+                                                                    <div class="mb-2">
+                                                                        <label class="form-label small mb-1" for="location-create-search">Search existing locations</label>
+                                                                        <CommittedTextInput id="location-create-search" type="search" class="form-control form-control-sm"
+                                                                                            Live="_locationCreateSearchText" LiveChanged="args => _locationCreateSearchText = args ?? string.Empty"
+                                                                                            placeholder="Location name, parent path, or kind" />
+                                                                    </div>
+                                                                    @if (LocationCreateVisibleNodes.Count == 0)
+                                                                    {
+                                                                        <div class="small text-muted">
+                                                                            No location matches "@_locationCreateSearchText". Clear the search to see the tree.
+                                                                        </div>
+                                                                    }
+                                                                    else
+                                                                    {
+                                                                        <ul class="list-group list-group-flush" aria-label="Existing locations">
+                                                                            @foreach (var node in LocationCreateVisibleNodes)
+                                                                            {
+                                                                                var isSelected = string.Equals(node.Entry.Id, _locationCreateExistingId, StringComparison.Ordinal);
+                                                                                <li class="list-group-item px-0 py-2">
+                                                                                    <button type="button" class="btn btn-link p-0 text-start text-decoration-none w-100"
+                                                                                            aria-pressed="@isSelected.ToString().ToLowerInvariant()"
+                                                                                            @onclick="() => SelectExistingLocationForCreate(node.Entry.Id)">
+                                                                                        <span class="fw-semibold">@node.Entry.Name</span>
+                                                                                        <span class="badge text-bg-secondary ms-1">@node.Entry.KindLabel</span>
+                                                                                        @if (isSelected)
+                                                                                        {
+                                                                                            <span class="badge text-bg-primary ms-1">selected</span>
+                                                                                        }
+                                                                                        <span class="d-block small text-muted">
+                                                                                            @(string.IsNullOrWhiteSpace(node.Entry.ParentPath) ? "root" : node.Entry.ParentPath)
+                                                                                        </span>
+                                                                                    </button>
+                                                                                </li>
+                                                                            }
+                                                                        </ul>
+                                                                    }
+                                                                    <div class="small text-muted mt-2">
+                                                                        Opening a location creates nothing — you add this moment's view to it in
+                                                                        Location Studio, then come back.
+                                                                    </div>
+                                                                }
+                                                                else
+                                                                {
+                                                                    <div class="row g-2">
+                                                                        <div class="col-sm-6">
+                                                                            <label class="form-label small mb-1" for="location-create-name">Name</label>
+                                                                            <CommittedTextInput id="location-create-name" class="form-control form-control-sm"
+                                                                                                Live="_locationCreateName"
+                                                                                                LiveChanged="OnLocationCreateNameChanged"
+                                                                                                placeholder="e.g. The yard clothesline" />
+                                                                        </div>
+                                                                        <div class="col-sm-6">
+                                                                            <label class="form-label small mb-1" for="location-create-parent">Parent location</label>
+                                                                            <select id="location-create-parent" class="form-select form-select-sm" value="@_locationCreateParentId"
+                                                                                    aria-label="Parent location" @onchange="OnLocationCreateParentChanged">
+                                                                                <option value="">— choose the parent node —</option>
+                                                                                @foreach (var node in _locationStageNodes)
+                                                                                {
+                                                                                    <option value="@node.Entry.Id">@node.Entry.Path · @node.Entry.KindLabel</option>
+                                                                                }
+                                                                            </select>
+                                                                        </div>
+                                                                        <div class="col-12">
+                                                                            <label class="form-label small mb-1" for="location-create-description">Place description</label>
+                                                                            <CommittedTextInput id="location-create-description" Multiline="true" rows="4" class="form-control form-control-sm"
+                                                                                                Live="_locationCreateDescription" LiveChanged="args => _locationCreateDescription = args ?? string.Empty" />
+                                                                            <div class="form-text">
+                                                                                Seeded from this moment's place only — people and action are left out.
+                                                                                Editable before it is saved.
+                                                                            </div>
+                                                                        </div>
+                                                                    </div>
+                                                                    @if (_locationCreateKind == SceneMomentLocationCreationKind.AddSubLocation && MatchedLocationContainer is { } matchedParent)
+                                                                    {
+                                                                        <div class="small text-muted mt-2">
+                                                                            Recommended parent: <strong>@matchedParent.Name</strong> — the scenario location this moment's place matched.
+                                                                        </div>
+                                                                    }
+                                                                    @if (!string.IsNullOrWhiteSpace(_locationCreateChainError))
+                                                                    {
+                                                                        <div class="alert alert-warning py-2 small mt-3 mb-0">
+                                                                            @_locationCreateChainError Choose any existing node below as the parent.
+                                                                        </div>
+                                                                    }
+                                                                    @if (_locationSeedNotes is { } createSeedNotes)
+                                                                    {
+                                                                        @if (createSeedNotes.WornObjectsRemoved.Count > 0)
+                                                                        {
+                                                                            <div class="small text-muted mt-2">Left out (worn by a character): @string.Join(", ", createSeedNotes.WornObjectsRemoved)</div>
+                                                                        }
+                                                                        @if (createSeedNotes.CharacterNamesRemoved.Count > 0)
+                                                                        {
+                                                                            <div class="small text-muted">Character names removed from the place text: @string.Join(", ", createSeedNotes.CharacterNamesRemoved)</div>
+                                                                        }
+                                                                    }
+                                                                }
+                                                            </div>
+                                                            <div class="modal-footer justify-content-between">
+                                                                <span class="small text-muted">@LocationCreateBlocker()</span>
+                                                                <span class="d-flex gap-2">
+                                                                    <button type="button" class="btn btn-outline-secondary" @onclick="CloseLocationCreator">Cancel</button>
+                                                                    @if (_locationCreateKind == SceneMomentLocationCreationKind.UseExisting)
+                                                                    {
+                                                                        <button type="button" class="btn btn-primary" disabled="@(!CanConfirmLocationCreation)" @onclick="UseExistingLocationAsync">
+                                                                            Open this location
+                                                                        </button>
+                                                                    }
+                                                                    else
+                                                                    {
+                                                                        <button type="button" class="btn btn-primary" disabled="@(!CanConfirmLocationCreation)" @onclick="CreateLocationFromMomentAsync">
+                                                                            @LocationCreateSubmitLabel()
+                                                                        </button>
+                                                                    }
+                                                                </span>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            }
                                         </div>
                                     }
 
@@ -2404,6 +2633,9 @@
     private string? _selectedArcTurnId;
     private List<StoryArcTurn> _storyArcTurns = [];
 
+    // Session-wide beat batch (Generate All Beats & Moments): progress snapshot from the singleton driver.
+    private SceneBeatBatchProgressSnapshot? _batchProgress;
+
     private StoryArcTurn? _selectedArcTurn
         => string.IsNullOrWhiteSpace(_selectedArcTurnId)
             ? null
@@ -3317,6 +3549,80 @@
     private string _locationSearchText = string.Empty;
 
     /// <summary>
+    /// The create-from-moment chooser. Opening it writes NOTHING: the operator picks an existing node, or fills in a
+    /// new node's name and parent, and only the modal's confirm button creates a container. The button used to create
+    /// a location immediately, which left an operator who wanted an existing node (or a sub-room of one) with a
+    /// duplicate to clean up before they could begin (reported 2026-11-07).
+    /// </summary>
+    private bool _locationCreatorOpen;
+    private SceneMomentLocationCreationKind _locationCreateKind = SceneMomentLocationCreationKind.AddLocation;
+    private string _locationCreateSearchText = string.Empty;
+    private string? _locationCreateExistingId;
+    private string? _locationCreateParentId;
+    private string _locationCreateName = string.Empty;
+    private bool _locationCreateNameEdited;
+    private string _locationCreateDescription = string.Empty;
+    private string? _locationCreateError;
+    private bool _locationCreateBusy;
+    private string? _locationCreateScenarioId;
+    private string? _locationCreateChainError;
+    private SceneMomentLocationChain? _locationCreateChain;
+    private SceneMomentLocationCreationDefaults? _locationCreateDefaults;
+
+    /// <summary>The existing nodes the chooser lists: the Asset Manager tree, filtered by its own search box.</summary>
+    private IReadOnlyList<LocationStageNode> LocationCreateVisibleNodes
+    {
+        get
+        {
+            var query = _locationCreateSearchText?.Trim();
+            if (string.IsNullOrWhiteSpace(query))
+            {
+                return _locationStageNodes;
+            }
+
+            return _locationStageNodes.Where(node => node.Entry.Matches(query)).ToList();
+        }
+    }
+
+    /// <summary>
+    /// Why the chooser's confirm button is disabled, or null when it can proceed. The rules are the planner's (an
+    /// existing choice needs a node id; a new node needs a name and a parent); the page adds the one fact the planner
+    /// cannot know — whether the chosen parent is still in the tree the operator is looking at.
+    /// </summary>
+    private string? LocationCreateBlocker()
+    {
+        if (_locationCreateBusy)
+        {
+            return "Working…";
+        }
+
+        if (SceneMomentLocationCreationRules.Validate(
+                _locationCreateKind, _locationCreateExistingId, _locationCreateParentId, _locationCreateName) is { } blocker)
+        {
+            return blocker;
+        }
+
+        // The planner cannot know the page's tree, so the last check is here: a node that the operator is looking at
+        // must still be the node the confirm action would use.
+        return _locationCreateKind == SceneMomentLocationCreationKind.UseExisting
+            ? _locationTree.Contains(_locationCreateExistingId)
+                ? null
+                : "Choose an existing location from the tree — the current choice is no longer in the library."
+            : _locationTree.Contains(_locationCreateParentId)
+                ? null
+                : "Choose the parent location from the tree — the current choice is no longer in the library.";
+    }
+
+    private bool CanConfirmLocationCreation => LocationCreateBlocker() is null;
+
+    private string LocationCreateSubmitLabel() => _locationCreateKind switch
+    {
+        SceneMomentLocationCreationKind.UseExisting => "Open this location",
+        SceneMomentLocationCreationKind.AddSubLocation => "Create sub-location",
+        _ => "Create location"
+    };
+
+    /// <summary>
     /// Every location node in the Asset Manager tree, with its kind and parent path. Built on the same read as the
     /// images, so a node with no image is still listed instead of disappearing from the stage.
     /// </summary>
@@ -3670,33 +3976,65 @@
         }
     }
 
-    private async Task CreateLocationFromMomentAsync()
+    /// <summary>
+    /// Opens the create-from-moment chooser. It derives and PRE-FILLS what it can — the matched container as the
+    /// parent, the spot as the sub-location name, the place-only seed as the description — and writes nothing.
+    /// Creating before the operator could pick an existing node was the reported defect (2026-11-07).
+    /// </summary>
+    private async Task OpenLocationCreatorAsync()
     {
         if (_productionFrozenState is null)
+        {
+            _locationStageError = "The selected Moment has no frozen state, so no location can be created from it.";
             return;
+        }
 
-        _locationStageBusy = true;
         _locationStageError = null;
+        _locationStageNotice = null;
+        _locationCreateError = null;
+        _locationCreateBusy = true;
         try
         {
             var scenario = _session is not null && !string.IsNullOrWhiteSpace(_session.ScenarioId)
                 ? await ScenarioService.GetScenarioAsync(_session.ScenarioId)
                 : null;
+            _locationCreateScenarioId = scenario?.Id;
+            _locationCreateChain = null;
+            _locationCreateChainError = null;
             if (scenario is null)
-                throw new InvalidOperationException("This session has no scenario, so the moment's place cannot be placed in a container hierarchy.");
+            {
+                _locationCreateChainError =
+                    "This session has no scenario, so the scenario's world container cannot be offered as the parent.";
+            }
+            else
+            {
+                try
+                {
+                    _locationCreateChain = await LocationService.ResolveContainerChainAsync(scenario, _locationSuggestion);
+                }
+                catch (Exception exception)
+                {
+                    // A missing world mapping blocks the DEFAULT parent only. Choosing any existing node is still a
+                    // valid answer, so the reason is shown beside the form instead of failing the whole chooser.
+                    _locationCreateChainError = exception.Message;
+                }
+            }
 
-            // The scenario owns the world container and every scenario-location container; production creates only the
-            // SPOT container underneath the resolved one, which is why it knows exactly where the new container goes.
-            var chain = await LocationService.ResolveContainerChainAsync(scenario, _locationSuggestion);
-            var parent = chain.LocationContainer ?? chain.WorldContainer;
-            var name = !string.IsNullOrWhiteSpace(chain.SpotSuggestion)
-                ? chain.SpotSuggestion!.Trim()
-                : chain.LocationContainer?.Name ?? chain.WorldContainer.Name;
-            var seed = _locationSeedNotes ?? SceneMomentPlaceSeedBuilder.Build(_productionFrozenState);
-            var asset = await AssetService.CreateLocationContainerAsync(
-                name, seed.Description, scenario.Id, chain.LocationContainer?.ScenarioLocationId, parent.Id);
+            _locationCreateDefaults = SceneMomentLocationCreationDefaults.Derive(
+                _locationSuggestion,
+                _locationCreateChain,
+                _productionFrozenState.Location,
+                _locationSeedNotes?.Description ?? SceneMomentPlaceSeedBuilder.Build(_productionFrozenState).Description);
 
-            Nav.NavigateTo($"/locations/{asset.Id}?return={Uri.EscapeDataString(RolePlayStudioReturnUrl)}");
+            _locationCreateKind = _locationCreateDefaults.Kind;
+            _locationCreateExistingId = _locationCreateDefaults.ExistingLocationId
+                ?? _locationStageNodes.FirstOrDefault()?.Entry.Id;
+            _locationCreateParentId = _locationCreateDefaults.ParentId;
+            _locationCreateName = _locationCreateDefaults.Name;
+            _locationCreateNameEdited = false;
+            _locationCreateDescription = _locationCreateDefaults.Description;
+            _locationCreateSearchText = string.Empty;
+            _locationCreatorOpen = true;
         }
         catch (Exception exception)
         {
@@ -3704,7 +4042,164 @@
         }
         finally
         {
-            _locationStageBusy = false;
+            _locationCreateBusy = false;
+        }
+    }
+
+    private void CloseLocationCreator()
+    {
+        _locationCreatorOpen = false;
+        _locationCreateError = null;
+    }
+
+    /// <summary>
+    /// Switches the chooser's question. Each add mode carries its own sensible default parent: a new location goes
+    /// under the world when one is resolved, a sub-location goes inside the matched (or selected) node. A name the
+    /// operator already typed is never overwritten by a switch.
+    /// </summary>
+    private void SelectLocationCreationKind(SceneMomentLocationCreationKind kind)
+    {
+        if (_locationCreateKind == kind)
+        {
+            return;
+        }
+
+        _locationCreateKind = kind;
+        _locationCreateError = null;
+
+        if (kind == SceneMomentLocationCreationKind.AddLocation)
+        {
+            _locationCreateParentId = WorldLocationNodeId() ?? _locationCreateParentId;
+            if (!_locationCreateNameEdited)
+            {
+                _locationCreateName = SceneMomentLocationCreationDefaults.DeriveAddLocationName(
+                    _locationSuggestion, _productionFrozenState?.Location);
+            }
+        }
+        else if (kind == SceneMomentLocationCreationKind.AddSubLocation)
+        {
+            _locationCreateParentId = _locationCreateExistingId
+                ?? _locationCreateDefaults?.ParentId
+                ?? _locationCreateParentId;
+            if (!_locationCreateNameEdited)
+            {
+                // A sub-location only has a derivable name when the moment itself named a spot; otherwise the room is
+                // the operator's to name, and an empty box says so better than a guessed one.
+                _locationCreateName = _locationCreateDefaults?.Kind == SceneMomentLocationCreationKind.AddSubLocation
+                    ? _locationCreateDefaults.Name
+                    : string.Empty;
+            }
+        }
+    }
+
+    private string? WorldLocationNodeId()
+        => _locationCreateChain?.WorldContainer.Id
+            ?? _locationStageNodes.FirstOrDefault(node => node.Entry.Kind == LocationNodeKind.World)?.Entry.Id;
+
+    private void SelectExistingLocationForCreate(string nodeId) => _locationCreateExistingId = nodeId;
+
+    /// <summary>
+    /// The operator's own name wins over every derived one from that point on, so switching the mode afterwards cannot
+    /// silently replace what they typed.
+    /// </summary>
+    private void OnLocationCreateNameChanged(string? value)
+    {
+        _locationCreateName = value ?? string.Empty;
+        _locationCreateNameEdited = true;
+    }
+
+    private void OnLocationCreateParentChanged(ChangeEventArgs args)
+        => _locationCreateParentId = args.Value?.ToString() is { Length: > 0 } value ? value : null;
+
+    /// <summary>
+    /// Opens an existing node in Location Studio instead of creating anything. Adding this moment's view to the place
+    /// that already exists is the answer whenever the operator does not need a second container for the same place.
+    /// </summary>
+    private Task UseExistingLocationAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_locationCreateExistingId))
+        {
+            _locationCreateError = "Choose the existing location to open. Nothing is created until a node is picked.";
+            return Task.CompletedTask;
+        }
+
+        _locationCreatorOpen = false;
+        Nav.NavigateTo($"/locations/{_locationCreateExistingId}?return={Uri.EscapeDataString(RolePlayStudioReturnUrl)}");
+        return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// The chooser's confirm action — the ONLY path that creates a container from this moment. The mode decides the
+    /// node's role (Location or SubSpace), the operator's name and parent are what place it, and a missing name,
+    /// parent or description fails loudly rather than being filled in silently.
+    /// </summary>
+    private async Task CreateLocationFromMomentAsync()
+    {
+        if (_productionFrozenState is null)
+        {
+            _locationCreateError = "The selected Moment has no frozen state, so no location can be created from it.";
+            return;
+        }
+
+        if (_locationCreateKind == SceneMomentLocationCreationKind.UseExisting)
+        {
+            // The open-existing mode must never fall through into a create, even if a host invokes this handler directly.
+            await UseExistingLocationAsync();
+            return;
+        }
+
+        if (LocationCreateBlocker() is { } blocker)
+        {
+            _locationCreateError = blocker;
+            return;
+        }
+
+        var name = _locationCreateName.Trim();
+        var parentId = _locationCreateParentId!;
+        _locationCreateBusy = true;
+        _locationCreateError = null;
+        SceneAsset? created = null;
+        try
+        {
+            var description = string.IsNullOrWhiteSpace(_locationCreateDescription)
+                ? null
+                : _locationCreateDescription.Trim();
+            if (description is null)
+            {
+                throw new InvalidOperationException(
+                    "The new location has no place description. Describe what the place looks like before creating it.");
+            }
+
+            created = await AssetService.CreateLocationContainerAsync(
+                name,
+                description,
+                _locationCreateScenarioId,
+                scenarioLocationId: null,
+                parentAssetId: parentId);
+
+            // The mode decides the node's ROLE in the tree: "Add a location" adds a Location, "Add a sub-location"
+            // adds a SubSpace. Leaving the kind unset made both read as a generic Location in the Asset Manager.
+            await AssetService.SetLocationNodeAsync(
+                created.Id,
+                SceneMomentLocationCreationRules.NodeKindFor(_locationCreateKind),
+                narrativeDescription: null,
+                LocationPathHint.None);
+
+            _locationCreatorOpen = false;
+            Nav.NavigateTo($"/locations/{created.Id}?return={Uri.EscapeDataString(RolePlayStudioReturnUrl)}");
+        }
+        catch (Exception exception)
+        {
+            // A container that WAS created must not look like a failed create: the operator would try again and end up
+            // with two of them. Say it exists, name it, and point at the page that finishes it.
+            _locationCreateError = created is null
+                ? exception.Message
+                : $"The container '{created.Name}' was created (id {created.Id}), but its node role could not be saved: "
+                    + $"{exception.Message} Open /locations/{created.Id} to finish it.";
+        }
+        finally
+        {
+            _locationCreateBusy = false;
         }
     }
 
@@ -3800,6 +4295,103 @@
     {
         _selectedAngle = _settings.OmniscientAngle;
     }
+
+    /// <summary>
+    /// Starts the session-wide, strictly sequential, create-only beat batch: Beat Catalogues for every
+    /// completed turn, then a Beat Production item for every beat, then a Moment Set for every plan. The
+    /// singleton driver owns the run, so it continues when this page is closed; the poll loop only reports.
+    /// </summary>
+    private async Task StartBatchGenerationAsync()
+    {
+        await RunAsync(async () =>
+        {
+            BatchGenerationService.Start(sessionId);
+            _batchProgress = BatchGenerationService.GetProgress(sessionId);
+            _statusMessage = "Batch started: Beat Catalogues for every completed turn, then Beat Production items "
+                + "for every beat, then Moment Sets. Existing items are never replaced; failures are skipped.";
+            EnsurePolling();
+        });
+    }
+
+    private async Task StopBatchGenerationAsync()
+    {
+        await RunAsync(async () =>
+        {
+            BatchGenerationService.Stop(sessionId);
+            _batchProgress = BatchGenerationService.GetProgress(sessionId);
+            _statusMessage = "Batch stopping after the item in flight.";
+        });
+    }
+
+    private static string BatchPhaseLabel(SceneBeatBatchPhase phase) => phase switch
+    {
+        SceneBeatBatchPhase.Beats => "Beat Catalogues (all turns)",
+        SceneBeatBatchPhase.Items => "Beat Production items (all beats)",
+        SceneBeatBatchPhase.Moments => "Moment Sets (all plans)",
+        _ => "starting"
+    };
+
+    private static string BatchProgressSummary(SceneBeatBatchProgressSnapshot progress)
+    {
+        static string Phase(string label, SceneBeatBatchPhaseSnapshot snapshot)
+        {
+            var failed = snapshot.Items.Count(item => item.Status == SceneBeatBatchItemStatus.Failed);
+            return failed > 0
+                ? $"{label} {snapshot.Processed}/{snapshot.Total} ({failed} failed)"
+                : $"{label} {snapshot.Processed}/{snapshot.Total}";
+        }
+
+        var summary = string.Join(
+            " · ",
+            Phase("Beats", progress.Beats),
+            Phase("Items", progress.Items),
+            Phase("Moments", progress.Moments));
+        return progress.State switch
+        {
+            SceneBeatBatchRunState.Completed => $"Done — {summary}",
+            SceneBeatBatchRunState.Stopped => $"Stopped — {summary}",
+            SceneBeatBatchRunState.Failed => $"Failed — {summary}",
+            _ => summary
+        };
+    }
+
+    private static string? BatchCurrentLabel(SceneBeatBatchProgressSnapshot progress)
+        => progress.Phase switch
+        {
+            SceneBeatBatchPhase.Beats => progress.Beats.CurrentLabel,
+            SceneBeatBatchPhase.Items => progress.Items.CurrentLabel,
+            SceneBeatBatchPhase.Moments => progress.Moments.CurrentLabel,
+            _ => null
+        };
+
+    /// <summary>The current phase's item outcomes, newest last, capped so a huge session cannot flood the panel.</summary>
+    private static IReadOnlyList<SceneBeatBatchItemSnapshot> BatchOutcomeRows(SceneBeatBatchProgressSnapshot progress)
+    {
+        const int MaximumRows = 50;
+        var items = progress.Phase switch
+        {
+            SceneBeatBatchPhase.Items => progress.Items.Items,
+            SceneBeatBatchPhase.Moments => progress.Moments.Items,
+            _ => progress.Beats.Items
+        };
+        return items.Count <= MaximumRows ? items : items.Skip(items.Count - MaximumRows).ToList();
+    }
+
+    private static string BatchOutcomeBadgeClass(SceneBeatBatchItemStatus status) => status switch
+    {
+        SceneBeatBatchItemStatus.Created => "text-bg-success",
+        SceneBeatBatchItemStatus.AlreadyExists => "text-bg-secondary",
+        SceneBeatBatchItemStatus.Failed => "text-bg-danger",
+        _ => "text-bg-secondary"
+    };
+
+    private static string BatchOutcomeLabel(SceneBeatBatchItemStatus status) => status switch
+    {
+        SceneBeatBatchItemStatus.Created => "created",
+        SceneBeatBatchItemStatus.AlreadyExists => "exists",
+        SceneBeatBatchItemStatus.Failed => "failed",
+        _ => status.ToString()
+    };
 
     private async Task GenerateCatalogueAsync()
     {
@@ -4064,6 +4656,11 @@
             await LoadStoryArcAsync();
             await LoadCatalogueAsync();
             await RefreshAsync();
+            _batchProgress = BatchGenerationService.GetProgress(sessionId);
+            if (_batchProgress is { IsRunning: true })
+            {
+                EnsurePolling();
+            }
             if (!string.IsNullOrWhiteSpace(ActiveProductionGroupId))
             {
                 await RestoreProductionGroupSelectionAsync(ActiveProductionGroupId);
@@ -4446,6 +5043,7 @@
         {
             await LoadCatalogueAsync();
         }
+        _batchProgress = BatchGenerationService.GetProgress(sessionId);
     }
 
     private bool HasInFlightBeatPipelineWork()
@@ -4555,6 +5153,7 @@
         _productionIdentityReadinessError = null;
         _locationStageSelected = false;
         _locationAssetSearchOpen = false;
+        _locationCreatorOpen = false;
         _locationStageError = null;
         _locationStageNotice = null;
         _locationSuggestion = null;
@@ -4562,6 +5161,18 @@
         _locationStageNodes = [];
         _selectedLocationNodeId = null;
         _locationSearchText = string.Empty;
+        _locationCreateKind = SceneMomentLocationCreationKind.AddLocation;
+        _locationCreateSearchText = string.Empty;
+        _locationCreateExistingId = null;
+        _locationCreateParentId = null;
+        _locationCreateName = string.Empty;
+        _locationCreateNameEdited = false;
+        _locationCreateDescription = string.Empty;
+        _locationCreateError = null;
+        _locationCreateChainError = null;
+        _locationCreateChain = null;
+        _locationCreateDefaults = null;
+        _locationCreateScenarioId = null;
         _activeProductionStage = SceneImageProductionStage.Composition;
         _selectedParentAttemptId = null;
         _compareAttemptIds.Clear();
@@ -5940,6 +6551,7 @@
 
     private bool HasInFlightWork()
     {
+        if (_batchProgress is { IsRunning: true }) return true;
         if (_catalogue is not null
             && _catalogue.Status is SceneBeatCatalogueStatus.Pending or SceneBeatCatalogueStatus.Processing) return true;
         if (_productionPlan is not null

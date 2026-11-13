@@ -6,7 +6,7 @@ title: betrayal-committed
 ---
 
 ## Description
-Legacy semantic event 'betrayal-committed'.
+A character commits a betrayal of the marriage or of a trust: a sexual or romantic act with someone else, or a deliberate breach of a promise that matters. Not a small letdown, a white lie, or a secret kept to spare someone's feelings.
 
 ## Source
 - legacy: RPThemeSemanticEventMappings#ow-ev-betrayal-committed (betrayal-committed)
@@ -14,5 +14,5 @@ Legacy semantic event 'betrayal-committed'.
 
 ## Payload
 ```json
-{"category":"LoadBearing","outcomeClass":"Crossing","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).disposition.conscience, -5)"],"influence":[],"milestoneCandidate":false,"extractionHint":"Legacy semantic event \u0027betrayal-committed\u0027."}
+{"category":"LoadBearing","observability":"Observable","outcomeClass":"Crossing","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).disposition.conscience, -5)"],"influence":[],"milestoneCandidate":false,"extractionHint":"A character commits a betrayal of the marriage or of a trust: a sexual or romantic act with someone else, or a deliberate breach of a promise that matters. Not a small letdown, a white lie, or a secret kept to spare someone\u0027s feelings."}
 ```

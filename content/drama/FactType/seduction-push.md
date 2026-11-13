@@ -6,7 +6,7 @@ title: seduction-push
 ---
 
 ## Description
-The other man actively pushes a seduction or escalation.
+The other man makes a deliberate move to escalate: a sexual suggestion, a touch that asks for more, an invitation he expects answered. Not charm, banter, or ordinary attentiveness.
 
 ## Source
 - legacy: RPThemeSemanticEventMappings#07bbc4cfd96b47b39e40ccec83735edf (seduction-push)
@@ -38,5 +38,5 @@ The other man actively pushes a seduction or escalation.
 
 ## Payload
 ```json
-{"category":"LoadBearing","outcomeClass":"Crossing","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).sex.libido, 2)","add(agent(a).disposition.assertiveness, -1)","add(agent(a).sex.libido, 1)","add(agent(a).affect.tension, 2)"],"influence":[],"milestoneCandidate":false,"extractionHint":"The other man actively pushes a seduction or escalation."}
+{"category":"LoadBearing","observability":"Observable","outcomeClass":"Crossing","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).sex.libido, 1)","add(agent(a).disposition.assertiveness, -1)","add(agent(a).affect.tension, 2)"],"influence":[],"milestoneCandidate":false,"extractionHint":"The other man makes a deliberate move to escalate: a sexual suggestion, a touch that asks for more, an invitation he expects answered. Not charm, banter, or ordinary attentiveness."}
 ```

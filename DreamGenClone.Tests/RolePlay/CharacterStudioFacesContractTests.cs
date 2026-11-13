@@ -196,6 +196,105 @@ public sealed class CharacterStudioFacesContractTests
             StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// The prompt a card is seeded with is per VIEW. The right-hand views used to share the left-hand text, so a
+    /// Profile Right card opened on "nose points toward the LEFT side of the image" and could be run into a
+    /// left-facing image that then had to be confirmed as the right profile (operator report, 2026-11-11:
+    /// "Profile Right Overwrites Profile Left and vice versa"). The side is chosen from the view, and the default
+    /// stays a fallback: the persisted template still wins once the card is prepared.
+    /// </summary>
+    [Fact]
+    public void PanelC_SeedsEachViewsPromptWithItsOwnSide()
+    {
+        Assert.Contains("_anglePrompts[view] = DefaultPrompt(view)", Source, StringComparison.Ordinal);
+
+        var start = Source.IndexOf("private static string DefaultPrompt(", StringComparison.Ordinal);
+        Assert.True(start > 0, "DefaultPrompt was not found in CharacterStudio.razor.");
+        var end = Source.IndexOf("private async Task RefreshAnglePanelAsync", start, StringComparison.Ordinal);
+        Assert.True(end > start, "DefaultPrompt has no following member to bound it.");
+
+        var helper = Source[start..end];
+        // The left-hand views (three-quarter and profile) are the ones that face "LEFT"; everything else faces right.
+        Assert.Contains(
+            "CharacterIdentityAngleView.ThreeQuarterLeft or CharacterIdentityAngleView.ProfileLeft",
+            helper,
+            StringComparison.Ordinal);
+        Assert.Contains("\"LEFT\"", helper, StringComparison.Ordinal);
+        Assert.Contains("\"RIGHT\"", helper, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The attempt list is ONE field shared by four cards, so the card that renders it must be the card it was READ
+    /// for. Operator screenshot 2026-11-11: Profile left showed "Profile left attempts (1) · Attempt 2" with Profile
+    /// right's picture, while its own count read 0 — selecting Profile left failed to prepare (no accepted
+    /// three-quarter) and nothing reloaded, so the previous card's attempts stayed on screen. A failed selection must
+    /// leave the list empty, and rendering must require the loaded view to match.
+    /// </summary>
+    [Fact]
+    public void PanelC_ShowsAnAttemptListOnlyForTheViewItWasLoadedFor()
+    {
+        Assert.Contains("_angleAttemptsView == view", Markup, StringComparison.Ordinal);
+
+        // The clear happens in the selection itself, before the first await: the failure path never reaches a refresh.
+        var select = MethodBlock("SelectAngleAsync");
+        var clear = select.IndexOf("_angleAttemptsView = null;", StringComparison.Ordinal);
+        var prepare = select.IndexOf("PrepareAsync", StringComparison.Ordinal);
+        Assert.True(clear >= 0, "SelectAngleAsync does not clear the loaded attempt list.");
+        Assert.True(prepare > clear, "The attempt list must be cleared BEFORE preparing the selection.");
+        Assert.Contains("_angleAttempts = [];", select, StringComparison.Ordinal);
+
+        // And the refresh records the view it read for.
+        Assert.Contains("_angleAttemptsView = view;", Source, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A card's own action must report its failure ON the card. Panel C's single alert sits above the grid, so an
+    /// upload refused while the operator was looking at the cards changed nothing visible — the report was "Profile
+    /// Left upload photo does not work, nothing happens" (2026-11-11).
+    /// </summary>
+    [Fact]
+    public void PanelC_ReportsACardsOwnFailureOnTheCard()
+    {
+        Assert.Contains("AngleCardError(view)", Markup, StringComparison.Ordinal);
+
+        foreach (var handler in new[] { "UploadAngleAsync", "AcceptAngleImageAsync", "UsePickedImageAsync" })
+        {
+            Assert.Contains("SetAngleCardError(view, ex.Message);", MethodBlock(handler), StringComparison.Ordinal);
+        }
+
+        // Success clears it, so a stale error cannot outlive the action that fixed it.
+        Assert.Contains("SetAngleCardError(view, null);", MethodBlock("UploadAngleAsync"), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A card never waits on a sibling view: every view can fall back to the approved canonical front, and the old
+    /// "waiting for the accepted Three-quarter left view" line described a prerequisite the service no longer has.
+    /// </summary>
+    [Fact]
+    public void PanelC_DoesNotClaimACardWaitsOnASiblingView()
+    {
+        Assert.DoesNotContain("waiting for the accepted", Source, StringComparison.Ordinal);
+        Assert.Contains("waiting for the approved canonical front", Source, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Approving a canonical front must be UNDOABLE: the operator asked for it by name (2026-11-11: "be able to Undo
+    /// what has been set as the Canonical Front Face and be allowed to choose another"). Because clearing the front
+    /// removes the face angles built from it, it takes two clicks, and the confirmation says what it removes.
+    /// </summary>
+    [Fact]
+    public void PanelB_CanUndoTheCanonicalFront_AndSaysWhatItRemoves()
+    {
+        Assert.Contains("UndoCanonicalFrontAsync", Markup, StringComparison.Ordinal);
+        Assert.Contains("ClearCanonicalFrontAsync", Source, StringComparison.Ordinal);
+        Assert.Contains("_undoFrontConfirm", Markup, StringComparison.Ordinal);
+        Assert.Contains("removes the angles", Markup, StringComparison.OrdinalIgnoreCase);
+
+        // A SWITCH of the front announces that the old front's angles are gone — never a silent deletion.
+        Assert.Contains("face-angle view(s) built from the previous front were reset", Source, StringComparison.Ordinal);
+        Assert.Contains("face-angle view(s) built from it were reset", Source, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void EditedImages_AreReadFromTheBuildsFrontContainer_NotFromTheEditSource()
     {
@@ -254,6 +353,44 @@ public sealed class CharacterStudioFacesContractTests
                 && !trimmed.StartsWith("//", StringComparison.Ordinal)
                 && !trimmed.StartsWith("@*", StringComparison.Ordinal);
         }));
+
+    /// <summary>
+    /// One member's text, found by its DECLARATION (the markup also names these handlers) and bounded by the next
+    /// member, so an assertion cannot silently match a call site or a neighbour.
+    /// </summary>
+    private static string MethodBlock(string name)
+    {
+        var declarations = new[]
+        {
+            $"private async Task {name}(",
+            $"private static string {name}(",
+            $"private string {name}("
+        };
+
+        var start = -1;
+        foreach (var declaration in declarations)
+        {
+            start = Source.IndexOf(declaration, StringComparison.Ordinal);
+            if (start > 0)
+            {
+                break;
+            }
+        }
+
+        Assert.True(start > 0, $"{name} was not found in CharacterStudio.razor.");
+
+        var end = Source.Length;
+        foreach (var marker in new[] { "\n    private ", "\n    public ", "\n    [Parameter]" })
+        {
+            var index = Source.IndexOf(marker, start + 10, StringComparison.Ordinal);
+            if (index >= 0 && index < end)
+            {
+                end = index;
+            }
+        }
+
+        return Source[start..end];
+    }
 
     private static int CountOccurrences(string text, string value)
     {

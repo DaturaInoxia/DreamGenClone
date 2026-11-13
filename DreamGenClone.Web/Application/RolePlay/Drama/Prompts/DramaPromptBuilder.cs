@@ -18,6 +18,7 @@ namespace DreamGenClone.Web.Application.RolePlay.Drama.Prompts;
 public enum DramaPromptSection
 {
     System,
+    Anchor,
     Self,
     Location,
     History,
@@ -55,16 +56,21 @@ public sealed record RenderPromptRequest(
     EngineSettings Settings,
     WritingStyle Style,
     IntensityRung Rung,
-    string Voice);
+    string Voice,
+    bool IsPrologue,
+    TimeframeProfile Timeframe,
+    int ClockMinute);
 
 /// <summary>
 /// B-170 T-S2-35 / ARCHITECTURE-V2 section 12.3: composes the render prompt for one position from its
-/// <see cref="ActorView"/> and its <see cref="BeatContract"/> in the fixed section order — System, Self, Location,
-/// Perceived history, Relevant beliefs, Contract, Style, Output format. Every section is checked against its
-/// <c>EngineSettings.sectionBudgets</c> character budget; a section over budget fails fast with <c>DRAMA-BUD-001</c>
+/// <see cref="ActorView"/> and its <see cref="BeatContract"/> in the fixed section order — System, Setting and time,
+/// Self, Location, Perceived history, Relevant beliefs, Contract, Style, Output format. Every section is checked against
+/// its <c>EngineSettings.sectionBudgets</c> character budget; a section over budget fails fast with <c>DRAMA-BUD-001</c>
 /// naming the section (A-18). Nothing is ever truncated: a prompt is either within every budget or it is not built.
-/// The output-format section carries the architect-owned renderer template and the A-35 channel-format instruction,
-/// both driven by <c>EngineSettings.channelFormat</c>. The contract section is the deterministic text produced by
+/// The setting-and-time section (A5-01/A5-02) carries the scenario's standing setting anchor and the current story time
+/// derived from the state clock and the timeframe; it has its own <c>sectionBudgets.anchor</c> budget. The output-format
+/// section carries the architect-owned renderer template and the A-35 channel-format instruction, both driven by
+/// <c>EngineSettings.channelFormat</c>. The contract section is the deterministic text produced by
 /// <see cref="ContractBuilder.Render"/>. Pure and deterministic.
 /// </summary>
 public static class DramaPromptBuilder
@@ -86,8 +92,10 @@ public static class DramaPromptBuilder
         - Stay inside this character's perception and knowledge. Never use another agent's private or unnoticed covert material.
         - Name only the characters the LOCATION AND PRESENT AGENTS section lists as present. Anyone else is elsewhere: do not name them, do not have them act, and do not mention them even in dialogue. The engine treats a named absent character as a perception breach and rejects the render.
         - Obey the CONTRACT section exactly; it is the engine's decision, not a suggestion.
-        - Deliver every must-include clause as an event the reader can see. If a clause names words a character must say, the character says them, in the render, before it ends. Hinting at the action is not delivering it.
-        - Meet the contract's word target. Its minimum is a floor, not a preference: a render under it is rejected and thrown away, however good the prose is. Write the scene to that length before it ends.
+        - The shared scene has already been written and it is the ONLY writer of the <public> channel: your <public> segment is IGNORED by the reader. Keep it to a short structural line (or a repeat of the scene) so the format is valid, and never put this character's writing there.
+        - THIS character's material belongs in <private> (what they think, feel, notice and want, in their own voice) and <covert> (a hidden action they take). The scene's events are already on the page: show this character's part in them, not a retelling of the scene.
+        - <private> is interiority only. Never write the scene, another character's actions, or an exchange there: the interaction happens in the shared scene.
+        - Meet the contract's word target with the private and covert material. Its minimum is a floor, not a preference: a render under it is rejected and thrown away, however good the prose is.
         - Respect every hard boundary it lists, without exception.
         - Follow the STYLE section for prose voice and heat.
         - Write plain prose. Never use markdown emphasis (asterisks, underscores) or any other markup; the renderer shows text literally.
@@ -115,6 +123,7 @@ public static class DramaPromptBuilder
         ArgumentNullException.ThrowIfNull(request.Style);
         ArgumentNullException.ThrowIfNull(request.Rung);
         ArgumentNullException.ThrowIfNull(request.Rung.Directives);
+        ArgumentNullException.ThrowIfNull(request.Timeframe);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.Voice);
 
         if (!string.Equals(request.View.AgentId, request.Contract.AgentId, StringComparison.Ordinal))
@@ -124,11 +133,21 @@ public static class DramaPromptBuilder
         }
 
         var budgets = request.Settings.SectionBudgets;
-        var sections = new List<PromptSection>(8);
+        var sections = new List<PromptSection>(9);
         Add(sections, DramaPromptSection.System, SystemHeading, SystemBody(request), budgets);
+
+        // A5-01/A5-02: the standing setting and the current story time, in their own bounded section. Both renders (the
+        // scene and every position) get this, so "the party is just beginning" and "it is 19:22" survive the prologue.
+        Add(
+            sections,
+            DramaPromptSection.Anchor,
+            SettingAndTime.Heading,
+            SettingAndTime.Body(request.View.Setup, request.Timeframe, request.ClockMinute),
+            budgets);
+
         Add(sections, DramaPromptSection.Self, SelfHeading, SelfBody(request.View.Self), budgets);
         Add(sections, DramaPromptSection.Location, LocationHeading, LocationBody(request.View), budgets);
-        Add(sections, DramaPromptSection.History, HistoryHeading, HistoryBody(request.View), budgets);
+        Add(sections, DramaPromptSection.History, HistoryHeading, HistoryBody(request.View, budgets.History), budgets);
         Add(sections, DramaPromptSection.Beliefs, BeliefsHeading, BeliefsBody(request.View), budgets);
         Add(sections, DramaPromptSection.Contract, ContractHeading, ContractBody(request.Contract, request.Rung), budgets);
         Add(sections, DramaPromptSection.Style, StyleHeading, StyleBody(request.Style, request.Rung), budgets);
@@ -140,8 +159,9 @@ public static class DramaPromptBuilder
 
     /// <summary>
     /// B-170 ARCHITECTURE-V2 section 12.3: the verifier's "no knowledge outside the view" reference. It is exactly the
-    /// sections a position's prompt carries about what its character perceives (self frame, location, perceived history,
-    /// relevant beliefs) — never the contract, the style, the format, or another position's material.
+    /// sections a position's prompt carries about what its character perceives (the standing setting and clock, self
+    /// frame, location, perceived history, relevant beliefs) — never the contract, the style, the format, or another
+    /// position's material.
     /// </summary>
     public static string ViewSummary(PositionPrompt prompt)
     {
@@ -151,7 +171,8 @@ public static class DramaPromptBuilder
         var body = new StringBuilder();
         foreach (var section in prompt.Sections)
         {
-            if (section.Section is DramaPromptSection.Self
+            if (section.Section is DramaPromptSection.Anchor
+                or DramaPromptSection.Self
                 or DramaPromptSection.Location
                 or DramaPromptSection.History
                 or DramaPromptSection.Beliefs)
@@ -183,9 +204,15 @@ public static class DramaPromptBuilder
         string StopCondition,
         WritingStyle Style,
         IntensityRung Rung,
-        IReadOnlyList<RenderRecord> Renders);
+        IReadOnlyList<RenderRecord> Renders,
+        string SceneText,
+        string SceneLocationId,
+        string? SceneLocationDescription,
+        IReadOnlyList<PresentAgent> Present,
+        string? SceneLocationLabel = null,
+        IReadOnlyList<ContractOutcome>? ResolvedOutcomes = null);
 
-    /// <summary>The close prompt: a system message and the ordered user message (STYLE, INTENSITY, STOP, MOMENT).</summary>
+    /// <summary>The close prompt: a system message and the ordered user message (STYLE, INTENSITY, STOP, SCENE, PLACE, PRESENT, MOMENT).</summary>
     public sealed record ClosePrompt(string SystemText, string Text);
 
     /// <summary>The architect-owned close renderer template (one reader-facing paragraph per moment).</summary>
@@ -193,6 +220,9 @@ public static class DramaPromptBuilder
         You write the reader's closing paragraph for one moment of a live ensemble drama.
         You are omniscient: you know every position's public, covert, and private text.
         Return exactly one paragraph of narrative prose that synthesizes the moment the positions just played.
+        This is the SAME room and the SAME moment as the scene: do not relocate the close.
+        Do not introduce anyone who is not in the present cast.
+        Do not re-tell what the scene already told - close the moment that was just played.
         Do not decide or narrate a new load-bearing outcome, do not write in any character's first person, do not
         address the reader, do not summarize earlier moments, and do not run past the STOP condition.
         """;
@@ -203,6 +233,8 @@ public static class DramaPromptBuilder
         ArgumentNullException.ThrowIfNull(request.Style);
         ArgumentNullException.ThrowIfNull(request.Rung);
         ArgumentNullException.ThrowIfNull(request.Renders);
+        ArgumentNullException.ThrowIfNull(request.Present);
+        ArgumentException.ThrowIfNullOrWhiteSpace(request.SceneLocationId);
 
         var body = new StringBuilder();
         body.Append("## STYLE").Append('\n')
@@ -223,6 +255,37 @@ public static class DramaPromptBuilder
             .Append("Step ").Append(request.StepIndex)
             .Append(" at tempo ").Append(request.TempoId).AppendLine();
         body.Append("Stop condition: ").Append(request.StopCondition).AppendLine();
+
+        // A5-03: the close is omniscient, so without the decision it closes whatever the prose happened to show. A
+        // falls-flat step's closing paragraph read as a success and reinforced the contradiction between the reader's
+        // page and the committed state.
+        var outcomes = ContractBuilder.RenderOutcomes(request.ResolvedOutcomes);
+        if (outcomes.Length > 0)
+        {
+            body.Append("\n## RESOLVED OUTCOME").Append('\n').Append(outcomes).AppendLine();
+        }
+
+        body.Append("\n## SCENE").Append('\n')
+            .Append(request.SceneText.Trim()).AppendLine();
+
+        body.Append("\n## PLACE").Append('\n')
+            .Append("Location: ").Append(request.SceneLocationId).AppendLine();
+        if (!string.IsNullOrWhiteSpace(request.SceneLocationLabel)
+            && !string.Equals(request.SceneLocationLabel, request.SceneLocationId, StringComparison.Ordinal))
+        {
+            body.Append("Place: ").Append(request.SceneLocationLabel).AppendLine();
+        }
+
+        if (!string.IsNullOrWhiteSpace(request.SceneLocationDescription))
+        {
+            body.Append(request.SceneLocationDescription.Trim()).AppendLine();
+        }
+
+        body.Append("\n## PRESENT").AppendLine();
+        foreach (var person in request.Present)
+        {
+            body.Append("- ").Append(person.DisplayName).Append(" (").Append(person.Role).AppendLine(")");
+        }
 
         body.Append("\n## MOMENT").AppendLine();
         foreach (var render in request.Renders)
@@ -250,6 +313,7 @@ public static class DramaPromptBuilder
         return section switch
         {
             DramaPromptSection.System => "system",
+            DramaPromptSection.Anchor => "anchor",
             DramaPromptSection.Self => "self",
             DramaPromptSection.Location => "location",
             DramaPromptSection.History => "history",
@@ -269,6 +333,7 @@ public static class DramaPromptBuilder
         return section switch
         {
             DramaPromptSection.System => budgets.System,
+            DramaPromptSection.Anchor => budgets.Anchor,
             DramaPromptSection.Self => budgets.Self,
             DramaPromptSection.Location => budgets.Location,
             DramaPromptSection.History => budgets.History,
@@ -304,20 +369,57 @@ public static class DramaPromptBuilder
         sections.Add(new PromptSection(section, heading, body, budget));
     }
 
+    /// <summary>
+    /// What each section is FOR, printed under its heading. A heading like "PERCEIVED HISTORY" does not tell a model
+    /// whether it is background colour or the thing it must continue from; without that, the section is data the model
+    /// has no instruction to use, and it does what it did before: re-invents the scene from the character's numbers.
+    /// </summary>
+    private static readonly IReadOnlyDictionary<string, string> SectionPurpose =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [SettingAndTime.Heading] = SettingAndTime.Purpose,
+            [SelfHeading] = "You, right now: your state, what you want, what draws you. Write from inside this.",
+            [LocationHeading] = "Where you are and who is in the scene with you. Only these people are here.",
+            [HistoryHeading] =
+                "Your memory: what you have already seen and heard. Continue from it. Do not re-introduce a room you are "
+                + "already in, do not re-describe someone you have already looked at, and do not repeat what has already "
+                + "been said. The newest entries are the moment you are in.",
+            [BeliefsHeading] =
+                "What you believe and how sure you are. A belief can be wrong; you act on what you believe, not on what is true.",
+            [ContractHeading] =
+                "What the engine has already decided this moment contains. Deliver every must-include as something that "
+                + "happens on the page; obey every must-not.",
+            [StyleHeading] = "How to write it: voice, tense, and the heat ceiling you may not exceed.",
+            [FormatHeading] = "The exact output shape. Return nothing outside it.",
+        };
+
     private static string Join(IReadOnlyList<PromptSection> sections)
     {
         var text = new StringBuilder();
-        for (var i = 0; i < sections.Count; i++)
+        var first = true;
+        foreach (var section in sections)
         {
-            if (i > 0)
+            // The system block is the system message; repeating it here sent the model its own instructions twice.
+            if (string.Equals(section.Heading, SystemHeading, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (!first)
             {
                 text.Append("\n\n");
             }
 
-            text.Append("## ").Append(sections[i].Heading);
-            if (sections[i].Body.Length > 0)
+            first = false;
+            text.Append("## ").Append(section.Heading);
+            if (SectionPurpose.TryGetValue(section.Heading, out var purpose))
             {
-                text.Append('\n').Append(sections[i].Body);
+                text.Append('\n').Append(purpose);
+            }
+
+            if (section.Body.Length > 0)
+            {
+                text.Append('\n').Append(section.Body);
             }
         }
 
@@ -326,12 +428,51 @@ public static class DramaPromptBuilder
 
     private static string SystemBody(RenderPromptRequest request)
     {
-        return string.Format(
+        var body = new StringBuilder(string.Format(
             CultureInfo.InvariantCulture,
             RendererTemplate,
             request.View.Self.DisplayName,
             request.View.Self.Role,
-            request.Voice).TrimEnd();
+            request.Voice).TrimEnd());
+
+        // What story this is. The characters know they are at a party in a house they are staying in; without this they
+        // know only the room they are standing in, which is why every scene used to render as a generic bedroom.
+        var premise = request.View.Setup.Premise;
+        if (premise is not null)
+        {
+            body.AppendLine().AppendLine();
+            body.Append("Where you are in the story: ").Append(premise.Plot).AppendLine();
+            body.Append("The place: ").Append(premise.World).AppendLine();
+            body.Append("The span: ").Append(premise.TimeFrame);
+
+            // The scenario's authored goals and conflicts are ORIENTATION: what the story is reaching for and what
+            // pressure it is under. They are phrased as disposition, never as an outcome to deliver, and never enter the
+            // CONTRACT (a verifier would treat them as commitments).
+            ScenarioOrientation.Append(body, premise);
+        }
+
+        // The prologue is the step that establishes the people and the place instead of continuing a moment nobody has
+        // been told about. It is the step KIND that says so, never a counter: the two can no longer disagree.
+        if (request.IsPrologue)
+        {
+            body.AppendLine().AppendLine();
+            body.Append(
+                "This is the prologue. Introduce these people and this place: who they are, how they fit into the world "
+                + "they are in, and the situation they are in now. Ground the scene in the setting and in the state their "
+                + "relationships are actually in, and let anything that might happen later sit quietly in the background. "
+                + "Establish, do not advance. Do not begin as though a scene is already underway.");
+
+            // The scenario's authored direction for the opening period: it says how the established situation is to be
+            // written (the marriage as it is, routines, what to foreshadow). Direction to follow, not a must-include.
+            if (!string.IsNullOrWhiteSpace(request.View.Setup.OpeningGuidanceText))
+            {
+                body.AppendLine().AppendLine();
+                body.Append("The scenario's direction for this opening (follow it; do not contradict it): ")
+                    .Append(request.View.Setup.OpeningGuidanceText.Trim());
+            }
+        }
+
+        return body.ToString();
     }
 
     private static string SelfBody(ActorFrame frame)
@@ -404,6 +545,34 @@ public static class DramaPromptBuilder
         else
         {
             body.Append("Location: ").Append(view.LocationId).AppendLine();
+
+            // The prose-first label, alongside the stable id. "trailer-home" is a key; "Husband and Wife Trailer" is
+            // the place the model should be describing. Keep both: the id is what state and movement use.
+            var here = view.Setup.Locations.FirstOrDefault(location =>
+                string.Equals(location.Id, view.LocationId, StringComparison.Ordinal));
+            if (here is not null
+                && !string.IsNullOrWhiteSpace(here.Label)
+                && !string.Equals(here.Label, view.LocationId, StringComparison.Ordinal))
+            {
+                body.Append("Place: ").Append(here.Label).AppendLine();
+            }
+
+            if (here is not null && here.Description.Length > 0)
+            {
+                body.Append(here.Description).AppendLine();
+            }
+
+            // The voyeur flag is resolved from this character's encounter profile at session creation (the same
+            // Voyeurism > 45 rule the RP path uses). It is carried on the setup cast and snapshotted with the session.
+            var voyeur = view.Setup.Cast
+                .FirstOrDefault(member => string.Equals(member.AgentId, view.AgentId, StringComparison.Ordinal))
+                ?.Voyeur == true;
+            if (here?.VoyeurDescription is { Length: > 0 } hidden && voyeur)
+            {
+                body.AppendLine();
+                body.Append("Your hidden vantage: ").AppendLine(hidden);
+            }
+
             if (view.Present.Count == 0)
             {
                 body.Append("Present: no one else.");
@@ -424,30 +593,45 @@ public static class DramaPromptBuilder
                         .Append(')');
                 }
             }
+
+            // Where else the house has, and that going there is a thing a character may do. Movement needs destinations the
+            var elsewhere = view.Setup.Locations
+                .Where(location => !string.Equals(location.Id, view.LocationId, StringComparison.Ordinal))
+                .Select(location => location.Label)
+                .ToList();
+            if (elsewhere.Count > 0)
+            {
+                body.AppendLine();
+                body.Append("You could go to: ").Append(string.Join(", ", elsewhere))
+                    .Append(". Going somewhere else is something you can do in this moment.");
+            }
         }
 
         return body.ToString().TrimEnd();
     }
 
-    private static string HistoryBody(ActorView view)
+    private static string HistoryBody(ActorView view, int budget)
     {
         if (view.PerceivedHistory.Count == 0)
         {
             return string.Empty;
         }
 
-        var body = new StringBuilder();
+        // The perceived history is bounded by its window (steps and hours), but a long or busy session can still exceed
+        // the section budget - and the builder fails fast on over-budget sections, so the step used to abort. Keep the
+        // NEWEST lines that fit: the present matters more than the beginning. What falls out is not lost from the
+        // journal, only from this prompt.
+        var lines = new List<string>(view.PerceivedHistory.Count);
         foreach (var segment in view.PerceivedHistory)
         {
             switch (segment)
             {
                 case ViewFactSegment fact:
-                    body.AppendLine(FormatFact(fact.Fact));
+                    lines.Add(FormatFact(fact.Fact, view.CastNames, view.FactHints));
                     break;
 
                 case ViewClockMarker marker:
-                    body.Append("-- clock ").Append(marker.ClockMinute)
-                        .Append(" (step ").Append(marker.StepIndex).Append(") --").AppendLine();
+                    lines.Add($"-- clock {marker.ClockMinute} (step {marker.StepIndex}) --");
                     break;
 
                 default:
@@ -455,7 +639,31 @@ public static class DramaPromptBuilder
             }
         }
 
-        return body.ToString().TrimEnd();
+        // Reserve room for the summary line that says entries were dropped; without it the marker itself can push the
+        // section over budget and the step aborts, which is the failure this trimming exists to prevent.
+        const int MarkerReserve = 200;
+        var limit = budget > MarkerReserve ? budget - MarkerReserve : budget;
+
+        var kept = new List<string>();
+        var used = 0;
+        for (var i = lines.Count - 1; i >= 0; i--)
+        {
+            var cost = lines[i].Length + Environment.NewLine.Length;
+            if (used + cost > limit && kept.Count > 0)
+            {
+                break;
+            }
+
+            kept.Insert(0, lines[i]);
+            used += cost;
+        }
+
+        if (kept.Count < lines.Count)
+        {
+            kept.Insert(0, $"-- {lines.Count - kept.Count} earlier entries are not shown; you remember them --");
+        }
+
+        return string.Join(Environment.NewLine, kept).TrimEnd();
     }
 
     /// <summary>
@@ -463,34 +671,49 @@ public static class DramaPromptBuilder
     /// with the channel named when it is not public. Decimal values use the invariant culture, so two runs are
     /// identical.
     /// </summary>
-    public static string FormatFact(Fact fact)
+    public static string FormatFact(Fact fact, IReadOnlyDictionary<string, string> castNames, IReadOnlyDictionary<string, string> factHints)
     {
         ArgumentNullException.ThrowIfNull(fact);
+        ArgumentNullException.ThrowIfNull(castNames);
+        ArgumentNullException.ThrowIfNull(factHints);
 
-        var line = new StringBuilder();
-        line.Append("[step ").Append(fact.StepIndex)
-            .Append(" @ ").Append(fact.ClockMinute).Append("] ")
-            .Append(fact.FactTypeId);
-
-        if (fact.Args.Count > 0)
+        // A history the model cannot read is not context. "[step 7 @ 154] forbidden-touch (a=e5043e83…, b=4a3e7417…)"
+        // is a database row rendered as an equation. The line names the people in the cast's own names, states the fact
+        // type's own sentence, quotes whatever the fact carries that is not a person (the secret that was told, the words
+        // that were used), and puts the time last as a reference rather than leading with it.
+        var named = new List<string>();
+        var carried = new List<string>();
+        foreach (var pair in fact.Args)
         {
-            line.Append(" (");
-            var first = true;
-            foreach (var pair in fact.Args)
+            var value = FormatArg(pair.Value, fact.FactTypeId, pair.Key);
+            if (castNames.TryGetValue(value, out var name))
             {
-                if (!first)
+                if (!named.Contains(name))
                 {
-                    line.Append(", ");
+                    named.Add(name);
                 }
 
-                line.Append(pair.Key).Append('=').Append(FormatArg(pair.Value));
-                first = false;
+                continue;
             }
 
-            line.Append(')');
+            carried.Add(value);
+        }
+
+        var line = new StringBuilder();
+        if (named.Count > 0)
+        {
+            line.Append(string.Join(" and ", named)).Append(": ");
+        }
+
+        line.Append(factHints.TryGetValue(fact.FactTypeId, out var hint) ? hint : fact.FactTypeId);
+
+        if (carried.Count > 0)
+        {
+            line.Append(" \u2014 \"").Append(string.Join(" / ", carried)).Append('"');
         }
 
         line.Append(ChannelSuffix(fact.Channel));
+        line.Append(" (step ").Append(fact.StepIndex).Append(" @ ").Append(fact.ClockMinute).Append(')');
         return line.ToString();
     }
 
@@ -522,7 +745,7 @@ public static class DramaPromptBuilder
         + "\n\nContinue this exact scene: the same room, the same minute, the same conversation. Do not start a new scene, "
         + "do not move anyone, and do not repeat what has already happened.";
 
-    private static string FormatArg(object value)
+    private static string FormatArg(object value, string factTypeId, string argKey)
     {
         return value switch
         {
@@ -530,7 +753,9 @@ public static class DramaPromptBuilder
             decimal number => Decimal(number),
             JsonElement element when element.ValueKind == JsonValueKind.String => element.GetString()!,
             JsonElement element when element.ValueKind == JsonValueKind.Number => Decimal(element.GetDecimal()),
-            _ => throw ConfigError($"fact arg value '{value}' must be a string or decimal (DATA-MODEL 6.3); got a {value.GetType().FullName}."),
+            _ => throw ConfigError(
+                $"fact type '{factTypeId}' arg '{argKey}' is {FactArgs.Describe(value)}; DATA-MODEL 6.3 allows a string "
+                + "or decimal fact argument only (source: prompt rendering)."),
         };
     }
 
@@ -612,10 +837,18 @@ public static class DramaPromptBuilder
     {
         var body = new StringBuilder();
         body.AppendLine("Return exactly these channel segments, in this order, and nothing else:");
+
+        // ARCHITECTURE-V2 12.1a makes the scene render the only writer of the public channel, but ChannelParser requires
+        // exactly one <public> segment (CH-001), so a position prompt must still ask for one. RepairLoop discards the
+        // position's public and stores the shared scene's public on its RenderRecord instead, so the prompt must say so:
+        // otherwise the model does its real work in a segment the reader never sees (live session c3fbb651: every
+        // position came back with an empty private channel and its material was thrown away).
         body.Append('<').Append(format.PublicTag).Append(">...</").Append(format.PublicTag)
-            .AppendLine(">  - exactly one public segment: what everyone at the location perceives.");
+            .AppendLine(">  - exactly one public segment, structurally required. THIS SEGMENT IS IGNORED: the shared scene "
+                + "is the public channel and has already been written by another writer. Keep it to one short line (or a "
+                + "repeat of the scene); never put this character's own writing here.");
         body.Append('<').Append(format.CovertTag).Append(" id=\"<action id>\">...</").Append(format.CovertTag)
-            .AppendLine(">  - one segment per covert action this position takes.");
+            .AppendLine(">  - one segment per hidden action this character takes: something they do that others may not notice.");
 
         if (contract.CovertActionIds.Count == 0)
         {
@@ -629,7 +862,9 @@ public static class DramaPromptBuilder
         }
 
         body.Append('<').Append(format.PrivateTag).Append(">...</").Append(format.PrivateTag)
-            .AppendLine(">  - optional private interior text; other characters never perceive it.");
+            .AppendLine(">  - THIS IS WHERE THIS CHARACTER'S WRITING COUNTS: what they think, feel, notice and want, in "
+                + "their own voice. Interiority only: no scene narration, no other character's actions, and no exchange "
+                + "(the shared scene is where the interaction happens).");
         body.Append("Do not write text outside the tags, do not nest segments, and never repeat an id.");
 
         return body.ToString();

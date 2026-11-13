@@ -19,7 +19,9 @@ internal sealed record ConvertResult(
 internal static class ConvertRunner
 {
     private const string PackId = "drama-core";
-    private const string PackVersion = "1.0.0";
+    // Kept in step with the committed pack.json (the previous regeneration shipped 1.2.2 without updating this
+    // constant). W7 changes content, not the pack identity, so the version stays and the payload hashes carry the change.
+    private const string PackVersion = "1.2.2";
 
     internal static async Task<ConvertResult> RunAsync(string sourceDb, string outDir, CancellationToken ct)
     {
@@ -48,7 +50,10 @@ internal static class ConvertRunner
         entries.AddRange(await LadderConverter.ConvertAsync(connection, ct).ConfigureAwait(false));
         entries.AddRange(await ClosingStoryletConverter.ConvertAsync(connection, ct).ConfigureAwait(false));
         entries.AddRange(await WorldStoryletConverter.ConvertAsync(connection, ct).ConfigureAwait(false));
+        entries.AddRange(AmbientStoryletConverter.Convert());
+        entries.AddRange(CampgroundStoryletConverter.Convert());
         entries.AddRange(await TendencyBundleConverter.ConvertAsync(connection, ct).ConfigureAwait(false));
+        entries.AddRange(await ThemeStoryletConverter.ConvertAsync(connection, ct).ConfigureAwait(false));
         entries.AddRange(await ScenarioSetupConverter.ConvertAsync(connection, ct).ConfigureAwait(false));
         entries.AddRange(await AgendaStoryletConverter.ConvertAsync(connection, ct).ConfigureAwait(false));
         entries.AddRange(await ReasonDefinitionConverter.ConvertAsync(connection, ct).ConfigureAwait(false));
@@ -58,6 +63,7 @@ internal static class ConvertRunner
         entries.AddRange(await CompatibilityRuleConverter.ConvertAsync(connection, ct).ConfigureAwait(false));
         entries.AddRange(await GenesisContradictionConverter.ConvertAsync(connection, ct).ConfigureAwait(false));
         entries.AddRange(await GenesisRequirementConverter.ConvertAsync(connection, ct).ConfigureAwait(false));
+        entries.AddRange(PrologueContentConverter.Convert());
 
         // Validate every payload before a single file is written.
         foreach (var entry in entries)

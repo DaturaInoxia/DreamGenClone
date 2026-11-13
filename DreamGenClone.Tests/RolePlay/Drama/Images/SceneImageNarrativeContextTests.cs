@@ -150,6 +150,8 @@ public sealed class SceneImageNarrativeContextTests
             10,
             "party.smalltalk",
             1,
+            "living-room",
+            [],
             new SortedDictionary<string, string>(StringComparer.Ordinal) { ["wife"] = "becky" },
             [],
             [],

@@ -13,5 +13,5 @@ An unmet need for attention grows while she is not noticed.
 
 ## Payload
 ```json
-{"owner":"Agent","applies":"true","perHour":["add(agent(self).need.attention, 2)"]}
+{"owner":"Agent","applies":"since(fact(\u0027noticed\u0027, {b: self}), none: 9999) \u003E= 60 and agent(self).need.attention \u003C 95","perHour":["add(agent(self).need.attention, 2)"]}
 ```

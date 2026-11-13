@@ -142,14 +142,15 @@ public sealed class BoundaryRejectionTests
             [DramaFixtures.Boundary("boundary.no-attention", BoundaryKind.Predicate, predicate: "agent(wife).need.attention > 1000")],
             DramaStepHarness.RenderText,
             DramaStepHarness.VerifierPass,
-            DramaStepHarness.CloseText,
-            DramaStepHarness.ExtractionEmpty);
+            DramaStepHarness.ExtractionEmpty,
+            DramaStepHarness.CloseText);
 
         var result = await harness.Orchestrator.PlayStepAsync(DramaStepHarness.SessionId);
 
         Assert.Equal(DramaStepStatus.Committed, result.Status);
         var committed = Assert.Single(await harness.Db.Journal.LoadCommittedStepsAsync(DramaStepHarness.SessionId));
-        Assert.Equal(1, committed.StepIndex);
+        // The harness starts after the played prologue (step 1), so the first played moment step is 2.
+        Assert.Equal(2, committed.StepIndex);
     }
 
     /// <summary>The session head the invariant compares against: index, status, and the hash replay must reproduce.</summary>

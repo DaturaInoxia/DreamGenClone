@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -61,12 +62,25 @@ public sealed record StoryletMilestone(string RecognizerId, string MilestoneId, 
 
 /// <summary>
 /// B-170 DATA-MODEL 3.2 <c>Storylet</c>: a situation. CEL fields are the source text (<c>string</c>).
+/// <para>
+/// <c>Interest</c> is a CEL expression evaluated per candidate under that candidate's role bindings. It accepts either
+/// form in payload JSON: a number (<c>"interest": 8</c>, the constant form every non-ladder family keeps) or a string
+/// (<c>"interest": "8 + (agent(wife).need.intimacy - 50) / 2"</c>). Both are normalised to the CEL source text, so the
+/// constant form remains a valid (literal) expression everywhere.
+/// </para>
+/// <para>
+/// <c>Location</c> is the optional declared scene (ARCHITECTURE-V2 section 16.1 rule 2): one of the scenario's
+/// <c>locations</c>. Absent means the beat happens where its initiator is; a declared id the scenario does not define is
+/// a named <c>DRAMA-CFG-002</c> failure, never a fallback. It is ignored when absent in serialized form, so an entry
+/// without a declaration keeps the payload shape it had before the amendment.
+/// </para>
 /// </summary>
 public sealed record Storylet(
     StoryletInitiator Initiator,
     StoryletIntention? Intention,
     IReadOnlyList<StoryletRole> Roles,
     string Preconditions,
+    [property: JsonConverter(typeof(StoryletInterestJsonConverter))]
     string Interest,
     IReadOnlyList<string> Tags,
     IReadOnlyList<StoryletCheck> Checks,
@@ -78,7 +92,36 @@ public sealed record Storylet(
     IntensityBand IntensityBand,
     StoryletCooldown Cooldown,
     IReadOnlyList<StoryletMilestone> Milestones,
-    IReadOnlyList<string>? ClosesBasins);
+    IReadOnlyList<string>? ClosesBasins,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? Location = null);
+
+/// <summary>
+/// W7 Option A payload converter for <see cref="Storylet.Interest"/>: accepts the constant form (a JSON number) or the
+/// CEL form (a JSON string) and normalises both to CEL source text. A number is written back as a string so the
+/// canonical payload never changes shape between the two authored forms. <see cref="Storylet.Interest"/> is the only
+/// place this applies; every other CEL field is string-only.
+/// </summary>
+public sealed class StoryletInterestJsonConverter : JsonConverter<string>
+{
+    public override string Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        return reader.TokenType switch
+        {
+            JsonTokenType.String when !string.IsNullOrWhiteSpace(reader.GetString())
+                => reader.GetString()!,
+            JsonTokenType.Number
+                => reader.GetDecimal().ToString(CultureInfo.InvariantCulture),
+            JsonTokenType.String
+                => throw new JsonException("Storylet.interest must be a non-empty CEL expression or a number."),
+            _ => throw new JsonException(
+                $"Storylet.interest must be a number or a CEL expression string; found {reader.TokenType}."),
+        };
+    }
+
+    public override void Write(Utf8JsonWriter writer, string value, JsonSerializerOptions options)
+        => writer.WriteStringValue(value);
+}
 
 /// <summary>Shape-based JSON converter for the <see cref="CooldownScope"/> union.</summary>
 public sealed class CooldownScopeJsonConverter : JsonConverter<CooldownScope>

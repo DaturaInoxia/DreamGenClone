@@ -99,42 +99,73 @@ public sealed class CharacterIdentityPromotionService : ICharacterIdentityPromot
         var settings = await _templates.ResolveSettingsAsync(null, cancellationToken);
         var views = new List<CharacterIdentityPackPromotionView>();
         var reasons = new List<string>();
+        var warnings = new List<string>();
 
         var front = build.CanonicalFrontAssetId;
-        views.Add(new(null, "Front", front ?? string.Empty, !string.IsNullOrWhiteSpace(front)));
+        var frontImage = front is null ? null : await _assets.GetImageAsync(front, cancellationToken);
+        views.Add(new(null, "Front", front ?? string.Empty, frontImage is not null));
         if (front is null)
-            reasons.Add("Front: canonical front is missing.");
-        else if (await SharpnessBelowFloorAsync(front, settings.QualityGateMinSharpness, cancellationToken) is { } frontReason)
-            reasons.Add($"Front: {frontReason}");
+        {
+            // The one thing promotion cannot invent: the identity anchor itself.
+            reasons.Add("Front: no canonical front yet. Choose an image in Panel B with \"Use this\".");
+        }
+        else if (frontImage is null)
+        {
+            // A pointer at a deleted file is not a front: promotion would crash on the upload.
+            reasons.Add(
+                $"Front: the image recorded as the canonical front ('{ShortId(front)}') no longer exists. "
+                + "Choose another with \"Use this\".");
+        }
+        else if (await SharpnessBelowFloorAsync(front, settings.QualityGateMinSharpness, cancellationToken) is { } frontSharpness)
+        {
+            warnings.Add($"Front: {frontSharpness}");
+        }
 
         foreach (var required in RequiredViews.Where(item => item.AngleView is not null))
         {
             var angle = angles.FirstOrDefault(item => item.View == required.AngleView);
-            var accepted = angle?.AcceptedAttemptId is { Length: > 0 } acceptedId
-                ? (await _repository.ListAngleAttemptsAsync(angle.Id, cancellationToken)).FirstOrDefault(a => a.Id == acceptedId)
-                : null;
-            var artifact = accepted?.OutputArtifactId;
-            var ready = angle?.Status == CharacterIdentityAngleStatus.Accepted && !string.IsNullOrWhiteSpace(artifact);
+            var artifact = angle?.OutputArtifactId;
+            // Accepted means the operator accepted THIS view with an image on it. The attempt link is evidence the
+            // promotion reports on, not a permission: an image the operator accepted is promotable whether or not its
+            // render can still be traced (the lineage is often lost when an intermediate image is deleted).
+            var accepted = angle?.Status == CharacterIdentityAngleStatus.Accepted
+                && !string.IsNullOrWhiteSpace(artifact);
+            var artifactImage = accepted ? await _assets.GetImageAsync(artifact!, cancellationToken) : null;
+            var ready = accepted && artifactImage is not null;
             views.Add(new(required.AngleView, required.Label, artifact ?? string.Empty, ready));
             if (!ready)
             {
-                reasons.Add($"{required.Label}: no accepted attempt.");
+                reasons.Add(accepted
+                    ? $"{required.Label}: its accepted image ('{ShortId(artifact!)}') was deleted. Accept another on its card."
+                    : $"{required.Label}: no accepted image yet. Upload or create one on its card, then accept it.");
                 continue;
             }
 
-            if (await DirectionBlockAsync(angle!, accepted!, settings.AngleYawMinAbsPercent, cancellationToken) is { } directionReason)
-                reasons.Add($"{required.Label}: {directionReason}");
+            var attempt = angle!.AcceptedAttemptId is { Length: > 0 } acceptedId
+                ? (await _repository.ListAngleAttemptsAsync(angle.Id, cancellationToken)).FirstOrDefault(a => a.Id == acceptedId)
+                : null;
+            if (attempt is null)
+            {
+                warnings.Add($"{required.Label}: its image has no render attempt on record, so no direction measurement exists for it.");
+            }
+            else if (await DirectionBlockAsync(angle, attempt, settings.AngleYawMinAbsPercent, cancellationToken) is { } directionReason)
+            {
+                warnings.Add($"{required.Label}: {directionReason}");
+            }
+
             if (await SharpnessBelowFloorAsync(artifact!, settings.QualityGateMinSharpness, cancellationToken) is { } sharpnessReason)
-                reasons.Add($"{required.Label}: {sharpnessReason}");
+            {
+                warnings.Add($"{required.Label}: {sharpnessReason}");
+            }
         }
 
         var anglesStep = steps.FirstOrDefault(step => step.Step == CharacterIdentityBuildStep.Angles);
         if (anglesStep?.Status != CharacterIdentityBuildStepStatus.Complete)
-            reasons.Add("Angles: the angle step is not complete.");
+            warnings.Add($"Angles: the angle step is recorded as {anglesStep?.Status.ToString() ?? "missing"}.");
 
         var validate = await _validation.GetGateAsync(build.Id, cancellationToken);
         if (!validate.CanAdvance)
-            reasons.Add($"Validate: {validate.BlockReason}");
+            warnings.Add($"Validate: {validate.BlockReason}");
 
         return new(
             reasons.Count == 0,
@@ -142,7 +173,8 @@ public sealed class CharacterIdentityPromotionService : ICharacterIdentityPromot
             CharacterImageIdentityPackScope.FaceOnly,
             views,
             [],
-            reasons);
+            reasons,
+            Warnings: warnings);
     }
 
     /// <summary>
@@ -498,4 +530,7 @@ public sealed class CharacterIdentityPromotionService : ICharacterIdentityPromot
             ? matches[0].FaceView
             : throw new InvalidOperationException($"Unsupported promotion view '{view}'.");
     }
+
+    /// <summary>The first characters of an image id, for a message a person reads instead of a full GUID.</summary>
+    private static string ShortId(string id) => id.Length <= 8 ? id : id[..8] + "…";
 }

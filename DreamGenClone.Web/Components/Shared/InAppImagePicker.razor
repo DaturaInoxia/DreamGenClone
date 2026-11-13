@@ -290,6 +290,13 @@
 
         /// <summary>The app's own rendered image this is, when the source is the production list.</summary>
         public InAppPickedRenderedImage? RenderedImage { get; init; }
+
+        /// <summary>
+        /// The identity-pack reference this is, when the source is the identity-pack list. A pack image is not a scene
+        /// asset, so a host that binds by reference needs the pack and the pack's asset id — carried here so the pick
+        /// can travel as a pack binding instead of arriving with no reference identity at all.
+        /// </summary>
+        public InAppPickedPackReference? PackReference { get; init; }
     }
 
     /// <summary>One asset-group button: a location node when the filter is Location, any asset group otherwise.</summary>
@@ -732,7 +739,10 @@
                     // Newest pack first, then the pack's own view order, so the image just superseded is not buried
                     // under ten older copies of the same face.
                     Order: (-pack.Version * 100) + ViewOrder(asset),
-                    ReadBytes: () => IdentityService.ReadAssetBytesAsync(asset)));
+                    ReadBytes: () => IdentityService.ReadAssetBytesAsync(asset))
+                {
+                    PackReference = new InAppPickedPackReference(pack.Id, asset.Id, describe, asset.IsApproved)
+                });
             }
         }
 
@@ -1018,7 +1028,8 @@
         {
             var content = await option.ReadBytes();
             await Picked.InvokeAsync(new InAppPickedImage(
-                option.SourceLabel, option.FileName, option.MediaType, content, option.Identity, option.RenderedImage));
+                option.SourceLabel, option.FileName, option.MediaType, content, option.Identity,
+                option.RenderedImage, option.PackReference));
             await CancelAsync();
         }
         catch (Exception exception)

@@ -4,10 +4,16 @@ using DreamGenClone.Domain.RolePlay.Drama.Cel;
 using DreamGenClone.Domain.RolePlay.Drama.Random;
 using DreamGenClone.Domain.RolePlay.Drama.Social;
 using DreamGenClone.Domain.RolePlay.Drama.State;
+using DreamGenClone.Domain.RolePlay.Drama.World;
 
 namespace DreamGenClone.Domain.RolePlay.Drama.Director;
 
 /// <summary>The inputs of one storylet selection (stage 4, ARCHITECTURE-V2 section 11 items 1-3).</summary>
+/// <param name="Locations">
+/// The scenario's declared places (ARCHITECTURE-V2 section 16.1). Selection resolves the beat's place once from the
+/// chosen binding and the storylet's optional declared <c>location</c>, and rejects a candidate whose bound roles are not
+/// co-present there (<c>presence:&lt;role&gt;</c>) instead of teleporting them into the scene.
+/// </param>
 public sealed record SelectionRequest(
     IReadOnlyList<StoryletEntry> Candidates,
     IReadOnlyList<AgentRuntime> Agents,
@@ -24,16 +30,26 @@ public sealed record SelectionRequest(
     int StepIndex,
     ulong SessionSeed,
     long SelectDrawIndex,
-    long TiebreakDrawIndex);
+    long TiebreakDrawIndex,
+    IReadOnlyList<LocationDefinition> Locations)
+{
+    /// <summary>The scenario's declared places, the one answer existence and adjacency come from.</summary>
+    public LocationMap Places { get; } = LocationMap.From(Locations);
+}
 
-/// <summary>The chosen storylet, its role binding, and the full eligibility report (journaled, DATA-MODEL 8).</summary>
+/// <summary>The chosen storylet, its role binding, the place its beat happens in, and the full eligibility report
+/// (journaled, DATA-MODEL 8). <see cref="ArrivedAgentIds"/> names the bound agents the beat itself brings into the scene
+/// through a declared <c>move</c>/<c>move_to</c> effect (ARCHITECTURE-V2 section 16.1 rule 3): the scene's cast includes
+/// them because the movement commits with the beat.</summary>
 public sealed record SelectionResult(
     StoryletEntry Storylet,
     SortedDictionary<string, string> Bindings,
     decimal IntentionStrength,
     IReadOnlyList<string> BoundaryRuleIds,
     EligibilityReport Report,
-    IReadOnlyList<RngDraw> Draws);
+    IReadOnlyList<RngDraw> Draws,
+    string SceneLocationId,
+    IReadOnlyList<string> ArrivedAgentIds);
 
 /// <summary>
 /// The outcome of one selection attempt: the chosen storylet and its report, or <c>null</c> plus the eligibility
@@ -45,10 +61,12 @@ public sealed record SelectionOutcome(SelectionResult? Result, EligibilityReport
 /// <summary>
 /// B-170 T-S2-31 / ARCHITECTURE-V2 section 11 items 1-3, 5, 8: the storylet selector. It gathers the candidates, binds
 /// their roles, evaluates eligibility (role binding, the initiator's own intention, preconditions, hard boundaries,
-/// hard limits, cooldowns), scores salience (intention strength x interest x intensity-envelope fit x tendency bias
-/// capped by the session influence), and draws on <c>director.select</c>. It never reads an arc recognizer, a step
-/// count, or a turn count (I-18): cooldowns are the only repetition mechanism, and they only suppress. When nothing is
-/// eligible — or nothing eligible has positive salience — it throws <c>DRAMA-SEL-001</c> with the eligibility report.
+/// hard limits, cooldowns), scores salience (the exact five-term product of ARCHITECTURE-V2 section 11.2: intention
+/// strength x interest x intensity-envelope fit x tendency bias), and draws a WEIGHTED candidate on
+/// <c>director.select</c>.
+/// The weighted draw is the design's variety mechanism (ARCHITECTURE-V2 line 320); salience sets the weights, it does not
+/// veto. It never reads an arc recognizer, a step count, or a turn count (I-18). When nothing is eligible — or nothing
+/// eligible has positive salience — it throws <c>DRAMA-SEL-001</c> with the eligibility report.
 /// </summary>
 public static class StoryletSelector
 {
@@ -149,6 +167,9 @@ public static class StoryletSelector
         var chosen = selectable[0];
         if (request.PickedStoryletId is null)
         {
+            // ARCHITECTURE-V2 line 320: a WEIGHTED DRAW over the eligible candidates, with salience as the weight. The
+            // seeded director.select draw is journaled; equal weights therefore give every tied candidate its share and
+            // different seeds produce different sessions. Salience sets the weights; it does not veto.
             var draw = NextDraw(SelectStream, request.SelectDrawIndex, request.SessionSeed, "select");
             draws.Add(draw);
 
@@ -179,7 +200,13 @@ public static class StoryletSelector
                 chosen.Report.IntentionStrength,
                 chosen.BoundaryRuleIds,
                 finalReport,
-                draws),
+                draws,
+                chosen.SceneLocationId
+                    ?? throw new DramaConfigurationException(
+                        "DRAMA-CFG-002",
+                        $"Storylet '{chosen.Storylet.Id}' was drawn with no scene location; a beat always happens "
+                        + "somewhere (ARCHITECTURE-V2 section 16.1)."),
+                chosen.ArrivedAgentIds),
             finalReport);
     }
 
@@ -187,7 +214,9 @@ public static class StoryletSelector
         StoryletEntry Storylet,
         EligibilityCandidate Report,
         SortedDictionary<string, string> Bindings,
-        IReadOnlyList<string> BoundaryRuleIds);
+        IReadOnlyList<string> BoundaryRuleIds,
+        string? SceneLocationId,
+        IReadOnlyList<string> ArrivedAgentIds);
 
     private static Evaluation Evaluate(
         StoryletEntry entry,
@@ -217,6 +246,8 @@ public static class StoryletSelector
         var failed = new List<string>();
         var boundaryIds = new List<string>();
         var intentionStrength = WorldIntentionStrength;
+        string? sceneLocationId = null;
+        IReadOnlyList<string> arrivedAgentIds = [];
         var initiatorAgents = new List<(AgentRuntime Agent, decimal Strength)>();
 
         if (initiatorRole is not null)
@@ -260,7 +291,9 @@ public static class StoryletSelector
                 return new Evaluation(entry, 
                     new EligibilityCandidate(entry.Id, bindings, false, failed, intentionStrength, 0m, 0m, 0m, 0m),
                     bindings,
-                    boundaryIds);
+                    boundaryIds,
+                    SceneLocationId: null,
+                    ArrivedAgentIds: []);
             }
 
             bindings = chosen;
@@ -296,6 +329,28 @@ public static class StoryletSelector
             boundaryIds.AddRange(EvaluateBoundaries(entry, bindings, agents, request, failed));
             EvaluateHardLimits(entry, bindings, agents, failed);
             EvaluateCooldowns(entry, bindings, initiatorRole, request, failed);
+
+            // ARCHITECTURE-V2 section 16.1 rule 3: the beat's place is resolved from the declared location, the role the
+            // beat's own movements gather everyone to, or the initiator; and every bound role must be there OR be brought
+            // there by a movement the storylet itself declares (move/move_to). A role that would have to be teleported
+            // makes the candidate INELIGIBLE instead; that movement is not silent, it commits with the beat.
+            var movements = DeclaredMovements.Of(storylet);
+            sceneLocationId = ScenePlacement.TryResolve(storylet, bindings, agents, request.Places, entry.Id);
+            if (sceneLocationId is null)
+            {
+                failed.Add("presence:scene");
+            }
+            else
+            {
+                foreach (var missing in ScenePlacement.MissingRoles(bindings, agents, sceneLocationId, movements))
+                {
+                    failed.Add($"presence:{missing}");
+                }
+
+                arrivedAgentIds = ScenePlacement.ArrivedAgentIds(
+                    ScenePlacement.ArrivedRoles(movements, bindings, agents, sceneLocationId),
+                    bindings);
+            }
         }
 
         if (failed.Count > 0)
@@ -303,9 +358,14 @@ public static class StoryletSelector
             return new Evaluation(entry, 
                 new EligibilityCandidate(entry.Id, bindings, false, failed, intentionStrength, 0m, 0m, 0m, 0m),
                 bindings,
-                boundaryIds);
+                boundaryIds,
+                sceneLocationId,
+                arrivedAgentIds);
         }
 
+        // Interest is evaluated PER CANDIDATE under the candidate's own role bindings, which is what makes a
+        // state-scaled rung weight possible: the same storylet expression resolves differently depending on whom the
+        // roles bind and what their needs are. A constant payload ("10") is simply a literal expression.
         var interestValue = CelEvaluator.Evaluate(
             CelParser.Parse(storylet.Interest),
             request.State,
@@ -318,15 +378,18 @@ public static class StoryletSelector
                 $"Kind='Storylet', EntryId='{entry.Id}' field 'interest': expected Number, got {interestValue.GetType().Name}.");
         }
 
+        // Interest may be authored as a function of live state (W7 Option A), so a candidate's expression can evaluate
+        // below zero for some bindings even though the catalog is valid. Clamp to zero instead of rejecting the whole
+        // selection: salience already treats zero as "not drawable", and the clamp keeps the expression total over the
+        // whole legal state range. It is never negative and the clamped value is what the journal reports.
         if (interest < 0m)
         {
-            throw new DramaConfigurationException(
-                "DRAMA-CEL-003",
-                $"Kind='Storylet', EntryId='{entry.Id}' field 'interest': {interest} is negative.");
+            interest = 0m;
         }
 
         var envelopeFit = IntensityExecutor.EnvelopeFit(storylet.IntensityBand, request.IntensityWindow);
         var tendencyBias = TendencyBias(entry, request);
+        // ARCHITECTURE-V2 section 11.2: exactly the five-term product. A sixth term is a design change, not a bug fix.
         var salience = intentionStrength * interest * envelopeFit * tendencyBias;
 
         return new Evaluation(entry, 
@@ -341,7 +404,13 @@ public static class StoryletSelector
                 tendencyBias,
                 salience),
             bindings,
-            boundaryIds);
+            boundaryIds,
+            sceneLocationId
+                ?? throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"Storylet '{entry.Id}' is eligible with no scene location; a beat always happens somewhere "
+                    + "(ARCHITECTURE-V2 section 16.1)."),
+            arrivedAgentIds);
     }
 
     private static SortedDictionary<string, string>? ChooseBinding(

@@ -1,4 +1,4 @@
-using DreamGenClone.Domain.RolePlay;
+﻿using DreamGenClone.Domain.RolePlay;
 using DreamGenClone.Infrastructure.Configuration;
 using DreamGenClone.Infrastructure.RolePlay;
 using DreamGenClone.Web.Application.RolePlay;
@@ -175,7 +175,7 @@ public sealed class CharacterIdentityBuildServiceTests
             await repo.UpsertStepAsync(validate);
 
             // Selecting a different front re-opens Front, which withdraws the artifact Validate was measured
-            // against — the recorded decision goes with it, so the next candidate cannot inherit it.
+            // against â€” the recorded decision goes with it, so the next candidate cannot inherit it.
             await service.ReRunStepAsync(build.Id, CharacterIdentityBuildStep.Front);
 
             var cleared = (await repo.ListStepsAsync(build.Id))
@@ -245,7 +245,7 @@ public sealed class CharacterIdentityBuildServiceTests
         {
             var build = await StartBuildWithFrontAsync(service, assets);
 
-            // The chain the user actually produced: front candidate → de-clothe → crop → enhance.
+            // The chain the user actually produced: front candidate â†’ de-clothe â†’ crop â†’ enhance.
             AddImage(assets, "de-clothed", "front-candidate", MediaEditOperationKind.Edit);
             AddImage(assets, "cropped", "de-clothed", MediaEditOperationKind.Crop);
             AddImage(assets, "enhanced", "cropped", MediaEditOperationKind.Enhance);
@@ -410,8 +410,13 @@ public sealed class CharacterIdentityBuildServiceTests
         }
     }
 
+    /// <summary>
+    /// An image whose line of descent does not reach this build's Front artifact is still the operator's to choose:
+    /// refusing it made the picker a dead end for any image whose edit source had been deleted (report, 2026-11-11).
+    /// Nothing is invented either â€” the three pipeline steps claim nothing and the image records WHY.
+    /// </summary>
     [Fact]
-    public async Task SetCanonicalFront_RefusesAnImageThatDoesNotDeriveFromTheFrontArtifact()
+    public async Task SetCanonicalFront_AcceptsAnImageWhoseDescentCannotBeVerified_AndClaimsNoStep()
     {
         var (service, _, assets, dbPath) = CreateServiceWithAssets();
         try
@@ -429,10 +434,26 @@ public sealed class CharacterIdentityBuildServiceTests
             });
             AddImage(assets, "orphan", "other-candidate", MediaEditOperationKind.Crop);
 
-            var ex = await Assert.ThrowsAsync<InvalidOperationException>(
-                () => service.SetCanonicalFrontAsync(build.Id, "orphan"));
+            var updated = await service.SetCanonicalFrontAsync(build.Id, "orphan");
 
-            Assert.Contains("does not derive from the Front step's output", ex.Message, StringComparison.Ordinal);
+            Assert.Equal("orphan", updated.CanonicalFrontAssetId);
+
+            var steps = await service.ListStepsAsync(build.Id);
+            foreach (var step in new[]
+                     {
+                         CharacterIdentityBuildStep.GarmentRemoval,
+                         CharacterIdentityBuildStep.Crop,
+                         CharacterIdentityBuildStep.Enhance
+                     })
+            {
+                var row = steps.Single(s => s.Step == step);
+                Assert.Equal(CharacterIdentityBuildStepStatus.Skipped, row.Status);
+                Assert.Null(row.OutputArtifactId);
+            }
+
+            // The image says why none of the three is claimed, so the panel never reads as "the operator skipped them".
+            var pipeline = ParsePipeline(assets.PipelineSteps["orphan"]);
+            Assert.Contains("not at the Front step's output", pipeline.LineageNote!, StringComparison.Ordinal);
         }
         finally
         {
@@ -441,7 +462,7 @@ public sealed class CharacterIdentityBuildServiceTests
     }
 
     [Fact]
-    public async Task SetCanonicalFront_RefusesAnImageWhoseProvenanceCannotBeRead()
+    public async Task SetCanonicalFront_AcceptsAnImageWhoseProvenanceCannotBeRead()
     {
         var (service, _, assets, dbPath) = CreateServiceWithAssets();
         try
@@ -457,10 +478,11 @@ public sealed class CharacterIdentityBuildServiceTests
                 Sha256 = "sha-unknown-origin"
             });
 
-            var ex = await Assert.ThrowsAsync<InvalidOperationException>(
-                () => service.SetCanonicalFrontAsync(build.Id, "unknown-origin"));
+            var updated = await service.SetCanonicalFrontAsync(build.Id, "unknown-origin");
 
-            Assert.Contains("no recorded provenance", ex.Message, StringComparison.Ordinal);
+            Assert.Equal("unknown-origin", updated.CanonicalFrontAssetId);
+            var pipeline = ParsePipeline(assets.PipelineSteps["unknown-origin"]);
+            Assert.Contains("provenance", pipeline.LineageNote!, StringComparison.OrdinalIgnoreCase);
         }
         finally
         {
@@ -469,7 +491,7 @@ public sealed class CharacterIdentityBuildServiceTests
     }
 
     [Fact]
-    public async Task SetCanonicalFront_RefusesAnImageWhoseRecordedSourceIsNotInTheFrontContainer()
+    public async Task SetCanonicalFront_AcceptsAnImageWhoseRecordedSourceIsNotInTheFrontContainer()
     {
         var (service, _, assets, dbPath) = CreateServiceWithAssets();
         try
@@ -477,15 +499,115 @@ public sealed class CharacterIdentityBuildServiceTests
             var build = await StartBuildWithFrontAsync(service, assets);
             AddImage(assets, "from-nowhere", null, MediaEditOperationKind.Crop, sourceSha256: "sha-of-a-file-nobody-has");
 
-            var ex = await Assert.ThrowsAsync<InvalidOperationException>(
-                () => service.SetCanonicalFrontAsync(build.Id, "from-nowhere"));
+            var updated = await service.SetCanonicalFrontAsync(build.Id, "from-nowhere");
 
-            Assert.Contains("not an image of front asset", ex.Message, StringComparison.Ordinal);
+            Assert.Equal("from-nowhere", updated.CanonicalFrontAssetId);
+            var pipeline = ParsePipeline(assets.PipelineSteps["from-nowhere"]);
+            Assert.Contains("not an image of front asset", pipeline.LineageNote!, StringComparison.Ordinal);
         }
         finally
         {
             Cleanup(dbPath);
         }
+    }
+
+    [Fact]
+    public async Task SetCanonicalFront_ChangingTheFront_ResetsTheAnglesAndTheLaterSteps()
+    {
+        var (service, _, assets, dbPath) = CreateServiceWithAssets();
+        try
+        {
+            var build = await StartBuildWithFrontAsync(service, assets);
+            AddImage(assets, "first", "front-candidate", MediaEditOperationKind.Enhance);
+            build = await service.SetCanonicalFrontAsync(build.Id, "first");
+
+            // A face view built from that front.
+            await SeedAcceptedAngleAsync(dbPath, build.Id, CharacterIdentityAngleView.ProfileLeft);
+
+            AddImage(assets, "second", "front-candidate", MediaEditOperationKind.Crop);
+            build = await service.SetCanonicalFrontAsync(build.Id, "second");
+
+            Assert.Equal("second", build.CanonicalFrontAssetId);
+            // The angle described the OLD face; it cannot survive the switch.
+            Assert.Empty(await ListAnglesAsync(dbPath, build.Id));
+        }
+        finally
+        {
+            Cleanup(dbPath);
+        }
+    }
+
+    [Fact]
+    public async Task ClearCanonicalFront_RemovesTheChoiceTheAnglesAndTheDerivedSteps()
+    {
+        var (service, _, assets, dbPath) = CreateServiceWithAssets();
+        try
+        {
+            var build = await StartBuildWithFrontAsync(service, assets);
+            AddImage(assets, "enhanced", "front-candidate", MediaEditOperationKind.Enhance);
+            build = await service.SetCanonicalFrontAsync(build.Id, "enhanced");
+            await SeedAcceptedAngleAsync(dbPath, build.Id, CharacterIdentityAngleView.ThreeQuarterLeft);
+
+            var cleared = await service.ClearCanonicalFrontAsync(build.Id);
+
+            Assert.True(string.IsNullOrWhiteSpace(cleared.CanonicalFrontAssetId));
+            Assert.Equal(CharacterIdentityBuildStep.GarmentRemoval, cleared.CurrentStep);
+            Assert.Empty(await ListAnglesAsync(dbPath, build.Id));
+
+            var steps = await service.ListStepsAsync(build.Id);
+            foreach (var step in new[]
+                     {
+                         CharacterIdentityBuildStep.GarmentRemoval,
+                         CharacterIdentityBuildStep.Crop,
+                         CharacterIdentityBuildStep.Enhance,
+                         CharacterIdentityBuildStep.Angles,
+                         CharacterIdentityBuildStep.Promote
+                     })
+            {
+                var row = steps.Single(s => s.Step == step);
+                Assert.Equal(CharacterIdentityBuildStepStatus.NotStarted, row.Status);
+                Assert.Null(row.InputArtifactId);
+                Assert.Null(row.OutputArtifactId);
+            }
+
+            // The candidate the build started from is untouched: undo the CHOICE, not the pipeline's first steps.
+            var front = steps.Single(s => s.Step == CharacterIdentityBuildStep.Front);
+            Assert.Equal(CharacterIdentityBuildStepStatus.Complete, front.Status);
+            Assert.Equal("front-candidate", front.OutputArtifactId);
+            var validate = steps.Single(s => s.Step == CharacterIdentityBuildStep.Validate);
+            Assert.Equal(CharacterIdentityBuildStepStatus.Complete, validate.Status);
+
+            // Clearing again is the state the caller asked for, not an error.
+            var again = await service.ClearCanonicalFrontAsync(build.Id);
+            Assert.True(string.IsNullOrWhiteSpace(again.CanonicalFrontAssetId));
+        }
+        finally
+        {
+            Cleanup(dbPath);
+        }
+    }
+
+    /// <summary>Seeds one accepted angle row the way the angles service writes it, so the reset has something to delete.</summary>
+    private static async Task SeedAcceptedAngleAsync(
+        string dbPath, string buildId, CharacterIdentityAngleView view)
+    {
+        var options = Options.Create(new PersistenceOptions { ConnectionString = $"Data Source={dbPath};Pooling=False" });
+        var repository = new CharacterIdentityBuildRepository(options);
+        await repository.UpsertAngleAsync(new CharacterIdentityAngleRecord
+        {
+            BuildId = buildId,
+            View = view,
+            Status = CharacterIdentityAngleStatus.Accepted
+        });
+    }
+
+    /// <summary>The build's angle records, read straight from the repository the service uses.</summary>
+    private static async Task<IReadOnlyList<CharacterIdentityAngleRecord>> ListAnglesAsync(
+        string dbPath, string buildId)
+    {
+        var options = Options.Create(new PersistenceOptions { ConnectionString = $"Data Source={dbPath};Pooling=False" });
+        var repository = new CharacterIdentityBuildRepository(options);
+        return await repository.ListAnglesAsync(buildId);
     }
 
     [Fact]
@@ -517,7 +639,7 @@ public sealed class CharacterIdentityBuildServiceTests
 
     /// <summary>
     /// B121-011a's exit criterion: a second target kind walks its own plan with no change to this machinery.
-    /// The plan below is deliberately not the face pipeline — four steps, a different terminal step — and is
+    /// The plan below is deliberately not the face pipeline â€” four steps, a different terminal step â€” and is
     /// written for a kind the app does not ship, because since B-122 Phase 0 the Body kind has a seeded plan
     /// of its own. The order, the step set and the end of the build can only have come from the plan.
     /// </summary>
@@ -592,7 +714,7 @@ public sealed class CharacterIdentityBuildServiceTests
     }
 
     /// <summary>
-    /// A build whose Front step is complete and whose front container is set — the state the user is in
+    /// A build whose Front step is complete and whose front container is set â€” the state the user is in
     /// when they approve a canonical front in Panel B. The container holds the candidate the Front step
     /// chose, which is where the derived chain has to end.
     /// </summary>

@@ -567,9 +567,10 @@ public sealed class ImageStepBlueprintFactoryTests
     }
 
     /// <summary>
-    /// A body view is composed through the SAME step as every other surface, so it declares the three elements the
-    /// asset manager's image composition offers — Face, Body and Pose — and nothing else. The face and body read from
-    /// the character's approved pack, the same store the body render conditions identity and build from.
+    /// A body view is composed through the SAME step as every other surface, so it declares the elements the asset
+    /// manager's image composition offers — Face, Body, Wardrobe and Pose. The face and body read from the character's
+    /// approved pack, the same store the body render conditions identity and build from; the wardrobe is a reference
+    /// image the render wears, from the pack or from an image the app already holds.
     /// </summary>
     [Fact]
     public void BodyView_DeclaresTheFaceBodyAndPoseSlotsFromThePack()
@@ -578,7 +579,7 @@ public sealed class ImageStepBlueprintFactoryTests
 
         Assert.Equal(ImageStepKind.BodyView, blueprint.StepKind);
         Assert.Equal(
-            [ImageStepSlotKind.Face, ImageStepSlotKind.Body, ImageStepSlotKind.Pose],
+            [ImageStepSlotKind.Face, ImageStepSlotKind.Body, ImageStepSlotKind.Wardrobe, ImageStepSlotKind.Pose],
             blueprint.Slots.Select(slot => slot.SlotKind));
 
         foreach (var slotKind in new[] { ImageStepSlotKind.Face, ImageStepSlotKind.Body })
@@ -588,6 +589,19 @@ public sealed class ImageStepBlueprintFactoryTests
             Assert.Equal(Becky.ActorKey, slot.ActorKey);
             Assert.False(slot.Required);
         }
+
+        // The wardrobe tab the operator asked for, with the sources the render can actually resolve: a pack wardrobe
+        // asset, an APPROVED wardrobe asset of the library, or an image the app holds.
+        var wardrobe = blueprint.Slots.Single(slot => slot.SlotKind == ImageStepSlotKind.Wardrobe);
+        Assert.Equal(
+            [
+                ImageStepReferenceSourceKind.IdentityPackAsset,
+                ImageStepReferenceSourceKind.ApprovedSceneAsset,
+                ImageStepReferenceSourceKind.AppImage
+            ],
+            wardrobe.AllowedSources);
+        Assert.Equal(Becky.ActorKey, wardrobe.ActorKey);
+        Assert.False(wardrobe.Required);
 
         var pose = blueprint.Slots.Single(slot => slot.SlotKind == ImageStepSlotKind.Pose);
         Assert.Equal([ImageStepReferenceSourceKind.PoseLibrarySkeleton], pose.AllowedSources);

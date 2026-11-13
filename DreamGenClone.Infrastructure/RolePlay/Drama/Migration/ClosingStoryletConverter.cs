@@ -76,7 +76,11 @@ public static class ClosingStoryletConverter
             Interest: "1",
             Tags: ["content:closing", "closing:" + spec.BasinId],
             Checks: [],
-            Effects: [],
+            // ARCHITECTURE-V2 section 16.1 rule 3 (amended 2026-11-10): the ending stages the three of them, so it
+            // declares the gathering itself - the other man and the husband come to the wife - instead of relying on a
+            // scene that teleports them in. The beat's recorded place is therefore her place, and the declared movement
+            // is what makes its cast co-present.
+            Effects: ["move_to('other', 'wife')", "move_to('husband', 'wife')"],
             Contract: new StoryletContract([spec.Summary], [], "Stop when the closing is told.", []),
             Tempo: "tempo.linger",
             IntensityBand: new IntensityBand(1, 5),

@@ -70,6 +70,8 @@ public interface ISceneImageProductionService
         SceneImageExplicitness explicitness = SceneImageExplicitness.Explicit,
         CameraHolderPartsMode cameraHolderParts = CameraHolderPartsMode.None,
         string? cameraHolderPartsText = null,
+        string? finalPrompt = null,
+        SceneImagePromptStyle? finalPromptStyle = null,
         CancellationToken cancellationToken = default);
 
     Task<SceneImageProductionGroup?> GetCurrentGroupAsync(

@@ -379,18 +379,21 @@ public sealed class TempoSpanUiFlowTests
     [InlineData(SceneTempo.Steady)]
     [InlineData(SceneTempo.Push)]
     [InlineData(SceneTempo.Leap)]
-    public async Task SelectTempo_SubsequentActor_GetsPaceLine_NoSpan(SceneTempo tempo)
+    public async Task SelectTempo_SubsequentActor_GetsPaceLine_AndSpanHold(SceneTempo tempo)
     {
         var working = PopupSelectTempo(new ContinuationOverride(), tempo);
         var saved = PopupSave(working)!;
 
         var text = await PromptForAsync(PromptVariant.Character, positionInTurn: 2, saved);
 
-        // D-1: only the first actor sets the pace — position 2+ get the tempo-independent line,
-        // never the Tempo value, and never a Span directive.
+        // D-1: only the first actor sets the pace — position 2+ get the tempo-independent line
+        // and never the Tempo value.
         Assert.Contains("HARD CONSTRAINT — Subsequent actor: The first actor has set the pace — continue the beat at that pace", text);
         Assert.DoesNotContain("HARD CONSTRAINT — Tempo:", text);
-        Assert.DoesNotContain("HARD CONSTRAINT — Span", text);
+        // Debug 088 (supersedes D-1 for non-final turns): the completing actor gets the Span
+        // hold line so it cannot resolve the moment while the lead actor holds it.
+        Assert.Contains("HARD CONSTRAINT — Span: Scene.", text);
+        Assert.Contains("Do NOT bring the moment to its climax or conclusion this turn.", text);
     }
 
     [Fact]

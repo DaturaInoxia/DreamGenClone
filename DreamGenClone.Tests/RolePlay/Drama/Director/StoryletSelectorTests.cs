@@ -1,3 +1,4 @@
+using System.Text.Json;
 using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
@@ -49,6 +50,51 @@ public sealed class StoryletSelectorTests
         Assert.Equal(1m, row.EnvelopeFit);
         Assert.Equal(1m, row.TendencyBias);
         Assert.Equal(500m, row.Salience);
+    }
+
+    /// <summary>The W7 Option A rung interest: 8 at need 50, +0.5 per need point above it.</summary>
+    private const string RungInterest = "8 + (agent(wife).need.intimacy - 50) / 2";
+
+    [Theory]
+    [InlineData(50, 8)]
+    [InlineData(55, 10.5)]
+    [InlineData(65, 15.5)]
+    [InlineData(80, 23)]
+    public void Select_InterestExpressionIsEvaluatedPerCandidateUnderItsBindings(int intimacy, decimal expected)
+    {
+        var storylet = DramaFixtures.MakeStorylet(
+            "ladder.1a",
+            interest: RungInterest,
+            tags: ["ladder", "agenda:intimacy"],
+            roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)]);
+
+        var result = Select([storylet], agents: AgentsWithIntimacy(intimacy));
+
+        var row = Assert.Single(result.Report.Candidates);
+        Assert.True(row.Eligible);
+        Assert.Equal(expected, row.Interest);
+        // The journal carries the EVALUATED number, not the expression source text.
+        var json = JsonSerializer.Serialize(result.Report, DramaJson.Options);
+        Assert.Contains($"\"interest\":{expected.ToString(System.Globalization.CultureInfo.InvariantCulture)}", json, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Select_InterestExpressionBelowZeroIsClampedToZero()
+    {
+        var storylet = DramaFixtures.MakeStorylet(
+            "ladder.1a",
+            interest: RungInterest,
+            tags: ["ladder", "agenda:intimacy"],
+            roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)]);
+
+        // 8 + (0 - 50) / 2 = -17: the clamp keeps the expression total instead of failing the whole selection.
+        var outcome = TrySelect([storylet], AgentsWithIntimacy(0));
+
+        var row = Assert.Single(outcome.Report.Candidates);
+        Assert.True(row.Eligible);
+        Assert.Equal(0m, row.Interest);
+        Assert.Equal(0m, row.Salience);
+        Assert.Null(outcome.Result);
     }
 
     [Theory]
@@ -244,14 +290,89 @@ public sealed class StoryletSelectorTests
     }
 
     [Fact]
+    public void Select_EqualSalience_UsesTheSeededWeightedDrawAndReplays()
+    {
+        var a = DramaFixtures.MakeStorylet("wife.a", interest: "10", roles: [DramaFixtures.Role("wife")]);
+        var b = DramaFixtures.MakeStorylet("wife.b", interest: "10", roles: [DramaFixtures.Role("wife")]);
+        var c = DramaFixtures.MakeStorylet("wife.c", interest: "10", roles: [DramaFixtures.Role("wife")]);
+        var storylets = new[] { a, b, c };
+
+        var first = Select(storylets, seed: 42);
+        Assert.Equal("wife.c", first.Storylet.Id);
+        var draw = Assert.Single(first.Draws);
+        Assert.Equal(StoryletSelector.SelectStream, draw.StreamName);
+        Assert.Equal("select", draw.Purpose);
+
+        // Same seed and same step draw index: the selection and its journaled draw replay exactly.
+        var replay = Select(storylets, seed: 42);
+        Assert.Equal(first.Storylet.Id, replay.Storylet.Id);
+        Assert.Equal(first.Draws, replay.Draws);
+    }
+
+    [Fact]
+    public void Select_EqualSalience_DifferentSeedsDivergeAcrossSteps()
+    {
+        var a = DramaFixtures.MakeStorylet("wife.a", interest: "10", roles: [DramaFixtures.Role("wife")]);
+        var b = DramaFixtures.MakeStorylet("wife.b", interest: "10", roles: [DramaFixtures.Role("wife")]);
+        var c = DramaFixtures.MakeStorylet("wife.c", interest: "10", roles: [DramaFixtures.Role("wife")]);
+        var storylets = new[] { a, b, c };
+
+        var winners = new HashSet<string>(StringComparer.Ordinal);
+        for (ulong seed = 1; seed <= 5; seed++)
+        {
+            for (var step = 0; step <= 10; step++)
+            {
+                winners.Add(Select(storylets, seed: seed, selectDrawIndex: step).Storylet.Id);
+            }
+        }
+
+        Assert.True(winners.Count > 1, "identical-salience steps must not always pick the same candidate");
+    }
+
+    [Fact]
     public void Select_UsesTheDirectorSelectStream()
     {
-        var result = Select([DramaFixtures.MakeStorylet("wife.socialize", roles: [DramaFixtures.Role("wife")])]);
+        var a = DramaFixtures.MakeStorylet("wife.a", interest: "10", roles: [DramaFixtures.Role("wife")]);
+        var b = DramaFixtures.MakeStorylet("wife.b", interest: "10", roles: [DramaFixtures.Role("wife")]);
+
+        var result = Select([a, b]);
 
         var draw = Assert.Single(result.Draws);
         Assert.Equal(StoryletSelector.SelectStream, draw.StreamName);
         Assert.Equal(0L, draw.Index);
         Assert.InRange(draw.Value, 0m, 0.9999999999999999999999999999m);
+    }
+
+    [Fact]
+    public void Select_TendencyBiasMatchesTagsAndLeavesNonMatchingAtOne()
+    {
+        var matched = DramaFixtures.MakeStorylet(
+            "theme.a.spark",
+            tags: ["theme:a", "content:theme", "agenda:test"],
+            roles: [DramaFixtures.Role("wife")]);
+        var neutral = DramaFixtures.MakeStorylet(
+            "wife.socialize",
+            tags: ["agenda:socialize"],
+            roles: [DramaFixtures.Role("wife")]);
+        var bundle = new TendencyBundleEntry(
+            "tendency.a",
+            new TendencyBundle([new TagWeight("theme:a", 0.5m)], [], null));
+        var settings = DramaFixtures.Settings(
+            tendencies: [new TendencySetting("tendency.a", 1m)],
+            tendencyInfluence: 0.5m);
+
+        var rows = Select([matched, neutral], tendencies: [bundle], settings: settings).Report.Candidates;
+
+        Assert.Equal(1.5m, rows.Single(row => row.StoryletId == "theme.a.spark").TendencyBias);
+        Assert.Equal(1m, rows.Single(row => row.StoryletId == "wife.socialize").TendencyBias);
+    }
+
+    [Fact]
+    public void Select_NoTendencies_LeavesEveryBiasAtOne()
+    {
+        var row = Assert.Single(Select([DramaFixtures.MakeStorylet("wife.socialize", roles: [DramaFixtures.Role("wife")])]).Report.Candidates);
+
+        Assert.Equal(1m, row.TendencyBias);
     }
 
     [Fact]
@@ -376,6 +497,22 @@ public sealed class StoryletSelectorTests
         Assert.Equal(first.Report.Candidates.Select(row => row.Salience), second.Report.Candidates.Select(row => row.Salience));
     }
 
+    private static IReadOnlyList<AgentRuntime> AgentsWithIntimacy(decimal intimacy)
+    {
+        var wife = DramaFixtures.Agent("becky", "wife");
+        var dims = new SortedDictionary<string, decimal>(wife.Dims, StringComparer.Ordinal)
+        {
+            ["need.intimacy"] = intimacy,
+        };
+
+        return
+        [
+            wife with { Dims = dims },
+            DramaFixtures.Agent("dean", "other"),
+            DramaFixtures.Agent("ken", "husband", control: AgentControl.Operator),
+        ];
+    }
+
     private static SelectionResult Select(
         IReadOnlyList<StoryletEntry> storylets,
         IReadOnlyList<AgentRuntime>? agents = null,
@@ -388,7 +525,42 @@ public sealed class StoryletSelectorTests
         decimal tendencyInfluenceCap = 1m,
         ulong seed = 42UL,
         int clockMinute = 300,
-        int stepIndex = 1)
+        int stepIndex = 1,
+        int selectDrawIndex = 0)
+        => StoryletSelector.Select(Request(
+            storylets,
+            agents,
+            boundaries,
+            tendencies,
+            settings,
+            window,
+            picked,
+            cooldowns,
+            tendencyInfluenceCap,
+            seed,
+            clockMinute,
+            stepIndex,
+            selectDrawIndex));
+
+    private static SelectionOutcome TrySelect(
+        IReadOnlyList<StoryletEntry> storylets,
+        IReadOnlyList<AgentRuntime>? agents = null)
+        => StoryletSelector.TrySelect(Request(storylets, agents));
+
+    private static SelectionRequest Request(
+        IReadOnlyList<StoryletEntry> storylets,
+        IReadOnlyList<AgentRuntime>? agents = null,
+        IReadOnlyList<BoundaryRuleEntry>? boundaries = null,
+        IReadOnlyList<TendencyBundleEntry>? tendencies = null,
+        SessionSettings? settings = null,
+        IntensityWindow? window = null,
+        string? picked = null,
+        IReadOnlyDictionary<string, Cooldown>? cooldowns = null,
+        decimal tendencyInfluenceCap = 1m,
+        ulong seed = 42UL,
+        int clockMinute = 300,
+        int stepIndex = 1,
+        int selectDrawIndex = 0)
     {
         var cast = agents is null ? DramaFixtures.DefaultAgents() : agents;
         var state = DramaFixtures.State(
@@ -407,7 +579,7 @@ public sealed class StoryletSelectorTests
             }
         }
 
-        return StoryletSelector.Select(new SelectionRequest(
+        return new SelectionRequest(
             storylets,
             cast,
             intentions,
@@ -422,7 +594,8 @@ public sealed class StoryletSelectorTests
             picked,
             stepIndex,
             seed,
+            selectDrawIndex,
             0,
-            0));
+            DramaFixtures.Locations());
     }
 }

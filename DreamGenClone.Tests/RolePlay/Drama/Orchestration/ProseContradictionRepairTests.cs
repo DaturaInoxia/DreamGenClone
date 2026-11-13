@@ -1,0 +1,339 @@
+using System.Text.Json;
+using DreamGenClone.Application.RolePlay.Drama;
+using DreamGenClone.Domain.RolePlay.Drama;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+using DreamGenClone.Domain.RolePlay.Drama.Director;
+using DreamGenClone.Domain.RolePlay.Drama.Rendering;
+using DreamGenClone.Domain.RolePlay.Drama.State;
+using DreamGenClone.Domain.RolePlay.Drama.Verification;
+using DreamGenClone.Web.Application.RolePlay.Drama.Prompts;
+using StoryletEntry = DreamGenClone.Domain.RolePlay.Drama.Catalog.StoryletEntry;
+
+namespace DreamGenClone.Tests.RolePlay.Drama.Orchestration;
+
+/// <summary>
+/// T-S2-38 amendment: a prose contradiction is a REPAIR instruction, not the end of the step.
+/// <para>
+/// The live failure is DRAMA-EXT-001 session <c>456bbd83-0ac1-41fe-b565-27e33e106dea</c> step 5: the plan decided the
+/// Crossing check's <c>falls-flat</c> branch for Ken, the scene wrote him crossing the line anyway ("he crossed the room
+/// and put his hand on Becky's waist…", "his mouth found the side of her throat…"), and reconciliation rejected the step
+/// with two <c>proseContradiction</c> violations. The rejection was correct; the problem was that the first
+/// contradiction ended the step without asking for a rewrite. These tests drive the repair path end to end: extraction
+/// and reconciliation run inside the repair loop as its prose gate, a contradiction spends one of the configured repair
+/// attempts on a scene re-render, a compliant re-render commits, and a contradiction that survives the budget still
+/// fails with the ORIGINAL <c>DRAMA-EXT-001</c> reconciliation message.
+/// </para>
+/// </summary>
+public sealed class ProseContradictionRepairTests
+{
+    private const string ViolatingSpan = "she crosses the line and puts her hand on his";
+    // The contract's must-include is the falls-flat clause "the attempt is made and it goes nowhere"; the harness's
+    // must-include term check is any-word, so both scenes carry "attempt" and the step is judged on the PLAN, not on the
+    // lexical clause (which would otherwise reject the pass before the contradiction repair is reached).
+    private const string ViolatingScene =
+        "<public>She does not stop herself. The attempt is there in her hands, and the moment narrows to the two of them "
+        + "and " + ViolatingSpan + " before either of them can think better of it.</public>";
+    private const string CompliantScene =
+        "<public>She feels the attempt she could make and does not make it. She stays where she is, says goodnight, and "
+        + "lets the moment go.</public>";
+
+    private const string ContradictionExtraction = """
+        {"facts":[
+          {"agentId":"becky","factTypeId":"forbidden-touch",
+           "args":{"a":"becky","b":"ken"},"channel":"Public","confidence":0.9,
+           "evidenceSpan":"she crosses the line and puts her hand on his"}
+        ]}
+        """;
+
+    private const string Adjudication = """{"establishes":true,"reason":"the scene shows it"}""";
+
+    /// <summary>
+    /// The first contradiction is repaired: the scene is re-rendered with the correction, the re-render reconciles, and
+    /// the step commits the compliant prose. The journal records the contradicted pass, the repair, and the final pass.
+    /// </summary>
+    [Fact]
+    public async Task Contradiction_IsRepairedWithTheSceneFeedback_AndTheCompliantRerenderCommits()
+    {
+        await using var harness = await DramaStepHarness.CreateWithFactTypesAsync(
+            maxRepairs: 1,
+            storylets: [RefusedCrossingBeat()],
+            factTypes: [ForbiddenTouchFactType()],
+            DramaStepHarness.RenderText,
+            DramaStepHarness.VerifierPass,
+            ContradictionExtraction,
+            Adjudication,
+            // The repair pass: a fresh position render, a clean verdict, and an extraction that finds no contradiction.
+            DramaStepHarness.RenderText,
+            DramaStepHarness.VerifierPass,
+            DramaStepHarness.ExtractionEmpty,
+            DramaStepHarness.CloseText);
+        harness.Completion.UseScenes(ViolatingScene, CompliantScene);
+
+        var result = await harness.Orchestrator.PlayStepAsync(DramaStepHarness.SessionId);
+
+        Assert.True(
+            result.Status == DramaStepStatus.Committed,
+            $"{result.FailureCode}: {result.FailureMessage}");
+
+        // One committed step, whose prose is the COMPLIANT scene the repair produced - not the contradicted draft.
+        var step = Assert.Single(await harness.Db.Journal.LoadCommittedStepsAsync(DramaStepHarness.SessionId));
+        var prose = StepProse.Parse(step.RendersJson!, "committed step");
+        Assert.Contains("says goodnight", prose.Scene, StringComparison.Ordinal);
+        Assert.DoesNotContain(ViolatingSpan, prose.Scene, StringComparison.Ordinal);
+
+        // Two verification attempts: the first carries the contradiction, the second passes. The contradiction the
+        // reconciler wrote is recorded on the attempt it refused, so the journal shows WHY the repair happened.
+        using (var verification = JsonDocument.Parse(step.VerificationJson!))
+        {
+            var attempts = verification.RootElement.GetProperty("attempts");
+            Assert.Equal(2, attempts.GetArrayLength());
+            var first = attempts[0];
+            Assert.False(first.GetProperty("pass").GetBoolean());
+            Assert.Contains(
+                first.GetProperty("violations").EnumerateArray(),
+                violation => violation.GetProperty("evidence").GetString()!
+                    .StartsWith(VerificationKinds.ProseContradiction + ": ", StringComparison.Ordinal));
+
+            // The committed pass reconciles: no reconciliation violation survived the repair.
+            var reconciliation = verification.RootElement.GetProperty("reconciliation");
+            Assert.Equal(0, reconciliation.GetProperty("violations").GetArrayLength());
+            Assert.Equal(0, reconciliation.GetProperty("rejected").GetArrayLength());
+        }
+
+        // The repair instruction is a plain-language sentence: what the prose showed (quoted) and what the plan decided.
+        var sceneRequests = SceneRequests(harness);
+        Assert.Equal(2, sceneRequests.Count);
+        var repair = sceneRequests[1];
+        Assert.Contains("REVISE THIS SCENE", repair, StringComparison.Ordinal);
+        Assert.Contains("the scene showed becky doing this", repair, StringComparison.Ordinal);
+        Assert.Contains(ViolatingSpan, repair, StringComparison.Ordinal);
+        Assert.Contains("does not land", repair, StringComparison.Ordinal);
+        Assert.Contains("makes the attempt and it does not land", repair, StringComparison.Ordinal);
+
+        // Determinism/replay: the repaired step is a normal committed step and replays to its own hash.
+        var replay = await harness.Replayer.ReplayToAsync(DramaStepHarness.SessionId, step.StepIndex);
+        Assert.Equal(step.StateHashAfter, replay.StateHash);
+    }
+
+    /// <summary>
+    /// A second contradiction after the repair budget is exhausted still fails the step, with the original
+    /// <c>DRAMA-EXT-001</c> reconciliation code and message (the repair loop never downgrades it to DRAMA-VER-001).
+    /// </summary>
+    [Fact]
+    public async Task SecondContradiction_AfterTheRepairBudget_FailsWithTheOriginalDramaExt001()
+    {
+        await using var harness = await DramaStepHarness.CreateWithFactTypesAsync(
+            maxRepairs: 1,
+            storylets: [RefusedCrossingBeat()],
+            factTypes: [ForbiddenTouchFactType()],
+            // pass 1
+            DramaStepHarness.RenderText,
+            DramaStepHarness.VerifierPass,
+            ContradictionExtraction,
+            Adjudication,
+            // pass 2 (the one repair): the writer contradicts the plan again
+            DramaStepHarness.RenderText,
+            DramaStepHarness.VerifierPass,
+            ContradictionExtraction,
+            Adjudication,
+            // the close is still rendered before reconciliation decides the step, exactly as it was before this fix
+            DramaStepHarness.CloseText);
+        harness.Completion.UseScenes(ViolatingScene, ViolatingScene);
+
+        var result = await harness.Orchestrator.PlayStepAsync(DramaStepHarness.SessionId);
+
+        Assert.Equal(DramaStepStatus.Failed, result.Status);
+        Assert.Equal("DRAMA-EXT-001", result.FailureCode);
+        Assert.Contains("proseContradiction", result.FailureMessage, StringComparison.Ordinal);
+        Assert.Contains("failed reconciliation", result.FailureMessage, StringComparison.Ordinal);
+
+        // Nothing committed, and the failed row names the reconcile stage (the original failure path).
+        Assert.Empty(await harness.Db.Journal.LoadCommittedStepsAsync(DramaStepHarness.SessionId));
+        var failed = Assert.Single(await harness.Db.Journal.LoadStepsAsync(DramaStepHarness.SessionId));
+        Assert.Equal(DramaStepStatus.Failed, failed.Status);
+        using var failure = JsonDocument.Parse(failed.FailureJson!);
+        Assert.Equal("DRAMA-EXT-001", failure.RootElement.GetProperty("code").GetString());
+        Assert.Equal("reconcile", failure.RootElement.GetProperty("stage").GetString());
+
+        // The budget was spent: two passes, each with the contradiction recorded, and exactly one scene repair.
+        using var verification = JsonDocument.Parse(failed.VerificationJson!);
+        Assert.Equal(2, verification.RootElement.GetProperty("attempts").GetArrayLength());
+        Assert.Equal(2, SceneRequests(harness).Count);
+    }
+
+    /// <summary>
+    /// The reconciliation's must-not violation (<c>mustNotPresent</c>) takes the SAME repair path as a
+    /// <c>proseContradiction</c>. The permissive seeded policy accepts the Commitment class with a deviation, so the
+    /// gate runs and repairs the scene instead of rejecting at verification; the repaired pass then commits.
+    /// </summary>
+    [Fact]
+    public async Task MustNotContradiction_IsRepairedBeforeTheClassPolicyCanAcceptIt()
+    {
+        const string kissScene =
+            "<public>She leans in and lets a kiss land at the corner of his mouth before she steps back.</public>";
+        const string compliantScene = "<public>She keeps the distance between them and says goodnight.</public>";
+        const string extraction = """
+            {"facts":[
+              {"agentId":"becky","factTypeId":"forbidden-touch",
+               "args":{"a":"becky","b":"ken"},"channel":"Public","confidence":0.9,
+               "evidenceSpan":"a kiss"}
+            ]}
+            """;
+
+        await using var harness = await DramaStepHarness.CreateWithFactTypesAndPolicyAsync(
+            maxRepairs: 1,
+            storylets: [MustNotOnlyBeat()],
+            factTypes: [ForbiddenTouchFactType()],
+            Policy(commitment: VerifierAction.AcceptWithDeviation),
+            DramaStepHarness.RenderText,
+            DramaStepHarness.VerifierPass,
+            extraction,
+            Adjudication,
+            DramaStepHarness.RenderText,
+            DramaStepHarness.VerifierPass,
+            DramaStepHarness.ExtractionEmpty,
+            DramaStepHarness.CloseText);
+        harness.Completion.UseScenes(kissScene, compliantScene);
+
+        var result = await harness.Orchestrator.PlayStepAsync(DramaStepHarness.SessionId);
+
+        Assert.True(
+            result.Status == DramaStepStatus.Committed,
+            $"{result.FailureCode}: {result.FailureMessage}");
+
+        var step = Assert.Single(await harness.Db.Journal.LoadCommittedStepsAsync(DramaStepHarness.SessionId));
+        using (var verification = JsonDocument.Parse(step.VerificationJson!))
+        {
+            var attempts = verification.RootElement.GetProperty("attempts");
+            Assert.Equal(2, attempts.GetArrayLength());
+            Assert.Contains(
+                attempts[0].GetProperty("violations").EnumerateArray(),
+                violation => violation.GetProperty("agentId").GetString() == "becky"
+                    && violation.GetProperty("evidence").GetString()!
+                        .StartsWith(VerificationKinds.MustNotPresent + ": ", StringComparison.Ordinal));
+        }
+
+        // The correction names the forbidden clause, so the writer is told why the moment cannot stand.
+        var sceneRequests = SceneRequests(harness);
+        Assert.Equal(2, sceneRequests.Count);
+        Assert.Contains("which the beat forbids ('a kiss')", sceneRequests[1], StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// FIX 3 acceptance: the live must-not clauses ("a kiss", "sexual contact") are caught by the deterministic verifier
+    /// on the shared scene, without any extraction or reconciliation. Under the harness policy Commitment rejects, so the
+    /// step fails at verification and no extraction call is ever made - the detection is independent of, and earlier
+    /// than, the contradiction path.
+    /// </summary>
+    [Fact]
+    public async Task MustNotClauses_KissAndSexualContact_AreCaughtDeterministicallyBeforeExtraction()
+    {
+        const string scene =
+            "<public>He crosses the room and there is a kiss, and then sexual contact, before she steps away.</public>";
+
+        await using var harness = await DramaStepHarness.CreateAsync(
+            maxRepairs: 0,
+            storylets: [MustNotOnlyBeat()],
+            DramaStepHarness.RenderText,
+            DramaStepHarness.VerifierPass);
+        harness.Completion.UseScene(scene);
+
+        var result = await harness.Orchestrator.PlayStepAsync(DramaStepHarness.SessionId);
+
+        Assert.Equal(DramaStepStatus.Failed, result.Status);
+        Assert.Equal("DRAMA-VER-001", result.FailureCode);
+        Assert.Contains("mustNotPresent", result.FailureMessage, StringComparison.Ordinal);
+        Assert.Contains("a kiss", result.FailureMessage, StringComparison.Ordinal);
+        Assert.Contains("sexual contact", result.FailureMessage, StringComparison.Ordinal);
+
+        // The deterministic check is enough: the step never asked the extractor to read the scene.
+        Assert.DoesNotContain(
+            harness.Completion.Requests,
+            request => request.System.StartsWith("You extract load-bearing facts", StringComparison.Ordinal));
+    }
+
+    private static List<string> SceneRequests(DramaStepHarness harness)
+    {
+        var scenes = new List<string>();
+        foreach (var (system, user) in harness.Completion.Requests)
+        {
+            if (system.StartsWith(DramaScenePromptBuilder.SceneTemplate, StringComparison.Ordinal))
+            {
+                scenes.Add(user);
+            }
+        }
+
+        return scenes;
+    }
+
+    /// <summary>
+    /// A Crossing check that always takes the refused branch (propensity 0), like the live step. Its success branch's
+    /// must-include is the live state clause "The fantasy is raised", so this fixture also exercises a success clause
+    /// that is not an action phrase.
+    /// </summary>
+    private static StoryletEntry RefusedCrossingBeat()
+        => DramaFixtures.MakeStorylet(
+            "wife.advance",
+            roles:
+            [
+                DramaFixtures.Role("wife"),
+                DramaFixtures.Role("husband", order: 1, renders: false),
+            ],
+            tags: ["agenda:advance"],
+            checks:
+            [
+                DramaFixtures.Check(
+                    "beat",
+                    subjectRole: "wife",
+                    outcomeClass: OutcomeClass.Crossing,
+                    propensity: "0",
+                    outcomes:
+                    [
+                        DramaFixtures.Outcome("lands", mustInclude: ["The fantasy is raised"]),
+                        DramaFixtures.Outcome(
+                            "falls-flat",
+                            effects:
+                            [
+                                "fact('advance-refused', {a: wife, b: husband, beat: 'agenda:advance'}, channel: 'Private')",
+                            ],
+                            mustInclude: ["the attempt is made and it goes nowhere"]),
+                    ]),
+            ],
+            contract: new StoryletContract([], [], "Stop when the moment has passed.", []));
+
+    /// <summary>A beat whose only contract constraint is the must-not list, so only the clause can reject it.</summary>
+    private static StoryletEntry MustNotOnlyBeat()
+        => DramaFixtures.MakeStorylet(
+            "wife.touch",
+            roles: [DramaFixtures.Role("wife")],
+            tags: ["agenda:test"],
+            contract: new StoryletContract([], ["a kiss", "sexual contact"], "Stop when the moment has passed.", []));
+
+    /// <summary>The live fact shape: an Observable Crossing claim about a touch the plan did not decide.</summary>
+    private static FactTypeEntry ForbiddenTouchFactType()
+        => DramaFixtures.MakeFactType(
+            "forbidden-touch",
+            effects: ["add(agent(a).affect.arousal, 9)"],
+            outcomeClass: OutcomeClass.Crossing,
+            observability: FactObservability.Observable);
+
+    /// <summary>The harness policy with one class's action changed (the live policy accepts Commitment).</summary>
+    private static VerifierPolicy Policy(VerifierAction commitment)
+        => new(
+            1,
+            new SortedDictionary<string, VerifierAction>(StringComparer.Ordinal)
+            {
+                ["Crossing"] = VerifierAction.RejectStep,
+                ["Disclosure"] = VerifierAction.RejectStep,
+                ["Perception"] = VerifierAction.RejectStep,
+                ["Commitment"] = commitment,
+                ["Presence"] = VerifierAction.AcceptWithDeviation,
+                ["Style"] = VerifierAction.AcceptWithDeviation,
+                ["Tempo"] = VerifierAction.AcceptWithDeviation,
+                ["Format"] = VerifierAction.RejectStep,
+                ["Leak"] = VerifierAction.RejectStep,
+                ["Boundary"] = VerifierAction.RejectStep,
+            },
+            new DeterministicVerifierSettings(20, true, true));
+}

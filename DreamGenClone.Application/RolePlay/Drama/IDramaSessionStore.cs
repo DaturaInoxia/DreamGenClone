@@ -38,7 +38,8 @@ public sealed record DramaSessionRecord(
     int ProjectionStepIndex,
     string? CompletionJson,
     DateTime CreatedUtc,
-    DateTime UpdatedUtc);
+    DateTime UpdatedUtc,
+    string ResolvedSetupJson = "");
 
 /// <summary>B-170 DATA-MODEL section 2.4: the persisted genesis seed.</summary>
 public sealed record DramaGenesisSeedRecord(

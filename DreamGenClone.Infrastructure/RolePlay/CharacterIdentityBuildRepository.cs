@@ -513,6 +513,36 @@ public sealed class CharacterIdentityBuildRepository : ICharacterIdentityBuildRe
             throw new InvalidOperationException($"Angle attempt '{attemptId}' was not found.");
     }
 
+    public async Task DeleteAnglesAsync(string buildId, CancellationToken cancellationToken = default)
+    {
+        Require(buildId, "Build id");
+        await using var connection = await OpenAsync(cancellationToken);
+        await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken);
+
+        // Attempts first: they name an angle id, and a half-deleted pair would leave attempts of a view that no
+        // longer exists on the build.
+        await using (var attempts = connection.CreateCommand())
+        {
+            attempts.Transaction = transaction;
+            attempts.CommandText = """
+                DELETE FROM CharacterIdentityAngleAttempts WHERE AngleId IN
+                    (SELECT Id FROM CharacterIdentityAngles WHERE BuildId = $buildId);
+                """;
+            attempts.Parameters.AddWithValue("$buildId", buildId.Trim());
+            await attempts.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        await using (var angles = connection.CreateCommand())
+        {
+            angles.Transaction = transaction;
+            angles.CommandText = "DELETE FROM CharacterIdentityAngles WHERE BuildId = $buildId;";
+            angles.Parameters.AddWithValue("$buildId", buildId.Trim());
+            await angles.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+    }
+
     private async Task<SqliteConnection> OpenAsync(CancellationToken cancellationToken)
     {
         var connection = new SqliteConnection(_connectionString);

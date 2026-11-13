@@ -9,7 +9,12 @@ using ArcRecognizerPass = DreamGenClone.Domain.RolePlay.Drama.Director.ArcRecogn
 
 namespace DreamGenClone.Domain.RolePlay.Drama.Journal;
 
-/// <summary>The inputs of one commit (ARCHITECTURE-V2 section 7 stage 10).</summary>
+/// <summary>
+/// The inputs of one commit (ARCHITECTURE-V2 section 7 stage 10). <paramref name="WithheldOutcomeCheckIds"/> is the
+/// step's withheld set in the vocabulary of <see cref="WithheldOutcomeKeys"/>: a planned check id whose branch the
+/// extraction did not confirm, or a fact-type key whose prose-originated claim is <c>Interpretive</c> and plan-less
+/// (ARCHITECTURE-V2 section 14, amended 2026-11-10). Either way the named effects are not applied.
+/// </summary>
 public sealed record CommitInput(
     DramaState State,
     StepPlan Plan,
@@ -21,9 +26,11 @@ public sealed record CommitInput(
     TimeframeProfile Timeframe,
     SessionSettings Settings,
     IReadOnlyDictionary<string, decimal> LocationPrivacy,
+    LocationMap Locations,
     RecentBeatWindow Recent,
     string SceneLocationId,
-    Func<string> NextFactId);
+    Func<string> NextFactId,
+    IReadOnlyList<string>? WithheldOutcomeCheckIds = null);
 
 /// <summary>One entry of the ordered commit log, so the fixed ARCH-7 order is observable and testable.</summary>
 public sealed record CommitStep(string Stage, string Detail);
@@ -39,15 +46,17 @@ public sealed record CommitResult(
     IReadOnlyList<CooldownUpdate> Cooldowns,
     IReadOnlyList<MoveUpdate> Moves,
     IReadOnlyList<ArcInstance> Arcs,
-    Completion? Completion);
+    Completion? Completion,
+    IReadOnlyList<PresenceRejection> PresenceRejections);
 
 /// <summary>
-/// B-170 T-S2-33 / ARCHITECTURE-V2 section 7 stage 10: the state committer. It applies a step in the fixed order —
+/// B-170 T-S2-33 / ARCHITECTURE-V2 section 7 stage 10: the state committer. It applies a step in the fixed order â€”
 /// <b>effects</b> (storylet effects then the committed outcome branches), <b>perception</b> (a perceiver's belief updates
 /// before any influence on that perceiver), <b>milestones</b> (the storylet's declared milestone facts), <b>arc
-/// recognition</b>, and <b>cooldowns</b> — and returns a new <see cref="DramaState"/> plus every delta. A reached basin
-/// schedules the closing storylet. Pure: it reads the pre-step state for every effect (the deltas compose), never mutates
-/// the input state, never reads a wall clock, and never generates an id (the caller supplies the id sequence).
+/// recognition</b>, and <b>cooldowns</b> â€” and returns a new <see cref="DramaState"/> plus every delta. A reached basin
+/// closes that arc; the session's closing is scheduled only at the timeline's end. Pure: it reads the pre-step state for
+/// every effect (the deltas compose), never mutates the input state, never reads a wall clock, and never generates an id
+/// (the caller supplies the id sequence).
 /// </summary>
 public static class StateCommitter
 {
@@ -89,6 +98,7 @@ public static class StateCommitter
         ArgumentNullException.ThrowIfNull(input.Timeframe);
         ArgumentNullException.ThrowIfNull(input.Settings);
         ArgumentNullException.ThrowIfNull(input.LocationPrivacy);
+        ArgumentNullException.ThrowIfNull(input.Locations);
         ArgumentNullException.ThrowIfNull(input.Recent);
         ArgumentNullException.ThrowIfNull(input.NextFactId);
         ArgumentException.ThrowIfNullOrWhiteSpace(input.SceneLocationId);
@@ -100,6 +110,16 @@ public static class StateCommitter
         var milestoneUpdates = new List<MilestoneUpdate>();
         var cooldownUpdates = new List<CooldownUpdate>();
         var moves = new List<MoveUpdate>();
+        var presenceRejections = new List<PresenceRejection>();
+
+        // The map as this commit changes it. Presence facts move agents before perception runs, so a character who walks
+        // out mid-beat is no longer a perceiver of what happens after they left (ARCHITECTURE-V2 section 16.1 rule 4);
+        // the moves themselves still reach the state through the journaled delta like every effect move.
+        var workingLocations = new SortedDictionary<string, string?>(StringComparer.Ordinal);
+        foreach (var pair in input.State.Agents)
+        {
+            workingLocations[pair.Key] = pair.Value.LocationId;
+        }
 
         var context = new EffectContext(input.Plan.StepIndex, input.Plan.ClockEnd, Provenance, input.NextFactId);
         var view = new StateCelView(input.State, input.Settings, input.LocationPrivacy, input.Recent);
@@ -110,28 +130,23 @@ public static class StateCommitter
             bindings[pair.Key] = pair.Value;
         }
 
+        // A8-01: a check the extraction did not confirm has no prose behind it, so its branch's effects and its
+        // outcome-gated milestones are not applied. The step's own effects, its confirmed branches and its accepted
+        // prose facts still commit. The orchestrator journals the withheld decision as a deviation.
+        HashSet<string>? withheld = null;
+        if (input.WithheldOutcomeCheckIds is { Count: > 0 })
+        {
+            withheld = new HashSet<string>(input.WithheldOutcomeCheckIds, StringComparer.Ordinal);
+        }
+
         // A fact read back through the journal carries its args as JsonElement nodes; the rest of the engine treats an
         // argument as a string or a decimal (DATA-MODEL 6.3). That mismatch silently broke fact matching: a replayed
         // fact's arg is a JSON node, a pattern variable is a string, so exists(fact('desire-spoken', {a: wife})) compared
         // two different types and answered false. Normalising keeps one shape for the whole state. The serialised form is
-        // unchanged, so the canonical hash is unaffected.
+        // unchanged, so the canonical hash is unaffected. FactArgs rejects anything the data model cannot carry (a
+        // boolean or null) instead of letting an untyped node reach the next prompt.
         static Fact NormaliseFact(Fact fact)
-    {
-        var normalised = new SortedDictionary<string, object>(StringComparer.Ordinal);
-        foreach (var pair in fact.Args)
-        {
-            normalised[pair.Key] = pair.Value switch
-            {
-                System.Text.Json.JsonElement element when element.ValueKind == System.Text.Json.JsonValueKind.String
-                    => element.GetString()!,
-                System.Text.Json.JsonElement element when element.ValueKind == System.Text.Json.JsonValueKind.Number
-                    => element.GetDecimal(),
-                _ => pair.Value,
-            };
-        }
-
-        return fact with { Args = normalised };
-    }
+            => fact with { Args = FactArgs.RequireAll(fact.Args, fact.FactTypeId, "an engine effect") };
 
     void Absorb(StateDelta delta)
         {
@@ -152,6 +167,12 @@ public static class StateCommitter
 
         foreach (var check in input.Plan.Checks)
         {
+            if (withheld is not null && withheld.Contains(check.CheckId))
+            {
+                steps.Add(new CommitStep("effects", $"outcome-withheld:{check.CheckId}"));
+                continue;
+            }
+
             var outcome = FindOutcome(input.Storylet, check);
             foreach (var source in outcome.Effects)
             {
@@ -166,8 +187,59 @@ public static class StateCommitter
         // --- Stage 1b: the reconciled extraction facts accepted for this step (prose- or operator-originated). ---
         foreach (var fact in committedFacts)
         {
-            newFacts.Add(fact);
-            steps.Add(new CommitStep("extract", fact.FactId));
+            // ARCHITECTURE-V2 section 14 (amended 2026-11-10): a prose-originated claim of an Interpretive type that the
+            // plan did not decide is withheld - the same withheld set an unconfirmed outcome uses, keyed by fact type.
+            // The claim itself does not enter state, so none of its declared effects, its perceiver influence, or its
+            // milestone/arc eligibility can move the state: the prose stands and the state does not move. The
+            // orchestrator journals the key and the deviation.
+            if (withheld is not null && withheld.Contains(WithheldOutcomeKeys.Fact(fact.FactTypeId)))
+            {
+                steps.Add(new CommitStep("extract", $"fact-withheld:{fact.FactTypeId}"));
+                continue;
+            }
+
+            // The orchestrator has already discarded malformed extraction facts; this is the commit-boundary assertion
+            // that keeps one from ever entering state as an untyped JsonElement (DATA-MODEL 6.3), with a message that
+            // still names the fact type and argument if an implementation slips one through.
+            var typed = fact with
+            {
+                Args = FactArgs.RequireAll(fact.Args, fact.FactTypeId, "extraction"),
+            };
+            newFacts.Add(typed);
+            steps.Add(new CommitStep("extract", typed.FactId));
+        }
+
+        // --- Stage 1c: presence (ARCHITECTURE-V2 section 16.1 rule 4, amended 2026-11-10; third amendment
+        // 2026-11-10). Every committed presence fact - engine-authored or prose-originated - is applied to the working
+        // agent locations on the same path a MoveUpdate effect takes, so the journaled moves delta is the one record of
+        // who went where. A destination the scenario does not declare, a place the adjacency graph does not reach, or a
+        // departure with no destination refuses THAT movement with a named code: the prose stands, nobody moves, and
+        // the step continues. A character goes off stage only through the explicit off-stage destination; nothing sets
+        // LocationId null by omission. This is the defect cause (a) of session 2922374f, where moved/arrived/left
+        // carried no effects and the committer only moved agents for MoveUpdate, so the prose relocated everyone and
+        // the state never did. ---
+        var presence = PresenceResolver.Apply(
+            newFacts,
+            workingLocations,
+            input.SceneLocationId,
+            input.Locations,
+            (factTypeId, _) => FindFactTypeOrNull(input.FactTypes, factTypeId));
+        if (presence.Moves.Count > 0)
+        {
+            moves.AddRange(presence.Moves);
+            foreach (var move in presence.Moves)
+            {
+                steps.Add(new CommitStep("presence", move.LocationId is null ? $"{move.AgentId}:off-stage" : $"{move.AgentId}:{move.LocationId}"));
+            }
+        }
+
+        if (presence.Rejections.Count > 0)
+        {
+            presenceRejections.AddRange(presence.Rejections);
+            foreach (var rejection in presence.Rejections)
+            {
+                steps.Add(new CommitStep("presence-rejected", rejection.Code));
+            }
         }
 
         // --- Stage 2a: the fact types' own effects, read with the fact's args bound. ---
@@ -196,7 +268,10 @@ public static class StateCommitter
             steps.Add(new CommitStep("effects", $"fact-type:{fact.FactTypeId}"));
         }
 
-        // --- Stage 2b: perception. For each perceiver, belief updates run before that perceiver's influence effects. ---
+        // --- Stage 2b: perception. For each perceiver, belief updates run before that perceiver's influence effects. A
+        // Private fact's perceivers are the agents its args name (the same resolution the view builder uses for a private
+        // fact), so its holder can form a belief from it and nobody else perceives it. A Covert fact keeps its actor and
+        // noticers; a Public fact keeps the scene-location rule; a Backstory fact stays unperceived. ---
         var perceivable = new List<Fact>(newFacts);
         foreach (var fact in perceivable)
         {
@@ -206,12 +281,12 @@ public static class StateCommitter
             }
 
             var factType = FindFactType(input.FactTypes, fact.FactTypeId);
-            if (factType.Influence.Count == 0 || fact.Channel == FactChannels.Private || fact.Channel == FactChannels.Backstory)
+            if (factType.Influence.Count == 0 || fact.Channel == FactChannels.Backstory)
             {
                 continue;
             }
 
-            var perceivers = Perceivers(input, fact);
+            var perceivers = Perceivers(input, fact, workingLocations);
             foreach (var perceiver in perceivers)
             {
                 foreach (var influence in factType.Influence)
@@ -258,6 +333,11 @@ public static class StateCommitter
         var committedOutcomes = new HashSet<string>(StringComparer.Ordinal);
         foreach (var check in input.Plan.Checks)
         {
+            if (withheld is not null && withheld.Contains(check.CheckId))
+            {
+                continue;
+            }
+
             committedOutcomes.Add(check.OutcomeId);
         }
 
@@ -343,7 +423,12 @@ public static class StateCommitter
         int? untilStep = null;
         if (declared.Steps is not null)
         {
-            untilStep = input.Plan.StepIndex + declared.Steps.Value;
+            // N steps must block the N steps AFTER the committing one. Eligibility rejects while
+            // StepIndex < UntilStep (StoryletSelector), so UntilStep is the first ALLOWED step: commit at S with
+            // steps: N writes S + N + 1, blocking S+1..S+N. Without the +1 a 1-step cooldown blocked nothing (the very
+            // next step matched S+1 < S+1 = false). The minutes side already reads the same way, because UntilMinute is
+            // the first allowed clock minute (ClockMinute < UntilMinute).
+            untilStep = input.Plan.StepIndex + declared.Steps.Value + 1;
         }
 
         foreach (var key in CooldownKeys.For(declared, input.Storylet.Id, initiatorAgentId))
@@ -352,19 +437,10 @@ public static class StateCommitter
             steps.Add(new CommitStep("cooldown", key));
         }
 
-        // --- Completion: a basin that every active arc instance rests in schedules the closing storylet. ---
-        Completion? completion = input.State.Completion;
-        if (recognition.AllInBasins)
-        {
-            completion = CompletionCheck.ScheduleClosing(recognition.Arcs, input.Storylets);
-            var closingDetail = "closing";
-            if (completion.ClosingStoryletId is not null)
-            {
-                closingDetail = completion.ClosingStoryletId;
-            }
-
-            steps.Add(new CommitStep("completion", closingDetail));
-        }
+        // --- Completion: an arc reaching a basin closes THAT ARC, not the story. Session completion is scheduled only by
+        // the completion check at the timeline's end (or an explicit scenario completion), so a resolved arc leaves the
+        // night running with ordinary play. ---
+        var completion = input.State.Completion;
 
         var committed = BuildState(
             input,
@@ -386,7 +462,8 @@ public static class StateCommitter
             cooldownUpdates,
             moves,
             recognition.Arcs,
-            completion);
+            completion,
+            presenceRejections);
     }
 
     /// <summary>
@@ -620,16 +697,19 @@ public static class StateCommitter
         }
     }
 
-    private static IReadOnlyList<string> Perceivers(CommitInput input, Fact fact)
+    private static IReadOnlyList<string> Perceivers(
+        CommitInput input,
+        Fact fact,
+        IReadOnlyDictionary<string, string?> workingLocations)
     {
         switch (fact.Channel)
         {
             case FactChannels.Public:
             {
                 var present = new List<string>();
-                foreach (var pair in input.State.Agents)
+                foreach (var pair in workingLocations)
                 {
-                    if (string.Equals(pair.Value.LocationId, input.SceneLocationId, StringComparison.Ordinal))
+                    if (string.Equals(pair.Value, input.SceneLocationId, StringComparison.Ordinal))
                     {
                         present.Add(pair.Key);
                     }
@@ -661,12 +741,33 @@ public static class StateCommitter
             }
 
             case FactChannels.Private:
+                return NamedAgents(input, fact);
+
             case FactChannels.Backstory:
                 return [];
 
             default:
                 throw ConfigError($"Kind='FactType', EntryId='{fact.FactTypeId}' field 'channel': unknown channel '{fact.Channel}'.");
         }
+    }
+
+    /// <summary>
+    /// The agents a fact's args name, in ordinal id order: every string arg equal to a known agent id names that agent.
+    /// It is the committer's counterpart of the view builder's private-fact rule, so perception there and a belief holder
+    /// here cannot disagree. Args naming no agent yield no perceivers; an unknown id is not a holder.
+    /// </summary>
+    private static List<string> NamedAgents(CommitInput input, Fact fact)
+    {
+        var named = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var pair in fact.Args)
+        {
+            if (pair.Value is string value && input.State.Agents.ContainsKey(value))
+            {
+                named.Add(value);
+            }
+        }
+
+        return new List<string>(named);
     }
 
     private static bool Influences(FactInfluence influence, Fact fact, string perceiver, string storyletId)
@@ -734,6 +835,24 @@ public static class StateCommitter
         throw new DramaConfigurationException(
             "DRAMA-CFG-001",
             $"Kind='FactType', EntryId='{factTypeId}': the committed fact type is not in the pinned catalog.");
+    }
+
+    /// <summary>
+    /// The catalog payload for a fact type, or <c>null</c> when the id is not a catalog fact type. The engine's own
+    /// types (<see cref="MilestoneFactType"/>, the prologue-aspect coverage fact) are deliberately not catalog entries,
+    /// and presence resolution must skip them rather than fail a step on its own bookkeeping.
+    /// </summary>
+    private static FactType? FindFactTypeOrNull(IReadOnlyList<FactTypeEntry> factTypes, string factTypeId)
+    {
+        foreach (var entry in factTypes)
+        {
+            if (string.Equals(entry.Id, factTypeId, StringComparison.Ordinal))
+            {
+                return entry.Payload;
+            }
+        }
+
+        return null;
     }
 
     private static AgentRuntime RequireAgent(SortedDictionary<string, AgentRuntime> agents, string agentId)

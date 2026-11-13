@@ -124,7 +124,7 @@ public sealed class DramaReplayer
             chain.Add(new ReplayHashEntry(entry.StepIndex, entry.StateHashBefore, entry.RecomputedStateHash, false));
         }
 
-        return new DramaReplayResult(replay.State, stepIndex, replay.StateHash, snapshot, chain);
+        return new DramaReplayResult(replay.State.NormaliseFactArgs(), stepIndex, replay.StateHash, snapshot, chain);
     }
 
     private static DramaState DeserializeSnapshot(DramaSnapshotRecord snapshot, string sessionId)

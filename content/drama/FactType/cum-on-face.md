@@ -6,7 +6,7 @@ title: cum-on-face
 ---
 
 ## Description
-Ejaculation lands on a character's face.
+Ejaculation lands on a character's face in the scene. Not a description of sex that does not name it.
 
 ## Source
 - legacy: RPThemeSemanticEventMappings#3817CEF1FF2CCAC15F60D63E122E2C53 (cum-on-face)
@@ -20,5 +20,5 @@ Ejaculation lands on a character's face.
 
 ## Payload
 ```json
-{"category":"LoadBearing","outcomeClass":"Crossing","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).sex.libido, 3)","add(agent(a).disposition.selfRegard, -8)","add(agent(a).disposition.selfRegard, -2)"],"influence":[],"milestoneCandidate":false,"extractionHint":"Ejaculation lands on a character\u0027s face."}
+{"category":"LoadBearing","observability":"Observable","outcomeClass":"Crossing","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).sex.libido, 3)","add(agent(a).disposition.selfRegard, -2)"],"influence":[],"milestoneCandidate":false,"extractionHint":"Ejaculation lands on a character\u0027s face in the scene. Not a description of sex that does not name it."}
 ```

@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using DreamGenClone.Application.StoryAnalysis;
 using DreamGenClone.Domain.RolePlay;
 using DreamGenClone.Web.Domain.RolePlay;
 using DreamGenClone.Web.Domain.Scenarios;
@@ -140,6 +141,54 @@ internal static class CanonicalCharacterAppearance
         return emittedAny
             ? sb.AppendLine("Describe each person listed above in the caption using exactly these traits.").ToString()
             : string.Empty;
+    }
+
+    /// <summary>
+    /// The gender the scenario records for each IN-FRAME person, keyed by the brief's profile key, or null when the
+    /// scenario records none. The compile model is told to "state each person's gender explicitly", but the brief's
+    /// frozen cast carries no gender fact — so without this the caption guessed, and a kneeling woman beside a male
+    /// camera holder was written as a man (reported live 2026-11-06). The scenario character is the one owner of the
+    /// fact; an Unknown gender is omitted rather than guessed.
+    /// </summary>
+    internal static IReadOnlyDictionary<string, string>? GenderByProfileKey(
+        SceneImagePovProjection.Projection projection,
+        IReadOnlyList<Character>? characters)
+    {
+        if (characters is null || characters.Count == 0)
+        {
+            return null;
+        }
+
+        var byName = characters
+            .Where(character => !string.IsNullOrWhiteSpace(character.Name))
+            .GroupBy(character => character.Name!.Trim(), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(group => group.Key, group => group.First(), StringComparer.OrdinalIgnoreCase);
+
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var person in projection.InFrame)
+        {
+            if (string.IsNullOrWhiteSpace(person.Name) || string.IsNullOrWhiteSpace(person.ProfileKey))
+            {
+                continue;
+            }
+
+            if (!byName.TryGetValue(person.Name.Trim(), out var character))
+            {
+                continue;
+            }
+
+            var gender = CharacterGenderCatalog.NormalizeForCharacter(character.Gender);
+            if (string.Equals(gender, CharacterGenderCatalog.Female, StringComparison.OrdinalIgnoreCase))
+            {
+                result[person.ProfileKey] = "female";
+            }
+            else if (string.Equals(gender, CharacterGenderCatalog.Male, StringComparison.OrdinalIgnoreCase))
+            {
+                result[person.ProfileKey] = "male";
+            }
+        }
+
+        return result.Count == 0 ? null : result;
     }
 
     /// <summary>

@@ -286,6 +286,36 @@
                         </div>
                     </div>
                 </div>
+
+                <div class="card mb-3">
+                    <div class="card-body">
+                        <h6 class="mb-1">Drama</h6>
+                        <p class="small text-muted mb-2">
+                            These values are projected into the next Drama session. Blank id, privacy or adjacency
+                            uses the documented defaults; the explicit value always wins.
+                        </p>
+                        <div class="form-check mb-2">
+                            <input class="form-check-input" type="checkbox" id="drama-include" @bind="_dramaInclude" />
+                            <label class="form-check-label small" for="drama-include">Include in Drama sessions</label>
+                        </div>
+                        <label class="form-label small fw-semibold" for="drama-location-id">Drama location id</label>
+                        <input id="drama-location-id" class="form-control form-control-sm mb-2" @bind="_dramaLocationId"
+                               placeholder="guest-room" />
+                        <label class="form-label small fw-semibold" for="drama-privacy">Privacy (0–100)</label>
+                        <input id="drama-privacy" type="number" min="0" max="100" class="form-control form-control-sm mb-2"
+                               @bind="_dramaPrivacy" />
+                        <label class="form-label small fw-semibold" for="drama-adjacent">Adjacent Drama ids</label>
+                        <input id="drama-adjacent" class="form-control form-control-sm mb-2" @bind="_dramaAdjacent"
+                               placeholder="hallway, kitchen" />
+                        <button class="btn btn-sm btn-outline-primary" @onclick="SaveDramaAsync" disabled="@_busy">
+                            Save Drama metadata
+                        </button>
+                        @if (_dramaStatus is not null)
+                        {
+                            <div class="small mt-2">@_dramaStatus</div>
+                        }
+                    </div>
+                </div>
             </div>
         </div>
 
@@ -312,6 +342,14 @@
     private bool _busy;
     private string? _status;
     private string? _loadError;
+
+    // Drama location bridge: the explicit metadata the next Drama session projects. Every value is optional; the
+    // projection applies the documented defaults for a blank id/privacy/adjacency.
+    private bool _dramaInclude = true;
+    private string? _dramaLocationId;
+    private int? _dramaPrivacy;
+    private string? _dramaAdjacent;
+    private string? _dramaStatus;
 
     // B-169 vantages (flag-gated).
     private bool _vantagePickerEnabled;
@@ -360,6 +398,10 @@
             _voyeurNarrative = _asset.VoyeurNarrativeDescription;
             _voyeurPrompt = _asset.VoyeurImagePrompt;
             _hints = _asset.PathHints ?? LocationPathHint.None;
+            _dramaInclude = _asset.DramaInclude;
+            _dramaLocationId = _asset.DramaLocationId;
+            _dramaPrivacy = _asset.DramaPrivacy;
+            _dramaAdjacent = FormatAdjacent(_asset.DramaAdjacentJson);
 
             _parent = string.IsNullOrWhiteSpace(_asset.ParentAssetId)
                 ? null
@@ -460,6 +502,77 @@
         {
             _busy = false;
         }
+    }
+
+    /// <summary>
+    /// Saves the explicit Drama-location metadata. A blank id/privacy/adjacency is a real state the projection resolves
+    /// with its documented rules; this form does not invent a value the operator did not enter.
+    /// </summary>
+    private async Task SaveDramaAsync()
+    {
+        if (_asset is null)
+        {
+            return;
+        }
+
+        _busy = true;
+        _dramaStatus = null;
+        try
+        {
+            await Assets.SetDramaLocationMetadataAsync(
+                _asset.Id,
+                _dramaInclude,
+                _dramaLocationId,
+                _dramaPrivacy,
+                SerializeAdjacent(_dramaAdjacent));
+            _dramaStatus = "Drama metadata saved. The next Drama session will project it.";
+            await LoadAsync();
+        }
+        catch (Exception exception)
+        {
+            _dramaStatus = "Save failed: " + exception.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    /// <summary>
+    /// Displays the stored JSON array as the operator-facing comma list. Malformed stored JSON is shown as-is rather
+    /// than silently discarded; a save then rewrites it canonically.
+    /// </summary>
+    private static string? FormatAdjacent(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return null;
+        }
+
+        try
+        {
+            var ids = System.Text.Json.JsonSerializer.Deserialize<List<string>>(json);
+            return ids is null ? null : string.Join(", ", ids);
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return json;
+        }
+    }
+
+    /// <summary>Writes the comma list as the canonical JSON array the projection reads; blank means "derive".</summary>
+    private static string? SerializeAdjacent(string? commaSeparated)
+    {
+        if (string.IsNullOrWhiteSpace(commaSeparated))
+        {
+            return null;
+        }
+
+        var ids = commaSeparated
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        return ids.Count == 0 ? null : System.Text.Json.JsonSerializer.Serialize(ids);
     }
 
     private async Task AddSubSpaceAsync()

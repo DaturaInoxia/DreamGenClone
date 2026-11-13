@@ -63,6 +63,20 @@ LoggingSetup.ConfigureSerilog(builder);
 
 builder.Services.Configure<LmStudioOptions>(builder.Configuration.GetSection(LmStudioOptions.SectionName));
 builder.Services.Configure<PersistenceOptions>(builder.Configuration.GetSection(PersistenceOptions.SectionName));
+
+// SQLite's busy timeout defaults to ZERO, so any moment two of this app's own writers overlap — the request that
+// queues a body render and a durable worker lane committing — the loser fails INSTANTLY with "database is locked".
+// That surfaced as a render that was never queued while the UI showed nothing, and as worker loops faulting every
+// few minutes (logs 2026-11-12 20:44-20:49). Waiting is what SQLite expects; give every connection the window.
+builder.Services.PostConfigure<PersistenceOptions>(options =>
+{
+    var connectionString = new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder(options.ConnectionString);
+    if (connectionString.DefaultTimeout <= 0)
+    {
+        connectionString.DefaultTimeout = 30;
+        options.ConnectionString = connectionString.ConnectionString;
+    }
+});
 builder.Services.Configure<StoryParserOptions>(builder.Configuration.GetSection(StoryParserOptions.SectionName));
 builder.Services.Configure<StoryAnalysisOptions>(builder.Configuration.GetSection(StoryAnalysisOptions.SectionName));
 builder.Services.Configure<ScenarioAdaptationOptions>(builder.Configuration.GetSection(ScenarioAdaptationOptions.SectionName));
@@ -365,6 +379,7 @@ builder.Services.AddScoped<ISceneBeatPipelineService, SceneBeatPipelineService>(
 builder.Services.AddScoped<ISceneBeatProductionPipelineService, SceneBeatProductionPipelineService>();
 builder.Services.AddScoped<ISceneMomentDiscoveryPipelineService, SceneMomentDiscoveryPipelineService>();
 builder.Services.AddScoped<ISceneMomentEnrichmentPipelineService, SceneMomentEnrichmentPipelineService>();
+builder.Services.AddSingleton<ISceneBeatBatchGenerationService, SceneBeatBatchGenerationService>();
 builder.Services.AddSingleton<IMultimodalMediaCompiler>(new DeterministicMultimodalMediaCompiler(
     new(MediaProductionKind.StillImage, "canonical", "deterministic", "1",
         new HashSet<MediaCompilerCapability>

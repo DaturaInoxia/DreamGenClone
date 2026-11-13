@@ -13,9 +13,9 @@ namespace DreamGenClone.Web.Application.RolePlay.Drama.Projection;
 
 /// <summary>
 /// B-170 T-S2-41 / DATA-MODEL section 9: the compatibility projector. It writes one committed Drama step into the
-/// legacy reader transcript — one <see cref="RolePlayInteraction"/> per rendered position (plus the <c>Narrative</c>
-/// close) and exactly one <see cref="RolePlayTurn"/> — so the existing UI, export, debug tools, and image pipeline keep
-/// working (A-27, I-11).
+/// legacy reader transcript — one <see cref="RolePlayInteraction"/> per rendered position that has reader text of its own
+/// (a silent position contributes none), plus the <c>Narrative</c> close — and exactly one <see cref="RolePlayTurn"/> — so
+/// the existing UI, export, debug tools, and image pipeline keep working (A-27, I-11).
 /// <para>
 /// Idempotency: every interaction id is derived from the committed <see cref="DramaStepRecord.StepId"/>, and the turn id
 /// is recorded on that step (<c>DramaSteps.TurnId</c>). Re-projecting the same step therefore replaces its own
@@ -263,12 +263,21 @@ public sealed class CompatibilityProjector : IDramaStepProjector
                 interactionType = InteractionType.User;
             }
 
+            // A position with no public, covert, or private text was silent in this beat. The scene already carries the
+            // beat, so it contributes no legacy row: projecting an empty interaction would print a blank paragraph
+            // attributed to a character who said nothing.
+            var content = ReaderText(render);
+            if (content is null)
+            {
+                continue;
+            }
+
             var interaction = new RolePlayInteraction
             {
                 Id = DramaProjectionIds.PositionInteractionId(request.StepId, render.AgentId),
                 InteractionType = interactionType,
                 ActorName = displayName,
-                Content = ReaderText(render, request.StepId, render.AgentId),
+                Content = content,
                 CreatedAt = DateTime.UtcNow,
                 GeneratedByCommand = RenderCommand,
             };
@@ -341,7 +350,12 @@ public sealed class CompatibilityProjector : IDramaStepProjector
         return null;
     }
 
-    private static string ReaderText(RenderRecord render, string stepId, string agentId)
+    /// <summary>
+    /// The position's reader body: its public, then its covert segments, then its private monologue, as paragraphs.
+    /// Returns <c>null</c> when the position has none of the three — a character who had nothing of its own to say in this
+    /// beat. That is silence, not corruption; <see cref="BuildInteractions"/> skips the position's row.
+    /// </summary>
+    private static string? ReaderText(RenderRecord render)
     {
         var paragraphs = new List<string>(render.Covert.Count + 2);
 
@@ -363,14 +377,7 @@ public sealed class CompatibilityProjector : IDramaStepProjector
             paragraphs.Add("*" + render.Private.Trim() + "*");
         }
 
-        if (paragraphs.Count == 0)
-        {
-            throw new DramaConfigurationException(
-                ProjectionFailureCode,
-                $"Step '{stepId}' has no reader text for rendered agent '{agentId}'.");
-        }
-
-        return string.Join("\n\n", paragraphs);
+        return paragraphs.Count == 0 ? null : string.Join("\n\n", paragraphs);
     }
 
     private static SortedDictionary<string, PositionPlan> PositionsByAgent(StepPlan plan, string stepId)

@@ -13,5 +13,5 @@ The Party's host: sociable and attentive to the guests.
 
 ## Payload
 ```json
-{"identity":{"source":"ScenarioCharacter","ref":"host"},"presets":{"personality":{"options":[{"presetId":"bg.host","weight":1}]},"sexualSelf":{"options":[{"presetId":"sexself.balanced","weight":1}]},"circumstance":null},"narrow":null,"hardLimits":[],"statedFacts":[],"voice":"A good host: drinks topped up, everyone included."}
+{"identity":{"source":"ScenarioCharacter","ref":"host"},"presets":{"personality":{"options":[{"presetId":"bg.host","weight":1}]},"sexualSelf":{"options":[{"presetId":"sexself.balanced","weight":1}]},"circumstance":null},"narrow":null,"hardLimits":[],"statedFacts":[],"voice":"A good host: drinks topped up, everyone included.","description":null,"physicalAttributes":null,"baseStats":null}
 ```

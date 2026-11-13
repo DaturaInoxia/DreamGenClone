@@ -1,14 +1,19 @@
+using System.Text.Json;
 using DreamGenClone.Application.RolePlay.Drama;
+using DreamGenClone.Application.StoryAnalysis;
 using DreamGenClone.Web.Application.RolePlay.Drama;
 using DreamGenClone.Web.Application.RolePlay.Drama.Genesis;
 using DreamGenClone.Web.Application.RolePlay.Drama.Orchestration;
 using DreamGenClone.Web.Application.Sessions;
 using DreamGenClone.Web.Domain.Scenarios;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.State;
+using DreamGenClone.Infrastructure.RolePlay.Drama.Migration;
 using DreamGenClone.Infrastructure.RolePlay.Drama.Seeding;
 using DreamGenClone.Tests.Architecture;
 using DreamGenClone.Tests.RolePlay.Drama.FirstRun;
+using DreamGenClone.Tests.RolePlay.Drama.Llm;
 using DreamGenClone.Tests.RolePlay.Drama.Persistence;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -28,6 +33,11 @@ public sealed class PackSeedingTests
 
     private const string ScenarioId = "a3f6e87d-a6b0-4161-9888-efec7db35039";
     private const string ScenarioScope = "Scenario:" + ScenarioId;
+
+    private const string CampgroundScenarioId = "135a9237-bcc1-45ee-afa1-ff2f14c49e50";
+    private const string CampgroundBeckyAgent = "f58f959a-8050-4388-a219-99d2df3446a1";
+    private const string CampgroundDeanAgent = "faee1ec0-1cf3-459e-97d2-ad59717c41ba";
+    private const string CampgroundKenAgent = "55ed2a0a-e77e-4d5c-aed1-e5aea5d75345";
 
     [Fact]
     public async Task Pack_SeedsIntoAFreshDatabase_AndTheScenarioSetupResolves()
@@ -120,11 +130,121 @@ var settings = DramaSessionCreation.BuildSettings(
             intensityPin: null,
             options.Tendencies,
             options.AgentControl,
+            KenAgent,
             "none", // the Party setup leaves the arrangement open (CONTENT-S2 2).
             GenesisMode.AutoAccept,
             autoPlay: false);
 
         Assert.NotNull(settings);
+    }
+
+    [Fact]
+    public void EngineSeed_VerifierPolicy_RejectsCrossingDisclosureAndPerception()
+    {
+        // §13 / Q1: the seeded configuration recommends RejectStep for the three load-bearing classes and keeps
+        // Commitment and Presence permissive. The entry's description must say exactly what its payload does (I-17).
+        var entry = EngineContentConverter.Convert().Single(candidate =>
+            string.Equals(candidate.Kind, CatalogKinds.VerifierPolicy, StringComparison.Ordinal)
+            && string.Equals(candidate.EntryId, "verifier.default", StringComparison.Ordinal));
+        var payload = Assert.IsType<VerifierPolicy>(PayloadSchemaValidator.Validate(
+            entry.Kind,
+            entry.EntryId,
+            entry.PayloadJson));
+
+        Assert.Equal(VerifierAction.RejectStep, payload.PerClass["Crossing"]);
+        Assert.Equal(VerifierAction.RejectStep, payload.PerClass["Disclosure"]);
+        Assert.Equal(VerifierAction.RejectStep, payload.PerClass["Perception"]);
+        Assert.Equal(VerifierAction.AcceptWithDeviation, payload.PerClass["Commitment"]);
+        Assert.Equal(VerifierAction.AcceptWithDeviation, payload.PerClass["Presence"]);
+        Assert.Contains("Reject the step on a crossing, disclosure, perception", entry.Description, StringComparison.Ordinal);
+        Assert.Contains("accept commitment, presence, style and tempo", entry.Description, StringComparison.Ordinal);
+
+        // FIX 3: the deterministic must-not term check ships ON. It reports a clause present only when EVERY content
+        // word of it appears, so the any-word false positive that justifies turning must-include off has no analogue;
+        // it is deterministic and catches "a kiss" / "sexual contact" with no model call (live session 456bbd83).
+        Assert.True(payload.Deterministic.MustNotTermCheck);
+        Assert.False(payload.Deterministic.MustIncludeTermCheck);
+    }
+
+    [Fact]
+    public async Task Pack_ProjectedSetupSnapshot_IsWhatTheStepCatalogUses()
+    {
+        var packDirectory = Path.Combine(TestRepositoryRoot.Find(), "content", "drama");
+
+        await using var db = await DramaTestDb.CreateAsync();
+        var seeder = new DramaContentSeeder(
+            db.Catalog,
+            db.PackState,
+            db.PersistenceOptions,
+            NullLogger<DramaContentSeeder>.Instance);
+        await seeder.SeedAsync(packDirectory);
+
+        var scenario = new Scenario
+        {
+            Id = ScenarioId,
+            Characters =
+            [
+                new Character { Id = BeckyAgent, Name = "Becky" },
+                new Character { Id = DeanAgent, Name = "Dean" },
+                new Character { Id = KenAgent, Name = "Ken", IsPersona = true },
+            ],
+        };
+        var options = await DramaSessionCreation.LoadOptionsAsync(db.Catalog, scenario);
+        var settings = DramaSessionCreation.BuildSettings(
+            options,
+            options.TendencyInfluence.Value,
+            options.CrossingPropensityScale.Value,
+            options.IntensityFloor.Value,
+            options.IntensityCeiling.Value,
+            intensityPin: null,
+            options.Tendencies,
+            options.AgentControl,
+            KenAgent,
+            arrangement: "none",
+            GenesisMode.AutoAccept,
+            autoPlay: false);
+
+        var baseSetup = await DramaSessionCreation.LoadActiveSetupAsync(db.Catalog, ScenarioId);
+        var projected = baseSetup with
+        {
+            Locations =
+            [
+                new LocationDefinition(
+                    "snapshot-only",
+                    "Snapshot room",
+                    null,
+                    50m,
+                    [],
+                    "Prose from the projected asset.",
+                    "Hidden vantage from the projected asset."),
+            ],
+            StartPresence = baseSetup.StartPresence
+                .Select(presence => presence with { LocationId = "snapshot-only" })
+                .ToList(),
+        };
+        var projectedJson = JsonSerializer.Serialize(projected, DramaJson.Options);
+
+        var sessions = new SessionService(db.PersistenceOptions, NullLogger<SessionService>.Instance);
+        var created = await DramaSessionCreation.CreateAsync(
+            sessions,
+            db.Sessions,
+            ScenarioId,
+            "The Party",
+            KenAgent,
+            "Ken",
+            settings,
+            1313,
+            resolvedSetupJson: projectedJson);
+
+        var record = await db.Sessions.GetSessionAsync(created.SessionId, CancellationToken.None);
+        Assert.NotNull(record);
+        Assert.Equal(projectedJson, record!.ResolvedSetupJson);
+
+        var catalog = await new DramaStepCatalogBuilder(db.Catalog).LoadAsync(record, settings);
+        var only = Assert.Single(catalog.Setup.Locations);
+        Assert.Equal("snapshot-only", only.Id);
+        Assert.Equal("Prose from the projected asset.", only.Description);
+        Assert.Equal("Hidden vantage from the projected asset.", only.VoyeurDescription);
     }
 
     [Fact]
@@ -160,6 +280,7 @@ var settings = DramaSessionCreation.BuildSettings(
             intensityPin: null,
             options.Tendencies,
             options.AgentControl,
+            KenAgent,
             arrangement: "none",
             GenesisMode.AutoAccept,
             autoPlay: false);
@@ -187,6 +308,149 @@ var settings = DramaSessionCreation.BuildSettings(
         _ = catalog.RequireStorylet("ladder.1a");
         _ = catalog.RequireStorylet("closing.arc.affair.recommits");
         _ = catalog.RequireTempo("tempo.steady");
+    }
+
+    [Fact]
+    public async Task Pack_CreatesARealCampgroundSession_AndLoadsItsOwnStepCatalog()
+    {
+        var packDirectory = Path.Combine(TestRepositoryRoot.Find(), "content", "drama");
+
+        await using var db = await DramaTestDb.CreateAsync();
+        var seeder = new DramaContentSeeder(
+            db.Catalog,
+            db.PackState,
+            db.PersistenceOptions,
+            NullLogger<DramaContentSeeder>.Instance);
+        await seeder.SeedAsync(packDirectory);
+
+        var scenario = new Scenario
+        {
+            Id = CampgroundScenarioId,
+            Name = "Campground Intimacy",
+            DefaultPersonaCharacterId = CampgroundKenAgent,
+            Characters =
+            [
+                new Character { Id = CampgroundBeckyAgent, Name = "Becky", Role = CharacterRoleCatalog.Wife },
+                new Character { Id = CampgroundDeanAgent, Name = "Dean", Role = CharacterRoleCatalog.TheOtherMan },
+                new Character { Id = CampgroundKenAgent, Name = "Ken", Role = CharacterRoleCatalog.Husband },
+            ],
+        };
+        var options = await DramaSessionCreation.LoadOptionsAsync(db.Catalog, scenario);
+        var settings = DramaSessionCreation.BuildSettings(
+            options,
+            options.TendencyInfluence.Value,
+            options.CrossingPropensityScale.Value,
+            options.IntensityFloor.Value,
+            options.IntensityCeiling.Value,
+            intensityPin: null,
+            options.Tendencies,
+            options.AgentControl,
+            CampgroundKenAgent,
+            arrangement: "none",
+            GenesisMode.AutoAccept,
+            autoPlay: false);
+
+        var sessions = new SessionService(db.PersistenceOptions, NullLogger<SessionService>.Instance);
+        var created = await DramaSessionCreation.CreateAsync(
+            sessions,
+            db.Sessions,
+            CampgroundScenarioId,
+            "Campground Intimacy",
+            CampgroundKenAgent,
+            "Ken",
+            settings,
+            1313);
+
+        var record = await db.Sessions.GetSessionAsync(created.SessionId, CancellationToken.None);
+        Assert.NotNull(record);
+        var catalog = await new DramaStepCatalogBuilder(db.Catalog).LoadAsync(record!, settings);
+
+        // The scenario's own setup and cast reach the step catalog: five agents, the authored opening place, and the
+        // Campground-only world/ambient beats. The shared neutral storylets remain available too.
+        Assert.Equal(5, catalog.Setup.Cast.Count);
+        Assert.Equal("trailer-home", catalog.Prologue.LocationId);
+        Assert.Equal(2, catalog.Prologue.Cast.Count);
+        _ = catalog.RequireStorylet("campground.world.heat");
+        _ = catalog.RequireStorylet("campground.ambient.cicadas");
+        _ = catalog.RequireStorylet("world.arrival");
+        _ = catalog.RequireStorylet("ladder.1a");
+        Assert.Contains(catalog.Storylets, entry => entry.Id == "campground.world.fire");
+    }
+
+    [Fact]
+    public async Task Pack_CampgroundGenesis_AndThePrologue_PlayThroughTheRealContent()
+    {
+        var packDirectory = Path.Combine(TestRepositoryRoot.Find(), "content", "drama");
+
+        await using var db = await DramaTestDb.CreateAsync();
+        var seeder = new DramaContentSeeder(
+            db.Catalog,
+            db.PackState,
+            db.PersistenceOptions,
+            NullLogger<DramaContentSeeder>.Instance);
+        await seeder.SeedAsync(packDirectory);
+
+        var scenario = new Scenario
+        {
+            Id = CampgroundScenarioId,
+            Name = "Campground Intimacy",
+            DefaultPersonaCharacterId = CampgroundKenAgent,
+            Characters =
+            [
+                new Character { Id = CampgroundBeckyAgent, Name = "Becky", Role = CharacterRoleCatalog.Wife },
+                new Character { Id = CampgroundDeanAgent, Name = "Dean", Role = CharacterRoleCatalog.TheOtherMan },
+                new Character { Id = CampgroundKenAgent, Name = "Ken", Role = CharacterRoleCatalog.Husband },
+            ],
+        };
+        var options = await DramaSessionCreation.LoadOptionsAsync(db.Catalog, scenario);
+        var settings = DramaSessionCreation.BuildSettings(
+            options,
+            options.TendencyInfluence.Value,
+            options.CrossingPropensityScale.Value,
+            options.IntensityFloor.Value,
+            options.IntensityCeiling.Value,
+            intensityPin: null,
+            options.Tendencies,
+            options.AgentControl,
+            CampgroundKenAgent,
+            arrangement: "none",
+            GenesisMode.AutoAccept,
+            autoPlay: false);
+
+        var sessions = new SessionService(db.PersistenceOptions, NullLogger<SessionService>.Instance);
+        var created = await DramaSessionCreation.CreateAsync(
+            sessions,
+            db.Sessions,
+            CampgroundScenarioId,
+            "Campground Intimacy",
+            CampgroundKenAgent,
+            "Ken",
+            settings,
+            1313);
+
+        const string campgroundGenesis =
+            """{"origins":[{"a":"f58f959a-8050-4388-a219-99d2df3446a1","b":"faee1ec0-1cf3-459e-97d2-ad59717c41ba","originTypeId":"origin.husband-best-friend","rationale":"They met through the park years ago."},{"a":"55ed2a0a-e77e-4d5c-aed1-e5aea5d75345","b":"faee1ec0-1cf3-459e-97d2-ad59717c41ba","originTypeId":"origin.friends-husband","rationale":"Ken counts him a neighbour and a friend."}],"backstory":[],"couples":[],"climate":"A hot, quiet week at the campground."}""";
+        var aspectFacts = FirstRunFixture
+            .AspectExtraction(["stay", "heat", "relationship", "days"])
+            .Replace("4a3e7417-119a-4a86-a1b0-2284f9032d0b", CampgroundBeckyAgent, StringComparison.Ordinal);
+
+        var harness = FirstRunFixture.BuildService(
+            db,
+            campgroundGenesis,
+            extractionCompletion: new CheckConfirmingExtractionClient(aspectFacts));
+        await harness.Service.AutoAcceptGenesisAsync(created.SessionId);
+
+        var prologue = await harness.Service.PlayStepAsync(created.SessionId);
+        Assert.Equal(DramaStepStatus.Committed, prologue.Status);
+        Assert.Equal(DramaStepKind.Opening, prologue.Kind);
+
+        // Ordinary play must keep finding eligible Campground content, not run out of storylets after the prologue.
+        for (var i = 0; i < 3; i++)
+        {
+            var moment = await harness.Service.PlayStepAsync(created.SessionId);
+            Assert.Equal(DramaStepStatus.Committed, moment.Status);
+            Assert.Equal(DramaStepKind.Moment, moment.Kind);
+        }
     }
 
     // A genesis proposal for the REAL Party cast (Becky/Dean/Ken's scenario ids), both open pairs named.
@@ -227,15 +491,23 @@ var settings = DramaSessionCreation.BuildSettings(
             intensityPin: null,
             options.Tendencies,
             options.AgentControl,
+            KenAgent,
             arrangement: "none",
             GenesisMode.AutoAccept,
             autoPlay: false);
 
         var sessions = new SessionService(db.PersistenceOptions, NullLogger<SessionService>.Instance);
+        // This test auto-plays the whole opening, so the fixture runs the persona engine-controlled: the engine never
+        // writes an operator position (A-29). The persona is still recorded on the session header.
         var created = await DramaSessionCreation.CreateAsync(
             sessions, db.Sessions, ScenarioId, "The Party", KenAgent, "Ken", settings, 1313);
 
-        var harness = FirstRunFixture.BuildService(db, RealGenesisProposal);
+        // The prologue must complete before ordinary play begins: the real pack's setup declares aspects, so the
+        // extraction script establishes them on the first beat.
+        var harness = FirstRunFixture.BuildService(
+            db,
+            RealGenesisProposal,
+            extractionScript: FirstRunFixture.PrologueThenOrdinaryExtraction);
         await harness.Service.AutoAcceptGenesisAsync(created.SessionId);
 
         var record = await db.Sessions.GetSessionAsync(created.SessionId, CancellationToken.None);
@@ -314,6 +586,7 @@ var settings = DramaSessionCreation.BuildSettings(
             intensityPin: null,
             options.Tendencies,
             options.AgentControl,
+            KenAgent,
             arrangement: "none",
             GenesisMode.Review,
             autoPlay: false);
@@ -401,6 +674,7 @@ var settings = DramaSessionCreation.BuildSettings(
             intensityPin: null,
             options.Tendencies,
             options.AgentControl,
+            KenAgent,
             arrangement: "none",
             GenesisMode.AutoAccept,
             autoPlay: false);

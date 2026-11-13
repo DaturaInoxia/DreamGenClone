@@ -437,6 +437,13 @@
             <div class="mt-3">@ChildContent</div>
         }
 
+        @if (!string.IsNullOrWhiteSpace(_bindError))
+        {
+            <div class="alert alert-danger py-1 small mt-2 mb-0" role="alert">
+                The reference was not bound — @_bindError
+            </div>
+        }
+
         <div class="mt-3 d-flex align-items-center gap-2">
             @if (OnSubmit.HasDelegate)
             {
@@ -469,13 +476,19 @@
                    OnSelected="OnSkeletonPickedAsync" />
 
 @* The image search is the same shape and for the same reason: one modal for the step, opened by whichever slot asked,
-   listing every image the app holds — the asset library and the app's own renders. *@
+   listing every image the app holds — the asset library and the app's own renders.
+   The PACK source is the character's own approved references, and a slot's actor key IS the character template whose
+   pack is offered. Without it the picker had only the asset library, so a pack's WARDROBE reference could not be
+   reached from the search at all (reported 2026-11-12). It is offered only to slots that accept a pack source, so a
+   Pose slot does not list pack images it would refuse. *@
 <InAppImagePicker Visible="_appImageSearchSlot is not null"
                    Title="Search every image"
                    PickLabel="Use as a reference"
                    ShowSearch="true"
                    RequireCompositionReference="true"
                    ProductionScope="AppImageSearchScope"
+                   CharacterTemplateId="@(IdentityKindFor(_appImageSearchSlot) is null ? null : _appImageSearchSlot?.ActorKey)"
+                   IdentityKind="@IdentityKindFor(_appImageSearchSlot)"
                    CancelRequested="CloseAppImageSearch"
                    Picked="OnAppImagePickedAsync" />
 
@@ -764,6 +777,11 @@
     private ImageStepSlotBlueprint? _appImageSearchSlot;
 
     /// <summary>
+    /// The last refused bind, in the planner's own words, shown on the step. Null when the last bind succeeded.
+    /// </summary>
+    private string? _bindError;
+
+    /// <summary>
     /// Which element's tab is showing, by slot key. Held as the KEY rather than an index, because a model change or a
     /// blueprint change rebuilds the slot list and an index would then point at a different element.
     /// </summary>
@@ -1044,6 +1062,27 @@
             return;
         }
 
+        if (picked.PackReference is { } pack)
+        {
+            // A pack image is bound through the PACK channel: its asset id is only meaningful inside its pack, so the
+            // approved-scene-asset channel (and the AppImage channel) cannot carry it. An unapproved pack image is
+            // refused in the operator's terms rather than left to fail the render.
+            if (!pack.IsApproved)
+            {
+                throw new InvalidOperationException(
+                    $"The pack reference '{pack.Label}' is not approved, so it cannot stand as a reference. "
+                    + "Approve it on the pack first.");
+            }
+
+            await BindSourceAsync(slot, new ImageStepSlotSource(
+                SourceKind: ImageStepReferenceSourceKind.IdentityPackAsset,
+                Strategy: StrategyFor(slot, ImageStepReferenceSourceKind.IdentityPackAsset),
+                IdentityPackId: pack.IdentityPackId,
+                ReferenceAssetId: pack.ReferenceAssetId,
+                ReferenceLabel: pack.Label));
+            return;
+        }
+
         if (picked.RenderedImage is { } rendered)
         {
             await BindSourceAsync(slot, new ImageStepSlotSource(
@@ -1093,11 +1132,23 @@
     private async Task BindSourceAsync(
         ImageStepSlotBlueprint slot, ImageStepSlotSource source, bool asSoleReference = false)
     {
-        var planned = ReferenceSlotPlanner.Plan(
-            Blueprint,
-            ReferenceSlotPlanner.AssignmentsFor(Bindings.Select(ToAssignment), slot, source, asSoleReference),
-            ModelReferenceLimit);
-        await BindingsChanged.InvokeAsync(planned);
+        try
+        {
+            var planned = ReferenceSlotPlanner.Plan(
+                Blueprint,
+                ReferenceSlotPlanner.AssignmentsFor(Bindings.Select(ToAssignment), slot, source, asSoleReference),
+                ModelReferenceLimit);
+            _bindError = null;
+            await BindingsChanged.InvokeAsync(planned);
+        }
+        catch (Exception error)
+        {
+            // A refused bind used to leave NOTHING: the picker closed, the slot stayed empty, and the only trace was a
+            // modal message the operator had already dismissed. Say it on the step, beside the slot it is about
+            // (reported 2026-11-12: "the Wardrobe Tab does NOT have the image reference loaded that was selected").
+            _bindError = $"{slot.SlotKind}: {error.Message}";
+            StateHasChanged();
+        }
     }
 
     /// <summary>
@@ -1333,6 +1384,19 @@
         sourceKind == ImageStepReferenceSourceKind.PoseLibrarySkeleton
             ? ReferenceStrategyResolver.IdentityNativeMultiReference
             : ReferenceStrategyResolver.IdentityNativeMultiReference;
+
+    /// <summary>
+    /// The pack axis a slot can take, or null when the slot cannot be filled from a pack. It doubles as the search's
+    /// "is the pack source offered?" answer: the composer passes the character only to slots whose kind maps to a pack
+    /// axis, so a Pose slot never lists pack images its planner would refuse.
+    /// </summary>
+    private static SceneImageReferenceAssetKind? IdentityKindFor(ImageStepSlotBlueprint? slot) => slot?.SlotKind switch
+    {
+        ImageStepSlotKind.Face => SceneImageReferenceAssetKind.Face,
+        ImageStepSlotKind.Body => SceneImageReferenceAssetKind.FullBody,
+        ImageStepSlotKind.Wardrobe => SceneImageReferenceAssetKind.Wardrobe,
+        _ => null
+    };
 
     private async Task SetStrategyAsync(ImageStepSlotBlueprint slot, string strategy)
     {

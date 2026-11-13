@@ -78,11 +78,16 @@ public sealed class StillBriefFactSheetTests
     }
 
     [Fact]
-    public void Render_ResolvesReferenceSubjectsAndFacingTargetsToWordsNeverKeys()
+    public void Render_ResolvesFacingTargetsToWordsNeverKeysAndDoesNotClaimRequiredReferences()
     {
         // Live 2026-10-27 (prompt record 8655924e): the fact sheet printed "REFERENCES - p1" and the projection's
         // world-facing fact printed "toward p0"; the small compiler copied both into the caption, where a profile key
         // is not a word (and "(p0)" is weight syntax). Every rendered value now passes the same key-to-word resolver.
+        //
+        // The typed references are the moment's REQUIRED roles, not the operator's bound images, so the sheet no longer
+        // says an image supplies them. Measured live 2026-11-06: a request with no reference bindings was still told
+        // "the face of Becky / the wardrobe of Becky / the place" were supplied, while the appearance block described
+        // the face — the caption writer was given both instructions at once.
         const string snapshot = """
             {
               "moment": { "momentId": "m1" },
@@ -108,11 +113,27 @@ public sealed class StillBriefFactSheetTests
 
         Assert.Contains("facing: toward the camera", sheet, StringComparison.Ordinal);
         Assert.Contains("facing: Dean", sheet, StringComparison.Ordinal);
-        Assert.Contains("the face of Dean", sheet, StringComparison.Ordinal);
-        Assert.Contains("the wardrobe of Dean", sheet, StringComparison.Ordinal);
-        Assert.Contains("the place", sheet, StringComparison.Ordinal);
+        Assert.DoesNotContain("REFERENCES", sheet, StringComparison.Ordinal);
+        Assert.DoesNotContain("the face of Dean", sheet, StringComparison.Ordinal);
         Assert.DoesNotContain("p0", sheet, StringComparison.Ordinal);
         Assert.DoesNotContain("p1", sheet, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Render_WithOnlyTheViewpointDropped_SaysTheHolderIsTheCameraRatherThanNoCast()
+    {
+        const string snapshot = """
+            {
+              "moment": { "momentId": "m1" },
+              "frozenState": { "location": "the kitchen", "characters": [] },
+              "typedReferences": []
+            }
+            """;
+
+        var sheet = StillBriefFactSheet.Render(snapshot, null, viewpointProfileKey: "p0");
+
+        Assert.Contains("the camera holder is not in the picture", sheet, StringComparison.Ordinal);
+        Assert.DoesNotContain("CAST: none recorded", sheet, StringComparison.Ordinal);
     }
 
     [Fact]

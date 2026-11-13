@@ -11,6 +11,7 @@ using DreamGenClone.Domain.RolePlay.Drama.Rendering;
 using DreamGenClone.Domain.RolePlay.Drama.Social;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 using DreamGenClone.Domain.RolePlay.Drama.Verification;
+using DreamGenClone.Web.Application.RolePlay.Drama.Events;
 using DreamGenClone.Web.Application.RolePlay.Drama.Journal;
 using ChannelFormat = DreamGenClone.Domain.RolePlay.Drama.Rendering.ChannelFormat;
 
@@ -128,10 +129,13 @@ public sealed partial class DramaStepOrchestrator
         };
 
         var closing = journal.Kind == DramaStepKind.Closing;
+        var opening = journal.Kind == DramaStepKind.Opening;
         var clockEnd = plan.ClockEnd;
         var factIds = CreateFactIdSequence(stepIndex);
-        var sceneLocation = ResolveSceneLocation(storylet, plan.RoleBindings, driftState);
-        var presence = AgentPresence.ForState(driftState, sceneLocation);
+        // A retry re-renders the same plan in the SAME place: the plan's recorded location is authoritative, never a
+        // fresh derivation from live state (ARCHITECTURE-V2 section 16.1 rule 1). The prologue's place is its own.
+        var sceneLocation = opening ? catalog.Prologue.LocationId : RequireSceneLocation(plan);
+        var presence = AgentPresence.ForState(driftState, sceneLocation, plan.ArrivedAgentIds);
         var format = ChannelFormat.FromSettings(catalog.Engine.ChannelFormat);
         var intensity = IntensityExecutor.Resolve(
             catalog.Timeframe,
@@ -151,7 +155,9 @@ public sealed partial class DramaStepOrchestrator
             intentions,
             sceneLocation,
             catalog.Timeframe.HistoryWindow,
-            catalog.Voices));
+            catalog.Voices,
+            catalog.FactTypes,
+            catalog.Setup));
 
         journal.Stage = "prompts";
         var positions = BuildRepairPositions(
@@ -161,16 +167,24 @@ public sealed partial class DramaStepOrchestrator
             views,
             plan.Positions,
             request,
-            format);
+            format,
+            opening,
+            // A retry re-renders the SAME plan, so the moment's clock is the planned clock, exactly as attempt 1 used.
+            plan.ClockEnd);
 
         var renders = new List<RenderRecord>();
-        IReadOnlyList<PositionRender> renderTexts = [];
+        string sceneText = string.Empty;
         string? closeText = null;
         string? closeCallId = null;
+        // T-S2-38 amendment: the retry re-renders the same plan, so it runs the same prose gate: a contradiction the
+        // retry's prose shows is repaired (scene re-render with the feedback), not fatal on the first pass.
+        ProseGateState? gate = null;
 
         if (positions.Count > 0)
         {
             journal.Stage = "render-verify";
+            gate = new ProseGateState();
+            var gateState = gate;
             var outcome = await _repairLoop.RunAsync(
                 new RepairRequest(
                     sessionId,
@@ -179,69 +193,103 @@ public sealed partial class DramaStepOrchestrator
                     presence,
                     catalog.BoundaryRules,
                     catalog.Policy,
-                    format),
+                    format,
+                    BuildScenePrompt(
+                        catalog,
+                        plan,
+                        presence,
+                        driftState,
+                        sceneLocation,
+                        opening,
+                        BuildSceneMemory(before, stepIndex),
+                        journal.Kind == DramaStepKind.Closing),
+                    Gate: (pass, ct) => RunProseGateAsync(
+                        sessionId,
+                        stepId,
+                        plan,
+                        catalog,
+                        driftState,
+                        opening,
+                        gateState,
+                        pass,
+                        ct)),
                 cancellationToken);
 
             journal.Attempts.AddRange(outcome.Attempts);
             journal.Calls.AddRange(outcome.Calls);
-            journal.VerificationJson = Serialize(new { attempts = journal.Attempts });
 
             if (outcome is RepairOutcome.Rejected rejected)
             {
+                journal.VerificationJson = Serialize(new { attempts = journal.Attempts });
                 await JournalFailureAsync(session, journal, rejected.Code, rejected.Message, cancellationToken);
                 return DramaStepResult.Failed(stepId, stepIndex, journal.Kind, rejected.Code, rejected.Message);
             }
 
+            if (gate.Reconciliation is null)
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"Retried step '{stepId}' committed without the prose gate judging its last pass; the repair loop "
+                    + "must run the gate before it returns a committable outcome.");
+            }
+
             renders = new List<RenderRecord>(outcome.Renders);
-            renderTexts = outcome.RenderTexts;
+            sceneText = outcome.Scene;
 
             journal.Stage = "close";
-            var close = await CloseAsync(sessionId, stepId, plan, storylet, intensity, catalog, renders, cancellationToken);
+            var close = await CloseAsync(
+                sessionId,
+                stepId,
+                plan,
+                storylet,
+                intensity,
+                catalog,
+                renders,
+                outcome.Scene,
+                sceneLocation,
+                presence,
+                driftState,
+                cancellationToken);
             journal.Calls.Add(close.Call);
             closeText = close.Text;
             closeCallId = close.Call.CallId;
-            journal.RendersJson = Serialize(new { renders, close = closeText });
+            journal.RendersJson = Serialize(StepProse.From(outcome.Scene, plan.Positions, renders, closeText));
             EnsureCloseObeysBoundaries(closeText, catalog.BoundaryRules);
         }
         else
         {
-            journal.Kind = closing ? DramaStepKind.Closing : DramaStepKind.TimeSkip;
+            // A step with nothing to render is a time skip - unless it is the prologue or the closing, whose kind is
+            // scheduled and must not be rewritten.
+            if (journal.Kind == DramaStepKind.Moment)
+            {
+                journal.Kind = DramaStepKind.TimeSkip;
+            }
         }
 
         var acceptedProseFacts = new List<Fact>();
+        var withheldOutcomes = new List<string>();
         if (positions.Count > 0)
         {
-            journal.Stage = "extraction";
-            var extractionPositions = BuildExtractionPositions(plan.Positions, renderTexts, driftState);
-            var extraction = await _extraction.ExtractAsync(
-                new ExtractionRequest(
-                    sessionId,
-                    stepId,
-                    stepIndex,
-                    clockEnd,
-                    extractionPositions,
-                    plan.Checks,
-                    catalog.LoadBearingFactTypes),
-                cancellationToken);
-            journal.Calls.AddRange(extraction.Calls);
+            journal.Stage = "reconcile";
+            var gatedPass = gate!;
+            var extraction = gatedPass.Extraction;
+            var extractionDiscards = gatedPass.Discards;
+            var extractedFacts = gatedPass.Facts;
+            var reconciliation = gatedPass.Reconciliation;
+            withheldOutcomes.AddRange(gatedPass.Withheld);
 
             await EmitAsync(
                 sessionId,
                 stepId,
                 ExtractionResultEvent,
                 "Information",
-                $"Step {stepIndex} re-extracted {extraction.Facts.Count} load-bearing fact(s).",
-                new { facts = extraction.Facts },
+                extraction.Unusable is null
+                    ? $"Step {stepIndex} re-extracted {extractedFacts.Count} load-bearing fact(s) and discarded "
+                      + $"{extractionDiscards.Count}."
+                    : $"Step {stepIndex} re-extraction answer was unreadable after its one repair "
+                      + $"({extraction.Unusable.Code}); the step treats it as silence (no facts).",
+                new { facts = extractedFacts, discarded = extractionDiscards, unusable = extraction.Unusable },
                 cancellationToken);
-
-            journal.Stage = "reconcile";
-            var verificationRecord = journal.Attempts[journal.Attempts.Count - 1];
-            var reconciliation = FactReconciler.Reconcile(new ReconciliationRequest(
-                plan,
-                extraction.Facts,
-                catalog.LoadBearingFactTypes,
-                verificationRecord,
-                catalog.Policy));
 
             foreach (var deviation in reconciliation.Deviations)
             {
@@ -273,11 +321,17 @@ public sealed partial class DramaStepOrchestrator
             journal.VerificationJson = Serialize(new
             {
                 attempts = journal.Attempts,
+                extraction = new
+                {
+                    discarded = extractionDiscards,
+                    unusable = extraction.Unusable,
+                },
                 reconciliation = new
                 {
                     violations = reconciliation.Violations,
                     deviations = reconciliation.Deviations,
                     rejected = reconciliation.Rejected,
+                    withheldOutcomes,
                 },
             });
 
@@ -304,9 +358,11 @@ public sealed partial class DramaStepOrchestrator
                 catalog.Timeframe,
                 settings,
                 catalog.LocationPrivacy,
+                catalog.Locations,
                 recent,
                 sceneLocation,
-                factIds),
+                factIds,
+                withheldOutcomes),
             acceptedProseFacts);
 
         journal.Stage = "completion";
@@ -314,7 +370,22 @@ public sealed partial class DramaStepOrchestrator
             commit.State,
             catalog.Timeframe,
             catalog.Storylets,
-            closing));
+            closing,
+            catalog.Recognizers));
+
+        if (completion.Decision == CompletionDecision.None
+            && completion.Reason.Contains("no closing storylet declares", StringComparison.Ordinal))
+        {
+            // A reached basin with no covering closing is logged, not failed: play continues.
+            await _debugEvents.WriteAsync(
+                DramaDebugEvents.CompletionDeferredEvent(
+                    sessionId,
+                    stepId,
+                    stepIndex,
+                    completion.BasinKeys,
+                    completion.Reason),
+                cancellationToken);
+        }
 
         var finalState = commit.State;
         var completed = false;

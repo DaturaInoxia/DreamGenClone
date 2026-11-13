@@ -65,7 +65,11 @@ public sealed record ActorView(
     string? LocationId,
     IReadOnlyList<PresentAgent> Present,
     IReadOnlyList<ViewSegment> PerceivedHistory,
-    IReadOnlyList<BeliefView> Beliefs);
+    IReadOnlyList<BeliefView> Beliefs,
+    IReadOnlyDictionary<string, string> CastNames,
+    IReadOnlyDictionary<string, string> FactHints,
+    ScenarioSetup Setup,
+    int StepIndex);
 
 /// <summary>
 /// The inputs of one view build (ARCHITECTURE-V2 section 7 stage 5).
@@ -89,7 +93,9 @@ public sealed record ViewRequest(
     IntentionsSnapshot Intentions,
     string SceneLocationId,
     HistoryWindow Window,
-    IReadOnlyDictionary<string, string> Voices);
+    IReadOnlyDictionary<string, string> Voices,
+    IReadOnlyList<FactTypeEntry> FactTypes,
+    ScenarioSetup Setup);
 
 /// <summary>
 /// B-170 T-S2-34 / ARCHITECTURE-V2 sections 12.1-12.2: builds one <see cref="ActorView"/> per rendering position from
@@ -153,6 +159,18 @@ public static class ViewBuilder
 
         var windowFacts = WindowFacts(request, anchorStep, anchorClock);
 
+        var castNames = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        foreach (var agent in request.State.Agents.Values)
+        {
+            castNames[agent.AgentId] = agent.DisplayName;
+        }
+
+        var factHints = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        foreach (var entry in request.FactTypes)
+        {
+            factHints[entry.Id] = entry.Payload.ExtractionHint;
+        }
+
         var views = new List<ActorView>(request.Positions.Count);
         foreach (var position in request.Positions)
         {
@@ -161,7 +179,7 @@ public static class ViewBuilder
                 throw RuntimeError($"position agent '{position.AgentId}' is not in the state.");
             }
 
-            views.Add(BuildView(request, position, agent, windowFacts, stepFactIds, covertActors, noticedObservers));
+            views.Add(BuildView(request, position, agent, windowFacts, stepFactIds, covertActors, noticedObservers, castNames, factHints));
         }
 
         return views;
@@ -174,7 +192,9 @@ public static class ViewBuilder
         IReadOnlyList<Fact> windowFacts,
         IReadOnlySet<string> stepFactIds,
         IReadOnlySet<string> covertActors,
-        IReadOnlySet<string> noticedObservers)
+        IReadOnlySet<string> noticedObservers,
+        IReadOnlyDictionary<string, string> castNames,
+        IReadOnlyDictionary<string, string> factHints)
     {
         var history = new List<ViewSegment>();
         int? lastStep = null;
@@ -261,7 +281,11 @@ public static class ViewBuilder
             agent.LocationId,
             present,
             history,
-            beliefs);
+            beliefs,
+            castNames,
+            factHints,
+            request.Setup,
+            request.State.StepIndex);
     }
 
     /// <summary>

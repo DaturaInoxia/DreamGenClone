@@ -414,6 +414,55 @@ public sealed class CharacterIdentityBodyViewsPanelTests
         Assert.Contains("CharacterIdentityAngleStatus.Pending", source, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// The extended form is a separate request, and its primary action must be the one the service actually supports:
+    /// an extended key is NEVER generated from scratch, it is an edit of the accepted front. This button called
+    /// <c>GenerateAsync</c>, which refuses every extended key by design — so with a position key it refused with "produced
+    /// as an edit", and without one it produced the position-key refusal an operator trying to generate the Clothed Front
+    /// read as that view's own error (reported 2026-11-11).
+    /// </summary>
+    [Fact]
+    public void TheExtendedForm_EditsTheAcceptedFront_AndNeverCallsGenerate()
+    {
+        var panel = Read("DreamGenClone.Web", "Components", "RolePlay", "BodyViewsPanel.razor");
+
+        // The real operation for an extended view.
+        Assert.Contains("await BodyService.EditFromAcceptedSourceAsync(", panel, StringComparison.Ordinal);
+        Assert.Contains("BuildId, key, ModelId, CharacterName, PromptOrNull(key));", panel, StringComparison.Ordinal);
+        Assert.DoesNotContain("RunExtendedAsync(() => GenerateAsync(key))", panel, StringComparison.Ordinal);
+
+        // The requirements are stated BEFORE the click (position key, accepted front) instead of surfacing as a refusal
+        // after it, and the button is disabled by them.
+        Assert.Contains("private string? ExtendedGenerateBlocker()", panel, StringComparison.Ordinal);
+        Assert.Contains("disabled=\"@(_extendedBusy || extendedBlocker is not null)\"", panel, StringComparison.Ordinal);
+        Assert.Contains("Accept the {_extendedState} Front first.", panel, StringComparison.Ordinal);
+
+        // With a canonical slot selected there is ONE generator — that slot's — so the extended form starts closed and
+        // says it is not the selected view.
+        Assert.Contains("var showExtendedForm = selectedSlotLabel is null || _extendedOpen;", panel, StringComparison.Ordinal);
+        Assert.Contains("Other angle — extended view", panel, StringComparison.Ordinal);
+        Assert.Contains("Generate extended view", panel, StringComparison.Ordinal);
+
+        // Its refusals live in the form; the panel-level alert belongs to the selected view.
+        Assert.Contains("private void ShowExtendedRefusal(string refusal)", panel, StringComparison.Ordinal);
+        Assert.DoesNotContain("ShowPanelRefusal", panel, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A view whose image was deleted still shows its status. A Complete/Accepted row then shows NO picture, which reads
+    /// as "the render did nothing" — so the missing artifact is named for every status, not only for Pending rows
+    /// (reported 2026-11-11).
+    /// </summary>
+    [Fact]
+    public void AMissingArtifact_IsNamedOnEveryRow_NotOnlyWhileRendering()
+    {
+        var panel = Read("DreamGenClone.Web", "Components", "RolePlay", "BodyViewsPanel.razor");
+
+        Assert.Contains("@if (view is not null && MissingArtifact(view))", panel, StringComparison.Ordinal);
+        Assert.Contains("This view points at an image that no longer exists", panel, StringComparison.Ordinal);
+        Assert.DoesNotContain("view?.Status == CharacterIdentityAngleStatus.Pending && MissingArtifact(view)", panel, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void TheGrid_HasNoBatchAffordance()
     {

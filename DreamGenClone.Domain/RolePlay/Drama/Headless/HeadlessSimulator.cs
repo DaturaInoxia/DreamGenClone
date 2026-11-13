@@ -25,12 +25,13 @@ public enum HeadlessTermination
 /// <summary>One milestone committed during a headless step, in commit order.</summary>
 public sealed record HeadlessMilestone(string RecognizerId, string MilestoneId, string FactId);
 
-/// <summary>Everything one headless step produced: the storylet, the clocks, every draw, milestones, basins, and the state hash.</summary>
+/// <summary>Everything one headless step produced: the storylet, the place the beat happens in, the clocks, every draw, milestones, basins, and the state hash.</summary>
 public sealed record HeadlessStep(
     int StepIndex,
     int ClockStart,
     int ClockEnd,
     string StoryletId,
+    string SceneLocationId,
     int Rung,
     bool ClosingStep,
     IReadOnlyList<RngDraw> Draws,
@@ -102,7 +103,7 @@ public sealed record HeadlessRunConfig(
     string OpeningTempoId,
     SessionSettings Settings,
     IReadOnlyDictionary<string, decimal> LocationPrivacy,
-    string SceneLocationId,
+    IReadOnlyList<LocationDefinition> Locations,
     decimal TendencyInfluenceCap);
 
 /// <summary>
@@ -239,6 +240,7 @@ public static class HeadlessSimulator
         };
 
         var termination = HeadlessTermination.MaxSteps;
+        var locations = LocationMap.From(config.Locations);
         for (var iteration = 0; iteration < config.MaxSteps; iteration++)
         {
             var stepStartState = state;
@@ -326,7 +328,8 @@ public static class HeadlessSimulator
                 stepIndex,
                 config.SessionSeed,
                 StreamIndex(state, StoryletSelector.SelectStream),
-                StreamIndex(state, StoryletSelector.TiebreakStream)));
+                StreamIndex(state, StoryletSelector.TiebreakStream),
+                config.Locations));
 
             if (selection.Result is null)
             {
@@ -359,6 +362,12 @@ public static class HeadlessSimulator
 
             var planTempoId = chosen.Storylet.Payload.Tempo;
             var planTempo = RequireTempo(config.Tempos, planTempoId);
+            var displayNames = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            foreach (var pair in state.Agents)
+            {
+                displayNames[pair.Key] = pair.Value.DisplayName;
+            }
+
             var contracts = ContractBuilder.Build(new ContractRequest(
                 chosen.Storylet,
                 chosen.Bindings,
@@ -368,7 +377,8 @@ public static class HeadlessSimulator
                 planTempoId,
                 intensity.Rung,
                 chosen.BoundaryRuleIds,
-                config.Settings.AgentControl));
+                config.Settings.AgentControl,
+                displayNames));
 
             draws.AddRange(chosen.Draws);
             draws.AddRange(checks.Draws);
@@ -380,6 +390,8 @@ public static class HeadlessSimulator
                 clockEnd,
                 chosen.Storylet.Id,
                 chosen.Storylet.Version,
+                chosen.SceneLocationId,
+                chosen.ArrivedAgentIds,
                 chosen.Bindings,
                 checks.Checks,
                 contracts.Positions,
@@ -398,8 +410,9 @@ public static class HeadlessSimulator
                 config.Timeframe,
                 config.Settings,
                 config.LocationPrivacy,
+                locations,
                 window,
-                config.SceneLocationId,
+                chosen.SceneLocationId,
                 nextFactId));
 
             var milestones = new List<HeadlessMilestone>(commit.Milestones.Count);
@@ -425,7 +438,8 @@ public static class HeadlessSimulator
                 state,
                 config.Timeframe,
                 config.Storylets,
-                isClosingStep));
+                isClosingStep,
+                config.Recognizers));
 
             var scheduled = completion.Completion;
             if (scheduled is not null)
@@ -445,6 +459,7 @@ public static class HeadlessSimulator
                 clockStart,
                 clockEnd,
                 chosen.Storylet.Id,
+                chosen.SceneLocationId,
                 intensity.Rung,
                 isClosingStep,
                 new List<RngDraw>(draws),
@@ -495,7 +510,7 @@ public static class HeadlessSimulator
         ArgumentException.ThrowIfNullOrWhiteSpace(config.SessionId);
         ArgumentException.ThrowIfNullOrWhiteSpace(config.ScenarioId);
         ArgumentException.ThrowIfNullOrWhiteSpace(config.OpeningTempoId);
-        ArgumentException.ThrowIfNullOrWhiteSpace(config.SceneLocationId);
+        ArgumentNullException.ThrowIfNull(config.Locations);
         ArgumentNullException.ThrowIfNull(config.InitialState);
         ArgumentNullException.ThrowIfNull(config.Storylets);
         ArgumentNullException.ThrowIfNull(config.Recognizers);
@@ -558,10 +573,26 @@ public static class HeadlessSimulator
             throw ConfigError($"session '{config.SessionId}' timeframe span {config.Timeframe.SpanMinutes} must be positive.");
         }
 
-        if (!config.LocationPrivacy.ContainsKey(config.SceneLocationId))
+        var places = LocationMap.From(config.Locations);
+        if (config.Locations.Count == 0)
+        {
+            throw ConfigError($"session '{config.SessionId}' declares no locations; a beat always happens somewhere.");
+        }
+
+        if (config.InitialState.Agents.Count == 0)
         {
             throw ConfigError(
-                $"session '{config.SessionId}' scene location '{config.SceneLocationId}' has no authored privacy.");
+                $"session '{config.SessionId}' has no genesis cast: a headless run needs the accepted genesis state and never fabricates an agent (I-19).");
+        }
+
+        foreach (var agent in config.InitialState.Agents.Values)
+        {
+            if (agent.LocationId is not null && !places.Exists(agent.LocationId))
+            {
+                throw ConfigError(
+                    $"session '{config.SessionId}' agent '{agent.AgentId}' starts at '{agent.LocationId}', which the "
+                    + "declared locations do not contain.");
+            }
         }
 
         if (config.TendencyInfluenceCap < 0m || config.TendencyInfluenceCap > 1m)
@@ -659,7 +690,9 @@ public static class HeadlessSimulator
             $"Required catalog entry is missing: Kind='{CatalogKinds.TempoBounds}', EntryId='{tempoId}'.");
     }
 
-    private sealed record RecentBeat(IReadOnlyList<string> Tags, decimal Salience);
+    private sealed record RecentBeat(
+        IReadOnlyList<string> Tags,
+        decimal Salience);
 
     private static DramaConfigurationException ConfigError(string reason)
         => new("DRAMA-CFG-002", reason);

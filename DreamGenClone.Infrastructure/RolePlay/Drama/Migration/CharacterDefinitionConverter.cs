@@ -1,40 +1,82 @@
+using System.Text.Json;
+using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+using DreamGenClone.Domain.RolePlay.Drama.State;
 using DreamGenClone.Infrastructure.RolePlay.Drama.Catalog;
 using Microsoft.Data.Sqlite;
 
 namespace DreamGenClone.Infrastructure.RolePlay.Drama.Migration;
 
 /// <summary>
-/// CP-5 (G): the seven <c>CharacterDefinition</c> entries of the Party cast (CONTENT-S2 section 3.15). Becky and Dean
-/// bind the real legacy character templates, the husband is the session persona, and the four background agents are
-/// generated scenario characters. Hard limits are empty in S2 (GEN-006 treats <c>[]</c> as valid) and the cast states
-/// no backstory facts yet.
+/// CP-5: the <c>CharacterDefinition</c> entries of every registered scenario's cast. Each entry binds the character's
+/// identity, its presets, and its voice; the scenario row supplies the authored description, physical attributes, and
+/// base stats, carried across unchanged.
+/// <para>
+/// The entry is resolved by IDENTITY: definition spec → the cast member's <c>agentId</c> → the scenario character whose
+/// <c>Id</c> equals it. Names are never used (they are not unique). A principal cast member whose id matches no scenario
+/// character, or any id that matches more than one, is a named <c>DRAMA-CFG-002</c> failure. A generated background cast
+/// member with no scenario entry is valid and keeps the three fields null: absence is authored data, not an error. A
+/// matched entry is carried exactly as authored — no field is borrowed from another character, even one with the same
+/// name or template.
+/// </para>
 /// </summary>
 public static class CharacterDefinitionConverter
 {
     private sealed record CharacterSpec(
+        string ScenarioId,
         string Id,
         CharacterIdentitySource Source,
         string? Ref,
+        string AgentId,
+        bool Principal,
         string Description,
         string Voice,
         IReadOnlyList<PresetOption> Personality,
         IReadOnlyList<PresetOption> SexualSelf);
 
+    /// <summary>The scenario row's shape, limited to the fields this converter carries.</summary>
+    private sealed record ScenarioCharacter(
+        string Id,
+        string? TemplateId,
+        string? Description,
+        CharacterPhysicalAttributes? PhysicalAttributes,
+        CharacterBaseStats? BaseStats);
+
+    /// <summary>What one character's own scenario entry authors. Absent fields stay null; nothing is filled in.</summary>
+    private sealed record AuthoredMaterial(
+        string? Description,
+        CharacterPhysicalAttributes? PhysicalAttributes,
+        CharacterBaseStats? BaseStats);
+
+    /// <summary>
+    /// The scenario payload is PascalCase while <see cref="DramaJson.Options"/> is camelCase. The read side must accept
+    /// the authored names; the catalog write side stays canonical camelCase.
+    /// </summary>
+    private static readonly JsonSerializerOptions ScenarioJsonOptions = new(JsonSerializerDefaults.Web);
+
     private static readonly IReadOnlyList<CharacterSpec> Specs =
     [
-        new("char.becky", CharacterIdentitySource.LegacyCharacterTemplate, "de351eb3-69d3-421a-a762-79ae8ee183ed",
-            "The wife of the Party: her stats equal the Loyal Good Wife profile (Desire 40, Restraint 85, Dominance 45, Loyalty 95, SelfRespect 80).",
+        // The Party (CONTENT-S2 section 3.15). Becky and Dean bind the real legacy character templates, the husband is
+        // the session persona, and the four background agents are generated scenario characters.
+        new(ScenarioConversionSpecs.PartyScenarioId, "char.becky",
+            CharacterIdentitySource.LegacyCharacterTemplate, "de351eb3-69d3-421a-a762-79ae8ee183ed",
+            "4a3e7417-119a-4a86-a1b0-2284f9032d0b", Principal: true,
+            "The wife of the Party: her stats equal the Loyal Good Wife profile (Desire 40, Restraint 85, Dominance 45, "
+                + "Loyalty 95, SelfRespect 80).",
             "Warm, careful, and more tired than she lets on.",
             [new PresetOption("wife.devoted", 0.7m), new PresetOption("wife.reserved", 0.3m)],
             [new PresetOption("sexself.low-libido", 0.5m), new PresetOption("sexself.balanced", 0.5m)]),
-        new("char.dean", CharacterIdentitySource.LegacyCharacterTemplate, "a4894571-2513-4063-9e16-ef8c4f8134ed",
+        new(ScenarioConversionSpecs.PartyScenarioId, "char.dean",
+            CharacterIdentitySource.LegacyCharacterTemplate, "a4894571-2513-4063-9e16-ef8c4f8134ed",
+            "a9e0782a-137e-4016-8e9c-d99fdc16a94e", Principal: true,
             "The other man of the Party: his stats are Desire 70, Restraint 85, Dominance 90, Loyalty 15, SelfRespect 90.",
             "Easy, amused, and used to being wanted.",
             [new PresetOption("om.charmer", 1m)],
             [new PresetOption("sexself.balanced", 0.5m), new PresetOption("sexself.high-libido", 0.5m)]),
-        new("char.party-husband", CharacterIdentitySource.Persona, "51923303-fe6a-4e65-a657-bfa1b5995f71",
+        new(ScenarioConversionSpecs.PartyScenarioId, "char.party-husband",
+            CharacterIdentitySource.Persona, "51923303-fe6a-4e65-a657-bfa1b5995f71",
+            "e5043e83-e414-4ced-9f79-239623df0ab3", Principal: true,
             "The husband: the session persona, controllable by the engine or the operator (B-193 section 3.1).",
             "Attentive where he can be, elsewhere when it matters.",
             [
@@ -47,45 +89,205 @@ public static class CharacterDefinitionConverter
                 new PresetOption("sexself.low-libido", 1m), new PresetOption("sexself.balanced", 1m),
                 new PresetOption("sexself.high-libido", 1m),
             ]),
-        new("char.host", CharacterIdentitySource.ScenarioCharacter, "host",
+        new(ScenarioConversionSpecs.PartyScenarioId, "char.host",
+            CharacterIdentitySource.ScenarioCharacter, "host", "host", Principal: false,
             "The Party's host: sociable and attentive to the guests.",
             "A good host: drinks topped up, everyone included.",
             [new PresetOption("bg.host", 1m)],
             [new PresetOption("sexself.balanced", 1m)]),
-        new("char.guest-1", CharacterIdentitySource.ScenarioCharacter, "guest-1",
+        new(ScenarioConversionSpecs.PartyScenarioId, "char.guest-1",
+            CharacterIdentitySource.ScenarioCharacter, "guest-1", "guest-1", Principal: false,
             "A Party guest: sociable and not very discreet.",
             "Talks first and thinks about who is listening later.",
             [new PresetOption("bg.guest", 1m)],
             [new PresetOption("sexself.balanced", 1m)]),
-        new("char.guest-2", CharacterIdentitySource.ScenarioCharacter, "guest-2",
+        new(ScenarioConversionSpecs.PartyScenarioId, "char.guest-2",
+            CharacterIdentitySource.ScenarioCharacter, "guest-2", "guest-2", Principal: false,
             "A Party guest: perceptive and discreet.",
             "Notices everything and says almost none of it.",
             [new PresetOption("bg.observant-friend", 1m)],
             [new PresetOption("sexself.balanced", 1m)]),
-        new("char.guest-3", CharacterIdentitySource.ScenarioCharacter, "guest-3",
+        new(ScenarioConversionSpecs.PartyScenarioId, "char.guest-3",
+            CharacterIdentitySource.ScenarioCharacter, "guest-3", "guest-3", Principal: false,
             "A Party guest: low impulse control, and drinks.",
             "Loud, generous, and three drinks ahead of everyone.",
             [new PresetOption("bg.reveller", 1m)],
             [new PresetOption("sexself.balanced", 1m)]),
+
+        // Campground Intimacy: the wife, the husband and the other man bind the legacy templates the scenario row names;
+        // the two park neighbours are generated supporting cast, so their descriptive fields stay null.
+        new(ScenarioConversionSpecs.CampgroundScenarioId, "char.campground-becky",
+            CharacterIdentitySource.LegacyCharacterTemplate, "de351eb3-69d3-421a-a762-79ae8ee183ed",
+            ScenarioConversionSpecs.CampgroundBeckyAgent, Principal: true,
+            "The wife at the campground: a good, loving woman, prone to second-guessing, in a marriage whose physical "
+                + "side is rare and unsatisfying.",
+            "Kind, careful, and quietly unsatisfied.",
+            [new PresetOption("wife.devoted", 0.7m), new PresetOption("wife.reserved", 0.3m)],
+            [new PresetOption("sexself.low-libido", 0.6m), new PresetOption("sexself.balanced", 0.4m)]),
+        new(ScenarioConversionSpecs.CampgroundScenarioId, "char.campground-ken",
+            CharacterIdentitySource.LegacyCharacterTemplate, "51923303-fe6a-4e65-a657-bfa1b5995f71",
+            ScenarioConversionSpecs.CampgroundKenAgent, Principal: true,
+            "The husband at the campground: a quiet, reserved man who has grown complacent and stopped trying, and who "
+                + "has not noticed what his marriage has become.",
+            "Quiet, easy-going, and slow to notice.",
+            [
+                new PresetOption("husband.oblivious", 0.45m), new PresetOption("husband.distracted", 0.3m),
+                new PresetOption("husband.caring", 0.25m),
+            ],
+            [new PresetOption("sexself.low-libido", 1m)]),
+        new(ScenarioConversionSpecs.CampgroundScenarioId, "char.campground-dean",
+            CharacterIdentitySource.LegacyCharacterTemplate, "a4894571-2513-4063-9e16-ef8c4f8134ed",
+            ScenarioConversionSpecs.CampgroundDeanAgent, Principal: true,
+            "The other man at the campground: confident, flirtatious, and opportunistic; he backs off when he meets "
+                + "resistance and changes tactics rather than forcing anything.",
+            "Easy, amused, and used to being wanted.",
+            [new PresetOption("om.charmer", 1m)],
+            [new PresetOption("sexself.balanced", 0.5m), new PresetOption("sexself.high-libido", 0.5m)]),
+        new(ScenarioConversionSpecs.CampgroundScenarioId, "char.campground-host",
+            CharacterIdentitySource.ScenarioCharacter, "park-host", "park-host", Principal: false,
+            "The campground's park host: runs the little office, knows every arrival, and keeps an eye on the loop.",
+            "Practical, watchful, and fond of a long conversation at the fire.",
+            [new PresetOption("bg.host", 1m)],
+            [new PresetOption("sexself.balanced", 1m)]),
+        new(ScenarioConversionSpecs.CampgroundScenarioId, "char.campground-neighbor",
+            CharacterIdentitySource.ScenarioCharacter, "park-neighbor", "park-neighbor", Principal: false,
+            "A retired seasonal neighbour: friendly, always tinkering, and glad of company.",
+            "Easy company, a dry joke, and no hurry to be anywhere.",
+            [new PresetOption("bg.observant-friend", 1m)],
+            [new PresetOption("sexself.balanced", 1m)]),
     ];
 
     public static async Task<IReadOnlyList<ContentPackEntry>> ConvertAsync(SqliteConnection connection, CancellationToken ct)
+        => await ConvertAsync(connection, null, ct).ConfigureAwait(false);
+
+    /// <summary>
+    /// Converts the specs of the named scenarios (every spec when <paramref name="scenarioIds"/> is null). The overload
+    /// lets a test convert one scenario against a fixture database without inserting every registered row; production
+    /// conversion passes null.
+    /// </summary>
+    internal static async Task<IReadOnlyList<ContentPackEntry>> ConvertAsync(
+        SqliteConnection connection,
+        IReadOnlyList<string>? scenarioIds,
+        CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(connection);
         await Task.Yield();
 
-        var entries = new List<ContentPackEntry>(Specs.Count);
-        foreach (var spec in Specs)
+        var selected = SelectSpecs(scenarioIds);
+        var charactersByScenario = new Dictionary<string, IReadOnlyList<ScenarioCharacter>>(StringComparer.Ordinal);
+        foreach (var spec in selected)
         {
-            entries.Add(Convert(spec));
+            if (!charactersByScenario.ContainsKey(spec.ScenarioId))
+            {
+                charactersByScenario[spec.ScenarioId] = await LoadScenarioCharactersAsync(connection, spec.ScenarioId, ct)
+                    .ConfigureAwait(false);
+            }
+        }
+
+        var entries = new List<ContentPackEntry>(selected.Count);
+        foreach (var spec in selected)
+        {
+            entries.Add(Convert(spec, charactersByScenario[spec.ScenarioId]));
         }
 
         entries.Sort(static (a, b) => string.CompareOrdinal(a.EntryId, b.EntryId));
         return entries;
     }
 
-    private static ContentPackEntry Convert(CharacterSpec spec)
+    private static IReadOnlyList<CharacterSpec> SelectSpecs(IReadOnlyList<string>? scenarioIds)
     {
+        if (scenarioIds is null || scenarioIds.Count == 0)
+        {
+            return Specs;
+        }
+
+        var wanted = new HashSet<string>(scenarioIds, StringComparer.Ordinal);
+        var selected = new List<CharacterSpec>(Specs.Count);
+        foreach (var spec in Specs)
+        {
+            if (wanted.Contains(spec.ScenarioId))
+            {
+                selected.Add(spec);
+            }
+        }
+
+        if (selected.Count == 0)
+        {
+            throw ConfigError(
+                "none of the requested scenarios (" + string.Join(", ", scenarioIds) + ") has a character-definition "
+                + "conversion.");
+        }
+
+        return selected;
+    }
+
+    /// <summary>
+    /// Reads the scenario row's <c>Characters</c> array. The row is configuration, not a fallback source: when it or
+    /// its array is missing there is nothing to convert and the run fails with the documented diagnostic.
+    /// </summary>
+    private static async Task<IReadOnlyList<ScenarioCharacter>> LoadScenarioCharactersAsync(
+        SqliteConnection connection,
+        string scenarioId,
+        CancellationToken ct)
+    {
+        string? payloadJson;
+        await using (var select = connection.CreateCommand())
+        {
+            select.CommandText = "SELECT PayloadJson FROM Scenarios WHERE Id = $scenarioId;";
+            select.Parameters.AddWithValue("$scenarioId", scenarioId);
+            payloadJson = await select.ExecuteScalarAsync(ct).ConfigureAwait(false) as string;
+        }
+
+        if (string.IsNullOrWhiteSpace(payloadJson))
+        {
+            throw ConfigError(
+                $"the scenario row '{scenarioId}' was not found, so the cast's authored description, physical "
+                + "attributes, and base stats cannot be read.");
+        }
+
+        JsonDocument document;
+        try
+        {
+            document = JsonDocument.Parse(payloadJson);
+        }
+        catch (JsonException ex)
+        {
+            throw ConfigError(
+                $"the scenario row '{scenarioId}' has a PayloadJson that is not valid JSON: " + ex.Message);
+        }
+
+        using (document)
+        {
+            if (!document.RootElement.TryGetProperty("Characters", out var array)
+                || array.ValueKind != JsonValueKind.Array)
+            {
+                throw ConfigError(
+                    $"the scenario row '{scenarioId}' has no 'Characters' array, so the cast's authored material "
+                    + "cannot be read.");
+            }
+
+            var characters = new List<ScenarioCharacter>();
+            foreach (var element in array.EnumerateArray())
+            {
+                var character = element.Deserialize<ScenarioCharacter>(ScenarioJsonOptions);
+                if (character is null || string.IsNullOrWhiteSpace(character.Id))
+                {
+                    throw ConfigError($"the scenario row '{scenarioId}' has a character entry with no 'Id'.");
+                }
+
+                characters.Add(character);
+            }
+
+            return characters;
+        }
+    }
+
+    private static ContentPackEntry Convert(
+        CharacterSpec spec,
+        IReadOnlyList<ScenarioCharacter> scenarioCharacters)
+    {
+        var authored = ResolveAuthored(spec, scenarioCharacters);
+
         var payload = new CharacterDefinition(
             Identity: new CharacterIdentity(spec.Source, spec.Ref),
             Presets: new CharacterPresets(
@@ -95,7 +297,10 @@ public static class CharacterDefinitionConverter
             Narrow: null,
             HardLimits: [],
             StatedFacts: [],
-            Voice: spec.Voice);
+            Voice: spec.Voice,
+            Description: authored.Description,
+            PhysicalAttributes: authored.PhysicalAttributes,
+            BaseStats: authored.BaseStats);
 
         return new ContentPackEntry(
             CatalogKinds.CharacterDefinition,
@@ -103,7 +308,78 @@ public static class CharacterDefinitionConverter
             "Global",
             spec.Id,
             spec.Description,
-            MigrationCommon.Source(new SourceItem("generated", "CONTENT-S2.md", "section 3.15 " + spec.Id)),
+            Source(spec),
             MigrationCommon.Serialize(payload));
     }
+
+    private static string Source(CharacterSpec spec)
+    {
+        if (string.Equals(spec.ScenarioId, ScenarioConversionSpecs.PartyScenarioId, StringComparison.Ordinal))
+        {
+            return MigrationCommon.Source(new SourceItem("generated", "CONTENT-S2.md", "section 3.15 " + spec.Id));
+        }
+
+        return MigrationCommon.Source(
+            new SourceItem("generated", "CONTENT-MIGRATION-PLAN.md", "section 7 Campground cast " + spec.Id),
+            new SourceItem(
+                "legacy",
+                "Scenarios#" + spec.ScenarioId,
+                "Characters[].Description, PhysicalAttributes, BaseStats"));
+    }
+
+    /// <summary>
+    /// Carries exactly the fields the character's own scenario entry has. The id is the identity: the spec names the
+    /// scenario character in <see cref="CharacterSpec.AgentId"/>, so that is what is matched — never <c>Name</c>, which
+    /// is not unique.
+    /// </summary>
+    private static AuthoredMaterial ResolveAuthored(
+        CharacterSpec spec,
+        IReadOnlyList<ScenarioCharacter> scenarioCharacters)
+    {
+        var matches = new List<ScenarioCharacter>(1);
+        foreach (var character in scenarioCharacters)
+        {
+            if (string.Equals(character.Id, spec.AgentId, StringComparison.OrdinalIgnoreCase))
+            {
+                matches.Add(character);
+            }
+        }
+
+        if (matches.Count == 0)
+        {
+            if (spec.Principal)
+            {
+                throw ConfigError(
+                    $"cast member '{spec.AgentId}' for character definition '{spec.Id}' is a principal and the "
+                    + $"scenario row '{spec.ScenarioId}' has no character with that id.");
+            }
+
+            // A generated background character has no scenario-authored entry; that is a valid character, and its
+            // description, physical attributes, and base stats stay null rather than being invented.
+            return new AuthoredMaterial(null, null, null);
+        }
+
+        if (matches.Count > 1)
+        {
+            throw ConfigError(
+                $"cast member '{spec.AgentId}' for character definition '{spec.Id}' matches {matches.Count} "
+                + $"characters in the scenario row '{spec.ScenarioId}'; the id must identify exactly one character.");
+        }
+
+        var matched = matches[0];
+        if (!string.IsNullOrWhiteSpace(matched.TemplateId)
+            && !string.IsNullOrWhiteSpace(spec.Ref)
+            && !string.Equals(matched.TemplateId, spec.Ref, StringComparison.OrdinalIgnoreCase))
+        {
+            throw ConfigError(
+                $"scenario character '{matched.Id}' has TemplateId '{matched.TemplateId}' but character definition "
+                + $"'{spec.Id}' declares identity.ref '{spec.Ref}'; the id does not identify the person the definition "
+                + "describes.");
+        }
+
+        return new AuthoredMaterial(matched.Description, matched.PhysicalAttributes, matched.BaseStats);
+    }
+
+    private static DramaConfigurationException ConfigError(string reason)
+        => new("DRAMA-CFG-002", "CharacterDefinition: " + reason);
 }

@@ -1,6 +1,8 @@
 using DreamGenClone.Web.Application.RolePlay.Editing;
 using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.Metadata.Profiles.Exif;
 using SixLabors.ImageSharp.PixelFormats;
+using SixLabors.ImageSharp.Processing;
 
 namespace DreamGenClone.Tests.RolePlay;
 
@@ -512,6 +514,102 @@ public sealed class ImageCropTests
         using var result = Image.Load<Rgba32>(bytes);
         Assert.Equal(20, result.Width);
         Assert.Equal(10, result.Height);
+    }
+
+    [Fact]
+    public async Task Engine_ExifRotatedSource_CropsTheDisplayedFrameAndSavesItUpright()
+    {
+        // Stored 40x20 with EXIF orientation 6, so the browser shows it as 20x40. The four stored quadrants
+        // are solid, distinct colours: a crop of the RAW window and a crop of the DISPLAYED window cannot
+        // both produce the same halves, so this pins the coordinate frame rather than just the dimensions.
+        var red = new Rgba32(255, 0, 0);
+        var green = new Rgba32(0, 255, 0);
+        var blue = new Rgba32(0, 0, 255);
+        var white = new Rgba32(255, 255, 255);
+        var bytes = await OrientedImageFixtures.JpegAsync(40, 20, 6, (x, y) => (x, y) switch
+        {
+            (< 20, < 10) => red,
+            (>= 20, < 10) => green,
+            (< 20, _) => blue,
+            _ => white
+        });
+
+        using (var stored = Image.Load<Rgba32>(bytes))
+        {
+            Assert.Equal(6, OrientationOf(stored)); // the fixture really does carry the tag
+        }
+
+        // The DISPLAYED top half: 20x20 at the displayed origin. On a sideways source this is not the
+        // stored top-left 20x20, which is exactly the window the buggy crop used to take.
+        var operation = new MediaEditCropOperation(
+            ImageCropMode.Manual,
+            new ImageCropSettings(1.0, 50, 50),
+            null,
+            new ImageCropRect(0, 0, 20, 20));
+
+        await using var source = new MemoryStream(bytes);
+        var result = await new ImageCropEngine().CropAsync(operation, source);
+
+        using var crop = Image.Load<Rgba32>(result);
+        Assert.Equal(20, crop.Width);
+        Assert.Equal(20, crop.Height);
+
+        // The output is upright, so no tag may rotate it again wherever it is displayed.
+        Assert.Equal(1, OrientationOf(crop));
+
+        // Displayed frame: stored bottom-left (blue) lands top-left, stored top-left (red) lands top-right.
+        AssertColourClose(blue, crop[5, 10]);
+        AssertColourClose(red, crop[15, 10]);
+    }
+
+    [Fact]
+    public async Task Engine_ExifRotatedSource_KeepsTheDisplayedFrameOrientation()
+    {
+        // The other quarter turn: a non-square displayed window on a sideways source must come out at the
+        // window's DISPLAYED size and content, not at the stored size rotated again by the preserved tag.
+        var red = new Rgba32(255, 0, 0);
+        var green = new Rgba32(0, 255, 0);
+        var blue = new Rgba32(0, 0, 255);
+        var white = new Rgba32(255, 255, 255);
+        var bytes = await OrientedImageFixtures.JpegAsync(40, 20, 8, (x, y) => (x, y) switch
+        {
+            (< 20, < 10) => red,
+            (>= 20, < 10) => green,
+            (< 20, _) => blue,
+            _ => white
+        });
+
+        // The displayed left half (10x40). Orientation 8 turns the stored top-right (green) to its top and
+        // the stored top-left (red) to its bottom.
+        var operation = new MediaEditCropOperation(
+            ImageCropMode.Manual,
+            new ImageCropSettings(1.0, 50, 50),
+            null,
+            new ImageCropRect(0, 0, 10, 40));
+
+        await using var source = new MemoryStream(bytes);
+        var result = await new ImageCropEngine().CropAsync(operation, source);
+
+        using var crop = Image.Load<Rgba32>(result);
+        Assert.Equal(10, crop.Width);
+        Assert.Equal(40, crop.Height);
+        Assert.Equal(1, OrientationOf(crop));
+        AssertColourClose(green, crop[5, 5]);
+        AssertColourClose(red, crop[5, 35]);
+    }
+
+    private static ushort OrientationOf(Image<Rgba32> image)
+        => image.Metadata.ExifProfile is { } exif
+            && exif.TryGetValue(ExifTag.Orientation, out var value)
+            && value is not null
+                ? value.Value
+                : (ushort)1;
+
+    private static void AssertColourClose(Rgba32 expected, Rgba32 actual)
+    {
+        Assert.InRange(Math.Abs(expected.R - actual.R), 0, 12);
+        Assert.InRange(Math.Abs(expected.G - actual.G), 0, 12);
+        Assert.InRange(Math.Abs(expected.B - actual.B), 0, 12);
     }
 
     /// <summary>A gradient, so cropping the wrong window changes the bytes rather than just the size.</summary>

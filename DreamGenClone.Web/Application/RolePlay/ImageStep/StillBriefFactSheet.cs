@@ -121,9 +121,14 @@ public static class StillBriefFactSheet
         sheet.AppendLine($"CONTACTS: {RenderContacts(frozen?["contacts"] as JsonArray, edited, names)}");
         sheet.AppendLine();
 
-        RenderCast(sheet, frozen?["characters"] as JsonArray, edited, overrides, Sanitize);
+        RenderCast(sheet, frozen?["characters"] as JsonArray, edited, overrides, Sanitize, viewpointProfileKey);
         RenderFrame(sheet, root["blocking"] as JsonObject, names, Sanitize);
-        RenderReferences(sheet, root["typedReferences"] as JsonArray, names);
+        // The brief's typedReferences are NOT rendered as "an image supplies this element". They are the moment's
+        // REQUIRED references, not the operator's bound ones: a composition can leave a required slot empty, and the
+        // sheet then told the caption writer to omit an element no image supplied while the appearance block still
+        // described it — a contradiction measured live 2026-11-06, where the request carried no reference bindings and
+        // the sheet still listed "the face of Becky", "the wardrobe of Becky" and "the place". The bindings that this
+        // render WILL send are stated by ReferenceRoleClauses.ForPreprocessor, which is the one owner of that fact.
 
         return sheet.ToString().TrimEnd();
     }
@@ -133,11 +138,17 @@ public static class StillBriefFactSheet
         JsonArray? characters,
         IReadOnlySet<string> edited,
         ScenePromptOverrides? overrides,
-        Func<string, string> sanitize)
+        Func<string, string> sanitize,
+        string? viewpointProfileKey)
     {
         if (characters is null || characters.Count == 0)
         {
-            sheet.AppendLine("CAST: none recorded.");
+            // A participant POV's viewpoint was deliberately dropped from the cast. Saying "none recorded" beside an
+            // in-frame subject is how the caption model lost the cast and invented a gender for the person it was
+            // given (reported live 2026-11-06).
+            sheet.AppendLine(viewpointProfileKey is { Length: > 0 }
+                ? "CAST: the camera holder is not in the picture (they are the camera); the in-frame cast is the SHOT block below."
+                : "CAST: none recorded.");
             return;
         }
 
@@ -267,44 +278,6 @@ public static class StillBriefFactSheet
             }
         }
     }
-
-    private static void RenderReferences(
-        StringBuilder sheet,
-        JsonArray? references,
-        IReadOnlyDictionary<string, string> names)
-    {
-        if (references is null || references.Count == 0) return;
-
-        sheet.AppendLine();
-        sheet.AppendLine("REFERENCES (an image supplies this element — do not describe it in words):");
-        foreach (var node in references.OfType<JsonObject>())
-        {
-            var subject = Scalar(node, "subjectKey");
-            var role = Scalar(node, "role");
-            var kind = Scalar(node, "kind");
-            var label = ReferenceLabel(role, kind);
-            // A key is an internal identifier, never a word for the caption: resolve the subject to a person phrase.
-            var described = subject.Length == 0
-                ? $"the {label}"
-                : $"the {label} of {ParticipantNames.Of(names, subject)}";
-            sheet.AppendLine($"- {described}");
-        }
-    }
-
-    /// <summary>The element a typed reference supplies, in the operator's vocabulary rather than the record's enum name.</summary>
-    private static string ReferenceLabel(string role, string kind)
-        => (role.Length > 0 ? role : kind) switch
-        {
-            "CharacterIdentity" => "face",
-            "WardrobeContinuity" => "wardrobe",
-            "VoiceIdentity" => "voice",
-            "LocationContinuity" => "place",
-            "PropContinuity" => "prop",
-            "Pose" => "pose",
-            "Style" => "style",
-            var other when other.Length > 0 => other.ToLowerInvariant(),
-            _ => "reference"
-        };
 
     private static void Line(
         StringBuilder sheet,

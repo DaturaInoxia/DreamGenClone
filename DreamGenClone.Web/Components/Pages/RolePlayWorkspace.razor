@@ -653,8 +653,7 @@
         _showCustomInput = _selectedIdentity?.SourceType == IdentityOptionSource.CustomCharacter;
 
         await RefreshActiveProfileThemesAsync();
-        _adaptiveThemeOverrideSelection = _v2State?.ActiveScenarioId
-            ?? _v2State?.PrimaryThemeId;
+        _adaptiveThemeOverrideSelection = _v2State?.ResolveActiveThemeId();
         _adaptiveThemeOverrideStatus = string.Empty;
 
         if (sessionUpdated)
@@ -1589,7 +1588,7 @@
         {
             _session = await RolePlayEngine.OverrideAdaptiveThemeAsync(_session.Id, _adaptiveThemeOverrideSelection);
             await HydrateV2AdaptiveStateAsync();
-            _adaptiveThemeOverrideSelection = _v2State?.ActiveScenarioId ?? _adaptiveThemeOverrideSelection;
+            _adaptiveThemeOverrideSelection = _v2State?.ResolveActiveThemeId() ?? _adaptiveThemeOverrideSelection;
             _adaptiveThemeOverrideStatus = $"Active theme overridden to {ResolveDecisionThemeLabel(_adaptiveThemeOverrideSelection)}.";
             _v2Diagnostics = await RolePlayDiagnostics.GetSnapshotAsync(_session.Id);
             _activeRpTheme = await LoadActiveRpThemeAsync();
@@ -3578,9 +3577,7 @@
             ? _v2State
             : _session.AdaptiveState;
         var gateSnapshot = BuildAdaptiveSelectionGateSnapshot(state);
-        var activeThemeId = string.IsNullOrWhiteSpace(state.ActiveScenarioId)
-            ? state.PrimaryThemeId
-            : state.ActiveScenarioId;
+        var activeThemeId = state.ResolveActiveThemeId();
 
 var evalsByTheme = _v2Diagnostics?.CandidateEvaluations
         .GroupBy(x => x.ScenarioId, StringComparer.OrdinalIgnoreCase)
@@ -4977,9 +4974,7 @@ var evalsByTheme = _v2Diagnostics?.CandidateEvaluations
         }
 
         var phase = (_v2State?.CurrentPhase ?? _session.AdaptiveState.CurrentPhase).ToString();
-        var themeId = !string.IsNullOrWhiteSpace(_v2State?.ActiveScenarioId)
-            ? _v2State!.ActiveScenarioId
-            : _v2State?.PrimaryThemeId;
+        var themeId = _v2State?.ResolveActiveThemeId();
 
         DreamGenClone.Domain.RolePlay.RPTheme? theme = null;
         if (!string.IsNullOrWhiteSpace(themeId))
@@ -6446,7 +6441,7 @@ var evalsByTheme = _v2Diagnostics?.CandidateEvaluations
 
     private async Task<RPTheme?> LoadActiveRpThemeAsync()
     {
-        var activeScenarioId = _v2State?.ActiveScenarioId;
+        var activeScenarioId = _v2State?.ResolveActiveThemeId();
         if (string.IsNullOrWhiteSpace(activeScenarioId))
         {
             return null;
@@ -6496,7 +6491,7 @@ var evalsByTheme = _v2Diagnostics?.CandidateEvaluations
             }
         }
 
-        var activeScenarioId = _v2State?.ActiveScenarioId;
+        var activeScenarioId = _v2State?.ResolveActiveThemeId();
         RPTheme? activeTheme = null;
         if (!string.IsNullOrWhiteSpace(activeScenarioId))
         {
@@ -10715,7 +10710,7 @@ private void CloseInteractionInfo()
                                 <div class="rw-settings-info-row"><span>Theme Selection Rule</span><span>@(_v2State?.ThemeSelectionRule ?? "")</span></div>
                                 <div class="rw-settings-info-row"><span>Primary Selection</span><span>@(string.IsNullOrWhiteSpace(_v2State?.PrimaryThemeId) ? "(none)" : ResolveDecisionThemeLabel(_v2State!.PrimaryThemeId!))</span></div>
                                 <div class="rw-settings-info-row"><span>Secondary Selection</span><span>@(string.IsNullOrWhiteSpace(_v2State?.SecondaryThemeId) ? "(none)" : ResolveDecisionThemeLabel(_v2State!.SecondaryThemeId!))</span></div>
-                                <div class="rw-settings-info-row"><span>Active Theme</span><span>@(string.IsNullOrWhiteSpace(_v2State?.ActiveScenarioId) ? "(none)" : _v2State!.ActiveScenarioId)</span></div>
+                                <div class="rw-settings-info-row"><span>Active Theme</span><span>@(_v2State?.ResolveActiveThemeId() is { Length: > 0 } activeThemeId ? activeThemeId : "(none)")</span></div>
 
                                 @if (_v2State?.CurrentPhase == DreamGenClone.Domain.RolePlay.NarrativePhase.Climax)
                                 {

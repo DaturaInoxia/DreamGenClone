@@ -39,6 +39,13 @@ public static class GenesisValidator
                     "GEN-007",
                     $"Backstory fact {i} references unknown fact type '{fact.FactTypeId}'.");
             }
+
+            // Validate the argument values at the genesis boundary, before the seed is accepted: an edited or stored
+            // seed must not smuggle a boolean/null JsonElement into step 0, where the next step's prompt would fail
+            // with a message about a JSON node instead of this fact and argument.
+            GenesisValues.NormalizeArgs(
+                fact.Args,
+                $"Backstory fact {i} of type '{fact.FactTypeId}'");
         }
     }
 
@@ -656,14 +663,15 @@ public static class GenesisCelStateFactory
             }
 
             var definition = seed.Backstory[i];
+            var owner = $"Backstory fact {i} of type '{definition.FactTypeId}'";
             facts.Add(new Fact(
                 GenesisProposition.FactId(i, new PropositionSeed(
                     definition.FactTypeId,
-                    GenesisValues.NormalizeArgs(definition.Args, "Backstory fact " + i),
+                    GenesisValues.NormalizeArgs(definition.Args, owner),
                     definition.Truth,
                     definition.Channel)),
                 definition.FactTypeId,
-                GenesisValues.NormalizeArgs(definition.Args, "Backstory fact " + i),
+                GenesisValues.NormalizeArgs(definition.Args, owner),
                 provenance.Source.ToString(),
                 "Backstory",
                 definition.Truth,

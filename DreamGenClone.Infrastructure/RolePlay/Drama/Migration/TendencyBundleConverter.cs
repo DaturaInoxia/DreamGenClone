@@ -6,54 +6,36 @@ using Microsoft.Data.Sqlite;
 namespace DreamGenClone.Infrastructure.RolePlay.Drama.Migration;
 
 /// <summary>
-/// CP-4 (G): the three S2 tendency bundles (CONTENT-S2 section 3.12). Each biases storylet tags toward one tendency
-/// family and names the arc recognizer it leans into; the session picks a tendency and its weight (bounded by
-/// <c>EngineSettings.tendencyInfluenceCap</c>). A tendency biases, it never scripts.
+/// CP-4: the nine deduplicated legacy theme families as <c>TendencyBundle</c> entries. A tendency biases the storylets
+/// tagged with its family; it never makes one eligible. The legacy library holds version siblings and combination themes,
+/// so the bundles are generated from <see cref="ThemeConversionCatalog"/> (one per distinct family) rather than from the
+/// seventeen rows: carrying the siblings as separate tendencies would duplicate every concept and make the weights fight
+/// themselves.
 /// </summary>
 public static class TendencyBundleConverter
 {
-    private sealed record TendencySpec(
-        string Id,
-        string Description,
-        IReadOnlyList<TagWeight> TagWeights,
-        IReadOnlyList<string> Recognizers,
-        string Distinction);
-
-    private static readonly IReadOnlyList<TendencySpec> Specs =
-    [
-        new("tendency.brief-disappearance",
-            "A brief, secret affair that ends before anyone knows.",
-            [
-                new TagWeight("tendency:brief-disappearance", 0.5m),
-                new TagWeight("tendency:public-facade", -0.3m),
-            ],
-            ["arc.affair"],
-            "The affair is short and concealed: the pair escalate, cross, and then it stops - no discovery, no arrangement."),
-        new("tendency.public-facade",
-            "The couple keeps up appearances while something happens underneath.",
-            [
-                new TagWeight("tendency:public-facade", 0.5m),
-                new TagWeight("tendency:brief-disappearance", -0.3m),
-            ],
-            ["arc.discovery"],
-            "The surface stays intact while the husband grows aware; the story tilts toward suspicion and discovery."),
-        new("tendency.ntr-open-world",
-            "An open, sanctioned arrangement.",
-            [
-                new TagWeight("tendency:ntr-open-world", 0.5m),
-                new TagWeight("tendency:brief-disappearance", -0.3m),
-            ],
-            ["arc.sanctioned"],
-            "The arrangement is brought into the open; the husband knows and may become part of it."),
-    ];
+    /// <summary>The small negative bias a family applies to the sibling it is most often confused with.</summary>
+    private static readonly IReadOnlyDictionary<string, string> RivalByFamily =
+        new SortedDictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["exhibitionism"] = "theme:public-facade",
+            ["brief-disappearance"] = "theme:public-facade",
+            ["public-discovery"] = "theme:public-facade",
+            ["public-facade"] = "theme:public-discovery",
+            ["public-facade-exhibition"] = "theme:exhibitionism",
+            ["ntr-open-world"] = "theme:brief-disappearance",
+            ["threesome-exclusion"] = "theme:stag-vixen",
+            ["stag-vixen"] = "theme:threesome-exclusion",
+            ["wife-reawakening"] = "theme:exhibitionism",
+        };
 
     public static async Task<IReadOnlyList<ContentPackEntry>> ConvertAsync(SqliteConnection connection, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(connection);
         await Task.Yield();
 
-        var entries = new List<ContentPackEntry>(Specs.Count);
-        foreach (var spec in Specs)
+        var entries = new List<ContentPackEntry>(ThemeConversionCatalog.All.Count);
+        foreach (var spec in ThemeConversionCatalog.All)
         {
             entries.Add(Bundle(spec));
         }
@@ -62,17 +44,41 @@ public static class TendencyBundleConverter
         return entries;
     }
 
-    private static ContentPackEntry Bundle(TendencySpec spec)
+    private static ContentPackEntry Bundle(ThemeConversionSpec spec)
     {
-        var payload = new TendencyBundle(spec.TagWeights, spec.Recognizers, spec.Distinction);
+        var tagWeights = new List<TagWeight> { new(spec.Tag, 0.5m) };
+        if (RivalByFamily.TryGetValue(spec.Family, out var rival))
+        {
+            tagWeights.Add(new TagWeight(rival, -0.3m));
+        }
+
+        var payload = new TendencyBundle(tagWeights, spec.Recognizers, spec.Distinction);
 
         return new ContentPackEntry(
             CatalogKinds.TendencyBundle,
-            spec.Id,
+            EntryId(spec.Family),
             "Global",
-            spec.Id,
+            spec.Label,
             spec.Description,
-            MigrationCommon.Source(new SourceItem("generated", "CONTENT-S2.md", "section 3.12 " + spec.Id)),
+            MigrationCommon.Source(
+                new SourceItem(
+                    "legacy",
+                    "RPThemes#" + spec.SourceThemeId,
+                    "family " + spec.Family + "; used from " + string.Join(", ", spec.DedupedFrom)),
+                new SourceItem("generated", "theme-conversion", "B-170 A-39 tendency bundle")),
             MigrationCommon.Serialize(payload));
     }
+
+    /// <summary>
+    /// The three S2 ids are part of existing scenario setups, so they keep their names; the six new families use the
+    /// family name directly. No id carries a legacy version suffix.
+    /// </summary>
+    internal static string EntryId(string family)
+        => family switch
+        {
+            "brief-disappearance" => "tendency.brief-disappearance",
+            "public-facade" => "tendency.public-facade",
+            "ntr-open-world" => "tendency.ntr-open-world",
+            _ => "tendency." + family,
+        };
 }

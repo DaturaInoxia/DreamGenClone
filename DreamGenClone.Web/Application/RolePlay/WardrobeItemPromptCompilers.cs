@@ -34,6 +34,12 @@ namespace DreamGenClone.Web.Application.RolePlay;
 /// The reference budget is small (six references with a pose), so ONE garment per item keeps the wardrobe's share of
 /// it honest.
 /// </description></item>
+/// <item><description>
+/// The rules NEVER NAME a subject the photograph does not contain - not even as an example of what to leave out -
+/// because a small drafting model copies the wording it is shown. See <see cref="ForbiddenSubject"/> for the
+/// measurement: the instruction that listed "no props" and "without a hanger" was answered with "without any
+/// hangers or props".
+/// </description></item>
 /// </list>
 /// </remarks>
 public sealed class NaturalLanguageWardrobeItemPromptCompiler : IWardrobeItemPromptCompiler
@@ -60,6 +66,16 @@ public sealed class NaturalLanguageWardrobeItemPromptCompiler : IWardrobeItemPro
     /// body"), so it is not policed. "torso" and "face" carry the same hazard as "body" and have no garment use.
     /// Word-boundary matched, so a garment word that merely contains one of these ("bodice", "surface", "leggings")
     /// is left alone.
+    ///
+    /// MEASURED 2026-11-11 (the garment that failed live: Wardrobe "Jean T-Shirt", Asset 035f7c56): the instruction
+    /// text itself was a large source of these words. It listed `not "no person", not "without a hanger", not
+    /// "no props"` as examples of what to avoid, and the configured compiler - huihui-qwen3.5-9b-abliterated, a 9B
+    /// local model at temperature 0.3 - answered "a product photograph ... without any hangers or props interrupting
+    /// the view" and "sharp focus locks onto the center of the torso": 2 of 3 drafts refused. A model this size
+    /// reproduces the phrases it is shown, so a rule that DEMONSTRATES an exclusion teaches the noun. The system prompt
+    /// now states the rule without naming any subject; 3 of 30 drafts across ten garments still named a body word, so
+    /// <see cref="WardrobeItemPromptGenerationJobHandler"/> re-requests one that slips - a slip is a wording fault, not
+    /// a bad request.
     /// </remarks>
     private static readonly System.Text.RegularExpressions.Regex ForbiddenSubject = new(
         @"\b(person|people|man|woman|women|girl|boy|male|female|human|model|wearer|mannequin|dummy|face|torso|hanger|prop|props|furniture|room|watermark|logo|collage)\b(?!['\u2019]s)",
@@ -169,16 +185,32 @@ public sealed class NaturalLanguageWardrobeItemPromptCompiler : IWardrobeItemPro
                 + "render accepts. Regenerate the prompt.");
         }
 
-        var forbidden = ForbiddenSubject.Match(text);
-        if (forbidden.Success)
+        if (TryFindAbsentSubject(text, out var absentSubject))
         {
-            throw new InvalidOperationException(
-                $"The compiled prompt names '{forbidden.Value}', which the reference photograph does not contain. "
+            throw new WardrobeItemPromptNamesSomethingAbsentException(
+                absentSubject,
+                $"The compiled prompt names '{absentSubject}', which the reference photograph does not contain. "
                 + "Excluding it does not work here: this model is given no negative prompt, so a negated noun is simply "
-                + "that noun. Regenerate the prompt, or edit it so it describes only the garment and the surface it lies on.");
+                + "that noun. Write the prompt by hand in the wardrobe form, or describe the garment differently and "
+                + "generate again.");
         }
 
         return text;
+    }
+
+    /// <summary>
+    /// The first subject this reference photograph does not contain, or <c>false</c> when the text names none.
+    /// </summary>
+    /// <remarks>
+    /// Internal rather than private so the tests can hold the INSTRUCTION text to the rule the drafted text is held
+    /// to: the two disagreeing is the defect this exists for.
+    /// </remarks>
+    internal static bool TryFindAbsentSubject(string text, out string subject)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var match = ForbiddenSubject.Match(text);
+        subject = match.Success ? match.Value : string.Empty;
+        return match.Success;
     }
 
     private static string BuildUserPrompt(WardrobeItemPromptRequest request)
@@ -202,25 +234,33 @@ public sealed class NaturalLanguageWardrobeItemPromptCompiler : IWardrobeItemPro
     /// Written AFFIRMATIVELY throughout, per this repository's researched standard
     /// (<c>scene-image-prompt-compiler-standards.instructions.md</c> §3.2: negations belong in the negative prompt,
     /// never as "no X" in the positive) and because the model this compiler serves carries NO negative at all — Qwen
-    /// -Image-2.1 runs cfg 1, where a negative is inert. A "no mannequin" in a positive prompt with no negative to
-    /// balance it is just the word "mannequin" in the conditioning text, so the instruction here is to describe the
+    /// -Image-2.1 runs cfg 1, where a negative is inert. A "no mannequin" style clause in a positive prompt with no
+    /// negative to balance it is just that noun in the conditioning text, so the instruction here is to describe the
     /// frame's contents and to delete any clause that reaches for something absent.
+    ///
+    /// It also NAMES nothing that the frame does not contain, which the previous version did - it offered "no hanger"
+    /// and "no props" as examples of an exclusion to avoid, and the 9B compiler answered with the same phrases. The
+    /// test <c>BuildMessages_TheInstructionItselfNamesNothingAbsent</c> holds this text to
+    /// <see cref="NaturalLanguageWardrobeItemPromptCompiler.TryFindAbsentSubject"/> so the rule and its enforcement
+    /// cannot drift apart again.
     /// </remarks>
     public const string SystemPrompt = """
         You write ONE image-generation prompt for a WARDROBE REFERENCE IMAGE.
 
         What you describe is a PRODUCT PHOTOGRAPH of a single garment on its own, laid out flat on a plain surface. It
-        is not a scene and not a portrait. The image is later sent to an image model as a REFERENCE IMAGE, so how the
+        is not a scene and not a portrait. The image is later sent to the renderer as a REFERENCE IMAGE, so how the
         garment is presented decides how it transfers.
 
         THE PHOTOGRAPH CONTAINS THE GARMENT AND THE SURFACE IT LIES ON.
-        That is the entire inventory, and so it is the entire subject: the garment, its parts, the surface it rests
-        on, the light and the camera. Everything you write describes one of those.
+        That is the entire inventory: the garment, its parts, the surface it rests on, the light falling across both,
+        and the camera looking down at them. Everything you write describes one of those, because there is nothing
+        else in the picture to describe.
 
-        WRITE AFFIRMATIVELY. Say what IS in the frame and stop there. Never phrase anything as an exclusion - not "no
-        person", not "without a hanger", not "no props", not "avoid", not "not" - because the model reading this prompt
-        is given no negative to balance it, and a negated noun is simply that noun. When you feel the urge to rule
-        something out, delete the whole clause instead: leaving it unmentioned is what keeps it out of the picture.
+        WRITE AFFIRMATIVELY. Every sentence must state something the camera can see. A sentence that rules something
+        out is not a sentence about this photograph, so it never earns its place: when you catch yourself qualifying,
+        delete the whole clause. The renderer is given no negative channel, so nothing is subtracted from your text -
+        a noun you write is a noun you are asking for, and leaving a thing unwritten is the only way to leave it out
+        of the picture.
 
         RULES
         1. ONE garment, described as it lies, using the trade's own construction words: type; sleeve or strap;
@@ -236,9 +276,29 @@ public sealed class NaturalLanguageWardrobeItemPromptCompiler : IWardrobeItemPro
         4. Write in full sentences, ordered: what is photographed, the surface it lies on, the garment and its
            construction, the arrangement, the light, the texture, the camera, the quality. Between 90 and 160 words.
            Prose rather than a tag list, with no numeric weights and no parenthetical emphasis.
-        5. Read your draft once and delete every word that describes something absent from the photograph.
+        5. Read your draft once and delete every word that describes something absent from the photograph. What is
+           left describes the garment and the light-grey surface, and nothing else needs to be said.
         6. Output ONLY the prompt text - no preamble, no explanation, no JSON, no field labels.
         """;
+}
+
+/// <summary>
+/// A drafted wardrobe prompt named something the reference photograph does not contain - a wearer, a hanger, a prop.
+/// </summary>
+/// <remarks>
+/// A distinct type rather than a message match, because the caller's response to it is specific: this is a wording
+/// fault in an otherwise well-formed draft, so the draft is RE-REQUESTED (see
+/// <see cref="WardrobeItemPromptGenerationJobHandler"/>) before the operator is told anything. It stays an
+/// <see cref="InvalidOperationException"/> because every other parse failure in this repository is one, and a caller
+/// that does not distinguish the two still fails the record with the same explanation.
+/// </remarks>
+public sealed class WardrobeItemPromptNamesSomethingAbsentException : InvalidOperationException
+{
+    public WardrobeItemPromptNamesSomethingAbsentException(string subject, string message)
+        : base(message) => Subject = subject;
+
+    /// <summary>The offending word exactly as the draft wrote it, for the log line and the message.</summary>
+    public string Subject { get; }
 }
 
 /// <summary>

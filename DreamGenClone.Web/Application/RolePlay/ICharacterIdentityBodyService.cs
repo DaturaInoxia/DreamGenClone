@@ -175,6 +175,12 @@ public interface ICharacterIdentityBodyService
     /// <paramref name="sceneLoras"/> optionally selects the scene LoRA(s) the render applies on the resolved model
     /// (the shared scene-LoRA picker — unlock / act / anatomy / style). Optional and null means none, exactly as before.
     /// </summary>
+    /// <summary>
+    /// Generates one body view. <paramref name="wardrobeReference"/> is the outfit this render must wear, as a BOUND
+    /// REFERENCE IMAGE (a pack wardrobe asset or an image the app holds), or null when the outfit is only described in
+    /// the prompt: a model that takes references natively needs the picture, not a sentence, and the body composition
+    /// had no wardrobe slot at all until 2026-11-12.
+    /// </summary>
     Task<CharacterIdentityBodyView> GenerateAsync(
         string buildId, CharacterIdentityBodyViewKey key, string modelId, string imageSize, string characterName,
         string? promptOverride = null, SceneAssetPoseConditioning? pose = null, bool useIdentity = false,
@@ -182,6 +188,7 @@ public interface ICharacterIdentityBodyService
         string? posePresetId = null, string? poseSkeletonRelativePath = null,
         IReadOnlyList<Models.SceneImageCharacterLoraSelection>? characterLoras = null,
         IReadOnlyList<Models.SceneImageLoraSelection>? sceneLoras = null,
+        ReferenceApplicationSelection? wardrobeReference = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>

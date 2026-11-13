@@ -47,7 +47,15 @@ panels, two changed surfaces.
 - A toggle to **enable/disable** the voyeur variant; when disabled the tab collapses and the two text
   fields are hidden (not deleted).
 
-### 2.6 Images
+### 2.6 Drama card (added 2026-11-09 by the location bridge)
+
+- `DramaInclude` checkbox (default on): include this node when a new Drama session projects locations.
+- `DramaLocationId` text: stable Drama id; blank derives a slug from the name.
+- `DramaPrivacy` number: 0–100; blank derives from `PathHints`.
+- `DramaAdjacent` comma list: explicit Drama location ids; blank derives parent/children.
+- Saving calls `SetDramaLocationMetadataAsync`; the card is separate from the narrative/voyeur tabs.
+
+### 2.7 Images
 
 - Unchanged: the node's `Views[]` via `AssetStudioView`. Voyeur images are excluded from this grid and
   live under the voyeur tab.
@@ -62,6 +70,9 @@ panels, two changed surfaces.
   textarea (placeholder: "uses the location's own description when empty").
 - **Legacy** — an old scenario (inline `Description`) loads as if `NarrativeOverride` was set; the first
   save in the new editor upgrades it to a node reference.
+- **Drama Engine card (added 2026-11-09)** — no location-source checkbox. Every new Drama session
+  projects the scenario-linked asset nodes and snapshots them; the scenario's location list selects
+  the world's places. Edit their prose and Drama metadata in `LocationStudio`.
 
 ---
 

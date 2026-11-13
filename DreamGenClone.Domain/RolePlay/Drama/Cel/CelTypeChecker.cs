@@ -21,7 +21,7 @@ public static class CelTypeChecker
         "min", "max", "clamp", "abs", "exists", "count", "since",
         "together", "alone", "sees", "present", "spouse", "married",
         "overlap", "has",
-        "set", "add", "believe", "fact", "milestone", "cooldown", "move",
+        "set", "add", "believe", "fact", "milestone", "cooldown", "move", "move_to",
     };
 
     /// <summary>Type-checks an expression, throwing <see cref="DramaConfigurationException"/> on any violation.</summary>
@@ -225,7 +225,7 @@ public static class CelTypeChecker
                 CheckWrite(arguments, context, name);
                 return CelType.Object;
 
-            case "believe" or "fact" or "milestone" or "cooldown" or "move":
+            case "believe" or "fact" or "milestone" or "cooldown" or "move" or "move_to":
                 foreach (var argument in arguments)
                 {
                     Infer(argument.Value, context);

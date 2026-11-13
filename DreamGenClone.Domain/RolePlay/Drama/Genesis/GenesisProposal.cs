@@ -487,7 +487,9 @@ public static class GenesisSeedAssembler
                         $"Origin '{proposed.OriginTypeId}' references unknown fact type '{fact.FactTypeId}'.");
                 }
 
-                var args = GenesisValues.NormalizeArgs(fact.Args, "Origin backstory fact");
+                var args = GenesisValues.NormalizeArgs(
+                    fact.Args,
+                    $"Origin backstory fact of type '{fact.FactTypeId}'");
                 var index = backstory.Count;
                 backstory.Add(new PropositionSeed(fact.FactTypeId, args, true, "Backstory"));
                 provenance[GenesisDraftBuilder.BackstoryProvenanceKey(index)] =
@@ -501,7 +503,9 @@ public static class GenesisSeedAssembler
 
         foreach (var fact in proposal.Backstory!)
         {
-            var args = GenesisValues.NormalizeArgs(fact.Args, "Proposed backstory fact");
+            var args = GenesisValues.NormalizeArgs(
+                fact.Args,
+                $"Proposed backstory fact of type '{fact.FactTypeId}'");
             var index = backstory.Count;
             backstory.Add(new PropositionSeed(fact.FactTypeId, args, true, "Backstory"));
             provenance[GenesisDraftBuilder.BackstoryProvenanceKey(index)] =

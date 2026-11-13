@@ -116,19 +116,20 @@ public sealed record DramaJournalDelta(
     }
 
     /// <summary>
-    /// The <see cref="StateDelta"/> <see cref="StateCommitter.ApplyDelta"/> applies, with the step's committed facts
-    /// (<c>FactsJson</c>) as the appended facts. Milestone updates are observability only and never change state.
+    /// The <see cref="StateDelta"/> <see cref="StateCommitter.ApplyDelta"/> applies. It carries the journaled dimensions,
+    /// beliefs, cooldowns, arcs and MOVES, and deliberately NO facts: facts are events, and a presence fact is a fact
+    /// whose movement the COMMITTER already resolved into <see cref="Moves"/> (ARCHITECTURE-V2 section 16.1 rule 4).
+    /// Replay appends the row's <c>FactsJson</c> after applying this delta, so the fact list can never re-derive a
+    /// movement. Milestone updates are observability only and never change state.
     /// </summary>
-    public StateDelta ToStateDelta(IReadOnlyList<Fact> facts)
+    public StateDelta ToStateDelta()
     {
-        ArgumentNullException.ThrowIfNull(facts);
-
         var updates = new List<DimensionUpdate>(Dimensions.Count);
         foreach (var pair in Dimensions)
         {
             updates.Add(new DimensionUpdate(pair.Key, pair.Value.Before, pair.Value.After));
         }
 
-        return new StateDelta(updates, facts, Beliefs, [], Cooldowns, Moves);
+        return new StateDelta(updates, [], Beliefs, [], Cooldowns, Moves);
     }
 }

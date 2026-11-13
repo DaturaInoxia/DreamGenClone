@@ -6,7 +6,7 @@ title: degraded
 ---
 
 ## Description
-Legacy semantic event 'degraded'.
+One character humiliates or uses another in an intimate moment (orders them, demeans them, treats them as an object) and the other submits. Not teasing, a joke, or a game both of them enjoy.
 
 ## Source
 - legacy: RPThemeSemanticEventMappings#ow-ev-degraded (degraded)
@@ -14,5 +14,5 @@ Legacy semantic event 'degraded'.
 
 ## Payload
 ```json
-{"category":"LoadBearing","outcomeClass":"Crossing","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).disposition.selfRegard, -4)"],"influence":[],"milestoneCandidate":false,"extractionHint":"Legacy semantic event \u0027degraded\u0027."}
+{"category":"LoadBearing","observability":"Interpretive","outcomeClass":"Crossing","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).disposition.selfRegard, -4)"],"influence":[],"milestoneCandidate":false,"extractionHint":"One character humiliates or uses another in an intimate moment (orders them, demeans them, treats them as an object) and the other submits. Not teasing, a joke, or a game both of them enjoy."}
 ```

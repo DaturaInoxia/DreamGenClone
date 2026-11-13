@@ -12,6 +12,29 @@ namespace DreamGenClone.Tests.RolePlay.Drama;
 /// <summary>Shared fixtures for the T-S2-29..33 table-driven tests: small, explicit "Party"-shaped state.</summary>
 internal static class DramaFixtures
 {
+    /// <summary>The scenario setup the view and prompt tests build against: one room, described once.</summary>
+    internal static ScenarioSetup Setup() => new(
+        "timeframe.test",
+        "style.test",
+        [],
+        [],
+        [],
+        null,
+        [
+            new LocationDefinition("living-room", "Living room", null, 40m, [], "A long low room with the good sofa at one end."),
+            new LocationDefinition("kitchen", "Kitchen", null, 15m, [], "Bright, tiled, bottles in ranks on the counter."),
+        ],
+        [],
+        [],
+        [],
+        [],
+        null,
+        "A small party of friends and co-workers; the evening is just beginning.",
+        new ScenarioPremise(
+            "A small party of friends and co-workers, staying the night.",
+            "A house with a garden and a hot tub.",
+            "An evening, a night, and a morning."));
+
     internal const string ScenarioId = "the-party";
     internal const string LivingRoom = "living-room";
     internal const string Kitchen = "kitchen";
@@ -33,6 +56,8 @@ internal static class DramaFixtures
             ["need.intimacy"] = 40m,
             ["affect.arousal"] = arousal,
             ["affect.guilt"] = 0m,
+            ["affect.tension"] = 0m,
+            ["affect.confidence"] = 0m,
             ["disposition.impulsivity"] = 30m,
         };
 
@@ -233,7 +258,8 @@ internal static class DramaFixtures
         IReadOnlyList<string>? closesBasins = null,
         IntensityBand? band = null,
         string tempo = "tempo.steady",
-        int version = 1)
+        int version = 1,
+        string? location = null)
         => new(
             id,
             version,
@@ -255,7 +281,8 @@ internal static class DramaFixtures
                 IntensityBand: band ?? new IntensityBand(1, 2),
                 Cooldown: cooldown ?? new StoryletCooldown(60, null, new StoryletScope()),
                 Milestones: milestones ?? [],
-                ClosesBasins: closesBasins));
+                ClosesBasins: closesBasins,
+                Location: location));
 
     internal static StoryletRole Role(string name, string eligibility = "true", bool renders = true, int order = 0)
         => new(name, eligibility, renders, order);
@@ -296,11 +323,13 @@ internal static class DramaFixtures
         IReadOnlyList<string>? effects = null,
         IReadOnlyList<FactInfluence>? influence = null,
         FactCategory category = FactCategory.LoadBearing,
-        OutcomeClass? outcomeClass = OutcomeClass.Perception)
+        OutcomeClass? outcomeClass = OutcomeClass.Perception,
+        FactObservability observability = FactObservability.Observable)
         => new(
             id,
             new FactType(
                 category,
+                observability,
                 outcomeClass,
                 [new FactArg("a", FactArgType.Agent, true), new FactArg("b", FactArgType.Agent, true)],
                 effects ?? [],
@@ -371,7 +400,8 @@ internal static class DramaFixtures
         int clockEnd = 300,
         int stepIndex = 1,
         int rung = 2,
-        string tempoId = "tempo.steady")
+        string tempoId = "tempo.steady",
+        string sceneLocationId = LivingRoom)
         => new(
             "step-1",
             stepIndex,
@@ -379,6 +409,8 @@ internal static class DramaFixtures
             clockEnd,
             storyletId,
             1,
+            sceneLocationId,
+            Array.Empty<string>(),
             new SortedDictionary<string, string>(StringComparer.Ordinal)
             {
                 ["wife"] = "becky",
@@ -390,4 +422,20 @@ internal static class DramaFixtures
             rung,
             tempoId,
             draws ?? []);
+
+    /// <summary>
+    /// The scenario's declared places for the test fixtures (ARCHITECTURE-V2 section 16.1): the living room is the hub,
+    /// the kitchen and the garden open off it. Selection needs the map to resolve each beat's recorded location and to
+    /// judge co-presence, so every fixture that runs the selector passes this list rather than inventing a place.
+    /// </summary>
+    internal static IReadOnlyList<LocationDefinition> Locations() =>
+    [
+        new LocationDefinition(LivingRoom, "Living room", null, 40m, [Kitchen, Garden], "A long low room with the good sofa at one end."),
+        new LocationDefinition(Kitchen, "Kitchen", null, 15m, [LivingRoom], "Bright, tiled, bottles in ranks on the counter."),
+        new LocationDefinition(Garden, "Garden", null, 80m, [LivingRoom], "Gravel, a lit path, and the cold coming up off the ground."),
+    ];
+
+    /// <summary>The same declaration as the committer's map, which presence validation reads.</summary>
+    internal static DreamGenClone.Domain.RolePlay.Drama.World.LocationMap LocationMap()
+        => DreamGenClone.Domain.RolePlay.Drama.World.LocationMap.From(Locations());
 }

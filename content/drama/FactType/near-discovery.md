@@ -6,7 +6,7 @@ title: near-discovery
 ---
 
 ## Description
-The affair or betrayal is nearly discovered.
+The affair or a betrayal is nearly exposed: someone almost sees, hears, or walks in on it and the moment passes. Not an actual discovery, and not a risk that exists only in someone's mind.
 
 ## Source
 - legacy: RPThemeSemanticEventMappings#05e1316fb5014845b659453e12ca8be0 (near-discovery)
@@ -40,5 +40,5 @@ The affair or betrayal is nearly discovered.
 
 ## Payload
 ```json
-{"category":"LoadBearing","outcomeClass":"Perception","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).disposition.selfRegard, -2)","add(agent(a).disposition.conscience, -1)","add(agent(a).sex.libido, 1)"],"influence":[],"milestoneCandidate":false,"extractionHint":"The affair or betrayal is nearly discovered."}
+{"category":"LoadBearing","observability":"Observable","outcomeClass":"Perception","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).disposition.selfRegard, -2)","add(agent(a).disposition.conscience, -1)","add(agent(a).sex.libido, 1)"],"influence":[],"milestoneCandidate":false,"extractionHint":"The affair or a betrayal is nearly exposed: someone almost sees, hears, or walks in on it and the moment passes. Not an actual discovery, and not a risk that exists only in someone\u0027s mind."}
 ```

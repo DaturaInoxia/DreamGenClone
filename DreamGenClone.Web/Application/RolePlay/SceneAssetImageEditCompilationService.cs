@@ -144,6 +144,14 @@ public sealed class SceneAssetImageEditCompilationService : ISceneAssetImageEdit
             sourceImageSha256 = source.Sha256
         }, JsonOptions);
 
+        // The batch the caller named first, the source's own only as the fallback. The face-angle cards name their
+        // own batch, and their source is the previous view's image: inheriting the source's batch filed the profile's
+        // crop under the three-quarter card it was rotated from, so that card listed — and could accept — this card's
+        // image (operator report, 2026-11-11: "Profile Right overwrites Profile Left and vice versa").
+        var candidateBatchId = string.IsNullOrWhiteSpace(request.CandidateBatchId)
+            ? (string.IsNullOrWhiteSpace(source.CandidateBatchId) ? null : source.CandidateBatchId.Trim())
+            : request.CandidateBatchId.Trim();
+
         var image = new SceneAssetImage
         {
             AssetId = source.AssetId,
@@ -151,10 +159,8 @@ public sealed class SceneAssetImageEditCompilationService : ISceneAssetImageEdit
             Status = SceneAssetStatus.Pending,
             SourceImageId = source.Id,
             SourceProvenanceJson = provenance,
-            // The result joins its source's candidate batch, so a deck of that batch shows edited images
-            // alongside the generated ones they came from (B-121 note 007).
-            CandidateBatchId = source.CandidateBatchId,
-            CandidateDecision = source.CandidateBatchId is null ? null : SceneAssetCandidateDecision.Undecided
+            CandidateBatchId = candidateBatchId,
+            CandidateDecision = candidateBatchId is null ? null : SceneAssetCandidateDecision.Undecided
         };
         await _assetRepository.UpsertImageAsync(image, cancellationToken);
 
@@ -191,6 +197,13 @@ public sealed class SceneAssetImageEditCompilationService : ISceneAssetImageEdit
             sourceImageSha256 = source.Sha256
         }, JsonOptions);
 
+        // Same rule as the crop: the caller's batch wins, the source's own is only the fallback. The push-in's two
+        // halves must stay in the batch the surface named, or the enhance lands beside the image it enhanced instead
+        // of beside the card that asked for it.
+        var candidateBatchId = string.IsNullOrWhiteSpace(request.CandidateBatchId)
+            ? (string.IsNullOrWhiteSpace(source.CandidateBatchId) ? null : source.CandidateBatchId.Trim())
+            : request.CandidateBatchId.Trim();
+
         var image = new SceneAssetImage
         {
             AssetId = source.AssetId,
@@ -198,10 +211,8 @@ public sealed class SceneAssetImageEditCompilationService : ISceneAssetImageEdit
             Status = SceneAssetStatus.Pending,
             SourceImageId = source.Id,
             SourceProvenanceJson = provenance,
-            // The result joins its source's candidate batch, so a deck of that batch shows edited images
-            // alongside the generated ones they came from (B-121 note 007).
-            CandidateBatchId = source.CandidateBatchId,
-            CandidateDecision = source.CandidateBatchId is null ? null : SceneAssetCandidateDecision.Undecided
+            CandidateBatchId = candidateBatchId,
+            CandidateDecision = candidateBatchId is null ? null : SceneAssetCandidateDecision.Undecided
         };
         await _assetRepository.UpsertImageAsync(image, cancellationToken);
 

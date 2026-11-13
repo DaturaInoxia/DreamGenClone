@@ -21,6 +21,7 @@ public sealed class SceneImageEditWorkspaceService : IImageEditWorkspaceService,
     private readonly ICharacterImageIdentityService _identity;
     private readonly ICharacterIdentityOwnerResolver _owners;
     private readonly IDurableBackgroundJobRepository _jobs;
+    private readonly MediaEditSubjectSourceResolver _sources;
 
     public SceneImageEditWorkspaceService(
         ISceneImageService images,
@@ -29,7 +30,8 @@ public sealed class SceneImageEditWorkspaceService : IImageEditWorkspaceService,
         IScenarioService scenarios,
         ICharacterImageIdentityService identity,
         ICharacterIdentityOwnerResolver owners,
-        IDurableBackgroundJobRepository jobs)
+        IDurableBackgroundJobRepository jobs,
+        MediaEditSubjectSourceResolver sources)
     {
         _images = images;
         _compilations = compilations;
@@ -38,6 +40,7 @@ public sealed class SceneImageEditWorkspaceService : IImageEditWorkspaceService,
         _identity = identity;
         _owners = owners;
         _jobs = jobs;
+        _sources = sources;
     }
 
     public ImageEditSubjectKind Kind => ImageEditSubjectKind.SceneImage;
@@ -99,7 +102,21 @@ public sealed class SceneImageEditWorkspaceService : IImageEditWorkspaceService,
     {
         var record = (await ListInteractionImagesAsync(subject, cancellationToken))
             .FirstOrDefault(image => string.Equals(image.Id, subject.ImageId, StringComparison.OrdinalIgnoreCase));
-        return record is null ? null : ToSource(record);
+        if (record is null)
+        {
+            return null;
+        }
+
+        // The size the editor shows and the crop window is measured in is the DISPLAYED size (the row's own
+        // size is the encoded size, which an EXIF-rotated photo differs from). One read of the stored header.
+        var imageSize = record.Status == SceneImageStatus.Complete
+            ? await DisplayedImageSize.OfAsync(
+                _sources.Resolve(MediaEditSubjectKind.SceneImage),
+                record.FileRelativePath,
+                record.ImageSize,
+                cancellationToken)
+            : record.ImageSize;
+        return ToSource(record, imageSize);
     }
 
     /// <summary>
@@ -423,11 +440,11 @@ public sealed class SceneImageEditWorkspaceService : IImageEditWorkspaceService,
             Require(subject.InteractionId, "InteractionId"),
             cancellationToken);
 
-    private static ImageEditSource ToSource(SceneImageRecord record)
+    private static ImageEditSource ToSource(SceneImageRecord record, string? displayedImageSize)
         => new(
             record.Id,
             record.FileRelativePath ?? string.Empty,
-            record.ImageSize,
+            displayedImageSize,
             record.Status.ToString(),
             record.Status == SceneImageStatus.Complete && !string.IsNullOrWhiteSpace(record.FileRelativePath));
 

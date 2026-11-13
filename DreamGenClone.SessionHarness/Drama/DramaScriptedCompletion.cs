@@ -31,6 +31,19 @@ internal sealed class DramaScriptedCompletionClient : ICompletionClient
     private const string RenderAnswer =
         "<public>The room settles into a careful quiet while the moment holds between them.</public>";
 
+    /// <summary>
+    /// The prologue's scene is checked against the scenario's establishing clauses, so the scripted answer must carry
+    /// their terms rather than the short beat line. Style/Tempo remain deviations the verifier accepts.
+    /// </summary>
+    private const string PrologueRenderAnswer =
+        "<public>The party has only just started in the house, and the people who are staying the night are already "
+        + "settling into the room they were given. Becky and Dean and Ken are together in the place that will hold the "
+        + "evening before anything happens between them. The world around it is the house and its garden, and the span is "
+        + "an evening, a night, and a morning. The relationship between Becky and Ken is the kind that already knows the "
+        + "shape of the other person without needing to look, and there is no exchange between them yet: nothing is said "
+        + "that the other answers. This does not advance anything; it establishes what is already true and changes "
+        + "nothing.</public>";
+
     private const string CloseAnswer =
         "The room holds its breath while the moment settles between them.";
 
@@ -50,6 +63,10 @@ internal sealed class DramaScriptedCompletionClient : ICompletionClient
 
     internal int Calls { get; private set; }
 
+    private static bool IsPrologueScene(string systemMessage)
+        => systemMessage.Contains("You write one moment of a live drama as a single scene", StringComparison.Ordinal)
+            && systemMessage.Contains("This step IS the prologue", StringComparison.Ordinal);
+
     public Task<string> GenerateAsync(
         string systemMessage,
         string userMessage,
@@ -60,7 +77,7 @@ internal sealed class DramaScriptedCompletionClient : ICompletionClient
         var answer = _role switch
         {
             DramaScriptRole.Genesis => BuildGenesisAnswer(userMessage),
-            DramaScriptRole.Render => RenderAnswer,
+            DramaScriptRole.Render => IsPrologueScene(systemMessage) ? PrologueRenderAnswer : RenderAnswer,
             DramaScriptRole.Verifier => VerifierAnswer,
             DramaScriptRole.Close => CloseAnswer,
             DramaScriptRole.Extraction => ExtractionAnswer,

@@ -226,8 +226,8 @@ public sealed class DramaDebugEventsTests
     public void ExtractionResult_HasTheFactsAndReconciliation()
     {
         var fact = ExtractedFactRecord();
-        var reconciliation = new ReconciliationResult([fact], [], [], []);
-        var record = DramaDebugEvents.ExtractionResultEvent(SessionId, StepId, [fact], reconciliation);
+        var reconciliation = new ReconciliationResult([fact], [], [], [], [], [], []);
+        var record = DramaDebugEvents.ExtractionResultEvent(SessionId, StepId, [fact], reconciliation, []);
 
         AssertEvent(record, DramaDebugEvents.ExtractionResult, StepId);
         using var document = Parse(record);
@@ -399,6 +399,28 @@ public sealed class DramaDebugEventsTests
         Assert.Equal("DRAMA-SEL-001", document.RootElement.GetProperty("code").GetString());
         Assert.Equal("nothing eligible", document.RootElement.GetProperty("message").GetString());
         Assert.Equal("select", document.RootElement.GetProperty("stage").GetString());
+    }
+
+    [Fact]
+    public void CompletionDeferred_HasTheUncoveredBasinsAndReason()
+    {
+        var record = DramaDebugEvents.CompletionDeferredEvent(
+            SessionId,
+            StepId,
+            7,
+            ["arc.affair:fling-ended"],
+            "the arcs rest in basins [arc.affair:fling-ended] but no closing storylet declares them; the session continues");
+
+        AssertEvent(record, DramaDebugEvents.CompletionDeferred, StepId);
+        Assert.Equal("Warning", record.Severity);
+        using var document = Parse(record);
+        Assert.Equal(7, document.RootElement.GetProperty("stepIndex").GetInt32());
+        var basins = document.RootElement.GetProperty("basins").EnumerateArray().Select(item => item.GetString()).ToList();
+        Assert.Equal(new[] { "arc.affair:fling-ended" }, basins);
+        Assert.Contains(
+            "the session continues",
+            document.RootElement.GetProperty("reason").GetString(),
+            StringComparison.Ordinal);
     }
 
     private static void AssertEvent(RolePlayDebugEventRecord record, string kind, string? correlationId)

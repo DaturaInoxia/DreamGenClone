@@ -190,7 +190,9 @@ public static class GenesisDraftBuilder
         for (var i = 0; i < backstory.Count; i++)
         {
             var entry = backstory[i];
-            var args = GenesisValues.NormalizeArgs(entry.Seed.Args, "Backstory fact " + i);
+            var args = GenesisValues.NormalizeArgs(
+                entry.Seed.Args,
+                $"Backstory fact {i} of type '{entry.Seed.FactTypeId}'");
             var normalized = new PropositionSeed(entry.Seed.FactTypeId, args, entry.Seed.Truth, entry.Seed.Channel);
             facts.Add(new Fact(
                 GenesisProposition.FactId(i, normalized),

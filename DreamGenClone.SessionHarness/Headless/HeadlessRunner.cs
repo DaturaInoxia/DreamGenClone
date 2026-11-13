@@ -67,7 +67,7 @@ internal static class HeadlessRunner
                 recipe.TempoId,
                 recipe.Settings,
                 recipe.LocationPrivacy,
-                recipe.SceneLocationId,
+                recipe.Locations,
                 recipe.TendencyInfluenceCap);
 
             return HeadlessSimulator.RunBatch(config, runs);

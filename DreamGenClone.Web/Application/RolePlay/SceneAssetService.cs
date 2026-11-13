@@ -543,6 +543,37 @@ public sealed class SceneAssetService : ISceneAssetService
         await _repository.SetSortOrderAsync(assetId, sortOrder, cancellationToken);
     }
 
+    /// <summary>
+    /// Writes the explicit Drama-location metadata for one node. The values are the projection's input; this method
+    /// validates the range and delegates the narrow write, so an unrelated asset save cannot erase them.
+    /// </summary>
+    public async Task<SceneAsset> SetDramaLocationMetadataAsync(
+        string assetId,
+        bool dramaInclude,
+        string? dramaLocationId,
+        int? dramaPrivacy,
+        string? dramaAdjacentJson,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(assetId))
+            throw new InvalidOperationException("A location node id is required.");
+        if (dramaPrivacy is < 0 or > 100)
+            throw new InvalidOperationException(
+                $"Drama privacy for scene asset '{assetId}' must be between 0 and 100, not '{dramaPrivacy}'.");
+
+        await _repository.SetDramaLocationMetadataAsync(
+            assetId,
+            dramaInclude,
+            string.IsNullOrWhiteSpace(dramaLocationId) ? null : dramaLocationId.Trim(),
+            dramaPrivacy,
+            string.IsNullOrWhiteSpace(dramaAdjacentJson) ? null : dramaAdjacentJson.Trim(),
+            cancellationToken);
+
+        return await _repository.GetAsync(assetId, cancellationToken)
+            ?? throw new InvalidOperationException(
+                $"Scene asset '{assetId}' was not found after its Drama metadata was saved.");
+    }
+
     /// <summary>Moves every image of one asset to another, keeping the images' identity and approval (B-168 merge).</summary>
     public Task<int> ReassignImagesAsync(
         string fromAssetId,

@@ -6,7 +6,9 @@ using DreamGenClone.Domain.RolePlay.Drama.Random;
 using DreamGenClone.Domain.RolePlay.Drama.Rendering;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 using DreamGenClone.Domain.RolePlay.Drama.Verification;
+using DreamGenClone.Web.Application.RolePlay.Drama.Prompts;
 using ChannelFormat = DreamGenClone.Domain.RolePlay.Drama.Rendering.ChannelFormat;
+using SettingsChannelFormat = DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads.ChannelFormat;
 
 namespace DreamGenClone.Tests.RolePlay.Drama;
 
@@ -79,7 +81,8 @@ internal static class DramaVerifyFixtures
         int wordMin = 10,
         int wordMax = 80,
         string tempoId = "tempo.steady",
-        int ceiling = 3)
+        int ceiling = 3,
+        IReadOnlyList<ContractOutcome>? resolvedOutcomes = null)
         => new(
             agentId,
             mustInclude ?? [],
@@ -90,7 +93,8 @@ internal static class DramaVerifyFixtures
             new WordRange(wordMin, wordMax),
             covertActionIds ?? [],
             noticedActionIds ?? [],
-            boundaryRuleIds ?? []);
+            boundaryRuleIds ?? [],
+            resolvedOutcomes);
 
     internal static PositionPlan Position(
         string agentId,
@@ -118,6 +122,8 @@ internal static class DramaVerifyFixtures
             315,
             storyletId,
             1,
+            DramaFixtures.LivingRoom,
+            Array.Empty<string>(),
             new SortedDictionary<string, string>(StringComparer.Ordinal)
             {
                 ["wife"] = "becky",
@@ -144,11 +150,13 @@ internal static class DramaVerifyFixtures
     internal static FactTypeEntry FactType(
         string id,
         OutcomeClass? outcomeClass = OutcomeClass.Perception,
-        FactCategory category = FactCategory.LoadBearing)
+        FactCategory category = FactCategory.LoadBearing,
+        FactObservability observability = FactObservability.Observable)
         => new(
             id,
             new FactType(
                 category,
+                observability,
                 outcomeClass,
                 [new FactArg("a", FactArgType.Agent, true), new FactArg("b", FactArgType.Agent, true)],
                 [],
@@ -161,13 +169,24 @@ internal static class DramaVerifyFixtures
         string factTypeId,
         string? plannedCheckId = null,
         string channel = "Public",
-        string provenance = FactProvenance.Prose)
+        string provenance = FactProvenance.Prose,
+        IReadOnlyDictionary<string, object>? args = null,
+        string evidence = "her hand resting on the green felt")
     {
-        var args = new SortedDictionary<string, object>(StringComparer.Ordinal)
+        var values = new SortedDictionary<string, object>(StringComparer.Ordinal)
         {
             ["a"] = "becky",
             ["b"] = "dean",
         };
+
+        if (args is not null)
+        {
+            values.Clear();
+            foreach (var pair in args)
+            {
+                values[pair.Key] = pair.Value;
+            }
+        }
 
         return new ExtractedFact(
             agentId,
@@ -175,10 +194,29 @@ internal static class DramaVerifyFixtures
             provenance,
             channel,
             plannedCheckId,
-            args,
+            values,
             0.8m,
-            "her hand resting on the green felt");
+            evidence);
     }
+
+    /// <summary>A position whose contract carries the resolved branch decision (<see cref="ContractOutcome.Lands"/>).</summary>
+    internal static PositionPlan PositionWithOutcome(
+        string agentId,
+        string checkId,
+        OutcomeClass outcomeClass,
+        string outcomeId,
+        string? alternativeOutcomeId,
+        bool lands,
+        IReadOnlyList<string>? mustNot = null)
+        => Position(
+            agentId,
+            Contract(
+                agentId,
+                mustNot: mustNot,
+                resolvedOutcomes:
+                [
+                    new ContractOutcome(checkId, outcomeClass, outcomeId, alternativeOutcomeId, lands),
+                ]));
 
     internal static VerificationViolation Violation(
         string agentId,
@@ -192,4 +230,46 @@ internal static class DramaVerifyFixtures
 
     internal static string Words(int count)
         => string.Join(' ', Enumerable.Repeat("word", count));
+
+    /// <summary>
+    /// The ONE shared scene prompt a repair pass renders before its position renders (ARCHITECTURE-V2 12.1a). The
+    /// repair-loop tests script position renders, so the scene is built from the same fixtures and answered by the test
+    /// double without consuming a position answer.
+    /// </summary>
+    internal static ScenePrompt Scene()
+        => DramaScenePromptBuilder.Build(new ScenePromptRequest(
+            Contract("becky"),
+            DramaFixtures.Setup(),
+            DramaFixtures.LivingRoom,
+            [new PresentAgent("becky", "Becky", "wife")],
+            new SortedDictionary<string, string>(StringComparer.Ordinal) { ["becky"] = "warm, guarded, dry" },
+            Engine(),
+            new WritingStyle(["keep the prose tactile"], "third", "past", ["purple prose"]),
+            Rung(),
+            null,
+            DramaFixtures.Timeframe(),
+            300));
+
+    private static EngineSettings Engine()
+        => new(
+            1,
+            10,
+            3,
+            0.5m,
+            0.1m,
+            2,
+            new SectionBudgets(8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000),
+            new SettingsChannelFormat("public", "covert", "private"),
+            [new ModelSeed("DramaRender", 0.7m, 0.9m, 2048, "none")],
+            new AutoPlay(10),
+            new SessionDefaults(0.5m, 1m, 1, 5, GenesisMode.Review));
+
+    private static IntensityRung Rung()
+        => new(
+            3,
+            "heated",
+            new IntensityDirectives("the room narrows", "short sentences", "breathy", "urgent", "hands", "high"),
+            ["stay in the moment"],
+            ["melodrama"],
+            "Climax");
 }

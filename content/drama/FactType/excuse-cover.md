@@ -6,7 +6,7 @@ title: excuse-cover
 ---
 
 ## Description
-A character makes excuses or covers for their actions.
+A character gives a false reason for their absence, mood, or a trace: an invented errand, a tiredness that is not real, a story that covers the affair. Not a true explanation, and not a refusal to explain.
 
 ## Source
 - legacy: RPThemeSemanticEventMappings#35123ECEBFCB48A8C13FE8F9D1F02EF5 (excuse-cover)
@@ -33,5 +33,5 @@ A character makes excuses or covers for their actions.
 
 ## Payload
 ```json
-{"category":"LoadBearing","outcomeClass":"Disclosure","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).disposition.conscience, -4)","add(agent(a).disposition.conscience, -2)","add(agent(a).disposition.selfRegard, -2)"],"influence":[],"milestoneCandidate":false,"extractionHint":"A character makes excuses or covers for their actions."}
+{"category":"LoadBearing","observability":"Observable","outcomeClass":"Disclosure","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).disposition.conscience, -4)","add(agent(a).disposition.selfRegard, -2)"],"influence":[],"milestoneCandidate":false,"extractionHint":"A character gives a false reason for their absence, mood, or a trace: an invented errand, a tiredness that is not real, a story that covers the affair. Not a true explanation, and not a refusal to explain."}
 ```

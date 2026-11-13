@@ -13,5 +13,5 @@ A Party guest: perceptive and discreet.
 
 ## Payload
 ```json
-{"identity":{"source":"ScenarioCharacter","ref":"guest-2"},"presets":{"personality":{"options":[{"presetId":"bg.observant-friend","weight":1}]},"sexualSelf":{"options":[{"presetId":"sexself.balanced","weight":1}]},"circumstance":null},"narrow":null,"hardLimits":[],"statedFacts":[],"voice":"Notices everything and says almost none of it."}
+{"identity":{"source":"ScenarioCharacter","ref":"guest-2"},"presets":{"personality":{"options":[{"presetId":"bg.observant-friend","weight":1}]},"sexualSelf":{"options":[{"presetId":"sexself.balanced","weight":1}]},"circumstance":null},"narrow":null,"hardLimits":[],"statedFacts":[],"voice":"Notices everything and says almost none of it.","description":null,"physicalAttributes":null,"baseStats":null}
 ```

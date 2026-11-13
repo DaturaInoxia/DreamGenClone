@@ -1,5 +1,7 @@
 @using System.Globalization
+@using System.Text.Json
 @using DreamGenClone.Application.RolePlay.Drama
+@using DreamGenClone.Application.StoryAnalysis.Abstractions
 @using DreamGenClone.Domain.RolePlay.Drama
 @using DreamGenClone.Domain.RolePlay.Drama.State
 @using DreamGenClone.Web.Application.RolePlay
@@ -21,6 +23,8 @@
 @inject IDramaSessionService Drama
 @inject ISessionService Sessions
 @inject IScenarioService Scenarios
+@inject ISceneAssetService Assets
+@inject ICharacterProfileService Profiles
 @inject NavigationManager Navigation
 
 <div class="drama-session-options">
@@ -228,34 +232,30 @@
                         </div>
                     </div>
 
-                    <h6 class="mt-4">Who controls each agent</h6>
-                    <table class="table table-sm align-middle">
-                        <thead>
-                            <tr>
-                                <th scope="col">Agent</th>
-                                <th scope="col">Control</th>
-                                <th scope="col">Source</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach (var member in _cast)
+                    <h6 class="mt-4">Persona (optional)</h6>
+                    <p class="small text-muted">
+                        The persona is recorded on the session as a label for display only. It does not change who the
+                        engine controls: every cast member is engine-played, and every step needs no input from you.
+                    </p>
+                    <div class="row g-3">
+                        <div class="col-12 col-md-6">
+                            <label class="form-label small fw-semibold">Persona label</label>
+                            <select class="form-select form-select-sm" value="@(_personaAgentId ?? string.Empty)"
+                                    @onchange="OnPersonaChanged">
+                                <option value="">(no persona)</option>
+                                @foreach (var member in _cast)
+                                {
+                                    <option value="@member.AgentId">@member.DisplayName</option>
+                                }
+                            </select>
+                            @if (_personaAgentId is not null)
                             {
-                                <tr>
-                                    <td>@member.DisplayName</td>
-                                    <td style="max-width: 12rem;">
-                                        <select class="form-select form-select-sm" value="@member.Control.ToString()"
-                                                @onchange="@(args => OnCastControlChanged(member, args))">
-                                            <option value="@nameof(AgentControl.Engine)">Engine auto-plays</option>
-                                            <option value="@nameof(AgentControl.Operator)">Operator controls</option>
-                                        </select>
-                                    </td>
-                                    <td>
-                                        <span class="badge @SourceClass(member.Source)">@SourceLabel(member.Source)</span>
-                                    </td>
-                                </tr>
+                                <div class="form-text">
+                                    Recorded label: <span class="fw-semibold">@PersonaDisplayName</span>
+                                </div>
                             }
-                        </tbody>
-                    </table>
+                        </div>
+                    </div>
 
                     <h6 class="mt-4">Genesis</h6>
                     <div class="form-check">
@@ -337,6 +337,7 @@
 
     private readonly List<DramaTendencyOption> _tendencies = [];
     private readonly List<DramaCastControlOption> _cast = [];
+    private string? _personaAgentId;
     private decimal _tendencyInfluence;
     private DramaOptionSource _tendencyInfluenceSource = DramaOptionSource.Default;
     private decimal _crossingScale;
@@ -355,6 +356,22 @@
     private bool _autoPlay;
 
     private string PinValue => _pin is int pin ? RungValue(pin) : string.Empty;
+
+    private string? PersonaDisplayName
+    {
+        get
+        {
+            foreach (var member in _cast)
+            {
+                if (string.Equals(member.AgentId, _personaAgentId, StringComparison.Ordinal))
+                {
+                    return member.DisplayName;
+                }
+            }
+
+            return null;
+        }
+    }
 
     private string ScenarioEditorLink => "/scenarios/editor/" + Uri.EscapeDataString(ScenarioId ?? string.Empty);
 
@@ -384,6 +401,7 @@
         _createErrorMessage = null;
         _tendencies.Clear();
         _cast.Clear();
+        _personaAgentId = null;
         _pin = null;
         _autoPlay = false;
         _genesisMode = GenesisMode.Review;
@@ -407,6 +425,10 @@
 
             var options = await DramaSessionCreation.LoadOptionsAsync(Store, scenario, CancellationToken.None);
             Apply(options);
+
+            // Scenario.DefaultPersonaCharacterId is only a DEFAULT for this per-session choice. LoadOptionsAsync has
+            // already failed DRAMA-CFG-002 if it does not name a cast member, so it can preselect directly here.
+            _personaAgentId = scenario.DefaultPersonaCharacterId;
             _options = options;
         }
         catch (DramaConfigurationException ex)
@@ -551,24 +573,10 @@
         _genesisMode = GenesisMode.AutoAccept;
     }
 
-    private void OnCastControlChanged(DramaCastControlOption member, ChangeEventArgs args)
+    private void OnPersonaChanged(ChangeEventArgs args)
     {
         var value = args.Value?.ToString();
-        var control = value switch
-        {
-            nameof(AgentControl.Engine) => AgentControl.Engine,
-            nameof(AgentControl.Operator) => AgentControl.Operator,
-            _ => throw new InvalidOperationException($"Unknown agent control '{value}'."),
-        };
-
-        var index = _cast.FindIndex(candidate =>
-            string.Equals(candidate.AgentId, member.AgentId, StringComparison.Ordinal));
-        if (index < 0)
-        {
-            return;
-        }
-
-        _cast[index] = member with { Control = control, Source = DramaOptionSource.Operator };
+        _personaAgentId = string.IsNullOrWhiteSpace(value) ? null : value;
     }
 
     private async Task CreateAsync()
@@ -592,19 +600,40 @@
                 _pin,
                 _tendencies,
                 _cast,
+                _personaAgentId,
                 _arrangement,
                 _genesisMode,
                 _autoPlay);
+
+            // The Drama setup's cast/opening/tendencies stay authored; the locations are projected from the current
+            // scenario-linked asset tree and snapshotted on the session, so the next session sees edits without
+            // rewriting the active catalog or disturbing running sessions.
+            var scenario = await Scenarios.GetScenarioAsync(_options.ScenarioId)
+                ?? throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"Scenario '{_options.ScenarioId}' was not found, so its Drama locations cannot be projected.");
+            var baseSetup = await DramaSessionCreation.LoadActiveSetupAsync(
+                Store, _options.ScenarioId, CancellationToken.None);
+            // The Drama cast's voyeur flag comes from the same encounter profile the RP path reads. It is resolved
+            // once here and snapshotted, so neither engine has to guess from a generated dimension.
+            var withVoyeurFlags = await DramaCastVoyeurResolver.ResolveAsync(
+                scenario, baseSetup, Profiles, CancellationToken.None);
+            // Every scenario's places come from its linked Asset Manager nodes. This is not a per-scenario opt-in:
+            // the scenario's location list is the world, and the assets are the canonical place records.
+            var resolvedSetup = await DramaLocationsProjector.ProjectAsync(
+                scenario, withVoyeurFlags, Assets, CancellationToken.None);
+            var resolvedSetupJson = JsonSerializer.Serialize(resolvedSetup, DramaJson.Options);
 
             var result = await DramaSessionCreation.CreateAsync(
                 Sessions,
                 DramaSessions,
                 scenarioId: _options.ScenarioId,
                 title: Title ?? string.Empty,
-                personaCharacterId: null,
-                personaName: "You",
+                personaCharacterId: _personaAgentId,
+                personaName: PersonaDisplayName ?? "You",
                 settings: settings,
                 seedValue: DramaSessionCreation.NewSeedValue(),
+                resolvedSetupJson: resolvedSetupJson,
                 cancellationToken: CancellationToken.None);
 
             if (settings.GenesisMode == GenesisMode.AutoAccept)

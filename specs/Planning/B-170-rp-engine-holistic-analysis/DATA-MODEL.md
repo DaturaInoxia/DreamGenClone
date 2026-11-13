@@ -99,6 +99,7 @@ CREATE TABLE IF NOT EXISTS DramaSessions (
     SeedValue INTEGER NOT NULL,           -- 64-bit session seed
     PinnedCatalogJson TEXT NOT NULL,      -- {kind: {entryId: version}}
     SettingsJson TEXT NOT NULL,           -- section 4.4 SessionSettings
+    ResolvedSetupJson TEXT NOT NULL DEFAULT '', -- projected ScenarioSetup snapshot; empty = legacy active-setup path
     HeadStepIndex INTEGER NOT NULL,       -- -1 before genesis is accepted
     HeadStateHash TEXT NULL,
     ProjectionStepIndex INTEGER NOT NULL, -- last step projected to the transcript (section 9)
@@ -108,6 +109,9 @@ CREATE TABLE IF NOT EXISTS DramaSessions (
 );
 CREATE INDEX IF NOT EXISTS IX_DramaSessions_Scenario ON DramaSessions (ScenarioId);
 ```
+
+`ResolvedSetupJson` is additive (`ALTER TABLE ... DEFAULT ''`). Empty means a pre-bridge session and
+uses the legacy active-setup path; the location bridge never rewrites an existing session.
 
 ### 2.4 `DramaGenesisSeeds`
 
@@ -145,7 +149,7 @@ CREATE TABLE IF NOT EXISTS DramaSteps (
     IntentionsJson TEXT NULL,             -- derived intentions per agent at selection time (observability)
     EligibilityJson TEXT NULL,            -- eligible set with salience terms and the draw
     DrawsJson TEXT NOT NULL,              -- RngDraw[]
-    RendersJson TEXT NULL,                -- accepted RenderOutput[] + close text
+    RendersJson TEXT NULL,                -- StepProse { scene, positions: PositionProse[] } + close text (older rows: renders[] + close; still read)
     VerificationJson TEXT NULL,           -- VerifierResult per attempt
     FactsJson TEXT NULL,                  -- committed facts (section 6.3)
     DeltasJson TEXT NULL,                 -- {path: {before, after}}
@@ -306,6 +310,9 @@ DimensionDefinition {
 
 FactType {
   category: LoadBearing | Texture
+  observability: Observable | Interpretive   // amended 2026-11-10: required. Observable names an event prose can show;
+                                             // Interpretive names a reading of a scene. Only Observable may reject a
+                                             // step as a prose-originated load-bearing fact (ARCHITECTURE-V2 section 14)
   outcomeClass?: Crossing | Disclosure | Perception | Commitment | Presence   // required when LoadBearing
   args: { name: string, type: Agent | Location | Proposition | Tag | Number | Text, required: bool }[]
   effects: CelEffect[]                                // bindings: the args
@@ -470,11 +477,13 @@ Vocabulary { listId: string, entries: { key: string, label: string, description:
 ScenarioSetup {                                       // scope Scenario:<id>; one entry per scenario
   timeframeId: string, writingStyleId: string
   cast: { agentId: string, characterDefinitionId: string, role: string,
-          control: Engine | OperatorChoice, principal: bool, statedFacts: PropositionSeed[] }[]
+          control: Engine | OperatorChoice, principal: bool, statedFacts: PropositionSeed[],
+          voyeur?: bool }[]                           // voyeur is set on the resolved session snapshot, not authored
   pairs: { a: string, b: string, originTypeId?: string, statedFacts: PropositionSeed[] }[]   // absent origin = genesis proposes it
   couples: { a: string, b: string, marriage: PresetOptions, stated?: { type?: string, frequency?: decimal } }[]
   arrangement?: string                                // absent = chosen at session creation or proposed by genesis
-  locations: { id: string, label: string, legacyLocationId?: string, privacy: decimal, adjacent: string[] }[]
+  locations: { id: string, label: string, legacyLocationId?: string, privacy: decimal, adjacent: string[],
+               description: string, voyeurDescription?: string, isDramaOnly?: bool }[]
   startPresence: { agentId: string, locationId: string }[]
   openingStoryletIds: string[]
   tendencies: { tendencyId: string, weight: decimal }[]                           // pre-filled on session creation
@@ -482,6 +491,10 @@ ScenarioSetup {                                       // scope Scenario:<id>; on
   sessionDefaults?: { intensityFloor?: int, intensityCeiling?: int }             // scenario override of EngineSettings.sessionDefaults (A-20)
 }
 ```
+
+`CastMember.voyeur` is derived at session creation from the scenario character's encounter profile
+(`HiddenVoyeur` or `EncounterStats["Voyeurism"] > 45`) and stored in `ResolvedSetupJson`; it is not
+authored in the active base setup. `voyeurDescription`/`isDramaOnly` are the location-bridge fields.
 
 `Range` = `{ min: decimal, max: decimal }`. `PropositionSeed` = `{ factTypeId, args, truth, channel: Backstory }`.
 `PresetOptions` = `{ options: { presetId: string, weight: decimal }[] }` with at least one option; one option means the
@@ -501,6 +514,10 @@ AgentRuntime {
   desires: string[], fantasies: string[], limits: { tag, hard }[], attractions: string[], traitTags: string[]
 }
 ```
+
+`dims["disposition.voyeurism"]` is ordinary sampled state. The Drama voyeur-prompt gate is the
+scenario character's encounter profile (`HiddenVoyeur` / `Voyeurism > 45`), snapshotted as
+`CastMember.Voyeur`; do not read the dimension for that gate.
 
 ### 4.2 Dyad and couple
 
@@ -717,6 +734,17 @@ StepInput { kind: Continue | FreeTextSteer | PickedStorylet | OperatorAgentActio
 RngDraw { stream, index, value, purpose }
 EligibilityReport { candidates: { storyletId, bindings, eligible, failed: string[] /*which predicate*/, intentionStrength, interest, envelopeFit, tendencyBias, salience }[], drawn }
 RenderRecord { agentId, public, covert: { actionId, text }[], private, callIds: string[] }
+// RendersJson (ARCHITECTURE-V2 12.1a: the scene render is the step's only writer of the public channel, so the shared
+// scene is stored ONCE and a position keeps only its own material):
+StepProse { scene: string, positions: PositionProse[], close?: string }
+PositionProse { agentId, public?, covert: { actionId, text }[], private, callIds: string[] }
+// public is present only when it is the position's OWN text: an operator position's input, or a position's own public
+// when the scene render produced no text. An engine position whose public is the shared scene carries no public.
+// Backward compatibility: rows written before this payload store { renders: RenderRecord[], close? } (the scene repeated
+// as every engine position's public). StepProse.Parse recognises that shape (a top-level `renders` array and no `scene`)
+// and reads it: scene = the first render's public, a render keeps its public only when it differs (operator, or a failed
+// scene render), close = the old close. A legacy payload that is itself malformed is still DRAMA-CFG-002: this is
+// compatibility for already-stored data, not a fallback/default.
 VerificationRecord { attempt, pass, violations: { agentId, class, evidence }[] }
 ```
 
@@ -820,6 +848,7 @@ fenced `json` block under `## Payload`. `SourceJson` = the source list as struct
 | `DRAMA-FMT-001` | Channel format still invalid after repairs |
 | `DRAMA-VER-001` | Verifier rejected after the repair limit (`RejectStep` policy) |
 | `DRAMA-EXT-001` | Extraction contradicts the verifier |
+| `DRAMA-EXT-003` | Extraction answer unreadable after its one repair; treated as silence and its unconfirmed lands outcome withheld (journaled record, not a failed step) |
 | `DRAMA-BND-001` | Boundary blocked (selection, steer, verification, or extraction) |
 | `DRAMA-JRN-001` | Replay state-hash mismatch |
 | `DRAMA-PRJ-001` | Projection failed |

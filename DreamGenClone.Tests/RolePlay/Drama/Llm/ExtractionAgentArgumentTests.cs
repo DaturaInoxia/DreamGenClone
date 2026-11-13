@@ -34,11 +34,12 @@ public sealed class ExtractionAgentArgumentTests
             + "\"plannedCheckId\":\"kiss\",\"args\":{\"a\":\"Becky\",\"b\":\"Dean\"},\"channel\":\"Covert\","
             + "\"confidence\":0.7,\"evidenceSpan\":\"her hand finds his\"}]}";
 
-        var facts = ExtractionOutputParser.Parse(json, Context(), out var error);
+        var parsed = ExtractionOutputParser.Parse(json, Context(), out var error);
 
         Assert.True(string.IsNullOrEmpty(error), error);
-        Assert.NotNull(facts);
-        var fact = Assert.Single(facts!);
+        Assert.NotNull(parsed);
+        var fact = Assert.Single(parsed!.Facts);
+        Assert.Empty(parsed.Discarded);
         Assert.Equal(BeckyAgent, fact.Args["a"]);
         Assert.Equal(DeanAgent, fact.Args["b"]);
     }
@@ -50,10 +51,11 @@ public sealed class ExtractionAgentArgumentTests
             + "\"plannedCheckId\":\"kiss\",\"args\":{\"a\":\"" + BeckyAgent + "\",\"b\":\"" + DeanAgent + "\"},"
             + "\"channel\":\"Covert\",\"confidence\":0.7,\"evidenceSpan\":\"her hand finds his\"}]}";
 
-        var facts = ExtractionOutputParser.Parse(json, Context(), out var error);
+        var parsed = ExtractionOutputParser.Parse(json, Context(), out var error);
 
         Assert.True(string.IsNullOrEmpty(error), error);
-        var fact = Assert.Single(facts!);
+        Assert.NotNull(parsed);
+        var fact = Assert.Single(parsed!.Facts);
         Assert.Equal(BeckyAgent, fact.Args["a"]);
         Assert.Equal(DeanAgent, fact.Args["b"]);
     }

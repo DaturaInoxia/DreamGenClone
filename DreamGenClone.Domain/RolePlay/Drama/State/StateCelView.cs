@@ -217,6 +217,8 @@ public sealed class StateCelView : ICelState
 
     public bool IsPresent(string agentId) => _state.Agents.TryGetValue(agentId, out var agent) && agent.LocationId is not null;
 
+    public bool HasAgent(string agentId) => _state.Agents.ContainsKey(agentId);
+
     public string? LocationOf(string agentId)
     {
         if (!_state.Agents.TryGetValue(agentId, out var agent))

@@ -75,7 +75,9 @@ public static class LocationNodePromptComposer
 
     /// <summary>
     /// Whether a character is on the voyeur path (D11): the explicit <see cref="CharacterProfile.HiddenVoyeur"/> flag,
-    /// OR an <c>Voyeurism</c> encounter dimension above 45.
+    /// OR an <c>Voyeurism</c> encounter dimension above 45. The RP path and the Drama
+    /// <c>DramaCastVoyeurResolver</c> both use this rule; Drama resolves it once at session creation and snapshots it
+    /// as <c>CastMember.Voyeur</c>.
     /// </summary>
     public static bool IsVoyeurPath(CharacterProfile? profile)
     {

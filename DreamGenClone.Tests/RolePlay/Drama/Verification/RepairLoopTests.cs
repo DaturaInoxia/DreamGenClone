@@ -46,7 +46,10 @@ public sealed class RepairLoopTests
         Assert.Equal("becky", render1.AgentId);
         Assert.Equal(2, render.Calls);
         Assert.Equal(1, verifier.Calls);
-        Assert.Equal(3, passed.Calls.Count);
+
+        // The three journaled calls are now the shared scene render, the initial render, and the repair, plus the
+        // verifier's one call: 4. The scene render is not a position, so render.Calls (position prompts) is unchanged.
+        Assert.Equal(4, passed.Calls.Count);
 
         Assert.Contains(
             "The previous render violated these checks",
@@ -62,18 +65,20 @@ public sealed class RepairLoopTests
     [Fact]
     public async Task Run_RepairLimitReached_RejectsWithDramaVer001()
     {
-        var contract = DramaVerifyFixtures.Contract("becky");
+        // A position's planned covert action is its own job (the scene cannot take it), so a render that never produces it
+        // is a repairable position violation. After the repair limit it rejects with DRAMA-VER-001.
+        var contract = DramaVerifyFixtures.Contract("becky", covertActionIds: ["touch"]);
         var render = new ScriptedRenderClient(
-            "<public>Too short.</public>",
-            "<public>Too short.</public>",
-            "<public>Too short.</public>");
+            "<public>She holds his gaze across the table and says nothing at all.</public>",
+            "<public>She holds his gaze across the table and says nothing at all.</public>",
+            "<public>She holds his gaze across the table and says nothing at all.</public>");
         var verifier = new ScriptedVerifierClient(NoViolations, NoViolations, NoViolations);
         var sink = new RecordingDebugSink();
         var loop = new RepairLoop(render, verifier, sink);
 
         var outcome = await loop.RunAsync(Request(
             contract,
-            DramaVerifyFixtures.Policy(maxRepairs: 2, style: VerifierAction.RejectStep),
+            DramaVerifyFixtures.Policy(maxRepairs: 2, leak: VerifierAction.RejectStep),
             new RepairPosition.Engine(
                 DramaVerifyFixtures.Position("becky", contract),
                 Prompt())));
@@ -82,29 +87,31 @@ public sealed class RepairLoopTests
         Assert.Equal("DRAMA-VER-001", rejected.Code);
         Assert.Equal(3, rejected.Attempts.Count);
         Assert.Equal(3, render.Calls);
-        Assert.Equal(VerificationClass.Style, Assert.Single(rejected.Violations).Class);
+        Assert.Equal(VerificationClass.Leak, Assert.Single(rejected.Violations).Class);
         Assert.Empty(rejected.Renders);
     }
 
     [Fact]
     public async Task Run_RepairLimitReached_AcceptsWithDeviationAndJournalsTheDeviation()
     {
-        var contract = DramaVerifyFixtures.Contract("becky");
-        var render = new ScriptedRenderClient("<public>Too short.</public>", "<public>Too short.</public>");
+        var contract = DramaVerifyFixtures.Contract("becky", covertActionIds: ["touch"]);
+        var render = new ScriptedRenderClient(
+            "<public>She holds his gaze across the table and says nothing at all.</public>",
+            "<public>She holds his gaze across the table and says nothing at all.</public>");
         var verifier = new ScriptedVerifierClient(NoViolations, NoViolations);
         var sink = new RecordingDebugSink();
         var loop = new RepairLoop(render, verifier, sink);
 
         var outcome = await loop.RunAsync(Request(
             contract,
-            DramaVerifyFixtures.Policy(maxRepairs: 1, style: VerifierAction.AcceptWithDeviation),
+            DramaVerifyFixtures.Policy(maxRepairs: 1, leak: VerifierAction.AcceptWithDeviation),
             new RepairPosition.Engine(
                 DramaVerifyFixtures.Position("becky", contract),
                 Prompt())));
 
         var accepted = Assert.IsType<RepairOutcome.AcceptedWithDeviation>(outcome);
         Assert.Equal(2, accepted.Attempts.Count);
-        Assert.Equal(VerificationClass.Style, Assert.Single(accepted.Violations).Class);
+        Assert.Equal(VerificationClass.Leak, Assert.Single(accepted.Violations).Class);
         Assert.Single(accepted.Renders);
         Assert.Single(sink.Events, e => e.EventKind == "DramaProseDeviation");
     }
@@ -175,7 +182,8 @@ public sealed class RepairLoopTests
             DramaVerifyFixtures.Presence(),
             [DramaVerifyFixtures.LexiconBoundary("boundary.deal-breaker.x", "cuckold")],
             DramaVerifyFixtures.Policy(maxRepairs: 2, boundary: VerifierAction.AcceptWithDeviation),
-            DramaVerifyFixtures.Format);
+            DramaVerifyFixtures.Format,
+            DramaVerifyFixtures.Scene());
 
         var outcome = await loop.RunAsync(request);
 
@@ -205,6 +213,160 @@ public sealed class RepairLoopTests
         Assert.Equal("DRAMA-CFG-002", ex.Code);
     }
 
+    [Fact]
+    public async Task Run_EnginePosition_RendersTheSharedSceneAsItsPublic()
+    {
+        var contract = DramaVerifyFixtures.Contract(
+            "becky",
+            mustInclude: ["her hand"],
+            covertActionIds: ["touch"]);
+        var render = new ScriptedRenderClient(DramaVerifyFixtures.ValidRender);
+        var verifier = new ScriptedVerifierClient(NoViolations);
+        var sink = new RecordingDebugSink();
+        var loop = new RepairLoop(render, verifier, sink);
+
+        var outcome = await loop.RunAsync(Request(
+            contract,
+            DramaVerifyFixtures.Policy(),
+            new RepairPosition.Engine(
+                DramaVerifyFixtures.Position("becky", contract),
+                Prompt())));
+
+        var record = Assert.Single(Assert.IsType<RepairOutcome.Passed>(outcome).Renders);
+
+        // ARCHITECTURE-V2 12.1a: the position's own public is discarded in favour of the shared scene; its covert and
+        // private channels stay its own.
+        Assert.Equal(ScriptedRenderClient.ScenePublic, record.Public);
+        Assert.Equal(DramaVerifyFixtures.CovertTouch, Assert.Single(record.Covert).Text);
+        Assert.Equal(DramaVerifyFixtures.PrivateThought, record.Private);
+    }
+
+    [Fact]
+    public async Task Run_SceneRenderDoesNotParse_LeavesThePositionPublicAlone()
+    {
+        var contract = DramaVerifyFixtures.Contract(
+            "becky",
+            mustInclude: ["her hand"],
+            covertActionIds: ["touch"]);
+        var render = new ScriptedRenderClient(DramaVerifyFixtures.ValidRender) { FailScene = true };
+        var verifier = new ScriptedVerifierClient(NoViolations);
+        var sink = new RecordingDebugSink();
+        var loop = new RepairLoop(render, verifier, sink);
+
+        var outcome = await loop.RunAsync(Request(
+            contract,
+            DramaVerifyFixtures.Policy(),
+            new RepairPosition.Engine(
+                DramaVerifyFixtures.Position("becky", contract),
+                Prompt())));
+
+        // There is no shared scene public to store when the scene render does not parse, so the position record keeps
+        // its own public.
+        Assert.Equal(
+            DramaVerifyFixtures.PublicText,
+            Assert.Single(Assert.IsType<RepairOutcome.Passed>(outcome).Renders).Public);
+        Assert.Single(render.ScenePrompts);
+    }
+
+    [Fact]
+    public async Task Run_EnginePositionNotAtTheScene_IsSkipped()
+    {
+        var beckyContract = DramaVerifyFixtures.Contract("becky", covertActionIds: ["touch"]);
+        var kenContract = DramaVerifyFixtures.Contract("ken");
+        var render = new ScriptedRenderClient(DramaVerifyFixtures.ValidRender);
+        var verifier = new ScriptedVerifierClient(NoViolations);
+        var sink = new RecordingDebugSink();
+        var loop = new RepairLoop(render, verifier, sink);
+
+        var plan = DramaVerifyFixtures.Plan(positions:
+        [
+            DramaVerifyFixtures.Position("becky", beckyContract),
+            DramaVerifyFixtures.Position("ken", kenContract),
+        ]);
+
+        var request = new RepairRequest(
+            "session-1",
+            plan,
+            [
+                new RepairPosition.Engine(plan.Positions[0], Prompt()),
+                new RepairPosition.Engine(
+                    plan.Positions[1],
+                    Prompt() with { AgentId = "ken", UserMessage = "Write Ken's moment." }),
+            ],
+            DramaVerifyFixtures.Presence(),
+            [],
+            DramaVerifyFixtures.Policy(),
+            DramaVerifyFixtures.Format,
+            DramaVerifyFixtures.Scene());
+
+        var outcome = await loop.RunAsync(request);
+
+        // Ken is not at the scene location (Presence says so), so he is never asked to render; only Becky's position
+        // reaches the model.
+        Assert.Equal(1, render.Calls);
+        Assert.Equal("becky", Assert.Single(Assert.IsType<RepairOutcome.Passed>(outcome).Renders).AgentId);
+    }
+
+    [Fact]
+    public async Task Run_EnginePositionsAllElsewhere_ThrowsDramaCfg002BeforeAnyModelCall()
+    {
+        var contract = DramaVerifyFixtures.Contract("ken");
+        var render = new ScriptedRenderClient();
+        var verifier = new ScriptedVerifierClient();
+        var sink = new RecordingDebugSink();
+        var loop = new RepairLoop(render, verifier, sink);
+
+        var plan = DramaVerifyFixtures.Plan(positions: [DramaVerifyFixtures.Position("ken", contract)]);
+        var request = new RepairRequest(
+            "session-1",
+            plan,
+            [new RepairPosition.Engine(plan.Positions[0], Prompt() with { AgentId = "ken" })],
+            DramaVerifyFixtures.Presence(),
+            [],
+            DramaVerifyFixtures.Policy(maxRepairs: 0),
+            DramaVerifyFixtures.Format,
+            DramaVerifyFixtures.Scene());
+
+        var exception = await Assert.ThrowsAsync<DramaConfigurationException>(() => loop.RunAsync(request));
+
+        Assert.Equal("DRAMA-CFG-002", exception.Code);
+        Assert.Contains("not at the scene location", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("ken", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(0, render.Calls);
+        Assert.Empty(render.ScenePrompts);
+    }
+
+    [Fact]
+    public async Task Run_OperatorPositionNotAtTheScene_StillRenders()
+    {
+        var contract = DramaVerifyFixtures.Contract("ken");
+        var render = new ScriptedRenderClient();
+        var verifier = new ScriptedVerifierClient(NoViolations);
+        var sink = new RecordingDebugSink();
+        var loop = new RepairLoop(render, verifier, sink);
+
+        var plan = DramaVerifyFixtures.Plan(positions:
+            [DramaVerifyFixtures.Position("ken", contract, AgentControl.Operator)]);
+        var request = new RepairRequest(
+            "session-1",
+            plan,
+            [new RepairPosition.Operator(plan.Positions[0], "Ken stays where he is and says nothing.")],
+            DramaVerifyFixtures.Presence(),
+            [],
+            DramaVerifyFixtures.Policy(maxRepairs: 0),
+            DramaVerifyFixtures.Format,
+            DramaVerifyFixtures.Scene());
+
+        var outcome = await loop.RunAsync(request);
+
+        // Operator input is not model output: position filtering never applies to it, even when the operator's
+        // character is elsewhere.
+        Assert.Equal(0, render.Calls);
+        var record = Assert.Single(Assert.IsType<RepairOutcome.Passed>(outcome).Renders);
+        Assert.Equal("ken", record.AgentId);
+        Assert.Equal("Ken stays where he is and says nothing.", record.Public);
+    }
+
     private static RepairRequest Request(
         BeatContract contract,
         VerifierPolicy policy,
@@ -219,7 +381,8 @@ public sealed class RepairLoopTests
             DramaVerifyFixtures.Presence(),
             boundaries ?? [],
             policy,
-            DramaVerifyFixtures.Format);
+            DramaVerifyFixtures.Format,
+            DramaVerifyFixtures.Scene());
     }
 
     private static RenderRequest Prompt()
@@ -234,6 +397,12 @@ public sealed class RepairLoopTests
 
     private sealed class ScriptedRenderClient : IDramaRenderClient
     {
+        // The scene is the beat now, so the fixture scene satisfies the fixture contract's band and its usual
+        // must-include word ("her hand"). A scene that is too short is a scene-level Style violation, not a position one.
+        internal const string ScenePublic =
+            "The room settles into the moment before anyone speaks, and her hand rests on the green felt while nobody moves.";
+        private const string SceneText = "<public>" + ScenePublic + "</public>";
+
         private readonly Queue<string> _texts;
 
         internal ScriptedRenderClient(params string[] texts)
@@ -241,12 +410,59 @@ public sealed class RepairLoopTests
             _texts = new Queue<string>(texts);
         }
 
+        /// <summary>When set, the shared scene render answers with an unparseable text, as a real render can.</summary>
+        internal bool FailScene { get; init; }
+
+        /// <summary>The position prompts this client rendered. The shared scene render is kept separately.</summary>
         internal List<RenderRequest> Prompts { get; } = [];
+
+        /// <summary>The shared scene prompt the repair loop renders first (ARCHITECTURE-V2 12.1a).</summary>
+        internal List<RenderRequest> ScenePrompts { get; } = [];
 
         internal int Calls => Prompts.Count;
 
         public Task<RenderCallResult> RenderAsync(RenderRequest prompt, CancellationToken cancellationToken = default)
         {
+            if (string.Equals(prompt.AgentId, RepairLoop.SceneAgentId, StringComparison.Ordinal))
+            {
+                // These tests script the position renders; the scene render (which now runs first) is answered here
+                // so it neither consumes a position answer nor shifts the position addresses the assertions read.
+                ScenePrompts.Add(prompt);
+                var sceneRaw = FailScene ? "not a scene answer" : SceneText;
+                var sceneCallId = "scene-call-" + ScenePrompts.Count;
+                var sceneCall = new DramaLlmCallRecord(
+                    sceneCallId,
+                    prompt.SessionId,
+                    prompt.StepId,
+                    "DramaRender",
+                    "render",
+                    1,
+                    "deepseek-flash",
+                    "TestProvider",
+                    "{}",
+                    sceneRaw,
+                    null,
+                    5,
+                    DateTime.UtcNow,
+                    null);
+
+                if (FailScene)
+                {
+                    return Task.FromResult<RenderCallResult>(
+                        new RenderCallResult.ParseFailed(
+                            [new ChannelParseError("CH-001", "Exactly one public segment is required.")],
+                            sceneRaw,
+                            sceneCall));
+                }
+
+                var sceneChannels = ((ChannelParseResult.Ok)ChannelParser.Parse(sceneRaw, prompt.Format)).Channels;
+                return Task.FromResult<RenderCallResult>(
+                    new RenderCallResult.Rendered(
+                        RenderRecord.From(prompt.AgentId, sceneChannels, [sceneCallId]),
+                        sceneRaw,
+                        sceneCall));
+            }
+
             Prompts.Add(prompt);
             if (_texts.Count == 0)
             {

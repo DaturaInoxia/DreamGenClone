@@ -92,6 +92,22 @@ public sealed class CompositionComposerNativeReferenceContractTests
     }
 
     /// <summary>
+    /// "Prompt sent to the model" is the exact text the render submits, so it is editable (reported 2026-11-06). An
+    /// edited value is passed through with <c>PromptIsFinal</c>, which stops the render appending the reference and
+    /// camera blocks a second time.
+    /// </summary>
+    [Fact]
+    public void ThePromptSentToTheModelIsEditableAndOverridesTheBlocks()
+    {
+        Assert.DoesNotContain("readonly value=\"@PromptAsSent\"", Page, StringComparison.Ordinal);
+        Assert.Contains("value=\"@PromptAsSent\"", Page, StringComparison.Ordinal);
+        Assert.Contains("@oninput=\"OnFinalPromptInput\"", Page, StringComparison.Ordinal);
+        Assert.Contains("private void OnFinalPromptInput(", Page, StringComparison.Ordinal);
+        Assert.Contains("renderSettings.PromptIsFinal = finalPromptOverride", Page, StringComparison.Ordinal);
+        Assert.Contains("Prompt = promptToSend", Page, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// The flag can no longer pick the mode on its own: with it off the page used to hardcode <c>PromptOnly</c>, which
     /// is what threw the bound face away.
     /// </summary>
@@ -104,6 +120,20 @@ public sealed class CompositionComposerNativeReferenceContractTests
             StringComparison.Ordinal);
         // And the graph route is still reachable - it is the first branch, not a leftover.
         Assert.Contains("? SceneImageRenderMode.IdentityControlled", Page, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ThePromptInputInspectorMarksHowEachFieldReachesThePrompt()
+    {
+        // The operator asked to stop guessing which Prompt Input rows affect the prompt: every row carries one badge,
+        // the legend names what the badges mean, and a User Intent source says outright that the brief is not compiled.
+        Assert.Contains("StatusBadge(RowStatus(row, group))", Page, StringComparison.Ordinal);
+        Assert.Contains("IN PROMPT", Page, StringComparison.Ordinal);
+        Assert.Contains("VERBATIM", Page, StringComparison.Ordinal);
+        Assert.Contains("NOT SENT", Page, StringComparison.Ordinal);
+        Assert.Contains("NOT USED", Page, StringComparison.Ordinal);
+        Assert.Contains("Prompt source is User Intent", Page, StringComparison.Ordinal);
+        Assert.Contains("Only the concepts listed here are part of the image brief", Page, StringComparison.Ordinal);
     }
 
     private static string FindRepositoryRoot()

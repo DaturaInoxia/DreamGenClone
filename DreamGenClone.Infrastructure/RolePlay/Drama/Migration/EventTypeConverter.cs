@@ -10,8 +10,10 @@ namespace DreamGenClone.Infrastructure.RolePlay.Drama.Migration;
 /// CP-1 (D): migrates the 48 legacy semantic event types (the distinct <c>EventId</c> values of
 /// <c>RPThemeSemanticEventMappings</c> / <c>RPThemeSemanticStatMappings</c>) into global <c>FactType</c> entries.
 /// CONTENT-S2 section 3.2: the 48 ids are carried; stat deltas are mapped to dimension deltas through the
-/// stat -> dimension map (B-193 section 3.1). Missing descriptions are synthesized deterministically here and refined by
-/// the CP-1 L step. Deterministic: same rows -> byte-identical payload JSON.
+/// stat -> dimension map (B-193 section 3.1). The CP-1 L step refined the descriptions: <see
+/// cref="KnowledgeFactTypeConverter.DescribeLegacyEvent"/> supplies the curated event text (the legacy
+/// <c>Description</c> is a placeholder for many ids and vague for the rest), and that text is both the entry description
+/// and the extraction hint. Deterministic: same rows -> byte-identical payload JSON.
 /// </summary>
 public static class EventTypeConverter
 {
@@ -67,6 +69,104 @@ public static class EventTypeConverter
             ["self-reclamation"] = OutcomeClass.Commitment,
             ["guilt-recommitment"] = OutcomeClass.Commitment,
         };
+
+    /// <summary>
+    /// ARCHITECTURE-V2 section 14 (amended 2026-11-10): the observability of every legacy semantic event this converter
+    /// emits. The rule is whether prose can <b>show</b> the fact. The migrated vocabulary is theme text a keyword scorer
+    /// once produced, and a model reading prose can only guess at a mood, so the interpretive half must not be able to
+    /// reject a step as a prose-originated load-bearing fact.
+    /// <para>
+    /// Explicit and total: there is no default. <see cref="Observability"/> throws <c>DRAMA-SEED-001</c> for an event id
+    /// this table does not classify, so a legacy event cannot enter the pack without deciding what kind of claim it is.
+    /// </para>
+    /// </summary>
+    private static readonly IReadOnlyDictionary<string, FactObservability> ObservabilityById =
+        new SortedDictionary<string, FactObservability>(StringComparer.Ordinal)
+        {
+            // Crossing: physical acts a scene depicts.
+            ["forbidden-touch"] = FactObservability.Observable,
+            ["betrayal-committed"] = FactObservability.Observable,
+            ["boundary-asserted"] = FactObservability.Observable,
+            ["choosing-husband"] = FactObservability.Observable,
+            ["cock-reveal"] = FactObservability.Observable,
+            ["cum-on-face"] = FactObservability.Observable,
+            ["dual-stimulation"] = FactObservability.Observable,
+            ["encounter-completed"] = FactObservability.Observable,
+            ["mutual-engagement"] = FactObservability.Observable,
+            ["orgasm"] = FactObservability.Observable,
+            ["shared-pleasure"] = FactObservability.Observable,
+            ["sexual-release"] = FactObservability.Observable,
+            ["wet-pussy"] = FactObservability.Observable,
+            ["wife-orgasm"] = FactObservability.Observable,
+            ["seduction-push"] = FactObservability.Observable,
+
+            // Crossing: readings of an intimate moment rather than a discrete act - the act is already an intimacy-step
+            // or a forbidden-touch; what these name is consent, degradation, surrender, or a displaced feeling.
+            ["consensual-corruption"] = FactObservability.Interpretive,
+            ["degraded"] = FactObservability.Interpretive,
+            ["emotional-surrender"] = FactObservability.Interpretive,
+            ["emotional-transference"] = FactObservability.Interpretive,
+            ["no-exclusion"] = FactObservability.Interpretive,
+            ["resistance-breaks"] = FactObservability.Interpretive,
+
+            // Commitment: a declared or decisive act is shown; reclaiming agency is mostly an inner change.
+            ["loyalty-reaffirmed"] = FactObservability.Observable,
+            ["guilt-recommitment"] = FactObservability.Observable,
+            ["self-reclamation"] = FactObservability.Interpretive,
+
+            // Disclosure: a speech act the prose shows (a stated desire, a false cover story, a direct lie) versus a
+            // desire the model infers from behaviour.
+            ["desire-spoken"] = FactObservability.Observable,
+            ["lying-to-husband"] = FactObservability.Observable,
+            ["excuse-cover"] = FactObservability.Observable,
+            ["wife-desire-other"] = FactObservability.Interpretive,
+            ["wife-desire-others"] = FactObservability.Interpretive,
+
+            // Perception: a shown exclusion act, a near miss, a secret watch are events; attentiveness, neglect, arousal
+            // and being left out are readings of the scene.
+            ["exclusion-felt"] = FactObservability.Observable,
+            ["near-discovery"] = FactObservability.Observable,
+            ["secret-voyeur-watch"] = FactObservability.Observable,
+            ["husband-attentive"] = FactObservability.Interpretive,
+            ["husband-neglect-felt"] = FactObservability.Interpretive,
+            ["husband-arousal"] = FactObservability.Interpretive,
+
+            // Texture (async, S3). One physical texture detail is shown; the vocabulary and mood events describe how the
+            // other man comes across, which is exactly the reading a model can only guess at.
+            ["consensual-contact"] = FactObservability.Observable,
+            ["deep-regret"] = FactObservability.Interpretive,
+            ["focus-shift"] = FactObservability.Interpretive,
+            ["guilt-suppressed"] = FactObservability.Interpretive,
+            ["otherman-charmer"] = FactObservability.Interpretive,
+            ["otherman-competent"] = FactObservability.Interpretive,
+            ["otherman-confidante"] = FactObservability.Interpretive,
+            ["otherman-dominant"] = FactObservability.Interpretive,
+            ["otherman-mysterious"] = FactObservability.Interpretive,
+            ["otherman-protector"] = FactObservability.Interpretive,
+            ["otherman-situational"] = FactObservability.Interpretive,
+            ["otherman-tease"] = FactObservability.Interpretive,
+            ["tension-spike"] = FactObservability.Interpretive,
+            ["turn-taking"] = FactObservability.Interpretive,
+        };
+
+    /// <summary>
+    /// The declared observability of one legacy semantic event. An event this converter emits without a classification
+    /// fails the conversion by name: the pack may not ship a claim whose kind (event or reading) the engine has not
+    /// decided. Internal so a test can prove that failure without seeding a migration database.
+    /// </summary>
+    internal static FactObservability RequireObservability(string eventId)
+    {
+        if (ObservabilityById.TryGetValue(eventId, out var observability))
+        {
+            return observability;
+        }
+
+        throw new DramaConfigurationException(
+            "DRAMA-SEED-001",
+            $"EventTypeConverter: FactType '{eventId}' has no observability classification. Declare whether it names an "
+            + "event prose can show (Observable) or a reading of a scene (Interpretive) - ARCHITECTURE-V2 section 14, "
+            + "amended 2026-11-10.");
+    }
 
     private const OutcomeClass DefaultOutcome = OutcomeClass.Crossing;
 
@@ -157,18 +257,11 @@ public static class EventTypeConverter
         IReadOnlyList<EventMappingRow> eventRows,
         IReadOnlyList<StatMappingRow> statRows)
     {
-        var description = FirstDescription(eventId, eventRows);
+        var description = KnowledgeFactTypeConverter.DescribeLegacyEvent(
+            eventId,
+            FirstDescription(eventId, eventRows));
 
-        var effects = new List<string>();
-        var seenEffects = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var row in statRows)
-        {
-            var effect = BuildEffect(eventId, row);
-            if (seenEffects.Add(effect))
-            {
-                effects.Add(effect);
-            }
-        }
+        var effects = BuildEffects(eventId, statRows);
 
         var sources = new List<SourceItem>();
         foreach (var row in eventRows)
@@ -185,6 +278,7 @@ public static class EventTypeConverter
         var category = TextureEventIds.Contains(eventId) ? FactCategory.Texture : FactCategory.LoadBearing;
         var payload = new FactType(
             category,
+            RequireObservability(eventId),
             outcome,
             [new FactArg("a", FactArgType.Agent, true), new FactArg("b", FactArgType.Agent, true)],
             effects,
@@ -202,25 +296,74 @@ public static class EventTypeConverter
             MigrationCommon.Serialize(payload));
     }
 
-    private static string BuildEffect(string eventId, StatMappingRow row)
+    /// <summary>
+    /// One effect per dimension, not one per legacy row. <c>RPThemeSemanticStatMappings</c> is keyed by THEME
+    /// (<c>ThemeId</c>), so one semantic event carries a separate row for every theme that maps it; the old code deduped
+    /// effects by their exact string, which collapsed identical rows but kept each DISTINCT delta as its own additive
+    /// effect. The result was not a stronger effect but a summed one: <c>forbidden-touch</c> emitted libido +1, +2 and +3
+    /// (+6 in total) and <c>cum-on-face</c> emitted self-regard -8 and -2 (-10) because different themes had tuned the
+    /// same mapping differently. The conversion's job is to merge those themes into one global fact type, so a dimension
+    /// contributes exactly one effect: the modal legacy delta across the rows (ties resolve to the smaller magnitude,
+    /// because one classification must not dominate a character's arc). The dimensions keep their first-appearance order,
+    /// which is the <c>ORDER BY Id</c> of the source rows, so the output stays deterministic.
+    /// </summary>
+    private static List<string> BuildEffects(string eventId, IReadOnlyList<StatMappingRow> statRows)
     {
-        if (!StatToDimension.TryGetValue(row.TargetStat, out var dimension))
+        var order = new List<string>();
+        var byDimension = new Dictionary<string, List<(int Sign, decimal Magnitude, string RowId)>>(StringComparer.Ordinal);
+        foreach (var row in statRows)
         {
-            throw new DramaConfigurationException(
-                "DRAMA-SEED-001",
-                $"EventTypeConverter: RPThemeSemanticStatMappings#{row.Id} (event '{eventId}') targets unknown stat '{row.TargetStat}'.");
+            if (!StatToDimension.TryGetValue(row.TargetStat, out var dimension))
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-SEED-001",
+                    $"EventTypeConverter: RPThemeSemanticStatMappings#{row.Id} (event '{eventId}') targets unknown stat '{row.TargetStat}'.");
+            }
+
+            var sign = row.Direction switch
+            {
+                "increase" => 1,
+                "decrease" => -1,
+                _ => throw new DramaConfigurationException(
+                    "DRAMA-SEED-001",
+                    $"EventTypeConverter: RPThemeSemanticStatMappings#{row.Id} (event '{eventId}') has unknown direction '{row.Direction}'."),
+            };
+
+            if (!byDimension.TryGetValue(dimension, out var group))
+            {
+                group = [];
+                byDimension[dimension] = group;
+                order.Add(dimension);
+            }
+
+            group.Add((sign, Math.Abs(row.Delta), row.Id));
         }
 
-        var sign = row.Direction switch
+        var effects = new List<string>(order.Count);
+        foreach (var dimension in order)
         {
-            "increase" => 1m,
-            "decrease" => -1m,
-            _ => throw new DramaConfigurationException(
-                "DRAMA-SEED-001",
-                $"EventTypeConverter: RPThemeSemanticStatMappings#{row.Id} (event '{eventId}') has unknown direction '{row.Direction}'."),
-        };
+            var group = byDimension[dimension];
+            if (group.Exists(row => row.Sign != group[0].Sign))
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-SEED-001",
+                    $"EventTypeConverter: event '{eventId}' maps '{dimension}' in both directions "
+                    + $"({string.Join(", ", group.ConvertAll(row => $"#{row.RowId} {row.Sign}"))}); a fact type cannot both "
+                    + "raise and lower one dimension.");
+            }
 
-        return $"add(agent(a).{dimension}, {MigrationCommon.FormatDecimal(sign * row.Delta)})";
+            // The modal legacy delta; a tie goes to the smaller magnitude so no single mapping over-moves the dimension.
+            var magnitude = group
+                .GroupBy(row => row.Magnitude)
+                .OrderByDescending(magnitudeGroup => magnitudeGroup.Count())
+                .ThenBy(magnitudeGroup => magnitudeGroup.Key)
+                .First()
+                .Key;
+
+            effects.Add($"add(agent(a).{dimension}, {MigrationCommon.FormatDecimal(group[0].Sign * magnitude)})");
+        }
+
+        return effects;
     }
 
     private static string FirstDescription(string eventId, IReadOnlyList<EventMappingRow> rows)

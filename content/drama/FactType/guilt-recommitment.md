@@ -6,7 +6,7 @@ title: guilt-recommitment
 ---
 
 ## Description
-Legacy semantic event 'guilt-recommitment'.
+A character turns guilt into repair: apologizes, recommits to the marriage, and acts on it in the scene. Not a passing pang of guilt.
 
 ## Source
 - legacy: RPThemeSemanticEventMappings#ow-ev-guilt-recommitment (guilt-recommitment)
@@ -14,5 +14,5 @@ Legacy semantic event 'guilt-recommitment'.
 
 ## Payload
 ```json
-{"category":"LoadBearing","outcomeClass":"Commitment","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).disposition.conscience, 3)"],"influence":[],"milestoneCandidate":false,"extractionHint":"Legacy semantic event \u0027guilt-recommitment\u0027."}
+{"category":"LoadBearing","observability":"Observable","outcomeClass":"Commitment","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).disposition.conscience, 3)"],"influence":[],"milestoneCandidate":false,"extractionHint":"A character turns guilt into repair: apologizes, recommits to the marriage, and acts on it in the scene. Not a passing pang of guilt."}
 ```

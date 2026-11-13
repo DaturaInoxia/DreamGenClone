@@ -1,0 +1,493 @@
+@page "/drama/session/{SessionId}/inspect"
+@using System.Text.Json
+@using DreamGenClone.Application.RolePlay.Drama
+@using DreamGenClone.Domain.RolePlay.Drama.Rendering
+@using DreamGenClone.Domain.RolePlay.Drama.State
+@using DreamGenClone.Domain.RolePlay.Drama.Verification
+@using DreamGenClone.Web.Application.RolePlay.Drama.Journal
+@inject IDramaSessionStore DramaSessions
+@inject IDramaJournalStore DramaJournal
+@inject DramaReplayer Replayer
+@inject NavigationManager Nav
+
+<PageTitle>Drama session inspector</PageTitle>
+
+<h1 class="h4 mb-1">Drama session inspector</h1>
+<p class="text-muted small mb-3">
+    Everything the engine recorded for this session: the plan, why the beat was chosen, the exact prompt, the exact
+    response, what verification said, what the prose established, what changed. Read-only.
+    <a href="@("/drama/session/" + SessionId)">Back to the session</a>
+</p>
+
+@if (_error is not null)
+{
+    <div class="alert alert-danger">@_error</div>
+}
+else if (_record is null)
+{
+    <p class="text-muted">Loading…</p>
+}
+else
+{
+    <div class="card mb-3">
+        <div class="card-body">
+            <dl class="row mb-0 small">
+                <dt class="col-sm-2">Session</dt><dd class="col-sm-10">@_record.SessionId</dd>
+                <dt class="col-sm-2">Status</dt><dd class="col-sm-10">@_record.Status</dd>
+                <dt class="col-sm-2">Head step</dt><dd class="col-sm-10">@_record.HeadStepIndex · projected @_record.ProjectionStepIndex</dd>
+                <dt class="col-sm-2">Scenario</dt><dd class="col-sm-10">@_record.ScenarioId</dd>
+            </dl>
+        </div>
+    </div>
+
+    @if (_state is not null)
+    {
+        <h2 class="h5">Cast and state <span class="text-muted small">(@(_replayAt is null ? "as of head" : "replayed to step " + _replayAt))</span></h2>
+        <div class="table-responsive mb-3">
+            <table class="table table-sm table-striped small align-middle">
+                <thead>
+                    <tr>
+                        <th>Character</th>
+                        <th>Role</th>
+                        <th>Location</th>
+                        <th>Needs</th>
+                        <th>Affect</th>
+                        <th>Dispositions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var agent in _state.Agents.Values.OrderBy(a => a.DisplayName, StringComparer.Ordinal))
+                    {
+                        <tr>
+                            <td>@agent.DisplayName</td>
+                            <td>@agent.Role</td>
+                            <td><strong>@(agent.LocationId ?? "(off stage)")</strong></td>
+                            <td>@Dims(agent, "need.")</td>
+                            <td>@Dims(agent, "affect.")</td>
+                            <td>@Dims(agent, "disposition.")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <div class="row mb-3">
+            <div class="col-md-6">
+                <h2 class="h6">Facts in state (@_state.Facts.Count)</h2>
+                <ul class="list-unstyled small mb-0">
+                    @foreach (var fact in _state.Facts.TakeLast(15))
+                    {
+                        <li>@fact.FactTypeId @Args(fact.Args) <span class="text-muted">@fact.Channel · step @fact.StepIndex · @fact.Provenance</span></li>
+                    }
+                </ul>
+            </div>
+            <div class="col-md-6">
+                <h2 class="h6">Arcs (@_state.Arcs.Count)</h2>
+                <ul class="list-unstyled small mb-0">
+                    @foreach (var arc in _state.Arcs)
+                    {
+                        <li>@arc.RecognizerId · basin @(arc.Basin ?? "-") · milestones @arc.Milestones.Count</li>
+                    }
+                </ul>
+            </div>
+        </div>
+    }
+
+    <h2 class="h5">Steps (@_steps.Count)</h2>
+    @foreach (var step in _steps.OrderByDescending(s => s.StepIndex).ThenByDescending(s => s.Attempt))
+    {
+        var storylet = PlanField(step.PlanJson, "storyletId");
+        <div class="card mb-3 border-secondary">
+            <div class="card-header d-flex flex-wrap gap-3 align-items-baseline">
+                <strong>Step @step.StepIndex@(step.Attempt > 1 ? "." + step.Attempt : "")</strong>
+                <span class="badge text-bg-secondary">@step.Status</span>
+                <span>@step.Kind</span>
+                <span>storylet <strong>@(storylet ?? "-")</strong></span>
+                <span>clock @step.ClockStart → @step.ClockEnd</span>
+                @if (step.FailureJson is { } failure)
+                {
+                    <span class="badge text-bg-danger">@FailureCode(failure)</span>
+                }
+                <button class="btn btn-sm btn-outline-secondary ms-auto" @onclick="() => ReplayToAsync(step.StepIndex)">Replay to this step</button>
+            </div>
+            <div class="card-body small">
+                @if (step.FailureJson is { } failureText)
+                {
+                    <div class="alert alert-danger py-2 mb-2">@Pretty(failureText)</div>
+                }
+
+                <h3 class="h6">What was decided</h3>
+                <div>@_renderSummaries[step.StepId]</div>
+                <div class="text-muted">checks: @Checks(step.PlanJson)</div>
+
+                @if (WithheldSummary(step.VerificationJson) is { } withheld)
+                {
+                    <div class="alert alert-warning py-2 mt-2 mb-1 small">
+                        <strong>Effects withheld from this beat:</strong> @withheld
+                    </div>
+                }
+
+                <details class="mt-2">
+                    <summary>Eligibility — why this beat</summary>
+                    <pre class="small bg-body-secondary p-2 mt-1" style="max-height:22rem;overflow:auto">@Pretty(step.EligibilityJson)</pre>
+                </details>
+
+                <details class="mt-2">
+                    <summary>Plan and contracts</summary>
+                    <pre class="small bg-body-secondary p-2 mt-1" style="max-height:22rem;overflow:auto">@Pretty(step.PlanJson)</pre>
+                </details>
+
+                <details class="mt-2">
+                    <summary>Prompts and responses for this step (@CallsFor(step.StepId).Count)</summary>
+                    @foreach (var call in CallsFor(step.StepId))
+                    {
+                        <div class="border rounded p-2 my-2">
+                            <div class="d-flex flex-wrap gap-2 mb-1">
+                                <strong>@call.Role</strong>
+                                <span class="text-muted">@call.Purpose</span>
+                                <span class="text-muted">@call.ProviderName / @call.ModelIdentifier</span>
+                                <span class="text-muted">attempt @call.Attempt · @call.DurationMs ms</span>
+                            </div>
+                            <div class="fw-semibold mt-2">Prompt</div>
+                            <pre class="small bg-body-secondary p-2" style="max-height:24rem;overflow:auto">@PromptText(call.RequestJson)</pre>
+                            <div class="fw-semibold mt-2">Response</div>
+                            <pre class="small bg-body-secondary p-2" style="max-height:18rem;overflow:auto">@call.ResponseText</pre>
+                        </div>
+                    }
+                </details>
+
+                <details class="mt-2">
+                    <summary>Verification</summary>
+                    <pre class="small bg-body-secondary p-2 mt-1" style="max-height:22rem;overflow:auto">@Pretty(step.VerificationJson)</pre>
+                </details>
+
+                <details class="mt-2">
+                    <summary>Facts the prose established</summary>
+                    <pre class="small bg-body-secondary p-2 mt-1" style="max-height:18rem;overflow:auto">@Pretty(step.FactsJson)</pre>
+                </details>
+
+                <details class="mt-2">
+                    <summary>What changed in state</summary>
+                    <pre class="small bg-body-secondary p-2 mt-1" style="max-height:18rem;overflow:auto">@Pretty(step.DeltasJson)</pre>
+                </details>
+
+                <details class="mt-2">
+                    <summary>Renders, raw</summary>
+                    <pre class="small bg-body-secondary p-2 mt-1" style="max-height:22rem;overflow:auto">@Pretty(step.RendersJson)</pre>
+                </details>
+            </div>
+        </div>
+    }
+}
+
+@code {
+    [Parameter] public string SessionId { get; set; } = string.Empty;
+
+    private DramaSessionRecord? _record;
+    private IReadOnlyList<DramaStepRecord> _steps = [];
+    private IReadOnlyList<DramaLlmCallRecord> _calls = [];
+    private IReadOnlyDictionary<string, string> _renderSummaries =
+        new SortedDictionary<string, string>(StringComparer.Ordinal);
+    private DramaState? _state;
+    private int? _replayAt;
+    private string? _error;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        try
+        {
+            _record = await DramaSessions.GetSessionAsync(SessionId);
+            _steps = await DramaJournal.LoadStepsAsync(SessionId);
+            _calls = await DramaJournal.LoadLlmCallsAsync(SessionId);
+
+            // The step's prose summary is read here, not in markup: a malformed payload is a named DRAMA-CFG-xxx error
+            // on the page, not an exception thrown while rendering.
+            var summaries = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            foreach (var step in _steps)
+            {
+                summaries[step.StepId] = RenderSummary(step);
+            }
+
+            _renderSummaries = summaries;
+            if (_record is not null)
+            {
+                var replay = await Replayer.ReplayToAsync(SessionId, _record.HeadStepIndex);
+                _state = replay.State;
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private async Task ReplayToAsync(int stepIndex)
+    {
+        try
+        {
+            var replay = await Replayer.ReplayToAsync(SessionId, stepIndex);
+            _state = replay.State;
+            _replayAt = stepIndex;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private IReadOnlyList<DramaLlmCallRecord> CallsFor(string stepId) =>
+        _calls.Where(c => string.Equals(c.StepId, stepId, StringComparison.Ordinal)).ToList();
+
+    private static string Dims(AgentRuntime agent, string prefix)
+    {
+        var parts = agent.Dims
+            .Where(p => p.Key.StartsWith(prefix, StringComparison.Ordinal))
+            .Select(p => p.Key[prefix.Length..] + "=" + p.Value.ToString("0.##"));
+        return string.Join(", ", parts);
+    }
+
+    private static string Args(SortedDictionary<string, object> args) =>
+        args.Count == 0 ? string.Empty : "(" + string.Join(", ", args.Select(p => p.Key + ":" + p.Value)) + ")";
+
+    private static string? PlanField(string? planJson, string name)
+    {
+        if (string.IsNullOrWhiteSpace(planJson))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(planJson);
+            return document.RootElement.TryGetProperty(name, out var value) ? value.ToString() : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private string Checks(string? planJson)
+    {
+        if (string.IsNullOrWhiteSpace(planJson))
+        {
+            return "-";
+        }
+
+        JsonElement root;
+        try
+        {
+            using var document = JsonDocument.Parse(planJson);
+            root = document.RootElement.Clone();
+        }
+        catch (JsonException)
+        {
+            return "(unreadable plan)";
+        }
+
+        if (!root.TryGetProperty("checks", out var checks) || checks.GetArrayLength() == 0)
+        {
+            return "none";
+        }
+
+        var parts = new List<string>();
+        foreach (var check in checks.EnumerateArray())
+        {
+            var id = check.TryGetProperty("checkId", out var c) ? c.GetString() : "?";
+            var outcome = check.TryGetProperty("outcomeId", out var o) ? o.GetString() : "?";
+            var cls = check.TryGetProperty("class", out var k) ? k.GetString() : null;
+            var draw = check.TryGetProperty("draw", out var d) ? d.ToString() : null;
+            parts.Add(id + "=" + outcome + (cls is null ? string.Empty : " [" + cls + "]") + (draw is null ? string.Empty : " draw " + draw));
+        }
+
+        return string.Join(", ", parts);
+    }
+
+    /// <summary>
+    /// The step's prose as one line: the shared scene once, then each position's own public (only an operator position or
+    /// a position whose scene render produced no text has one), its covert segments, and its private monologue. The raw
+    /// payload stays available under "Renders, raw".
+    /// </summary>
+    private static string RenderSummary(DramaStepRecord step)
+    {
+        if (string.IsNullOrWhiteSpace(step.RendersJson))
+        {
+            return "(no renders)";
+        }
+
+        var prose = StepProse.Parse(step.RendersJson, $"Step {step.StepIndex}");
+        var parts = new List<string>();
+        if (prose.Scene.Length > 0)
+        {
+            parts.Add("scene: " + Truncate(prose.Scene));
+        }
+
+        foreach (var position in prose.Positions)
+        {
+            var material = new List<string>();
+            if (position.Public is { } ownPublic)
+            {
+                material.Add(Truncate(ownPublic));
+            }
+
+            foreach (var covert in position.Covert)
+            {
+                if (!string.IsNullOrWhiteSpace(covert.Text))
+                {
+                    material.Add("[" + covert.ActionId + "] " + Truncate(covert.Text));
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(position.Private))
+            {
+                material.Add("(private) " + Truncate(position.Private));
+            }
+
+            var body = material.Count == 0 ? "(no own prose)" : string.Join(" ", material);
+            parts.Add(position.AgentId + ": " + body);
+        }
+
+        return string.Join(" | ", parts);
+    }
+
+    /// <summary>
+    /// ARCHITECTURE-V2 section 14 (amended 2026-11-10): WHY a committed beat's effects were withheld. The answer is
+    /// derived from the same journal fields the engine used (<c>reconciliation.withheldOutcomes</c>,
+    /// <c>reconciliation.deviations</c>, and <c>extraction.unusable</c>) rather than re-deciding anything. The three
+    /// withholding cases are named by the deviation evidence kind: <c>interpretiveWithheld</c>,
+    /// <c>unconfirmedWithheld</c>, and <c>extractionUnusable</c>.
+    /// </summary>
+    private static string? WithheldSummary(string? verificationJson)
+    {
+        if (string.IsNullOrWhiteSpace(verificationJson))
+        {
+            return null;
+        }
+
+        JsonElement root;
+        try
+        {
+            using var document = JsonDocument.Parse(verificationJson);
+            root = document.RootElement.Clone();
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+
+        var parts = new List<string>();
+        if (root.TryGetProperty("reconciliation", out var reconciliation)
+            && reconciliation.ValueKind == JsonValueKind.Object)
+        {
+            if (reconciliation.TryGetProperty("withheldOutcomes", out var withheld)
+                && withheld.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in withheld.EnumerateArray())
+                {
+                    if (item.GetString() is { Length: > 0 } key)
+                    {
+                        parts.Add("withheld '" + key + "'");
+                    }
+                }
+            }
+
+            if (reconciliation.TryGetProperty("deviations", out var deviations)
+                && deviations.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var deviation in deviations.EnumerateArray())
+                {
+                    if (!deviation.TryGetProperty("evidence", out var evidenceElement)
+                        || evidenceElement.GetString() is not { Length: > 0 } evidence)
+                    {
+                        continue;
+                    }
+
+                    if (!VerificationKinds.TrySplit(evidence, out var kind, out var detail))
+                    {
+                        continue;
+                    }
+
+                    if (kind is not (VerificationKinds.InterpretiveWithheld
+                        or VerificationKinds.UnconfirmedWithheld
+                        or VerificationKinds.ExtractionUnusable))
+                    {
+                        continue;
+                    }
+
+                    parts.Add(kind + ": " + Truncate(detail));
+                }
+            }
+        }
+
+        if (root.TryGetProperty("extraction", out var extraction)
+            && extraction.ValueKind == JsonValueKind.Object
+            && extraction.TryGetProperty("unusable", out var unusable)
+            && unusable.ValueKind == JsonValueKind.Object)
+        {
+            var code = unusable.TryGetProperty("code", out var codeElement) ? codeElement.GetString() : null;
+            var reason = unusable.TryGetProperty("reason", out var reasonElement) ? reasonElement.GetString() : null;
+            parts.Add("extraction unusable (" + code + "): " + Truncate(reason ?? string.Empty));
+        }
+
+        return parts.Count == 0 ? null : string.Join(" · ", parts);
+    }
+
+    private static string Truncate(string text) =>
+        text.Length <= 160 ? text : text[..160] + "…";
+
+    private static string PromptText(string? requestJson)
+    {
+        if (string.IsNullOrWhiteSpace(requestJson))
+        {
+            return "(no prompt recorded)";
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(requestJson);
+            var system = document.RootElement.TryGetProperty("system", out var s) ? s.GetString() : null;
+            var user = document.RootElement.TryGetProperty("user", out var u) ? u.GetString() : null;
+            if (system is not null || user is not null)
+            {
+                return "=== SYSTEM ===\n" + system + "\n\n=== USER ===\n" + user;
+            }
+        }
+        catch (JsonException)
+        {
+            // fall through to the raw text
+        }
+
+        return Pretty(requestJson);
+    }
+
+    private static string FailureCode(string failureJson)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(failureJson);
+            return document.RootElement.TryGetProperty("code", out var code) ? code.GetString() ?? "failed" : "failed";
+        }
+        catch (JsonException)
+        {
+            return "failed";
+        }
+    }
+
+    private static string Pretty(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return "(none)";
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            return JsonSerializer.Serialize(document.RootElement, new JsonSerializerOptions { WriteIndented = true });
+        }
+        catch (JsonException)
+        {
+            return json;
+        }
+    }
+}

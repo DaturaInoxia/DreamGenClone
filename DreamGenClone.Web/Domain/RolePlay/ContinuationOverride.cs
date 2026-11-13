@@ -31,6 +31,12 @@ public sealed class ContinuationOverride
     public NarrativeGranularity? Granularity { get; set; }
     public DeepeningPolicy? Deepening { get; set; }
 
+    // ── Debug 088: explicit turn budget for the current moment (1–10) ──
+    // Null = the Span preset mapping decides (Moment=1, Scene=3, ExtendedArc=5). When set it
+    // wins for the duration dimension in both the prompt directive and the engine beat cursor,
+    // and it is the minimum-length floor of the multi-encounter boundary guard.
+    public int? SpanTurnBudget { get; set; }
+
     // ── Engine markers (read between prompts) ──
     // null = theme marker decides; true = force on; false = force off.
     public bool? ForceMultiEncounterClimax { get; set; }
@@ -42,7 +48,8 @@ public sealed class ContinuationOverride
 
     public bool HasSceneDirectionOverride => Tempo.HasValue || Span.HasValue
         || Pacing.HasValue || BeatScope.HasValue
-        || TimeShift.HasValue || Granularity.HasValue || Deepening.HasValue;
+        || TimeShift.HasValue || Granularity.HasValue || Deepening.HasValue
+        || SpanTurnBudget.HasValue;
 
     /// <summary>Dimensions that no other slot renders (Beat Style, Time Shift, Granularity).</summary>
     public bool HasUnconsumedDimensionOverride => BeatScope.HasValue || TimeShift.HasValue

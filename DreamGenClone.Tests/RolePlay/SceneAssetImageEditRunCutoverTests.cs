@@ -215,6 +215,66 @@ public sealed class SceneAssetImageEditRunCutoverTests
         Assert.Equal("batch-1", persisted!.CandidateBatchId);
     }
 
+    /// <summary>
+    /// A crop joins the batch the SURFACE names, not the source's own. The face-angle cards crop the image of the
+    /// view they chain from (a profile crops the three-quarter it was rotated out of), so inheriting the source's
+    /// batch filed the profile's crop under the three-quarter card: that card then listed — and could accept — the
+    /// other card's picture (operator report, 2026-11-11: "Profile Right Overwrites Profile Left and vice versa").
+    /// </summary>
+    [Fact]
+    public async Task EnqueueCropAsync_JoinsTheBatchTheSurfaceNames_NotTheSourcesOwn()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        var service = fixture.BuildService(new RecordingMediaEditCompilationService(), new CapturingDurableQueue());
+        await fixture.SourceJoinsBatchAsync("angles-threequarterright");
+
+        var crop = fixture.BuildCropRequest();
+        crop.CandidateBatchId = "angles-profileright";
+
+        var image = await service.EnqueueCropAsync(crop);
+
+        var persisted = await fixture.Assets.GetImageAsync(image.Id);
+        Assert.Equal("angles-profileright", persisted!.CandidateBatchId);
+        Assert.Equal(SceneAssetCandidateDecision.Undecided, persisted.CandidateDecision);
+    }
+
+    /// <summary>
+    /// With NO batch named the old rule stands: a derived image joins its source's batch, so the crop of an attempt
+    /// stays in the deck the operator is looking at. The new field must not change that.
+    /// </summary>
+    [Fact]
+    public async Task EnqueueCropAsync_WithoutANamedBatch_StillJoinsTheSourcesOwn()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        var service = fixture.BuildService(new RecordingMediaEditCompilationService(), new CapturingDurableQueue());
+        await fixture.SourceJoinsBatchAsync("batch-1");
+
+        var image = await service.EnqueueCropAsync(fixture.BuildCropRequest());
+
+        var persisted = await fixture.Assets.GetImageAsync(image.Id);
+        Assert.Equal("batch-1", persisted!.CandidateBatchId);
+    }
+
+    /// <summary>
+    /// The push-in's second half has the same rule: the enhance it queues on the fresh crop must stay in the batch
+    /// the surface named, or the two halves of one click land in two different decks.
+    /// </summary>
+    [Fact]
+    public async Task EnqueueEnhanceAsync_JoinsTheBatchTheSurfaceNames_NotTheSourcesOwn()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        var service = fixture.BuildService(new RecordingMediaEditCompilationService(), new CapturingDurableQueue());
+        await fixture.SourceJoinsBatchAsync("angles-threequarterright");
+
+        var enhance = fixture.BuildEnhanceRequest();
+        enhance.CandidateBatchId = "angles-profileright";
+
+        var image = await service.EnqueueEnhanceAsync(enhance);
+
+        var persisted = await fixture.Assets.GetImageAsync(image.Id);
+        Assert.Equal("angles-profileright", persisted!.CandidateBatchId);
+    }
+
     [Fact]
     public async Task EnqueueIdentityEditAsync_RequiresTheEditorModelChosenInTheEditorForm()
     {
@@ -403,6 +463,32 @@ public sealed class SceneAssetImageEditRunCutoverTests
             ]
         };
 
+        /// <summary>Puts the fixture's source image in a batch, which is what a card's previous view looks like.</summary>
+        public async Task SourceJoinsBatchAsync(string candidateBatchId)
+        {
+            var source = await Assets.GetImageAsync(SourceImageId);
+            source!.CandidateBatchId = candidateBatchId;
+            source.CandidateDecision = SceneAssetCandidateDecision.Undecided;
+            await Assets.UpsertImageAsync(source);
+        }
+
+        public EnqueueSceneAssetImageCropRequest BuildCropRequest() => new()
+        {
+            AssetId = AssetId,
+            SourceImageId = SourceImageId,
+            Crop = new MediaEditCropOperation(
+                ImageCropMode.Framing,
+                new ImageCropSettings(TargetAspect: 1, HeadroomPercent: 8, HorizontalOffsetPercent: 50),
+                Measurement: null)
+        };
+
+        public EnqueueSceneAssetImageEnhanceRequest BuildEnhanceRequest() => new()
+        {
+            AssetId = AssetId,
+            SourceImageId = SourceImageId,
+            Enhance = new MediaEditEnhanceOperation("4x-UltraSharp.pth", 1024)
+        };
+
         public SceneAssetImageEditCompilationService BuildService(
             IMediaEditCompilationService mediaEdits, IDurableBackgroundJobQueue queue)
             => BuildService(mediaEdits, queue, new StubIdentityProductionService());
@@ -537,7 +623,7 @@ public sealed class SceneAssetImageEditRunCutoverTests
         public Task<SceneImageProductionGroup> ClearIdentitySkipAsync(string groupId, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
-        public Task<SceneImageProductionGroup> SavePromptDraftAsync(string groupId, SceneImagePromptSource source, string? userIntent, ScenePromptOverrides? overrides = null, SceneImageExplicitness explicitness = SceneImageExplicitness.Explicit, CameraHolderPartsMode cameraHolderParts = CameraHolderPartsMode.None, string? cameraHolderPartsText = null, CancellationToken cancellationToken = default)
+        public Task<SceneImageProductionGroup> SavePromptDraftAsync(string groupId, SceneImagePromptSource source, string? userIntent, ScenePromptOverrides? overrides = null, SceneImageExplicitness explicitness = SceneImageExplicitness.Explicit, CameraHolderPartsMode cameraHolderParts = CameraHolderPartsMode.None, string? cameraHolderPartsText = null, string? finalPrompt = null, SceneImagePromptStyle? finalPromptStyle = null, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
         public Task<SceneImageProductionGroup?> GetCurrentGroupAsync(string momentEnrichmentId, string pov, CancellationToken cancellationToken = default)

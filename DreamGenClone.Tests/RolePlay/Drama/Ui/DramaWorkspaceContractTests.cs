@@ -55,7 +55,8 @@ public sealed class DramaWorkspaceContractTests
         Assert.Contains("@inject IDramaJournalStore DramaJournal", source, StringComparison.Ordinal);
         Assert.Contains("DramaJournal.LoadStepsAsync(sessionId)", source, StringComparison.Ordinal);
         Assert.Contains("DramaJournal.LoadLatestSnapshotAsync(sessionId)", source, StringComparison.Ordinal);
-        Assert.Contains("RendersJson", source, StringComparison.Ordinal);
+        // The step's journaled prose is read through DramaTranscriptBuilder, which shows the shared scene once per step.
+        Assert.Contains("DramaTranscriptBuilder.Build(committedSteps, head, catalog.Timeframe)", source, StringComparison.Ordinal);
         Assert.Contains("<TranscriptEntryView Entry=\"@entry\" />", source, StringComparison.Ordinal);
     }
 
@@ -72,6 +73,18 @@ public sealed class DramaWorkspaceContractTests
         Assert.Contains("_journalFailureCode", source, StringComparison.Ordinal);
         Assert.Contains("_journalFailureMessage", source, StringComparison.Ordinal);
         Assert.Contains("drama-failure-code", ReadMarkup(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DramaWorkspace_ShowsTheCastLocationsFromTheCommittedState()
+    {
+        var source = ReadPage();
+        var markup = ReadMarkup();
+
+        Assert.Contains("LoadPlaces(catalog, head)", source, StringComparison.Ordinal);
+        Assert.Contains("_scenePlaces", source, StringComparison.Ordinal);
+        Assert.Contains("_castPlaces", source, StringComparison.Ordinal);
+        Assert.Contains("Where everyone is", markup, StringComparison.Ordinal);
     }
 
     [Fact]

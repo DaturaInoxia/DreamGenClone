@@ -197,6 +197,50 @@ public sealed class ImageStepComposerUsageContractTests
         Assert.Contains("ReferenceLabel: existing.ReferenceLabel", composer, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// The image search must offer the character's own pack, narrowed to the slot's axis. Without it the picker listed
+    /// only the asset library, so a pack's WARDROBE reference (and any pack reference on a slot other than one the
+    /// pack dropdown supports) could not be reached from the search at all — and a pack pick then arrived with no
+    /// reference identity, so the composer could only refuse it (reported 2026-11-12: "the wardrobe reference is not
+    /// being added by the search screen").
+    /// </summary>
+    [Fact]
+    public void TheImageSearch_OffersTheCharactersPack_NarrowedToTheSlotsAxis()
+    {
+        var composer = File.ReadAllText(Path.Combine(
+            FindRepositoryRoot(), "DreamGenClone.Web", "Components", "Shared", "ImageStepComposer.razor"));
+
+        Assert.Contains("CharacterTemplateId=\"@(IdentityKindFor(_appImageSearchSlot) is null ? null : _appImageSearchSlot?.ActorKey)\"",
+            composer, StringComparison.Ordinal);
+        Assert.Contains("IdentityKind=\"@IdentityKindFor(_appImageSearchSlot)\"", composer, StringComparison.Ordinal);
+
+        // The axis mapping itself: a wardrobe slot asks the pack for wardrobe references.
+        Assert.Contains("ImageStepSlotKind.Wardrobe => SceneImageReferenceAssetKind.Wardrobe", composer, StringComparison.Ordinal);
+        Assert.Contains("ImageStepSlotKind.Body => SceneImageReferenceAssetKind.FullBody", composer, StringComparison.Ordinal);
+
+        // A pack pick is BOUND through the pack channel, never converted into a scene-asset or app-image binding.
+        Assert.Contains("picked.PackReference is { } pack", composer, StringComparison.Ordinal);
+        Assert.Contains("IdentityPackId: pack.IdentityPackId", composer, StringComparison.Ordinal);
+        Assert.Contains("ReferenceAssetId: pack.ReferenceAssetId", composer, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A REFUSED bind must be visible on the step. The planner's refusal used to be swallowed, so a pick that could not
+    /// be bound left the slot empty with no trace on the surface — reported as "the Wardrobe Tab does NOT have the image
+    /// reference loaded that was selected" (2026-11-12), when what had happened was a refusal in the planner.
+    /// </summary>
+    [Fact]
+    public void ARefusedBind_IsShownOnTheStep()
+    {
+        var composer = File.ReadAllText(Path.Combine(
+            FindRepositoryRoot(), "DreamGenClone.Web", "Components", "Shared", "ImageStepComposer.razor"));
+
+        Assert.Contains("_bindError", composer, StringComparison.Ordinal);
+        Assert.Contains("The reference was not bound", composer, StringComparison.Ordinal);
+        Assert.Contains("catch (Exception error)", composer, StringComparison.Ordinal);
+        Assert.Contains("_bindError = $\"{slot.SlotKind}: {error.Message}\"", composer, StringComparison.Ordinal);
+    }
+
     private static string FindRepositoryRoot()
     {
         for (var current = new DirectoryInfo(AppContext.BaseDirectory); current is not null; current = current.Parent)

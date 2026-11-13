@@ -14,5 +14,5 @@ Legacy semantic event 'deep-regret'.
 
 ## Payload
 ```json
-{"category":"Texture","outcomeClass":"Crossing","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).disposition.selfRegard, -3)"],"influence":[],"milestoneCandidate":false,"extractionHint":"Legacy semantic event \u0027deep-regret\u0027."}
+{"category":"Texture","observability":"Interpretive","outcomeClass":"Crossing","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).disposition.selfRegard, -3)"],"influence":[],"milestoneCandidate":false,"extractionHint":"Legacy semantic event \u0027deep-regret\u0027."}
 ```

@@ -13,5 +13,5 @@ A party game was played.
 
 ## Payload
 ```json
-{"category":"Texture","outcomeClass":"Crossing","args":[{"name":"a","type":"Agent","required":true}],"effects":["add(agent(a).need.attention, 5)"],"influence":[],"milestoneCandidate":false,"extractionHint":"A party game was played."}
+{"category":"Texture","observability":"Observable","outcomeClass":"Crossing","args":[{"name":"a","type":"Agent","required":true}],"effects":["add(agent(a).need.attention, 5)"],"influence":[],"milestoneCandidate":false,"extractionHint":"A party game was played."}
 ```

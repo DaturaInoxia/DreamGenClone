@@ -83,6 +83,7 @@ public sealed class CameraHolderBodyStatementTests
             FrameInclusion.Sentence,
             FrameInclusion.ParticipantSentence("hands and hips"),
             CameraHolderBodyStatement.For(Projection("Dean", Snapshot)),
+            SceneImagePovProjection.PovSystemRule(Projection("Dean", Snapshot)),
             SceneCameraStatement.For(
                 SceneImageModelFamily.Krea2,
                 new SceneBlocking(

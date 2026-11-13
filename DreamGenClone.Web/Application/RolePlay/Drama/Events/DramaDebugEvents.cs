@@ -46,6 +46,12 @@ public static class DramaDebugEvents
     public const string ProjectionFailed = "DramaProjectionFailed";
     public const string StepCommitted = "DramaStepCommitted";
     public const string StepFailed = "DramaStepFailed";
+    public const string ThinEligibility = "DramaEligibilityThin";
+    public const string CompletionDeferred = "DramaCompletionDeferred";
+    public const string CastOffStage = "DramaCastOffStage";
+
+    /// <summary>One principal agent the cast-off-stage guard named, with the display name the scenario authored.</summary>
+    public sealed record OffStageAgent(string AgentId, string DisplayName);
 
     /// <summary><c>{stepIndex, input}</c> where <c>input</c> is the classified step input.</summary>
     public static RolePlayDebugEventRecord StepStartedEvent(
@@ -355,23 +361,33 @@ public static class DramaDebugEvents
                 evidence,
             });
 
-    /// <summary><c>{facts, reconciliation}</c> — the extraction output and its reconciliation against the plan.</summary>
+    /// <summary>
+    /// <c>{facts, discarded, unusable, reconciliation}</c> - the extraction output, its discarded claims, the record of an
+    /// answer that stayed unreadable after its one repair, and its reconciliation. <paramref name="unusable"/> is null for
+    /// a readable answer.
+    /// </summary>
     public static RolePlayDebugEventRecord ExtractionResultEvent(
         string sessionId,
         string stepId,
         IReadOnlyList<ExtractedFact> facts,
-        ReconciliationResult reconciliation)
+        ReconciliationResult reconciliation,
+        IReadOnlyList<ExtractionDiscard> discarded,
+        ExtractionUnusable? unusable = null)
         => Create(
             sessionId,
             stepId,
             ExtractionResult,
-            "Information",
+            unusable is null ? "Information" : "Warning",
             actorName: null,
             modelIdentifier: null,
             providerName: null,
             durationMs: null,
-            $"Step '{stepId}' extracted {facts.Count} load-bearing fact(s).",
-            new { facts, reconciliation });
+            unusable is null
+                ? $"Step '{stepId}' extracted {facts.Count} load-bearing fact(s) and discarded {discarded.Count}."
+                : $"Step '{stepId}' extracted {facts.Count} load-bearing fact(s); its extraction answer was unreadable "
+                  + $"after one repair ({unusable.Code}), so the step treats it as silence and withholds any unconfirmed "
+                  + "planned outcome.",
+            new { facts, discarded, unusable, reconciliation });
 
     /// <summary><c>{factId, factTypeId, args, provenance, channel}</c> for one committed fact.</summary>
     public static RolePlayDebugEventRecord FactCommittedEvent(string sessionId, string stepId, Fact fact)
@@ -576,6 +592,80 @@ public static class DramaDebugEvents
             durationMs: null,
             $"Step {stepIndex} failed at '{stage}' with {code}.",
             new { stepIndex, code, message, stage });
+
+    /// <summary><c>{stepIndex, eligibleCount, blocked}</c> when the eligible set is thinner than two candidates.</summary>
+    public static RolePlayDebugEventRecord ThinEligibilityEvent(
+        string sessionId,
+        string stepId,
+        int stepIndex,
+        int eligibleCount,
+        IReadOnlyList<string> blocked)
+        => Create(
+            sessionId,
+            stepId,
+            ThinEligibility,
+            "Information",
+            actorName: null,
+            modelIdentifier: null,
+            providerName: null,
+            durationMs: null,
+            $"Step {stepIndex} has only {eligibleCount} eligible storylet(s); the ambient floor is what keeps the session "
+            + "playable.",
+            new { stepIndex, eligibleCount, blocked });
+
+    /// <summary>
+    /// <c>{stepIndex, basins, reason}</c> when the arcs rest in a basin but no closing storylet declares it: the session
+    /// continues (completion is never failed by a missing closing) and the diagnostic names the uncovered basins.
+    /// </summary>
+    public static RolePlayDebugEventRecord CompletionDeferredEvent(
+        string sessionId,
+        string stepId,
+        int stepIndex,
+        IReadOnlyList<string> basins,
+        string reason)
+        => Create(
+            sessionId,
+            stepId,
+            CompletionDeferred,
+            "Warning",
+            actorName: null,
+            modelIdentifier: null,
+            providerName: null,
+            durationMs: null,
+            $"Step {stepIndex} reached basin(s) [{string.Join(", ", basins)}] with no covering closing; the session "
+            + "continues.",
+            new { stepIndex, basins, reason });
+
+    /// <summary>
+    /// <c>{stepIndex, agents: [{agentId, displayName}], countedAsDeviation}</c> when a committed state leaves EVERY
+    /// principal character off stage: only the background cast (if any) remains. ARCHITECTURE-V2 section 16.1 rule 6
+    /// (added 2026-11-10). It never fails the step - a story's ending may legitimately empty the stage - but the shape is
+    /// never silent.
+    /// </summary>
+    public static RolePlayDebugEventRecord CastOffStageEvent(
+        string sessionId,
+        string stepId,
+        int stepIndex,
+        IReadOnlyList<OffStageAgent> agents,
+        bool countedAsDeviation)
+        => Create(
+            sessionId,
+            stepId,
+            CastOffStage,
+            "Warning",
+            actorName: null,
+            modelIdentifier: null,
+            providerName: null,
+            durationMs: null,
+            $"Step {stepIndex} committed with every principal character off stage ("
+            + string.Join(", ", agents.Select(agent => agent.DisplayName + " (" + agent.AgentId + ")"))
+            + "); only the background cast remains.",
+            new
+            {
+                stepIndex,
+                agents = agents.Select(agent => new { agentId = agent.AgentId, displayName = agent.DisplayName }).ToList(),
+                countedAsDeviation,
+            });
 
     private static RolePlayDebugEventRecord Create(
         string sessionId,

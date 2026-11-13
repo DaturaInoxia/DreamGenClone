@@ -13,9 +13,10 @@ namespace DreamGenClone.Web.Application.RolePlay.Drama.Editors;
 
 /// <summary>
 /// T-S2-54: one scenario character offered as a Drama cast binding. <see cref="AgentId"/> is the scenario character id
-/// the cast row stores; <see cref="DisplayName"/> is what the card shows (never the id).
+/// the cast row stores; <see cref="DisplayName"/> is what the card shows (never the id). There is deliberately no
+/// persona flag: the persona is a per-session choice, not an authoring property of a cast row.
 /// </summary>
-public sealed record ScenarioCastSeed(string AgentId, string DisplayName, string LegacyRole, bool IsPersona, bool IsBackground);
+public sealed record ScenarioCastSeed(string AgentId, string DisplayName, string LegacyRole, bool IsBackground);
 
 /// <summary>One selectable role: the <c>RoleDefinition.roleId</c> the cast stores and the entry title to show.</summary>
 public sealed record ScenarioRoleOption(string RoleId, string Label);
@@ -41,10 +42,15 @@ public static class ScenarioDramaSetup
         return "Scenario:" + scenarioId;
     }
 
-    /// <summary>The scenario's characters in the order the editor lists them, with the persona and background flags the card shows.</summary>
+    /// <summary>
+    /// The scenario's characters in the order the editor lists them, with the background flag the card shows. The legacy
+    /// <c>Character.IsPersona</c> flag is deliberately not read here: the session persona is chosen per session, and the
+    /// scenario's <see cref="Scenario.DefaultPersonaCharacterId"/> is only a default for that choice.
+    /// </summary>
     public static IReadOnlyList<ScenarioCastSeed> CastSeeds(Scenario scenario)
     {
         ArgumentNullException.ThrowIfNull(scenario);
+        ValidateDefaultPersona(scenario);
 
         var seeds = new List<ScenarioCastSeed>(scenario.Characters.Count);
         foreach (var character in scenario.Characters)
@@ -55,21 +61,43 @@ public static class ScenarioDramaSetup
                 displayName = character.Name;
             }
 
-            var persona = character.IsPersona;
-            if (!persona && !string.IsNullOrWhiteSpace(scenario.DefaultPersonaCharacterId))
-            {
-                persona = string.Equals(character.Id, scenario.DefaultPersonaCharacterId, StringComparison.Ordinal);
-            }
-
             var background = string.Equals(
                 CharacterRoleCatalog.Normalize(character.Role),
                 CharacterRoleCatalog.BackgroundCharacters,
                 StringComparison.Ordinal);
 
-            seeds.Add(new ScenarioCastSeed(character.Id, displayName, character.Role, persona, background));
+            seeds.Add(new ScenarioCastSeed(character.Id, displayName, character.Role, background));
         }
 
         return seeds;
+    }
+
+    /// <summary>
+    /// <c>Scenario.DefaultPersonaCharacterId</c> is only a default for the per-session persona choice. When it is set it
+    /// must name one of the scenario's characters; a dangling id fails fast instead of vanishing from the UI.
+    /// </summary>
+    public static void ValidateDefaultPersona(Scenario scenario)
+    {
+        ArgumentNullException.ThrowIfNull(scenario);
+
+        var defaultPersona = scenario.DefaultPersonaCharacterId;
+        if (string.IsNullOrWhiteSpace(defaultPersona))
+        {
+            return;
+        }
+
+        foreach (var character in scenario.Characters)
+        {
+            if (string.Equals(character.Id, defaultPersona, StringComparison.Ordinal))
+            {
+                return;
+            }
+        }
+
+        throw new DramaConfigurationException(
+            "DRAMA-CFG-002",
+            $"Scenario='{scenario.Id}', Field='DefaultPersonaCharacterId': '{defaultPersona}' does not name a character "
+            + "of this scenario, so it cannot preselect the session persona.");
     }
 
     /// <summary>
@@ -168,8 +196,9 @@ public static class ScenarioDramaSetup
     }
 
     /// <summary>
-    /// The initial authoring document: one cast row per scenario character, with the persona marked operator-controlled
-    /// and background characters marked non-principal. Every list is present and empty so the document is a complete
+    /// The initial authoring document: one cast row per scenario character, with background characters marked
+    /// non-principal. Every row starts engine-controlled: who the player speaks for is a per-session choice, so the
+    /// scenario does not bake an operator into its cast. Every list is present and empty so the document is a complete
     /// payload; the required reference fields stay empty until the operator picks them, and validation names each one.
     /// </summary>
     public static string CreateInitialPayload(IReadOnlyList<ScenarioCastSeed> cast)
@@ -179,18 +208,12 @@ public static class ScenarioDramaSetup
         var castRows = new JsonArray();
         foreach (var member in cast)
         {
-            var control = CastControl.Engine;
-            if (member.IsPersona)
-            {
-                control = CastControl.OperatorChoice;
-            }
-
             castRows.Add(new JsonObject
             {
                 ["agentId"] = member.AgentId,
                 ["characterDefinitionId"] = string.Empty,
                 ["role"] = string.Empty,
-                ["control"] = control.ToString(),
+                ["control"] = CastControl.Engine.ToString(),
                 ["principal"] = !member.IsBackground,
                 ["statedFacts"] = new JsonArray(),
             });
@@ -200,6 +223,8 @@ public static class ScenarioDramaSetup
         {
             ["timeframeId"] = string.Empty,
             ["writingStyleId"] = string.Empty,
+            // A5-02: required, like the two references above; the operator must state what and where the story is.
+            ["settingAnchor"] = string.Empty,
             ["cast"] = castRows,
             ["pairs"] = new JsonArray(),
             ["couples"] = new JsonArray(),

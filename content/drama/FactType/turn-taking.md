@@ -13,5 +13,5 @@ Participants take turns being the focus of intimacy.
 
 ## Payload
 ```json
-{"category":"Texture","outcomeClass":"Crossing","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":[],"influence":[],"milestoneCandidate":false,"extractionHint":"Participants take turns being the focus of intimacy."}
+{"category":"Texture","observability":"Interpretive","outcomeClass":"Crossing","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":[],"influence":[],"milestoneCandidate":false,"extractionHint":"Participants take turns being the focus of intimacy."}
 ```

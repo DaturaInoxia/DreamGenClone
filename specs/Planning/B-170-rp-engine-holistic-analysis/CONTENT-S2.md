@@ -41,12 +41,17 @@
 | Pairs with origin left open | `becky-dean`, `husband-dean` (genesis proposes from all 15 origin types; the plot's "friends and co-workers" is passed to genesis as context) | D |
 | Couples | `becky-husband`, marriage options: all six marriage presets, weights proposed by L with rationale | L |
 | Arrangement | Not stated: chosen at session creation from `none`, `hotwife`, `open` (sanctioned arrangements feed `arc.sanctioned`) | D |
-| Locations | The five scenario locations, plus `kitchen` and `living-room` (G: the party needs public spaces; derived from "areas in the house") with privacy values (L, rationale per location) and adjacency | D + G + L |
+| Locations | The five scenario locations, plus `kitchen` and `living-room` (G: the party needs public spaces; derived from "areas in the house") with privacy values (L, rationale per location) and adjacency. **Current (2026-11-09):** the active setup still has seven entries for legacy sessions; new sessions project 12 asset-backed locations, including the Hallway and the sub-spaces. | D + G + L |
 | Start presence | Everyone in their arrival places: the couple in the Guest Room (opening text), Dean and the guests in the Game Room / living room | L |
 | Openings | `world.arrival` | L |
 | Tendencies | `tendency.brief-disappearance`, `tendency.public-facade`, `tendency.ntr-open-world`, equal weights | D |
 | Session defaults | Intensity floor rung 1 and ceiling rung 5, from the scenario's `DefaultIntensityFloor` `Atmospheric` and `DefaultIntensityCeiling` `Hardcore` (section 3.8 map) | D |
 | Boundaries | The global boundary set (section 3.7) | D |
+
+> **Amendment 2026-11-09:** the active `ScenarioSetup` remains v15 for legacy sessions. New sessions
+> snapshot a projected setup; locations come from `SceneAssets`. The cast voyeur flag is resolved from
+> each character's `DefaultEncounterProfileId` encounter profile (`HiddenVoyeur` or `Voyeurism > 45`),
+> not from a preset dimension. See `DRAMA-LOCATION-BRIDGE-PLAN.md`.
 
 ## 3. Manifest by kind
 

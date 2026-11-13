@@ -240,6 +240,8 @@ public sealed class GenesisCelState : ICelState
 
     public bool IsPresent(string agentId) => _presence.ContainsKey(agentId);
 
+    public bool HasAgent(string agentId) => Agents.ContainsKey(agentId) || _presence.ContainsKey(agentId);
+
     public string? LocationOf(string agentId)
     {
         if (_presence.TryGetValue(agentId, out var locationId))

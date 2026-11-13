@@ -33,6 +33,7 @@ internal static class PreviewFixtures
             state,
             pack.Settings,
             pack.LocationPrivacy,
+            PartyPack.LocationDefinitions(),
             new RecentBeatWindow(0m, new HashSet<string>(StringComparer.Ordinal)),
             pack.Timeframe,
             Entries(pack),
@@ -48,7 +49,6 @@ internal static class PreviewFixtures
             },
             Array.Empty<DriftRuleEntry>(),
             PartyPack.TempoId,
-            PartyPack.SceneLocationId,
             PartyPack.TendencyInfluenceCap);
     }
 

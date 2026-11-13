@@ -272,12 +272,17 @@ public static class BodyReferencePromptCompiler
     /// Never defaulted here.
     /// </param>
     /// <param name="forbiddenTokens">Tokens that must not appear (the character's name and relations).</param>
+    /// <param name="maxChars">
+    /// The length cap to validate against, or null for the dialect's own. The MODEL decides the cap (a Qwen/FLUX/API/
+    /// Krea render accepts a long natural-language brief); a caller that names no model gets the conservative default.
+    /// </param>
     public static CompiledBodyPrompt Compile(
         BodyReferenceBrief brief,
         BodyPromptFamily family,
         string? ratingTag = null,
         string? countTag = null,
-        IReadOnlyList<string>? forbiddenTokens = null)
+        IReadOnlyList<string>? forbiddenTokens = null,
+        int? maxChars = null)
     {
         ArgumentNullException.ThrowIfNull(brief);
 
@@ -299,7 +304,14 @@ public static class BodyReferencePromptCompiler
             _ => throw new InvalidOperationException($"Unsupported body prompt family '{family}'.")
         };
 
-        var findings = BodyPromptStructureValidator.Validate(positive, family, forbiddenTokens);
+        var findings = BodyPromptStructureValidator.Validate(
+            positive,
+            family,
+            forbiddenTokens,
+            // The CAP follows the model, not the dialect: a Qwen/FLUX/API/Krea render reads a long natural-language
+            // brief, and the SDXL 800-character ceiling refused a valid 1332-character Qwen prompt (2026-11-12).
+            // A caller that names no model gets the dialect's own conservative cap.
+            maxChars);
 
         // Only the tag dialect drops detail; the natural-language brief carries all of it.
         var omissions = family == BodyPromptFamily.Pony ? PonyOmissions(brief) : [];
@@ -334,7 +346,9 @@ public static class BodyReferencePromptCompiler
             FamilyFor(model),
             RatingTagFor(brief.BodyState),
             CountTagFor(brief.Gender),
-            forbiddenTokens) with { ModelFamily = model.SceneImageModelFamily };
+            forbiddenTokens,
+            BodyPromptStructureValidator.CapFor(FamilyFor(model), model.SceneImageModelFamily))
+            with { ModelFamily = model.SceneImageModelFamily };
     }
 
     /// <summary>

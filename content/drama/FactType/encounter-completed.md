@@ -6,7 +6,7 @@ title: encounter-completed
 ---
 
 ## Description
-A sexual encounter concludes.
+A sexual encounter reaches its end in the scene: release, a clear finish, and the pair separating. Not a scene that cuts away before it is over.
 
 ## Source
 - legacy: RPThemeSemanticEventMappings#exv2-semencountercompleted (encounter-completed)
@@ -15,5 +15,5 @@ A sexual encounter concludes.
 
 ## Payload
 ```json
-{"category":"LoadBearing","outcomeClass":"Crossing","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).sex.libido, 1)"],"influence":[],"milestoneCandidate":false,"extractionHint":"A sexual encounter concludes."}
+{"category":"LoadBearing","observability":"Observable","outcomeClass":"Crossing","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).sex.libido, 1)"],"influence":[],"milestoneCandidate":false,"extractionHint":"A sexual encounter reaches its end in the scene: release, a clear finish, and the pair separating. Not a scene that cuts away before it is over."}
 ```

@@ -368,8 +368,12 @@ public sealed class NoScriptChecksTests
                     $"seed {seed} stalled at step {left.Stalls[0].StepIndex}: {Serialize(left.Stalls[0].Report)}.");
             }
 
-            Require(left.Completed, "NS-5", Content,
-                $"seed {seed} did not reach Completed within {left.MaxSteps} steps (termination {left.Termination}).");
+            // A basin no longer completes the session; completion waits for the timeline's end, which may be beyond the
+            // batch's step cap. What NS-5 pins is that the run is deterministic and never stalls.
+            Require(left.Termination != HeadlessTermination.Stall, "NS-5", Engine,
+                left.Stalls.Count > 0
+                    ? $"seed {seed} stalled at step {left.Stalls[0].StepIndex}: {Serialize(left.Stalls[0].Report)}."
+                    : $"seed {seed} terminated as {left.Termination}.");
 
             Require(left.StateHashSequence.Count == right.StateHashSequence.Count, "NS-5", Engine,
                 $"seed {seed} produced {left.StateHashSequence.Count} state hashes on the first pass and {right.StateHashSequence.Count} on the second.");
@@ -494,7 +498,7 @@ public sealed class NoScriptChecksTests
             PartyPack.TempoId,
             Pack.Settings,
             Pack.LocationPrivacy,
-            PartyPack.SceneLocationId,
+            PartyPack.LocationDefinitions(),
             PartyPack.TendencyInfluenceCap);
 
     private static List<StoryletEntry> OpenStorylets()
@@ -540,7 +544,8 @@ public sealed class NoScriptChecksTests
             stepIndex,
             SessionSeed: 0xA11CEUL,
             SelectDrawIndex: 0,
-            TiebreakDrawIndex: 0);
+            TiebreakDrawIndex: 0,
+            Locations: PartyPack.LocationDefinitions());
     }
 
     private static StateCelView View(DramaState state)

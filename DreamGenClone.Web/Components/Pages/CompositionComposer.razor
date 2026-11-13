@@ -286,9 +286,27 @@
                                 </button>
                             </div>
 
-                            <label class="form-label small fw-semibold mb-1 mt-3">Prompt sent to the model</label>
-                            <textarea class="form-control font-monospace" rows="8" readonly value="@PromptAsSent"></textarea>
-                            <div class="form-text">The complete text, including the reference block and camera clause the render appends — nothing reaches the model that is not shown here.</div>
+                            <div class="d-flex justify-content-between align-items-end gap-2 mt-3">
+                                <label class="form-label small fw-semibold mb-1">Prompt sent to the model</label>
+                                @if (_finalPromptEdited && _finalPromptStyle == RenderStyle)
+                                {
+                                    <button type="button" class="btn btn-link btn-sm p-0" @onclick="ResetFinalPrompt">
+                                        Reset to generated
+                                    </button>
+                                }
+                            </div>
+                            <textarea class="form-control font-monospace" rows="8"
+                                      value="@PromptAsSent" @oninput="OnFinalPromptInput"></textarea>
+                            <div class="form-text">
+                                @if (_finalPromptEdited && _finalPromptStyle == RenderStyle)
+                                {
+                                    <span>Edited — this exact text is sent, and the render does not append the reference or camera blocks again.</span>
+                                }
+                                else
+                                {
+                                    <span>The complete text, including the reference block and camera clause the render appends — nothing reaches the model that is not shown here. Edit it to override what is sent.</span>
+                                }
+                            </div>
 
                             <div class="d-flex flex-wrap align-items-center gap-2 mt-3">
                                 <button class="btn btn-sm btn-success"
@@ -312,7 +330,7 @@
                                 <span class="d-flex justify-content-between align-items-start gap-2">
                                     <span>
                                         <strong class="text-body">Prompt input (what the compiler receives)</strong>
-                                        <span class="d-block small text-muted">The compiled brief grouped into concepts. A concept may live in several payload spots — editing it rewrites every spot at once, and the coverage is listed on each row. Tick remove to drop the whole concept. Each row says whether its text is restated verbatim by the frame or read by the prompt compiler.</span>
+                                        <span class="d-block small text-muted">Only the concepts listed here are part of the image brief — anything not listed is never sent. A concept may live in several payload spots, so editing it rewrites every spot at once and the coverage is listed on each row. Each row carries a badge saying how it reaches the model, so you can tell whether your edit changes the caption, a verbatim block, or nothing at all.</span>
                                     </span>
                                     <span class="small text-nowrap">
                                         <i class="bi @(_showPromptInput ? "bi-chevron-up" : "bi-chevron-down")"></i>
@@ -322,6 +340,19 @@
                             </button>
                             @if (_showPromptInput)
                             {
+                                @if (_promptSource == SceneImagePromptSource.UserIntent)
+                                {
+                                    <div class="alert alert-info py-1 small mb-2 mt-2">
+                                        <strong>Prompt source is User Intent.</strong> These brief fields are <strong>not used</strong> by the prompt builder — only the intent text below is compiled. Switch <em>Prompt source</em> to <strong>Scene</strong> to make edits here take effect.
+                                    </div>
+                                }
+                                <div class="small text-muted mt-2">
+                                    <span class="badge text-bg-success me-1">IN PROMPT</span> read by the compiler — editing steers the caption.
+                                    <span class="badge text-bg-primary ms-2 me-1">VERBATIM</span> written directly into a block — editing changes that sentence.
+                                    <span class="badge text-bg-primary ms-2 me-1">SENT · HOLDER WARDROBE</span> worn by the camera holder, never a second person.
+                                    <span class="badge text-bg-warning ms-2 me-1">NOT SENT</span> never part of this picture.
+                                    <span class="badge text-bg-secondary ms-2 me-1"><i class="bi bi-lock me-1"></i>REFERENCE</span> supplied by a bound image — unbind to edit.
+                                </div>
                                 @if (!string.IsNullOrWhiteSpace(_castReferenceError))
                                 {
                                     <div class="alert alert-warning py-1 small mb-2 mt-2">@_castReferenceError</div>
@@ -335,7 +366,7 @@
                                     @foreach (var group in _promptGroups)
                                     {
                                         <div class="fw-semibold small mt-3 mb-1 d-flex justify-content-between align-items-center gap-2">
-                                            <span>@PromptGroupHeader(group)</span>
+                                            <span>@PromptGroupHeader(group)@CharacterGenderSuffix(group)</span>
                                             @if (group.CharacterKey is not null)
                                             {
                                                 @if (IsCameraHolder(group))
@@ -357,10 +388,15 @@
                                         </div>
                                         @foreach (var row in group.Rows)
                                         {
+                                            var badge = StatusBadge(RowStatus(row, group));
                                             <div class="border rounded p-2 mb-2 @(row.Removed ? "opacity-50" : "")">
                                                 <div class="d-flex justify-content-between align-items-baseline gap-2 mb-1">
                                                     <span>
                                                         <strong class="small">@row.Label</strong>
+                                                        @if (!IsReferenceSupplied(row))
+                                                        {
+                                                            <span class="badge @badge.Class ms-2" title="@badge.Title">@badge.Label</span>
+                                                        }
                                                         <span class="d-block small text-muted">@RowHint(row, group)@CoverageHint(row)</span>
                                                     </span>
                                                     @if (IsReferenceSupplied(row))
@@ -660,6 +696,24 @@
     private List<SceneImageModelChoice> _modelChoices = [];
     private string _sdxlPromptText = string.Empty;
     private string _ponyPromptText = string.Empty;
+
+    /// <summary>
+    /// The operator's edited "Prompt sent to the model", when they chose to override the assembled text. Null/empty
+    /// means the preview is generated from the compiled prompt and the references this render will send.
+    /// </summary>
+    private string _finalPromptText = string.Empty;
+
+    /// <summary>
+    /// True when <see cref="_finalPromptText"/> is an override the render must use verbatim. The render then skips the
+    /// reference and camera blocks it would otherwise append, so an edited prompt is not duplicated.
+    /// </summary>
+    private bool _finalPromptEdited;
+
+    /// <summary>
+    /// Which prompt style the override was written for. The page renders one style, so an override written for a
+    /// different (previously selected) model family is not applied to the new one.
+    /// </summary>
+    private SceneImagePromptStyle? _finalPromptStyle;
     private readonly Dictionary<SceneImagePromptStyle, SceneImagePromptRecord> _completedByStyle = new();
     private SceneImagePromptStyle _activeStyle = SceneImagePromptStyle.NaturalLanguage;
 
@@ -673,6 +727,9 @@
         get => PromptTextFor(RenderStyle);
         set
         {
+            // Editing the compiled prompt supersedes an edited final prompt: keeping the old override would leave the
+            // preview showing text that no longer corresponds to the prompt the operator is looking at.
+            ClearFinalPromptOverride();
             if (RenderStyle == SceneImagePromptStyle.PonyV6Tags)
             {
                 _ponyPromptText = value;
@@ -730,18 +787,25 @@
     /// <summary>
     /// The COMPLETE text the render submits: the compiled brief plus the reference block and camera clause the render
     /// appends, composed through the SAME owners and rules the render applies, so the preview cannot disagree with what
-    /// is actually sent. Shown rather than edited: editing it would round-trip into the render, which composes the block
-    /// again and would duplicate it.
+    /// is actually sent.
     /// </summary>
     /// <remarks>
-    /// The camera holder's visible body is NOT part of this composition any more: it is stated to the caption writer and
-    /// required inside the compiled caption itself, so the render appends nothing for it (operator report 2026-10-23 —
-    /// as a trailing block it was ignored and the subject was drawn alone).
+    /// The operator may EDIT this text. An edit is sent verbatim and the render is told not to assemble the blocks
+    /// again (<c>PromptIsFinal</c>), which is why the field is an override rather than a second copy of the compiled
+    /// prompt. An unedited field keeps today's behaviour: the render composes the blocks from the references it
+    /// actually sends, so the preview and the render stay identical.
     /// </remarks>
     private string PromptAsSent
     {
         get
         {
+            if (_finalPromptEdited
+                && _finalPromptStyle == RenderStyle
+                && !string.IsNullOrWhiteSpace(_finalPromptText))
+            {
+                return _finalPromptText;
+            }
+
             return FinalImagePromptPlanBuilder.Build(
                 PromptTextFor(RenderStyle),
                 ReferenceRoleClauses.RolesFor(_referenceBindings),
@@ -749,6 +813,39 @@
                 ReferenceRoleClauses.LeadingImageCount.Generate,
                 EffectiveCompositionBlocking).Prompt;
         }
+    }
+
+    /// <summary>
+    /// Records an operator edit of the final prompt. The text is sent verbatim for this style; <see
+    /// cref="ResetFinalPrompt"/> returns to the generated preview.
+    /// </summary>
+    private void OnFinalPromptInput(ChangeEventArgs args)
+    {
+        _finalPromptText = args.Value?.ToString() ?? string.Empty;
+        _finalPromptEdited = true;
+        _finalPromptStyle = RenderStyle;
+        QueuePromptDraftSave();
+    }
+
+    /// <summary>
+    /// Discards the final-prompt override, so the preview (and the next render) is generated from the compiled prompt
+    /// and the references actually bound.
+    /// </summary>
+    private void ResetFinalPrompt()
+    {
+        ClearFinalPromptOverride();
+        QueuePromptDraftSave();
+    }
+
+    /// <summary>
+    /// Forgets the override without writing the draft. Used when the text it was derived from changes — a new compile,
+    /// a different compiled prompt — because the override would otherwise hide the new text.
+    /// </summary>
+    private void ClearFinalPromptOverride()
+    {
+        _finalPromptEdited = false;
+        _finalPromptText = string.Empty;
+        _finalPromptStyle = null;
     }
 
     /// <summary>
@@ -1481,6 +1578,16 @@
         _explicitness = draft.Explicitness;
         _cameraHolderParts = draft.CameraHolderParts;
         _cameraHolderPartsText = string.Empty;
+        // An edited "Prompt sent to the model" is panel state too: restore it for the style it was written for. The
+        // getter only applies it when that style is the one this model renders, so a stale override cannot hide a
+        // prompt for a different family.
+        if (draft.FinalPromptStyle is { } finalStyle && !string.IsNullOrWhiteSpace(draft.FinalPrompt))
+        {
+            _finalPromptText = draft.FinalPrompt!;
+            _finalPromptEdited = true;
+            _finalPromptStyle = finalStyle;
+        }
+
         _promptInputTab = string.IsNullOrWhiteSpace(draft.UserIntent)
             ? draft.Source
             : SceneImagePromptSource.UserIntent;
@@ -1499,9 +1606,14 @@
 
         try
         {
+            var finalPrompt = _finalPromptEdited && !string.IsNullOrWhiteSpace(_finalPromptText)
+                ? _finalPromptText
+                : null;
             _productionGroup = await ProductionService.SavePromptDraftAsync(
                 _productionGroup.Id, _promptSource, _userIntentText, BuildPromptOverrides(), _explicitness,
-                _cameraHolderParts, _cameraHolderPartsText);
+                _cameraHolderParts, _cameraHolderPartsText,
+                finalPrompt,
+                finalPrompt is null ? null : _finalPromptStyle);
         }
         catch (InvalidOperationException exception)
         {
@@ -2131,6 +2243,14 @@
             throw new InvalidOperationException(
                 $"The {SceneImagePromptStyleResolver.DisplayLabel(style)} prompt cannot be empty.");
 
+        // The operator's edited "Prompt sent to the model" is the FINAL text, blocks included. It is sent verbatim and
+        // the render is told not to append the blocks again; the unedited path keeps sending the compiled prose, and
+        // the render composes the blocks from the references it actually sends.
+        var finalPromptOverride = _finalPromptEdited
+            && _finalPromptStyle == style
+            && !string.IsNullOrWhiteSpace(_finalPromptText);
+        var promptToSend = finalPromptOverride ? _finalPromptText.Trim() : prompt.Trim();
+
         _activeStyle = style;
 
         await RunAsync(async () =>
@@ -2217,6 +2337,9 @@
 
             var firstPackId = identityPacks?.FirstOrDefault()?.PackId ?? nativePacks.FirstOrDefault()?.PackId;
             var renderSettings = new SceneImageStudioSettings();
+            // The final-text flag travels WITH the prompt it describes: the render reads it to decide whether to
+            // assemble the reference and camera blocks or to send the operator's text exactly as written.
+            renderSettings.PromptIsFinal = finalPromptOverride;
             // B-157 T7.1: the operator's placement correction travels with the render, which is where the frame is
             // read and the only place the rule is applied — the same rule the preview above shows.
             if (_blockingOverride is { IsEmpty: false })
@@ -2256,7 +2379,7 @@
                 SessionId = sessionId,
                 InteractionId = interactionId,
                 PromptRecordId = promptRecord.Id,
-                Prompt = prompt.Trim(),
+                Prompt = promptToSend,
                 RequestedModelId = _applyIdentityOnCreate ? _selectedIdentityModelId : _selectedModelId,
                 SettingsJson = JsonSerializer.Serialize(renderSettings),
                 RegenerateOfId = regenerateOfId,
@@ -2665,6 +2788,25 @@
             ? (string.Equals(group.Key, "scene", StringComparison.Ordinal) ? "Scene" : "Moment")
             : $"Character — {group.CharacterKey}";
 
+    /// <summary>
+    /// The gender the prompt states for this character, shown beside the group so the operator can see the fact that
+    /// decides "woman/man" in the caption. It comes from the scenario character, not from a payload row, and Unknown is
+    /// omitted rather than guessed.
+    /// </summary>
+    private string CharacterGenderSuffix(PromptGroup group)
+    {
+        if (group.CharacterKey is null)
+        {
+            return string.Empty;
+        }
+
+        var character = ResolveScenarioCharacter(group.CharacterKey, group.CharacterKey, group.CharacterKey);
+        var gender = character?.Gender?.Trim();
+        return string.IsNullOrWhiteSpace(gender) || string.Equals(gender, "Unknown", StringComparison.OrdinalIgnoreCase)
+            ? string.Empty
+            : $" · {gender.ToLowerInvariant()}";
+    }
+
     private static string StringValue(JsonObject? obj, string path) => StringValuePath(obj, path);
 
     /// <summary>
@@ -2747,10 +2889,117 @@
 
     private static string ConsumerLabel(PromptElementConsumer consumer) => consumer switch
     {
-        PromptElementConsumer.DeterministicFrame => "stated verbatim in the SHOT block",
-        PromptElementConsumer.DeterministicAppearance => "written into the appearance block",
-        _ => "read by the prompt compiler"
+        PromptElementConsumer.DeterministicFrame => "stated verbatim in the SHOT block — editing this changes that sentence",
+        PromptElementConsumer.DeterministicAppearance => "written into the appearance block — editing this changes the identity sentence",
+        _ => "read by the prompt compiler — editing this steers the caption"
     };
+
+    /// <summary>
+    /// How one inspector row reaches the prompt, so the operator can see which edits change it and which do not.
+    /// </summary>
+    private enum PromptRowStatus
+    {
+        /// <summary>Read by the compile LLM; an edit steers the caption.</summary>
+        Included,
+
+        /// <summary>Stated verbatim in the deterministic camera/shot block.</summary>
+        Verbatim,
+
+        /// <summary>Written into the deterministic appearance block.</summary>
+        Appearance,
+
+        /// <summary>The camera holder's own body fact — a first-person frame never shows it.</summary>
+        CameraHolderNotSent,
+
+        /// <summary>The camera holder's wardrobe, sent with the visible body parts but never as a second person.</summary>
+        HolderWardrobe,
+
+        /// <summary>Excluded by the remove tick.</summary>
+        Removed,
+
+        /// <summary>The brief is not compiled at all because the prompt source is User Intent.</summary>
+        NotUsed
+    }
+
+    private sealed record StatusBadgeModel(string Label, string Class, string Title);
+
+    /// <summary>The badge for a row, in the operator's vocabulary. One badge per row, never a second code path.</summary>
+    private static StatusBadgeModel StatusBadge(PromptRowStatus status) => status switch
+    {
+        PromptRowStatus.Included => new StatusBadgeModel(
+            "IN PROMPT",
+            "text-bg-success",
+            "Read by the prompt compiler. Editing this changes the caption it writes."),
+        PromptRowStatus.Verbatim => new StatusBadgeModel(
+            "VERBATIM",
+            "text-bg-primary",
+            "Stated verbatim in the camera/shot block. Editing this changes that sentence directly."),
+        PromptRowStatus.Appearance => new StatusBadgeModel(
+            "VERBATIM · APPEARANCE",
+            "text-bg-primary",
+            "Written into the authoritative appearance block. Editing this changes the identity sentence directly."),
+        PromptRowStatus.CameraHolderNotSent => new StatusBadgeModel(
+            "NOT SENT",
+            "text-bg-warning",
+            "This is the camera holder's own body fact. A first-person frame never shows it, so it is not sent."),
+        PromptRowStatus.HolderWardrobe => new StatusBadgeModel(
+            "SENT · HOLDER WARDROBE",
+            "text-bg-primary",
+            "Sent as the camera holder's wardrobe because their visible body parts are in frame. It belongs to the "
+            + "camera, never to a second person in the scene."),
+        PromptRowStatus.Removed => new StatusBadgeModel(
+            "REMOVED",
+            "text-bg-danger",
+            "Excluded from the prompt by the remove tick."),
+        PromptRowStatus.NotUsed => new StatusBadgeModel(
+            "NOT USED",
+            "text-bg-dark",
+            "The prompt source is User Intent, so brief fields are not compiled. Switch the source to Scene to use this."),
+        _ => throw new InvalidOperationException(
+            $"Prompt row status '{status}' has no badge. Add one deliberately: an unmarked row is what makes the "
+            + "operator guess whether an edit reaches the prompt.")
+    };
+
+    /// <summary>
+    /// The row's status. The checks are ordered by what OVERRIDES what: the source decides whether the brief is used at
+    /// all, a remove tick takes the row out, and only then does its consumer say how it would have reached the prompt.
+    /// </summary>
+    private PromptRowStatus RowStatus(PromptFieldRow row, PromptGroup group)
+    {
+        if (_promptSource == SceneImagePromptSource.UserIntent)
+        {
+            return PromptRowStatus.NotUsed;
+        }
+
+        if (row.Removed)
+        {
+            return PromptRowStatus.Removed;
+        }
+
+        if (IsCameraHolder(group) && IsCameraHolderBodyLeaf(row.ElementKey))
+        {
+            // The holder's wardrobe is the one "body" fact that IS sent when their visible parts are in frame: a part
+            // brings what covers it. Saying "NOT sent" there made the operator edit a field the prompt was using.
+            return LeafOf(row.ElementKey) == "clothing" && _cameraHolderParts != CameraHolderPartsMode.None
+                ? PromptRowStatus.HolderWardrobe
+                : PromptRowStatus.CameraHolderNotSent;
+        }
+
+        return row.Consumer switch
+        {
+            PromptElementConsumer.DeterministicFrame => PromptRowStatus.Verbatim,
+            PromptElementConsumer.DeterministicAppearance => PromptRowStatus.Appearance,
+            _ => PromptRowStatus.Included
+        };
+    }
+
+    /// <summary>The camera holder's own body facts, which a first-person frame never shows.</summary>
+    private static bool IsCameraHolderBodyLeaf(string elementKey)
+        => LeafOf(elementKey) is "clothing" or "actionOrObservation" or "appearance";
+
+    /// <summary>The last dotted segment of a payload element key, which is the fact it names.</summary>
+    private static string LeafOf(string elementKey)
+        => elementKey[(elementKey.LastIndexOf('.') + 1)..];
 
     /// <summary>
     /// Says, in one line, how many payload spots this row writes and (when wider) that its remove tick drops more.
@@ -2781,13 +3030,16 @@
             return ConsumerLabel(row.Consumer);
         }
 
-        var leaf = row.ElementKey[(row.ElementKey.LastIndexOf('.') + 1)..];
+        var leaf = LeafOf(row.ElementKey);
         return leaf switch
         {
             "position" => "camera holder — sets the camera height",
             "sightline" => "camera holder — sets the camera aim",
             "physicalLocation" => "camera holder — the camera is at this spot",
-            "clothing" or "actionOrObservation" or "appearance" => "camera holder — NOT sent (never depicted)",
+            "clothing" when _cameraHolderParts != CameraHolderPartsMode.None =>
+                "camera holder — SENT as their wardrobe with the visible body parts; never a second person in the scene",
+            "clothing" => "camera holder — NOT sent (never depicted)",
+            "actionOrObservation" or "appearance" => "camera holder — NOT sent (never depicted)",
             _ => ConsumerLabel(row.Consumer)
         };
     }
@@ -2993,6 +3245,13 @@
 
     private void SetPromptText(SceneImagePromptStyle style, string value)
     {
+        // A programmatic prompt replacement (a compile finishing, an image being reloaded) supersedes the previous
+        // final-text override for that style.
+        if (style == RenderStyle)
+        {
+            ClearFinalPromptOverride();
+        }
+
         if (style == SceneImagePromptStyle.PonyV6Tags) _ponyPromptText = value;
         else _sdxlPromptText = value;
     }

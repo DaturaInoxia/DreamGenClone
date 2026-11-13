@@ -21,6 +21,7 @@ public sealed class SceneAssetImageEditWorkspaceService : IImageEditWorkspaceSer
     private readonly ICharacterImageIdentityService _identity;
     private readonly ICharacterIdentityOwnerResolver _owners;
     private readonly IDurableBackgroundJobRepository _jobs;
+    private readonly MediaEditSubjectSourceResolver _sources;
 
     public SceneAssetImageEditWorkspaceService(
         ISceneAssetService assets,
@@ -28,7 +29,8 @@ public sealed class SceneAssetImageEditWorkspaceService : IImageEditWorkspaceSer
         ITemplateService templates,
         ICharacterImageIdentityService identity,
         ICharacterIdentityOwnerResolver owners,
-        IDurableBackgroundJobRepository jobs)
+        IDurableBackgroundJobRepository jobs,
+        MediaEditSubjectSourceResolver sources)
     {
         _assets = assets;
         _compilations = compilations;
@@ -36,6 +38,7 @@ public sealed class SceneAssetImageEditWorkspaceService : IImageEditWorkspaceSer
         _identity = identity;
         _owners = owners;
         _jobs = jobs;
+        _sources = sources;
     }
 
     public ImageEditSubjectKind Kind => ImageEditSubjectKind.AssetImage;
@@ -95,7 +98,25 @@ public sealed class SceneAssetImageEditWorkspaceService : IImageEditWorkspaceSer
         ImageEditSubject subject, CancellationToken cancellationToken = default)
     {
         var image = await _assets.GetImageAsync(subject.ImageId, cancellationToken);
-        return image is null ? null : ToSource(image);
+        if (image is null)
+        {
+            return null;
+        }
+
+        // Uploaded photos are the common case here, and a phone photo is stored sideways with an EXIF
+        // orientation. The editor must measure windows against the size the browser displays, not the encoded
+        // size, or a crop lands on a different region of the file than the box the operator dragged.
+        var encodedSize = image.Width.HasValue && image.Height.HasValue
+            ? $"{image.Width}x{image.Height}"
+            : null;
+        var imageSize = image.Status == SceneAssetStatus.Complete
+            ? await DisplayedImageSize.OfAsync(
+                _sources.Resolve(MediaEditSubjectKind.AssetImage),
+                image.FileRelativePath,
+                encodedSize,
+                cancellationToken)
+            : encodedSize;
+        return ToSource(image, imageSize);
     }
 
     /// <summary>
@@ -243,7 +264,10 @@ public sealed class SceneAssetImageEditWorkspaceService : IImageEditWorkspaceSer
         {
             AssetId = Require(subject.AssetId, "AssetId"),
             SourceImageId = subject.ImageId,
-            Crop = crop
+            Crop = crop,
+            // The subject's batch is the surface's ownership stamp. The face-angle cards crop the image of the view
+            // they chain from, so leaving this null filed this card's crop under that other card.
+            CandidateBatchId = subject.CandidateBatchId
         }, cancellationToken);
         return ToResult(image);
     }
@@ -256,7 +280,8 @@ public sealed class SceneAssetImageEditWorkspaceService : IImageEditWorkspaceSer
         {
             AssetId = Require(subject.AssetId, "AssetId"),
             SourceImageId = subject.ImageId,
-            Enhance = enhance
+            Enhance = enhance,
+            CandidateBatchId = subject.CandidateBatchId
         }, cancellationToken);
         return ToResult(image);
     }
@@ -418,11 +443,11 @@ public sealed class SceneAssetImageEditWorkspaceService : IImageEditWorkspaceSer
         return await _assets.ListImagesAsync(assetId, cancellationToken);
     }
 
-    private static ImageEditSource ToSource(SceneAssetImage image)
+    private static ImageEditSource ToSource(SceneAssetImage image, string? displayedImageSize)
         => new(
             image.Id,
             image.FileRelativePath ?? string.Empty,
-            image.Width.HasValue && image.Height.HasValue ? $"{image.Width}x{image.Height}" : null,
+            displayedImageSize,
             image.Status.ToString(),
             image.Status == SceneAssetStatus.Complete && !string.IsNullOrWhiteSpace(image.FileRelativePath));
 

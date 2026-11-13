@@ -6,7 +6,7 @@ title: exclusion-felt
 ---
 
 ## Description
-The husband feels excluded, sidelined, or left out.
+The husband is visibly left out of what the others share (not addressed, not chosen, watching from outside) and the scene shows his reaction. Not ordinary solitude.
 
 ## Source
 - legacy: RPThemeSemanticEventMappings#21A870F397FD0F92547F2C6B87A78E47 (exclusion-felt)
@@ -25,5 +25,5 @@ The husband feels excluded, sidelined, or left out.
 
 ## Payload
 ```json
-{"category":"LoadBearing","outcomeClass":"Perception","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).disposition.assertiveness, -3)","add(agent(a).disposition.selfRegard, -2)"],"influence":[],"milestoneCandidate":false,"extractionHint":"The husband feels excluded, sidelined, or left out."}
+{"category":"LoadBearing","observability":"Observable","outcomeClass":"Perception","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).disposition.assertiveness, -3)","add(agent(a).disposition.selfRegard, -2)"],"influence":[],"milestoneCandidate":false,"extractionHint":"The husband is visibly left out of what the others share (not addressed, not chosen, watching from outside) and the scene shows his reaction. Not ordinary solitude."}
 ```

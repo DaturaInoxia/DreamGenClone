@@ -1,6 +1,7 @@
 using System.Text.Json;
 using DreamGenClone.Application.Abstractions;
 using DreamGenClone.Application.RolePlay.Drama;
+using DreamGenClone.Components.Shared;
 using DreamGenClone.Domain.ModelManager;
 using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
@@ -31,6 +32,94 @@ public sealed class DramaStepOrchestratorTests
     private const string ExtractionEmpty = "{\"facts\":[]}";
 
     [Fact]
+    public async Task PlayStep_EqualSalienceTie_IsDrawnByTheWeightedSelectorAndReplayable()
+    {
+        await using var harness = await Harness.CreateAsync(
+            maxRepairs: 0,
+            [SmallTalk(), DramaStepHarness.AltSmallTalk()],
+            RenderText,
+            VerifierPass,
+            ExtractionEmpty,
+            CloseText);
+
+        var result = await harness.Orchestrator.PlayStepAsync(SessionId);
+        Assert.Equal(DramaStepStatus.Committed, result.Status);
+
+        var step = Assert.Single(await harness.Db.Journal.LoadCommittedStepsAsync(SessionId));
+        Assert.Contains("\"purpose\":\"select\"", step.DrawsJson, StringComparison.Ordinal);
+        Assert.NotNull(step.PlanJson);
+
+        var plan = JsonSerializer.Deserialize<StepPlan>(step.PlanJson!, DramaJson.Options);
+        Assert.NotNull(plan);
+        Assert.Contains(plan!.StoryletId, new[] { "party.smalltalk", "party.smalltalk.alt" }, StringComparer.Ordinal);
+
+        var eligibility = JsonSerializer.Deserialize<EligibilityReport>(step.EligibilityJson!, DramaJson.Options);
+        Assert.Equal(plan.StoryletId, eligibility!.Drawn);
+
+        var replay = await new DramaReplayer(harness.Db.Journal).ReplayToAsync(SessionId, step.StepIndex);
+        Assert.Equal(step.StateHashAfter, replay.StateHash);
+    }
+
+    [Fact]
+    public async Task PlayStep_ExtractionWithOneInvalidFact_CommitsTheRestAndJournalsTheDiscard()
+    {
+        const string extractionWithDiscard = """
+            {"facts":[
+              {"agentId":"becky","factTypeId":"saw","plannedCheckId":null,
+               "args":{"a":"becky","b":"dean"},"channel":"Public","confidence":0.6,
+               "evidenceSpan":"She holds his gaze"},
+              {"agentId":"becky","factTypeId":"saw","plannedCheckId":null,
+               "args":{"a":true,"b":"dean"},"channel":"Public","confidence":0.6,
+               "evidenceSpan":"She holds his gaze"}
+            ]}
+            """;
+        const string confirmed = """{"establishes": true, "reason": "the passage shows it"}""";
+
+        await using var harness = await DramaStepHarness.CreateAsync(
+            maxRepairs: 0,
+            [DramaStepHarness.SmallTalk()],
+            DramaStepHarness.RenderText,
+            DramaStepHarness.VerifierPass,
+            extractionWithDiscard,
+            confirmed,
+            DramaStepHarness.CloseText);
+
+        // The claim's evidence must be in the reader-visible scene: a position's raw <public> is discarded at commit and
+        // is no longer extraction evidence (S1-2).
+        harness.Completion.UseScene("<public>She holds his gaze across the table and says nothing at all.</public>");
+
+        var result = await harness.Orchestrator.PlayStepAsync(SessionId);
+        Assert.Equal(DramaStepStatus.Committed, result.Status);
+
+        var step = Assert.Single(await harness.Db.Journal.LoadCommittedStepsAsync(SessionId));
+        using var verification = JsonDocument.Parse(step.VerificationJson!);
+        var discarded = verification.RootElement.GetProperty("extraction").GetProperty("discarded");
+        var discard = Assert.Single(discarded.EnumerateArray());
+        Assert.Equal("saw", discard.GetProperty("factTypeId").GetString());
+        var reason = discard.GetProperty("reason").GetString()!;
+        Assert.Contains("saw", reason, StringComparison.Ordinal);
+        Assert.Contains("args.a", reason, StringComparison.Ordinal);
+        Assert.Contains("boolean", reason, StringComparison.Ordinal);
+
+        using var facts = JsonDocument.Parse(step.FactsJson!);
+        var committed = facts.RootElement.EnumerateArray()
+            .Where(fact => fact.GetProperty("factTypeId").GetString() == "saw")
+            .ToList();
+        var committedFact = Assert.Single(committed);
+        Assert.Equal("becky", committedFact.GetProperty("args").GetProperty("a").GetString());
+
+        // The discard is a decision about the response, not state: the same journal replays to the same state hash,
+        // twice, and the invalid claim never appears in the replayed state.
+        var replay = await harness.Replayer.ReplayToAsync(SessionId, step.StepIndex);
+        var replayAgain = await harness.Replayer.ReplayToAsync(SessionId, step.StepIndex);
+        Assert.Equal(step.StateHashAfter, replay.StateHash);
+        Assert.Equal(replay.StateHash, replayAgain.StateHash);
+        Assert.DoesNotContain(
+            replay.State.Facts,
+            fact => string.Equals(fact.FactTypeId, "saw", StringComparison.Ordinal) && !(fact.Args["a"] is string));
+    }
+
+    [Fact]
     public async Task PlayStep_CommittedStep_AdvancesHeadAndJournalsOneStep()
     {
         await using var harness = await Harness.CreateAsync(
@@ -38,26 +127,27 @@ public sealed class DramaStepOrchestratorTests
             [SmallTalk()],
             RenderText,
             VerifierPass,
-            CloseText,
-            ExtractionEmpty);
+            ExtractionEmpty,
+            CloseText);
 
         var result = await harness.Orchestrator.PlayStepAsync(SessionId);
 
         Assert.Equal(DramaStepStatus.Committed, result.Status);
-        Assert.Equal(1, result.StepIndex);
+        Assert.Equal(2, result.StepIndex);
         Assert.Equal(DramaStepKind.Moment, result.Kind);
         Assert.False(result.SessionCompleted);
-        Assert.Equal("turn-1", result.ProjectionTurnId);
+        // The projection turn is named after the step index, and the fixtures start after the played prologue (step 1).
+        Assert.Equal("turn-2", result.ProjectionTurnId);
 
         var session = await harness.Db.Sessions.GetSessionAsync(SessionId);
         Assert.NotNull(session);
-        Assert.Equal(1, session!.HeadStepIndex);
+        Assert.Equal(2, session!.HeadStepIndex);
         Assert.Equal(DramaSessionStatus.Running, session.Status);
         Assert.Equal(result.StateHashAfter, session.HeadStateHash);
 
         var committed = await harness.Db.Journal.LoadCommittedStepsAsync(SessionId);
         var step = Assert.Single(committed);
-        Assert.Equal(1, step.StepIndex);
+        Assert.Equal(2, step.StepIndex);
         Assert.Equal(1, step.Attempt);
         Assert.Equal(DramaStepKind.Moment, step.Kind);
         Assert.NotNull(step.PlanJson);
@@ -70,16 +160,18 @@ public sealed class DramaStepOrchestratorTests
 
         var snapshot = await harness.Db.Journal.LoadLatestSnapshotAsync(SessionId);
         Assert.NotNull(snapshot);
-        Assert.Equal(1, snapshot!.StepIndex);
+        Assert.Equal(2, snapshot!.StepIndex);
         Assert.Equal(step.StateHashAfter, snapshot.StateHash);
 
         var head = JsonSerializer.Deserialize<DramaState>(snapshot.StateJson, DramaJson.Options);
         Assert.NotNull(head);
         Assert.True(head!.Clock.Minute > 0, "stage 0 must advance the clock before the step commits.");
-        Assert.Equal(1, head.StepIndex);
+        Assert.Equal(2, head.StepIndex);
 
         Assert.Contains(harness.Sink.Events, e => e.EventKind == "DramaStepCommitted");
-        Assert.Equal(4, await CountCallsAsync(harness.Db, step.StepId));
+
+        // scene + render + verifier + close + extraction.
+        Assert.Equal(5, await CountCallsAsync(harness.Db, step.StepId));
     }
 
     [Fact]
@@ -113,8 +205,8 @@ public sealed class DramaStepOrchestratorTests
             "no channel tags at all",
             RenderText,
             VerifierPass,
-            CloseText,
-            ExtractionEmpty);
+            ExtractionEmpty,
+            CloseText);
 
         var result = await harness.Orchestrator.PlayStepAsync(SessionId);
 
@@ -124,8 +216,8 @@ public sealed class DramaStepOrchestratorTests
         using var verification = JsonDocument.Parse(step.VerificationJson!);
         Assert.Equal(2, verification.RootElement.GetProperty("attempts").GetArrayLength());
 
-        // 2 renders + 1 verifier + 1 close + 1 extraction.
-        Assert.Equal(5, await CountCallsAsync(harness.Db, step.StepId));
+        // 1 scene + 2 renders + 1 verifier + 1 close + 1 extraction.
+        Assert.Equal(6, await CountCallsAsync(harness.Db, step.StepId));
     }
 
     [Fact]
@@ -150,7 +242,9 @@ public sealed class DramaStepOrchestratorTests
         var failed = Assert.Single(await harness.Db.Journal.LoadStepsAsync(SessionId));
         Assert.Equal(DramaStepStatus.Failed, failed.Status);
         Assert.Contains("DRAMA-VER-001", failed.FailureJson, StringComparison.Ordinal);
-        Assert.Equal(2, await CountCallsAsync(harness.Db, failed.StepId));
+
+        // scene + render + verifier.
+        Assert.Equal(3, await CountCallsAsync(harness.Db, failed.StepId));
     }
 
     [Fact]
@@ -163,8 +257,8 @@ public sealed class DramaStepOrchestratorTests
             [Confide()],
             RenderText,
             VerifierPass,
-            CloseText,
-            ExtractionEmpty);
+            ExtractionEmpty,
+            CloseText);
 
         var result = await harness.Orchestrator.PlayStepAsync(new DramaStepRequest(
             SessionId,
@@ -175,7 +269,12 @@ public sealed class DramaStepOrchestratorTests
 
         var step = Assert.Single(await harness.Db.Journal.LoadCommittedStepsAsync(SessionId));
         using var renders = JsonDocument.Parse(step.RendersJson!);
-        var records = renders.RootElement.GetProperty("renders");
+        var root = renders.RootElement;
+
+        // The journal payload stores the shared scene ONCE at the root (ARCHITECTURE-V2 12.1a); a position record carries
+        // its own public only when it is not the scene, which is the operator position's text here.
+        Assert.Equal("The room holds its breath while the moment finds its shape.", root.GetProperty("scene").GetString());
+        var records = root.GetProperty("positions");
         Assert.Equal(2, records.GetArrayLength());
 
         JsonElement? operatorRecord = null;
@@ -184,12 +283,23 @@ public sealed class DramaStepOrchestratorTests
             if (string.Equals(record.GetProperty("agentId").GetString(), "ken", StringComparison.Ordinal))
             {
                 operatorRecord = record;
+                continue;
             }
+
+            Assert.False(
+                record.TryGetProperty("public", out _),
+                "an engine position's public is the shared scene, so it must not be repeated on the position record.");
         }
 
-        Assert.True(operatorRecord.HasValue, "the operator position must still be journaled as a render record.");
+        Assert.True(operatorRecord.HasValue, "the operator position must still be journaled as a position record.");
         Assert.Equal(operatorText, operatorRecord!.Value.GetProperty("public").GetString());
         Assert.Equal(0, operatorRecord.Value.GetProperty("callIds").GetArrayLength());
+
+        // The request's operator text is the journaled input the retry path replays (DRAMA-JRN-001 input round-trip).
+        using var input = JsonDocument.Parse(step.InputJson);
+        Assert.Equal(
+            operatorText,
+            input.RootElement.GetProperty("operatorPositions").GetProperty("ken").GetString());
 
         var renderPrompts = 0;
         foreach (var request in harness.Completion.Requests)
@@ -201,6 +311,98 @@ public sealed class DramaStepOrchestratorTests
         }
 
         Assert.Equal(1, renderPrompts);
+    }
+
+    [Fact]
+    public async Task PlayStep_OperatorPositionWithoutText_IsStillDramaConfiguration002()
+    {
+        await using var harness = await Harness.CreateAsync(
+            maxRepairs: 0,
+            [Confide()],
+            RenderText,
+            VerifierPass,
+            ExtractionEmpty,
+            CloseText);
+
+        var exception = await Assert.ThrowsAsync<DramaConfigurationException>(() =>
+            harness.Orchestrator.PlayStepAsync(new DramaStepRequest(
+                SessionId,
+                new SortedDictionary<string, string>(StringComparer.Ordinal),
+                null)));
+
+        Assert.Equal("DRAMA-CFG-002", exception.Code);
+        Assert.Contains("operator", exception.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(
+            await harness.Db.Journal.LoadCommittedStepsAsync(SessionId),
+            step => step.Status == DramaStepStatus.Committed);
+    }
+
+    /// <summary>
+    /// The observed duplication (session bfb5b3a8): a two-position step journaled the shared scene once per position, so
+    /// the reader printed it once per character. The payload now stores it once, and the transcript the workspace builds
+    /// from that payload shows it once and attributes each position's private material to its own character.
+    /// </summary>
+    [Fact]
+    public async Task PlayStep_TwoPositions_JournalsTheSceneOnceAndKeepsEachPositionsPrivateMaterial()
+    {
+        const string beckyRender =
+            "<public>Becky's own account of the beat.</public><private>She wonders whether he noticed the ring.</private>";
+        const string deanRender =
+            "<public>Dean's own account of the beat.</public><private>He decides not to say anything yet.</private>";
+        const string sceneText = "The room holds its breath while the moment finds its shape.";
+
+        await using var harness = await Harness.CreateAsync(
+            maxRepairs: 0,
+            [Duo()],
+            beckyRender,
+            deanRender,
+            VerifierPass,
+            ExtractionEmpty,
+            CloseText);
+
+        var result = await harness.Orchestrator.PlayStepAsync(SessionId);
+        Assert.Equal(DramaStepStatus.Committed, result.Status);
+
+        var step = Assert.Single(await harness.Db.Journal.LoadCommittedStepsAsync(SessionId));
+        using var payload = JsonDocument.Parse(step.RendersJson!);
+        var root = payload.RootElement;
+
+        // One scene at the root, and no engine position repeats it: the old "renders" array is gone.
+        Assert.False(root.TryGetProperty("renders", out _));
+        Assert.Equal(sceneText, root.GetProperty("scene").GetString());
+        var positions = root.GetProperty("positions");
+        Assert.Equal(2, positions.GetArrayLength());
+        foreach (var position in positions.EnumerateArray())
+        {
+            Assert.False(position.TryGetProperty("public", out _));
+        }
+
+        var transcript = DramaTranscriptBuilder.Build([step], harness.Head, DramaFixtures.Timeframe());
+        var entries = transcript
+            .Where(line => line.Entry is not null)
+            .Select(line => line.Entry!)
+            .ToList();
+
+        // (a) the scene text appears in exactly one entry: the step's narrative paragraph.
+        var sceneEntries = entries
+            .Where(entry => entry.Segments.Any(segment => segment.Text.Contains(sceneText, StringComparison.Ordinal)))
+            .ToList();
+        var sceneEntry = Assert.Single(sceneEntries);
+        Assert.Equal(TranscriptEntryKind.Narrative, sceneEntry.Kind);
+
+        // (b) each position's private text still appears, in the entry attributed to that character.
+        foreach (var position in positions.EnumerateArray())
+        {
+            var agentId = position.GetProperty("agentId").GetString();
+            var privateText = position.GetProperty("private").GetString();
+            Assert.False(string.IsNullOrWhiteSpace(privateText), "the fixture must journal a private channel per position.");
+
+            var entry = Assert.Single(entries, candidate => string.Equals(candidate.ActorName, agentId, StringComparison.Ordinal));
+            Assert.Contains(
+                entry.Segments,
+                segment => segment.Style == TranscriptSegmentStyle.Private
+                    && string.Equals(segment.Text, privateText, StringComparison.Ordinal));
+        }
     }
 
     [Fact]
@@ -217,8 +419,8 @@ public sealed class DramaStepOrchestratorTests
             completion,
             RenderText,
             VerifierPass,
-            CloseText,
-            ExtractionEmpty);
+            ExtractionEmpty,
+            CloseText);
 
         var result = await harness.Orchestrator.PlayStepAsync(SessionId);
 
@@ -229,7 +431,7 @@ public sealed class DramaStepOrchestratorTests
         var session = await harness.Db.Sessions.GetSessionAsync(SessionId);
         Assert.NotNull(session);
         Assert.Equal(DramaSessionStatus.Completed, session!.Status);
-        Assert.Equal(1, session.HeadStepIndex);
+        Assert.Equal(2, session.HeadStepIndex);
         Assert.Contains(closing.Id, session.CompletionJson!, StringComparison.Ordinal);
 
         var step = Assert.Single(await harness.Db.Journal.LoadCommittedStepsAsync(SessionId));
@@ -251,8 +453,8 @@ public sealed class DramaStepOrchestratorTests
             completion,
             RenderText,
             VerifierPass,
-            CloseText,
-            ExtractionEmpty);
+            ExtractionEmpty,
+            CloseText);
 
         var result = await harness.Orchestrator.PlayToEndAsync(SessionId, maxSteps: 5);
 
@@ -267,13 +469,13 @@ public sealed class DramaStepOrchestratorTests
     {
         var session = await harness.Db.Sessions.GetSessionAsync(SessionId);
         Assert.NotNull(session);
-        Assert.Equal(0, session!.HeadStepIndex);
+        Assert.Equal(1, session!.HeadStepIndex);
         Assert.Equal(DramaSessionStatus.Ready, session.Status);
         Assert.Empty(await harness.Db.Journal.LoadCommittedStepsAsync(SessionId));
 
         var snapshot = await harness.Db.Journal.LoadLatestSnapshotAsync(SessionId);
         Assert.NotNull(snapshot);
-        Assert.Equal(0, snapshot!.StepIndex);
+        Assert.Equal(1, snapshot!.StepIndex);
         Assert.Equal(StateHasher.Compute(harness.Head), snapshot.StateHash);
     }
 
@@ -298,6 +500,14 @@ public sealed class DramaStepOrchestratorTests
         => DramaFixtures.MakeStorylet(
             "party.confide",
             roles: [DramaFixtures.Role("wife", order: 0), DramaFixtures.Role("husband", order: 1)],
+            tags: ["agenda:socialize"],
+            interest: "10");
+
+    /// <summary>Two ENGINE positions (wife and other-man), so a step renders two characters in the same scene.</summary>
+    private static StoryletEntry Duo()
+        => DramaFixtures.MakeStorylet(
+            "party.duo",
+            roles: [DramaFixtures.Role("wife", order: 0), DramaFixtures.Role("other-man", order: 1)],
             tags: ["agenda:socialize"],
             interest: "10");
 
@@ -392,7 +602,9 @@ public sealed class DramaStepOrchestratorTests
                 agents: DefaultAgents(),
                 dyads: [DramaFixtures.Dyad("becky", "dean")],
                 clockMinute: 0,
-                stepIndex: 0,
+                // The prologue is step 1 of every session and establishes only, so these fixtures start from "genesis
+                // plus the played prologue": head step 1, first played moment step 2.
+                stepIndex: 1,
                 completion: completion);
 
             await db.Journal.WriteSnapshotAsync(head);
@@ -405,9 +617,9 @@ public sealed class DramaStepOrchestratorTests
                 42L,
                 "{}",
                 JsonSerializer.Serialize(DramaFixtures.Settings(), DramaJson.Options),
-                0,
+                1,
                 StateHasher.Compute(head),
-                0,
+                1,
                 null,
                 now,
                 now);
@@ -490,7 +702,7 @@ public sealed class DramaStepOrchestratorTests
             TendencyInfluenceCap: 0.5m,
             GenesisClickSpread: 5m,
             MaxRepairsGenesis: 1,
-            SectionBudgets: new SectionBudgets(20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000),
+            SectionBudgets: new SectionBudgets(20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000),
             ChannelFormat: new DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads.ChannelFormat("public", "covert", "private"),
             ModelSeeds: [],
             AutoPlay: new AutoPlay(5),
@@ -532,8 +744,8 @@ public sealed class DramaStepOrchestratorTests
             Arrangement: "monogamous",
             Locations:
             [
-                new LocationDefinition("living-room", "Living room", null, 30m, []),
-                new LocationDefinition("kitchen", "Kitchen", null, 60m, []),
+                new LocationDefinition("living-room", "Living room", null, 30m, [], "A room used by the tests."),
+                new LocationDefinition("kitchen", "Kitchen", null, 60m, [], "A room used by the tests."),
             ],
             StartPresence:
             [
@@ -544,7 +756,16 @@ public sealed class DramaStepOrchestratorTests
             OpeningStoryletIds: [openingStoryletId],
             Tendencies: [],
             BoundaryRuleIds: [],
-            SessionDefaults: null);
+            SessionDefaults: null,
+            SettingAnchor: "A small party in a house; the evening is just beginning and the couple has just arrived.",
+            // The prologue is derived from the setup on every catalog load, so a fixture setup needs its premise and the
+            // authored opening the prologue must establish.
+            Premise: new ScenarioPremise(
+                "A small party of friends and co-workers, staying the night.",
+                "A house with a garden and a hot tub.",
+                "An evening, a night, and a morning."),
+            OpeningTitle: "Arrival",
+            OpeningText: "The couple has just arrived at the party house, and the party has not started yet.");
 
     private static CharacterDefinition BuildCharacterDefinition(string id, string voice)
         => new(
@@ -553,7 +774,10 @@ public sealed class DramaStepOrchestratorTests
             null,
             [],
             [],
-            voice);
+            voice,
+            Description: null,
+            PhysicalAttributes: null,
+            BaseStats: null);
 
     private static PresetOptions BuildPreset()
         => new([new PresetOption("preset.default", 1m)]);

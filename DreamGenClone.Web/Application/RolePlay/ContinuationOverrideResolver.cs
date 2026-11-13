@@ -47,6 +47,7 @@ public static class ContinuationOverrideResolver
             TimeShift = ov.Tempo.HasValue ? SceneDirection.TempoBundle(ov.Tempo.Value).TimeShift : baseDirection.TimeShift,
             Granularity = ov.Tempo.HasValue ? SceneDirection.TempoBundle(ov.Tempo.Value).Granularity : baseDirection.Granularity,
             BeatScope = ov.Span.HasValue ? SceneDirection.SpanToBeatScope(ov.Span.Value) : baseDirection.BeatScope,
+            TurnBudget = ov.SpanTurnBudget.HasValue ? ov.SpanTurnBudget.Value : baseDirection.TurnBudget,
         };
 
         // Raw-field overrides (Advanced) applied on top — they win for their single dimension.
@@ -68,6 +69,15 @@ public static class ContinuationOverrideResolver
     public static BeatScope ResolveBeatScope(SceneDirection baseDirection, ContinuationOverride? ov)
         => ov?.BeatScope
            ?? (ov?.Span.HasValue == true ? SceneDirection.SpanToBeatScope(ov.Span.Value) : baseDirection.BeatScope);
+
+    /// <summary>
+    /// Debug 088 — single decision path for the effective turn budget of the current moment:
+    /// explicit override budget first, then the Span preset mapping (Moment=1, Scene=3,
+    /// ExtendedArc=5). Consumed by the prompt's Span directive, the engine beat-budget cursor,
+    /// and the multi-encounter minimum-length floor so all three never diverge.
+    /// </summary>
+    public static int ResolveTurnBudget(SceneDirection baseDirection, ContinuationOverride? ov)
+        => ApplySceneDirectionOverride(baseDirection, ov).EffectiveTurnBudget;
 
     public static ResolvedWritingStyleData ApplyWordCount(ResolvedWritingStyleData style, ContinuationOverride? ov)
     {
@@ -94,7 +104,17 @@ public static class ContinuationOverrideResolver
     /// </summary>
     public static void ValidateCoherentOverride(ContinuationOverride? ov)
     {
-        if (ov is null || !ov.Tempo.HasValue)
+        if (ov is null)
+            return;
+
+        // Debug 088: an explicit turn budget must be a sane turn count (1–10). Fail fast with an
+        // explicit diagnostic instead of silently clamping — the budget drives the prompt's Span
+        // directive, the engine beat cursor, and the multi-encounter minimum-length floor.
+        if (ov.SpanTurnBudget is < 1 or > 10)
+            throw new InvalidOperationException(
+                $"ContinuationOverrideConflict: SpanTurnBudget={ov.SpanTurnBudget} is outside the valid range 1–10. Set a budget between 1 and 10 turns or clear it to use the Span preset.");
+
+        if (!ov.Tempo.HasValue)
             return;
 
         var (bundlePacing, bundleTimeShift, bundleGranularity) = SceneDirection.TempoBundle(ov.Tempo.Value);

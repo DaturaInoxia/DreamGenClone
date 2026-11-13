@@ -144,6 +144,14 @@ public sealed class SceneImageStudioSettings
     public ScenePromptOverrides? PromptOverrides { get; set; }
 
     /// <summary>
+    /// True when the prompt is the operator's FINAL text — the compiled prose plus the reference and camera blocks —
+    /// and the render must send it as-is instead of assembling those blocks again. The composition page sets this only
+    /// for an edited "Prompt sent to the model"; an unedited render keeps composing from the references actually sent,
+    /// which is what keeps the preview and the render identical.
+    /// </summary>
+    public bool PromptIsFinal { get; set; }
+
+    /// <summary>
     /// The character LoRAs this render applies, in chain order (one per bound character). Null/empty means NO
     /// LoRA: the graph then emits no <c>LoraLoader</c> node and the render is byte-for-byte the render this app
     /// produced before LoRA identity existed.

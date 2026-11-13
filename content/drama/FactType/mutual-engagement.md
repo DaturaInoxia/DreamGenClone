@@ -6,7 +6,7 @@ title: mutual-engagement
 ---
 
 ## Description
-All parties are mutually engaged in the same intimate moment.
+Two or more characters are both actively involved in the same intimate act, and the prose shows each one's participation. Not one character acting while the other merely allows it.
 
 ## Source
 - legacy: RPThemeSemanticEventMappings#sv-sem-5 (mutual-engagement)
@@ -14,5 +14,5 @@ All parties are mutually engaged in the same intimate moment.
 
 ## Payload
 ```json
-{"category":"LoadBearing","outcomeClass":"Crossing","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).disposition.impulseControl, -1)"],"influence":[],"milestoneCandidate":false,"extractionHint":"All parties are mutually engaged in the same intimate moment."}
+{"category":"LoadBearing","observability":"Observable","outcomeClass":"Crossing","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).disposition.impulseControl, -1)"],"influence":[],"milestoneCandidate":false,"extractionHint":"Two or more characters are both actively involved in the same intimate act, and the prose shows each one\u0027s participation. Not one character acting while the other merely allows it."}
 ```

@@ -13,5 +13,5 @@ Evocative and moody, layered with ambiguity, seductive undertones, lush descript
 
 ## Payload
 ```json
-{"directives":["Favor atmosphere, tension, and sensory detail over speed. Let desire accumulate before anything explicit happens.","Stay inside this character\u0027s perceptions, thoughts, feelings, and physical sensations. Show, don\u0027t tell.","Advance the scene forward. Move between locations, advance time when appropriate, escalate the dynamic \u2014 drive the story toward its next beat."],"perspective":"third","tense":"past","avoid":[]}
+{"directives":["Favor atmosphere, tension, and sensory detail over speed. Let desire accumulate before anything explicit happens.","Stay inside this character\u0027s perceptions, thoughts, feelings, and physical sensations. Show, don\u0027t tell.","Advance the scene forward. Move between locations, escalate the dynamic \u2014 drive the story toward its next beat."],"perspective":"third","tense":"past","avoid":[]}
 ```

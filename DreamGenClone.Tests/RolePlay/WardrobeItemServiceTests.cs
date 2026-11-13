@@ -388,7 +388,11 @@ public sealed class WardrobeItemServiceTests
         Assert.Empty(repository.CompiledPrompts);
     }
 
-    /// <summary>A detail that trips the compiler's own rules is reported on the row too, not swallowed.</summary>
+    /// <summary>
+    /// A detail that trips the compiler's own rules is reported on the row too, not swallowed. The exception is the
+    /// subject-specific type because the job re-requests that one; this stub answers the same text every time, so the
+    /// re-requests end where they started - on the row, with the reason.
+    /// </summary>
     [Fact]
     public async Task Handler_PromptRefusedByTheCompiler_MarksTheRowFailed()
     {
@@ -401,10 +405,74 @@ public sealed class WardrobeItemServiceTests
             + "photorealistic e-commerce product photography, the whole garment centred and filling the frame.";
         var handler = world.CreateHandler(new StubCompletionClient(drafted));
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => handler.HandleAsync(world.Job(pending.Id)));
+        await Assert.ThrowsAsync<WardrobeItemPromptNamesSomethingAbsentException>(
+            () => handler.HandleAsync(world.Job(pending.Id)));
 
         Assert.Equal(SceneAssetStatus.Failed, pending.Status);
         Assert.Contains("does not contain", pending.ErrorMessage!, StringComparison.Ordinal);
+        Assert.Empty(world.Queue.Enqueued);
+    }
+
+    /// <summary>
+    /// A draft that names something absent is a wording fault, not a bad request, so the job ASKS AGAIN instead of
+    /// handing the operator a dead end. This is the live failure of 2026-11-11 (Wardrobe "Jean T-Shirt", Asset
+    /// 035f7c56): "The prompt could not be drafted: The compiled prompt names 'props' ..." with nothing to edit.
+    /// </summary>
+    [Fact]
+    public async Task Handler_DraftThatNamesSomethingAbsent_IsReRequestedAndTheCleanDraftIsStored()
+    {
+        var pending = PendingItemImage();
+        var repository = new RecordingSceneAssetRepository(pending);
+        repository.Seed(new SceneAsset { Id = "a1", Name = "Dress", Type = SceneAssetType.Wardrobe });
+        var world = new World(repository);
+        var slipped = "A product photograph of a one piece swimsuit laid flat on a plain light-grey surface, sharp "
+            + "focus down the seams of the torso, even diffused lighting from above, photorealistic e-commerce product "
+            + "photography, the entire garment centred and filling the frame as it lies.";
+        var clean = "A product photograph of a yellow cotton sundress laid flat on a plain light-grey surface, "
+            + "sleeveless with a scoop neckline above a full gathered skirt that ends below the knee, the hem smoothed "
+            + "out so the cut reads, even diffused lighting from above with soft falloff, sharp focus, photorealistic "
+            + "e-commerce product photography, the garment centred and filling the frame.";
+        var client = new ScriptedCompletionClient(slipped, clean);
+        var handler = world.CreateHandler(client);
+
+        await handler.HandleAsync(world.Job(pending.Id));
+
+        Assert.Equal(2, client.Calls.Count);
+        Assert.Equal(clean, pending.Prompt);
+        Assert.Equal(pending.Id, Assert.Single(repository.CompiledPrompts));
+        Assert.Equal(SceneAssetStatus.Pending, pending.Status);
+        Assert.Contains("CORRECTION", client.Calls[1].UserMessage, StringComparison.Ordinal);
+        // The corrective message must never hand the model the word it wrote: the compiler copies what it is shown,
+        // which is what put the words in the instruction straight into the draft in the first place.
+        Assert.DoesNotContain("torso", client.Calls[1].UserMessage, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Three drafts that keep naming the same absent subject are refused with the reason on the row, never rendered and
+    /// never silently repaired: the operator's next step is to write the prompt by hand, which is why the message names
+    /// the word.
+    /// </summary>
+    [Fact]
+    public async Task Handler_DraftThatKeepsNamingSomethingAbsent_FailsAfterThreeAttempts()
+    {
+        var pending = PendingItemImage();
+        var repository = new RecordingSceneAssetRepository(pending);
+        repository.Seed(new SceneAsset { Id = "a1", Name = "Dress", Type = SceneAssetType.Wardrobe });
+        var world = new World(repository);
+        var slipped = "A product photograph of a black satin dress laid flat on a plain light-grey surface beside a "
+            + "wooden hanger, straight with its front facing the camera, even diffused lighting from above, sharp "
+            + "focus, photorealistic e-commerce product photography, the dress centred and filling the frame.";
+        var client = new ScriptedCompletionClient(slipped, slipped, slipped);
+        var handler = world.CreateHandler(client);
+
+        await Assert.ThrowsAsync<WardrobeItemPromptNamesSomethingAbsentException>(
+            () => handler.HandleAsync(world.Job(pending.Id)));
+
+        Assert.Equal(3, client.Calls.Count);
+        Assert.Equal(SceneAssetStatus.Failed, pending.Status);
+        Assert.Contains("hanger", pending.ErrorMessage!, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("does not contain", pending.ErrorMessage!, StringComparison.Ordinal);
+        Assert.Empty(repository.CompiledPrompts);
         Assert.Empty(world.Queue.Enqueued);
     }
 
@@ -645,8 +713,7 @@ public sealed class WardrobeItemServiceTests
     /// The prompt-drafting model, stubbed: the compile job's contract is what it DOES with the drafted text, not how the
     /// text was produced.
     /// </summary>
-    private sealed class StubCompletionClient(string response) : ICompletionClient
-    {
+    private sealed class StubCompletionClient(string response) : ICompletionClient    {
         public Task<(string Content, string? Reasoning)> GenerateWithReasoningAsync(
             string systemMessage, string userMessage, ResolvedModel resolved, CancellationToken cancellationToken = default)
             => Task.FromResult((response, (string?)null));
@@ -668,6 +735,64 @@ public sealed class WardrobeItemServiceTests
 
         public Task<string> GenerateAsync(string systemMessage, string userMessage, ResolvedModel resolved, CancellationToken cancellationToken = default)
             => Task.FromResult(response);
+
+        public Task<string> StreamGenerateAsync(string prompt, ResolvedModel resolved, Func<string, Task> onChunk, CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
+        public Task<string> StreamGenerateAsync(string systemMessage, string userMessage, ResolvedModel resolved, Func<string, Task> onChunk, CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
+        public Task<bool> CheckHealthAsync(string providerBaseUrl, int timeoutSeconds, string? decryptedApiKey, CancellationToken cancellationToken = default)
+            => Task.FromResult(true);
+
+        public Task<(bool Success, string Message)> CheckModelHealthAsync(string providerBaseUrl, string chatCompletionsPath, int timeoutSeconds, string? decryptedApiKey, string modelIdentifier, CancellationToken cancellationToken = default)
+            => Task.FromResult((true, "ok"));
+    }
+
+    /// <summary>
+    /// A drafting model that answers with a fixed script, one response per request, and records what it was asked.
+    /// <para>This is what makes the re-request testable: the second answer differs from the first, and the sentence the
+    /// job sends with it is inspectable.</para>
+    /// </summary>
+    private sealed class ScriptedCompletionClient(params string[] responses) : ICompletionClient
+    {
+        private int _next;
+
+        public List<(string SystemMessage, string UserMessage)> Calls { get; } = [];
+
+        private string Next(string systemMessage, string userMessage)
+        {
+            Calls.Add((systemMessage, userMessage));
+            if (_next >= responses.Length)
+            {
+                throw new InvalidOperationException(
+                    $"The drafting model was called {Calls.Count} time(s) but the script has {responses.Length} response(s).");
+            }
+
+            return responses[_next++];
+        }
+
+        public Task<(string Content, string? Reasoning)> GenerateWithReasoningAsync(
+            string systemMessage, string userMessage, ResolvedModel resolved, CancellationToken cancellationToken = default)
+            => Task.FromResult((Next(systemMessage, userMessage), (string?)null));
+
+        public Task<(string Content, string? Reasoning)> GenerateWithReasoningAsync(
+            string prompt, ResolvedModel resolved, CancellationToken cancellationToken = default)
+            => Task.FromResult((Next(string.Empty, prompt), (string?)null));
+
+        public Task<(string Content, string? Reasoning)> StreamGenerateWithReasoningAsync(
+            string prompt, ResolvedModel resolved, Func<string, Task> onChunk, CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
+        public Task<(string Content, string? Reasoning)> StreamGenerateWithReasoningAsync(
+            string systemMessage, string userMessage, ResolvedModel resolved, Func<string, Task> onChunk, CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
+        public Task<string> GenerateAsync(string prompt, ResolvedModel resolved, CancellationToken cancellationToken = default)
+            => Task.FromResult(Next(string.Empty, prompt));
+
+        public Task<string> GenerateAsync(string systemMessage, string userMessage, ResolvedModel resolved, CancellationToken cancellationToken = default)
+            => Task.FromResult(Next(systemMessage, userMessage));
 
         public Task<string> StreamGenerateAsync(string prompt, ResolvedModel resolved, Func<string, Task> onChunk, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();

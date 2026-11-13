@@ -79,7 +79,7 @@ public static class StyleProfileConverter
         var directives = new List<string>();
         AppendNonEmpty(directives, row.RuleOfThumb);
         AppendNonEmpty(directives, row.ImmersionDirective);
-        AppendNonEmpty(directives, row.ActionDirective);
+        AppendNonEmpty(directives, RemoveClockInstruction(row.ActionDirective));
 
         if (directives.Count == 0)
         {
@@ -107,4 +107,41 @@ public static class StyleProfileConverter
             target.Add(value);
         }
     }
+
+    /// <summary>
+    /// A5-08 / ARCHITECTURE-V2 section 12.3: a Drama style is voice + rung heat, and pace belongs to the Contract — the
+    /// engine owns the clock. The legacy <c>ActionDirective</c> was written for the RP path, where a tempo layer owns
+    /// pacing, and Sultry's says "advance time when appropriate". Carried verbatim into a Drama prompt it contradicts
+    /// the same prompt's contract ("Pace: steady; do not jump forward in time inside this moment"), and the writer
+    /// obeyed the style: in session 4b0f8da4 the party ended by 19:33. The clock instruction is therefore removed at
+    /// conversion; this is Drama-only, so the legacy RP path still reads its row unchanged.
+    /// </summary>
+    private static string RemoveClockInstruction(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return value;
+        }
+
+        // Clause-level removal, longest form first, so the surrounding instruction survives: "Move between locations,
+        // advance time when appropriate, escalate the dynamic" becomes "Move between locations, escalate the dynamic".
+        var cleaned = value;
+        foreach (var instruction in ClockInstructions)
+        {
+            cleaned = cleaned.Replace(instruction, string.Empty, StringComparison.Ordinal);
+        }
+
+        return cleaned.Trim();
+    }
+
+    /// <summary>
+    /// The clock/elapsed-time instructions a legacy style may carry. A style that becomes empty once they are removed is
+    /// dropped rather than emitted as a blank directive.
+    /// </summary>
+    private static readonly string[] ClockInstructions =
+    [
+        "advance time when appropriate, ",
+        ", advance time when appropriate",
+        "advance time when appropriate",
+    ];
 }

@@ -6,7 +6,7 @@ title: emotional-transference
 ---
 
 ## Description
-Legacy semantic event 'emotional-transference'.
+A character's feeling for one person is displaced onto another and the scene shows it: seeking from the other man what the husband no longer gives, or answering the husband as if he were the other man. Not ordinary tenderness.
 
 ## Source
 - legacy: RPThemeSemanticEventMappings#ow-ev-emotional-transference (emotional-transference)
@@ -14,5 +14,5 @@ Legacy semantic event 'emotional-transference'.
 
 ## Payload
 ```json
-{"category":"LoadBearing","outcomeClass":"Crossing","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).disposition.conscience, -3)"],"influence":[],"milestoneCandidate":false,"extractionHint":"Legacy semantic event \u0027emotional-transference\u0027."}
+{"category":"LoadBearing","observability":"Interpretive","outcomeClass":"Crossing","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).disposition.conscience, -3)"],"influence":[],"milestoneCandidate":false,"extractionHint":"A character\u0027s feeling for one person is displaced onto another and the scene shows it: seeking from the other man what the husband no longer gives, or answering the husband as if he were the other man. Not ordinary tenderness."}
 ```

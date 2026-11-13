@@ -15,10 +15,11 @@ using Xunit;
 namespace DreamGenClone.Tests.RolePlay;
 
 /// <summary>
-/// Promotion readiness as the three configured gates actually behave. Two of them are re-checks of evidence
-/// the build already produced (the Validate gate and the accepted attempts' recorded direction), and one is a
-/// real measurement (the sharpness floor). The sharpness numbers here are genuine: the tests use the real
-/// <see cref="ReferenceImageQualityAnalyzer"/> over a noisy image (sharp) and a flat one (blurry).
+/// Promotion readiness: what still BLOCKS (nothing but a missing front or an unaccepted view) and what is reported as
+/// information. The three measurements the build produces — the Validate eye gate, the accepted attempts' recorded
+/// direction and the sharpness floor — used to block promotion. They are warnings now: the operator's explicit
+/// acceptance is what promotes, and a measurement must never wall a build off from its pack (operator decision,
+/// 2026-11-11: "remove all the barriers to just upload or create new images and approve them to be promoted").
 /// </summary>
 public sealed class CharacterIdentityPromotionGateTests
 {
@@ -38,6 +39,7 @@ public sealed class CharacterIdentityPromotionGateTests
             Assert.Empty(readiness.BlockingReasons);
             Assert.Equal(5, readiness.Views.Count);
             Assert.All(readiness.Views, view => Assert.True(view.Ready));
+            Assert.Empty(readiness.Warnings ?? []);
         }
         finally
         {
@@ -46,7 +48,7 @@ public sealed class CharacterIdentityPromotionGateTests
     }
 
     [Fact]
-    public async Task Readiness_BlocksABlurryFront_WithTheMeasuredSharpness_AndTheConfiguredFloor()
+    public async Task Readiness_ReportsABlurryFront_WithoutBlockingPromotion()
     {
         var world = CreateWorld();
         try
@@ -55,11 +57,12 @@ public sealed class CharacterIdentityPromotionGateTests
 
             var readiness = await world.Promotion.GetReadinessAsync(build.Id);
 
-            Assert.False(readiness.Ready);
-            var reason = Assert.Single(readiness.BlockingReasons);
-            Assert.StartsWith("Front:", reason, StringComparison.Ordinal);
-            Assert.Contains("sharpness 0", reason, StringComparison.OrdinalIgnoreCase);
-            Assert.Contains("250", reason, StringComparison.Ordinal);
+            Assert.True(readiness.Ready);
+            Assert.Empty(readiness.BlockingReasons);
+            var warning = Assert.Single(readiness.Warnings!);
+            Assert.StartsWith("Front:", warning, StringComparison.Ordinal);
+            Assert.Contains("sharpness 0", warning, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("250", warning, StringComparison.Ordinal);
         }
         finally
         {
@@ -68,22 +71,21 @@ public sealed class CharacterIdentityPromotionGateTests
     }
 
     [Fact]
-    public async Task Readiness_ReChecksTheAcceptedAttemptsRecordedDirection_AndBlocksAnUnprovenView()
+    public async Task Readiness_ReportsAWrongFacingView_WithoutBlockingPromotion()
     {
         var world = CreateWorld();
         try
         {
-            // The accepted 3/4 right render was measured facing the wrong way, and no override was recorded:
-            // promotion must not be a way around the direction gate.
             var build = await SeedPromotableBuildAsync(
                 world, wrongDirectionView: CharacterIdentityAngleView.ThreeQuarterRight);
 
             var readiness = await world.Promotion.GetReadinessAsync(build.Id);
 
-            Assert.False(readiness.Ready);
-            var reason = Assert.Single(readiness.BlockingReasons);
-            Assert.StartsWith("Three-quarter right:", reason, StringComparison.Ordinal);
-            Assert.Contains("faces image-left", reason, StringComparison.Ordinal);
+            Assert.True(readiness.Ready);
+            Assert.Empty(readiness.BlockingReasons);
+            var warning = Assert.Single(readiness.Warnings!);
+            Assert.StartsWith("Three-quarter right:", warning, StringComparison.Ordinal);
+            Assert.Contains("faces image-left", warning, StringComparison.Ordinal);
         }
         finally
         {
@@ -114,7 +116,7 @@ public sealed class CharacterIdentityPromotionGateTests
     }
 
     [Fact]
-    public async Task Readiness_BlocksWhenTheValidateGateCannotAdvance_AndQuotesItsReason()
+    public async Task Readiness_ReportsAFailedValidateGate_WithoutBlockingPromotion()
     {
         var world = CreateWorld();
         try
@@ -131,10 +133,11 @@ public sealed class CharacterIdentityPromotionGateTests
 
             var readiness = await world.Promotion.GetReadinessAsync(build.Id);
 
-            Assert.False(readiness.Ready);
-            var reason = Assert.Single(readiness.BlockingReasons);
-            Assert.StartsWith("Validate:", reason, StringComparison.Ordinal);
-            Assert.Contains("4.20%", reason, StringComparison.Ordinal);
+            Assert.True(readiness.Ready);
+            Assert.Empty(readiness.BlockingReasons);
+            var warning = Assert.Single(readiness.Warnings!);
+            Assert.StartsWith("Validate:", warning, StringComparison.Ordinal);
+            Assert.Contains("4.20%", warning, StringComparison.Ordinal);
         }
         finally
         {
@@ -412,7 +415,7 @@ public sealed class CharacterIdentityPromotionGateTests
         public Task<string> ResolveRenderClauseAsync(string buildId, CharacterIdentityBodyViewKey key, string characterName, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
-        public Task<CharacterIdentityBodyView> GenerateAsync(string buildId, CharacterIdentityBodyViewKey key, string modelId, string imageSize, string characterName, string? promptOverride = null, SceneAssetPoseConditioning? pose = null, bool useIdentity = false, string? identityFaceAssetId = null, SceneAssetBodyReferenceConditioning? bodyReference = null, string? posePresetId = null, string? poseSkeletonRelativePath = null, IReadOnlyList<DreamGenClone.Web.Application.RolePlay.Models.SceneImageCharacterLoraSelection>? characterLoras = null, IReadOnlyList<DreamGenClone.Web.Application.RolePlay.Models.SceneImageLoraSelection>? sceneLoras = null, CancellationToken cancellationToken = default)
+        public Task<CharacterIdentityBodyView> GenerateAsync(string buildId, CharacterIdentityBodyViewKey key, string modelId, string imageSize, string characterName, string? promptOverride = null, SceneAssetPoseConditioning? pose = null, bool useIdentity = false, string? identityFaceAssetId = null, SceneAssetBodyReferenceConditioning? bodyReference = null, string? posePresetId = null, string? poseSkeletonRelativePath = null, IReadOnlyList<DreamGenClone.Web.Application.RolePlay.Models.SceneImageCharacterLoraSelection>? characterLoras = null, IReadOnlyList<DreamGenClone.Web.Application.RolePlay.Models.SceneImageLoraSelection>? sceneLoras = null, ReferenceApplicationSelection? wardrobeReference = null, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
         public Task<BodyIdentityAvailability> ResolveIdentityAvailabilityAsync(string buildId, CancellationToken cancellationToken = default)

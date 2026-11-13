@@ -53,15 +53,82 @@ public static class VerificationKinds
 
     public const string AbsentAgentNamed = "absentAgentNamed";
 
+    /// <summary>
+    /// ARCHITECTURE-V2 section 16.1 rule 5 (amended 2026-11-10): a role the beat bound is not at the beat's recorded
+    /// location, so the scene would stage a character where the state does not have them. A <c>Presence</c> violation.
+    /// </summary>
+    public const string RoleOffStage = "roleOffStage";
+
     public const string BoundaryHit = "boundaryHit";
 
     public const string KnowledgeOutsideView = "knowledgeOutsideView";
 
+    /// <summary>
+    /// The pre-amendment kind for a planned outcome the extraction did not confirm (ARCHITECTURE-V2 section 14 before
+    /// 2026-11-10). It was a step-blocking violation; the reconciler no longer writes it for a <c>lands</c> outcome - an
+    /// unconfirmed outcome is now the journaled <see cref="UnconfirmedWithheld"/> deviation - but it stays in the
+    /// vocabulary so journaled evidence from older steps still splits.
+    /// </summary>
     public const string OutcomeUnconfirmed = "outcomeUnconfirmed";
 
     public const string UnknownPlannedOutcome = "unknownPlannedOutcome";
 
+    /// <summary>
+    /// The pre-amendment generic kind for a prose-originated load-bearing fact (ARCHITECTURE-V2 section 14 before
+    /// 2026-11-10). The reconciler no longer writes it - a plan-less fact is now a <c>proseContradiction</c> or a
+    /// <c>proseAddition</c> - but it stays in the vocabulary so journaled evidence from older steps still splits.
+    /// </summary>
     public const string ProseLoadBearing = "proseLoadBearing";
+
+    /// <summary>
+    /// ARCHITECTURE-V2 section 14 (amended 2026-11-10): a prose-originated load-bearing fact that CONTRADICTS the plan -
+    /// it shows the outcome of a decided check whose branch refused it, for a role that check bound. It is a
+    /// step-blocking violation of the fact's class.
+    /// </summary>
+    public const string ProseContradiction = "proseContradiction";
+
+    /// <summary>
+    /// ARCHITECTURE-V2 section 14 (amended 2026-11-10): a prose-originated load-bearing fact that merely ADDS an event
+    /// the plan did not mention. It is a journaled deviation, never a violation, and its effects apply.
+    /// </summary>
+    public const string ProseAddition = "proseAddition";
+
+    /// <summary>
+    /// ARCHITECTURE-V2 section 14 (amended 2026-11-10): a prose-originated load-bearing fact of an <c>Interpretive</c>
+    /// fact type. It is a journaled deviation, never a violation, and its effects are withheld.
+    /// </summary>
+    public const string InterpretiveWithheld = "interpretiveWithheld";
+
+    /// <summary>
+    /// ARCHITECTURE-V2 section 14 (amended 2026-11-10): a planned <c>lands</c> outcome the extraction did not confirm.
+    /// Silence is not a contradiction - the prose not showing an act is not evidence that it failed - so this is a
+    /// journaled deviation, never a violation, and the planned branch's effects and outcome-gated milestones are
+    /// withheld. The prose stands and the state does not move.
+    /// </summary>
+    public const string UnconfirmedWithheld = "unconfirmedWithheld";
+
+    /// <summary>
+    /// ARCHITECTURE-V2 section 14 (amended 2026-11-10): the extraction answer stayed unreadable after its one repair.
+    /// The step treats it as silence (no facts) and withholds any planned <c>lands</c> outcome exactly as it withholds an
+    /// unconfirmed one; the unreadable answer itself is journaled with a code and a reason. This is not a contradiction:
+    /// it never rejects the step.
+    /// </summary>
+    public const string ExtractionUnusable = "extractionUnusable";
+
+    /// <summary>
+    /// ARCHITECTURE-V2 section 16.1 rule 4 (amended 2026-11-10): a prose-originated presence fact whose movement the world
+    /// model refused (an unknown or unreachable place, a missing destination). It is a journaled deviation - the prose
+    /// stands, the movement is discarded, nobody moves - never a step-blocking violation.
+    /// </summary>
+    public const string PresenceRejected = "presenceRejected";
+
+    /// <summary>
+    /// ARCHITECTURE-V2 section 16.1 rule 6 (added 2026-11-10): a committed state left EVERY principal character off stage,
+    /// so only the background cast (if any) remains. It is a journaled deviation when the seeded Presence policy is
+    /// <c>AcceptWithDeviation</c>, and a warning debug event always; it never fails the step, because a story's very end
+    /// may legitimately empty the stage. The evidence names the off-stage principals.
+    /// </summary>
+    public const string CastOffStage = "castOffStage";
 
     /// <summary>Every kind the engine writes, in a fixed order (the deterministic verifier, extraction, and the model).</summary>
     public static readonly IReadOnlyList<string> All =
@@ -77,11 +144,19 @@ public static class VerificationKinds
         MustIncludeMissing,
         MustNotPresent,
         AbsentAgentNamed,
+        RoleOffStage,
         BoundaryHit,
         KnowledgeOutsideView,
         OutcomeUnconfirmed,
         UnknownPlannedOutcome,
         ProseLoadBearing,
+        ProseContradiction,
+        ProseAddition,
+        InterpretiveWithheld,
+        UnconfirmedWithheld,
+        ExtractionUnusable,
+        PresenceRejected,
+        CastOffStage,
     ];
 
     /// <summary>

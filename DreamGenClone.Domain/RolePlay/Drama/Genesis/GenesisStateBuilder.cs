@@ -101,7 +101,9 @@ public static class GenesisStateBuilder
                 throw new DramaConfigurationException("GEN-007", $"Seed provenance is missing '{key}'.");
             }
 
-            var args = GenesisValues.NormalizeArgs(proposition.Args, "Backstory fact " + i);
+            var args = GenesisValues.NormalizeArgs(
+                proposition.Args,
+                $"Backstory fact {i} of type '{proposition.FactTypeId}'");
             var normalized = new PropositionSeed(proposition.FactTypeId, args, proposition.Truth, proposition.Channel);
             facts.Add(new Fact(
                 GenesisProposition.FactId(i, normalized),

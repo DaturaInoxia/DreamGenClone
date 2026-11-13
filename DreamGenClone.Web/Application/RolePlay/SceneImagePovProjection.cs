@@ -74,7 +74,7 @@ public static class SceneImagePovProjection
         doing relative to the camera. Write it in the THIRD PERSON: never "I", "me", "my", "we" or "our". The person
         holding the camera is never depicted or described, and no noun is invented for them unless the frame's
         CAMERA HOLDER'S VISIBLE BODY section names their parts. Depict ONLY the people listed as in frame. A recorded fact
-        about the camera holder's own body is not visible from this camera: leave it out rather than rewording it. State
+        about the camera holder's own body is not part of this picture: leave it out rather than rewording it. State
         no camera pitch, height or
         distance this request does not record — do not write "eye level" or any other invented vantage. Describe the
         appearance of every person whose frame entry says their appearance comes from the text, and describe none of the
@@ -130,10 +130,12 @@ public static class SceneImagePovProjection
         bottom of the frame, in the near foreground and foreshortened toward the subject, and the rest of
         him — face, head, hair, shoulders, chest — is behind the camera and not in the picture. Name the parts with their
         owner ("his hands", "his hips"), never as growths on the subject, never merging the two bodies, never describing
-        the subject's own hands where his are, and never inventing a part the note does not name. The camera holder
-        stands behind the subject and nearer the camera than she is; the subject is NEVER behind, beside or between the
-        camera and the holder, and is never described as behind the camera, which is impossible in a photograph taken
-        from the camera. Never write that anyone is "alone".
+        the subject's own hands where his are, and never inventing a part the note does not name. The camera holder IS
+        the camera: their body sits at the lens, wherever the request records that body, and the subject is in front of
+        that lens. Never invent a relation the request does not state — the holder may be in front of, beside or behind
+        the subject, and only the recorded position decides which. The subject is never described as behind the camera,
+        which is impossible in a photograph taken from the camera, and the holder's body is never written as a second
+        person in the scene. Never write that anyone is "alone".
         """;
 
     /// <summary>
@@ -272,8 +274,14 @@ public static class SceneImagePovProjection
                 : SceneSubjectVisibility.PartiallyVisible;
 
         /// <summary>The authoritative POV section handed to the pre-processor model.</summary>
-        public string ToPromptText()
-            => IsOmniscient ? BuildOmniscientText(this) : BuildParticipantText(this);
+        /// <param name="genderByProfileKey">
+        /// The gender the scenario records for each in-frame person, keyed by profile key, or null when it records none.
+        /// Stated with the person so the caption cannot infer a gender from the neighbouring body.
+        /// </param>
+        public string ToPromptText(IReadOnlyDictionary<string, string>? genderByProfileKey = null)
+            => IsOmniscient
+                ? BuildOmniscientText(this, genderByProfileKey)
+                : BuildParticipantText(this, genderByProfileKey);
     }
 
     /// <summary>
@@ -560,7 +568,9 @@ public static class SceneImagePovProjection
             : $"{parts}; the camera holder's wardrobe: {clothing}";
     }
 
-    private static string BuildParticipantText(Projection projection)
+    private static string BuildParticipantText(
+        Projection projection,
+        IReadOnlyDictionary<string, string>? genderByProfileKey = null)
     {
         var sb = new StringBuilder();
         sb.AppendLine("SHOT (authoritative frame for this POV — open the caption with it):");
@@ -621,7 +631,7 @@ public static class SceneImagePovProjection
         sb.AppendLine("- In frame (this is the whole cast — describe these and nobody else):");
         foreach (var character in projection.InFrame)
         {
-            sb.AppendLine($"  - {Describe(character)}");
+            sb.AppendLine($"  - {Describe(character, genderByProfileKey)}");
             if (character.Facing is { } facing)
             {
                 sb.AppendLine(facing == SubjectFacing.AwayFromCamera
@@ -635,7 +645,7 @@ public static class SceneImagePovProjection
             // a finished clause: the operator types what they want to see ("hands on her hips"), and turning that into
             // framing language is this compiler's job. Asking them for entry edges and visible extents would be asking
             // them to write an image prompt, which is the one thing the field exists to avoid.
-            sb.AppendLine("- CAMERA HOLDER'S VISIBLE BODY (part of the caption, not an addendum — state it IN the paragraph, as a separate person behind the in-frame subject). This is the operator's own short note, NOT a finished clause:");
+            sb.AppendLine("- CAMERA HOLDER'S VISIBLE BODY (part of the caption, not an addendum — state it IN the paragraph, as the camera holder's own body at the lens; it is never a second person in the scene). This is the operator's own short note, NOT a finished clause:");
             sb.AppendLine($"  \"{projection.CameraHolderParts}\"");
             sb.AppendLine("  Expand it into one or two clauses of the caption: where those parts sit in the picture and how much of them is visible (a hand at the bottom of the frame, forearms only, his hips level with hers), and what they touch. Keep every body part it names, add no body part it does not name, and add no face, head or hair. Never re-word the relation as the subject being behind the camera, never attach these parts to the subject, and never write that anyone is alone.");
         }
@@ -751,7 +761,9 @@ public static class SceneImagePovProjection
         _ => "straight ahead"
     };
 
-    private static string BuildOmniscientText(Projection projection)
+    private static string BuildOmniscientText(
+        Projection projection,
+        IReadOnlyDictionary<string, string>? genderByProfileKey = null)
     {
         var sb = new StringBuilder();
         sb.AppendLine("POV PROJECTION (authoritative frame for this POV — apply it literally):");
@@ -789,7 +801,7 @@ public static class SceneImagePovProjection
         }
         sb.AppendLine("- Recorded arrangement:");
         foreach (var character in projection.InFrame)
-            sb.AppendLine($"  - {Describe(character)}");
+            sb.AppendLine($"  - {Describe(character, genderByProfileKey)}");
         AppendRoomOwnership(sb, projection);
         // Out-of-frame people are NEVER written into this block, not even as a negative list. Measured 2026-10-27
         // (Omniscient record 1e4a0666): "Not in the active scene: Ken" was paraphrased by the caption writer as "Ken
@@ -831,9 +843,19 @@ public static class SceneImagePovProjection
     /// One person's recorded facts, omitting whatever the prompt deliberately does not describe. An element a bound
     /// reference supplies is not restated here, for the same reason it was removed from the brief text.
     /// </summary>
-    private static string Describe(ProjectedCharacter character)
+    private static string Describe(
+        ProjectedCharacter character,
+        IReadOnlyDictionary<string, string>? genderByProfileKey = null)
     {
         var parts = new List<string>();
+        // The gender is stated FIRST because the caption model is explicitly required to state it, and without it the
+        // model inferred one from the neighbouring body — a kneeling woman was written as a man beside the male camera
+        // holder (reported live 2026-11-06).
+        if (genderByProfileKey?.TryGetValue(character.ProfileKey, out var gender) == true
+            && !string.IsNullOrWhiteSpace(gender))
+        {
+            parts.Add($"gender: {Quote(gender)}");
+        }
         // B-167 v4: a recorded world fact is stated before the prose copy, so the one fact has one home in the frame.
         if (!string.IsNullOrWhiteSpace(character.WorldBody)) parts.Add($"body: {Quote(character.WorldBody)}");
         if (!string.IsNullOrWhiteSpace(character.WorldFacing)) parts.Add($"facing: {Quote(character.WorldFacing)}");
@@ -846,7 +868,7 @@ public static class SceneImagePovProjection
         // that was never emitted.
         if (!character.AppearanceFromText)
         {
-            parts.Add("appearance: supplied by the bound face/body reference — do not describe it");
+            parts.Add("appearance: supplied by the bound reference or character LoRA — do not describe it");
         }
         return $"{character.Name} — {string.Join("; ", parts)}.";
     }

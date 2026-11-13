@@ -6,7 +6,7 @@ title: emotional-surrender
 ---
 
 ## Description
-A character emotionally surrenders to the affair or attraction.
+A character stops resisting an attraction or the affair and lets it carry them: admits the feeling and acts on it in the scene. Not a moment of weakness they pull back from.
 
 ## Source
 - legacy: RPThemeSemanticEventMappings#4f43aadaba89444cb2d602b7cb235848 (emotional-surrender)
@@ -53,5 +53,5 @@ A character emotionally surrenders to the affair or attraction.
 
 ## Payload
 ```json
-{"category":"LoadBearing","outcomeClass":"Crossing","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).disposition.conscience, -1)","add(agent(a).disposition.impulseControl, -1)","add(agent(a).sex.libido, 3)","add(agent(a).sex.libido, 1)","add(agent(a).disposition.impulseControl, -2)"],"influence":[],"milestoneCandidate":false,"extractionHint":"A character emotionally surrenders to the affair or attraction."}
+{"category":"LoadBearing","observability":"Interpretive","outcomeClass":"Crossing","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).disposition.conscience, -1)","add(agent(a).disposition.impulseControl, -1)","add(agent(a).sex.libido, 1)"],"influence":[],"milestoneCandidate":false,"extractionHint":"A character stops resisting an attraction or the affair and lets it carry them: admits the feeling and acts on it in the scene. Not a moment of weakness they pull back from."}
 ```

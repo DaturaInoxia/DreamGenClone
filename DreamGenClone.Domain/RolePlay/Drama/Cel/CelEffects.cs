@@ -91,6 +91,10 @@ public static class CelEffects
                 ApplyMove(call.Arguments, state, bindings, moves);
                 break;
 
+            case "move_to":
+                ApplyMoveTo(call.Arguments, state, bindings, moves);
+                break;
+
             default:
                 throw EffectError($"unknown effect '{id.Name}'.");
         }
@@ -168,10 +172,15 @@ public static class CelEffects
 
         var channel = AsString(RequireNamed(arguments, "channel", state, bindings), "fact.channel");
 
+        // DATA-MODEL 6.3: an argument is a string or a decimal. A CEL object literal can evaluate to a boolean (for
+        // example `fact('x', {seen: exists(fact('y'))})`), and committing it would put an untyped value in state that no
+        // prompt, CEL pattern, or proposition key can read. Reject it here, where the fact type and key are in hand.
+        var typedArgs = FactArgs.RequireAll(args, factTypeId, "an engine effect");
+
         newFacts.Add(new Fact(
             context.NextFactId(),
             factTypeId,
-            args,
+            typedArgs,
             context.Provenance,
             channel,
             true,
@@ -239,7 +248,10 @@ public static class CelEffects
         }
         else if (steps is not null)
         {
-            untilStep = context.StepIndex + AsInt(steps, "cooldown.steps");
+            // Same half-open convention as a storylet's declared cooldown and the eligibility read
+            // (StoryletSelector rejects while StepIndex < UntilStep): UntilStep is the FIRST ALLOWED step, so N steps
+            // from step S blocks S+1..S+N and writes S + N + 1. Without the +1 the effect form was off by one too.
+            untilStep = context.StepIndex + AsInt(steps, "cooldown.steps") + 1;
         }
 
         cooldownUpdates.Add(new CooldownUpdate(key, untilMinute, untilStep));
@@ -251,9 +263,54 @@ public static class CelEffects
         IReadOnlyDictionary<string, object> bindings,
         List<MoveUpdate> moves)
     {
-        var agentId = AsString(EvalArg(arguments, 0, "move", state, bindings), "move");
+        var agentId = ResolveAgentReference(EvalArg(arguments, 0, "move", state, bindings), bindings, "move");
         var locationId = AsString(EvalArg(arguments, 1, "move", state, bindings), "move");
         moves.Add(new MoveUpdate(agentId, locationId));
+    }
+
+    /// <summary>
+    /// <c>move_to(agent, target)</c>: the first agent moves to the second agent's CURRENT location. Both arguments name
+    /// an agent, resolved exactly like <c>move</c>'s first argument (a role name through the step's bindings, or a literal
+    /// id). It fails fast with <c>DRAMA-CEL-003</c> when either agent is unknown, and when the target has no location
+    /// (off stage): there is nowhere to move to, and the engine never guesses a default.
+    /// </summary>
+    private static void ApplyMoveTo(
+        IReadOnlyList<CelArgument> arguments,
+        ICelState state,
+        IReadOnlyDictionary<string, object> bindings,
+        List<MoveUpdate> moves)
+    {
+        var agentId = ResolveAgentReference(EvalArg(arguments, 0, "move_to", state, bindings), bindings, "move_to");
+        var targetId = ResolveAgentReference(EvalArg(arguments, 1, "move_to", state, bindings), bindings, "move_to");
+
+        if (!state.HasAgent(agentId))
+        {
+            throw EffectError($"move_to: agent '{agentId}' does not exist.");
+        }
+
+        if (!state.HasAgent(targetId))
+        {
+            throw EffectError($"move_to: target agent '{targetId}' does not exist.");
+        }
+
+        var locationId = state.LocationOf(targetId);
+        if (locationId is null)
+        {
+            throw EffectError(
+                $"move_to: target agent '{targetId}' has no location (off stage), so '{agentId}' has nowhere to move to.");
+        }
+
+        moves.Add(new MoveUpdate(agentId, locationId));
+    }
+
+    /// <summary>
+    /// An agent reference in an effect: a role name resolves through the step's bindings (move('wife', ...),
+    /// move_to(other, wife)), and a literal agent id passes through. agent(...) is a dimension path, not an agent value.
+    /// </summary>
+    private static string ResolveAgentReference(object value, IReadOnlyDictionary<string, object> bindings, string effectName)
+    {
+        var reference = AsString(value, effectName);
+        return bindings.TryGetValue(reference, out var bound) ? AsString(bound, effectName) : reference;
     }
 
     private sealed record NumericTarget(string Path, decimal Before);

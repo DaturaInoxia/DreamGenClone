@@ -56,12 +56,107 @@ internal static class FirstRunFixture
     internal const string RenderText =
         "<public>The room settles into a careful quiet while the moment holds between them.</public>";
 
+    /// <summary>
+    /// The scripted answer for the prologue's position renders. A prologue establishes a whole scene and its contract's
+    /// establishing clauses are checked against the prose, so it needs a text that says who these people are, where they
+    /// are, and what is already true - a short beat line cannot satisfy it.
+    /// </summary>
+    internal const string PrologueRenderText =
+        "<public>The room is theirs for the night and it shows it: two bags open on the luggage rack, a jacket over the "
+        + "chair, the covers turned back early. Downstairs the party is still going, a low rumble through the floor that "
+        + "arrives as laughter and the clink of glass rather than as words. They have come up together, the way people "
+        + "who live in the same house leave a room without explaining it, and the door is not quite shut behind them.\n"
+        + "Becky stands by the window with her shoes off and her back to him, and the people downstairs are the last "
+        + "thing on her mind. The situation is a small one and a familiar one: a party of friends and co-workers, a "
+        + "staying night in someone else's house, the two of them alone in a room they do not have to leave. The house "
+        + "settles around them, the garden beyond the glass, the evening gone quiet at the edges.\n"
+        + "The marriage is there in the small things between them - a long habit, warm where it counts and worn where "
+        + "it does not, the kind of relationship that knows the shape of the other person without needing to look. "
+        + "Nothing has happened yet. Nothing needs to happen. Everything that is already true of these people and this "
+        + "place is true right now: the state of the marriage, the situation, the room, the night. The span of it is "
+        + "only beginning, and the world outside the door can wait.</public>";
+
     internal const string CloseText =
         "The room holds its breath while the moment settles between them.";
 
     internal const string VerifierPass = "{\"violations\":[]}";
 
     internal const string ExtractionEmpty = "{\"facts\":[]}";
+
+    /// <summary>
+    /// The Party's declared prologue aspect codes (read from the real pack's <c>ScenarioSetup</c>). A test that drives the
+    /// real pack and wants the prologue to finish must report them; the prologue re-issues while any is missing.
+    /// </summary>
+    internal static readonly string[] PrologueAspectCodes = ["arrival", "situation", "relationship", "wants"];
+
+    /// <summary>The scenario character Becky is; a prologue aspect fact must name a rendering position.</summary>
+    private const string PrologueAspectAgent = "4a3e7417-119a-4a86-a1b0-2284f9032d0b";
+
+    /// <summary>An extraction answer that reports the given prologue aspect codes as established by the prose.</summary>
+    internal static string AspectExtraction(IReadOnlyList<string> codes, params string[] extraFacts)
+        => "{\"facts\":["
+            + string.Join(
+                ",",
+                codes.Select(code =>
+                    "{\"agentId\":\"" + PrologueAspectAgent + "\","
+                    + "\"factTypeId\":\"prologue-aspect\",\"plannedCheckId\":null,"
+                    + "\"args\":{\"code\":\"" + code + "\"},\"channel\":\"Public\",\"confidence\":0.9,"
+                    + "\"evidenceSpan\":\"the room they are staying in\"}"))
+            + (extraFacts.Length == 0 ? string.Empty : "," + string.Join(",", extraFacts))
+            + "]}";
+
+    /// <summary>
+    /// The extraction script for a real-pack test that wants a one-beat prologue. The first answer establishes every
+    /// declared aspect; the ordinary beats are answered by <see cref="CheckConfirmingExtractionClient"/>, which confirms
+    /// whatever planned check the step resolved (the engine's real extraction reads the scene and does the same). A
+    /// static instance so <see cref="BuildService"/> can recognise it and install that confirming answer.
+    /// </summary>
+    internal static readonly IReadOnlyList<string> PrologueThenOrdinaryExtraction =
+        [AspectExtraction(PrologueAspectCodes), ExtractionEmpty];
+
+    /// <summary>
+    /// A real-pack extraction script for the WORLD-MODEL acceptance (ARCHITECTURE-V2 section 16.1): it confirms every
+    /// planned check exactly as <see cref="PrologueThenOrdinaryExtraction"/> does, and additionally reports a
+    /// prose-originated <c>moved</c> fact for Becky every few beats, alternating declared locations. That is what a writer
+    /// moving people around the house produces, so the run proves the state follows the prose instead of freezing in the
+    /// opening room. The quoted evidence is a line of the canned shared scene, which is what the prose-claim grounding
+    /// checks.
+    /// </summary>
+    internal static readonly IReadOnlyList<string> PrologueThenWriterMoves =
+        [AspectExtraction(PrologueAspectCodes), ExtractionEmpty];
+
+    /// <summary>The declared places the mover alternates between (all declared by the Party setup).</summary>
+    private static readonly string[] MoverPlaces = ["living-room", "garden", "kitchen", "hallway"];
+
+    /// <summary>One prose-originated move for Becky every three beats, in the scene line the extraction can quote.</summary>
+    internal static IReadOnlyList<string> WriterMoves(int step)
+    {
+        if (step <= 1 || step % 3 != 1)
+        {
+            return [];
+        }
+
+        var place = MoverPlaces[(step / 3) % MoverPlaces.Length];
+        return
+        [
+            JsonSerializer.Serialize(
+                new
+                {
+                    agentId = "4a3e7417-119a-4a86-a1b0-2284f9032d0b",
+                    factTypeId = "moved",
+                    plannedCheckId = (string?)null,
+                    args = new SortedDictionary<string, object>(StringComparer.Ordinal)
+                    {
+                        ["a"] = "4a3e7417-119a-4a86-a1b0-2284f9032d0b",
+                        ["loc"] = place,
+                    },
+                    channel = "Public",
+                    confidence = 0.9m,
+                    evidenceSpan = "Becky stands by the window",
+                },
+                DramaJson.Options),
+        ];
+    }
 
     internal const string GenesisProposal =
         "{\"origins\":[{\"a\":\"becky\",\"b\":\"dean\",\"originTypeId\":\"origin.husband-best-friend\","
@@ -72,7 +167,9 @@ internal static class FirstRunFixture
     /// Seeds a fresh temp database. <paramref name="autoAcceptGenesis"/> accepts step 0 immediately; otherwise the
     /// session stays in <see cref="DramaSessionStatus.Genesis"/> for the caller (the harness) to auto-accept.
     /// </summary>
-    internal static async Task<FirstRunHarness> CreateAsync(bool autoAcceptGenesis = true)
+    internal static async Task<FirstRunHarness> CreateAsync(
+        bool autoAcceptGenesis = true,
+        ICompletionClient? extractionCompletion = null)
     {
         var db = await DramaTestDb.CreateAsync();
         try
@@ -81,7 +178,7 @@ internal static class FirstRunFixture
             await CreateSessionHeaderAsync(db);
             await CreateLegacySessionAsync(db);
 
-            var harness = BuildService(db);
+            var harness = BuildService(db, extractionCompletion: extractionCompletion);
             if (autoAcceptGenesis)
             {
                 await harness.Service.AutoAcceptGenesisAsync(SessionId);
@@ -122,24 +219,61 @@ internal static class FirstRunFixture
         DramaTestDb db,
         string? genesisProposal = null,
         string? renderText = null,
-        string? extractionJson = null)
+        string? extractionJson = null,
+        IReadOnlyList<string>? extractionScript = null,
+        IReadOnlyDictionary<string, string>? prologueRendersByCharacter = null,
+        string? sceneRenderText = null,
+        IDramaStepProjector? projectorOverride = null,
+        ICompletionClient? extractionCompletion = null)
     {
         var sink = new RecordingHarnessSink();
 
         var genesisClient = new DramaGenesisClient(
             new ScriptedCompletionClient(genesisProposal ?? GenesisProposal),
             new FixedModelResolver(AppFunction.DramaGenesis));
+        var renderCompletion = prologueRendersByCharacter is not null
+            ? ScriptedCompletionClient.WithProloguePerCharacter(
+                PrologueRenderText, prologueRendersByCharacter, repeatLast: true, renderText ?? RenderText)
+            : ScriptedCompletionClient.WithPrologue(
+                PrologueRenderText, repeatLast: true, renderText ?? RenderText);
+        if (sceneRenderText is not null)
+        {
+            renderCompletion.UseScene(sceneRenderText);
+        }
+        else
+        {
+            // The scene is the beat now (word band + must-include clauses), so the fixture's default scene is the
+            // establishing prose that satisfies the fixture prologue's clauses; the fixture policy accepts the short
+            // band as a Style deviation.
+            renderCompletion.UseScene(PrologueRenderText);
+        }
         var renderClient = new DramaRenderClient(
-            new ScriptedCompletionClient(repeatLast: true, renderText ?? RenderText),
+            renderCompletion,
             new FixedModelResolver(AppFunction.DramaRender));
         var verifierClient = new DramaVerifierClient(
             new ScriptedCompletionClient(repeatLast: true, VerifierPass),
             new FixedModelResolver(AppFunction.DramaVerifier));
+        var closeCompletion = new ScriptedCompletionClient(repeatLast: true, CloseText);
         var closeClient = new DramaCloseClient(
-            new ScriptedCompletionClient(repeatLast: true, CloseText),
+            closeCompletion,
             new FixedModelResolver(AppFunction.DramaNarrativeClose));
         var extractionClient = new DramaExtractionClient(
-            new ScriptedCompletionClient(repeatLast: true, extractionJson ?? ExtractionEmpty),
+            extractionCompletion
+                ?? (ReferenceEquals(extractionScript, PrologueThenWriterMoves)
+                    ? new CheckConfirmingExtractionClient(
+                        AspectExtraction(PrologueAspectCodes),
+                        extraFacts: WriterMoves)
+                    : ReferenceEquals(extractionScript, PrologueThenOrdinaryExtraction)
+                    // The real pack's storylets carry planned checks; real extraction confirms them from the scene. A
+                    // scripted empty answer would leave every checked beat unconfirmed and, under the seeded §13 policy,
+                    // would fail the step. The double answers as the extraction does.
+                    ? new CheckConfirmingExtractionClient(AspectExtraction(PrologueAspectCodes))
+                    : extractionScript is { Count: > 0 }
+                        // The script repeats its last answer: the prologue consumes the first entry, and every later
+                        // beat sees the last one (a beat with a prose-originated fact asks extraction a second time to
+                        // confirm it).
+                        ? new ScriptedCompletionClient(repeatLast: true, [.. extractionScript])
+                        : new ScriptedCompletionClient(repeatLast: true, extractionJson ?? ExtractionEmpty)),
             new FixedModelResolver(AppFunction.DramaExtraction));
 
         var genesis = new DramaGenesisService(
@@ -151,7 +285,7 @@ internal static class FirstRunFixture
 
         var repairLoop = new RepairLoop(renderClient, verifierClient, sink);
         var replayer = new DramaReplayer(db.Journal);
-        var projector = new CompatibilityProjector(
+        var projector = projectorOverride ?? new CompatibilityProjector(
             new SessionService(db.PersistenceOptions, NullLogger<SessionService>.Instance),
             new RolePlayStateRepository(db.PersistenceOptions),
             db.Journal);
@@ -167,7 +301,7 @@ internal static class FirstRunFixture
             sink);
 
         var service = new DramaSessionService(genesis, orchestrator);
-        return new FirstRunHarness(db, service, orchestrator, sink, replayer);
+        return new FirstRunHarness(db, service, orchestrator, sink, replayer, renderCompletion, closeCompletion);
     }
 
     private static async Task CreateSessionHeaderAsync(DramaTestDb db)
@@ -233,7 +367,9 @@ internal static class FirstRunFixture
         }
 
         await SeedAsync(db, CatalogKinds.EngineSettings, EngineSettingsId, Engine(), "Global");
-        await SeedAsync(db, CatalogKinds.TimeframeProfile, TimeframeId, DramaFixtures.Timeframe(), "Global");
+        // The story now completes only at the timeline's end, so the fixture's night is short enough that the
+        // prologue + first moment reach it and the closing step follows. A basin no longer ends the session.
+        await SeedAsync(db, CatalogKinds.TimeframeProfile, TimeframeId, DramaFixtures.Timeframe(spanMinutes: 30), "Global");
         await SeedAsync(db, CatalogKinds.WritingStyle, WritingStyleId, WritingStyle(), "Global");
         await SeedAsync(db, CatalogKinds.TempoBounds, TempoId, Tempo(), "Global");
         await SeedAsync(db, CatalogKinds.VerifierPolicy, VerifierPolicyId, VerifierPolicy(), "Global");
@@ -284,7 +420,7 @@ internal static class FirstRunFixture
             TendencyInfluenceCap: 0.5m,
             GenesisClickSpread: 10m,
             MaxRepairsGenesis: 1,
-            SectionBudgets: new SectionBudgets(20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000),
+            SectionBudgets: new SectionBudgets(20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000),
             ChannelFormat: new ChannelFormat("public", "covert", "private"),
             ModelSeeds: [],
             AutoPlay: new AutoPlay(10),
@@ -399,18 +535,28 @@ internal sealed class FirstRunHarness : IAsyncDisposable
         DramaSessionService service,
         DramaStepOrchestrator orchestrator,
         RecordingHarnessSink sink,
-        DramaReplayer replayer)
+        DramaReplayer replayer,
+        ScriptedCompletionClient completion,
+        ScriptedCompletionClient closeCompletion)
     {
         Db = db;
         Service = service;
         Orchestrator = orchestrator;
         Sink = sink;
         Replayer = replayer;
+        Completion = completion;
+        CloseCompletion = closeCompletion;
     }
 
     internal DramaTestDb Db { get; }
 
     internal DramaSessionService Service { get; }
+
+    /// <summary>The render client's completion double, so a test can read the prompt a beat actually sent.</summary>
+    internal ScriptedCompletionClient Completion { get; }
+
+    /// <summary>The close renderer's completion double, so a test can read the close prompt actually sent.</summary>
+    internal ScriptedCompletionClient CloseCompletion { get; }
 
     /// <summary>The orchestrator, for a step that forces a storylet (the steer pick path).</summary>
     internal DramaStepOrchestrator Orchestrator { get; }

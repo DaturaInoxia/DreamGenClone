@@ -1,0 +1,1 @@
+SELECT Phase, substr(RuleOfThumbText, 1, 120) AS RoTHead FROM PhaseRuleOfThumb ORDER BY Phase;

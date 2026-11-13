@@ -3,7 +3,10 @@ namespace DreamGenClone.Domain.RolePlay.Drama.Rendering;
 /// <summary>
 /// B-170 DATA-MODEL section 8 <c>RenderRecord</c>: one position's accepted render — the agent, its three channels, and
 /// the ids of the <c>DramaLlmCalls</c> that produced it (the first render plus every repair the orchestration journaled).
-/// It is journaled as <c>DramaSteps.RendersJson</c> and projected to the reader transcript (DATA-MODEL section 9.2).
+/// It is journaled inside <see cref="StepProse"/> as <c>DramaSteps.RendersJson</c>: the shared scene public (which every
+/// engine position's record carries by design, ARCHITECTURE-V2 12.1a) is stored once at the payload's root, and the
+/// position keeps its own covert, private, and call material. It is also projected to the reader transcript (DATA-MODEL
+/// section 9.2).
 /// </summary>
 public sealed record RenderRecord(
     string AgentId,

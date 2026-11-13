@@ -525,8 +525,13 @@ public sealed class SceneImageRenderingJobHandler : IBackgroundJobHandler, IDura
         // The blocking is READ from the brief, never re-derived: a later staging-profile edit must not rewrite how a
         // past render was framed.
         var blocking = await ReadBlockingAsync(image, cancellationToken);
+        // An operator-edited "Prompt sent to the model" already contains the reference and camera blocks. Appending
+        // them again would duplicate every reference sentence and state two cameras; the flag is set by the composer
+        // only when that text was edited.
+        var promptIsFinal = ReadStudioSettings(image.SettingsJson)?.PromptIsFinal == true;
         var promptWithRoles = FinalImagePromptPlanBuilder.Build(
-            prompt, roles, resolved.SceneImageModelFamily, ReferenceRoleClauses.LeadingImageCount.Generate, blocking).Prompt;
+            prompt, roles, resolved.SceneImageModelFamily, ReferenceRoleClauses.LeadingImageCount.Generate, blocking,
+            appendAuthoritativeBlocks: !promptIsFinal).Prompt;
 
         // The camera holder's visible body is NOT appended here any more. It is stated to the caption writer verbatim
         // (SceneImagePovProjection's shot block) and required inside the compiled caption by the contract validator, so
@@ -959,8 +964,10 @@ public sealed class SceneImageRenderingJobHandler : IBackgroundJobHandler, IDura
         // carry no profile key (IdentityPackSelection exposes a pack id and a display label only), so these
         // references keep their scene-level sentence: the route is ported for the single assembly owner and its
         // validation, not yet for positional naming. Giving them a key is a data-model change, not a port.
+        var promptIsFinal = ReadStudioSettings(image.SettingsJson)?.PromptIsFinal == true;
         var promptWithRoles = FinalImagePromptPlanBuilder.Build(
-            prompt, roles, resolved.SceneImageModelFamily, blocking: await ReadBlockingAsync(image, cancellationToken)).Prompt;
+            prompt, roles, resolved.SceneImageModelFamily, blocking: await ReadBlockingAsync(image, cancellationToken),
+            appendAuthoritativeBlocks: !promptIsFinal).Prompt;
 
         await WriteDebugEventAsync("IdentityNativeReferenceRenderSubmitted", payload.SessionId, payload.InteractionId, new
         {

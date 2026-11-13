@@ -6,7 +6,7 @@ title: sexual-release
 ---
 
 ## Description
-Legacy semantic event 'sexual-release'.
+A character has an orgasm or sexual release in the scene. Not arousal that does not reach release.
 
 ## Source
 - legacy: RPThemeSemanticEventMappings#ow-ev-sexual-release (sexual-release)
@@ -18,5 +18,5 @@ Legacy semantic event 'sexual-release'.
 
 ## Payload
 ```json
-{"category":"LoadBearing","outcomeClass":"Crossing","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).sex.libido, -10)","add(agent(a).sex.libido, -3)"],"influence":[],"milestoneCandidate":false,"extractionHint":"Legacy semantic event \u0027sexual-release\u0027."}
+{"category":"LoadBearing","observability":"Observable","outcomeClass":"Crossing","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).sex.libido, -10)"],"influence":[],"milestoneCandidate":false,"extractionHint":"A character has an orgasm or sexual release in the scene. Not arousal that does not reach release."}
 ```

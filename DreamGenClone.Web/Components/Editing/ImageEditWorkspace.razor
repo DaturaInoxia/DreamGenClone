@@ -1068,7 +1068,8 @@ else
     /// <summary>
     /// The measured head extent of this subject, when the host has one (the Character Identity Validate
     /// step measures it). Kept separate from the measurement taken here so a host-supplied measurement is
-    /// never silently replaced.
+    /// never silently replaced. Coordinates must be in the image's DISPLAYED frame (EXIF orientation applied),
+    /// which is the frame the crop window and the measurement taken here use.
     /// </summary>
     [Parameter]
     public ImageCropHeadMeasurement? HeadMeasurement { get; set; }

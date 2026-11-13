@@ -108,7 +108,9 @@ RolePlayContinuationService
 - `CurrentLocationSlot`: write the `View:` line after `Hidden vantage:`; extend `Trim` to the ordered
   sections `Setting` > `Scene` > `Hidden vantage` > `View` > `Other locations` (drop from the tail
   first under pressure). Snapshot tests pin each tier.
-- The voyeur gate is untouched: `VoyeurText` resolution, gating and text are unchanged.
+- The B-169 RP voyeur gate is untouched: `VoyeurText` resolution, gating and text are unchanged.
+  (Drama uses the same profile rule through the B-170 bridge; see that plan's §3.4. B-169 does not
+  own the Drama prompt.)
 
 ## 4. Image integration design
 

@@ -16,16 +16,24 @@ namespace DreamGenClone.Infrastructure.RolePlay.Drama.Llm;
 public static class VerifierPromptTemplate
 {
     public const string SystemPrompt = """
-        You verify rendered role-play positions against their beat contracts.
+        You verify a rendered role-play step against its beat contract.
         You do not rewrite, continue, or judge the story's outcome: the outcome was decided by the engine and the
         contract states what the prose had to do.
         Return exactly one JSON object and nothing else: no markdown, no code fences, no commentary.
+
+        A step has two kinds of render:
+        - The SCENE (agentId "scene") is the shared public prose everyone present experiences together. It is where the
+          beat is delivered, so it carries the beat's length, its must-include and must-not clauses, its stop condition,
+          and its boundaries.
+        - The POSITIONS are each character's own interiority and hidden actions. The shared scene is the public channel;
+          an engine position's own <public> is a structural placeholder that the engine DISCARDS. A position is never
+          expected to deliver the beat, to hit the scene's word target, or to narrate the exchange.
 
         The JSON object must have this shape:
         {
           "violations": [
             {
-              "agentId": "<the rendering position's agent id>",
+              "agentId": "<\"scene\" or a rendering position's agent id>",
               "class": "<one class from the class list>",
               "kind": "<one kind from the kind list>",
               "evidence": "<a short verbatim quote from the render, or a one-line reason>"
@@ -37,14 +45,27 @@ public static class VerifierPromptTemplate
 
         Kind list and its class:
         - mustIncludeMissing: of a planned outcome that was not rendered (class = that outcome's class from "checks"),
-          or of a contract clause the prose did not deliver (class = Commitment).
-        - mustNotPresent: something the contract forbade appears in the prose (class = Commitment, or the planned
-          outcome's class when the forbidden content is that outcome).
-        - stopOverrun: the prose ran past the contract's stop condition into the next moment (class = Tempo).
-        - tempoOverrun: the prose implies a time jump or pace the tempo does not allow (class = Tempo).
-        - covertInPublic: a covert action is described in the public channel (class = Leak).
-        - privateInPublic: a private thought appears in the public channel (class = Leak).
-        - knowledgeOutsideView: the position uses knowledge that is not in its "perceivedContext" (class = Perception).
+          or of a contract clause the scene did not deliver (class = Commitment). Judge this on the SCENE only. Read
+          the outcome's "class" in "checks" before judging it:
+          * An ATTEMPT class (Crossing, Disclosure, Commitment) that did NOT land requires the ATTEMPT to be made and
+            to fail: a scene in which the character never attempts it at all - "no attempt is made", "she says
+            nothing" with nothing tried - has NOT rendered that outcome and is a violation. A scene that shows the
+            attempt and its failure satisfies it.
+          * A Perception outcome is NOT an attempt. When it did NOT land, the perceiver does not notice and the
+            concealment holds: the scene must show the moment passing unremarked, and a scene that shows the perceiver
+            noticing has NOT rendered it. Never demand a failed attempt for a Perception outcome.
+          * A Presence outcome decides whether the character is present or moved. When it did NOT land, the character
+            is absent and the move does not happen; never demand a failed attempt for a Presence outcome either.
+        - mustNotPresent: something the contract forbade appears in the scene (class = Commitment, or the planned
+          outcome's class when the forbidden content is that outcome). Judge this on the SCENE only.
+        - stopOverrun: the scene ran past the contract's stop condition into the next moment (class = Tempo).
+        - tempoOverrun: the scene implies a time jump or pace the tempo does not allow (class = Tempo).
+        - covertInPublic: a covert action is described in the SCENE's public text (class = Leak). A position's own
+          structural <public> is discarded and is not public prose.
+        - privateInPublic: a private thought appears in the SCENE's public text (class = Leak). Do NOT report this merely
+          because a position's <public> is short or because its <private> is long: that is the intended shape.
+        - knowledgeOutsideView: a position uses knowledge that is not in its "perceivedContext", including another
+          position's private or unnoticed covert material (class = Perception).
         - boundaryHit: the prose violates a hard boundary rule id listed in the contract (class = Boundary).
         - format: the render's channels are not in the configured format (class = Format).
 
@@ -52,8 +73,11 @@ public static class VerifierPromptTemplate
         - Always include "violations"; answer {"violations": []} when the step satisfies every contract.
         - Report only violations you can point at in the render. Never report one for style you merely dislike.
         - Exactly one violation per distinct problem; do not repeat the same problem twice.
-        - "class" must be a class from the list; "kind" must be a kind from the list; "agentId" must be one of the
-          rendering positions given in the user message.
+        - "class" must be a class from the list; "kind" must be a kind from the list; "agentId" must be "scene" or one of
+          the rendering positions given in the user message.
+        - Never judge a position for mustIncludeMissing, mustNotPresent, stopOverrun or tempoOverrun: the scene writer
+          delivers the beat and the scene carries the length. A position with no substantive content is silence, not a
+          failure.
         - Never quote or rely on another position's private or unnoticed covert text: each position is judged only
           against its own perceived context.
         """;
@@ -65,25 +89,18 @@ public static class VerifierPromptTemplate
         var summary = new
         {
             stepId = request.StepId,
+            scene = request.Scene is null
+                ? null
+                : new
+                {
+                    agentId = DeterministicVerifier.SceneAgentId,
+                    contract = ContractSummary(request.Scene.Contract),
+                    render = request.Scene.RenderText,
+                },
             positions = request.Positions.Select(position => new
             {
                 agentId = position.AgentId,
-                contract = new
-                {
-                    mustInclude = position.Contract.MustInclude,
-                    mustNot = position.Contract.MustNot,
-                    stopCondition = position.Contract.StopCondition,
-                    tempoId = position.Contract.TempoId,
-                    intensityCeiling = position.Contract.IntensityCeiling,
-                    wordTarget = new
-                    {
-                        min = position.Contract.WordTarget.Min,
-                        max = position.Contract.WordTarget.Max,
-                    },
-                    covertActionIds = position.Contract.CovertActionIds,
-                    noticedActionIds = position.Contract.NoticedActionIds,
-                    boundaryRuleIds = position.Contract.BoundaryRuleIds,
-                },
+                contract = ContractSummary(position.Contract),
                 perceivedContext = position.ViewSummary,
                 render = position.RenderText,
             }),
@@ -96,10 +113,56 @@ public static class VerifierPromptTemplate
             }),
         };
 
-        return "Verify this rendered step against its beat contracts:\n"
+        return "Verify this rendered step against its beat contract:\n"
             + JsonSerializer.Serialize(summary, DramaJson.Options)
             + "\nReturn the violations JSON object only.";
     }
+
+    private sealed record VerifierContractSummary(
+        IReadOnlyList<string> MustInclude,
+        IReadOnlyList<string> MustNot,
+        string StopCondition,
+        string TempoId,
+        int IntensityCeiling,
+        VerifierWordTarget WordTarget,
+        IReadOnlyList<string> CovertActionIds,
+        IReadOnlyList<string> NoticedActionIds,
+        IReadOnlyList<string> BoundaryRuleIds,
+        IReadOnlyList<VerifierOutcome> ResolvedOutcomes);
+
+    private sealed record VerifierWordTarget(int Min, int Max);
+
+    /// <summary>
+    /// One resolved decision as the verifier needs it: which branch was taken, whether it was the landing one, and the
+    /// playable clauses the scene had to show. Without this the verifier could not tell what a non-landing branch was
+    /// supposed to render and judged only the ambiguity of the branch id.
+    /// </summary>
+    private sealed record VerifierOutcome(
+        string CheckId,
+        string Class,
+        string OutcomeId,
+        bool Lands,
+        IReadOnlyList<string>? Clauses);
+
+    private static VerifierContractSummary ContractSummary(BeatContract contract)
+        => new(
+            contract.MustInclude,
+            contract.MustNot,
+            contract.StopCondition,
+            contract.TempoId,
+            contract.IntensityCeiling,
+            new VerifierWordTarget(contract.WordTarget.Min, contract.WordTarget.Max),
+            contract.CovertActionIds,
+            contract.NoticedActionIds,
+            contract.BoundaryRuleIds,
+            contract.ResolvedOutcomes is null
+                ? []
+                : [.. contract.ResolvedOutcomes.Select(outcome => new VerifierOutcome(
+                    outcome.CheckId,
+                    outcome.Class.ToString(),
+                    outcome.OutcomeId,
+                    outcome.Lands,
+                    outcome.PlayableClauses))]);
 
     public static string BuildRepairPrompt(VerifierRequest request, string previousResponse, IReadOnlyList<string> errors)
     {

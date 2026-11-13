@@ -99,6 +99,11 @@ public sealed class WardrobeItemPromptCompilerTests
     /// here rather than shipped: a negated noun is still that noun to a model with no negative prompt. A word that
     /// merely CONTAINS a forbidden one (bodice, texture) is untouched.
     /// </summary>
+    /// <remarks>
+    /// The exception is its own type because a slip of wording is re-requested by the compile job rather than shown to
+    /// the operator (see <c>WardrobeItemPromptGenerationJobHandler</c>), and it is still an
+    /// <see cref="InvalidOperationException"/> for every other caller.
+    /// </remarks>
     [Theory]
     [InlineData("A product photograph of a yellow cotton sundress laid flat on a plain light-grey surface, sleeveless with a scoop neckline and a full gathered skirt that ends below the knee, even diffused lighting from above, sharp focus, with no person in the frame, photorealistic e-commerce product photography, the entire garment centred.")]
     [InlineData("A product photograph of a yellow cotton sundress laid flat on a plain light-grey surface, sleeveless with a scoop neckline and a full gathered skirt that ends below the knee, even diffused lighting from above, sharp focus, shown without a mannequin, photorealistic e-commerce product photography, the entire garment centred and filling the frame.")]
@@ -109,10 +114,36 @@ public sealed class WardrobeItemPromptCompilerTests
         var compiler = new NaturalLanguageWardrobeItemPromptCompiler(
             SceneImageModelFamily.QwenImage21, SceneImagePromptDialect.NaturalLanguage);
 
-        var exception = Assert.Throws<InvalidOperationException>(() => compiler.ParseOutput(drafted));
+        var exception = Assert.Throws<WardrobeItemPromptNamesSomethingAbsentException>(() => compiler.ParseOutput(drafted));
 
         Assert.Contains("does not contain", exception.Message, StringComparison.Ordinal);
         Assert.Contains("no negative prompt", exception.Message, StringComparison.Ordinal);
+        // The offending word is reported verbatim, because the compile job names it in its retry log line.
+        Assert.Contains(exception.Subject, drafted, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(exception.Subject, exception.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The instruction must not name what the output may not name (found 2026-11-11 on Wardrobe "Jean T-Shirt",
+    /// Asset 035f7c56). The system prompt used to illustrate the exclusion rule with "no person", "without a hanger"
+    /// and "no props"; the 9B compiler answered with "without any hangers or props interrupting the view" in 2 of 3
+    /// drafts, because a model that size reproduces the phrases it is shown. The rule and its enforcement are the
+    /// same words, so the instruction is held to the same guard as the draft.
+    /// </summary>
+    [Fact]
+    public void BuildMessages_TheInstructionNamesNothingAbsent()
+    {
+        var compiler = new NaturalLanguageWardrobeItemPromptCompiler(
+            SceneImageModelFamily.QwenImage21, SceneImagePromptDialect.NaturalLanguage);
+
+        var (system, user) = compiler.BuildMessages(new WardrobeItemPromptRequest("a jean t-shirt", "896x1152"));
+
+        Assert.False(
+            NaturalLanguageWardrobeItemPromptCompiler.TryFindAbsentSubject(system, out var namedInSystem),
+            $"The system prompt itself names '{namedInSystem}', which teaches the drafting model the word it must not write.");
+        Assert.False(
+            NaturalLanguageWardrobeItemPromptCompiler.TryFindAbsentSubject(user, out var namedInUser),
+            $"The user prompt itself names '{namedInUser}'.");
     }
 
     [Fact]

@@ -806,7 +806,7 @@ public sealed class SceneAssetRepository : ISceneAssetRepository, ILocationImage
                 IsContainerOnly, ViewDescriptorJson, BodyView, BodyState,
                 ParentAssetId, ScenarioLocationId, ScenarioId,
                 LocationNodeKind, NarrativeDescription, PathHints, VoyeurNarrativeDescription, VoyeurImagePrompt,
-                SortOrder)
+                SortOrder, DramaInclude, DramaLocationId, DramaPrivacy, DramaAdjacentJson)
             VALUES (
                 $id, $name, $kind, $status, $prompt, $sourceAssetId, $modelSnapshotJson, $fileRelativePath,
                 $mediaType, $width, $height, $byteLength, $sha256, $faceView, $identityPackId, $characterProfileId,
@@ -818,7 +818,7 @@ public sealed class SceneAssetRepository : ISceneAssetRepository, ILocationImage
                 $isContainerOnly, $viewDescriptorJson, $bodyView, $bodyState,
                 $parentAssetId, $scenarioLocationId, $scenarioId,
                 $locationNodeKind, $narrativeDescription, $pathHints, $voyeurNarrativeDescription, $voyeurImagePrompt,
-                $sortOrder);
+                $sortOrder, $dramaInclude, $dramaLocationId, $dramaPrivacy, $dramaAdjacentJson);
             """;
         command.Parameters.AddWithValue("$id", asset.Id.Trim());
         command.Parameters.AddWithValue("$name", asset.Name ?? string.Empty);
@@ -857,6 +857,10 @@ public sealed class SceneAssetRepository : ISceneAssetRepository, ILocationImage
         command.Parameters.AddWithValue("$voyeurNarrativeDescription", (object?)asset.VoyeurNarrativeDescription ?? DBNull.Value);
         command.Parameters.AddWithValue("$voyeurImagePrompt", (object?)asset.VoyeurImagePrompt ?? DBNull.Value);
         command.Parameters.AddWithValue("$sortOrder", (object?)asset.SortOrder ?? DBNull.Value);
+        command.Parameters.AddWithValue("$dramaInclude", asset.DramaInclude ? 1 : 0);
+        command.Parameters.AddWithValue("$dramaLocationId", (object?)asset.DramaLocationId ?? DBNull.Value);
+        command.Parameters.AddWithValue("$dramaPrivacy", (object?)asset.DramaPrivacy ?? DBNull.Value);
+        command.Parameters.AddWithValue("$dramaAdjacentJson", (object?)asset.DramaAdjacentJson ?? DBNull.Value);
 
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
@@ -1004,6 +1008,51 @@ public sealed class SceneAssetRepository : ISceneAssetRepository, ILocationImage
         command.Parameters.AddWithValue("$id", assetId.Trim());
         if (await command.ExecuteNonQueryAsync(cancellationToken) != 1)
             throw new InvalidOperationException($"Scene asset '{assetId}' was not found, so its order was not saved.");
+    }
+
+    /// <summary>
+    /// Writes the explicit Drama-location metadata for one asset. A narrow UPDATE: these are gameplay/authoring values
+    /// the operator owns, and an unrelated asset save must not erase them.
+    /// </summary>
+    public async Task SetDramaLocationMetadataAsync(
+        string assetId,
+        bool dramaInclude,
+        string? dramaLocationId,
+        int? dramaPrivacy,
+        string? dramaAdjacentJson,
+        CancellationToken cancellationToken = default)
+    {
+        Require(assetId, "Asset id");
+        if (dramaPrivacy is < 0 or > 100)
+        {
+            throw new InvalidOperationException(
+                $"Drama privacy for scene asset '{assetId}' must be between 0 and 100, not '{dramaPrivacy}'.");
+        }
+
+        await using var connection = new SqliteConnection(_connectionString);
+        await connection.OpenAsync(cancellationToken);
+        await EnsureSchemaAsync(connection, cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            UPDATE SceneAssets
+            SET DramaInclude = $dramaInclude,
+                DramaLocationId = $dramaLocationId,
+                DramaPrivacy = $dramaPrivacy,
+                DramaAdjacentJson = $dramaAdjacentJson,
+                UpdatedUtc = $updatedUtc
+            WHERE Id = $id;
+            """;
+        command.Parameters.AddWithValue("$dramaInclude", dramaInclude ? 1 : 0);
+        command.Parameters.AddWithValue("$dramaLocationId", (object?)dramaLocationId ?? DBNull.Value);
+        command.Parameters.AddWithValue("$dramaPrivacy", (object?)dramaPrivacy ?? DBNull.Value);
+        command.Parameters.AddWithValue("$dramaAdjacentJson", (object?)dramaAdjacentJson ?? DBNull.Value);
+        command.Parameters.AddWithValue("$updatedUtc", DateTime.UtcNow.ToString("O"));
+        command.Parameters.AddWithValue("$id", assetId.Trim());
+        if (await command.ExecuteNonQueryAsync(cancellationToken) != 1)
+        {
+            throw new InvalidOperationException(
+                $"Scene asset '{assetId}' was not found, so its Drama metadata was not saved.");
+        }
     }
 
     /// <summary>
@@ -1473,6 +1522,11 @@ public sealed class SceneAssetRepository : ISceneAssetRepository, ILocationImage
             ,VoyeurNarrativeDescription = reader.IsDBNull(51) ? null : reader.GetString(51)
             ,VoyeurImagePrompt = reader.IsDBNull(52) ? null : reader.GetString(52)
             ,SortOrder = reader.IsDBNull(53) ? null : reader.GetInt32(53)
+            // Drama location bridge: appended after SortOrder, in AssetSelectColumns order.
+            ,DramaInclude = reader.GetInt32(54) != 0
+            ,DramaLocationId = reader.IsDBNull(55) ? null : reader.GetString(55)
+            ,DramaPrivacy = reader.IsDBNull(56) ? null : reader.GetInt32(56)
+            ,DramaAdjacentJson = reader.IsDBNull(57) ? null : reader.GetString(57)
         };
     }
 
@@ -1491,7 +1545,7 @@ public sealed class SceneAssetRepository : ISceneAssetRepository, ILocationImage
         IsContainerOnly, ViewDescriptorJson, BodyView, BodyState,
         ParentAssetId, ScenarioLocationId, ScenarioId,
         LocationNodeKind, NarrativeDescription, PathHints, VoyeurNarrativeDescription, VoyeurImagePrompt,
-        SortOrder
+        SortOrder, DramaInclude, DramaLocationId, DramaPrivacy, DramaAdjacentJson
         """;
 
     private const string ImageSelectSql = """
@@ -1769,6 +1823,10 @@ public sealed class SceneAssetRepository : ISceneAssetRepository, ILocationImage
                 VoyeurNarrativeDescription TEXT NULL,
                 VoyeurImagePrompt   TEXT NULL,
                 SortOrder           INTEGER NULL,
+                DramaInclude        INTEGER NOT NULL DEFAULT 1,
+                DramaLocationId     TEXT NULL,
+                DramaPrivacy        INTEGER NULL,
+                DramaAdjacentJson   TEXT NULL,
                 ErrorMessage       TEXT NULL,
                 CreatedUtc         TEXT NOT NULL,
                 StartedUtc         TEXT NULL,
@@ -1816,7 +1874,12 @@ public sealed class SceneAssetRepository : ISceneAssetRepository, ILocationImage
             ("PathHints", "ALTER TABLE SceneAssets ADD COLUMN PathHints INTEGER NULL"),
             ("VoyeurNarrativeDescription", "ALTER TABLE SceneAssets ADD COLUMN VoyeurNarrativeDescription TEXT NULL"),
             ("VoyeurImagePrompt", "ALTER TABLE SceneAssets ADD COLUMN VoyeurImagePrompt TEXT NULL"),
-            ("SortOrder", "ALTER TABLE SceneAssets ADD COLUMN SortOrder INTEGER NULL")
+            ("SortOrder", "ALTER TABLE SceneAssets ADD COLUMN SortOrder INTEGER NULL"),
+            // Drama location bridge: the explicit metadata the Drama session projection reads.
+            ("DramaInclude", "ALTER TABLE SceneAssets ADD COLUMN DramaInclude INTEGER NOT NULL DEFAULT 1"),
+            ("DramaLocationId", "ALTER TABLE SceneAssets ADD COLUMN DramaLocationId TEXT NULL"),
+            ("DramaPrivacy", "ALTER TABLE SceneAssets ADD COLUMN DramaPrivacy INTEGER NULL"),
+            ("DramaAdjacentJson", "ALTER TABLE SceneAssets ADD COLUMN DramaAdjacentJson TEXT NULL")
         })
         {
             await using var check = connection.CreateCommand();

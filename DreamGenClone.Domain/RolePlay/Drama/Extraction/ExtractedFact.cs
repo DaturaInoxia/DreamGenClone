@@ -1,7 +1,10 @@
 using System.Text.Json;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+using DreamGenClone.Domain.RolePlay.Drama.Director;
 using DreamGenClone.Domain.RolePlay.Drama.Journal;
+using DreamGenClone.Domain.RolePlay.Drama.State;
+using DreamGenClone.Domain.RolePlay.Drama.World;
 
 namespace DreamGenClone.Domain.RolePlay.Drama.Extraction;
 
@@ -39,26 +42,47 @@ public sealed record ExtractionAgentContext(string AgentId, string DisplayName, 
 
 /// <summary>
 /// What the extraction parser validates a response against: the step's rendering positions (with the provenance their
-/// facts carry), the pinned load-bearing fact types, and the planned check ids an extraction may confirm.
+/// facts carry), the pinned load-bearing fact types, the planned check ids an extraction may confirm, and the scenario's
+/// location vocabulary. <see cref="Locations"/> lets a <c>loc</c> argument written as a label ("The Garden") be stored as
+/// the authored id ("garden"); a written place that resolves ambiguously or not at all is deliberately left as written so
+/// the presence stage can reject it with its named code (the claim itself still commits).
 /// </summary>
 public sealed record ExtractionParseContext(
     IReadOnlyList<ExtractionAgentContext> Agents,
     IReadOnlyList<FactTypeEntry> FactTypes,
-    IReadOnlyList<string> PlannedCheckIds);
+    IReadOnlyList<string> PlannedCheckIds,
+    IReadOnlyList<string>? PrologueAspectCodes = null,
+    IReadOnlyList<LocationDefinition>? Locations = null);
+
+/// <summary>
+/// One extracted fact the parser refused, with the reason it was refused. Extraction facts are claims about prose that
+/// is already written; a malformed claim is discarded and journaled rather than allowed to fail the step. The record
+/// names the fact (type, agent) and the exact problem, so the discard is diagnosable from the journal.
+/// </summary>
+public sealed record ExtractionDiscard(
+    int? Index,
+    string? AgentId,
+    string? FactTypeId,
+    string Reason);
+
+/// <summary>The parser's accepted facts plus every per-fact claim it discarded, each with its reason.</summary>
+public sealed record ExtractionParseResult(
+    IReadOnlyList<ExtractedFact> Facts,
+    IReadOnlyList<ExtractionDiscard> Discarded);
 
 /// <summary>
 /// B-170 DATA-MODEL 8 / T-S2-38: parses the <c>DramaExtraction</c> response into <see cref="ExtractedFact"/>s. The model
 /// answers exactly one JSON object:
 /// <code>{"facts":[{"agentId":"...","factTypeId":"...","plannedCheckId":"..."|null,
 /// "args":{"name":value},"channel":"Public|Covert|Private","confidence":0.8,"evidenceSpan":"..."}]}</code>
-/// Every id and argument is validated against the pinned catalog and the step plan, so an out-of-catalog fact type, a
-/// missing required argument, a wrong argument type, an unknown channel, a confidence outside 0..1, or a planned check
-/// id the plan does not contain is a violation the client repairs, never a silently accepted fact. A malformed response
-/// is a value, not an exception (Domain code has no recovery catches).
+/// The envelope must be readable: a response that is not JSON, has no <c>facts</c> array, or names nothing the parser can
+/// use is a whole-response failure the client repairs. A single malformed fact inside a readable response is different:
+/// it is a claim, so it is discarded with the fact type, the argument, and the source in its reason, and the other facts
+/// continue. A wrong argument type is therefore never a silent acceptance and never a step failure.
 /// </summary>
 public static class ExtractionOutputParser
 {
-    public static IReadOnlyList<ExtractedFact>? Parse(
+    public static ExtractionParseResult? Parse(
         string response,
         ExtractionParseContext context,
         out string error)
@@ -109,21 +133,15 @@ public static class ExtractionOutputParser
             }
 
             var facts = new List<ExtractedFact>();
-            var errors = new List<string>();
+            var discarded = new List<ExtractionDiscard>();
             var index = 0;
             foreach (var item in factsElement.EnumerateArray())
             {
-                ReadFact(item, index, context, facts, errors);
+                ReadFact(item, index, context, facts, discarded);
                 index++;
             }
 
-            if (errors.Count > 0)
-            {
-                error = string.Join(" ", errors);
-                return null;
-            }
-
-            return facts;
+            return new ExtractionParseResult(facts, discarded);
         }
     }
 
@@ -132,40 +150,70 @@ public static class ExtractionOutputParser
         int index,
         ExtractionParseContext context,
         List<ExtractedFact> facts,
-        List<string> errors)
+        List<ExtractionDiscard> discarded)
+    {
+        var errors = new List<string>();
+        string? agentId = null;
+        string? factTypeId = null;
+        var fact = ReadFactCore(item, index, context, errors, ref agentId, ref factTypeId);
+        if (fact is not null)
+        {
+            facts.Add(fact);
+            return;
+        }
+
+        discarded.Add(new ExtractionDiscard(
+            index,
+            agentId,
+            factTypeId,
+            errors.Count > 0 ? string.Join(" ", errors) : "the fact could not be read."));
+    }
+
+    private static ExtractedFact? ReadFactCore(
+        JsonElement item,
+        int index,
+        ExtractionParseContext context,
+        List<string> errors,
+        ref string? agentId,
+        ref string? factTypeId)
     {
         if (item.ValueKind != JsonValueKind.Object)
         {
             errors.Add($"facts[{index}] must be an object.");
-            return;
+            return null;
         }
 
-        var agentId = ReadString(item, "agentId");
+        agentId = ReadString(item, "agentId");
         if (agentId is null)
         {
             errors.Add($"facts[{index}].agentId is required.");
-            return;
+            return null;
         }
 
         var provenance = ProvenanceFor(context, agentId);
         if (provenance is null)
         {
             errors.Add($"facts[{index}].agentId '{agentId}' is not a rendering position of this step.");
-            return;
+            return null;
         }
 
-        var factTypeId = ReadString(item, "factTypeId");
+        var source = string.Equals(provenance, FactProvenance.Operator, StringComparison.Ordinal)
+            ? "operator extraction"
+            : "prose extraction";
+
+        factTypeId = ReadString(item, "factTypeId");
         if (factTypeId is null)
         {
-            errors.Add($"facts[{index}].factTypeId is required.");
-            return;
+            errors.Add($"facts[{index}].factTypeId is required (source: {source}).");
+            return null;
         }
 
         var factType = FindFactType(context, factTypeId);
         if (factType is null)
         {
-            errors.Add($"facts[{index}].factTypeId '{factTypeId}' is not a pinned load-bearing fact type.");
-            return;
+            errors.Add(
+                $"facts[{index}].factTypeId '{factTypeId}' is not a pinned load-bearing fact type (source: {source}).");
+            return null;
         }
 
         var channel = ReadString(item, "channel");
@@ -174,48 +222,69 @@ public static class ExtractionOutputParser
             errors.Add(
                 $"facts[{index}].channel must be '{FactChannels.Public}', '{FactChannels.Covert}', or "
                 + $"'{FactChannels.Private}'.");
-            return;
+            return null;
         }
 
         var confidence = ReadDecimal(item, "confidence");
         if (confidence is null || confidence < 0m || confidence > 1m)
         {
             errors.Add($"facts[{index}].confidence must be a number between 0 and 1.");
-            return;
+            return null;
         }
 
         var evidenceSpan = ReadString(item, "evidenceSpan");
         if (string.IsNullOrWhiteSpace(evidenceSpan))
         {
             errors.Add($"facts[{index}].evidenceSpan is required (a short verbatim quote).");
-            return;
+            return null;
         }
 
         if (!TryReadOptionalString(item, "plannedCheckId", index, errors, out var plannedCheckId))
         {
-            return;
+            return null;
         }
 
         if (plannedCheckId is not null && !context.PlannedCheckIds.Contains(plannedCheckId, StringComparer.Ordinal))
         {
             errors.Add(
                 $"facts[{index}].plannedCheckId '{plannedCheckId}' is not a check of this step's plan.");
-            return;
+            return null;
         }
 
         if (!item.TryGetProperty("args", out var argsElement) || argsElement.ValueKind != JsonValueKind.Object)
         {
             errors.Add($"facts[{index}].args is required (it may be an empty object).");
-            return;
+            return null;
         }
 
-        var args = ReadArgs(argsElement, context, index, factType, errors);
+        var args = ReadArgs(argsElement, context, index, factType, factTypeId, source, errors);
         if (args is null)
         {
-            return;
+            return null;
         }
 
-        facts.Add(new ExtractedFact(
+        if (string.Equals(factTypeId, PrologueAspectProgress.FactTypeId, StringComparison.Ordinal))
+        {
+            var code = args.TryGetValue(PrologueAspectProgress.CodeArg, out var codeValue) ? codeValue as string : null;
+            if (string.IsNullOrWhiteSpace(code))
+            {
+                errors.Add(
+                    $"facts[{index}].args.{PrologueAspectProgress.CodeArg} is required for a "
+                    + $"'{PrologueAspectProgress.FactTypeId}' fact.");
+                return null;
+            }
+
+            if (context.PrologueAspectCodes is null
+                || !context.PrologueAspectCodes.Contains(code, StringComparer.Ordinal))
+            {
+                errors.Add(
+                    $"facts[{index}].args.{PrologueAspectProgress.CodeArg} '{code}' is not a declared prologue aspect of "
+                    + "this step.");
+                return null;
+            }
+        }
+
+        return new ExtractedFact(
             agentId,
             factTypeId,
             provenance,
@@ -223,7 +292,7 @@ public static class ExtractionOutputParser
             plannedCheckId,
             args,
             confidence.Value,
-            evidenceSpan));
+            evidenceSpan);
     }
 
     private static SortedDictionary<string, object>? ReadArgs(
@@ -231,6 +300,8 @@ public static class ExtractionOutputParser
         ExtractionParseContext context,
         int index,
         FactType factType,
+        string factTypeId,
+        string source,
         List<string> errors)
     {
         var before = errors.Count;
@@ -250,7 +321,9 @@ public static class ExtractionOutputParser
 
             if (declared is null)
             {
-                errors.Add($"facts[{index}].args.{property.Name} is not an argument of the fact type.");
+                errors.Add(
+                    $"facts[{index}].args.{property.Name} is not an argument of fact type '{factTypeId}' "
+                    + $"(source: {source}).");
                 continue;
             }
 
@@ -259,7 +332,9 @@ public static class ExtractionOutputParser
                 case FactArgType.Number:
                     if (property.Value.ValueKind != JsonValueKind.Number)
                     {
-                        errors.Add($"facts[{index}].args.{property.Name} must be a number.");
+                        errors.Add(
+                            $"facts[{index}].args.{property.Name} of fact type '{factTypeId}' (source: {source}) "
+                            + $"must be a number ({FactArgs.DataModelSection}); got {FactArgs.Describe(property.Value)}.");
                         continue;
                     }
 
@@ -273,14 +348,19 @@ public static class ExtractionOutputParser
                 case FactArgType.Text:
                     if (property.Value.ValueKind != JsonValueKind.String)
                     {
-                        errors.Add($"facts[{index}].args.{property.Name} must be a string.");
+                        errors.Add(
+                            $"facts[{index}].args.{property.Name} of fact type '{factTypeId}' (source: {source}) "
+                            + $"must be a string; got {FactArgs.Describe(property.Value)}. {FactArgs.DataModelSection} "
+                            + "allows a string or decimal fact argument only.");
                         continue;
                     }
 
                     var value = property.Value.GetString();
                     if (string.IsNullOrWhiteSpace(value))
                     {
-                        errors.Add($"facts[{index}].args.{property.Name} must be a non-empty string.");
+                        errors.Add(
+                            $"facts[{index}].args.{property.Name} of fact type '{factTypeId}' (source: {source}) "
+                            + "must be a non-empty string.");
                         continue;
                     }
 
@@ -288,8 +368,8 @@ public static class ExtractionOutputParser
                     {
                         // The model writes agents as it sees them in the render, which is by display name ("Ken"), not by
                         // id. An unresolved name reaches the commit's fact-type effects, where agent(a) throws
-                        // DRAMA-CEL-003 mid-step and the session stops. Resolve here, where the cast is known, and fail
-                        // the parse (which triggers the repair re-prompt) when the name is not one of them.
+                        // DRAMA-CEL-003 mid-step and the session stops. Resolve here, where the cast is known; an
+                        // unresolved name remains a claim about a character who may not be rendering this beat.
                         var resolved = value;
                         foreach (var agent in context.Agents)
                         {
@@ -312,13 +392,26 @@ public static class ExtractionOutputParser
                         break;
                     }
 
+                    if (declared.Type == FactArgType.Location)
+                    {
+                        // The prompt lists the scenario's location ids and labels, but the model may still answer with
+                        // the label it read in the prose ("The Garden"). Resolve it here to the authored id so the
+                        // journaled fact carries the same address the state does. An unknown or ambiguous written
+                        // place is left as written on purpose: the fact is a true event and still commits, and the
+                        // presence stage refuses only its MOVEMENT with the named DRAMA-PRES code, exactly as it did
+                        // for the live step whose prose said "the garden" before the vocabulary existed.
+                        var resolution = LocationVocabulary.Resolve(value, context.Locations);
+                        args[property.Name] = resolution.Resolved ? resolution.LocationId! : value;
+                        break;
+                    }
+
                     args[property.Name] = value;
                     break;
 
                 default:
                     errors.Add(
-                        $"facts[{index}].args.{property.Name} has an unsupported argument type "
-                        + $"'{declared.Type}'.");
+                        $"facts[{index}].args.{property.Name} of fact type '{factTypeId}' (source: {source}) has an "
+                        + $"unsupported argument type '{declared.Type}'.");
                     continue;
             }
         }
@@ -327,7 +420,8 @@ public static class ExtractionOutputParser
         {
             if (declared.Required && !args.ContainsKey(declared.Name))
             {
-                errors.Add($"facts[{index}].args.{declared.Name} is required.");
+                errors.Add(
+                    $"facts[{index}].args.{declared.Name} of fact type '{factTypeId}' (source: {source}) is required.");
             }
         }
 
@@ -426,5 +520,53 @@ public static class ExtractionOutputParser
         }
 
         return null;
+    }
+}
+
+/// <summary>
+/// The commit gate for extracted fact arguments. <see cref="ExtractionOutputParser"/> already refuses a declared
+/// argument of the wrong JSON kind, but <see cref="ExtractedFact"/> is a public record: a different implementation of
+/// <c>IDramaExtractionClient</c> could hand one over with a boolean, a <see cref="JsonElement"/>, or a null. Every fact
+/// is checked here before reconciliation and commit, and an invalid one is discarded as a claim with a reason naming
+/// the fact type, the argument, and the source - the same discard path as an ungrounded or refused prose claim.
+/// </summary>
+public static class ExtractionFactArgs
+{
+    public static IReadOnlyList<ExtractedFact> Validate(
+        IReadOnlyList<ExtractedFact> facts,
+        ICollection<ExtractionDiscard> discarded)
+    {
+        ArgumentNullException.ThrowIfNull(facts);
+        ArgumentNullException.ThrowIfNull(discarded);
+
+        var accepted = new List<ExtractedFact>(facts.Count);
+        foreach (var fact in facts)
+        {
+            var args = new SortedDictionary<string, object>(StringComparer.Ordinal);
+            string? reason = null;
+            foreach (var pair in fact.Args)
+            {
+                if (!FactArgs.TryNormalise(pair.Value, out var value, out var observed))
+                {
+                    reason =
+                        $"fact type '{fact.FactTypeId}' for agent '{fact.AgentId}' was discarded: arg '{pair.Key}' is "
+                        + $"{observed}; {FactArgs.DataModelSection} allows a string or decimal fact argument only "
+                        + "(source: extraction).";
+                    break;
+                }
+
+                args[pair.Key] = value;
+            }
+
+            if (reason is not null)
+            {
+                discarded.Add(new ExtractionDiscard(null, fact.AgentId, fact.FactTypeId, reason));
+                continue;
+            }
+
+            accepted.Add(fact with { Args = args });
+        }
+
+        return accepted;
     }
 }

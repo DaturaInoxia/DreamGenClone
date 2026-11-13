@@ -182,7 +182,14 @@ public static class CameraHolderPartsFromContacts
     private static string DescribeOwn(string part, string? manner, bool onOwn = false)
     {
         var verb = string.IsNullOrWhiteSpace(manner) ? "touching" : manner;
-        return onOwn ? $"{verb} own {part}" : $"{part} ({verb} own body)";
+        if (!onOwn)
+        {
+            return $"{part} ({verb} own body)";
+        }
+
+        // "gripping base of cock" already names the part; appending "own cock" produced "gripping base of cock own cock",
+        // which the caption then had to parse (reported live 2026-11-06).
+        return verb.Contains(part, StringComparison.OrdinalIgnoreCase) ? verb : $"{verb} own {part}";
     }
 
     private static string? StringMember(JsonObject obj, string property)

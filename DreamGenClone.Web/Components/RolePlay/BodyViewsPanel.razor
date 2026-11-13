@@ -13,6 +13,7 @@
 @inject IImageCompilerProfileRepository CompilerProfiles
 @inject IModelResolutionService ModelResolutionService
 @inject NavigationManager Navigation
+@inject ILogger<BodyViewsPanel> Logger
 @implements IDisposable
 
 @* B-122 E-2: the clothed and unclothed view grids. One row per canonical slot, one request per row, and no batch
@@ -25,6 +26,15 @@
 }
 else
 {
+    // Declared at the top of the panel body because this scope is a code block: a later @{ ... } would be a code block
+    // inside a code block, which Razor refuses.
+    var extendedViews = _views
+        .Where(view => !view.Key().IsCanonical)
+        .OrderByDescending(view => view.CreatedUtc)
+        .ToList();
+    var selectedSlotLabel = SelectedSlot?.Label;
+    var showExtendedForm = selectedSlotLabel is null || _extendedOpen;
+    var extendedBlocker = ExtendedGenerateBlocker();
     <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
         <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="RefreshViewsAsync" disabled="@_refreshing">Refresh views</button>
         @if (CanGenerate)
@@ -137,19 +147,29 @@ else
                             </div>
                         }
 
-                        @* A Pending row whose image was deleted can never complete: the poll watches for the artifact that
-                           is gone. Said plainly rather than left as a row that renders forever. *@
-                        @if (view?.Status == CharacterIdentityAngleStatus.Pending && MissingArtifact(view))
+                        @* An artifact that is gone leaves the row pointing at nothing. A Pending row can never complete
+                           (the poll watches the image that is gone), and a Complete/Accepted row shows its status but no
+                           picture — which reads exactly like "the render did nothing" (reported 2026-11-11). Said plainly
+                           in both cases rather than left as a row that silently shows nothing. *@
+                        @if (view is not null && MissingArtifact(view))
                         {
                             <div class="small text-warning mt-1">
-                                This view is marked Pending, but its queued image no longer exists — it was deleted after
-                                being queued, so nothing will arrive. Render it again.
+                                @if (view.Status == CharacterIdentityAngleStatus.Pending)
+                                {
+                                    <text>This view is marked Rendering, but its queued image no longer exists — it was deleted
+                                    after being queued, so nothing will arrive. Render it again.</text>
+                                }
+                                else
+                                {
+                                    <text>This view points at an image that no longer exists — it was deleted after the view
+                                    recorded it, so the row has no picture to show. Render it again.</text>
+                                }
                             </div>
                         }
 
                         @if (!string.IsNullOrWhiteSpace(MessageFor(keyText)))
                         {
-                            <div class="small text-muted mt-1">@MessageFor(keyText)</div>
+                            <div class="small @(MessageIsError(keyText) ? "text-danger fw-semibold" : "text-muted") mt-1">@MessageFor(keyText)</div>
                         }
 
                         @if (open)
@@ -418,44 +438,192 @@ else
         </div>
     }
 
-    <div class="card">
-        <div class="card-header"><strong>Extended view</strong></div>
-        <div class="card-body">
-            <p class="small text-muted">
-                A rotation plus a position key, for a view no canonical slot names. It is a request of its own — it is
-                never promoted into a pack slot.
-            </p>
-            <div class="row g-2 align-items-end">
-                <div class="col-md-3">
-                    <label class="form-label small mb-1">State</label>
-                    <select class="form-select form-select-sm" value="@_extendedState" @onchange="e => _extendedState = ParseState(e.Value?.ToString())">
-                        @foreach (var state in BodyStates)
-                        {
-                            <option value="@state">@state</option>
-                        }
-                    </select>
-                </div>
-                <div class="col-md-3">
-                    <label class="form-label small mb-1">Rotation (deg)</label>
-                    @* The box draws the operator's own text, never the parsed int: typing "-" or clearing the box
-                       mid-edit parses to 0, and drawing that would rewrite what they are typing. ParseRotation still
-                       keeps the number current on every keystroke, so Generate uses what is in the box. *@
-                    <CommittedTextInput type="number" min="-180" max="180" class="form-control form-control-sm"
-                           Live="@_extendedRotationText" LiveChanged="OnExtendedRotationInput" />
-                </div>
-                <div class="col-md-3">
-                    <label class="form-label small mb-1">Position key</label>
-                    <CommittedTextInput class="form-control form-control-sm" placeholder="e.g. standing"
-                           Live="@_extendedPosition" LiveChanged="e => _extendedPosition = e ?? string.Empty" />
-                </div>
-                <div class="col-md-3 d-flex gap-1">
-                    <button type="button" class="btn btn-sm btn-primary" @onclick="GenerateExtendedAsync" disabled="@(_extendedBusy || !CanGenerate)">Generate</button>
-                    <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="ToggleExtendedAsync" disabled="@_extendedBusy">Open actions</button>
-                </div>
+    @* Every extended request this build holds, NEWEST first. They get their own rows because a canonical slot
+       cannot name a rotation: without a row, a request that WAS started would have nowhere to appear, and the
+       operator would be back to "I pressed Generate and nothing happened". *@
+    @if (extendedViews.Count > 0)
+    {
+        <div class="card mb-3">
+            <div class="card-header d-flex justify-content-between align-items-center gap-2">
+                <strong>Extended views</strong>
+                <span class="small text-muted">requests no canonical slot names — never promoted into a pack slot</span>
             </div>
-            @if (!string.IsNullOrWhiteSpace(_extendedMessage))
+            <div class="card-body">
+                @foreach (var extendedView in extendedViews)
+                {
+                    var extendedKey = extendedView.Key();
+                    var extendedKeyText = extendedKey.Describe();
+                    var extendedOpen = string.Equals(_openKey, extendedKeyText, StringComparison.Ordinal);
+                    var extendedLabel = CharacterIdentityBodySlots.LabelFor(extendedView);
+                    <div class="border rounded p-2 mb-2">
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <span class="fw-semibold small">@extendedLabel</span>
+                            <span class="badge text-bg-secondary">extended</span>
+                            <span class="badge @StatusBadge(extendedView)">@BodyViewStatusDisplay.Label(extendedView)</span>
+                            @if (IsSubmitting(extendedKeyText))
+                            {
+                                <span class="badge text-bg-info">
+                                    <span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>Submitting…
+                                </span>
+                            }
+                            @if (PreviewFor(extendedView) is { } extendedPreview)
+                            {
+                                <button type="button" class="btn p-0 border-0 bg-transparent"
+                                        title="Open this image full size"
+                                        @onclick="() => OpenViewer(extendedLabel, extendedView)">
+                                    <img src="@extendedPreview" class="border rounded" style="height:64px;width:64px;object-fit:cover;cursor:zoom-in;" alt="@extendedLabel" />
+                                </button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => OpenViewer(extendedLabel, extendedView)">
+                                    View image
+                                </button>
+                            }
+                            <button type="button" class="btn btn-sm btn-outline-primary ms-auto" @onclick="() => ToggleAsync(extendedKey)">
+                                @(extendedOpen ? "Close" : "Open")
+                            </button>
+                        </div>
+
+                        @if (!string.IsNullOrWhiteSpace(extendedView.FailureReason))
+                        {
+                            <div class="small text-danger mt-1">@extendedView.FailureReason</div>
+                        }
+
+                        @if (MissingArtifact(extendedView))
+                        {
+                            <div class="small text-warning mt-1">
+                                @if (extendedView.Status == CharacterIdentityAngleStatus.Pending)
+                                {
+                                    <text>This request is marked Rendering, but its queued image no longer exists — nothing will
+                                    arrive. Generate it again.</text>
+                                }
+                                else
+                                {
+                                    <text>This request points at an image that no longer exists — it was deleted after the request
+                                    recorded it, so the row has no picture to show. Generate it again.</text>
+                                }
+                            </div>
+                        }
+
+                        @if (!string.IsNullOrWhiteSpace(MessageFor(extendedKeyText)))
+                        {
+                            <div class="small text-muted mt-1">@MessageFor(extendedKeyText)</div>
+                        }
+
+                        @if (extendedOpen)
+                        {
+                            <div class="mt-2">
+                                <label class="form-label small mb-1">Edit instruction</label>
+                                <CommittedTextInput Multiline="true" class="form-control font-monospace" rows="3"
+                                                    Live="@PromptFor(extendedKeyText)"
+                                                    LiveChanged="value => OnPromptEditedAsync(extendedKey, value)" />
+                                <div class="form-text">
+                                    An extended view is an EDIT of the accepted @extendedKey.State front, never a generation
+                                    from scratch — this is the instruction that edit carries.
+                                </div>
+                                <div class="d-flex flex-wrap gap-1 mt-2">
+                                    <button type="button" class="btn btn-sm btn-primary"
+                                            @onclick="() => EditFromSourceAsync(extendedKey)"
+                                            disabled="@(IsSubmitting(extendedKeyText) || !CanGenerate)"
+                                            title="Run this request as an edit of the accepted source">Generate from accepted source</button>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary"
+                                            @onclick="() => RecordSourceAsResultAsync(extendedKey)"
+                                            disabled="@IsSubmitting(extendedKeyText)">Record source as result</button>
+                                    <button type="button" class="btn btn-sm btn-outline-success"
+                                            @onclick="() => AcceptAsync(extendedKey)"
+                                            disabled="@IsSubmitting(extendedKeyText)">Accept</button>
+                                    <button type="button" class="btn btn-sm btn-outline-info"
+                                            @onclick="() => AnalyzeQualityAsync(extendedKey)"
+                                            disabled="@IsSubmitting(extendedKeyText)">Analyze quality</button>
+                                    <a class="btn btn-sm btn-outline-info" href="@ReviewDeckUrlFor(extendedKey)"
+                                       title="Every image this request created or edited">Review deck</a>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+    }
+
+    @* With a canonical slot selected, the page has exactly ONE generator: that slot's own row. The extended form is a
+       different request (rotation + position, an edit of the accepted front), so it stays closed until it is asked for —
+       it used to sit directly under the selected view with an identical "Generate", which is how an operator trying to
+       generate the Clothed Front ended up being told an extended view needs a position key (2026-11-11). *@
+    <div class="card mt-3">
+        <div class="card-header d-flex justify-content-between align-items-center gap-2">
+            <strong>@(selectedSlotLabel is null ? "Extended view" : "Other angle — extended view")</strong>
+            @if (selectedSlotLabel is not null)
             {
-                <div class="small text-muted mt-2">@_extendedMessage</div>
+                <button type="button" class="btn btn-sm btn-outline-secondary"
+                        @onclick="() => _extendedOpen = !_extendedOpen"
+                        aria-expanded="@_extendedOpen">
+                    @(_extendedOpen ? "Hide" : "Open the extended form")
+                </button>
+            }
+        </div>
+        <div class="card-body">
+            @if (!showExtendedForm)
+            {
+                <p class="small text-muted mb-0">
+                    A request for an angle no canonical slot names — <strong>not</strong> the @selectedSlotLabel above.
+                    An extended view is produced as an edit of the accepted @_extendedState Front, never generated from
+                    scratch, and it is never promoted into a pack slot.
+                </p>
+            }
+            else
+            {
+                @if (selectedSlotLabel is not null)
+                {
+                    <p class="small text-warning mb-2">
+                        This is <strong>not</strong> the @selectedSlotLabel above: it is a separate request, keyed by its
+                        rotation and position, and it is never promoted into a pack slot.
+                    </p>
+                }
+                <div class="row g-2 align-items-end">
+                    <div class="col-md-3">
+                        <label class="form-label small mb-1">State</label>
+                        <select class="form-select form-select-sm" value="@_extendedState" @onchange="e => _extendedState = ParseState(e.Value?.ToString())">
+                            @foreach (var state in BodyStates)
+                            {
+                                <option value="@state">@state</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small mb-1">Rotation (deg)</label>
+                        @* The box draws the operator's own text, never the parsed int: typing "-" or clearing the box
+                           mid-edit parses to 0, and drawing that would rewrite what they are typing. ParseRotation still
+                           keeps the number current on every keystroke, so the request uses what is in the box. *@
+                        <CommittedTextInput type="number" min="-180" max="180" class="form-control form-control-sm"
+                               Live="@_extendedRotationText" LiveChanged="OnExtendedRotationInput" />
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small mb-1">Position key</label>
+                        <CommittedTextInput class="form-control form-control-sm" placeholder="e.g. standing"
+                               Live="@_extendedPosition" LiveChanged="e => _extendedPosition = e ?? string.Empty" />
+                    </div>
+                    <div class="col-md-3 d-flex gap-1">
+                        <button type="button" class="btn btn-sm btn-primary"
+                                @onclick="GenerateExtendedAsync"
+                                disabled="@(_extendedBusy || extendedBlocker is not null)"
+                                title="@(extendedBlocker ?? "Submit this request as an edit of the accepted front")">
+                            Generate extended view
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary"
+                                @onclick="ToggleExtendedAsync"
+                                disabled="@(_extendedBusy || string.IsNullOrWhiteSpace(_extendedPosition))"
+                                title="Open this request's own row once it has a position key">
+                            Open actions
+                        </button>
+                    </div>
+                </div>
+                @if (extendedBlocker is not null)
+                {
+                    <div class="small text-warning mt-2">@extendedBlocker</div>
+                }
+                @if (!string.IsNullOrWhiteSpace(_extendedMessage))
+                {
+                    <div class="alert @(_extendedMessageIsError ? "alert-danger" : "alert-secondary") py-1 px-2 small mt-2 mb-0">@_extendedMessage</div>
+                }
             }
         </div>
     </div>
@@ -614,10 +782,20 @@ else
     private readonly Dictionary<string, IReadOnlyList<SceneImageLoraSelection>> _viewSceneLoras = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _messages = new(StringComparer.Ordinal);
 
+    /// <summary>Per-row success/FAILURE flag, so a refusal is never printed in the same grey as a confirmation.</summary>
+    private readonly Dictionary<string, bool> _messageIsError = new(StringComparer.Ordinal);
+
     private string? _openKey;
     private string _panelMessage = string.Empty;
     private bool _panelMessageIsError;
     private string _extendedMessage = string.Empty;
+    private bool _extendedMessageIsError;
+
+    /// <summary>
+    /// Whether the extended form is expanded while a canonical slot is selected. Closed by default: the page then has
+    /// exactly ONE Generate — the selected view's own — and the extended request is only opened deliberately.
+    /// </summary>
+    private bool _extendedOpen;
 
     /// <summary>
     /// Guards the BACKGROUND refresh and its five-second poll ONLY.
@@ -1079,7 +1257,10 @@ else
                 posePresetId: pose?.PresetId,
                 poseSkeletonRelativePath: pose?.SkeletonRelativePath,
                 characterLoras: loras.Count > 0 ? loras : null,
-                sceneLoras: sceneLoras.Count > 0 ? sceneLoras : null);
+                sceneLoras: sceneLoras.Count > 0 ? sceneLoras : null,
+                // The Wardrobe slot is a real reference for this render, not decoration: a model that takes references
+                // natively is handed the outfit picture (reported 2026-11-12).
+                wardrobeReference: WardrobeFromBindings(bindings));
             return $"Render submitted for {keyText} at {ImageSize}. It appears here when it finishes.";
         });
     }
@@ -1097,6 +1278,16 @@ else
             && !string.IsNullOrWhiteSpace(binding.IdentityPackId)) is { } body
                 ? new SceneAssetBodyReferenceConditioning(body.IdentityPackId!, body.ReferenceAssetId ?? string.Empty)
                 : null;
+
+    /// <summary>
+    /// The Wardrobe slot's binding, as the render's reference image — or null when the operator bound none. A pack
+    /// wardrobe asset and an image the app holds both qualify: the render resolves either to the picture it sends.
+    /// </summary>
+    private static ReferenceApplicationSelection? WardrobeFromBindings(
+        IReadOnlyList<ReferenceApplicationSelection> bindings)
+        => bindings.FirstOrDefault(binding =>
+            string.Equals(binding.Kind, nameof(ImageStepSlotKind.Wardrobe), StringComparison.OrdinalIgnoreCase)
+            && binding.SuppliesImage);
 
     /// <summary>The shared step's blueprint for this body view, or null when the character is unresolved.</summary>
     private ImageStepBlueprint? BodyViewBlueprint =>
@@ -1281,6 +1472,12 @@ else
             return;
         }
 
+        // A previous action's refusal must not survive into this one: it would read as the outcome of the click the
+        // operator just made (and a stale "extended view needs a position key" is exactly how a canonical request looks
+        // like it was refused for a reason that has nothing to do with it).
+        _panelMessage = string.Empty;
+        _panelMessageIsError = false;
+
         // Paint the in-flight state BEFORE awaiting: a render takes tens of seconds, and a spinner that only appears
         // after the work is done is not an indicator at all.
         StateHasChanged();
@@ -1298,7 +1495,16 @@ else
         }
         catch (Exception error)
         {
-            SetMessage(keyText, error.Message);
+            // The ROW says it, and the PANEL says it in red at the top. A row message can sit below the fold, which is
+            // exactly how "Generate does nothing" was reported twice with the reason already on screen, in the same
+            // muted grey as a confirmation.
+            SetMessage(keyText, error.Message, isError: true);
+            _panelMessage = $"{keyText}: {error.Message}";
+            _panelMessageIsError = true;
+            Logger.LogWarning(
+                error,
+                "Body view action failed: BuildId={BuildId}, Key={Key}",
+                BuildId, keyText);
         }
         finally
         {
@@ -1310,15 +1516,27 @@ else
     /// <summary>True while this view's request is on the wire.</summary>
     private bool IsSubmitting(string keyText) => _submitting.Contains(keyText);
 
-    private void SetMessage(string keyText, string message)
+    private void SetMessage(string keyText, string message, bool isError = false)
     {
         _messages[keyText] = message;
-        // With no row open, the message is shown next to the extended-view controls so a refusal is never invisible.
-        if (_openKey is null)
+        _messageIsError[keyText] = isError;
+        // Only the full grid with every row closed has nowhere to show a message, and there the extended form is the
+        // one expanded area. With a slot selected (or any row open) the row shows its own message, and mirroring a
+        // canonical view's outcome under the extended form's heading is how "Edited the Clothed Front" ends up looking
+        // like the extended request's result.
+        if (SelectedSlot is null && _openKey is null)
         {
             _extendedMessage = message;
+            _extendedMessageIsError = isError;
         }
     }
+
+    /// <summary>
+    /// Whether this row's message is a FAILURE. A refusal printed in the same muted grey as "Render submitted…" is how
+    /// an operator concludes that the button did nothing at all (reported 2026-11-11 and again 2026-11-12: "I am
+    /// clicking Generate and NOTHING is happening, no errors").
+    /// </summary>
+    private bool MessageIsError(string keyText) => _messageIsError.TryGetValue(keyText, out var isError) && isError;
 
     private CharacterIdentityBodyView? ViewFor(CharacterIdentityBodySlot slot)
         => ViewFor(CharacterIdentityBodyViewKey.Canonical(slot.State, slot.View));
@@ -1700,22 +1918,90 @@ else
         return true;
     }
 
+    /// <summary>
+    /// Why the extended form cannot submit yet, in the operator's words, or null when it can. Stated BEFORE the click
+    /// rather than as a refusal after it: this form's Generate used to be an enabled button whose every outcome was an
+    /// error, which is why an operator trying to generate the Clothed Front read it as "Generate does nothing".
+    /// </summary>
+    private string? ExtendedGenerateBlocker()
+    {
+        if (!CanGenerate)
+        {
+            return "Set the body view model and image size in Body view settings above — neither is assumed.";
+        }
+
+        if (string.IsNullOrWhiteSpace(_extendedPosition))
+        {
+            return "Enter a position key (for example 'standing'). An extended view is identified by its rotation AND "
+                + "its position, so without one there is nothing to submit.";
+        }
+
+        // An extended view is produced as an EDIT of the accepted front of its state — never generated from scratch.
+        // Said before the click, because the service's refusal would otherwise be the first time the operator learns
+        // the front has to be accepted (2026-11-11).
+        var front = ViewFor(CharacterIdentityBodyViewKey.Canonical(
+            _extendedState, SceneImageReferenceBodyView.Front));
+        if (front?.Status != CharacterIdentityAngleStatus.Accepted)
+        {
+            return $"An extended view is an edit of the accepted {_extendedState} Front, and that front is "
+                + $"{(front is null ? "not started" : $"at '{BodyViewStatusDisplay.Label(front)}'")}. "
+                + $"Accept the {_extendedState} Front first.";
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The extended form's primary action. An extended view is NEVER generated from scratch: it is an edit of the
+    /// accepted front of its state, carrying the stored rotation instruction, and the service refuses <c>GenerateAsync</c>
+    /// for every extended key by design. This button called that generate path, so even with a position key it could not
+    /// start anything — and with no position it produced the refusal this panel is known for (reported 2026-11-11).
+    /// </summary>
     private Task GenerateExtendedAsync()
     {
         if (!TryExtendedKey(out var key, out var refusal))
         {
-            ShowPanelRefusal(refusal);
+            ShowExtendedRefusal(refusal);
             return Task.CompletedTask;
         }
 
-        return RunExtendedAsync(() => GenerateAsync(key));
+        if (ExtendedGenerateBlocker() is { } blocker)
+        {
+            ShowExtendedRefusal(blocker);
+            return Task.CompletedTask;
+        }
+
+        return RunExtendedAsync(async () =>
+        {
+            _extendedMessage = $"Submitting the extended {key.State} view "
+                + $"({key.RotationDeg}°, '{key.PositionKey!.Trim()}') as an edit of the accepted front…";
+            _extendedMessageIsError = false;
+
+            try
+            {
+                await BodyService.EditFromAcceptedSourceAsync(
+                    BuildId, key, ModelId, CharacterName, PromptOrNull(key));
+                await LoadPanelStateAsync();
+                _extendedMessage = $"Extended {key.State} view submitted ({key.RotationDeg}°, "
+                    + $"'{key.PositionKey!.Trim()}'). It appears in its own row above when it finishes.";
+            }
+            catch (Exception error)
+            {
+                _extendedMessage = error.Message;
+                _extendedMessageIsError = true;
+            }
+            finally
+            {
+                StateHasChanged();
+            }
+        });
     }
 
     private Task ToggleExtendedAsync()
     {
         if (!TryExtendedKey(out var key, out var refusal))
         {
-            ShowPanelRefusal(refusal);
+            ShowExtendedRefusal(refusal);
             return Task.CompletedTask;
         }
 
@@ -1731,6 +2017,8 @@ else
         }
 
         _extendedBusy = true;
+        _panelMessage = string.Empty;
+        _panelMessageIsError = false;
         try
         {
             await action();
@@ -1743,13 +2031,15 @@ else
     }
 
     /// <summary>
-    /// A refusal that belongs to the panel's own form (the model/size choice, an incomplete extended key) is shown at
-    /// the top of the panel — visible no matter which view happens to be open.
+    /// A refusal that belongs to the extended form is shown IN that form, never at the top of the panel: the panel's
+    /// alert reads as the selected view's outcome, which is how "an extended view needs a position key" was taken for a
+    /// refusal of the Clothed Front request (2026-11-11).
     /// </summary>
-    private void ShowPanelRefusal(string refusal)
+    private void ShowExtendedRefusal(string refusal)
     {
-        _panelMessage = refusal;
-        _panelMessageIsError = true;
+        _extendedOpen = true;
+        _extendedMessage = refusal;
+        _extendedMessageIsError = true;
     }
 
     private static string StatusBadge(CharacterIdentityBodyView? view)

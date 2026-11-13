@@ -324,7 +324,17 @@ public sealed class CharacterIdentityBodyService : ICharacterIdentityBodyService
         // The canonical body text, not the card's raw line: the instruction has to describe the SAME body every other
         // prompt describes, and the raw line carried height and weight plus a pubic-hair detail with no state gate.
         var bodyText = await ResolveBodyTextAsync(build.CharacterTemplateId, key.State, cancellationToken);
-        return Fill(angle.Body, characterName, bodyText);
+        var instruction = Fill(angle.Body, characterName, bodyText);
+
+        // An EXTENDED request is the one key whose instruction has to name the request itself: the template says "the
+        // requested rotation and body position", and nothing else carries those two values into the text the editor
+        // sees — so every extended view used to ask for the same unnamed rotation. Appended rather than substituted,
+        // because the seeded template (and any operator edit of it) carries no placeholders, and the numbers are the
+        // operator's own input, not a direction this code invents.
+        return key.IsCanonical
+            ? instruction
+            : $"{instruction.TrimEnd()} Body rotation: {key.RotationDeg} degrees from the front. "
+                + $"Body position: {key.PositionKey!.Trim()}.";
     }
 
     /// <summary>
@@ -542,6 +552,7 @@ public sealed class CharacterIdentityBodyService : ICharacterIdentityBodyService
         string? posePresetId = null, string? poseSkeletonRelativePath = null,
         IReadOnlyList<Models.SceneImageCharacterLoraSelection>? characterLoras = null,
         IReadOnlyList<Models.SceneImageLoraSelection>? sceneLoras = null,
+        ReferenceApplicationSelection? wardrobeReference = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(key);
@@ -658,8 +669,13 @@ public sealed class CharacterIdentityBodyService : ICharacterIdentityBodyService
 
         // The structural gate applies to what is SENT, not to what was compiled: an operator's edited text is a prompt
         // too, and validating only the compiled form meant an over-length or name-bearing override travelled to a model
-        // unchecked — which is how a 891-character angle prompt survived in the row while every render refused.
-        BodyPromptStructureValidator.RequireValid(prompt, compiled.Family, ForbiddenTokens(characterName));
+        // unchecked — which is how a 891-character angle prompt survived in the row while every render refused. The
+        // CAP is the selected model's, not the dialect's: a Qwen/FLUX/API/Krea brief may run to thousands of characters.
+        BodyPromptStructureValidator.RequireValid(
+            prompt,
+            compiled.Family,
+            ForbiddenTokens(characterName),
+            BodyPromptStructureValidator.CapFor(compiled.Family, compiled.ModelFamily));
 
         var container = await EnsureContainerAsync(build.Id, cancellationToken);
         var view = await LoadOrCreateAsync(build.Id, key, cancellationToken);
@@ -680,6 +696,10 @@ public sealed class CharacterIdentityBodyService : ICharacterIdentityBodyService
             modelId.Trim(),
             imageSize.Trim(),
             cancellationToken,
+            // The bound wardrobe travels as the render's reference image. It is a REFERENCE, not a conditioning of its
+            // own kind: a native-reference model takes the outfit picture beside the face and body references, which
+            // is exactly what the scene composer does with the same binding.
+            referenceApplications: wardrobeReference is null ? null : [wardrobeReference],
             candidateBatchId: key.BatchIdFor(build.Id),
             options: new SceneAssetImageGenerationOptions
             {

@@ -8,6 +8,13 @@
 **Spec artifacts (2026-10-31):** [`spec.md`](spec.md) · [`data-model.md`](data-model.md) · [`plan.md`](plan.md) · [`tasks.md`](tasks.md) — the brief's §16 deliverables; §14/§14a questions are dispositioned in `spec.md` §6/§8.  
 **This file is the brief, not the spec.** The next agent writes `spec.md`, `plan.md`, `data-model.md` and `tasks.md` from it. Completeness questions added 2026-10-31 after a review against the layout sheet, the data-model sketch and the integration code are in **§14a**; Q12 is a phase-2 blocker.
 
+> **Amendment 2026-11-09:** B-169 remains the RP spatial/vantage resolver. The Drama prompt's
+> voyeur text is **not** produced by this resolver; it is gated by the scenario character's
+> encounter profile (`HiddenVoyeur` / `Voyeurism > 45`) and snapshotted as `CastMember.Voyeur` by
+> `DramaCastVoyeurResolver`. See `../B-170-rp-engine-holistic-analysis/DRAMA-LOCATION-BRIDGE-PLAN.md`
+> §3.4. The statements below that the voyeur text is RP-only describe the B-169 scope, not the
+> Drama bridge.
+
 ---
 
 ## 1. Summary
@@ -40,7 +47,7 @@ The operator is now doing this reasoning by hand: "camera at the sliding doors, 
 | RP prompt slot | `DreamGenClone.Web/Application/RolePlay/Prompts/Slots/CurrentLocationSlot.cs` (Slot 7, Zone B, trimmable) | Writes `Setting`, `Scene`, `Hidden vantage`. The `ViewContext` belongs here or in a sibling slot. |
 | Image pipeline | `DreamGenClone.Web/Application/RolePlay/SceneImagePromptCompilers.cs`, `SceneImageService.cs`, `SceneAssetService.cs` | The camera card / prompt compiler integration point. |
 | Layout content | `specs/Planning/world-layout/` | Persisted trailer frame, openings, anchors and eight vantages; the first import/validation target. |
-| Location spec | `specs/Planning/B-168-location-entity/README.md` | The rules this feature must preserve: world is a separate ambient element; no parent-chain merge; node text is canonical; the voyeur text is RP only. |
+| Location spec | `specs/Planning/B-168-location-entity/README.md` | The rules this feature must preserve: world is a separate ambient element; no parent-chain merge; node text is canonical; the voyeur text is per-actor and profile-gated (RP and Drama; see the amendment above). |
 
 ## 4. Goals
 

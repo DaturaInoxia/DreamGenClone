@@ -14,6 +14,7 @@ public enum DramaStepStatus
 public enum DramaStepKind
 {
     Genesis,
+    Opening,
     Moment,
     TimeSkip,
     Closing,
@@ -21,8 +22,8 @@ public enum DramaStepKind
 
 /// <summary>
 /// B-170 DATA-MODEL section 2.5: one journal entry. JSON columns are pre-serialized by the orchestrator
-/// (its <c>StepPlan</c>, <c>RngDraw[]</c>, accepted renders, verifier result, committed facts, and deltas);
-/// the store persists them verbatim.
+/// (its <c>StepPlan</c>, <c>RngDraw[]</c>, step prose payload (<c>StepProse</c>), verifier result, committed facts, and
+/// deltas); the store persists them verbatim.
 /// </summary>
 public sealed record DramaStepRecord(
     string StepId,

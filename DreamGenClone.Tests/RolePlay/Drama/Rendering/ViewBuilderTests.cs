@@ -203,7 +203,8 @@ public sealed class ViewBuilderTests
             intentions,
             DramaFixtures.LivingRoom,
             new HistoryWindow(12, 6),
-            new SortedDictionary<string, string>(StringComparer.Ordinal));
+            new SortedDictionary<string, string>(StringComparer.Ordinal), [],
+            DramaFixtures.Setup());
 
         var views = ViewBuilder.Build(request);
         var beckyView = views.Single(view => view.AgentId == "becky");
@@ -294,7 +295,9 @@ public sealed class ViewBuilderTests
             DramaFixtures.Intentions(),
             DramaFixtures.LivingRoom,
             window ?? new HistoryWindow(12, 6),
-            voices ?? new SortedDictionary<string, string>(StringComparer.Ordinal));
+            voices ?? new SortedDictionary<string, string>(StringComparer.Ordinal),
+            [],
+            DramaFixtures.Setup());
 
         return ViewBuilder.Build(request);
     }

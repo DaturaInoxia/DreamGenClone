@@ -43,6 +43,18 @@ public sealed class SceneImagePovProjectionTests
     }
 
     [Fact]
+    public void Resolve_DeanPov_StatesTheSubjectsGenderWhenTheScenarioRecordsIt()
+    {
+        // The compile model is told to state each person's gender, but the frozen brief carries no gender fact. Without
+        // it the caption inferred one from the male camera holder and wrote the kneeling woman as a man (reported live
+        // 2026-11-06).
+        var text = SceneImagePovProjection.Resolve(BriefWithShedMoment(), "Dean", Blocking())
+            .ToPromptText(new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["p0"] = "female" });
+
+        Assert.Contains("gender: \"female\"", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Resolve_DeanPov_StatesFacingAwayWhenTheSubjectFacesTheBoards()
     {
         // The "straight-on view" defect: Becky's facts put her face on the boards (away from Dean), but the

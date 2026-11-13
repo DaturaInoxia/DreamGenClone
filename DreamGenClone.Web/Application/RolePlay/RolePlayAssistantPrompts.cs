@@ -7,6 +7,23 @@ namespace DreamGenClone.Web.Application.RolePlay;
 
 public static class RolePlayAssistantPrompts
 {
+    /// <summary>
+    /// Resolves the phase whose voice the prompt speaks for this turn.
+    /// During a post-encounter interlude (<see cref="TimeSkipPhase.ScenarioInterlude"/>) the
+    /// prompt renders the Reset phase's voice (rule-of-thumb, theme guidance/directive lines,
+    /// scene direction, scenario steering) while the adaptive state's actual phase is
+    /// unchanged — the lifecycle and encounter machinery still see the real phase.
+    /// Single decision path: the prompt build resolves its phase only through this helper.
+    /// </summary>
+    public static string ResolvePromptPhase(AdaptiveScenarioState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+
+        return state.CurrentTimeSkipPhase == TimeSkipPhase.ScenarioInterlude
+            ? nameof(NarrativePhase.Reset)
+            : state.CurrentPhase.ToString();
+    }
+
     public static IReadOnlyList<string> GetThemePhaseGuidanceLines(
         RPTheme? activeTheme,
         string phase)

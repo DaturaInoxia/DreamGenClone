@@ -34,6 +34,18 @@ public enum FactCategory
     Texture,
 }
 
+/// <summary>
+/// B-170 DATA-MODEL 3.2 <c>FactType.observability</c> (ARCHITECTURE-V2 section 14, amended 2026-11-10): whether a fact type
+/// names an event prose can show (<see cref="Observable"/>) or a reading of a scene (<see cref="Interpretive"/>). Only an
+/// <see cref="Observable"/> type may reject a step as a prose-originated load-bearing fact; an <see cref="Interpretive"/>
+/// claim follows the deviation policy and its effects are withheld where the plan did not decide it.
+/// </summary>
+public enum FactObservability
+{
+    Observable,
+    Interpretive,
+}
+
 /// <summary>B-170 DATA-MODEL 3.2: the five load-bearing outcome classes (also used by storylet checks and verifier policy).</summary>
 public enum OutcomeClass
 {
@@ -42,6 +54,25 @@ public enum OutcomeClass
     Perception,
     Commitment,
     Presence,
+}
+
+/// <summary>
+/// ARCHITECTURE-V2 section 16.1 rule 4 (amended 2026-11-10): what a <c>Presence</c> fact type says happened to the
+/// characters it names, so the committer can apply it to agent locations on the same path as a <c>MoveUpdate</c>.
+/// <see cref="Move"/> names its destination; <see cref="Arrive"/> names the place entered; <see cref="Depart"/> names
+/// where the character went, or takes them off stage when it names none. Absent (<c>null</c>) means the type moves
+/// nobody - the presence facts that record a scene played (<c>scene-beat</c>) carry no address.
+/// </summary>
+public enum PresenceEffect
+{
+    /// <summary>A relocation to the declared destination in the fact's <c>loc</c> argument.</summary>
+    Move,
+
+    /// <summary>An entrance into the place named by <c>loc</c>, or into the beat's recorded location when it names none.</summary>
+    Arrive,
+
+    /// <summary>An exit to the place named by <c>loc</c>, or off stage when it names none.</summary>
+    Depart,
 }
 
 /// <summary>B-170 DATA-MODEL 3.2 <c>FactType.args.type</c>.</summary>

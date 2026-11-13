@@ -758,6 +758,75 @@ public sealed class SceneImageStudioUiContractTests
         Assert.Contains("href=\"/locations/@boundBackdrop.AssetId\"", Source, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// The create button must OPEN A CHOOSER, never create a location by itself. Reported 2026-11-07: clicking it
+    /// immediately added a container, so an operator who wanted an existing location (or a sub-location of one) had to
+    /// clean up a duplicate before they could begin. The chooser offers the three answers — use an existing location,
+    /// add a location, add a sub-location — pre-filled from what the moment can derive, and only its footer's confirm
+    /// button writes. Opening an existing node writes nothing at all.
+    /// </summary>
+    [Fact]
+    public void ProductionStudio_LocationStage_CreateOpensAChooserAndWritesNothingUntilConfirmed()
+    {
+        // The stage button opens the chooser; the confirm action is a different, modal-only handler.
+        var createButtonLabel = IndexOf("Create location from this moment</button>");
+        var createButtonStart = Source.LastIndexOf("<button", createButtonLabel, StringComparison.Ordinal);
+        var createButtonEnd = Source.IndexOf("</button>", createButtonLabel, StringComparison.Ordinal);
+        Assert.True(createButtonStart >= 0 && createButtonEnd > createButtonLabel, "Could not isolate the create button.");
+        var createButton = Source[createButtonStart..createButtonEnd];
+        Assert.Contains("OpenLocationCreatorAsync", createButton, StringComparison.Ordinal);
+        Assert.DoesNotContain("CreateLocationFromMomentAsync", createButton, StringComparison.Ordinal);
+
+        // The opening path derives defaults but contains no writer at all.
+        var openStart = Source.IndexOf("private async Task OpenLocationCreatorAsync()", StringComparison.Ordinal);
+        var closeStart = Source.IndexOf("private void CloseLocationCreator()", openStart, StringComparison.Ordinal);
+        Assert.True(openStart >= 0 && closeStart > openStart, "OpenLocationCreatorAsync could not be located in the studio source.");
+        var open = Source[openStart..closeStart];
+        Assert.Contains("SceneMomentLocationCreationDefaults.Derive(", open, StringComparison.Ordinal);
+        Assert.Contains("_locationCreatorOpen = true;", open, StringComparison.Ordinal);
+        Assert.DoesNotContain("CreateLocationContainerAsync", open, StringComparison.Ordinal);
+        Assert.DoesNotContain("SetLocationNodeAsync", open, StringComparison.Ordinal);
+
+        // All three answers are offered, and the panel says plainly that confirming is what writes.
+        Assert.Contains("Create or choose a location", Source, StringComparison.Ordinal);
+        Assert.Contains("Nothing is created until you confirm.", Source, StringComparison.Ordinal);
+        Assert.Contains("Use an existing location", Source, StringComparison.Ordinal);
+        Assert.Contains("Add a location", Source, StringComparison.Ordinal);
+        Assert.Contains("Add a sub-location", Source, StringComparison.Ordinal);
+        Assert.Contains("SceneMomentLocationCreationKind.UseExisting", Source, StringComparison.Ordinal);
+        Assert.Contains("SceneMomentLocationCreationKind.AddLocation", Source, StringComparison.Ordinal);
+        Assert.Contains("SceneMomentLocationCreationKind.AddSubLocation", Source, StringComparison.Ordinal);
+
+        // Choosing an existing node opens Location Studio and creates nothing.
+        var existingStart = Source.IndexOf("private Task UseExistingLocationAsync()", StringComparison.Ordinal);
+        var existingEnd = Source.IndexOf("private async Task CreateLocationFromMomentAsync()", existingStart, StringComparison.Ordinal);
+        Assert.True(existingStart >= 0 && existingEnd > existingStart, "UseExistingLocationAsync could not be located in the studio source.");
+        var existing = Source[existingStart..existingEnd];
+        Assert.Contains("Nav.NavigateTo($\"/locations/{_locationCreateExistingId}?return=", existing, StringComparison.Ordinal);
+        Assert.DoesNotContain("CreateLocationContainerAsync", existing, StringComparison.Ordinal);
+
+        // The one writer is the confirm action, and it derives the node's role from the chosen mode.
+        var createStart = Source.IndexOf("private async Task CreateLocationFromMomentAsync()", StringComparison.Ordinal);
+        var createEnd = Source.IndexOf("private void HandleLocationStageKeyDown", createStart, StringComparison.Ordinal);
+        Assert.True(createStart >= 0 && createEnd > createStart, "CreateLocationFromMomentAsync could not be located in the studio source.");
+        var create = Source[createStart..createEnd];
+        Assert.Contains("LocationCreateBlocker()", create, StringComparison.Ordinal);
+        Assert.Contains("await AssetService.CreateLocationContainerAsync(", create, StringComparison.Ordinal);
+        Assert.Contains("SceneMomentLocationCreationRules.NodeKindFor(_locationCreateKind)", create, StringComparison.Ordinal);
+        Assert.Contains("scenarioLocationId: null", create, StringComparison.Ordinal);
+
+        // The planner's rules gate both the button and the confirm action, so neither can bypass a missing value.
+        Assert.Contains("SceneMomentLocationCreationRules.Validate(", Source, StringComparison.Ordinal);
+
+        // The name, parent and place description are editable pre-fills, not silent values.
+        Assert.Contains("id=\"location-create-name\"", Source, StringComparison.Ordinal);
+        Assert.Contains("id=\"location-create-parent\"", Source, StringComparison.Ordinal);
+        Assert.Contains("OnLocationCreateParentChanged", Source, StringComparison.Ordinal);
+        Assert.Contains("id=\"location-create-description\"", Source, StringComparison.Ordinal);
+        Assert.Contains("SceneMomentLocationCreationDefaults.DeriveAddLocationName(", Source, StringComparison.Ordinal);
+        Assert.Contains("WorldLocationNodeId()", Source, StringComparison.Ordinal);
+    }
+
     private static int CountOccurrences(string haystack, string needle)
     {
         var count = 0;

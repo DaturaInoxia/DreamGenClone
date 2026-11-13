@@ -182,6 +182,28 @@ public sealed class CelEvaluatorTests
     }
 
     [Fact]
+    public void Together_TruthTable_SameRoomDifferentRoomsOffStageAndUnknown()
+    {
+        var state = new FakeCelState();
+        state.SetPresence("becky", "living-room");
+        state.SetPresence("dean", "living-room");
+        state.SetPresence("sam", "kitchen");
+        state.AddAgent("offstage");
+
+        Assert.True(EvalBool("together(x, y)", state));
+        Assert.False(EvalBool("together(x, z)", state));
+        Assert.False(EvalBool("together(x, 'offstage')", state));
+
+        var unknownSecond = Assert.Throws<DramaConfigurationException>(
+            () => Eval("together(x, 'nobody')", state));
+        Assert.Equal("DRAMA-CEL-003", unknownSecond.Code);
+
+        var unknownFirst = Assert.Throws<DramaConfigurationException>(
+            () => Eval("together('nobody', y)", state));
+        Assert.Equal("DRAMA-CEL-003", unknownFirst.Code);
+    }
+
+    [Fact]
     public void OverlapAndHas_OperateOnLists()
     {
         Assert.Equal(2m, EvalNumber("overlap(['a', 'b', 'c'], ['b', 'c', 'd'])", new FakeCelState()));

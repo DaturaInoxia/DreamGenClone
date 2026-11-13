@@ -87,7 +87,8 @@ public static class SceneImagePromptContractValidator
             var qualified = referencedKeys.Contains(character.ProfileKey)
                 || textDescribed.Contains(character.Name)
                 || textDescribed.Contains(character.ProfileKey)
-                || (loraAnchoredNames?.Contains(character.Name) ?? false);
+                || (loraAnchoredNames?.Contains(character.Name) ?? false)
+                || (loraAnchoredNames?.Contains(character.ProfileKey) ?? false);
             if (!qualified)
             {
                 violations.Add(new PromptContractViolation(
@@ -818,7 +819,8 @@ public static class SceneImagePromptContractValidator
                     "The request states that this first-person frame SHOWS the camera holder's body ("
                     + Shorten(parts)
                     + "), but the caption never mentions it. State it INSIDE the caption, in the same paragraph as "
-                    + "the in-frame subject, as a second, separate person behind them — not as a sentence added at the end.",
+                    + "the in-frame subject, as the camera holder's own body at the lens — never as a second person in "
+                    + "the scene, and never as a sentence added at the end.",
                     Blocking: true)
             ];
         }
@@ -830,8 +832,9 @@ public static class SceneImagePromptContractValidator
                 null,
                 "The caption mentions the camera holder's body ("
                 + Shorten(parts)
-                + ") but never says it belongs to a SECOND PERSON: it reads as the pictured subject's own body. Write it "
-                + "as someone else's — \"a man stands behind her, his hands on her thighs\".",
+                + ") but never says it belongs to the CAMERA HOLDER: it reads as the pictured subject's own body. Write it "
+                + "as the camera holder's own body at the lens — \"the camera holder's hand enters at the bottom of the "
+                + "frame, his grip at the base of his cock\" — never as a second person standing in the scene.",
                 Blocking: true)
         ];
     }
@@ -886,7 +889,9 @@ public static class SceneImagePromptContractValidator
     /// legitimate re-phrasing ("his palms at her waist") would fail a compile over wording the operator never wrote. A
     /// bare list of body nouns is not enough on its own: "her bare back toward the lens" is the SUBJECT's body and passed
     /// that test, which is the exact failure being guarded. What makes the holder present is a body part attributed to
-    /// someone else ("his forearms", "a man's palms") or a second person stated outright ("a man behind her").
+    /// someone else ("his forearms", "a man's palms") or a second person stated outright ("a man behind her"). The
+    /// corrective message deliberately does NOT ask for a person behind the subject: the holder is the camera, and the
+    /// recorded position may put them in front (reported live 2026-11-06).
     /// </remarks>
     private static readonly Regex OtherBodyInFrame = new(
         @"\b(?:(?:his|their)\b[^.]{0,40}?\b(?:hands?|palms?|fingers?|arms?|forearms?|torso|chest|hips?|thighs?|"

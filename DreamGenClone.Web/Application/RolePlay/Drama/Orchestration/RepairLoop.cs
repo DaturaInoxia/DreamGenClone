@@ -26,7 +26,11 @@ public abstract record RepairPosition(PositionPlan Plan)
     public sealed record Operator(PositionPlan Plan, string Text) : RepairPosition(Plan);
 }
 
-/// <summary>The inputs of one render + verify + repair pass (ARCHITECTURE-V2 section 7 stages 6-7, T-S2-37).</summary>
+/// <summary>
+/// The inputs of one render + verify + repair pass (ARCHITECTURE-V2 section 7 stages 6-7, T-S2-37).
+/// <see cref="Scene"/> is the ONE shared scene prompt every pass renders before its position renders: it is the step's
+/// only writer of the public channel (ARCHITECTURE-V2 section 12.1a).
+/// </summary>
 public sealed record RepairRequest(
     string SessionId,
     StepPlan Plan,
@@ -34,27 +38,74 @@ public sealed record RepairRequest(
     IReadOnlyList<AgentPresence> Presence,
     IReadOnlyList<BoundaryRuleEntry> Boundaries,
     VerifierPolicy Policy,
-    ChannelFormat Format);
+    ChannelFormat Format,
+    ScenePrompt Scene,
+    ProseGate? Gate = null);
 
 /// <summary>
-/// The result of the render + verify + repair pass. <see cref="Renders"/> are the accepted DATA-MODEL 8 records in plan
-/// order, <see cref="RenderTexts"/> are each position's last render text (the extraction input),
+/// One pass's prose as the <see cref="ProseGate"/> judges it: the shared scene, the accepted records, the raw render
+/// texts, and the pass's verifier-only record. <see cref="Attempt"/> is the loop's own attempt counter, so the gate's
+/// rejection record numbers the attempt exactly as the verification records around it do.
+/// </summary>
+public sealed record ProsePass(
+    int Attempt,
+    string Scene,
+    IReadOnlyList<RenderRecord> Renders,
+    IReadOnlyList<PositionRender> RenderTexts,
+    VerificationRecord Verification);
+
+/// <summary>
+/// A contradiction's journaled violation and the plain-language instruction the scene re-render is given. The violation
+/// is recorded on the attempt (so the journal shows what the pass was refused for) and the instruction is what the
+/// model is asked to fix: "the scene showed this; the plan decided that".
+/// </summary>
+public sealed record ProseRepairInstruction(VerificationViolation Violation, string Instruction);
+
+/// <summary>
+/// The prose gate's verdict on one pass. <see cref="Contradictions"/> is every contradiction the plan's own facts found
+/// in the pass's prose — each one is a repair instruction, and an empty list means the pass reconciles with the plan.
+/// <see cref="Calls"/> is every LLM call the gate made (extraction and its adjudications), journaled with the pass.
+/// </summary>
+public sealed record ProseGateResult(
+    IReadOnlyList<ProseRepairInstruction> Contradictions,
+    IReadOnlyList<DramaLlmCallRecord> Calls);
+
+/// <summary>
+/// T-S2-38 amendment: judges a rendered pass against the plan (extraction + reconciliation) after verification, so a
+/// prose contradiction becomes a repair instruction instead of a fatal step. The orchestrator supplies it; the gate
+/// itself owns no loop - the repair loop calls it at every pass it would otherwise decide, and shares the attempt
+/// counter with position repairs.
+/// </summary>
+public delegate Task<ProseGateResult> ProseGate(ProsePass pass, CancellationToken cancellationToken);
+
+/// <summary>
+/// The result of the render + verify + repair pass. <see cref="Scene"/> is the shared scene's public text (empty when the
+/// scene render did not parse), <see cref="Renders"/> are the accepted DATA-MODEL 8 records in plan order,
+/// <see cref="RenderTexts"/> are each position's last render text (the extraction input),
 /// <see cref="Attempts"/> every verification attempt's record (journaled as <c>DramaSteps.VerificationJson</c>), and
 /// <see cref="Calls"/> every journaled LLM call of the pass.
 /// </summary>
 public abstract record RepairOutcome
 {
     protected RepairOutcome(
+        string scene,
         IReadOnlyList<RenderRecord> renders,
         IReadOnlyList<PositionRender> renderTexts,
         IReadOnlyList<VerificationRecord> attempts,
         IReadOnlyList<DramaLlmCallRecord> calls)
     {
+        Scene = scene;
         Renders = renders;
         RenderTexts = renderTexts;
         Attempts = attempts;
         Calls = calls;
     }
+
+    /// <summary>
+    /// ARCHITECTURE-V2 12.1a: the shared scene's public text, the one public every engine position answers. It is stored
+    /// once in the step's prose payload; empty when the scene render produced no parsed public.
+    /// </summary>
+    public string Scene { get; }
 
     /// <summary>The accepted renders, in plan position order.</summary>
     public IReadOnlyList<RenderRecord> Renders { get; }
@@ -75,11 +126,12 @@ public abstract record RepairOutcome
     public sealed record Passed : RepairOutcome
     {
         public Passed(
+            string scene,
             IReadOnlyList<RenderRecord> renders,
             IReadOnlyList<PositionRender> renderTexts,
             IReadOnlyList<VerificationRecord> attempts,
             IReadOnlyList<DramaLlmCallRecord> calls)
-            : base(renders, renderTexts, attempts, calls)
+            : base(scene, renders, renderTexts, attempts, calls)
         {
         }
     }
@@ -92,11 +144,12 @@ public abstract record RepairOutcome
     {
         public AcceptedWithDeviation(
             IReadOnlyList<VerificationViolation> violations,
+            string scene,
             IReadOnlyList<RenderRecord> renders,
             IReadOnlyList<PositionRender> renderTexts,
             IReadOnlyList<VerificationRecord> attempts,
             IReadOnlyList<DramaLlmCallRecord> calls)
-            : base(renders, renderTexts, attempts, calls)
+            : base(scene, renders, renderTexts, attempts, calls)
         {
             Violations = violations;
         }
@@ -117,7 +170,7 @@ public abstract record RepairOutcome
             IReadOnlyList<VerificationViolation> violations,
             IReadOnlyList<VerificationRecord> attempts,
             IReadOnlyList<DramaLlmCallRecord> calls)
-            : base([], [], attempts, calls)
+            : base(string.Empty, [], [], attempts, calls)
         {
             Code = code;
             Message = message;
@@ -144,6 +197,17 @@ public abstract record RepairOutcome
 /// (hard boundary), or <c>DRAMA-VER-001</c>; every other remaining violation is journaled and the step continues
 /// (<see cref="RepairOutcome.AcceptedWithDeviation"/>).
 /// <para>
+/// T-S2-38 amendment: when the orchestrator supplies a <see cref="ProseGate"/>, the loop also judges each pass it
+/// would otherwise decide against the plan (extraction + reconciliation). A <c>proseContradiction</c> /
+/// <c>mustNotPresent</c> answer is a REPAIR instruction: the loop re-renders the whole pass — the shared scene with the
+/// contradiction feedback first, then the positions answering the new scene — and the repair spends the SAME attempt
+/// counter and the same <c>maxRepairs</c> budget as a verifier repair. The contradictions are recorded on the attempt
+/// but are not given to the per-class decision: a contradiction that survives the budget is the orchestrator's
+/// reconciliation failure (<c>DRAMA-EXT-001</c>), not a <c>DRAMA-VER-001</c>. The live failure this fixes is
+/// DRAMA-EXT-001 session 456bbd83 step 5, where a falls-flat crossing was written as a crossing and the step died on
+/// the first contradiction instead of being asked for a rewrite.
+/// </para>
+/// <para>
 /// The loop never re-renders an operator-supplied position and never re-renders when the only violations belong to one:
 /// operator input is not model output. It emits <c>DramaRenderCompleted</c> per render, <c>DramaVerifierResult</c> per
 /// attempt, <c>DramaRepairAttempt</c> before every re-render, and <c>DramaProseDeviation</c> per accepted deviation
@@ -152,6 +216,12 @@ public abstract record RepairOutcome
 /// </summary>
 public sealed class RepairLoop
 {
+    /// <summary>
+    /// The render agent id of the shared scene call. It is not a plan position, so it never becomes a
+    /// <see cref="RenderRecord"/> and never enters the verifier's per-position list.
+    /// </summary>
+    public const string SceneAgentId = "scene";
+
     private readonly IDramaRenderClient _render;
     private readonly IDramaVerifierClient _verifier;
     private readonly IRolePlayDebugEventSink _debugEvents;
@@ -175,6 +245,7 @@ public sealed class RepairLoop
         ArgumentNullException.ThrowIfNull(request.Boundaries);
         ArgumentNullException.ThrowIfNull(request.Policy);
         ArgumentNullException.ThrowIfNull(request.Format);
+        ArgumentNullException.ThrowIfNull(request.Scene);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.SessionId);
 
         if (request.Positions.Count == 0)
@@ -190,7 +261,18 @@ public sealed class RepairLoop
         var sceneSoFar = new List<string>();
         var records = new SortedDictionary<string, RenderRecord>(StringComparer.Ordinal);
 
-        await RenderAllAsync(request, texts, records, calls, sceneSoFar, cancellationToken);
+        var (positions, sceneText) = await RenderAllAsync(
+            request,
+            texts,
+            records,
+            calls,
+            sceneSoFar,
+            cancellationToken);
+
+        // Only the positions whose character is at the scene location were rendered. Every remaining pass (verify,
+        // repair, ordered renders, extraction input) sees exactly those positions, so a skipped plan position is never
+        // reported as a missing render.
+        request = request with { Positions = positions };
 
         var totalPasses = request.Policy.MaxRepairs + 1;
         var attempt = 1;
@@ -202,42 +284,113 @@ public sealed class RepairLoop
                 request.Presence,
                 request.Boundaries,
                 request.Policy,
-                request.Format)));
+                request.Format,
+                // ARCHITECTURE-V2 12.1a: the scene is the step's public prose, so it — not each interiority-only position
+                // — is held to the contract's word band and must-include/must-not clauses. A scene that did not parse
+                // (empty text) leaves the legacy per-position checks in place, so the step is still judged.
+                sceneText.Length > 0
+                    ? new PositionRender(DeterministicVerifier.SceneAgentId, sceneText)
+                    : null,
+                // The band the scene prompt was built with (BuildScenePrompt in the orchestrator): the sum of the plan's
+                // rendering positions plus the close allowance, widened by the same policy tolerance. Passing both the
+                // positions and the band makes the prompt and this check enforce one band, never one position's band.
+                request.Plan.Positions,
+                SceneWordBand(request),
+                // ARCHITECTURE-V2 section 16.1 rules 1 and 5: the verifier judges presence against the plan's recorded
+                // location, and every role the scene STAGES (the engine positions this pass renders) must be there. A
+                // plan position whose character is off stage was filtered out above; an operator position is the
+                // player's own input and is never staged by the engine (A-29).
+                Plans(request)
+                    .Where(position => position.Control != AgentControl.Operator)
+                    .Select(position => position.AgentId)
+                    .ToList(),
+                request.Plan.SceneLocationId)));
 
             if (!CarriesFormatViolation(violations))
             {
                 var verdict = await _verifier.VerifyAsync(
-                    BuildVerifierRequest(request, texts),
+                    BuildVerifierRequest(request, texts, sceneText),
                     cancellationToken);
                 calls.AddRange(verdict.Calls);
                 violations.AddRange(verdict.Violations);
             }
 
-            var record = VerificationRecord.From(attempt, violations);
+            var repairable = RepairAsyncCandidates(request, violations);
+            var canRepairPositions = attempt < totalPasses && repairable.Count > 0;
+
+            // --- The prose gate (T-S2-38 amendment): the scene is what the reader gets, so it is judged against the
+            // plan BEFORE the loop decides. It runs on every pass the loop would otherwise stop on (clean, out of
+            // position repairs, or out of budget) and not on a pass that is already going to be rejected: a rejection
+            // never renders prose, and extraction on a pass that will be thrown away is a wasted model call. A
+            // contradiction is then repaired exactly like a verifier violation, with the same attempt counter.
+            IReadOnlyList<ProseRepairInstruction> contradictions = [];
+            if (request.Gate is not null
+                && (violations.Count == 0 || !canRepairPositions)
+                && !CarriesFormatViolation(violations)
+                && !WillReject(request.Policy, violations))
+            {
+                var pass = new ProsePass(
+                    attempt,
+                    sceneText,
+                    OrderedRenders(request, records),
+                    Renders(texts, request),
+                    VerificationRecord.From(attempt, violations));
+                var gated = await request.Gate(pass, cancellationToken);
+                calls.AddRange(gated.Calls);
+                contradictions = gated.Contradictions;
+            }
+
+            // The attempt record journals the contradictions too: they are what the pass was refused for, and a re-render
+            // that fixes them is what the next attempt is for. They are NOT given to the policy decision below - the
+            // orchestrator owns the reconciliation verdict, so a surviving contradiction fails with the original
+            // DRAMA-EXT-001, never with the repair loop's DRAMA-VER-001.
+            var recorded = new List<VerificationViolation>(violations.Count + contradictions.Count);
+            recorded.AddRange(violations);
+            foreach (var contradiction in contradictions)
+            {
+                if (!recorded.Contains(contradiction.Violation))
+                {
+                    recorded.Add(contradiction.Violation);
+                }
+            }
+
+            if (contradictions.Count > 0 && attempt < totalPasses)
+            {
+                attempts.Add(VerificationRecord.From(attempt, recorded));
+                await EmitVerifierResultAsync(request, attempts[^1], cancellationToken);
+                (request, sceneText) = await RepairSceneAsync(
+                    request,
+                    contradictions,
+                    texts,
+                    records,
+                    calls,
+                    sceneSoFar,
+                    attempt + 1,
+                    cancellationToken);
+                attempt++;
+                continue;
+            }
+
+            var record = VerificationRecord.From(attempt, recorded);
             attempts.Add(record);
             await EmitVerifierResultAsync(request, record, cancellationToken);
 
             if (violations.Count == 0)
             {
                 return new RepairOutcome.Passed(
+                    sceneText,
                     OrderedRenders(request, records),
                     Renders(texts, request),
                     attempts,
                     calls);
             }
 
-            if (attempt == totalPasses)
+            if (!canRepairPositions)
             {
-                return await DecideAsync(request, attempts, records, texts, calls, cancellationToken);
+                return await DecideAsync(request, attempts, violations, records, texts, calls, sceneText, cancellationToken);
             }
 
-            var repairable = RepairAsyncCandidates(request, violations);
-            if (repairable.Count == 0)
-            {
-                return await DecideAsync(request, attempts, records, texts, calls, cancellationToken);
-            }
-
-            await RepairAsync(request, repairable, texts, records, calls, attempt + 1, cancellationToken);
+            await RepairAsync(request, repairable, texts, records, calls, sceneText, attempt + 1, cancellationToken);
             attempt++;
         }
     }
@@ -248,7 +401,7 @@ public sealed class RepairLoop
     private static string SceneText(string raw) =>
         System.Text.RegularExpressions.Regex.Replace(raw, "</?[a-zA-Z]+>", string.Empty).Trim();
 
-    private async Task RenderAllAsync(
+    private async Task<(IReadOnlyList<RepairPosition> Positions, string SceneText)> RenderAllAsync(
         RepairRequest request,
         SortedDictionary<string, string> texts,
         SortedDictionary<string, RenderRecord> records,
@@ -256,7 +409,18 @@ public sealed class RepairLoop
         List<string> sceneSoFar,
         CancellationToken cancellationToken)
     {
-        foreach (var position in request.Positions)
+        // ARCHITECTURE-V2 12.1: a position can only answer a scene it is actually in. The plan binds characters by
+        // role, not by room, so a storylet can bind someone who is elsewhere; rendering that position would make it
+        // invent a second scene and contradict the shared one. Operator positions always render: their input is not
+        // model output.
+        var positions = ScenePositions(request);
+
+        // ARCHITECTURE-V2 12.1a: one shared scene render is the step's only writer of the public channel. It runs
+        // BEFORE the per-character renders and its public text seeds the scene every position answers; without it each
+        // position invented its own account of the same beat.
+        var sceneText = await RenderSceneAsync(request, calls, sceneSoFar, cancellationToken);
+
+        foreach (var position in positions)
         {
             if (position is RepairPosition.Operator operatorPosition)
             {
@@ -270,9 +434,9 @@ public sealed class RepairLoop
 
             // Every rendering position must write into the SAME scene. Without this, each position rendered from the
             // state alone and invented its own: one beat described Ken dealing cards in the guest room and Dean dealing
-            // in the game-room, in the same step, and the reader got two contradictory scenes. The earlier positions'
-            // accepted text is passed to the later ones so the scene is continuous and the initiator's beat is what the
-            // others answer.
+            // in the game-room, in the same step, and the reader got two contradictory scenes. The shared scene render
+            // plus the earlier positions' accepted text is passed to the later ones, so the scene is continuous and the
+            // initiator's beat is what the others answer.
             var prompt = sceneSoFar.Count == 0
                 ? engine.Prompt
                 : engine.Prompt with
@@ -284,9 +448,131 @@ public sealed class RepairLoop
             var result = await _render.RenderAsync(prompt, cancellationToken);
             calls.Add(result.Call);
             texts[engine.Plan.AgentId] = result.RawText;
-            ApplyRender(engine.Plan.AgentId, result, records);
-            await EmitRenderCompletedAsync(request, engine.Plan.AgentId, result, cancellationToken);
+            ApplyRender(engine.Plan.AgentId, result, records, sceneText);
+            await EmitRenderCompletedAsync(request, engine.Plan.AgentId, result, sceneText, cancellationToken);
         }
+
+        return (positions, sceneText);
+    }
+
+    /// <summary>
+    /// ARCHITECTURE-V2 12.1: the positions one pass renders. Operator positions always render (their text is not model
+    /// output); an engine position renders only when its agent is present at the scene location, because it cannot
+    /// answer a scene it is not in. A step whose plan bound engine positions but none of them is at the scene is a
+    /// configuration error, not a step with an empty render set.
+    /// </summary>
+    private static IReadOnlyList<RepairPosition> ScenePositions(RepairRequest request)
+    {
+        var positions = new List<RepairPosition>(request.Positions.Count);
+        var engineCount = 0;
+        var elsewhere = new List<string>();
+        foreach (var position in request.Positions)
+        {
+            if (position is RepairPosition.Operator)
+            {
+                positions.Add(position);
+                continue;
+            }
+
+            var engine = (RepairPosition.Engine)position;
+            engineCount++;
+            if (IsPresentAtScene(request, engine.Plan.AgentId))
+            {
+                positions.Add(position);
+                continue;
+            }
+
+            elsewhere.Add(engine.Plan.AgentId);
+        }
+
+        if (engineCount > 0 && elsewhere.Count == engineCount)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Step '{request.Plan.StepId}' of storylet '{request.Plan.StoryletId}' has {engineCount} engine "
+                + $"position(s) ({string.Join(", ", elsewhere)}), but none of those characters is at the scene "
+                + "location; the plan bound characters who are not at the scene location, so there is nothing to "
+                + "render. Fix the storylet's role binding or make the bound characters present at the scene.");
+        }
+
+        return positions;
+    }
+
+    /// <summary>
+    /// The presence entry of an engine position's agent. Presence is derived from the state, so an agent with a
+    /// position but no presence entry is a plan/state disagreement, never "assume present".
+    /// </summary>
+    private static bool IsPresentAtScene(RepairRequest request, string agentId)
+    {
+        foreach (var presence in request.Presence)
+        {
+            if (string.Equals(presence.AgentId, agentId, StringComparison.Ordinal))
+            {
+                return presence.Present;
+            }
+        }
+
+        throw new DramaConfigurationException(
+            "DRAMA-CFG-002",
+            $"Step '{request.Plan.StepId}' of storylet '{request.Plan.StoryletId}' has a rendering position for agent "
+            + $"'{agentId}', but the step's presence list has no entry for that agent; presence is derived from the "
+            + "state, so the plan and the state disagree.");
+    }
+
+    /// <summary>
+    /// ARCHITECTURE-V2 12.1a: the one shared scene render of the step. It returns its parsed public text — what every
+    /// position render that follows answers (through <see cref="DramaPromptBuilder.SceneSoFarSection"/>) and what the
+    /// position render records carry as their public channel. A render that does not parse is journaled and returns the
+    /// empty string rather than failing the step, because the position renders still run and the verifier owns the
+    /// quality decision.
+    /// </summary>
+    private async Task<string> RenderSceneAsync(
+        RepairRequest request,
+        List<DramaLlmCallRecord> calls,
+        List<string> sceneSoFar,
+        CancellationToken cancellationToken)
+    {
+        var result = await _render.RenderAsync(
+            new RenderRequest(
+                request.SessionId,
+                request.Plan.StepId,
+                SceneAgentId,
+                SceneSystemText(request.Scene),
+                request.Scene.Text,
+                request.Scene.Text,
+                request.Format),
+            cancellationToken);
+
+        calls.Add(result.Call);
+
+        if (result is RenderCallResult.Rendered rendered)
+        {
+            var sceneText = SceneText(rendered.Record.Public);
+            sceneSoFar.Insert(0, sceneText);
+            return sceneText;
+        }
+
+        return string.Empty;
+    }
+
+    /// <summary>
+    /// The scene template is the scene prompt's SYSTEM section; it is the system message of the one scene call. A prompt
+    /// without it is a configuration error, never a prompt sent with an empty system message.
+    /// </summary>
+    private static string SceneSystemText(ScenePrompt scene)
+    {
+        foreach (var section in scene.Sections)
+        {
+            if (section.Section == DramaPromptSection.System)
+            {
+                return section.Body;
+            }
+        }
+
+        throw new DramaConfigurationException(
+            "DRAMA-CFG-002",
+            $"The scene prompt has no '{DramaPromptBuilder.Name(DramaPromptSection.System)}' section; the scene render "
+            + "sends the scene template as its system message.");
     }
 
     private async Task RepairAsync(
@@ -295,6 +581,7 @@ public sealed class RepairLoop
         SortedDictionary<string, string> texts,
         SortedDictionary<string, RenderRecord> records,
         List<DramaLlmCallRecord> calls,
+        string sceneText,
         int attempt,
         CancellationToken cancellationToken)
     {
@@ -314,23 +601,124 @@ public sealed class RepairLoop
             var result = await _render.RenderAsync(repairPrompt, cancellationToken);
             calls.Add(result.Call);
             texts[engine.Plan.AgentId] = result.RawText;
-            ApplyRender(engine.Plan.AgentId, result, records);
-            await EmitRenderCompletedAsync(request, engine.Plan.AgentId, result, cancellationToken);
+            ApplyRender(engine.Plan.AgentId, result, records, sceneText);
+            await EmitRenderCompletedAsync(request, engine.Plan.AgentId, result, sceneText, cancellationToken);
         }
+    }
+
+    /// <summary>
+    /// T-S2-38 amendment: re-renders the whole pass after a prose contradiction. The shared scene carries the
+    /// contradiction feedback and is rendered first, exactly as it is on a first attempt; the position renders then
+    /// answer the NEW scene, because a position that still answers the contradicted prose would describe a moment that
+    /// no longer exists. Both the scene prompt and the position prompts are the ones the first pass used, so the plan
+    /// and the draws are unchanged - only the instruction gains the corrections.
+    /// </summary>
+    private async Task<(RepairRequest Request, string Scene)> RepairSceneAsync(
+        RepairRequest request,
+        IReadOnlyList<ProseRepairInstruction> contradictions,
+        SortedDictionary<string, string> texts,
+        SortedDictionary<string, RenderRecord> records,
+        List<DramaLlmCallRecord> calls,
+        List<string> sceneSoFar,
+        int attempt,
+        CancellationToken cancellationToken)
+    {
+        await EmitRepairAttemptAsync(
+            request,
+            SceneAgentId,
+            attempt,
+            [.. contradictions.Select(contradiction => contradiction.Violation)],
+            cancellationToken);
+
+        var revised = request with
+        {
+            Scene = WithProseRepair(request.Scene, contradictions, request.Format),
+        };
+
+        texts.Clear();
+        records.Clear();
+        sceneSoFar.Clear();
+
+        var (positions, sceneText) = await RenderAllAsync(revised, texts, records, calls, sceneSoFar, cancellationToken);
+
+        return (revised with { Positions = positions }, sceneText);
+    }
+
+    /// <summary>
+    /// The heading the contradiction corrections sit under. The feedback is appended to the scene prompt the pass was
+    /// built from: the model keeps the same contract, cast, place, style and memory, and is told exactly what the last
+    /// draft showed that the plan refused.
+    /// </summary>
+    public const string ProseRepairHeading =
+        "REVISE THIS SCENE. The plan decided against something the scene showed. Rewrite the whole scene so these "
+        + "corrections hold, and keep everything they do not mention:";
+
+    /// <summary>
+    /// Appends the contradiction corrections and the re-render instruction to the scene prompt. The corrections are the
+    /// gate's plain-language sentences (what the prose showed and what the plan decided); the closing instruction keeps
+    /// the one-segment scene format and forbids changing the decided outcome.
+    /// </summary>
+    private static ScenePrompt WithProseRepair(
+        ScenePrompt scene,
+        IReadOnlyList<ProseRepairInstruction> contradictions,
+        ChannelFormat format)
+    {
+        if (contradictions.Count == 0)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                "A scene repair needs at least one contradiction; there is nothing to repair.");
+        }
+
+        var text = new System.Text.StringBuilder(scene.Text.Length + 512);
+        text.Append(scene.Text).AppendLine().AppendLine();
+        text.Append("## ").AppendLine(ProseRepairHeading);
+        foreach (var contradiction in contradictions)
+        {
+            text.Append("- ").AppendLine(contradiction.Instruction);
+        }
+
+        text.AppendLine();
+        text.Append("Rewrite the whole scene from the top so every correction holds, and keep everything they do not "
+            + "mention. Return exactly one segment and nothing else: <").Append(format.PublicTag).Append(">…</")
+            .Append(format.PublicTag).Append(">. Do not change the decided outcome or the contract; the corrections are "
+            + "what the plan decided, and the scene must show it.");
+
+        return scene with { Text = text.ToString() };
+    }
+
+    /// <summary>
+    /// Whether the step is already going to be rejected after this pass: any violation whose class is configured
+    /// <c>RejectStep</c>. Such a pass is never extracted or gated - the rejection throws the prose away, so judging it
+    /// against the plan would spend a model call on a step that cannot commit.
+    /// </summary>
+    private static bool WillReject(VerifierPolicy policy, IReadOnlyList<VerificationViolation> violations)
+    {
+        foreach (var violation in violations)
+        {
+            if (VerificationClasses.ActionFor(policy, violation.Class) == VerifierAction.RejectStep)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private async Task<RepairOutcome> DecideAsync(
         RepairRequest request,
         List<VerificationRecord> attempts,
+        IReadOnlyList<VerificationViolation> remaining,
         SortedDictionary<string, RenderRecord> records,
         SortedDictionary<string, string> texts,
         List<DramaLlmCallRecord> calls,
+        string scene,
         CancellationToken cancellationToken)
     {
-        var remaining = attempts[attempts.Count - 1].Violations;
         if (remaining.Count == 0)
         {
             return new RepairOutcome.Passed(
+                scene,
                 OrderedRenders(request, records),
                 Renders(texts, request),
                 attempts,
@@ -377,6 +765,7 @@ public sealed class RepairLoop
                 records,
                 texts,
                 calls,
+                scene,
                 cancellationToken);
         }
 
@@ -402,6 +791,7 @@ public sealed class RepairLoop
         SortedDictionary<string, RenderRecord> records,
         SortedDictionary<string, string> texts,
         List<DramaLlmCallRecord> calls,
+        string scene,
         CancellationToken cancellationToken)
     {
         foreach (var violation in remaining)
@@ -412,6 +802,7 @@ public sealed class RepairLoop
 
         return new RepairOutcome.AcceptedWithDeviation(
             remaining,
+            scene,
             OrderedRenders(request, records),
             Renders(texts, request),
             attempts,
@@ -440,6 +831,13 @@ public sealed class RepairLoop
     {
         foreach (var violation in violations)
         {
+            // Scene violations are not repairable: the scene render runs once, and its failures are the step's verdict
+            // (reject or accept-with-deviation per policy), never a position re-render.
+            if (string.Equals(violation.AgentId, SceneAgentId, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
             if (!IsKnownPosition(request, violation.AgentId))
             {
                 throw new DramaConfigurationException(
@@ -491,11 +889,12 @@ public sealed class RepairLoop
     private static void ApplyRender(
         string agentId,
         RenderCallResult result,
-        SortedDictionary<string, RenderRecord> records)
+        SortedDictionary<string, RenderRecord> records,
+        string sceneText)
     {
         if (result is RenderCallResult.Rendered rendered)
         {
-            records[agentId] = rendered.Record;
+            records[agentId] = PositionRecord(rendered.Record, sceneText);
             return;
         }
 
@@ -503,9 +902,18 @@ public sealed class RepairLoop
         records.Remove(agentId);
     }
 
+    /// <summary>
+    /// ARCHITECTURE-V2 12.1a: the scene render is the only writer of the public channel. A position keeps its covert
+    /// and private channels, but the public it produced is discarded in favour of the shared scene; when the scene did
+    /// not parse (empty text) the position record is left untouched.
+    /// </summary>
+    private static RenderRecord PositionRecord(RenderRecord record, string sceneText)
+        => sceneText.Length > 0 ? record with { Public = sceneText } : record;
+
     private static VerifierRequest BuildVerifierRequest(
         RepairRequest request,
-        SortedDictionary<string, string> texts)
+        SortedDictionary<string, string> texts,
+        string sceneText)
     {
         var positions = new List<VerifierPosition>(request.Positions.Count);
         foreach (var position in request.Positions)
@@ -535,8 +943,28 @@ public sealed class RepairLoop
                 operatorPosition.Text));
         }
 
-        return new VerifierRequest(request.SessionId, request.Plan.StepId, positions, request.Plan.Checks);
+        return new VerifierRequest(
+            request.SessionId,
+            request.Plan.StepId,
+            positions,
+            request.Plan.Checks,
+            // The scene is the beat. The verifier judges its length, must-include/must-not clauses and boundaries; the
+            // engine positions are interiority and are judged only for perception and leaks. Its word target is the
+            // scene band the prompt stated, not position zero's band (BuildScenePrompt).
+            sceneText.Length > 0
+                ? new VerifierScene(
+                    sceneText,
+                    request.Plan.Positions[0].Contract with { WordTarget = SceneWordBand(request) })
+                : null);
     }
+
+    /// <summary>
+    /// The word band the shared scene is written and verified at: every rendering position the plan renders, plus the
+    /// close allowance, widened by the policy tolerance. <see cref="ContractBuilder.SceneWordBand"/> owns the formula;
+    /// the scene prompt and both verifiers call it so they cannot disagree.
+    /// </summary>
+    private static WordRange SceneWordBand(RepairRequest request)
+        => ContractBuilder.SceneWordBand(request.Plan.Positions, request.Policy.Deterministic.WordBandTolerancePercent);
 
     private static IReadOnlyList<PositionPlan> Plans(RepairRequest request)
     {
@@ -607,12 +1035,14 @@ public sealed class RepairLoop
         RepairRequest request,
         string agentId,
         RenderCallResult result,
+        string sceneText,
         CancellationToken cancellationToken)
     {
         RenderRecord? record = null;
         if (result is RenderCallResult.Rendered rendered)
         {
-            record = rendered.Record;
+            // Report the stored record (the shared scene's public), so the event and the journal agree.
+            record = PositionRecord(rendered.Record, sceneText);
         }
 
         await _debugEvents.WriteAsync(

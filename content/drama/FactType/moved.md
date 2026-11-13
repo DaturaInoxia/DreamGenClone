@@ -6,12 +6,12 @@ title: moved
 ---
 
 ## Description
-A character moves to another location.
+A character relocates from one place to another across the beat: to another room, another building, another part of the grounds. Not a change of posture or a step across the room.
 
 ## Source
 - generated: CONTENT-S2.md (section 3.2 moved)
 
 ## Payload
 ```json
-{"category":"LoadBearing","outcomeClass":"Presence","args":[{"name":"a","type":"Agent","required":true},{"name":"loc","type":"Location","required":false}],"effects":[],"influence":[],"milestoneCandidate":true,"extractionHint":"A character moves to another location."}
+{"category":"LoadBearing","observability":"Observable","outcomeClass":"Presence","args":[{"name":"a","type":"Agent","required":true},{"name":"loc","type":"Location","required":false}],"effects":[],"influence":[],"milestoneCandidate":true,"extractionHint":"A character relocates from one place to another across the beat: to another room, another building, another part of the grounds. Not a change of posture or a step across the room.","presenceEffect":"Move"}
 ```

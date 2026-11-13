@@ -32,6 +32,12 @@ public sealed record CharacterIdentityPackPromotionBodyView(
 /// contributes no body slots; a body build fills <see cref="BodyViews"/> from its accepted body views and
 /// <see cref="Views"/> from the FACE HALF of the draft pack it promotes into — a body build holds no face
 /// artifacts, and a <c>BodyComplete</c> pack is a strict superset of the five face slots.
+///
+/// <see cref="BlockingReasons"/> is only what makes promotion IMPOSSIBLE — no front, or a view with no image.
+/// <see cref="Warnings"/> carries everything the pipeline measured (direction, sharpness, the eye gate, step
+/// bookkeeping) as information: the operator's explicit choice is what promotes, and a build must never be walled
+/// off from its pack by a quality measurement (operator decision, 2026-11-11: "remove all the barriers to just upload
+/// or create new images and approve them to be promoted").
 /// </summary>
 public sealed record CharacterIdentityPackPromotionResult(
     bool Ready,
@@ -41,4 +47,5 @@ public sealed record CharacterIdentityPackPromotionResult(
     IReadOnlyList<CharacterIdentityPackPromotionBodyView> BodyViews,
     IReadOnlyList<string> BlockingReasons,
     int UploadedSlots = 0,
-    int ReplacedSlots = 0);
+    int ReplacedSlots = 0,
+    IReadOnlyList<string>? Warnings = null);

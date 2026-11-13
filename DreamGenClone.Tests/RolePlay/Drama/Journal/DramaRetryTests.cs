@@ -21,21 +21,21 @@ public sealed class DramaRetryTests
             [DramaStepHarness.SmallTalk()],
             DramaStepHarness.RenderText,
             DramaStepHarness.VerifierPass,
-            DramaStepHarness.CloseText,
             DramaStepHarness.ExtractionEmpty,
+            DramaStepHarness.CloseText,
             RetryRender,
             DramaStepHarness.VerifierPass,
-            RetryClose,
-            DramaStepHarness.ExtractionEmpty);
+            DramaStepHarness.ExtractionEmpty,
+            RetryClose);
 
         var first = await harness.Orchestrator.PlayStepAsync(DramaStepHarness.SessionId);
         var superseded = Assert.Single(
             await harness.Db.Journal.LoadCommittedStepsAsync(DramaStepHarness.SessionId));
 
-        var retried = await harness.Orchestrator.RetryProseAsync(DramaStepHarness.SessionId, 1);
+        var retried = await harness.Orchestrator.RetryProseAsync(DramaStepHarness.SessionId, 2);
 
         Assert.Equal(DramaStepStatus.Committed, retried.Status);
-        Assert.Equal(1, retried.StepIndex);
+        Assert.Equal(2, retried.StepIndex);
         Assert.NotEqual(first.StepId, retried.StepId);
 
         // The outcome does not change: same plan, same draws, no prose fact in either attempt.
@@ -51,18 +51,26 @@ public sealed class DramaRetryTests
         Assert.Equal(superseded.PlanJson, replacement.PlanJson);
         Assert.Equal(superseded.DrawsJson, replacement.DrawsJson);
 
-        // Only the prose moved: the render and the close are the new ones, and the calls are journaled for the new attempt.
+        // Only the prose moved: the render and the close are the new ones, and the calls are journaled for the new
+        // attempt. The RenderRecord's public is now the shared scene's (ARCHITECTURE-V2 12.1a), so the position's new
+        // prose is asserted on the journaled DramaRender call rather than on RendersJson.
         Assert.NotNull(replacement.RendersJson);
-        Assert.Contains("slow smile", replacement.RendersJson!, StringComparison.Ordinal);
         Assert.DoesNotContain("holds his gaze", replacement.RendersJson!, StringComparison.Ordinal);
+        var calls = await harness.Db.Journal.LoadLlmCallsAsync(DramaStepHarness.SessionId);
+        var rerendered = calls.Where(call =>
+            string.Equals(call.StepId, replacement.StepId, StringComparison.Ordinal)
+            && string.Equals(call.Role, "DramaRender", StringComparison.Ordinal));
+        Assert.Contains(rerendered, call => call.ResponseText.Contains("slow smile", StringComparison.Ordinal));
         Assert.NotNull(replacement.VerificationJson);
-        Assert.Equal(4, await CountCallsAsync(harness, replacement.StepId));
+
+        // scene + render + verifier + close + extraction for the replacement attempt.
+        Assert.Equal(5, await CountCallsAsync(harness, replacement.StepId));
 
         var head = Assert.Single(await harness.Db.Journal.LoadCommittedStepsAsync(DramaStepHarness.SessionId));
         Assert.Equal(replacement.StepId, head.StepId);
         var session = await harness.Db.Sessions.GetSessionAsync(DramaStepHarness.SessionId);
         Assert.NotNull(session);
-        Assert.Equal(1, session!.HeadStepIndex);
+        Assert.Equal(2, session!.HeadStepIndex);
         Assert.Equal(replacement.StateHashAfter, session.HeadStateHash);
     }
 
@@ -74,21 +82,21 @@ public sealed class DramaRetryTests
             [DramaStepHarness.SmallTalk()],
             DramaStepHarness.RenderText,
             DramaStepHarness.VerifierPass,
-            DramaStepHarness.CloseText,
             DramaStepHarness.ExtractionEmpty,
+            DramaStepHarness.CloseText,
             DramaStepHarness.RenderText,
             DramaStepHarness.VerifierPass,
-            DramaStepHarness.CloseText,
-            DramaStepHarness.ExtractionEmpty);
+            DramaStepHarness.ExtractionEmpty,
+            DramaStepHarness.CloseText);
 
         var first = await harness.Orchestrator.PlayStepAsync(DramaStepHarness.SessionId);
         var superseded = Assert.Single(
             await harness.Db.Journal.LoadCommittedStepsAsync(DramaStepHarness.SessionId));
 
-        var retried = await harness.Orchestrator.RetryStepAsync(DramaStepHarness.SessionId, 1);
+        var retried = await harness.Orchestrator.RetryStepAsync(DramaStepHarness.SessionId, 2);
 
         Assert.Equal(DramaStepStatus.Committed, retried.Status);
-        Assert.Equal(1, retried.StepIndex);
+        Assert.Equal(2, retried.StepIndex);
         Assert.NotEqual(first.StepId, retried.StepId);
 
         var rows = await harness.Db.Journal.LoadStepsAsync(DramaStepHarness.SessionId);
@@ -108,7 +116,7 @@ public sealed class DramaRetryTests
         Assert.Equal(replacement.StepId, head.StepId);
         var session = await harness.Db.Sessions.GetSessionAsync(DramaStepHarness.SessionId);
         Assert.NotNull(session);
-        Assert.Equal(1, session!.HeadStepIndex);
+        Assert.Equal(2, session!.HeadStepIndex);
         Assert.Equal(replacement.StateHashAfter, session.HeadStateHash);
     }
 
@@ -120,8 +128,8 @@ public sealed class DramaRetryTests
             [DramaStepHarness.SmallTalk()],
             DramaStepHarness.RenderText,
             DramaStepHarness.VerifierPass,
-            DramaStepHarness.CloseText,
-            DramaStepHarness.ExtractionEmpty);
+            DramaStepHarness.ExtractionEmpty,
+            DramaStepHarness.CloseText);
 
         await harness.Orchestrator.PlayStepAsync(DramaStepHarness.SessionId);
 

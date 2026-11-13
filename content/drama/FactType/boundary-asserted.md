@@ -6,7 +6,7 @@ title: boundary-asserted
 ---
 
 ## Description
-Legacy semantic event 'boundary-asserted'.
+A character states and holds a limit in the scene: refuses an act, names what they will not do, and the other party accepts it. Not a passing hesitation, and not a limit stated and then overridden.
 
 ## Source
 - legacy: RPThemeSemanticEventMappings#ow-ev-boundary-asserted (boundary-asserted)
@@ -14,5 +14,5 @@ Legacy semantic event 'boundary-asserted'.
 
 ## Payload
 ```json
-{"category":"LoadBearing","outcomeClass":"Crossing","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).disposition.selfRegard, 3)"],"influence":[],"milestoneCandidate":false,"extractionHint":"Legacy semantic event \u0027boundary-asserted\u0027."}
+{"category":"LoadBearing","observability":"Observable","outcomeClass":"Crossing","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).disposition.selfRegard, 3)"],"influence":[],"milestoneCandidate":false,"extractionHint":"A character states and holds a limit in the scene: refuses an act, names what they will not do, and the other party accepts it. Not a passing hesitation, and not a limit stated and then overridden."}
 ```

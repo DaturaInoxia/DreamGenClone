@@ -268,7 +268,74 @@ public sealed class TempoSpanDirectiveTests
         Assert.DoesNotContain("Do not advance time, change the pacing, or introduce a new beat", text);
         // The tempo value must not reach position 2+, regardless of the chosen Tempo.
         Assert.DoesNotContain("HARD CONSTRAINT — Tempo:", text);
-        // Subsequent actors never receive a Span duration directive.
+        // Debug 088 (supersedes D-1 for non-final turns): position 2+ DO get the Span hold line
+        // so the completing actor cannot resolve the moment while the lead actor holds it.
+        Assert.Contains("HARD CONSTRAINT — Span: Scene.", text);
+        Assert.Contains("You are on turn 1 of 3 — establish it only. Do NOT bring the moment to its climax or conclusion this turn. End your response mid-action, before the resolution.", text);
+    }
+
+    [Theory]
+    [InlineData(SceneTempo.Linger)]
+    [InlineData(SceneTempo.Steady)]
+    [InlineData(SceneTempo.Push)]
+    [InlineData(SceneTempo.Leap)]
+    public async Task TempoDirective_SubsequentActor_FinalBeatTurn_NoSpanLine(SceneTempo tempo)
+    {
+        var dir = new SceneDirection
+        {
+            Pacing = SceneDirection.TempoBundle(tempo).Pacing,
+            BeatScope = BeatScope.Short,
+            TimeShift = SceneDirection.TempoBundle(tempo).TimeShift,
+            Granularity = SceneDirection.TempoBundle(tempo).Granularity,
+        };
+
+        // turnsInCurrentBeat=2 → beat position 3 of 3 → final beat turn: position 2+ receive no
+        // Span line so the moment can conclude (debug 088).
+        var text = await _slot.WriteAsync(
+            CreateContext(PromptVariant.Character, positionInTurn: 2, dir, turnsInCurrentBeat: 2), CancellationToken.None);
+
+        Assert.Contains("HARD CONSTRAINT — Subsequent actor: The first actor has set the pace", text);
+        Assert.DoesNotContain("HARD CONSTRAINT — Tempo:", text);
+        Assert.DoesNotContain("HARD CONSTRAINT — Span", text);
+    }
+
+    [Fact]
+    public async Task Span_ExplicitTurnBudget_RendersBudget()
+    {
+        var dir = new SceneDirection
+        {
+            Pacing = ScenePacing.Slow,
+            BeatScope = BeatScope.Short,
+            TimeShift = TimeShiftPolicy.None,
+            Granularity = NarrativeGranularity.Micro,
+            TurnBudget = 7,
+        };
+
+        var text = await _slot.WriteAsync(
+            CreateContext(PromptVariant.Character, positionInTurn: 1, dir, turnsInCurrentBeat: 0),
+            CancellationToken.None);
+
+        // Debug 088: an explicit turn budget replaces the Span preset mapping (Scene=3).
+        Assert.Contains("HARD CONSTRAINT — Span: Scene.", text);
+        Assert.Contains("You are on turn 1 of 7", text);
+    }
+
+    [Fact]
+    public async Task Span_MomentBudget1_SubsequentActor_NoSpanLine()
+    {
+        var dir = new SceneDirection
+        {
+            Pacing = ScenePacing.Slow,
+            BeatScope = BeatScope.Single,
+            TimeShift = TimeShiftPolicy.None,
+            Granularity = NarrativeGranularity.Micro,
+        };
+
+        // Budget 1 → every turn is the final beat turn → position 2+ get no Span line.
+        var text = await _slot.WriteAsync(
+            CreateContext(PromptVariant.Character, positionInTurn: 2, dir, turnsInCurrentBeat: 0),
+            CancellationToken.None);
+
         Assert.DoesNotContain("HARD CONSTRAINT — Span", text);
     }
 

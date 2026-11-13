@@ -32,5 +32,5 @@ A sudden spike of romantic or sexual tension.
 
 ## Payload
 ```json
-{"category":"Texture","outcomeClass":"Crossing","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).disposition.impulseControl, -1)","add(agent(a).disposition.selfRegard, -1)","add(agent(a).affect.tension, 3)"],"influence":[],"milestoneCandidate":false,"extractionHint":"A sudden spike of romantic or sexual tension."}
+{"category":"Texture","observability":"Interpretive","outcomeClass":"Crossing","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).disposition.impulseControl, -1)","add(agent(a).disposition.selfRegard, -1)","add(agent(a).affect.tension, 3)"],"influence":[],"milestoneCandidate":false,"extractionHint":"A sudden spike of romantic or sexual tension."}
 ```

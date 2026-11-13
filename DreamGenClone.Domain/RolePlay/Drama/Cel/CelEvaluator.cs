@@ -42,6 +42,13 @@ public interface ICelState
 
     bool IsPresent(string agentId);
 
+    /// <summary>
+    /// Whether the state knows the agent at all, whether or not it currently has a location. An unknown id is a
+    /// configuration error the CEL functions raise; an agent that exists but is off stage (no location) is a legitimate
+    /// state, and <c>together</c> answers false for it.
+    /// </summary>
+    bool HasAgent(string agentId);
+
     string? LocationOf(string agentId);
 
     IReadOnlyList<string> PresentAt(string locationId);

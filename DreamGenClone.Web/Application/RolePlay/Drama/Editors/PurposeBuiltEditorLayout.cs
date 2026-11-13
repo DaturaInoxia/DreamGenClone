@@ -45,6 +45,7 @@ public static class PurposeBuiltCardIds
     public const string HardLimits = "hard-limits";
     public const string StatedFacts = "stated-facts";
     public const string DefinitionVoice = "definition-voice";
+    public const string Appearance = "appearance";
 }
 
 /// <summary>
@@ -249,8 +250,8 @@ public static class PurposeBuiltEditors
             new PurposeBuiltCard(
                 PurposeBuiltCardIds.Situation,
                 "When it can happen",
-                "Only state and committed facts. Counts, steps, phases, and arc positions are not eligible evidence; interest may read recent.* and nothing else may.",
-                ["preconditions", "interest"]),
+                "Only state and committed facts. Counts, steps, phases, and arc positions are not eligible evidence; interest may read recent.* and nothing else may. The location is the place the beat happens in (empty: where the initiator is), and every bound role must be there or be brought by a declared move effect.",
+                ["preconditions", "interest", "location"]),
             new PurposeBuiltCard(
                 PurposeBuiltCardIds.Tags,
                 "Tags, agendas, and tendency terms",
@@ -393,7 +394,7 @@ public static class PurposeBuiltEditors
 
     private static PurposeBuiltEditorLayout CharacterDefinition() => new(
         CatalogKinds.CharacterDefinition,
-        "A character across scenarios: identity, the preset options each layer draws from, narrowing ranges, hard limits, backstory seeds, and voice.",
+        "A character across scenarios: identity, the preset options each layer draws from, narrowing ranges, hard limits, backstory seeds, voice, and the scenario-authored description, physical attributes, and base stats.",
         [
             new PurposeBuiltCard(
                 PurposeBuiltCardIds.Identity,
@@ -425,6 +426,11 @@ public static class PurposeBuiltEditors
                 "Voice",
                 "How this character sounds in prose. The renderer reads it with the selected presets.",
                 ["voice"]),
+            new PurposeBuiltCard(
+                PurposeBuiltCardIds.Appearance,
+                "Description and appearance",
+                "The scenario row's own descriptive material, carried unchanged. The prologue renders it so these people are themselves and not a generic couple. A generated background character has no scenario entry; its fields stay empty.",
+                ["description", "physicalAttributes", "baseStats"]),
         ],
         [DramaPreviewKinds.UsedBy]);
 }

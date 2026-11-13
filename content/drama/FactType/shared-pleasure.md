@@ -6,7 +6,7 @@ title: shared-pleasure
 ---
 
 ## Description
-Pleasure is shared between the participants.
+Two characters each experience pleasure in the same act and the prose shows both. Not one character's pleasure described from outside.
 
 ## Source
 - legacy: RPThemeSemanticEventMappings#sv-sem-2 (shared-pleasure)
@@ -15,5 +15,5 @@ Pleasure is shared between the participants.
 
 ## Payload
 ```json
-{"category":"LoadBearing","outcomeClass":"Crossing","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).sex.libido, 3)","add(agent(a).disposition.impulseControl, -2)"],"influence":[],"milestoneCandidate":false,"extractionHint":"Pleasure is shared between the participants."}
+{"category":"LoadBearing","observability":"Observable","outcomeClass":"Crossing","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).sex.libido, 3)","add(agent(a).disposition.impulseControl, -2)"],"influence":[],"milestoneCandidate":false,"extractionHint":"Two characters each experience pleasure in the same act and the prose shows both. Not one character\u0027s pleasure described from outside."}
 ```

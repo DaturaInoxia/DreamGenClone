@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using DreamGenClone.Domain.RolePlay.Drama;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 
 namespace DreamGenClone.SessionHarness.Headless;
@@ -17,7 +18,7 @@ public sealed record HeadlessRecipe(
     string SessionId,
     string TempoId,
     string TimeframeId,
-    string SceneLocationId,
+    IReadOnlyList<LocationDefinition> Locations,
     decimal TendencyInfluenceCap,
     IReadOnlyDictionary<string, decimal> LocationPrivacy,
     SessionSettings Settings,
@@ -91,7 +92,7 @@ public static class HeadlessRecipeLoader
         Require(recipe.SessionId, "sessionId");
         Require(recipe.TempoId, "tempoId");
         Require(recipe.TimeframeId, "timeframeId");
-        Require(recipe.SceneLocationId, "sceneLocationId");
+        Require(recipe.Locations, "locations");
         Require(recipe.State, "state");
         Require(recipe.Settings, "settings");
         Require(recipe.State.Arrangement, "state.arrangement");
@@ -104,11 +105,47 @@ public static class HeadlessRecipeLoader
                 $"headless recipe field 'tendencyInfluenceCap': {recipe.TendencyInfluenceCap} is outside 0..1.");
         }
 
-        if (!recipe.LocationPrivacy.ContainsKey(recipe.SceneLocationId))
+        // ARCHITECTURE-V2 section 16.1: the place map is scenario data, so a recipe declares it once and every other
+        // location reference (privacy, the cast's starting presence) must resolve against it. A missing declaration
+        // cannot be defaulted to "no adjacency", which would silently make every prose move unreachable.
+        if (recipe.Locations.Count == 0)
         {
             throw new DramaConfigurationException(
                 "DRAMA-CFG-002",
-                $"headless recipe locationPrivacy has no entry for the scene location '{recipe.SceneLocationId}'.");
+                "headless recipe field 'locations' is empty: the scenario's declared places are required.");
+        }
+
+        var declared = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var location in recipe.Locations)
+        {
+            Require(location.Id, "locations[].id");
+            if (!declared.Add(location.Id))
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"headless recipe declares the location '{location.Id}' more than once.");
+            }
+        }
+
+        foreach (var pair in recipe.LocationPrivacy)
+        {
+            if (!declared.Contains(pair.Key))
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"headless recipe locationPrivacy names '{pair.Key}', which the recipe's 'locations' do not declare.");
+            }
+        }
+
+        foreach (var agent in recipe.State.Agents)
+        {
+            if (agent.LocationId is not null && !declared.Contains(agent.LocationId))
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"headless recipe agent '{agent.AgentId}' starts at '{agent.LocationId}', which the recipe's "
+                    + "'locations' do not declare.");
+            }
         }
 
         Require(recipe.State.Agents, "state.agents");

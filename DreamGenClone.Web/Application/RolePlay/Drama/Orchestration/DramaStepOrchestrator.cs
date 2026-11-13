@@ -50,6 +50,7 @@ public sealed partial class DramaStepOrchestrator
     private const string ContractIssuedEvent = DramaDebugEvents.ContractIssued;
     private const string ExtractionResultEvent = DramaDebugEvents.ExtractionResult;
     private const string ProseDeviationEvent = DramaDebugEvents.ProseDeviation;
+    private const string CastOffStageEvent = DramaDebugEvents.CastOffStage;
     private const string StepCommittedEvent = DramaDebugEvents.StepCommitted;
     private const string StepFailedEvent = DramaDebugEvents.StepFailed;
     private const string ProjectionFailedEvent = DramaDebugEvents.ProjectionFailed;
@@ -122,8 +123,20 @@ public sealed partial class DramaStepOrchestrator
         var stepIndex = session.HeadStepIndex + 1;
         var attempt = await NextAttemptAsync(session.SessionId, stepIndex, cancellationToken);
         var stepId = BuildStepId(session.SessionId, stepIndex, attempt);
+        // Step 1 of every session is the scenario's prologue: it is SCHEDULED, never drawn (the selector is never asked
+        // to choose it). The prologue RE-ISSUES as another Opening step while any of its declared aspects is still
+        // unestablished; that decision is made from committed facts, never from a step counter. Once the last committed
+        // step is not the prologue, the prologue is never drawn again: ordinary play has begun and the selector excludes
+        // its storylet. A session whose completion is already scheduled still opens with its prologue first.
+        var prologueMissing = PrologueAspectProgress.Missing(catalog.Setup, head);
+        var lastStepWasOpening = committedSteps.Count > 0
+            && committedSteps[^1].Kind == DramaStepKind.Opening;
         var kind = DramaStepKind.Moment;
-        if (head.Completion?.ClosingStoryletId is not null)
+        if (head.StepIndex == 0 || (lastStepWasOpening && prologueMissing.Count > 0))
+        {
+            kind = DramaStepKind.Opening;
+        }
+        else if (head.Completion?.ClosingStoryletId is not null)
         {
             kind = DramaStepKind.Closing;
         }
@@ -233,7 +246,27 @@ public sealed partial class DramaStepOrchestrator
         var seed = RandomStreams.AttemptSeed((ulong)session.SeedValue, journal.Attempt);
         var clockStart = head.Clock.Minute;
         var closing = journal.Kind == DramaStepKind.Closing;
+        var opening = journal.Kind == DramaStepKind.Opening;
         var recent = BuildRecentWindow(committedSteps, catalog);
+
+        // Prologue safety diagnostic (not a length limit): a prologue re-issues until its declared aspects are on the
+        // page, and after MaxBeats Opening beats a still-missing aspect means the prose never delivered what the opening
+        // asked for. Fail the step with a named error listing every missing code and description instead of looping.
+        if (opening)
+        {
+            var missingAspects = PrologueAspectProgress.Missing(catalog.Setup, head);
+            var openingBeats = CountOpeningBeats(committedSteps);
+            if (missingAspects.Count > 0 && openingBeats >= PrologueAspectProgress.MaxBeats)
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-PRO-001",
+                    PrologueAspectProgress.DescribeMissing(
+                        openingBeats,
+                        missingAspects,
+                        PrologueAspectProgress.Declared(catalog.Setup).Count));
+            }
+        }
+
         int clockEnd;
 
         // --- Stage 0: advance the clock (WorldAdvancer). A closing step is an epilogue: it does not advance it. ---
@@ -243,8 +276,12 @@ public sealed partial class DramaStepOrchestrator
         }
         else
         {
-            var advanceTempoId = ResolveAdvanceTempo(committedSteps, catalog);
-            var advanceDuration = ResolveAdvanceDuration(committedSteps, catalog, granularity);
+            var advanceTempoId = opening && committedSteps.Count == 0
+                ? catalog.Prologue.Storylet.Payload.Tempo
+                : ResolveAdvanceTempo(committedSteps, catalog);
+            var advanceDuration = opening && committedSteps.Count == 0
+                ? (Scene: catalog.Prologue.Storylet.Payload.Duration, Gap: catalog.Prologue.Storylet.Payload.Gap)
+                : ResolveAdvanceDuration(committedSteps, catalog, granularity);
             var advance = WorldAdvancer.Advance(
                 head.Clock,
                 advanceTempoId,
@@ -312,7 +349,7 @@ public sealed partial class DramaStepOrchestrator
             DramaDebugEvents.IntentionsComputedEvent(sessionId, journal.StepId, intentions),
             cancellationToken);
 
-        // --- Stage 2: select (a closing step forces the storylet completion scheduled). ---
+        // --- Stage 2: select (a closing step forces the storylet completion scheduled; an opening step is scheduled too). ---
         journal.Stage = "select";
         string? picked = request.PickedStoryletId;
         if (closing)
@@ -328,37 +365,116 @@ public sealed partial class DramaStepOrchestrator
             picked = scheduledCompletion.ClosingStoryletId;
         }
 
-        var intensityWindow = IntensityExecutor.PermittedWindow(catalog.Timeframe, clockEnd, settings.Intensity);
-        var candidates = closing ? catalog.Storylets : NonClosingStorylets(catalog.Storylets);
-        var selection = StoryletSelector.Select(new SelectionRequest(
-            candidates,
-            agents,
-            intentions,
-            driftCel,
-            driftState.Cooldowns,
-            catalog.BoundaryRules,
-            catalog.TendencyBundles,
-            settings,
-            catalog.Engine.TendencyInfluenceCap,
-            intensityWindow,
-            session.ScenarioId,
-            picked,
-            journal.StepIndex,
-            seed,
-            NextIndex(driftState, StoryletSelector.SelectStream),
-            NextIndex(driftState, StoryletSelector.TiebreakStream)));
+        StoryletEntry storylet;
+        SortedDictionary<string, string> bindings;
+        IReadOnlyList<string> boundaryRuleIds;
+        string sceneLocation;
+        IReadOnlyList<string> arrivedAgentIds = [];
+        if (opening)
+        {
+            // The prologue is not selected: it is the scenario's own establishing beat, derived from its setup, and the
+            // selector is never asked to choose it. It re-issues until its declared aspects are established, so an
+            // operator pick for any prologue beat is rejected rather than silently replaced.
+            if (picked is not null)
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-SEL-001",
+                    $"Step {journal.StepIndex} is the scenario's prologue (the session opens with it, scheduled and never "
+                    + "drawn), so storylet "
+                    + $"'{picked}' cannot be selected for it. The prologue is derived from the scenario setup and is "
+                    + "scheduled, never drawn.");
+            }
 
-        journal.Draws.AddRange(selection.Draws);
-        journal.EligibilityJson = Serialize(selection.Report);
+            storylet = catalog.Prologue.Storylet;
+            bindings = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            foreach (var pair in catalog.Prologue.Bindings)
+            {
+                bindings[pair.Key] = pair.Value;
+            }
 
-        await _debugEvents.WriteAsync(
-            DramaDebugEvents.StoryletSelectedEvent(sessionId, journal.StepId, selection.Report),
-            cancellationToken);
+            boundaryRuleIds = catalog.Setup.BoundaryRuleIds;
+            // The prologue is not selected; it happens where its people already are, the place the derived prologue
+            // resolves from the scenario's own opening (PrologueBuilder validates that they are there).
+            sceneLocation = catalog.Prologue.LocationId;
+        }
+        else
+        {
+            var intensityWindow = IntensityExecutor.PermittedWindow(catalog.Timeframe, clockEnd, settings.Intensity);
+            var candidates = closing
+                ? catalog.Storylets
+                : SelectableStorylets(catalog.Storylets, catalog.Prologue.StoryletId);
+
+            // An operator may deliberately play a closed arc's closing storylet as a MOMENT beat while the story
+            // continues; it is not the session's ending unless completion scheduled it.
+            if (!closing && picked is not null)
+            {
+                candidates = IncludePickedClosing(catalog, candidates, picked);
+            }
+            var selection = StoryletSelector.Select(new SelectionRequest(
+                candidates,
+                agents,
+                intentions,
+                driftCel,
+                driftState.Cooldowns,
+                catalog.BoundaryRules,
+                catalog.TendencyBundles,
+                settings,
+                catalog.Engine.TendencyInfluenceCap,
+                intensityWindow,
+                session.ScenarioId,
+                picked,
+                journal.StepIndex,
+                seed,
+                NextIndex(driftState, StoryletSelector.SelectStream),
+                NextIndex(driftState, StoryletSelector.TiebreakStream),
+                catalog.Setup.Locations));
+
+            journal.Draws.AddRange(selection.Draws);
+            journal.EligibilityJson = Serialize(selection.Report);
+
+            var eligibleCount = 0;
+            var blocked = new List<string>();
+            foreach (var candidate in selection.Report.Candidates)
+            {
+                if (candidate.Eligible)
+                {
+                    eligibleCount++;
+                }
+                else
+                {
+                    blocked.Add(candidate.StoryletId);
+                }
+            }
+
+            if (eligibleCount < 2)
+            {
+                // Journaled, not a failure: the ambient floor should keep this from happening, and when it does the
+                // diagnostic names the blocked set instead of leaving a one-candidate step invisible.
+                await _debugEvents.WriteAsync(
+                    DramaDebugEvents.ThinEligibilityEvent(
+                        sessionId,
+                        journal.StepId,
+                        journal.StepIndex,
+                        eligibleCount,
+                        blocked),
+                    cancellationToken);
+            }
+
+            await _debugEvents.WriteAsync(
+                DramaDebugEvents.StoryletSelectedEvent(sessionId, journal.StepId, selection.Report),
+                cancellationToken);
+
+            storylet = selection.Storylet;
+            bindings = selection.Bindings;
+            boundaryRuleIds = selection.BoundaryRuleIds;
+            // ARCHITECTURE-V2 section 16.1 rule 1: the beat's place is resolved ONCE, in selection, from the storylet's
+            // declared location or the initiator's place; the plan records it and everything downstream reads that value.
+            sceneLocation = selection.SceneLocationId;
+            arrivedAgentIds = selection.ArrivedAgentIds;
+        }
 
         // --- Stage 3: bind (the selector's binding is validated against the cast and the session's controls). ---
         journal.Stage = "bind";
-        var storylet = selection.Storylet;
-        var bindings = selection.Bindings;
         var controls = ResolveControls(bindings, driftState, settings);
 
         // --- Stage 4: intensity and contracts, then the plan (the plan records every draw). ---
@@ -390,8 +506,19 @@ public sealed partial class DramaStepOrchestrator
             tempo,
             storylet.Payload.Tempo,
             intensity.Rung,
-            selection.BoundaryRuleIds,
-            controls));
+            boundaryRuleIds,
+            controls,
+            AgentDisplayNames(driftState)));
+
+        // The prologue's declared aspects are must-include clauses for the writer. A re-issued prologue asks only for
+        // the aspects its earlier beats did not establish: the storylet carries every declared aspect, and this replaces
+        // that set with the missing subset (never none when the beat is being played at all).
+        if (opening)
+        {
+            contracts = PrologueAspectProgress.ForStep(
+                contracts,
+                PrologueAspectProgress.Missing(catalog.Setup, head));
+        }
 
         var plan = new StepPlan(
             journal.StepId,
@@ -400,6 +527,8 @@ public sealed partial class DramaStepOrchestrator
             clockEnd,
             storylet.Id,
             storylet.Version,
+            sceneLocation,
+            arrivedAgentIds,
             bindings,
             checks.Checks,
             contracts.Positions,
@@ -428,8 +557,10 @@ public sealed partial class DramaStepOrchestrator
 
         // --- Stage 5: views and prompts. ---
         journal.Stage = "views";
-        var sceneLocation = ResolveSceneLocation(storylet, bindings, driftState);
-        var presence = AgentPresence.ForState(driftState, sceneLocation);
+        // The place comes from the plan and nowhere else: the render-time derivation from the initiator's current
+        // location (the pre-amendment ResolveSceneLocation) is what let a beat be written in a room the state never
+        // recorded (ARCHITECTURE-V2 section 16.1 rule 1).
+        var presence = AgentPresence.ForState(driftState, sceneLocation, arrivedAgentIds);
         var format = ChannelFormat.FromSettings(catalog.Engine.ChannelFormat);
         var views = ViewBuilder.Build(new ViewRequest(
             driftState,
@@ -441,7 +572,9 @@ public sealed partial class DramaStepOrchestrator
             intentions,
             sceneLocation,
             catalog.Timeframe.HistoryWindow,
-            catalog.Voices));
+            catalog.Voices,
+            catalog.FactTypes,
+            catalog.Setup));
 
         journal.Stage = "prompts";
         var repairPositions = BuildRepairPositions(
@@ -451,18 +584,30 @@ public sealed partial class DramaStepOrchestrator
             views,
             plan.Positions,
             request,
-            format);
+            format,
+            opening,
+            // The state clock this moment happens at: the advanced clock the plan commits (the same value the reader
+            // transcript stamps the step with), never a clock the render is asked to advance itself (A5-01).
+            plan.ClockEnd);
 
         // --- Stages 6-7: render, verify, and repair (RepairLoop); then the reader close. ---
         IReadOnlyList<RenderRecord> renders = [];
-        IReadOnlyList<PositionRender> renderTexts = [];
+        string sceneText = string.Empty;
         string? closeText = null;
         string? closeCallId = null;
         var positions = repairPositions;
+        // T-S2-38 amendment: extraction and reconciliation run INSIDE the repair loop, as its prose gate. A contradiction
+        // therefore spends one repair attempt (a scene re-render with the violation feedback) before the class policy
+        // can fail the step; this state is the LAST pass the gate judged, which is the pass that commits (or the pass
+        // the original DRAMA-EXT-001 failure names).
+        ProseGateState? gate = null;
 
         if (positions.Count > 0)
         {
             journal.Stage = "render-verify";
+            var sceneMemory = BuildSceneMemory(committedSteps, journal.StepIndex);
+            gate = new ProseGateState();
+            var gateState = gate;
             var outcome = await _repairLoop.RunAsync(
                 new RepairRequest(
                     sessionId,
@@ -471,15 +616,26 @@ public sealed partial class DramaStepOrchestrator
                     presence,
                     catalog.BoundaryRules,
                     catalog.Policy,
-                    format),
+                    format,
+                    BuildScenePrompt(catalog, plan, presence, driftState, sceneLocation, opening, sceneMemory, closing),
+                    Gate: (pass, ct) => RunProseGateAsync(
+                        sessionId,
+                        journal.StepId,
+                        plan,
+                        catalog,
+                        driftState,
+                        opening,
+                        gateState,
+                        pass,
+                        ct)),
                 cancellationToken);
 
             journal.Attempts.AddRange(outcome.Attempts);
             journal.Calls.AddRange(outcome.Calls);
-            journal.VerificationJson = Serialize(new { attempts = journal.Attempts });
 
             if (outcome is RepairOutcome.Rejected rejected)
             {
+                journal.VerificationJson = Serialize(new { attempts = journal.Attempts });
                 await JournalFailureAsync(session, journal, rejected.Code, rejected.Message, cancellationToken);
                 return DramaStepResult.Failed(
                     journal.StepId,
@@ -490,50 +646,82 @@ public sealed partial class DramaStepOrchestrator
             }
 
             renders = outcome.Renders;
-            renderTexts = outcome.RenderTexts;
+            sceneText = outcome.Scene;
+
+            // The loop calls the gate on every pass it would otherwise decide, so a non-rejected outcome with positions
+            // always carries the gate's last pass. A missing one is a programming error, never a silent second extraction.
+            if (gate.Reconciliation is null)
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"Step '{journal.StepId}' committed without the prose gate judging its last pass; the repair loop "
+                    + "must run the gate before it returns a committable outcome.");
+            }
 
             journal.Stage = "close";
-            var close = await CloseAsync(sessionId, journal.StepId, plan, storylet, intensity, catalog, renders, cancellationToken);
+            var close = await CloseAsync(
+                sessionId,
+                journal.StepId,
+                plan,
+                storylet,
+                intensity,
+                catalog,
+                renders,
+                outcome.Scene,
+                sceneLocation,
+                presence,
+                driftState,
+                cancellationToken);
             journal.Calls.Add(close.Call);
             closeText = close.Text;
             closeCallId = close.Call.CallId;
-            journal.RendersJson = Serialize(new { renders, close = closeText });
+            journal.RendersJson = Serialize(StepProse.From(outcome.Scene, plan.Positions, renders, closeText));
             EnsureCloseObeysBoundaries(closeText, catalog.BoundaryRules);
         }
         else
         {
-            journal.Kind = closing ? DramaStepKind.Closing : DramaStepKind.TimeSkip;
+            if (journal.Kind == DramaStepKind.Moment)
+            {
+                journal.Kind = DramaStepKind.TimeSkip;
+            }
         }
 
-        // --- Stages 8-9: extraction and reconciliation. ---
+        // --- Stages 8-9: the reconciliation the gate produced for the committed pass. ---
         var acceptedProseFacts = new List<Fact>();
+        var withheldOutcomes = new List<string>();
+        // The committed pass's gate result, kept past the block so the cast-off-stage guard can re-serialize the same
+        // verification record with its extra deviation (ARCHITECTURE-V2 section 16.1 rule 6).
+        ExtractionCallResult? committedExtraction = null;
+        IReadOnlyList<ExtractionDiscard> committedDiscards = [];
+        ReconciliationResult? committedReconciliation = null;
         if (positions.Count > 0)
         {
-            journal.Stage = "extraction";
-            var extractionPositions = BuildExtractionPositions(plan.Positions, renderTexts, driftState);
-            var extraction = await _extraction.ExtractAsync(
-                new ExtractionRequest(
-                    sessionId,
-                    journal.StepId,
-                    journal.StepIndex,
-                    clockEnd,
-                    extractionPositions,
-                    plan.Checks,
-                    catalog.LoadBearingFactTypes),
-                cancellationToken);
-            journal.Calls.AddRange(extraction.Calls);
-
+            // The close has already run, as it did when extraction followed it; a contradiction that survives the repair
+            // budget fails here, with the same code and message the fatal path always used.
             journal.Stage = "reconcile";
-            var verificationRecord = journal.Attempts[journal.Attempts.Count - 1];
-            var reconciliation = FactReconciler.Reconcile(new ReconciliationRequest(
-                plan,
-                extraction.Facts,
-                catalog.LoadBearingFactTypes,
-                verificationRecord,
-                catalog.Policy));
+            var committed = gate!;
+            var extraction = committed.Extraction;
+            var extractionDiscards = committed.Discards;
+            var extractedFacts = committed.Facts;
+            var reconciliation = committed.Reconciliation;
+            committedExtraction = extraction;
+            committedDiscards = extractionDiscards;
+            committedReconciliation = reconciliation;
+
+            // A8-01 / ARCHITECTURE-V2 section 14 (amended 2026-11-10): a planned lands outcome the extraction did not
+            // confirm is a deviation, not a failed step. The branch's effects must NOT be committed - the prose the
+            // reader saw did not show that branch - so every unconfirmed check id goes to the committer's withheld set
+            // and every withheld Interpretive claim's fact-type key joins it. The step commits; the prose stands.
+            withheldOutcomes.AddRange(committed.Withheld);
 
             await _debugEvents.WriteAsync(
-                DramaDebugEvents.ExtractionResultEvent(sessionId, journal.StepId, extraction.Facts, reconciliation),
+                DramaDebugEvents.ExtractionResultEvent(
+                    sessionId,
+                    journal.StepId,
+                    extractedFacts,
+                    reconciliation,
+                    extractionDiscards,
+                    extraction.Unusable),
                 cancellationToken);
 
             foreach (var deviation in reconciliation.Deviations)
@@ -558,16 +746,13 @@ public sealed partial class DramaStepOrchestrator
                 }
             }
 
-            journal.VerificationJson = Serialize(new
-            {
-                attempts = journal.Attempts,
-                reconciliation = new
-                {
-                    violations = reconciliation.Violations,
-                    deviations = reconciliation.Deviations,
-                    rejected = reconciliation.Rejected,
-                },
-            });
+            journal.VerificationJson = SerializeReconciliation(
+                journal.Attempts,
+                extraction,
+                extractionDiscards,
+                reconciliation,
+                withheldOutcomes,
+                presenceRejections: null);
 
             if (rejecting.Count > 0)
             {
@@ -598,10 +783,99 @@ public sealed partial class DramaStepOrchestrator
                 catalog.Timeframe,
                 settings,
                 catalog.LocationPrivacy,
+                catalog.Locations,
                 recent,
                 sceneLocation,
-                factIds),
+                factIds,
+                withheldOutcomes),
             acceptedProseFacts);
+
+        // ARCHITECTURE-V2 section 16.1 rule 6 (added 2026-11-10): a committed state must never leave the whole principal
+        // cast off stage silently. The live defect (session 3b52193b) left Becky and Ken LocationId null from step 2 and
+        // the engine kept committing ambient/world beats with nobody to cast: no error, no warning. This is a WARNING,
+        // never a step failure (a story's very end may legitimately empty the stage); it names the agents and, when the
+        // seeded Presence policy accepts deviations, journals it as one.
+        var castOffStage = CastPresence.AllPrincipalsOffStage(commit.State, catalog.Setup.Cast);
+        ProseDeviation? castOffStageDeviation = null;
+        if (castOffStage.Count > 0)
+        {
+            if (catalog.Policy.PerClass.TryGetValue(
+                    VerificationClasses.Name(VerificationClass.Presence),
+                    out var presencePolicy)
+                && presencePolicy == VerifierAction.AcceptWithDeviation)
+            {
+                castOffStageDeviation = new ProseDeviation(
+                    castOffStage[0],
+                    VerificationClass.Presence,
+                    presencePolicy,
+                    VerificationKinds.Evidence(
+                        VerificationKinds.CastOffStage,
+                        $"every principal character is off stage after step {journal.StepIndex} "
+                        + $"({string.Join(", ", castOffStage)}); only the background cast remains. The step is not failed "
+                        + "- an ending may legitimately empty the stage - but the shape is never silent."));
+            }
+
+            var named = new List<DramaDebugEvents.OffStageAgent>(castOffStage.Count);
+            foreach (var agentId in castOffStage)
+            {
+                var displayName = agentId;
+                foreach (var member in catalog.Setup.Cast)
+                {
+                    if (string.Equals(member.AgentId, agentId, StringComparison.Ordinal))
+                    {
+                        displayName = member.DisplayName;
+                        break;
+                    }
+                }
+
+                named.Add(new DramaDebugEvents.OffStageAgent(agentId, displayName));
+            }
+
+            await _debugEvents.WriteAsync(
+                DramaDebugEvents.CastOffStageEvent(
+                    sessionId,
+                    journal.StepId,
+                    journal.StepIndex,
+                    named,
+                    castOffStageDeviation is not null),
+                cancellationToken);
+        }
+
+        // ARCHITECTURE-V2 section 16.1 rule 4: a prose movement the world model refused is a journaled deviation, never
+        // a silent ignore and never a step failure. It is recorded with the rest of the step's verification so the
+        // operator can see why somebody the prose moved did not move in state.
+        if (commit.PresenceRejections.Count > 0)
+        {
+            foreach (var rejection in commit.PresenceRejections)
+            {
+                await _debugEvents.WriteAsync(
+                    DramaDebugEvents.ProseDeviationEvent(
+                        sessionId,
+                        journal.StepId,
+                        rejection.AgentId,
+                        VerificationClass.Presence,
+                        VerifierAction.AcceptWithDeviation,
+                        VerificationKinds.Evidence(
+                            VerificationKinds.PresenceRejected,
+                            $"{rejection.Code}: {rejection.Reason}")),
+                    cancellationToken);
+            }
+        }
+
+        if (commit.PresenceRejections.Count > 0 || castOffStageDeviation is not null)
+        {
+            if (committedReconciliation is not null && committedExtraction is not null)
+            {
+                journal.VerificationJson = SerializeReconciliation(
+                    journal.Attempts,
+                    committedExtraction,
+                    committedDiscards,
+                    committedReconciliation,
+                    withheldOutcomes,
+                    commit.PresenceRejections.Count > 0 ? commit.PresenceRejections : null,
+                    castOffStageDeviation is null ? null : [castOffStageDeviation]);
+            }
+        }
 
         // --- Stage 12: completion (scheduling is folded into the committed state; the closing step completes it). ---
         journal.Stage = "completion";
@@ -609,7 +883,22 @@ public sealed partial class DramaStepOrchestrator
             commit.State,
             catalog.Timeframe,
             catalog.Storylets,
-            closing));
+            closing,
+            catalog.Recognizers));
+
+        if (completion.Decision == CompletionDecision.None
+            && completion.Reason.Contains("no closing storylet declares", StringComparison.Ordinal))
+        {
+            // A reached basin with no covering closing is logged, not failed: play continues.
+            await _debugEvents.WriteAsync(
+                DramaDebugEvents.CompletionDeferredEvent(
+                    sessionId,
+                    journal.StepId,
+                    journal.StepIndex,
+                    completion.BasinKeys,
+                    completion.Reason),
+                cancellationToken);
+        }
 
         var finalState = commit.State;
         var completed = false;
@@ -781,15 +1070,37 @@ public sealed partial class DramaStepOrchestrator
         IntensityDecision intensity,
         DramaStepCatalog catalog,
         IReadOnlyList<RenderRecord> renders,
+        string sceneText,
+        string sceneLocation,
+        IReadOnlyList<AgentPresence> presence,
+        DramaState state,
         CancellationToken cancellationToken)
     {
+        string? description = null;
+        string? label = null;
+        foreach (var location in catalog.Setup.Locations)
+        {
+            if (string.Equals(location.Id, sceneLocation, StringComparison.Ordinal))
+            {
+                description = location.Description;
+                label = location.Label;
+                break;
+            }
+        }
+
         var prompt = DramaPromptBuilder.BuildClose(new DramaPromptBuilder.ClosePromptRequest(
             plan.StepIndex,
             plan.TempoId,
             storylet.Payload.Contract.StopCondition,
             catalog.Style,
             intensity.Definition,
-            renders));
+            renders,
+            sceneText,
+            sceneLocation,
+            description,
+            PresentAgents(presence, state, plan.StepId),
+            label,
+            plan.Positions.Count > 0 ? plan.Positions[0].Contract.ResolvedOutcomes : null));
 
         var result = await _close.CloseAsync(
             new CloseRequest(sessionId, stepId, prompt.SystemText, prompt.Text),
@@ -804,7 +1115,9 @@ public sealed partial class DramaStepOrchestrator
         IReadOnlyList<ActorView> views,
         IReadOnlyList<PositionPlan> positions,
         DramaStepRequest request,
-        ChannelFormat format)
+        ChannelFormat format,
+        bool isPrologue,
+        int clockMinute)
     {
         var result = new List<RepairPosition>(views.Count);
         var operatorPositions = new SortedSet<string>(StringComparer.Ordinal);
@@ -841,7 +1154,10 @@ public sealed partial class DramaStepOrchestrator
                 catalog.Engine,
                 catalog.Style,
                 RequireRung(catalog, position.Contract.IntensityCeiling),
-                voice));
+                voice,
+                isPrologue,
+                catalog.Timeframe,
+                clockMinute));
 
             result.Add(new RepairPosition.Engine(
                 position,
@@ -867,6 +1183,122 @@ public sealed partial class DramaStepOrchestrator
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// ARCHITECTURE-V2 12.1a: builds the ONE scene prompt the step renders before its position prompts. The contract is
+    /// the plan's first position contract (the plan has no plan-level contract; positions are in the deterministic role
+    /// order <see cref="ContractBuilder"/> assigns), with ONE change: its word target is the scene band, not position
+    /// zero's band. The scene renders every position's part of the beat and the close, so position zero's 200-400 cannot
+    /// describe it; <see cref="ContractBuilder.SceneWordBand"/> derives the band from the positions and the policy
+    /// tolerance, and the deterministic and model verifiers are handed the same band. The place is the step's scene
+    /// location, and the cast is the agents actually present there.
+    /// </summary>
+    private static ScenePrompt BuildScenePrompt(
+        DramaStepCatalog catalog,
+        StepPlan plan,
+        IReadOnlyList<AgentPresence> presence,
+        DramaState state,
+        string sceneLocation,
+        bool isPrologue,
+        SceneMemory? memory,
+        bool isClosing)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(plan);
+        ArgumentNullException.ThrowIfNull(presence);
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentException.ThrowIfNullOrWhiteSpace(sceneLocation);
+
+        if (plan.Positions.Count == 0)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Step '{plan.StepId}' has no position; the scene render needs the plan's beat contract.");
+        }
+
+        var present = PresentAgents(presence, state, plan.StepId);
+
+        // The prompt states the band the verifier enforces: the sum of the rendering positions plus the close allowance,
+        // already widened by the configured tolerance (see ContractBuilder.SceneWordBand's design-gap note). The live
+        // failure wrote against "Words: 200-400" while the verifier rejected 662 against 170-460.
+        var sceneBand = ContractBuilder.SceneWordBand(
+            plan.Positions,
+            catalog.Policy.Deterministic.WordBandTolerancePercent);
+        var sceneContract = plan.Positions[0].Contract with { WordTarget = sceneBand };
+
+        return DramaScenePromptBuilder.Build(new ScenePromptRequest(
+            sceneContract,
+            catalog.Setup,
+            sceneLocation,
+            present,
+            catalog.Voices,
+            catalog.Engine,
+            catalog.Style,
+            RequireRung(catalog, plan.Rung),
+            isPrologue ? catalog.Prologue : null,
+            catalog.Timeframe,
+            plan.ClockEnd,
+            memory,
+            isClosing));
+    }
+
+    /// <summary>The agents actually present at the scene location, with the role the render names.</summary>
+    private static IReadOnlyList<PresentAgent> PresentAgents(
+        IReadOnlyList<AgentPresence> presence,
+        DramaState state,
+        string stepId)
+    {
+        var present = new List<PresentAgent>(presence.Count);
+        foreach (var agent in presence)
+        {
+            if (!agent.Present)
+            {
+                continue;
+            }
+
+            if (!state.Agents.TryGetValue(agent.AgentId, out var runtime))
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"Step '{stepId}' has present agent '{agent.AgentId}' with no runtime state; the render cannot name "
+                    + "its role.");
+            }
+
+            present.Add(new PresentAgent(agent.AgentId, agent.DisplayName, runtime.Role));
+        }
+
+        return present;
+    }
+
+    /// <summary>
+    /// The most recent committed prose before this step, read from the already loaded committed rows' <c>RendersJson</c>
+    /// (no extra query): the previous scene and its close, so the scene writer continues instead of opening cold. The
+    /// first rendered step has none; a previous step with no payload, or an empty scene and no close, yields no block.
+    /// </summary>
+    private static SceneMemory? BuildSceneMemory(IReadOnlyList<DramaStepRecord> committedSteps, int stepIndex)
+    {
+        if (stepIndex <= 1)
+        {
+            return null;
+        }
+
+        for (var i = committedSteps.Count - 1; i >= 0; i--)
+        {
+            var step = committedSteps[i];
+            if (step.StepIndex >= stepIndex || step.Kind == DramaStepKind.Genesis || step.RendersJson is null)
+            {
+                continue;
+            }
+
+            var prose = StepProse.Parse(step.RendersJson, $"Committed step {step.StepIndex}");
+            if (!string.IsNullOrWhiteSpace(prose.Scene) || !string.IsNullOrWhiteSpace(prose.Close))
+            {
+                return new SceneMemory(prose.Scene, prose.Close);
+            }
+        }
+
+        return null;
     }
 
     private static IntensityRung RequireRung(DramaStepCatalog catalog, int rung)
@@ -899,32 +1331,89 @@ public sealed partial class DramaStepOrchestrator
             $"The step plan has no position for the view's agent '{agentId}'.");
     }
 
+    /// <summary>
+    /// The extraction inputs: one per rendered position, in render order. ARCHITECTURE-V2 12.1 lets a step render only
+    /// the positions whose character is at the scene location, so a plan position that was skipped has no prose and is
+    /// not extracted; a render that names no plan position is still a plan/render disagreement.
+    /// <para>
+    /// S1-2: the extractor sees reader-visible text only. An engine position's <c>&lt;public&gt;</c> is the shared scene
+    /// (discarded here, carried once in <see cref="ExtractionRequest.SceneText"/>), so the position contributes its
+    /// covert and private channels. An operator position's public text IS its own and remains reader-visible.
+    /// </para>
+    /// </summary>
     private static IReadOnlyList<ExtractionPosition> BuildExtractionPositions(
         IReadOnlyList<PositionPlan> positions,
-        IReadOnlyList<PositionRender> renderTexts,
-        DramaState state)
+        IReadOnlyList<RenderRecord> renders,
+        DramaState state,
+        string sceneText)
     {
-        var texts = new SortedDictionary<string, string>(StringComparer.Ordinal);
-        foreach (var render in renderTexts)
-        {
-            texts[render.AgentId] = render.RawText;
-        }
-
-        var result = new List<ExtractionPosition>(positions.Count);
+        var plans = new SortedDictionary<string, PositionPlan>(StringComparer.Ordinal);
         foreach (var position in positions)
         {
-            if (!texts.TryGetValue(position.AgentId, out var text))
+            plans[position.AgentId] = position;
+        }
+
+        var result = new List<ExtractionPosition>(renders.Count);
+        foreach (var render in renders)
+        {
+            if (!plans.TryGetValue(render.AgentId, out var position))
             {
                 throw new DramaConfigurationException(
                     "DRAMA-CFG-002",
-                    $"The step has no render text for position '{position.AgentId}'; extraction needs every position.");
+                    $"The step has a render text for agent '{render.AgentId}', which is not a plan position; extraction "
+                    + "needs the position's control.");
             }
 
-            var displayName = state.Agents.TryGetValue(position.AgentId, out var agent) ? agent.DisplayName : position.AgentId;
-            result.Add(new ExtractionPosition(position.AgentId, displayName, position.Control, text));
+            var displayName = state.Agents.TryGetValue(render.AgentId, out var agent) ? agent.DisplayName : render.AgentId;
+            var ownPublic = position.Control == AgentControl.Operator || string.IsNullOrWhiteSpace(sceneText)
+                ? render.Public
+                : string.Empty;
+            var covertPrivate = CovertPrivateText(render);
+            var readerVisible = JoinVisible(ownPublic, covertPrivate);
+            result.Add(new ExtractionPosition(
+                render.AgentId,
+                displayName,
+                position.Control,
+                readerVisible,
+                ownPublic,
+                covertPrivate));
         }
 
         return result;
+    }
+
+    /// <summary>The covert and private prose of one render, which is the material the reader saw from that position.</summary>
+    private static string CovertPrivateText(RenderRecord render)
+    {
+        var parts = new List<string>(render.Covert.Count + 1);
+        foreach (var segment in render.Covert)
+        {
+            if (!string.IsNullOrWhiteSpace(segment.Text))
+            {
+                parts.Add(segment.Text.Trim());
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(render.Private))
+        {
+            parts.Add(render.Private.Trim());
+        }
+
+        return string.Join("\n\n", parts);
+    }
+
+    private static string JoinVisible(params string[] parts)
+    {
+        var visible = new List<string>(parts.Length);
+        foreach (var part in parts)
+        {
+            if (!string.IsNullOrWhiteSpace(part))
+            {
+                visible.Add(part.Trim());
+            }
+        }
+
+        return string.Join("\n\n", visible);
     }
 
     private static IReadOnlyList<Fact> BuildCommittedFacts(
@@ -944,7 +1433,7 @@ public sealed partial class DramaStepOrchestrator
             facts.Add(new Fact(
                 nextFactId(),
                 fact.FactTypeId,
-                new SortedDictionary<string, object>(fact.Args, StringComparer.Ordinal),
+                FactArgs.RequireAll(fact.Args, fact.FactTypeId, "extraction"),
                 fact.Provenance,
                 fact.Channel,
                 true,
@@ -963,7 +1452,7 @@ public sealed partial class DramaStepOrchestrator
     /// update per path (the committer applies them in the same first-seen order, so replay reproduces the committed
     /// values exactly).
     /// </summary>
-    private static IReadOnlyList<DimensionUpdate> BuildDeltas(
+    internal static IReadOnlyList<DimensionUpdate> BuildDeltas(
         IReadOnlyList<DimensionUpdate> drift,
         IReadOnlyList<DimensionUpdate> effects)
     {
@@ -971,7 +1460,31 @@ public sealed partial class DramaStepOrchestrator
         all.AddRange(drift);
         all.AddRange(effects);
 
-        return DeltaPaths.Merge(all);
+        var merged = DeltaPaths.Merge(all);
+
+        // The journaled "after" must be the EXACT value the committer wrote to the state, not a re-derived one with a
+        // different decimal scale. Merge accumulates deltas and rounds the sum, which can turn a value that was clamped
+        // to an integer bound (100m) into 100.00m; the state hash serializes decimals with their scale, so replay then
+        // recomputes a different hash even though the numeric value is equal. Effects are applied on top of the drift
+        // state, so each effect update's After is the committed value; drift-only paths keep the drift value.
+        var committed = new SortedDictionary<string, decimal>(StringComparer.Ordinal);
+        foreach (var update in drift)
+        {
+            committed[update.Path] = update.After;
+        }
+
+        foreach (var update in effects)
+        {
+            committed[update.Path] = update.After;
+        }
+
+        var result = new List<DimensionUpdate>(merged.Count);
+        foreach (var update in merged)
+        {
+            result.Add(new DimensionUpdate(update.Path, update.Before, committed[update.Path]));
+        }
+
+        return result;
     }
 
     private static void EnsureCloseObeysBoundaries(string closeText, IReadOnlyList<BoundaryRuleEntry> boundaries)
@@ -999,6 +1512,64 @@ public sealed partial class DramaStepOrchestrator
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// ARCHITECTURE-V2 section 14 (amended 2026-11-10): builds the committer's withheld set from the reconciliation.
+    /// <list type="number">
+    /// <item>Every unconfirmed planned check - always a <c>lands</c> branch, because a decided non-landing branch is
+    /// confirmed by default - has already been journaled as a deviation by the reconciler
+    /// (<c>unconfirmedWithheld</c>, or <c>extractionUnusable</c> when the answer was unreadable). Its check id joins the
+    /// withheld set, so the branch's effects and its outcome-gated milestones are not applied: the step commits, the
+    /// prose stands, and the planned state does not move.</item>
+    /// <item>Every <c>Interpretive</c> prose claim the plan did not decide has also been accepted with a journaled
+    /// deviation by the reconciler; its fact-type key joins the SAME set, so the committer withholds its effects exactly
+    /// as it withholds an unconfirmed branch's (<see cref="WithheldOutcomeKeys"/>).</item>
+    /// </list>
+    /// One mechanism, one set, both kinds of withheld key. Shared by the first attempt and a retry so both commit the
+    /// same way.
+    /// </summary>
+    private static ReconciliationResult WithholdUnconfirmedOutcomes(
+        StepPlan plan,
+        ReconciliationResult reconciliation,
+        List<string> withheldOutcomes)
+    {
+        foreach (var checkId in reconciliation.UnconfirmedCheckIds)
+        {
+            // The validation is the one thing this method still needs the plan for: a reconciliation can only name a
+            // check the plan carries, and a violation of that is a programming error rather than a step outcome.
+            _ = RequireCheck(plan, checkId);
+            if (!withheldOutcomes.Contains(checkId))
+            {
+                withheldOutcomes.Add(checkId);
+            }
+        }
+
+        foreach (var fact in reconciliation.WithheldProseFacts)
+        {
+            var key = WithheldOutcomeKeys.Fact(fact.FactTypeId);
+            if (!withheldOutcomes.Contains(key))
+            {
+                withheldOutcomes.Add(key);
+            }
+        }
+
+        return reconciliation;
+    }
+
+    private static ResolvedCheck RequireCheck(StepPlan plan, string checkId)
+    {
+        foreach (var check in plan.Checks)
+        {
+            if (string.Equals(check.CheckId, checkId, StringComparison.Ordinal))
+            {
+                return check;
+            }
+        }
+
+        throw new DramaConfigurationException(
+            "DRAMA-CFG-002",
+            $"The reconciliation reported unconfirmed check '{checkId}', which the step plan does not contain.");
     }
 
     private static string BuildReconciliationMessage(int stepIndex, IReadOnlyList<VerificationViolation> violations)
@@ -1041,49 +1612,26 @@ public sealed partial class DramaStepOrchestrator
         return controls;
     }
 
-    private static string ResolveSceneLocation(
-        StoryletEntry storylet,
-        SortedDictionary<string, string> bindings,
-        DramaState state)
+    /// <summary>
+    /// The place a retried or replayed step records, or a named <c>DRAMA-CFG-002</c> diagnostic. The place is plan data
+    /// (ARCHITECTURE-V2 section 16.1 rule 1); a plan journaled before the amendment has no value and the engine refuses
+    /// to guess one from the current state, because guessing is exactly the render-time derivation the amendment
+    /// removed.
+    /// </summary>
+    private static string RequireSceneLocation(StepPlan plan)
     {
-        var initiatorRole = storylet.Payload.Initiator.Role;
-        if (initiatorRole is not null && bindings.TryGetValue(initiatorRole, out var initiator))
-        {
-            var location = LocationOf(state, initiator);
-            if (location is not null)
-            {
-                return location;
-            }
+        ArgumentNullException.ThrowIfNull(plan);
 
+        if (string.IsNullOrWhiteSpace(plan.SceneLocationId))
+        {
             throw new DramaConfigurationException(
                 "DRAMA-CFG-002",
-                $"The initiator '{initiator}' of storylet '{storylet.Id}' is off stage; a step needs an on-stage scene.");
+                $"Step '{plan.StepId}' (index {plan.StepIndex}) was journaled without a scene location. The plan records "
+                + "the place its beat happens in (ARCHITECTURE-V2 section 16.1); a step recorded before that field "
+                + "existed cannot be re-rendered or replayed, because the place must not be re-derived from live state.");
         }
 
-        foreach (var pair in bindings)
-        {
-            var location = LocationOf(state, pair.Value);
-            if (location is not null)
-            {
-                return location;
-            }
-        }
-
-        throw new DramaConfigurationException(
-            "DRAMA-CFG-002",
-            $"Storylet '{storylet.Id}' has no on-stage bound agent, so the step has no scene location.");
-    }
-
-    private static string? LocationOf(DramaState state, string agentId)
-    {
-        if (state.Agents.TryGetValue(agentId, out var agent))
-        {
-            return agent.LocationId;
-        }
-
-        throw new DramaConfigurationException(
-            "DRAMA-CFG-002",
-            $"Agent '{agentId}' is bound by the step but is not in the cast.");
+        return plan.SceneLocationId;
     }
 
     private static string InitiatorDisplayName(
@@ -1118,6 +1666,154 @@ public sealed partial class DramaStepOrchestrator
         }
 
         return names;
+    }
+
+    /// <summary>
+    /// The resolved branch's contract clauses per planned check, for the extraction request. Only the subject's contract
+    /// carries a <see cref="ContractOutcome"/>; the map lets the extractor see what the writer was asked to make
+    /// realized without letting it treat that description as proof.
+    /// </summary>
+    private static SortedDictionary<string, IReadOnlyList<string>> ResolvedClauses(StepPlan plan)
+    {
+        var clauses = new SortedDictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+        foreach (var position in plan.Positions)
+        {
+            if (position.Contract.ResolvedOutcomes is null)
+            {
+                continue;
+            }
+
+            foreach (var outcome in position.Contract.ResolvedOutcomes)
+            {
+                if (outcome.Clauses is { Count: > 0 })
+                {
+                    clauses[outcome.CheckId] = outcome.Clauses;
+                }
+            }
+        }
+
+        return clauses;
+    }
+
+    /// <summary>
+    /// T-S2-38 amendment: the step's extraction + reconciliation as the repair loop's prose gate. It judges ONE rendered
+    /// pass: it extracts the load-bearing facts from the pass's prose (the shared scene for the Public channel and each
+    /// position's covert/private text), reconciles them against the plan, and turns every contradiction the reconciler
+    /// refused into a repair instruction — "the scene showed this, the plan decided that". The loop then re-renders the
+    /// scene with those instructions and shows the same attempt counter, so a contradiction costs exactly one of the
+    /// configured <c>maxRepairs</c> attempts, like a verifier violation does.
+    /// <para>
+    /// The LAST pass the gate judged is the pass the step commits (or, when its contradictions survive the budget, the
+    /// pass the original DRAMA-EXT-001 failure names), so the runner keeps the extraction and reconciliation it produced
+    /// in <see cref="ProseGateState"/> instead of running a second extraction after the loop.
+    /// </para>
+    /// </summary>
+    private async Task<ProseGateResult> RunProseGateAsync(
+        string sessionId,
+        string stepId,
+        StepPlan plan,
+        DramaStepCatalog catalog,
+        DramaState state,
+        bool opening,
+        ProseGateState gate,
+        ProsePass pass,
+        CancellationToken cancellationToken)
+    {
+        var extractionPositions = BuildExtractionPositions(plan.Positions, pass.Renders, state, pass.Scene);
+        var extraction = await _extraction.ExtractAsync(
+            new ExtractionRequest(
+                sessionId,
+                stepId,
+                plan.StepIndex,
+                plan.ClockEnd,
+                extractionPositions,
+                plan.Checks,
+                catalog.LoadBearingFactTypes,
+                opening ? PrologueAspectProgress.Declared(catalog.Setup) : null,
+                pass.Scene,
+                ResolvedClauses(plan),
+                catalog.Setup.Locations),
+            cancellationToken);
+
+        var discards = new List<ExtractionDiscard>(extraction.Discarded);
+        var facts = ExtractionFactArgs.Validate(extraction.Facts, discards);
+
+        var withheld = new List<string>();
+        var reconciliation = FactReconciler.Reconcile(new ReconciliationRequest(
+            plan,
+            facts,
+            catalog.LoadBearingFactTypes,
+            // The pass's verifier-only record: the extraction-vs-verifier contradiction check reads it (a confirmed
+            // outcome plus a mustIncludeMissing for the same class is DRAMA-EXT-001, thrown from the reconciler).
+            pass.Verification,
+            catalog.Policy,
+            extraction.Unusable));
+        reconciliation = WithholdUnconfirmedOutcomes(plan, reconciliation, withheld);
+
+        gate.Extraction = extraction;
+        gate.Discards = discards;
+        gate.Facts = facts;
+        gate.Reconciliation = reconciliation;
+        gate.Withheld = withheld;
+        gate.Contradictions = reconciliation.Contradictions;
+
+        var instructions = new List<ProseRepairInstruction>(reconciliation.Contradictions.Count);
+        foreach (var contradiction in reconciliation.Contradictions)
+        {
+            instructions.Add(new ProseRepairInstruction(
+                contradiction.Violation,
+                ContradictionInstruction(contradiction, state)));
+        }
+
+        return new ProseGateResult(instructions, extraction.Calls);
+    }
+
+    /// <summary>
+    /// Turns one reconciliation contradiction into the sentence the scene re-render is given. It names the character by
+    /// display name (not the agent id), quotes the prose the reader saw, and states the plan's decision in the plan's own
+    /// terms, so the writer is told exactly what to rewrite instead of receiving the reconciler's journal evidence
+    /// (which names check ids and agent GUIDs).
+    /// </summary>
+    private static string ContradictionInstruction(ProseContradiction contradiction, DramaState state)
+    {
+        ArgumentNullException.ThrowIfNull(contradiction);
+        ArgumentNullException.ThrowIfNull(state);
+
+        var name = state.Agents.TryGetValue(contradiction.Fact.AgentId, out var agent)
+            ? agent.DisplayName
+            : contradiction.Fact.AgentId;
+        var shown = contradiction.Fact.EvidenceSpan.Trim();
+
+        if (contradiction.CheckId is not null)
+        {
+            return $"the scene showed {name} doing this: \"{shown}\". The plan decided this attempt fails (check "
+                + $"'{contradiction.CheckId}' took branch '{contradiction.RefusedOutcomeId}'): rewrite the moment so "
+                + $"{name} makes the attempt and it does not land, and what that quote shows does not happen on the "
+                + "page.";
+        }
+
+        return $"the scene showed \"{shown}\", which the beat forbids ('{contradiction.MustNotClause}'). Rewrite the "
+            + "moment so that is not on the page and the plan's contract holds.";
+    }
+
+    /// <summary>
+    /// The prose gate's last pass: the extraction, its validated facts and discards, the reconciliation (violations,
+    /// deviations, rejected facts, contradictions), and the committer's withheld keys. The orchestrator journals and
+    /// commits from this state; it never re-extracts after the loop.
+    /// </summary>
+    private sealed class ProseGateState
+    {
+        internal ExtractionCallResult Extraction { get; set; } = null!;
+
+        internal IReadOnlyList<ExtractedFact> Facts { get; set; } = [];
+
+        internal IReadOnlyList<ExtractionDiscard> Discards { get; set; } = [];
+
+        internal ReconciliationResult Reconciliation { get; set; } = null!;
+
+        internal IReadOnlyList<string> Withheld { get; set; } = [];
+
+        internal IReadOnlyList<ProseContradiction> Contradictions { get; set; } = [];
     }
 
     /// <summary>
@@ -1531,7 +2227,7 @@ public sealed partial class DramaStepOrchestrator
                     $"Session '{session.SessionId}' has an unreadable head state snapshot.");
             }
 
-            state = snapshotState;
+            state = snapshotState.NormaliseFactArgs();
         }
         else
         {
@@ -1628,18 +2324,72 @@ public sealed partial class DramaStepOrchestrator
 
     private static bool IsStepFailureCode(string code)
         => code is "DRAMA-SEL-001" or "DRAMA-BUD-001" or "DRAMA-FMT-001" or "DRAMA-VER-001" or "DRAMA-EXT-001"
-            or "DRAMA-BND-001" or "DRAMA-CEL-003";
+            or "DRAMA-BND-001" or "DRAMA-CEL-003" or "DRAMA-PRO-001";
+
+    /// <summary>The Opening beats already committed: the prologue's run, used only for its safety diagnostic.</summary>
+    private static int CountOpeningBeats(IReadOnlyList<DramaStepRecord> committedSteps)
+    {
+        var beats = 0;
+        foreach (var step in committedSteps)
+        {
+            if (step.Kind == DramaStepKind.Opening)
+            {
+                beats++;
+            }
+        }
+
+        return beats;
+    }
 
     /// <summary>
     /// A normal step selects only situations; a storylet that declares <c>closesBasins</c> is a closing storylet and is
     /// played only when completion scheduled it (stage 2 passes the scheduled id). This is the one eligibility rule the
-    /// selector cannot express itself, because it keeps no completion state.
+    /// selector cannot express itself, because it keeps no completion state. The derived prologue is excluded too: it is
+    /// scheduled as step 1 and is never a candidate for ordinary play.
     /// </summary>
-    private static IReadOnlyList<StoryletEntry> NonClosingStorylets(IReadOnlyList<StoryletEntry> storylets)
+    /// <summary>
+    /// Adds an explicitly picked closing storylet to a Moment step's candidates: a resolved arc's closing beat may be
+    /// played narratively while the session continues, and playing it as a Moment never schedules story completion.
+    /// Closed storylets that were NOT picked stay out, so ordinary play can never drift into an ending.
+    /// </summary>
+    private static IReadOnlyList<StoryletEntry> IncludePickedClosing(
+        DramaStepCatalog catalog,
+        IReadOnlyList<StoryletEntry> candidates,
+        string picked)
+    {
+        foreach (var entry in catalog.Storylets)
+        {
+            if (string.Equals(entry.Id, picked, StringComparison.Ordinal)
+                && entry.Payload.ClosesBasins is { Count: > 0 })
+            {
+                foreach (var existing in candidates)
+                {
+                    if (string.Equals(existing.Id, picked, StringComparison.Ordinal))
+                    {
+                        return candidates;
+                    }
+                }
+
+                var extended = new List<StoryletEntry>(candidates) { entry };
+                return extended;
+            }
+        }
+
+        return candidates;
+    }
+
+    private static IReadOnlyList<StoryletEntry> SelectableStorylets(
+        IReadOnlyList<StoryletEntry> storylets,
+        string prologueStoryletId)
     {
         var result = new List<StoryletEntry>(storylets.Count);
         foreach (var entry in storylets)
         {
+            if (string.Equals(entry.Id, prologueStoryletId, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
             if (entry.Payload.ClosesBasins is null || entry.Payload.ClosesBasins.Count == 0)
             {
                 result.Add(entry);
@@ -1672,6 +2422,47 @@ public sealed partial class DramaStepOrchestrator
     }
 
     private static string Serialize<T>(T value) => JsonSerializer.Serialize(value, DramaJson.Options);
+
+    /// <summary>
+    /// The step's verification record: the attempts, the extraction (its discards and an unusable answer), the
+    /// reconciliation (violations, deviations, rejected facts, withheld outcomes), the named presence rejections
+    /// (ARCHITECTURE-V2 section 16.1 rule 4) and any guard deviation the commit produced (rule 6). One shape for both the
+    /// failure path (no commit, so no rejections) and the committed path, so a reader never has to guess which record it
+    /// holds.
+    /// </summary>
+    private static string SerializeReconciliation(
+        IReadOnlyList<VerificationRecord> attempts,
+        ExtractionCallResult extraction,
+        IReadOnlyList<ExtractionDiscard> discards,
+        ReconciliationResult reconciliation,
+        IReadOnlyList<string> withheldOutcomes,
+        IReadOnlyList<PresenceRejection>? presenceRejections,
+        IReadOnlyList<ProseDeviation>? extraDeviations = null)
+    {
+        var deviations = new List<ProseDeviation>(reconciliation.Deviations);
+        if (extraDeviations is not null)
+        {
+            deviations.AddRange(extraDeviations);
+        }
+
+        return Serialize(new
+        {
+            attempts,
+            extraction = new
+            {
+                discarded = discards,
+                unusable = extraction.Unusable,
+            },
+            reconciliation = new
+            {
+                violations = reconciliation.Violations,
+                deviations,
+                rejected = reconciliation.Rejected,
+                withheldOutcomes,
+            },
+            presenceRejections,
+        });
+    }
 
     /// <summary>The mutable journal row a step fills in as its stages execute, so a failure can journal what it has.</summary>
     private sealed class StepAttempt

@@ -559,6 +559,10 @@
       "reason": "media pipeline, not RP engine behavior"
     },
     {
+      "path": "DreamGenClone.Web/Application/RolePlay/SceneBeatBatchGenerationService.cs",
+      "reason": "media pipeline orchestrator, not RP engine behavior. Its catch-and-continue blocks ARE the requested feature (operator command: one failed item is recorded to the visible progress report and the batch continues with the next), never a silent recovery; no RP prompt, gate, phase, or state decision passes through this file."
+    },
+    {
       "path": "DreamGenClone.Web/Application/RolePlay/SceneBeatCatalogueContract.cs",
       "reason": "media pipeline, not RP engine behavior"
     },

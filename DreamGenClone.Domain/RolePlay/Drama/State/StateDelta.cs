@@ -18,8 +18,13 @@ public sealed record MilestoneUpdate(string RecognizerId, string MilestoneId, st
 /// <summary>B-170 DATA-MODEL 5.5/6.1: a repetition-suppression cooldown update (exactly one of the two ends is set).</summary>
 public sealed record CooldownUpdate(string Key, int? UntilMinute, int? UntilStep);
 
-/// <summary>B-170 DATA-MODEL 5.5: a presence change produced by the <c>move</c> effect.</summary>
-public sealed record MoveUpdate(string AgentId, string LocationId);
+/// <summary>
+/// B-170 DATA-MODEL 5.5: a presence change produced by the <c>move</c> effect or by a prose presence fact
+/// (ARCHITECTURE-V2 section 16.1 rule 4). A <c>null</c> location means the character is off stage, and it is written only
+/// by an EXPLICIT off-stage signal (the reserved <c>off-stage</c> destination); nothing infers it from a missing one.
+/// A bare "left the room" leaves the character where they are.
+/// </summary>
+public sealed record MoveUpdate(string AgentId, string? LocationId);
 
 /// <summary>
 /// B-170 DATA-MODEL 5.5: a pure description of the changes an effect list makes (dimension updates, new facts, belief

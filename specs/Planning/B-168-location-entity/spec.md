@@ -19,8 +19,12 @@
 | FR-B168-09 | The RP engine reads `PathHints` to choose/steer locations. (Storage + taxonomy ship here; the selection consumer is a follow-on.) |
 | FR-B168-10 | Scenarios **reference** locations by `LocationNodeId` with an optional per-scenario `NarrativeOverride`; they no longer embed canonical text. |
 | FR-B168-11 | Old scenario payloads (inline `Location.Description` / `TemplateId`) still deserialize via legacy setters and upgrade on the next save. |
-| FR-B168-12 | The voyeur text/prompt is injected **only into a voyeur-path character's own prompt**. A character is on the voyeur path when `CharacterProfile.HiddenVoyeur` is set, OR `CharacterProfile.EncounterStats["Voyeurism"]` is `> 45`. It is never merged into the base/ambient description. |
+| FR-B168-12 | The voyeur text/prompt is injected **only into a voyeur-path character's own prompt**. A character is on the voyeur path when `CharacterProfile.HiddenVoyeur` is set, OR `CharacterProfile.EncounterStats["Voyeurism"]` is `> 45`. It is never merged into the base/ambient description. **Drama amendment (2026-11-09):** the same profile rule gates the Drama prompt via the snapshotted `CastMember.Voyeur`; the generated Drama dimension is not the gate. |
 | FR-B168-13 | Studio/Qwen reference binding uses the node's `Views` (all accepted images); Krea uses the node's image prompt compiled per-model by the existing compiler. |
+
+> **Drama bridge amendment (2026-11-09):** `SceneAssets` also carries `DramaInclude`,
+> `DramaLocationId`, `DramaPrivacy` and `DramaAdjacentJson`. Those are Drama projection metadata, not
+> narrative fields; see `../B-170-rp-engine-holistic-analysis/DRAMA-LOCATION-BRIDGE-PLAN.md`.
 
 ---
 

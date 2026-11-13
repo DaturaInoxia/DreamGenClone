@@ -3,6 +3,8 @@ using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Social;
 using DreamGenClone.Domain.RolePlay.Drama.State;
+using DreamGenClone.Infrastructure.RolePlay.Drama.Catalog;
+using DreamGenClone.Tests.Architecture;
 
 namespace DreamGenClone.Tests.RolePlay.Drama.Social;
 
@@ -163,6 +165,67 @@ public sealed class DriftApplierTests
         Assert.Equal("drift.trust", bindings[2].RuleId);
         Assert.Equal("becky|dean", bindings[2].TargetId);
         Assert.Equal("becky|ken", bindings[3].TargetId);
+    }
+
+    [Fact]
+    public void ArousalDrift_DoesNotFire_WhenARecentIntimacyStepSustainsIt()
+    {
+        // W2: the SHIPPED rule, not a test copy. Its applies predicate is "nothing sustained it for an hour", so an
+        // intimacy-step 20 story minutes ago must suppress the fade even though a full hour elapsed.
+        var rule = RealDriftRule("drift.affect.arousal");
+        var state = DramaFixtures.State(
+            agents: [DramaFixtures.Agent("becky", "wife", arousal: 40m)],
+            facts: [DramaFixtures.MakeFact("f1", "intimacy-step", 280, ("a", "becky"), ("b", "dean"), ("code", "1a"))],
+            clockMinute: 300);
+        var bindings = DriftApplier.BindingsFor([rule], [state.Agents["becky"]], [], []);
+
+        var result = DriftApplier.Apply(1m, [rule], bindings, DramaFixtures.View(state), 6, state.Clock.Minute, DramaFixtures.FactIds());
+
+        Assert.NotEqual("true", rule.Payload.Applies);
+        Assert.Empty(result.Applications);
+        Assert.Empty(result.DimensionUpdates);
+    }
+
+    [Fact]
+    public void ArousalDrift_Fires_WhenNothingHasSustainedItForAnHour()
+    {
+        // The same shipped rule fires once the sustainer is older than an hour: 100 story minutes here.
+        var rule = RealDriftRule("drift.affect.arousal");
+        var state = DramaFixtures.State(
+            agents: [DramaFixtures.Agent("becky", "wife", arousal: 40m)],
+            facts: [DramaFixtures.MakeFact("f1", "intimacy-step", 200, ("a", "becky"), ("b", "dean"), ("code", "1a"))],
+            clockMinute: 300);
+        var bindings = DriftApplier.BindingsFor([rule], [state.Agents["becky"]], [], []);
+
+        var result = DriftApplier.Apply(1m, [rule], bindings, DramaFixtures.View(state), 6, state.Clock.Minute, DramaFixtures.FactIds());
+
+        var update = Assert.Single(result.DimensionUpdates);
+        Assert.Equal("agent.becky.affect.arousal", update.Path);
+        Assert.Equal(38m, update.After);
+    }
+
+    [Fact]
+    public void ArousalDrift_DoesNotFire_BelowItsRestingFloor()
+    {
+        // The floor is part of the predicate: below 5 there is nothing left to fade, so the drift can never pin the
+        // dimension at 0. This is the "Arousal fades" sentence read literally, not an unconditional clock.
+        var rule = RealDriftRule("drift.affect.arousal");
+        var state = DramaFixtures.State(
+            agents: [DramaFixtures.Agent("becky", "wife", arousal: 4m)],
+            clockMinute: 300);
+        var bindings = DriftApplier.BindingsFor([rule], [state.Agents["becky"]], [], []);
+
+        var result = DriftApplier.Apply(3m, [rule], bindings, DramaFixtures.View(state), 6, state.Clock.Minute, DramaFixtures.FactIds());
+
+        Assert.Empty(result.DimensionUpdates);
+    }
+
+    private static DriftRuleEntry RealDriftRule(string id)
+    {
+        var entry = ContentPackFormat.ReadEntry(File.ReadAllText(Path.Combine(
+            TestRepositoryRoot.Find(), "content", "drama", "DriftRule", id + ".md")));
+        var payload = PayloadSchemaValidator.Validate(entry.Kind, entry.EntryId, entry.PayloadJson);
+        return new DriftRuleEntry(entry.EntryId, (DriftRule)payload);
     }
 
     private static DriftRuleEntry Rule(string id, DriftOwner owner, string applies, params string[] perHour)

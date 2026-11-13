@@ -1,0 +1,20 @@
+---
+kind: Storylet
+entryId: theme.threesome-exclusion.after
+scope: Global
+title: Spontaneous Threesome Exclusion: The return and the debrief
+---
+
+## Description
+The return and the debrief - A husband proposes a shared threesome; as his wife is caught up in the other man, his part fades until he is watching from outside a scene he cannot re-enter.
+
+## Source
+- legacy: RPThemes#threesome-spontaneous-exclusion-v4 (family threesome-exclusion; used from threesome-spontaneous-exclusion, threesome-spontaneous-exclusion-v2, threesome-spontaneous-exclusion-v3, threesome-spontaneous-exclusion-v4)
+- legacy: RPThemePhaseGuidance#threesome-spontaneous-exclusion-v4 (Reset concepts)
+- legacy: RPThemeAIGuidanceNotes#threesome-spontaneous-exclusion-v4 (hard constraints, key elements, interaction dynamics and avoidances)
+- generated: theme-conversion (CONTENT-MIGRATION-PLAN 4.1 no-script rules)
+
+## Payload
+```json
+{"initiator":{"role":"husband","world":null},"intention":{"predicate":"agent(husband).need.novelty \u003E= 0","strength":"agent(husband).need.novelty"},"roles":[{"name":"husband","eligibility":"true","renders":true,"order":0},{"name":"wife","eligibility":"true","renders":true,"order":1},{"name":"other","eligibility":"true","renders":true,"order":2}],"preconditions":"together(husband, wife) and together(wife, other) and (agent(husband).need.novelty \u003E= 30) and exists(fact(\u0027theme-step\u0027, {a: wife, b: other, theme: \u0027threesome-exclusion\u0027, code: \u0027peak\u0027}))","interest":"5","tags":["theme:threesome-exclusion","content:theme","agenda:encourage"],"checks":[{"id":"beat","class":"Crossing","subjectRole":"husband","propensity":"agent(husband).need.novelty / 100","outcomes":[{"id":"lands","effects":["fact(\u0027theme-step\u0027, {a: wife, b: other, theme: \u0027threesome-exclusion\u0027, code: \u0027after\u0027}, channel: \u0027Private\u0027)","fact(\u0027deep-regret\u0027, {a: wife, b: husband}, channel: \u0027Private\u0027)","add(agent(wife).affect.arousal, -2)","add(agent(wife).affect.guilt, 3)","add(agent(husband).affect.tension, 3)"],"contract":{"mustInclude":["The return and the debrief"],"mustNot":[]},"endsEncounter":false},{"id":"falls-flat","effects":["fact(\u0027advance-refused\u0027, {a: husband, b: wife, beat: \u0027theme:threesome-exclusion:after\u0027}, channel: \u0027Private\u0027)","add(agent(husband).affect.tension, 3)","add(agent(husband).affect.confidence, -1)"],"contract":{"mustInclude":["the attempt is made and it goes nowhere"],"mustNot":[]},"endsEncounter":false}]}],"effects":[],"contract":{"mustInclude":["Write her return in the afterglow and the husband waiting alone with his thoughts.","She apologizes sincerely.","the encounter was purely physical, not emotional.","The husband asks for the Hot Past debrief \u2014 she answers honestly and openly (positions, orgasms, where he finished, what she was thinking).","Close with the hand job \u2014 the release she gives him, attentive and focused only on him.","The husband is hurt \u002B aroused, never angry.","do not make this humiliation.","She becomes solely focused on receiving pleasure from the cock, and intent and with animalistic enthusiasm to make the cock cum draining all of the cum from his balls.","This is NOT intentional humiliation\u2014the exclusion is natural, not malicious.","Husband\u0027s internal conflict should be prominent\u2014turned on but hurt."],"mustNot":["intentional humiliation","an angry husband","a malicious wife who knows what she is doing","male-on-male contact","the exclusion imposed from the start","Do not make this intentional cuckold degradation or humiliation.","Do not make husband angry\u2014he\u0027s shocked and confused, not enraged.","Do not skip the gradual progression from shared to excluded.","Do not make the wife malicious or aware of the emotional impact."],"stopCondition":"Stop when the moment has passed.","covertActions":[]},"tempo":"tempo.linger","duration":{"min":10,"max":20},"gap":{"min":0,"max":0},"intensityBand":{"min":1,"max":3},"cooldown":{"minutes":null,"steps":6,"scope":"Storylet"},"milestones":[],"closesBasins":null}
+```

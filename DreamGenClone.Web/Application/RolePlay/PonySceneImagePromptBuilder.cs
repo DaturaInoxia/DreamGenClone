@@ -689,7 +689,8 @@ public sealed class PonySceneImagePromptBuilder : IPonySceneImagePromptBuilder, 
         sb.AppendLine(projection is { IsOmniscient: false }
             ? "PRODUCTION POV: a participant standing in the scene — that person IS the camera and is never in the picture."
             : $"PRODUCTION POV: {pov}");
-        sb.AppendLine(projection.ToPromptText());
+        sb.AppendLine(projection.ToPromptText(
+            CanonicalCharacterAppearance.GenderByProfileKey(projection, characters)));
         sb.AppendLine($"IMAGE SETTINGS: style={settings.Style}; size={settings.ImageSize}; aspect={settings.AspectRatio}; policy={policy}");
         sb.AppendLine($"EXPLICITNESS: {SceneImageExplicitnessWording.Directive(settings.Explicitness)}");
         if (!string.IsNullOrWhiteSpace(refineInstruction))

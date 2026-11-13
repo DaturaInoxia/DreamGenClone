@@ -13,5 +13,5 @@ Arousal fades when nothing sustains it.
 
 ## Payload
 ```json
-{"owner":"Agent","applies":"true","perHour":["add(agent(self).affect.arousal, -2)"]}
+{"owner":"Agent","applies":"since(fact(\u0027intimacy-step\u0027, {a: self}), none: 9999) \u003E= 60 and since(fact(\u0027forbidden-touch\u0027, {a: self}), none: 9999) \u003E= 60 and agent(self).affect.arousal \u003E 5","perHour":["add(agent(self).affect.arousal, -2)"]}
 ```

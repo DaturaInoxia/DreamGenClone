@@ -13,6 +13,35 @@ namespace DreamGenClone.Infrastructure.RolePlay.Drama.Migration;
 /// </summary>
 public static class DriftRuleConverter
 {
+    /// <summary>
+    /// W2: "Arousal fades when nothing sustains it" is now the rule's actual predicate instead of an unconditional clock.
+    /// A landed intimacy step or a forbidden touch that names this agent within the last story hour is the sustainer;
+    /// below a resting 5 there is nothing left to fade (which also stops the drift from pinning the dimension at 0). The
+    /// fact patterns are partial matches, so any intimacy-step/forbidden-touch whose <c>a</c> is this agent counts.
+    /// </summary>
+    private const string ArousalSustainedRecently =
+        "since(fact('intimacy-step', {a: self}), none: 9999) >= 60"
+        + " and since(fact('forbidden-touch', {a: self}), none: 9999) >= 60"
+        + " and agent(self).affect.arousal > 5";
+
+    /// <summary>
+    /// W2: "An unmet need for closeness grows while she is alone in a room of people" is now the rule's predicate. A
+    /// per-agent drift rule binds only <c>self</c>, so "alone" cannot name a partner; the faithful available signal is
+    /// whether the need is UNMET (above the satisfied floor) and not already at the cap, which stops a need already met
+    /// from growing and keeps a silent night off the 100 clamp. Deliberately not keyed on a recent intimacy step: the
+    /// need is the ladder's own pressure signal, so suppressing its recovery after every rung collapses later escalation.
+    /// </summary>
+    private const string IntimacyNeedUnanswered =
+        "agent(self).need.intimacy > 20 and agent(self).need.intimacy < 95";
+
+    /// <summary>
+    /// W2: "grows while she is not noticed" is the rule's actual predicate. A <c>noticed</c> fact names the observer as
+    /// <c>a</c> and the subject as <c>b</c> (bg.host writes <c>{a: background, b: wife}</c>), so <c>{b: self}</c> means
+    /// this agent was noticed; that suppresses growth for an hour. The 95 cap keeps a silent night off the 100 clamp.
+    /// </summary>
+    private const string AttentionUnanswered =
+        "since(fact('noticed', {b: self}), none: 9999) >= 60 and agent(self).need.attention < 95";
+
     public static async Task<IReadOnlyList<ContentPackEntry>> ConvertAsync(SqliteConnection connection, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(connection);
@@ -26,32 +55,37 @@ public static class DriftRuleConverter
         var entries = new List<ContentPackEntry>
         {
             Rule("drift.need.attention", DriftOwner.Agent, "An unmet need for attention grows while she is not noticed.",
-                "add(agent(self).need.attention, 2)"),
+                AttentionUnanswered, "add(agent(self).need.attention, 2)"),
             Rule("drift.need.intimacy", DriftOwner.Agent, "An unmet need for closeness grows while she is alone in a room of people.",
-                "add(agent(self).need.intimacy, 1)"),
+                IntimacyNeedUnanswered, "add(agent(self).need.intimacy, 1)"),
             Rule("drift.affect.arousal", DriftOwner.Agent, "Arousal fades when nothing sustains it.",
-                "add(agent(self).affect.arousal, -2)"),
+                ArousalSustainedRecently, "add(agent(self).affect.arousal, -2)"),
             Rule("drift.affect.tension", DriftOwner.Agent, "Tension eases when nothing sustains it.",
-                "add(agent(self).affect.tension, -2)"),
+                "true", "add(agent(self).affect.tension, -2)"),
             Rule("drift.affect.guilt", DriftOwner.Agent, "Guilt fades slowly unless something reinforces it.",
-                "add(agent(self).affect.guilt, -0.5)"),
+                "true", "add(agent(self).affect.guilt, -0.5)"),
             Rule("drift.affect.intoxication", DriftOwner.Agent, "Drink wears off over the evening.",
-                "add(agent(self).affect.intoxication, -1)"),
+                "true", "add(agent(self).affect.intoxication, -1)"),
             Rule("drift.dyad.attraction", DriftOwner.Dyad, "Attraction grows slowly through continued contact.",
-                "add(dyad(a, b).attraction, 0.5)"),
+                "true", "add(dyad(a, b).attraction, 0.5)"),
             Rule("drift.dyad.closeness", DriftOwner.Dyad, "Closeness grows slowly through continued contact.",
-                "add(dyad(a, b).closeness, 0.5)"),
+                "true", "add(dyad(a, b).closeness, 0.5)"),
             Rule("drift.couple.satisfaction", DriftOwner.Couple, "A couple's satisfaction drifts down while nothing renews it.",
-                "add(couple(a, b).intimacy.satisfaction(a), -1)", "add(couple(a, b).intimacy.satisfaction(b), -1)"),
+                "true", "add(couple(a, b).intimacy.satisfaction(a), -1)", "add(couple(a, b).intimacy.satisfaction(b), -1)"),
         };
 
         entries.Sort(static (a, b) => string.CompareOrdinal(a.EntryId, b.EntryId));
         return entries;
     }
 
-    private static ContentPackEntry Rule(string id, DriftOwner owner, string description, params string[] effects)
+    private static ContentPackEntry Rule(
+        string id,
+        DriftOwner owner,
+        string description,
+        string applies,
+        params string[] effects)
     {
-        var payload = new DriftRule(owner, Applies: "true", PerHour: effects);
+        var payload = new DriftRule(owner, Applies: applies, PerHour: effects);
 
         return new ContentPackEntry(
             CatalogKinds.DriftRule,

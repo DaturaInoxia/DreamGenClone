@@ -12,6 +12,7 @@
 @using DreamGenClone.Domain.RolePlay.Drama.State
 @using DreamGenClone.Domain.RolePlay.Drama.World
 @using DreamGenClone.Web.Application.RolePlay
+@using DreamGenClone.Web.Application.RolePlay.Drama.Journal
 @using DreamGenClone.Web.Application.RolePlay.Drama.Orchestration
 @using DreamGenClone.Web.Application.Scenarios
 @using DreamGenClone.Web.Application.Sessions
@@ -79,6 +80,13 @@
                 {
                     <div class="text-muted">@_scenarioName</div>
                 }
+                @if (_scenePlaces.Count > 0)
+                {
+                    <div class="small mt-1">
+                        <span class="fw-semibold">@(_scenePlaces.Count == 1 ? "Place:" : "Places:")</span>
+                        @string.Join(" · ", _scenePlaces)
+                    </div>
+                }
                 <div class="small text-muted mt-1">
                     <span class="badge text-bg-secondary">@_record.Status</span>
                     @if (_clockLabel is not null)
@@ -90,10 +98,39 @@
                         <span class="ms-2">Current step: @_currentAttempt.Kind / @_currentAttempt.Status</span>
                     }
                     <span class="ms-2">Head step @_record.HeadStepIndex · Projected @_record.ProjectionStepIndex</span>
+                    <a class="ms-3 small" href="@("/drama/session/" + sessionId + "/inspect")">Inspect every prompt, response and decision</a>
                 </div>
             </div>
             <a class="btn btn-sm btn-outline-secondary" href="@RolePlayRoutes.GetDebug(sessionId)">Debug events</a>
         </div>
+
+        @if (_castPlaces.Count > 0)
+        {
+            <details class="mb-3">
+                <summary class="small text-muted">Where everyone is (@_castPlaces.Count)</summary>
+                <div class="table-responsive mt-2">
+                    <table class="table table-sm table-striped small align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th scope="col">Character</th>
+                                <th scope="col">Role</th>
+                                <th scope="col">Location</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var place in _castPlaces)
+                            {
+                                <tr>
+                                    <td>@place.Name</td>
+                                    <td>@place.Role</td>
+                                    <td>@place.Location</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </details>
+        }
 
         @if (_busy)
         {
@@ -156,18 +193,32 @@
             </div>
         }
 
-        @if (_journalRenders.Count > 0)
+        @if (_journalProse is { } rejected)
         {
             <details class="mb-3">
-                <summary class="small text-muted">Show the prose that was rejected (@_journalRenders.Count position(s))</summary>
-                @foreach (var render in _journalRenders)
+                <summary class="small text-muted">Show the prose that was rejected (@rejected.Positions.Count position(s))</summary>
+                @if (rejected.Scene is { } scene)
+                {
+                    <div class="border rounded p-2 mt-2">
+                        <div class="small fw-semibold mb-1">Scene</div>
+                        <div class="small">@scene</div>
+                    </div>
+                }
+                @foreach (var render in rejected.Positions)
                 {
                     <div class="border rounded p-2 mt-2">
                         <div class="small fw-semibold mb-1">@render.Label</div>
-                        <div class="small">@render.Public</div>
-                        @if (render.Private is not null)
+                        @if (render.Public is { } ownPublic)
                         {
-                            <div class="small text-muted mt-1 fst-italic">@render.Private</div>
+                            <div class="small">@ownPublic</div>
+                        }
+                        @foreach (var covert in render.Covert)
+                        {
+                            <div class="small text-muted mt-1">@covert</div>
+                        }
+                        @if (render.Private is { } privateText)
+                        {
+                            <div class="small text-muted mt-1 fst-italic">@privateText</div>
                         }
                     </div>
                 }
@@ -237,8 +288,6 @@
 </div>
 
 @code {
-    private const string NarrativeActorName = "Narrative";
-
     [Parameter]
     public string sessionId { get; set; } = string.Empty;
 
@@ -249,6 +298,8 @@
     private string? _sessionTitle;
     private string? _scenarioName;
     private string? _clockLabel;
+    private IReadOnlyList<CastPlace> _castPlaces = [];
+    private IReadOnlyList<string> _scenePlaces = [];
     private int _autoPlaySteps;
     private bool _busy;
     private Timer? _busyTimer;
@@ -259,7 +310,7 @@
     private string? _failureMessage;
     private string? _journalFailureCode;
     private IReadOnlyList<string> _journalViolations = [];
-    private IReadOnlyList<RejectedRender> _journalRenders = [];
+    private RejectedProse? _journalProse;
     private string? _journalFailureMessage;
     private string? _loadErrorCode;
     private string? _repinErrorCode;
@@ -423,7 +474,7 @@
         _journalFailureCode = null;
         _journalFailureMessage = null;
         _journalViolations = [];
-        _journalRenders = [];
+        _journalProse = null;
         _record = null;
         _catalog = null;
         _currentAttempt = null;
@@ -431,6 +482,8 @@
         _sessionTitle = null;
         _scenarioName = null;
         _clockLabel = null;
+        _castPlaces = [];
+        _scenePlaces = [];
 
         try
         {
@@ -522,9 +575,50 @@
                 $"Session '{_record.SessionId}' has an unreadable state snapshot.");
         }
 
-        _transcript = BuildTranscript(committedSteps, head, catalog.Timeframe);
-        _clockLabel = ReadClockLabel(committedSteps, catalog.Timeframe);
+        _transcript = DramaTranscriptBuilder.Build(committedSteps, head, catalog.Timeframe);
+        _clockLabel = DramaTranscriptBuilder.ClockLabel(committedSteps, catalog.Timeframe);
+        LoadPlaces(catalog, head);
     }
+
+    /// <summary>
+    /// The session page shows where the cast is, from the committed state, using the setup's location labels.
+    /// The prompt builder already carries each location's prose; this is the operator-facing index of it.
+    /// </summary>
+    private void LoadPlaces(DramaStepCatalog catalog, DramaState head)
+    {
+        var labels = catalog.Setup.Locations.ToDictionary(
+            location => location.Id,
+            location => location.Label,
+            StringComparer.Ordinal);
+        var places = new List<CastPlace>();
+        foreach (var agent in head.Agents.Values)
+        {
+            if (string.IsNullOrWhiteSpace(agent.LocationId))
+            {
+                continue;
+            }
+
+            places.Add(new CastPlace(
+                agent.DisplayName,
+                agent.Role,
+                labels.TryGetValue(agent.LocationId, out var label) ? label : agent.LocationId,
+                agent.Principal));
+        }
+
+        _castPlaces = places;
+        var scenePlaces = places.Where(place => place.Principal).ToList();
+        if (scenePlaces.Count == 0)
+        {
+            scenePlaces = places;
+        }
+
+        _scenePlaces = scenePlaces
+            .Select(place => place.Location)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+    }
+
+    private sealed record CastPlace(string Name, string Role, string Location, bool Principal);
 
     private void ApplyStepResult(DramaStepResult result)
     {
@@ -580,7 +674,7 @@
         _journalFailureCode = failure.Code;
         _journalFailureMessage = failure.Message;
         _journalViolations = SplitViolations(failure.Message);
-        _journalRenders = ReadRenders(failed);
+        _journalProse = ReadRenders(failed);
     }
 
     /// <summary>
@@ -596,36 +690,43 @@
 
     /// <summary>
     /// The prose a rejected attempt produced, so the operator can read what was refused rather than taking the failure
-    /// message on trust. A failed attempt keeps its renders even though it never committed.
+    /// message on trust. A failed attempt keeps its prose even though it never committed. The shared scene is shown once,
+    /// then each position's own material.
     /// </summary>
-    private static IReadOnlyList<RejectedRender> ReadRenders(DramaStepRecord step)
+    private static RejectedProse ReadRenders(DramaStepRecord step)
     {
         if (step.RendersJson is null)
         {
-            return [];
+            return new RejectedProse(null, []);
         }
 
-        using var document = JsonDocument.Parse(step.RendersJson);
-        if (!document.RootElement.TryGetProperty("renders", out var renders) || renders.ValueKind != JsonValueKind.Array)
+        var prose = StepProse.Parse(step.RendersJson, $"Failed step {step.StepIndex}");
+        var positions = new List<RejectedRender>(prose.Positions.Count);
+        foreach (var position in prose.Positions)
         {
-            return [];
+            var covert = new List<string>(position.Covert.Count);
+            foreach (var segment in position.Covert)
+            {
+                if (!string.IsNullOrWhiteSpace(segment.Text))
+                {
+                    covert.Add(segment.Text);
+                }
+            }
+
+            var privateText = string.IsNullOrWhiteSpace(position.Private) ? null : position.Private;
+            positions.Add(new RejectedRender($"Position {positions.Count + 1}", position.Public, covert, privateText));
         }
 
-        var results = new List<RejectedRender>(renders.GetArrayLength());
-        foreach (var render in renders.EnumerateArray())
-        {
-            var isPublic = render.TryGetProperty("public", out var body) ? body.GetString() ?? string.Empty : string.Empty;
-            var isPrivate = render.TryGetProperty("private", out var inner) && inner.ValueKind == JsonValueKind.String
-                ? inner.GetString()
-                : null;
-            results.Add(new RejectedRender($"Position {results.Count + 1}", isPublic, isPrivate));
-        }
-
-        return results;
+        return new RejectedProse(prose.Scene.Length > 0 ? prose.Scene : null, positions);
     }
 
-    /// <summary>One rejected rendering position. Labeled by order: the UI never shows a raw agent id.</summary>
-    private sealed record RejectedRender(string Label, string Public, string? Private);
+    /// <summary>
+    /// The prose of a rejected attempt: the step's shared scene once, and each position's own public, covert, and private
+    /// material. Positions are labeled by order: the UI never shows a raw agent id.
+    /// </summary>
+    private sealed record RejectedProse(string? Scene, IReadOnlyList<RejectedRender> Positions);
+
+    private sealed record RejectedRender(string Label, string? Public, IReadOnlyList<string> Covert, string? Private);
 
     private static (string Code, string Message) ReadFailureJson(DramaStepRecord step)
     {
@@ -657,220 +758,4 @@
 
         return (code, message);
     }
-
-    private static IReadOnlyList<TranscriptLine> BuildTranscript(
-        IReadOnlyList<DramaStepRecord> committedSteps,
-        DramaState head,
-        TimeframeProfile timeframe)
-    {
-        var lines = new List<TranscriptLine>();
-        foreach (var step in committedSteps)
-        {
-            if (step.Kind == DramaStepKind.Genesis)
-            {
-                continue;
-            }
-
-            var plan = DeserializePlan(step);
-            var clockEnd = RequireClockEnd(step);
-            lines.Add(TranscriptLine.ForMarker(
-                FormatInstant(WorldAdvancer.InstantOf(timeframe, new WorldClock(clockEnd))),
-                GranularityLabel(step.InputJson)));
-
-            var rendersJson = step.RendersJson;
-            if (rendersJson is null)
-            {
-                if (step.Kind == DramaStepKind.Moment)
-                {
-                    throw new DramaConfigurationException(
-                        "DRAMA-JRN-001",
-                        $"Committed Moment step {step.StepIndex} has no RendersJson.");
-                }
-
-                continue;
-            }
-
-            var journaled = DeserializeRenders(step, rendersJson);
-            foreach (var render in journaled.Renders)
-            {
-                var position = RequirePosition(plan, render.AgentId, step);
-                if (!head.Agents.TryGetValue(render.AgentId, out var agent))
-                {
-                    throw new DramaConfigurationException(
-                        "DRAMA-JRN-001",
-                        $"Step {step.StepIndex} renders agent '{render.AgentId}', but the committed state has no such agent.");
-                }
-
-                var kind = position.Control == AgentControl.Operator
-                    ? TranscriptEntryKind.User
-                    : TranscriptEntryKind.Npc;
-                lines.Add(TranscriptLine.ForEntry(new TranscriptEntry(
-                    $"{step.StepIndex}:{render.AgentId}",
-                    agent.DisplayName,
-                    kind,
-                    BuildSegments(render, step))));
-            }
-
-            if (journaled.Close is not null)
-            {
-                if (string.IsNullOrWhiteSpace(journaled.Close))
-                {
-                    throw new DramaConfigurationException(
-                        "DRAMA-JRN-001",
-                        $"Step {step.StepIndex} has an empty reader close.");
-                }
-
-                lines.Add(TranscriptLine.ForEntry(new TranscriptEntry(
-                    $"{step.StepIndex}:close",
-                    NarrativeActorName,
-                    TranscriptEntryKind.Narrative,
-                    [new TranscriptSegment(journaled.Close, TranscriptSegmentStyle.Normal)])));
-            }
-        }
-
-        return lines;
-    }
-
-    private static IReadOnlyList<TranscriptSegment> BuildSegments(RenderRecord render, DramaStepRecord step)
-    {
-        var segments = new List<TranscriptSegment>(render.Covert.Count + 2);
-        if (!string.IsNullOrWhiteSpace(render.Public))
-        {
-            segments.Add(new TranscriptSegment(render.Public, TranscriptSegmentStyle.Normal));
-        }
-
-        foreach (var covert in render.Covert)
-        {
-            if (!string.IsNullOrWhiteSpace(covert.Text))
-            {
-                segments.Add(new TranscriptSegment(covert.Text, TranscriptSegmentStyle.Covert));
-            }
-        }
-
-        if (!string.IsNullOrWhiteSpace(render.Private))
-        {
-            segments.Add(new TranscriptSegment(render.Private, TranscriptSegmentStyle.Private));
-        }
-
-        if (segments.Count == 0)
-        {
-            throw new DramaConfigurationException(
-                "DRAMA-JRN-001",
-                $"Step {step.StepIndex} has no reader text for rendered agent '{render.AgentId}'.");
-        }
-
-        return segments;
-    }
-
-    private static StepPlan DeserializePlan(DramaStepRecord step)
-    {
-        if (step.PlanJson is null)
-        {
-            throw new DramaConfigurationException(
-                "DRAMA-JRN-001",
-                $"Committed step {step.StepIndex} has no PlanJson.");
-        }
-
-        var plan = JsonSerializer.Deserialize<StepPlan>(step.PlanJson, DramaJson.Options);
-        if (plan is null)
-        {
-            throw new DramaConfigurationException(
-                "DRAMA-JRN-001",
-                $"Committed step {step.StepIndex} has an unreadable PlanJson.");
-        }
-
-        return plan;
-    }
-
-    private static JournaledRenders DeserializeRenders(DramaStepRecord step, string rendersJson)
-    {
-        var journaled = JsonSerializer.Deserialize<JournaledRenders>(rendersJson, DramaJson.Options);
-        if (journaled is null)
-        {
-            throw new DramaConfigurationException(
-                "DRAMA-JRN-001",
-                $"Step {step.StepIndex} has an unreadable RendersJson.");
-        }
-
-        return journaled;
-    }
-
-    private static PositionPlan RequirePosition(StepPlan plan, string agentId, DramaStepRecord step)
-    {
-        foreach (var position in plan.Positions)
-        {
-            if (string.Equals(position.AgentId, agentId, StringComparison.Ordinal))
-            {
-                return position;
-            }
-        }
-
-        throw new DramaConfigurationException(
-            "DRAMA-JRN-001",
-            $"Step {step.StepIndex} has no plan position for rendered agent '{agentId}'.");
-    }
-
-    private static int RequireClockEnd(DramaStepRecord step)
-    {
-        if (step.ClockEnd is null)
-        {
-            throw new DramaConfigurationException(
-                "DRAMA-JRN-001",
-                $"Committed step {step.StepIndex} has no ClockEnd.");
-        }
-
-        return step.ClockEnd.Value;
-    }
-
-    private static string? ReadClockLabel(
-        IReadOnlyList<DramaStepRecord> committedSteps,
-        TimeframeProfile timeframe)
-    {
-        if (committedSteps.Count == 0)
-        {
-            return null;
-        }
-
-        var clockEnd = RequireClockEnd(committedSteps[^1]);
-        return FormatInstant(WorldAdvancer.InstantOf(timeframe, new WorldClock(clockEnd)));
-    }
-
-    private static string FormatInstant(StoryInstant instant)
-        => $"Day {instant.DayIndex + 1}, {instant.MinuteOfDay / 60:00}:{instant.MinuteOfDay % 60:00}";
-
-    /// <summary>
-    /// The granularity a committed step ran at, read from the journal's InputJson. Normal is the default and shows no
-    /// marker; Collapse and PlayOut are shown so the operator can see what produced the prose.
-    /// </summary>
-    private static string? GranularityLabel(string? inputJson)
-    {
-        if (string.IsNullOrWhiteSpace(inputJson))
-        {
-            return null;
-        }
-
-        using var document = System.Text.Json.JsonDocument.Parse(inputJson);
-        if (!document.RootElement.TryGetProperty("granularity", out var value))
-        {
-            return null;
-        }
-
-        return value.GetString() switch
-        {
-            "Collapse" => "Collapsed",
-            "PlayOut" => "Played out",
-            _ => null,
-        };
-    }
-
-    /// <summary>One transcript line: a clock marker between steps, or one rendered entry.</summary>
-    private sealed record TranscriptLine(string? ClockLabel, string? Granularity, TranscriptEntry? Entry)
-    {
-        public static TranscriptLine ForMarker(string clockLabel, string? granularity) => new(clockLabel, granularity, null);
-
-        public static TranscriptLine ForEntry(TranscriptEntry entry) => new(null, null, entry);
-    }
-
-    /// <summary>The shape the orchestrator journals into <c>DramaSteps.RendersJson</c>.</summary>
-    private sealed record JournaledRenders(IReadOnlyList<RenderRecord> Renders, string? Close);
 }

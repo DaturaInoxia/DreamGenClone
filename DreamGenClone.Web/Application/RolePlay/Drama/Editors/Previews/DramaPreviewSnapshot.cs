@@ -33,6 +33,7 @@ public sealed record DramaPreviewSnapshot(
     DramaState State,
     SessionSettings Settings,
     IReadOnlyDictionary<string, decimal> LocationPrivacy,
+    IReadOnlyList<LocationDefinition> Locations,
     RecentBeatWindow Recent,
     TimeframeProfile Timeframe,
     IReadOnlyList<DramaPreviewEntry> Entries,
@@ -45,7 +46,6 @@ public sealed record DramaPreviewSnapshot(
     IReadOnlyDictionary<string, TempoBounds> Tempos,
     IReadOnlyList<DriftRuleEntry> DriftRules,
     string OpeningTempoId,
-    string SceneLocationId,
     decimal TendencyInfluenceCap)
 {
     /// <summary>The read adapter the selector, the checks, and the evaluator run against.</summary>

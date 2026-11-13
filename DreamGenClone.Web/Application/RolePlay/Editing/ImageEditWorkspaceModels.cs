@@ -32,6 +32,11 @@ public sealed record ImageEditSubject(
 }
 
 /// <summary>The image the edit starts from.</summary>
+/// <param name="ImageSize">
+/// The size the image is DISPLAYED at, as "width x height" — the encoded size with the EXIF orientation applied.
+/// The crop preview and the crop window are measured in this frame because it is the frame the browser draws and
+/// the operator drags in; the row's stored size stays the encoded size.
+/// </param>
 public sealed record ImageEditSource(
     string ImageId,
     string FileRelativePath,

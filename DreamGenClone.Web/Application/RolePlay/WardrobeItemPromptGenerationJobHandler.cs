@@ -120,14 +120,11 @@ public sealed class WardrobeItemPromptGenerationJobHandler : IDurableBackgroundJ
         var promptModel = await _modelResolution.ResolveImagePromptModelAsync(
             sessionOverrideId: null,
             cancellationToken);
-        var (systemPrompt, userPrompt) = compiler.BuildMessages(
-            new WardrobeItemPromptRequest(payload.ItemDescription, payload.ImageSize));
-        var (rawResponse, _) = await _completionClient.GenerateWithReasoningAsync(
-            systemPrompt,
-            userPrompt,
+        var compiledPrompt = await DraftPromptAsync(
+            compiler,
+            new WardrobeItemPromptRequest(payload.ItemDescription, payload.ImageSize),
             promptModel,
             cancellationToken);
-        var compiledPrompt = compiler.ParseOutput(rawResponse);
         var compilerId = CompilerIdFor(imageModel.SceneImageModelFamily, imageModel.PromptDialect);
 
         // The prompt lands on the row that ALREADY EXISTS, with the compiler that authored it. That row is what the
@@ -166,6 +163,71 @@ public sealed class WardrobeItemPromptGenerationJobHandler : IDurableBackgroundJ
             + "SemanticDescription={SemanticDescription}",
             asset.Id, image.Id, compilerId, compiledPrompt.Length, payload.ItemDescription.Trim());
     }
+
+    /// <summary>
+    /// Drafts the prompt, re-requesting a draft that names something the reference photograph does not contain.
+    /// </summary>
+    /// <remarks>
+    /// A slip of wording is not a bad request, so it does not fail the operator's action: it costs one more draft. The
+    /// draft is re-requested with the OBSERVED inventory restated, positively, because a 9B compiler asked for a flat
+    /// garment still reaches for the thing a garment normally covers - measured 2026-11-11 against the configured
+    /// compiler (huihui-qwen3.5-9b-abliterated, thinking off): with the instruction text cleaned of every subject noun,
+    /// 3 of 30 drafts across ten garments still wrote "the torso" where a seam ran (2 of them one-piece swimsuits),
+    /// against 2 of 3 drafts that wrote "without any hangers or props" under the old instruction - the exact phrases it
+    /// offered as examples. Three attempts, never a loop, on the same principle as the scene-prompt compile: a model
+    /// that keeps writing the same absent subject is refused with a message naming it, so the operator sees a fixable
+    /// fault instead of a prompt that is not a garment.
+    /// </remarks>
+    private async Task<string> DraftPromptAsync(
+        IWardrobeItemPromptCompiler compiler,
+        WardrobeItemPromptRequest request,
+        ResolvedModel promptModel,
+        CancellationToken cancellationToken)
+    {
+        var (systemPrompt, userPrompt) = compiler.BuildMessages(request);
+        for (var attempt = 1; ; attempt++)
+        {
+            var (rawResponse, _) = await _completionClient.GenerateWithReasoningAsync(
+                systemPrompt,
+                attempt == 1 ? userPrompt : userPrompt + Environment.NewLine + Environment.NewLine + CorrectiveInstruction,
+                promptModel,
+                cancellationToken);
+
+            try
+            {
+                return compiler.ParseOutput(rawResponse);
+            }
+            catch (WardrobeItemPromptNamesSomethingAbsentException exception)
+                when (attempt < MaxDraftAttempts)
+            {
+                _logger.LogInformation(
+                    "Wardrobe prompt draft {Attempt}/{MaxAttempts} named '{Subject}'; re-requesting it with the "
+                    + "photograph's inventory restated. Item={ItemDescription}",
+                    attempt,
+                    MaxDraftAttempts,
+                    exception.Subject,
+                    request.ItemDescription.Trim());
+            }
+        }
+    }
+
+    /// <summary>Drafts per wardrobe item: the first, plus two corrective rewrites.</summary>
+    private const int MaxDraftAttempts = 3;
+
+    /// <summary>
+    /// Appended to the user message of a corrective draft.
+    /// </summary>
+    /// <remarks>
+    /// It must not name the subject that slipped: the compiler is a 9B local model that reproduces the nouns it is
+    /// shown, which is why the same words cannot stay in <see cref="NaturalLanguageWardrobeItemPromptCompiler.SystemPrompt"/>
+    /// either. It also never says "do not describe X" - it says what the garment's own parts are called, because a
+    /// substitution is what a draft that reached for a body word needs.
+    /// </remarks>
+    private const string CorrectiveInstruction =
+        "CORRECTION: describe the garment as a sewn, empty object lying on the surface. Where a seam, a waistband or a "
+        + "hem sits, name the garment's own part - the front panel, the bodice, the hem, the leg opening, the strap - "
+        + "and say what the light does across the fabric there. Nothing is inside the garment and nothing is beneath it "
+        + "beyond the plain surface it rests on.";
 
     /// <summary>
     /// The stable id recorded on the image row. It names the family and dialect the prompt was written FOR, which is

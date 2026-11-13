@@ -34,7 +34,7 @@ internal static class GenesisTestData
             0.5m,
             clickSpread,
             1,
-            new SectionBudgets(1, 1, 1, 1, 1, 1, 1, 1),
+            new SectionBudgets(1, 1, 1, 1, 1, 1, 1, 1, 1),
             new ChannelFormat("[public]", "[covert]", "[private]"),
             [new ModelSeed("DramaGenesis", 0.4m, 0.9m, 2000, "none")],
             new AutoPlay(10),
@@ -46,7 +46,13 @@ internal static class GenesisTestData
             0.5m,
             1m,
             new IntensitySettings(1, 5, null),
-            new SortedDictionary<string, AgentControl>(StringComparer.Ordinal),
+            new SortedDictionary<string, AgentControl>(StringComparer.Ordinal)
+            {
+                [Becky] = AgentControl.Engine,
+                [Ken] = AgentControl.Engine,
+                [Dean] = AgentControl.Engine,
+                [Host] = AgentControl.Engine,
+            },
             "none",
             mode,
             false);
@@ -198,7 +204,7 @@ internal static class GenesisTestData
             ],
             "none",
             [
-                new LocationDefinition("living-room", "Living room", null, 40m, []),
+                new LocationDefinition("living-room", "Living room", null, 40m, [], "A room used by the tests."),
             ],
             [
                 new Presence(Becky, "living-room"),
@@ -208,7 +214,18 @@ internal static class GenesisTestData
             [],
             [],
             [],
-            null);
+            null,
+            "A small party of friends and co-workers; the evening is just beginning.",
+            // The prologue is derived from the setup, so a fixture setup needs its premise and the authored opening it
+            // must establish.
+            new ScenarioPremise(
+                "A small party of friends and co-workers, staying the night.",
+                "A house with a garden and a hot tub.",
+                "An evening, a night, and a morning."),
+            OpeningTitle: "Arrival",
+            OpeningText: "The couple has just arrived at the party house, and the party has not started yet.",
+            OpeningLocationId: null,
+            OpeningGuidanceText: "Introduce the characters and the situation; state the marriage as it currently is.");
 
     public static TimeframeProfile Timeframe()
         => new(
@@ -287,7 +304,10 @@ internal static class GenesisTestData
             null,
             hardLimits,
             [],
-            "voice " + id);
+            "voice " + id,
+            Description: null,
+            PhysicalAttributes: null,
+            BaseStats: null);
 
     private static void AddRule(
         SortedDictionary<string, GenesisRule> rules,

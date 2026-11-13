@@ -138,6 +138,12 @@ Encounter stats: HusbandAwareness, MarriageContextUse, DiscoveryRisk, Persistenc
 | Relationships | Per pair: origin type, shared history, vector (trust, closeness, attraction, resentment, power); spouses: sex life and love; husband and other man: friendship, rivalry, respect, collusion | Scenario + genesis |
 | Starting arrangement | None, secret affair, open, hotwife, swinging | Scenario or genesis - never a profile |
 
+> **Amendment 2026-11-09:** the `voyeurism` personality entry is **genesis state**. The Drama
+> voyeur-prompt gate is the scenario character's encounter profile
+> (`HiddenVoyeur` / `EncounterStats["Voyeurism"] > 45`), snapshotted as `CastMember.Voyeur` by
+> `DramaCastVoyeurResolver`. See `../B-170-rp-engine-holistic-analysis/DRAMA-LOCATION-BRIDGE-PLAN.md`
+> §3.4.
+
 ### 4.2 Presets instead of profiles
 
 - A preset fills ranges for one layer. Presets combine freely: a "Charmer" personality x "her friend's husband" origin x

@@ -461,12 +461,16 @@ public sealed class SceneImageProductionService : ISceneImageProductionService
         SceneImageExplicitness explicitness = SceneImageExplicitness.Explicit,
         CameraHolderPartsMode cameraHolderParts = CameraHolderPartsMode.None,
         string? cameraHolderPartsText = null,
+        string? finalPrompt = null,
+        SceneImagePromptStyle? finalPromptStyle = null,
         CancellationToken cancellationToken = default)
     {
         Require(groupId, "Production group id");
         return _productionRepository.SetPromptDraftAsync(
             groupId.Trim(),
-            SceneImagePromptDraftJson.Serialize(source, userIntent, overrides, explicitness, cameraHolderParts, cameraHolderPartsText),
+            SceneImagePromptDraftJson.Serialize(
+                source, userIntent, overrides, explicitness, cameraHolderParts, cameraHolderPartsText,
+                finalPrompt, finalPromptStyle),
             _timeProvider.GetUtcNow().UtcDateTime,
             cancellationToken);
     }

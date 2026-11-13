@@ -15,5 +15,5 @@ Consensual physical contact that increases desire.
 
 ## Payload
 ```json
-{"category":"Texture","outcomeClass":"Crossing","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).sex.libido, 2)"],"influence":[],"milestoneCandidate":false,"extractionHint":"Consensual physical contact that increases desire."}
+{"category":"Texture","observability":"Observable","outcomeClass":"Crossing","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).sex.libido, 2)"],"influence":[],"milestoneCandidate":false,"extractionHint":"Consensual physical contact that increases desire."}
 ```

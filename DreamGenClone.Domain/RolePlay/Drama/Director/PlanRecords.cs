@@ -35,9 +35,31 @@ public sealed record ResolvedNoticing(
     bool Noticed);
 
 /// <summary>
+/// ARCHITECTURE-V2 section 11.4/12.3: one check the plan resolved for the position whose contract this is. The branch the
+/// check took is the decision the writer must express; <see cref="Lands"/> is true when the taken branch is the storylet's
+/// first (the attempt succeeds) and false when it is the alternative (the attempt does not land). The render prompt states
+/// this outcome explicitly and the contract's must-include clauses are the taken branch's clauses, never the storylet's
+/// default success clause. <see cref="Clauses"/> is everything the writer is told to render for this branch (the branch's
+/// own clauses plus the class-specific playable clause), so the extraction request can describe what "realized" looks
+/// like without the extractor having to infer it from an outcome id. <see cref="PlayableClauses"/> is only the
+/// class-specific clause: it is rendered as the resolved branch's instruction and is deliberately not part of
+/// <see cref="BeatContract.MustInclude"/>, whose lexical term check would otherwise reject a scene that depicts the act
+/// without repeating the clause's abstract vocabulary.
+/// </summary>
+public sealed record ContractOutcome(
+    string CheckId,
+    OutcomeClass Class,
+    string OutcomeId,
+    string? AlternativeOutcomeId,
+    bool Lands,
+    IReadOnlyList<string>? Clauses = null,
+    IReadOnlyList<string>? PlayableClauses = null);
+
+/// <summary>
 /// ARCHITECTURE-V2 section 9 <c>BeatContract</c>: the one-render beat contract for one position — what the render must
 /// include, must not include, where it stops, the tempo word band, the intensity ceiling, the covert actions the
-/// position authors, the covert actions it noticed, and the hard boundary ids its text must respect.
+/// position authors, the covert actions it noticed, the hard boundary ids its text must respect, and the resolved check
+/// outcomes the position's render must express.
 /// </summary>
 public sealed record BeatContract(
     string AgentId,
@@ -49,7 +71,8 @@ public sealed record BeatContract(
     WordRange WordTarget,
     IReadOnlyList<string> CovertActionIds,
     IReadOnlyList<string> NoticedActionIds,
-    IReadOnlyList<string> BoundaryRuleIds);
+    IReadOnlyList<string> BoundaryRuleIds,
+    IReadOnlyList<ContractOutcome>? ResolvedOutcomes = null);
 
 /// <summary>ARCHITECTURE-V2 section 9 <c>PositionPlan</c>: one rendering position (an engine agent or the operator).</summary>
 public sealed record PositionPlan(string AgentId, AgentControl Control, BeatContract Contract);
@@ -57,6 +80,18 @@ public sealed record PositionPlan(string AgentId, AgentControl Control, BeatCont
 /// <summary>
 /// ARCHITECTURE-V2 section 9 <c>StepPlan</c>: everything stage 4 decides for one step. It is pure data; the
 /// orchestrator assembles it from the world advance, the selection, the checks, the contracts, and the intensity rung.
+/// <para>
+/// <see cref="SceneLocationId"/> is the amended 2026-11-10 field (ARCHITECTURE-V2 section 16.1 rule 1): the place the beat
+/// happens in, resolved once by selection (the storylet's declared <c>location</c>, else the initiator's place) and then
+/// used by the scene prompt, the position prompts, the verifier, the close and the journal. It is deliberately part of
+/// the plan and not re-derived at render time: the render-time derivation is how session <c>2922374f</c> described a
+/// different room from the one the beat committed in.
+/// </para>
+/// <para>
+/// <see cref="ArrivedAgentIds"/> is the other half of section 16.1 rule 3: the bound agents the beat's own declared
+/// <c>move</c>/<c>move_to</c> effects bring into that place. The scene's cast includes them, and the movements commit with
+/// the beat, so a gather beat is legal without teleporting anyone silently.
+/// </para>
 /// </summary>
 public sealed record StepPlan(
     string StepId,
@@ -65,6 +100,8 @@ public sealed record StepPlan(
     int ClockEnd,
     string StoryletId,
     int StoryletVersion,
+    string SceneLocationId,
+    IReadOnlyList<string> ArrivedAgentIds,
     SortedDictionary<string, string> RoleBindings,
     IReadOnlyList<ResolvedCheck> Checks,
     IReadOnlyList<PositionPlan> Positions,
@@ -74,7 +111,9 @@ public sealed record StepPlan(
 
 /// <summary>
 /// B-170 DATA-MODEL section 8 <c>EligibilityReport.candidates</c>: one gathered candidate with every salience term and
-/// the names of the predicates it failed (empty when eligible). <see cref="Salience"/> is the product of the terms.
+/// the names of the predicates it failed (empty when eligible). <see cref="Salience"/> is exactly the product of
+/// ARCHITECTURE-V2 section 11.2's live terms — intention strength x interest x envelope fit x tendency bias (the optional
+/// outline bias is absent, section 11.13) — with no sixth term.
 /// </summary>
 public sealed record EligibilityCandidate(
     string StoryletId,

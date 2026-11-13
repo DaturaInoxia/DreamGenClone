@@ -218,6 +218,40 @@ public sealed class DeterministicVerifierTests
         Assert.StartsWith("mustNotPresent: ", violation.Evidence, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// FIX 3, live DRAMA-EXT-001 (session <c>456bbd83</c>): the beat's must-not list is checked on the SHARED SCENE
+    /// deterministically, with no model call. The ordinary storylets forbid "a kiss" and "sexual contact", and a clause is
+    /// reported present only when EVERY content word of it appears - which is why the mirror check is safe to enable
+    /// while the any-word must-include check stays off.
+    /// </summary>
+    [Fact]
+    public void LiveMustNotClauses_KissAndSexualContact_AreCaughtOnTheSceneWithoutAModelCall()
+    {
+        const string scene =
+            "<public>He crosses the room and there is a kiss, and then sexual contact, before she steps away.</public>";
+        var contract = Contract(mustNot: ["a kiss", "sexual contact"]);
+        var plan = DramaVerifyFixtures.Position("becky", contract);
+
+        var violations = DeterministicVerifier.Verify(new DeterministicVerifyRequest(
+            [plan],
+            [new PositionRender("becky", scene)],
+            DramaVerifyFixtures.Presence(),
+            [],
+            DramaVerifyFixtures.Policy(),
+            DramaVerifyFixtures.Format,
+            new PositionRender(DeterministicVerifier.SceneAgentId, scene),
+            [plan]));
+
+        var mustNot = violations
+            .Where(violation => violation.AgentId == DeterministicVerifier.SceneAgentId
+                && violation.Evidence.StartsWith(VerificationKinds.MustNotPresent + ": ", StringComparison.Ordinal))
+            .ToList();
+        Assert.Equal(2, mustNot.Count);
+        Assert.All(mustNot, violation => Assert.Equal(VerificationClass.Commitment, violation.Class));
+        Assert.Contains(mustNot, violation => violation.Evidence.Contains("'a kiss'", StringComparison.Ordinal));
+        Assert.Contains(mustNot, violation => violation.Evidence.Contains("'sexual contact'", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void MustIncludeClauseWithOnlyFunctionWords_IsLeftToTheModel()
     {

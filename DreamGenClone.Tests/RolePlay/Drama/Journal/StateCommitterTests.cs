@@ -64,6 +64,110 @@ public sealed class StateCommitterTests
     }
 
     [Fact]
+    public void Commit_PrivateFactCreatesABeliefOnlyForTheHolderItsArgsName()
+    {
+        var storylet = Storylet(
+            effects: ["fact('told', {a: wife, b: other}, channel: 'Private')"],
+            checks: []);
+
+        var result = Commit(
+            storylet,
+            factTypes: [ToldFactType()],
+            plan: DramaFixtures.Plan("ladder.2b", checks: []));
+
+        // The fact names both becky (a) and dean (b); told's influence names b, so only dean's belief changes. The other
+        // named party is not silently given a belief too.
+        var belief = Assert.Single(result.BeliefUpdates);
+        Assert.Equal("dean", belief.HolderId);
+        Assert.Equal("told(a=becky,b=dean)", belief.PropositionKey);
+        Assert.True(belief.BelievedValue);
+        Assert.Equal(0.7m, belief.Confidence);
+        Assert.Equal(2, belief.Level);
+        Assert.Equal(string.Empty, belief.Pretence);
+
+        Assert.Single(result.State.Beliefs);
+        Assert.True(result.State.Beliefs.ContainsKey("dean|told(a=becky,b=dean)"));
+
+        var factId = Assert.Single(result.NewFacts).FactId;
+        Assert.Contains(result.Steps, step => step.Stage == "perception" && step.Detail == $"{factId}:dean");
+        Assert.DoesNotContain(result.Steps, step => step.Stage == "perception" && step.Detail == $"{factId}:becky");
+    }
+
+    [Fact]
+    public void Commit_PrivateFactThatNamesNoAgentCreatesNoBelief()
+    {
+        var storylet = Storylet(
+            effects: ["fact('rumor', {subject: 'weather'}, channel: 'Private')"],
+            checks: []);
+
+        var result = Commit(
+            storylet,
+            factTypes: [AnyPerceiverFactType("rumor")],
+            plan: DramaFixtures.Plan("ladder.2b", checks: []));
+
+        // "AnyPerceiver" is not permission to fall back to the scene: a private fact whose args name no agent has no
+        // holder, so the belief channel stays silent instead of inventing a global belief.
+        Assert.Empty(result.BeliefUpdates);
+        Assert.Empty(result.State.Beliefs);
+        Assert.DoesNotContain(result.Steps, step => step.Stage == "perception");
+    }
+
+    [Fact]
+    public void Commit_CovertFactKeepsInfluencingOnlyItsActorAndNoticers()
+    {
+        var storylet = Storylet(
+            effects: ["fact('intimacy-step', {a: wife, b: other, code: '2b'}, channel: 'Covert')"],
+            checks: [],
+            contract: new StoryletContract(
+                [],
+                [],
+                "stop",
+                [DramaFixtures.Covert("knee", "other", noticing: [new Noticing("husband", "0.5")])]));
+
+        var result = Commit(
+            storylet,
+            factTypes: [IntimacyStepFactType()],
+            plan: DramaFixtures.Plan("ladder.2b", checks: []),
+            noticing: [new ResolvedNoticing("knee", "ken", 0.5m, 0.1m, true)]);
+
+        // The actor (other = dean) and the observer who noticed (husband = ken) perceive the covert fact. becky is in the
+        // same room but is neither, so the location rule must not leak it to her.
+        Assert.Equal(
+            new[] { "dean", "ken" },
+            result.BeliefUpdates.Select(update => update.HolderId).OrderBy(id => id, StringComparer.Ordinal));
+        Assert.DoesNotContain(result.BeliefUpdates, update => update.HolderId == "becky");
+    }
+
+    [Fact]
+    public void Commit_PublicFactKeepsInfluencingOnlyAgentsAtTheSceneLocation()
+    {
+        var state = DramaFixtures.State(
+            agents:
+            [
+                DramaFixtures.Agent("becky", "wife"),
+                DramaFixtures.Agent("dean", "other", location: DramaFixtures.Kitchen),
+                DramaFixtures.Agent("ken", "husband", control: AgentControl.Operator),
+            ]);
+
+        var storylet = Storylet(
+            effects: ["fact('intimacy-step', {a: wife, b: other, code: '2b'}, channel: 'Public')"],
+            checks: []);
+
+        var result = Commit(
+            storylet,
+            factTypes: [IntimacyStepFactType()],
+            state: state,
+            plan: DramaFixtures.Plan("ladder.2b", checks: []));
+
+        // The fact's args name dean, but dean is in the kitchen: a public fact is perceived by the scene's location, not
+        // by the agents its args happen to name.
+        Assert.Equal(
+            new[] { "becky", "ken" },
+            result.BeliefUpdates.Select(update => update.HolderId).OrderBy(id => id, StringComparer.Ordinal));
+        Assert.DoesNotContain(result.BeliefUpdates, update => update.HolderId == "dean");
+    }
+
+    [Fact]
     public void Commit_RecordsTheDeclaredMilestoneFact()
     {
         var result = Commit();
@@ -87,7 +191,7 @@ public sealed class StateCommitterTests
     }
 
     [Fact]
-    public void Commit_RecognizesTheBasinAndSchedulesTheClosing()
+    public void Commit_RecognizesTheBasinButDoesNotScheduleTheSessionClosing()
     {
         var recognizer = DramaFixtures.MakeRecognizer(
             "arc.affair",
@@ -99,9 +203,9 @@ public sealed class StateCommitterTests
 
         var instance = Assert.Single(result.Arcs);
         Assert.Equal("crossed", instance.Basin);
-        Assert.NotNull(result.Completion);
-        Assert.Equal("closing.arc.affair.crossed", result.Completion!.ClosingStoryletId);
-        Assert.Contains(result.Steps, step => step.Stage == "completion");
+        // The arc closed; the story did not. Session completion is the timeline's job, not a basin's.
+        Assert.Null(result.Completion);
+        Assert.DoesNotContain(result.Steps, step => step.Stage == "completion");
     }
 
     [Fact]
@@ -125,7 +229,9 @@ public sealed class StateCommitterTests
 
         var cooldown = Assert.Single(result.Cooldowns);
         Assert.Equal("binding:ladder.2b:becky", cooldown.Key);
-        Assert.Equal(3, cooldown.UntilStep);
+        // UntilStep is the first ALLOWED step: commit at step 1 with steps: 2 blocks steps 2 and 3, so it writes 4.
+        // (It used to write 3, which let step 2 through — the one-step off-by-one.)
+        Assert.Equal(4, cooldown.UntilStep);
     }
 
     [Fact]
@@ -202,7 +308,10 @@ public sealed class StateCommitterTests
         IReadOnlyList<StoryletEntry>? storylets = null,
         IReadOnlyList<FactTypeEntry>? factTypes = null,
         DramaState? state = null,
-        StepPlan? plan = null)
+        StepPlan? plan = null,
+        IReadOnlyList<ResolvedNoticing>? noticing = null,
+        string sceneLocationId = DramaFixtures.LivingRoom,
+        IReadOnlyList<Fact>? proseFacts = null)
     {
         var resolved = storylet ?? Storylet();
         var resolvedPlan = plan ?? DramaFixtures.Plan("ladder.2b", checks: [Crossed()]);
@@ -211,10 +320,10 @@ public sealed class StateCommitterTests
             state ?? DramaFixtures.State(),
             resolvedPlan,
             resolved,
-            factTypes ?? [FactType()],
+            factTypes ?? [IntimacyStepFactType()],
             recognizers ?? Array.Empty<ArcRecognizerEntry>(),
             storylets ?? [resolved],
-            Array.Empty<ResolvedNoticing>(),
+            noticing ?? Array.Empty<ResolvedNoticing>(),
             DramaFixtures.Timeframe(),
             DramaFixtures.Settings(),
             new SortedDictionary<string, decimal>(StringComparer.Ordinal)
@@ -222,9 +331,11 @@ public sealed class StateCommitterTests
                 [DramaFixtures.LivingRoom] = 30m,
                 [DramaFixtures.Garden] = 80m,
             },
+            DramaFixtures.LocationMap(),
             new RecentBeatWindow(0m, new HashSet<string>(StringComparer.Ordinal)),
-            DramaFixtures.LivingRoom,
-            DramaFixtures.FactIds()));
+            sceneLocationId,
+            DramaFixtures.FactIds()),
+            proseFacts ?? []);
     }
 
     private static ResolvedCheck Crossed()
@@ -234,14 +345,16 @@ public sealed class StateCommitterTests
         IReadOnlyList<string>? effects = null,
         IReadOnlyList<StoryletMilestone>? milestones = null,
         StoryletCooldown? cooldown = null,
-        IReadOnlyList<StoryletCheck>? checks = null)
+        IReadOnlyList<StoryletCheck>? checks = null,
+        StoryletContract? contract = null)
         => DramaFixtures.MakeStorylet(
             "ladder.2b",
             roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)],
             effects: effects ?? ["add(agent(wife).need.attention, 5)"],
             checks: checks ?? [CrossingCheck()],
             milestones: milestones ?? [new StoryletMilestone("arc.affair", "crossing", "cross")],
-            cooldown: cooldown ?? new StoryletCooldown(60, null, new StoryletScope()));
+            cooldown: cooldown ?? new StoryletCooldown(60, null, new StoryletScope()),
+            contract: contract);
 
     private static StoryletCheck CrossingCheck()
         => DramaFixtures.Check(
@@ -258,7 +371,7 @@ public sealed class StateCommitterTests
                 DramaFixtures.Outcome("resist"),
             ]);
 
-    private static FactTypeEntry FactType()
+    private static FactTypeEntry IntimacyStepFactType()
         => DramaFixtures.MakeFactType(
             "intimacy-step",
             influence:
@@ -270,4 +383,38 @@ public sealed class StateCommitterTests
                         "add(agent(perceiver).affect.guilt, 4)",
                     ]),
             ]);
+
+    private static FactTypeEntry ToldFactType()
+        => new(
+            "told",
+            new FactType(
+                FactCategory.LoadBearing,
+                FactObservability.Observable,
+                OutcomeClass.Disclosure,
+                [new FactArg("a", FactArgType.Agent, true), new FactArg("b", FactArgType.Agent, true)],
+                [],
+                [
+                    new FactInfluence(
+                        "b",
+                        ["believe(perceiver, fact('told', {a: a, b: b}), value: true, confidence: 0.7, level: 2, pretence: '')"]),
+                ],
+                true,
+                "test fact"));
+
+    private static FactTypeEntry AnyPerceiverFactType(string id)
+        => new(
+            id,
+            new FactType(
+                FactCategory.LoadBearing,
+                FactObservability.Observable,
+                OutcomeClass.Perception,
+                [],
+                [],
+                [
+                    new FactInfluence(
+                        "AnyPerceiver",
+                        ["believe(perceiver, fact('" + id + "', {}), value: true, confidence: 1, level: 2, pretence: 'None')"]),
+                ],
+                false,
+                "test fact"));
 }

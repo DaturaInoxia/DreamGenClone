@@ -6,7 +6,7 @@ title: wet-pussy
 ---
 
 ## Description
-A woman's arousal is made visible or described (wetness).
+A woman's arousal is made visible or described in the scene (wetness). Not a general statement that she is turned on.
 
 ## Source
 - legacy: RPThemeSemanticEventMappings#7147361D8FA6D2D108A9E045A1502EDD (wet-pussy)
@@ -18,5 +18,5 @@ A woman's arousal is made visible or described (wetness).
 
 ## Payload
 ```json
-{"category":"LoadBearing","outcomeClass":"Crossing","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).disposition.impulseControl, -2)","add(agent(a).sex.libido, 3)"],"influence":[],"milestoneCandidate":false,"extractionHint":"A woman\u0027s arousal is made visible or described (wetness)."}
+{"category":"LoadBearing","observability":"Observable","outcomeClass":"Crossing","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).disposition.impulseControl, -2)","add(agent(a).sex.libido, 3)"],"influence":[],"milestoneCandidate":false,"extractionHint":"A woman\u0027s arousal is made visible or described in the scene (wetness). Not a general statement that she is turned on."}
 ```

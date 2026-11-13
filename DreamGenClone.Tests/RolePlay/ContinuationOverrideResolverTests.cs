@@ -83,6 +83,58 @@ public sealed class ContinuationOverrideResolverTests
         Assert.Equal(ScenePacing.Medium, result.SceneDirection.Pacing);
     }
 
+    // ── Turn budget (debug 088) ────────────────────────────────
+
+    [Fact]
+    public void ApplySceneDirectionOverride_ExplicitTurnBudget_CarriesToSceneDirection()
+    {
+        var result = ContinuationOverrideResolver.ApplySceneDirectionOverride(
+            new SceneDirection { BeatScope = BeatScope.Short },
+            new ContinuationOverride { SpanTurnBudget = 7 });
+
+        Assert.Equal(7, result.TurnBudget);
+        Assert.Equal(7, result.EffectiveTurnBudget);
+    }
+
+    [Fact]
+    public void ResolveTurnBudget_NoOverride_UsesSpanPresetMapping()
+    {
+        var baseDir = new SceneDirection { BeatScope = BeatScope.Extended };
+
+        Assert.Equal(5, ContinuationOverrideResolver.ResolveTurnBudget(baseDir, null));
+        Assert.Equal(5, ContinuationOverrideResolver.ResolveTurnBudget(baseDir, new ContinuationOverride()));
+    }
+
+    [Fact]
+    public void ResolveTurnBudget_ExplicitBudget_WinsOverSpanPreset()
+    {
+        var baseDir = new SceneDirection { BeatScope = BeatScope.Short };
+
+        Assert.Equal(9, ContinuationOverrideResolver.ResolveTurnBudget(
+            baseDir, new ContinuationOverride { SpanTurnBudget = 9 }));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(11)]
+    [InlineData(-3)]
+    public void ValidateCoherentOverride_TurnBudgetOutOfRange_Throws(int budget)
+    {
+        var ex = Assert.Throws<InvalidOperationException>(
+            () => ContinuationOverrideResolver.ValidateCoherentOverride(
+                new ContinuationOverride { SpanTurnBudget = budget }));
+
+        Assert.Contains("SpanTurnBudget", ex.Message);
+        Assert.Contains("1–10", ex.Message);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(10)]
+    public void ValidateCoherentOverride_TurnBudgetInRange_DoesNotThrow(int budget)
+        => ContinuationOverrideResolver.ValidateCoherentOverride(
+            new ContinuationOverride { SpanTurnBudget = budget });
+
     // ── ApplyWordCount ─────────────────────────────────────────
 
     [Fact]

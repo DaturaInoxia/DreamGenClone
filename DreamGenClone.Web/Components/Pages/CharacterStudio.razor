@@ -301,7 +301,27 @@
                                 <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none fw-semibold" @onclick="() => _panelBOpen = !_panelBOpen" aria-expanded="@_panelBOpen" aria-controls="panel-b-body">
                                     <i class="bi @(_panelBOpen ? "bi-chevron-down" : "bi-chevron-right") me-1"></i>Panel B · 3 De-clothe · 4 Crop · 5 Enhance
                                 </button>
-                                <span class="badge @StepBadge(_garmentStepStatus)">@_garmentStepStatus</span>
+                                <span class="d-flex align-items-center gap-2">
+                                    @if (!string.IsNullOrWhiteSpace(_build?.CanonicalFrontAssetId))
+                                    {
+                                        @if (_undoFrontConfirm)
+                                        {
+                                            <button type="button" class="btn btn-sm btn-danger" @onclick="() => UndoCanonicalFrontAsync(true)" disabled="@_frontBusy"
+                                                    title="Remove the canonical front and every face-angle view built from it">
+                                                Confirm undo (removes the angles)
+                                            </button>
+                                            <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => _undoFrontConfirm = false" disabled="@_frontBusy">Cancel</button>
+                                        }
+                                        else
+                                        {
+                                            <button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => UndoCanonicalFrontAsync(false)" disabled="@_frontBusy"
+                                                    title="Clear the canonical front so you can choose a different image. The face angles built from it are reset.">
+                                                <i class="bi bi-arrow-counterclockwise me-1"></i>Undo canonical front
+                                            </button>
+                                        }
+                                    }
+                                    <span class="badge @StepBadge(_garmentStepStatus)">@_garmentStepStatus</span>
+                                </span>
                             </div>
                             @if (_panelBOpen)
                             {
@@ -331,8 +351,9 @@
                                enhance (an upload, or an already-clean render) has to be able to reach the face angles.
                                Approving the candidate chosen in Panel A as-is records all three as skipped — the design's
                                own recorded state for "this image never went through it" — and moves the build to Angles
-                               (B-121 note 008). Offered only until a canonical front is approved: swapping the canonical
-                               front afterwards would rewrite the recorded lineage of steps 3/4/5. *@
+                               (B-121 note 008). Offered only while no canonical front is approved: re-approving the
+                               current front as-is is not a different choice, and a different image goes through the
+                               card's "Use this", which resets what the old front produced. *@
                             @if (_garmentSource is not null && string.IsNullOrWhiteSpace(_build?.CanonicalFrontAssetId))
                             {
                                 <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
@@ -448,7 +469,7 @@
                                         <div class="col-md-6">
                                             <div class="border rounded p-2 h-100 @(view == _selectedAngleView ? "border-primary border-2" : "")" role="button" tabindex="0" @onclick="() => SelectAngleAsync(view)" @onkeydown="eventArgs => OnAngleCardKeyDown(eventArgs, view)">
                                                 <h6>@AngleLabel(view)</h6>
-                                                <div class="small text-muted mb-2">Source: @AngleSourceLabel(view, source)</div>
+                                                <div class="small text-muted mb-2">Source: @AngleSourceLabel(source)</div>
                                                 <a class="small" href="@AngleReviewDeckUrl(view)" target="_blank" @onclick:stopPropagation="true">Review @AngleLabel(view) attempts</a>
                                                 @if (angle?.OutputArtifactId is { Length: > 0 } output)
                                                 {
@@ -464,7 +485,11 @@
                                                 {
                                                     <div class="small text-danger mb-2">@angle.FailureReason</div>
                                                 }
-                                                @if (view == _selectedAngleView && _angleAttempts.Count > 0)
+                                                @if (AngleCardError(view) is { Length: > 0 } cardError)
+                                                {
+                                                    <div class="small text-danger mb-2">@cardError</div>
+                                                }
+                                                @if (view == _selectedAngleView && _angleAttemptsView == view && _angleAttempts.Count > 0)
                                                 {
                                                     <div class="mt-2 border-top pt-2">
                                                         <div class="small fw-semibold">@AngleLabel(view) attempts (@_angleAttempts.Count)</div>
@@ -635,6 +660,15 @@
                                     @if (_promotion.BlockingReasons.Count > 0)
                                     {
                                         <div class="alert alert-warning small">@string.Join(" ", _promotion.BlockingReasons)</div>
+                                    }
+                                    @if ((_promotion.Warnings ?? []).Count > 0)
+                                    {
+                                        @* Measurements are INFORMATION, never permission: promotion follows the operator's
+                                           accepted views, and a warning that could stop it would be the barrier this
+                                           panel exists without (operator decision, 2026-11-11). *@
+                                        <div class="alert alert-secondary small">
+                                            <strong>Noted, not blocking:</strong> @string.Join(" ", _promotion.Warnings!)
+                                        </div>
                                     }
                                     @if (!string.IsNullOrWhiteSpace(_promotionMessage))
                                     {
@@ -1872,6 +1906,12 @@
     private SceneAssetImage? _viewerAttempt;
     private bool _frontBusy;
     private string? _frontMessage;
+
+    /// <summary>
+    /// The first click of the canonical-front undo. Undoing deletes the face angles built from that front, so it takes
+    /// two clicks: the first arms the button and says what will be removed, the second performs it.
+    /// </summary>
+    private bool _undoFrontConfirm;
     private bool _validationBusy;
     private bool _panelAOpen = true;
     private bool _panelBOpen = true;
@@ -1898,6 +1938,22 @@
     private string _frontOverrideAuthor = string.Empty;
     private List<SceneAssetImage> _angleAttemptImages = [];
     private CharacterIdentityAngleView? _selectedAngleView;
+
+    /// <summary>
+    /// The view the loaded attempt list was READ for. The list is one field shared by four cards, so ownership has to
+    /// be recorded alongside it: a selection that fails to prepare must not leave another card's attempts — and the
+    /// picture they carry — rendering inside this card (operator screenshot, 2026-11-11: Profile left showing Profile
+    /// right's attempt).
+    /// </summary>
+    private CharacterIdentityAngleView? _angleAttemptsView;
+
+    /// <summary>
+    /// The last failure of a card's own action, keyed by view, rendered ON that card. Panel C's one alert sits above
+    /// the grid, so an upload refused while the operator is looking at the cards said nothing where they were
+    /// looking: "Profile Left upload photo does not work, nothing happens" (2026-11-11).
+    /// </summary>
+    private readonly Dictionary<CharacterIdentityAngleView, string> _angleCardErrors = [];
+
     private SceneAssetImage? _angleSource;
     private ImageEditSubject? _angleSubject;
     private string? _angleEditorModelId;
@@ -1979,10 +2035,14 @@
             return null;
         }
 
-        return string.Join(
+        var line = string.Join(
             " · ",
             pipeline.Steps.Select(step =>
                 $"{PipelineStepLabel(step.Step)} {PipelineOutcomeMark(step.Outcome)}"));
+
+        // An image approved by explicit choice whose descent could not be resolved claims no step at all; say so,
+        // rather than letting three "skipped" marks read as work the operator chose not to do.
+        return string.IsNullOrWhiteSpace(pipeline.LineageNote) ? line : $"{line} · descent unverified";
     }
 
     private static string PipelineStepLabel(CharacterIdentityBuildStep step) => step switch
@@ -2059,20 +2119,80 @@
 
         _frontBusy = true;
         _frontMessage = null;
+        _undoFrontConfirm = false;
         try
         {
+            // A DIFFERENT image resets the face angles, because they were built from the front being replaced. Count
+            // them first so the message can say what happened instead of leaving the operator to discover it.
+            var replacing = !string.IsNullOrWhiteSpace(_build.CanonicalFrontAssetId)
+                && !string.Equals(_build.CanonicalFrontAssetId, image.Id, StringComparison.Ordinal);
+            var anglesReset = replacing ? (await AnglesService.ListAsync(_build.Id)).Count : 0;
+
             _build = await BuildService.SetCanonicalFrontAsync(_build.Id, image.Id);
             await RefreshBuildStepsAsync();
             // The image now carries its own pipeline record, so the list has to be re-read to show it.
             await RefreshEditedImagesAsync();
+            await RefreshAnglesAsync();
+            await RefreshPromotionAsync();
             // Report what was actually recorded, read from the approved image's own record: with no edit at
             // all the three steps are recorded as skipped, and the message must say that rather than imply
             // work that never happened.
             var approved = await AssetService.GetImageAsync(image.Id) ?? image;
             var recorded = DescribePipeline(approved);
+            var resetNote = anglesReset > 0
+                ? $" {anglesReset} face-angle view(s) built from the previous front were reset."
+                : string.Empty;
+            var unverified = ParsePipeline(approved.PipelineStepsJson)?.LineageNote;
             _frontMessage = recorded is null
-                ? $"Canonical front approved: {image.Id[..8]}… — the image carries no pipeline record."
-                : $"Canonical front approved: {image.Id[..8]}… — {recorded}. The pipeline is at the face angles.";
+                ? $"Canonical front approved: {image.Id[..8]}… — the image carries no pipeline record.{resetNote}"
+                : $"Canonical front approved: {image.Id[..8]}… — {recorded}.{resetNote} "
+                    + (string.IsNullOrWhiteSpace(unverified)
+                        ? "The pipeline is at the face angles."
+                        : $"Its line of descent could not be verified ({unverified}), so no pipeline step is claimed.");
+        }
+        catch (Exception ex)
+        {
+            _frontMessage = ex.Message;
+        }
+        finally
+        {
+            _frontBusy = false;
+        }
+    }
+
+    /// <summary>
+    /// Two-click undo of the canonical front: the first click asks, the second performs it. It is destructive by
+    /// design — the face angles were derived from the front being cleared — so it is never a single mis-click away
+    /// from deleting the view set.
+    /// </summary>
+    private async Task UndoCanonicalFrontAsync(bool confirmed)
+    {
+        if (_build is null)
+        {
+            return;
+        }
+
+        if (!confirmed)
+        {
+            _undoFrontConfirm = true;
+            return;
+        }
+
+        _undoFrontConfirm = false;
+        _frontBusy = true;
+        _frontMessage = null;
+        try
+        {
+            var anglesReset = (await AnglesService.ListAsync(_build.Id)).Count;
+            _build = await BuildService.ClearCanonicalFrontAsync(_build.Id);
+            await RefreshBuildStepsAsync();
+            await RefreshEditedImagesAsync();
+            await RefreshAnglesAsync();
+            await RefreshPromotionAsync();
+            _frontMessage = anglesReset > 0
+                ? $"Canonical front cleared. {anglesReset} face-angle view(s) built from it were reset. "
+                    + "Choose a different front below."
+                : "Canonical front cleared. Choose a different front below.";
         }
         catch (Exception ex)
         {
@@ -2811,12 +2931,14 @@
             try
             {
                 await AnglesService.UploadAsync(buildId, view, picked.FileName, buffer);
+                SetAngleCardError(view, null);
                 _selectedAngleView = view;
                 await SelectAngleAsync(view);
                 _anglesMessage = $"Used {picked.SourceLabel} as a {AngleLabel(view)} attempt. Review it, edit it if needed, then use this angle.";
             }
             catch (Exception ex)
             {
+                SetAngleCardError(view, ex.Message);
                 _anglesMessage = ex.Message;
             }
 
@@ -3245,15 +3367,32 @@
             foreach (var view in AngleViews)
             {
                 if (!_anglePrompts.ContainsKey(view))
-                    _anglePrompts[view] = view is CharacterIdentityAngleView.ThreeQuarterLeft or CharacterIdentityAngleView.ThreeQuarterRight
-                        ? "Turn the person's head and upper body to a three-quarter view so the nose points toward the LEFT side of the image and more of the left side of the face is visible. Keep the exact same face, hair, facial features, identity, bare neck and bare shoulders, and lighting unchanged. Do not add any clothing. Keep the identical crop, framing, zoom and head size."
-                        : "Turn the person's head to a full profile so the nose points toward the LEFT side of the image and the left side of the face is shown in full profile. Keep the exact same face, hair, facial features, identity, bare neck and bare shoulders, and lighting unchanged. Do not add any clothing. Keep the identical crop, framing, zoom and head size.";
+                    _anglePrompts[view] = DefaultPrompt(view);
             }
         }
         catch (Exception ex)
         {
             _anglesMessage = ex.Message;
         }
+    }
+
+    /// <summary>
+    /// The prompt a card shows before its persisted template is resolved. It is per VIEW, never per family: the
+    /// right-hand profiles used to share the left-hand text, so a Profile Right card seeded "nose points toward the
+    /// LEFT side of the image" and could be run into a left-facing image that then had to be confirmed as the right
+    /// profile (operator report, 2026-11-11: "Profile Right overwrites Profile Left and vice versa").
+    /// </summary>
+    private static string DefaultPrompt(CharacterIdentityAngleView view)
+    {
+        const string keep = "Keep the exact same face, hair, facial features, identity, bare neck and bare shoulders, "
+            + "and lighting unchanged. Do not add any clothing. Keep the identical crop, framing, zoom and head size.";
+        var side = view is CharacterIdentityAngleView.ThreeQuarterLeft or CharacterIdentityAngleView.ProfileLeft
+            ? "LEFT"
+            : "RIGHT";
+        var faceSide = side == "LEFT" ? "left" : "right";
+        return view is CharacterIdentityAngleView.ThreeQuarterLeft or CharacterIdentityAngleView.ThreeQuarterRight
+            ? $"Turn the person's head and upper body to a three-quarter view so the nose points toward the {side} side of the image and more of the {faceSide} side of the face is visible. {keep}"
+            : $"Turn the person's head to a full profile so the nose points toward the {side} side of the image and the {faceSide} side of the face is shown in full profile. {keep}";
     }
 
     /// <summary>
@@ -3277,11 +3416,13 @@
         {
             _angleAttempts = [];
             _angleAttemptImages = [];
+            _angleAttemptsView = null;
         }
         else
         {
             _angleAttempts = (await AnglesService.ListAttemptsAsync(_build.Id, view.Value)).ToList();
             _angleAttemptImages = await LoadAngleAttemptImagesAsync(_angleAttempts);
+            _angleAttemptsView = view;
         }
 
         // Readiness reads the same records, so accepting the last angle has to show up in Panel D too.
@@ -3348,6 +3489,14 @@
         _angleSource = null;
         _angleSubject = null;
         _angleReviewDeckUrl = null;
+        // The attempt list belongs to the view it was READ for. Clearing it here (not only in the refresh below)
+        // means a selection whose preparation fails can never leave the previous card's attempts — and the previous
+        // card's PICTURE — rendered inside this card. That is what "Profile right overwrites Profile left" looked
+        // like on screen: Profile left showed Profile right's attempt 2 because Profile left could not prepare and
+        // nothing reloaded (operator screenshot, 2026-11-11).
+        _angleAttempts = [];
+        _angleAttemptImages = [];
+        _angleAttemptsView = null;
         _anglesMessage = $"Loading {AngleLabel(view)} edit workspace…";
         _anglesBusy = true;
         try
@@ -3389,12 +3538,16 @@
         {
             await using var stream = args.File.OpenReadStream(20 * 1024 * 1024);
             await AnglesService.UploadAsync(_build.Id, view, args.File.Name, stream);
+            SetAngleCardError(view, null);
             _selectedAngleView = view;
             await SelectAngleAsync(view);
             _anglesMessage = $"Uploaded {args.File.Name} as a {AngleLabel(view)} attempt. Review it, edit it if needed, then use this angle.";
         }
         catch (Exception ex)
         {
+            // On the card, where the action was: the panel's one alert is off-screen while the operator is looking at
+            // the cards, and an upload that silently changes nothing is what this cost them (2026-11-11).
+            SetAngleCardError(view, ex.Message);
             _anglesMessage = ex.Message;
         }
     }
@@ -3549,6 +3702,7 @@
         {
             await AnglesService.AcceptCandidateAsync(
                 _build.Id, view, image.Id, _profileConfirmations.GetValueOrDefault(view));
+            SetAngleCardError(view, null);
             _build = await BuildService.GetBuildAsync(_build.Id) ?? _build;
             _buildStepRows = (await BuildService.ListStepsAsync(_build.Id)).ToList();
             await RefreshAnglePanelAsync(view);
@@ -3556,6 +3710,7 @@
         }
         catch (Exception ex)
         {
+            SetAngleCardError(view, ex.Message);
             _anglesMessage = ex.Message;
         }
     }
@@ -3639,20 +3794,18 @@
     }
 
     /// <summary>
-    /// Which image this card will edit, or what it is waiting for. The two three-quarter views chain to the
-    /// approved canonical front and the profiles to the previously accepted view on their own side, so the
-    /// "waiting for" wording says which of the two this card needs (B-121 note 010).
+    /// Which image this card will edit, or what it is waiting for. Every view can fall back to the approved canonical
+    /// front, so the ONLY thing a card ever waits for is that front — naming a sibling view (the old wording for the
+    /// profiles) described a prerequisite the service no longer has, and made an upload look blocked by it (2026-11-11).
     /// </summary>
-    private static string AngleSourceLabel(CharacterIdentityAngleView view, string? sourceImageId)
+    private static string AngleSourceLabel(string? sourceImageId)
     {
         if (!string.IsNullOrWhiteSpace(sourceImageId))
         {
             return sourceImageId[..Math.Min(8, sourceImageId.Length)] + "…";
         }
 
-        return view is CharacterIdentityAngleView.ThreeQuarterLeft or CharacterIdentityAngleView.ThreeQuarterRight
-            ? "waiting for the approved canonical front"
-            : $"waiting for the accepted {AngleLabel(view == CharacterIdentityAngleView.ProfileLeft ? CharacterIdentityAngleView.ThreeQuarterLeft : CharacterIdentityAngleView.ThreeQuarterRight)} view";
+        return "waiting for the approved canonical front";
     }
 
     /// <summary>
@@ -3662,6 +3815,22 @@
     /// </summary>
     private int AngleAttemptCount(CharacterIdentityAngleView view)
         => _angleAttemptCounts.TryGetValue(view, out var count) ? count : 0;
+
+    /// <summary>This card's own last failure, or empty — read tolerantly, because a view may never have failed.</summary>
+    private string AngleCardError(CharacterIdentityAngleView view)
+        => _angleCardErrors.TryGetValue(view, out var message) ? message : string.Empty;
+
+    private void SetAngleCardError(CharacterIdentityAngleView view, string? message)
+    {
+        if (string.IsNullOrWhiteSpace(message))
+        {
+            _angleCardErrors.Remove(view);
+        }
+        else
+        {
+            _angleCardErrors[view] = message;
+        }
+    }
 
     /// <summary>
     /// Panel C reads and writes these three per-attempt/per-view inputs through these helpers, never through a

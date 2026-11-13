@@ -9,6 +9,32 @@ public sealed class ChannelParserTests
     private static ChannelParseResult Parse(string raw) => ChannelParser.Parse(raw, Format);
 
     [Fact]
+    public void EmptyPublicWithRichPrivate_IsAccepted()
+    {
+        // The scene render is the public channel; a position's own material is private. The parser must accept a
+        // structural public that carries no text at all, as long as it is present exactly once.
+        var result = Assert.IsType<ChannelParseResult.Ok>(Parse(
+            "<public></public><private>She is thinking about the promise; she wants him to notice.</private>"));
+
+        Assert.Equal(string.Empty, result.Channels.Public);
+        Assert.Empty(result.Channels.Covert);
+        Assert.Equal("She is thinking about the promise; she wants him to notice.", result.Channels.Private);
+    }
+
+    [Fact]
+    public void MinimalPublicWithRichPrivateAndCovert_IsAccepted()
+    {
+        var result = Assert.IsType<ChannelParseResult.Ok>(Parse(
+            "<public>The room.</public>\n"
+            + "<covert id=\"touch\">His hand brushes hers.</covert>\n"
+            + "<private>She feels the touch and does not pull away.</private>"));
+
+        Assert.Equal("The room.", result.Channels.Public);
+        Assert.Equal("She feels the touch and does not pull away.", result.Channels.Private);
+        Assert.Equal("touch", Assert.Single(result.Channels.Covert).ActionId);
+    }
+
+    [Fact]
     public void ValidMinimal_PublicOnly()
     {
         var result = Assert.IsType<ChannelParseResult.Ok>(Parse("<public>Hello world</public>"));

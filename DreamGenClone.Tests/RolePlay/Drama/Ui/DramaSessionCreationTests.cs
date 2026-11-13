@@ -106,6 +106,7 @@ public sealed class DramaSessionCreationTests
             intensityPin: null,
             tendencies: options.Tendencies,
             castControl: options.AgentControl,
+            personaAgentId: GenesisTestData.Ken,
             arrangement: "none",
             genesisMode: GenesisMode.Review,
             autoPlay: false));
@@ -128,6 +129,7 @@ public sealed class DramaSessionCreationTests
             intensityPin: null,
             tendencies: options.Tendencies,
             castControl: options.AgentControl,
+            personaAgentId: GenesisTestData.Ken,
             arrangement: " ",
             genesisMode: GenesisMode.Review,
             autoPlay: false));
@@ -150,6 +152,7 @@ public sealed class DramaSessionCreationTests
             intensityPin: 3,
             tendencies: options.Tendencies,
             castControl: options.AgentControl,
+            personaAgentId: GenesisTestData.Ken,
             arrangement: "none",
             genesisMode: GenesisMode.AutoAccept,
             autoPlay: true);
@@ -163,6 +166,103 @@ public sealed class DramaSessionCreationTests
         Assert.Equal(GenesisMode.AutoAccept, settings.GenesisMode);
         Assert.True(settings.AutoPlay);
         Assert.Equal(4, settings.AgentControl.Count);
+
+        // The persona is a label only: every agent is engine-controlled, whether or not a label was chosen.
+        foreach (var agent in new[]
+                 {
+                     GenesisTestData.Becky, GenesisTestData.Dean, GenesisTestData.Ken, GenesisTestData.Host,
+                 })
+        {
+            Assert.Equal(AgentControl.Engine, settings.AgentControl[agent]);
+        }
+    }
+
+    [Fact]
+    public async Task BuildSettings_PersonaSelectionHasNoControlEffect()
+    {
+        var options = await DramaSessionCreation.LoadOptionsAsync(SeedStore(), Scenario());
+
+        var settings = DramaSessionCreation.BuildSettings(
+            options,
+            tendencyInfluence: 0.5m,
+            crossingPropensityScale: 1m,
+            intensityFloor: 2,
+            intensityCeiling: 5,
+            intensityPin: null,
+            tendencies: options.Tendencies,
+            castControl: options.AgentControl,
+            personaAgentId: GenesisTestData.Dean,
+            arrangement: "none",
+            genesisMode: GenesisMode.Review,
+            autoPlay: false);
+
+        foreach (var agent in new[]
+                 {
+                     GenesisTestData.Becky, GenesisTestData.Dean, GenesisTestData.Ken, GenesisTestData.Host,
+                 })
+        {
+            Assert.Equal(AgentControl.Engine, settings.AgentControl[agent]);
+        }
+    }
+
+    [Fact]
+    public async Task BuildSettings_PersonaOutsideTheCast_IsDramaConfiguration002()
+    {
+        var options = await DramaSessionCreation.LoadOptionsAsync(SeedStore(), Scenario());
+
+        var ex = Assert.Throws<DramaConfigurationException>(() => DramaSessionCreation.BuildSettings(
+            options,
+            tendencyInfluence: 0.5m,
+            crossingPropensityScale: 1m,
+            intensityFloor: 2,
+            intensityCeiling: 5,
+            intensityPin: null,
+            tendencies: options.Tendencies,
+            castControl: options.AgentControl,
+            personaAgentId: "not-a-cast-member",
+            arrangement: "none",
+            genesisMode: GenesisMode.Review,
+            autoPlay: false));
+
+        Assert.Equal("DRAMA-CFG-002", ex.Code);
+        Assert.Contains("not-a-cast-member", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("persona", ex.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task BuildSettings_WithoutAPersona_LeavesEveryAgentEngine()
+    {
+        var options = await DramaSessionCreation.LoadOptionsAsync(SeedStore(), Scenario());
+
+        var settings = DramaSessionCreation.BuildSettings(
+            options,
+            tendencyInfluence: 0.5m,
+            crossingPropensityScale: 1m,
+            intensityFloor: 2,
+            intensityCeiling: 5,
+            intensityPin: null,
+            tendencies: options.Tendencies,
+            castControl: options.AgentControl,
+            personaAgentId: null,
+            arrangement: "none",
+            genesisMode: GenesisMode.Review,
+            autoPlay: false);
+
+        Assert.Equal(4, settings.AgentControl.Count);
+        Assert.All(settings.AgentControl.Values, control => Assert.Equal(AgentControl.Engine, control));
+    }
+
+    [Fact]
+    public async Task LoadOptions_DanglingDefaultPersona_IsDramaConfiguration002()
+    {
+        var scenario = Scenario();
+        scenario.DefaultPersonaCharacterId = "no-such-character";
+
+        var ex = await Assert.ThrowsAsync<DramaConfigurationException>(
+            () => DramaSessionCreation.LoadOptionsAsync(SeedStore(), scenario));
+
+        Assert.Equal("DRAMA-CFG-002", ex.Code);
+        Assert.Contains("DefaultPersonaCharacterId", ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -180,6 +280,7 @@ public sealed class DramaSessionCreationTests
             intensityPin: null,
             tendencies: options.Tendencies,
             castControl: options.AgentControl,
+            personaAgentId: GenesisTestData.Ken,
             arrangement: "none",
             genesisMode: GenesisMode.Review,
             autoPlay: false);
@@ -189,12 +290,13 @@ public sealed class DramaSessionCreationTests
             db.Sessions,
             scenarioId: ScenarioId,
             title: "The Party",
-            personaCharacterId: null,
-            personaName: "You",
+            personaCharacterId: GenesisTestData.Ken,
+            personaName: "Ken",
             settings: settings,
             seedValue: 42);
 
         var header = Assert.Single(sessions.Saved);
+        Assert.Equal(GenesisTestData.Ken, header.PersonaCharacterId);
         Assert.Equal(RolePlayEngineKind.Drama, header.EngineKind);
         Assert.Equal(ScenarioId, header.ScenarioId);
         Assert.Equal("The Party", header.Title);
@@ -231,6 +333,7 @@ public sealed class DramaSessionCreationTests
             intensityPin: null,
             tendencies: options.Tendencies,
             castControl: options.AgentControl,
+            personaAgentId: GenesisTestData.Ken,
             arrangement: "none",
             genesisMode: GenesisMode.Review,
             autoPlay: false);
@@ -240,8 +343,8 @@ public sealed class DramaSessionCreationTests
             db.Sessions,
             scenarioId: ScenarioId,
             title: " ",
-            personaCharacterId: null,
-            personaName: "You",
+            personaCharacterId: GenesisTestData.Ken,
+            personaName: "Ken",
             settings: settings,
             seedValue: 42));
 
@@ -300,6 +403,9 @@ public sealed class DramaSessionCreationTests
 
         Assert.Contains("DramaSessionCreation.BuildSettings", source, StringComparison.Ordinal);
         Assert.Contains("DramaSessionCreation.CreateAsync", source, StringComparison.Ordinal);
+        // Every scenario's places come from its linked assets; there is no per-scenario opt-in flag.
+        Assert.Contains("DramaLocationsProjector.ProjectAsync", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("DramaLocationsFromAssets", source, StringComparison.Ordinal);
         Assert.Contains("result.Route", source, StringComparison.Ordinal);
         Assert.Contains("RolePlayRoutes.GetDramaWorkspace", source, StringComparison.Ordinal);
         Assert.Contains("AutoAcceptGenesisAsync", source, StringComparison.Ordinal);

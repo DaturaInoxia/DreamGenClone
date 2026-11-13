@@ -93,30 +93,90 @@ public sealed class DramaExtractionClientTests
     }
 
     [Fact]
-    public async Task Extract_OutOfCatalogThenValid_DoesExactlyOneRepair()
+    public async Task Extract_OutOfCatalogFact_IsDiscardedWithoutARepairCall()
     {
-        var completion = new ScriptedCompletionClient(OutOfCatalogFacts, ValidFacts);
+        var completion = new ScriptedCompletionClient(OutOfCatalogFacts);
         var client = new DramaExtractionClient(completion, new FixedModelResolver(AppFunction.DramaExtraction));
 
         var result = await client.ExtractAsync(Request());
 
-        Assert.Equal(2, result.Attempts);
-        Assert.Equal(2, result.Calls.Count);
-        Assert.Equal("extraction-repair", result.Calls[1].Purpose);
-        Assert.Contains("Problems:", completion.Requests[1].User, StringComparison.Ordinal);
-        Assert.Equal("kiss", Assert.Single(result.Facts).PlannedCheckId);
+        // A malformed fact is a claim, not an unusable response: the client keeps the readable response, discards the
+        // claim with its reason, and does not spend a repair call or fail the step over it.
+        Assert.Equal(1, result.Attempts);
+        Assert.Single(result.Calls);
+        Assert.Empty(result.Facts);
+        var discard = Assert.Single(result.Discarded);
+        Assert.Equal("fact.not-in-the-catalog", discard.FactTypeId);
+        Assert.Contains("fact.not-in-the-catalog", discard.Reason, StringComparison.Ordinal);
+        Assert.Contains("prose extraction", discard.Reason, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// ARCHITECTURE-V2 section 14 (amended 2026-11-10): an answer that stays unreadable after its one repair is treated as
+    /// SILENCE. The client keeps the two calls, returns no facts, and returns a journalable record (code + reason)
+    /// instead of throwing <c>DRAMA-EXT-001</c>: the step must commit and withhold any planned lands outcome, not die.
+    /// </summary>
     [Fact]
-    public async Task Extract_UnusableAfterOneRepair_ThrowsDramaExt001()
+    public async Task Extract_UnusableAfterOneRepair_ReturnsSilenceWithAJournalableRecord()
     {
         var completion = new ScriptedCompletionClient("no json", "still no json");
         var client = new DramaExtractionClient(completion, new FixedModelResolver(AppFunction.DramaExtraction));
 
-        var ex = await Assert.ThrowsAsync<DramaConfigurationException>(() => client.ExtractAsync(Request()));
+        var result = await client.ExtractAsync(Request());
 
-        Assert.Equal("DRAMA-EXT-001", ex.Code);
+        Assert.Empty(result.Facts);
+        Assert.Empty(result.Discarded);
+        Assert.Equal(2, result.Attempts);
         Assert.Equal(2, completion.Calls);
+        Assert.Equal(2, result.Calls.Count);
+
+        Assert.NotNull(result.Unusable);
+        var unusable = result.Unusable!;
+        Assert.Equal("DRAMA-EXT-003", unusable.Code);
+        Assert.NotEqual("DRAMA-EXT-001", unusable.Code);
+        Assert.Contains("unusable after one repair", unusable.Reason, StringComparison.Ordinal);
+        Assert.Contains("treats it as silence", unusable.Reason, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The amendment covers the model's unreadable ANSWER only. A malformed REQUEST is still a configuration error and
+    /// still fails loudly: no model call is made and nothing is folded into the silence record.
+    /// </summary>
+    [Fact]
+    public async Task Extract_MalformedRequest_StillFailsLoudly()
+    {
+        var completion = new ScriptedCompletionClient(ValidFacts);
+        var client = new DramaExtractionClient(completion, new FixedModelResolver(AppFunction.DramaExtraction));
+
+        var noPositions = new ExtractionRequest(
+            "session-1",
+            "step-1",
+            1,
+            300,
+            [],
+            [DramaVerifyFixtures.Check()],
+            [DramaVerifyFixtures.FactType("fact.crossing", OutcomeClass.Crossing)],
+            Locations: Locations());
+
+        var ex = await Assert.ThrowsAsync<DramaConfigurationException>(() => client.ExtractAsync(noPositions));
+        Assert.Equal("DRAMA-CFG-002", ex.Code);
+        Assert.Equal(0, completion.Calls);
+    }
+
+    /// <summary>
+    /// An infrastructure fault from the completion client is not an unreadable answer: it must propagate so the step
+    /// fails loudly, instead of being swallowed as extraction silence.
+    /// </summary>
+    [Fact]
+    public async Task Extract_InfrastructureFault_Propagates()
+    {
+        var client = new DramaExtractionClient(
+            new FaultingCompletionClient(new IOException("the provider connection was reset")),
+            new FixedModelResolver(AppFunction.DramaExtraction));
+
+        var ex = await Assert.ThrowsAsync<IOException>(() => client.ExtractAsync(Request()));
+
+        Assert.Contains("connection was reset", ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -147,7 +207,12 @@ public sealed class DramaExtractionClientTests
     }
 
     private static ExtractionRequest Request(
-        bool operatorControl = false, bool textureFactType = false, string? renderText = null)
+        bool operatorControl = false,
+        bool textureFactType = false,
+        string? renderText = null,
+        string? scene = null,
+        string? publicText = null,
+        string? covertPrivateText = null)
     {
         var crossing = DramaVerifyFixtures.FactType("fact.crossing", OutcomeClass.Crossing);
         var perception = DramaVerifyFixtures.FactType("fact.perception", OutcomeClass.Perception);
@@ -161,7 +226,8 @@ public sealed class DramaExtractionClientTests
 
         var control = operatorControl ? AgentControl.Operator : AgentControl.Engine;
 
-        renderText ??= "<public>She leans in. Nobody notices her hand resting on the green felt.</public>";
+        renderText ??= "Her private thought, not the scene.";
+        scene ??= "She leans in. Nobody notices her hand resting on the green felt.";
 
         return new ExtractionRequest(
             "session-1",
@@ -169,11 +235,22 @@ public sealed class DramaExtractionClientTests
             1,
             300,
             [
-                new ExtractionPosition("becky", "Becky", control, renderText),
+                new ExtractionPosition(
+                    "becky",
+                    "Becky",
+                    control,
+                    renderText,
+                    publicText ?? string.Empty,
+                    covertPrivateText ?? "Her private thought, not the scene."),
             ],
             [DramaVerifyFixtures.Check()],
-            factTypes);
+            factTypes,
+            Aspects: null,
+            SceneText: scene,
+            Locations: DramaFixtures.Locations());
     }
+
+    private static IReadOnlyList<LocationDefinition> Locations() => DramaFixtures.Locations();
 
     /// <summary>
     /// A prose-originated claim is an accusation, not an observation. When the verdict refuses it the fact is dropped,
@@ -189,10 +266,64 @@ public sealed class DramaExtractionClientTests
 
         Assert.Empty(result.Facts);
         Assert.Contains(result.Calls, call => call.Purpose == "extraction-adjudication");
+        var discard = Assert.Single(result.Discarded);
+        Assert.Equal("fact.perception", discard.FactTypeId);
+        Assert.Contains("adjudicator refused", discard.Reason, StringComparison.Ordinal);
     }
 
     /// <summary>
-    /// A claim whose quoted evidence is not in the render is about text that is not there. It dies on the deterministic
+    /// S1-2: the scene is the reader's public prose and the extraction request must carry it. A planned outcome the scene
+    /// delivered cannot be confirmed from the positions' interiority alone.
+    /// </summary>
+    [Fact]
+    public async Task Extract_RequestCarriesTheSharedScene()
+    {
+        const string scene = "The wick drowns in its own wax. His arm brushes hers and she lets her hand rest there.";
+        var completion = new ScriptedCompletionClient(ValidFacts);
+        var client = new DramaExtractionClient(completion, new FixedModelResolver(AppFunction.DramaExtraction));
+
+        await client.ExtractAsync(Request(scene: scene));
+
+        var request = Assert.Single(completion.Requests);
+        Assert.Contains(scene, request.User, StringComparison.Ordinal);
+        Assert.Contains("\"scene\"", request.User, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// S1-2: an engine position's raw <c>&lt;public&gt;</c> is discarded at commit. A claim that quotes it quotes prose
+    /// the reader never saw, so public grounding is against the shared scene, never the position's own public segment.
+    /// </summary>
+    [Fact]
+    public async Task Extract_PublicClaimQuotingDiscardedPositionPublic_IsDiscarded()
+    {
+        const string discarded = "Ken follows her out, the fresh match flame shrinking behind them.";
+        const string scene = "The two of them went out onto the landing and down toward the noise.";
+        const string claim = """
+            {"facts":[
+              {"agentId":"becky","factTypeId":"fact.perception","plannedCheckId":null,
+               "args":{"a":"becky","b":"dean"},"channel":"Public","confidence":0.6,
+               "evidenceSpan":"Ken follows her out, the fresh match flame shrinking behind them."}
+            ]}
+            """;
+        var completion = new ScriptedCompletionClient(claim);
+        var client = new DramaExtractionClient(completion, new FixedModelResolver(AppFunction.DramaExtraction));
+
+        // The discarded sentence is still in the raw render text the old client grounded against. It must not count.
+        var result = await client.ExtractAsync(Request(
+            scene: scene,
+            renderText: "<public>" + discarded + "</public>",
+            publicText: string.Empty,
+            covertPrivateText: "Her private thought."));
+
+        Assert.Empty(result.Facts);
+        Assert.DoesNotContain(result.Calls, call => call.Purpose == "extraction-adjudication");
+        var discard = Assert.Single(result.Discarded);
+        Assert.Contains("reader-visible Public text", discard.Reason, StringComparison.Ordinal);
+        Assert.Contains("discarded <public>", discard.Reason, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A claim whose quoted evidence is not in the scene is about text that is not there. It dies on the deterministic
     /// gate, before spending a verdict call.
     /// </summary>
     [Fact]
@@ -201,9 +332,12 @@ public sealed class DramaExtractionClientTests
         var completion = new ScriptedCompletionClient(ProseOnlyFacts);
         var client = new DramaExtractionClient(completion, new FixedModelResolver(AppFunction.DramaExtraction));
 
-        var result = await client.ExtractAsync(Request(renderText: "<public>She leans in.</public>"));
+        var result = await client.ExtractAsync(Request(scene: "She leans in."));
 
         Assert.Empty(result.Facts);
         Assert.DoesNotContain(result.Calls, call => call.Purpose == "extraction-adjudication");
+        var discard = Assert.Single(result.Discarded);
+        Assert.Equal("fact.perception", discard.FactTypeId);
+        Assert.Contains("does not appear in the reader-visible", discard.Reason, StringComparison.Ordinal);
     }
 }

@@ -6,7 +6,7 @@ title: resistance-breaks
 ---
 
 ## Description
-The wife's resistance breaks and she gives in.
+The wife stops refusing an act or an advance she was resisting and allows it, in the scene. Not a first hesitation, and not a limit she states and keeps.
 
 ## Source
 - legacy: RPThemeSemanticEventMappings#411D86F677D8293DE50BBEE3F5CFD89E (resistance-breaks)
@@ -39,5 +39,5 @@ The wife's resistance breaks and she gives in.
 
 ## Payload
 ```json
-{"category":"LoadBearing","outcomeClass":"Crossing","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).sex.libido, 1)","add(agent(a).disposition.impulseControl, -1)","add(agent(a).disposition.conscience, -1)"],"influence":[],"milestoneCandidate":false,"extractionHint":"The wife\u0027s resistance breaks and she gives in."}
+{"category":"LoadBearing","observability":"Interpretive","outcomeClass":"Crossing","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).sex.libido, 1)","add(agent(a).disposition.impulseControl, -1)","add(agent(a).disposition.conscience, -1)"],"influence":[],"milestoneCandidate":false,"extractionHint":"The wife stops refusing an act or an advance she was resisting and allows it, in the scene. Not a first hesitation, and not a limit she states and keeps."}
 ```

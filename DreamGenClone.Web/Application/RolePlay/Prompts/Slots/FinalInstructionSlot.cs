@@ -89,7 +89,7 @@ public sealed class FinalInstructionSlot : IPromptSlot
         var sceneDir = context.Intensity.SceneDirection;
         var isLeadActor = context.PositionInTurn is null || context.PositionInTurn.Value <= 1;
         var beatBudget = sceneDir is not null
-            ? ContinuationMarkerCatalog.GetBeatStyleTurnBudget(sceneDir.BeatScope)
+            ? sceneDir.EffectiveTurnBudget
             : 1;
         var turnsInBeat = context.Session.AdaptiveState.TurnsInCurrentBeat;
         var beatPosition = turnsInBeat + 1; // 1-based position of the turn about to be written
@@ -110,15 +110,18 @@ public sealed class FinalInstructionSlot : IPromptSlot
             sb.AppendLine();
         }
 
-        // ── Span (duration) — lead actor only ──
+        // ── Span (duration) — lead actor always; subsequent actors on non-final turns ──
         // Turn-position-aware duration directive derived from the beat cursor position vs the
         // resolved budget. Skipped while the episodic Climax sheet cursor is active
-        // (CurrentBeatCode != null), which owns its own beat state. Subsequent actors get the
-        // tempo-independent pace line (B-094/D-1), so they must not also receive a conflicting
-        // duration directive.
-        if (!isNarrative && sceneDir is not null)
+        // (CurrentBeatCode != null), which owns its own beat state.
+        // Debug 088 (user-approved 2026-11-10; supersedes B-094/D-1 for non-final turns): the
+        // completing actor (position 2+) previously received no duration directive, so it could
+        // resolve the whole moment while the lead actor was told to hold it. Positions 2+ now
+        // receive the same Span stage line on non-final turns. On the final beat turn they
+        // receive no Span line so the moment can conclude.
+        if (!isNarrative && sceneDir is not null && context.Session.AdaptiveState.CurrentBeatCode is null)
         {
-            if (isLeadActor && context.Session.AdaptiveState.CurrentBeatCode is null)
+            if (isLeadActor || (beatBudget > 1 && !isFinalBeatTurn))
             {
                 var spanStage = ContinuationMarkerCatalog.DescribeSpan(sceneDir.Span, turnsInBeat, beatBudget, context.TurnIndex);
                 sb.AppendLine($"HARD CONSTRAINT — {spanStage}");

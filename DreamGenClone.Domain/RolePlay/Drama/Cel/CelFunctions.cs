@@ -91,8 +91,31 @@ public static class CelFunctions
         return state.ClockMinute - latest;
     }
 
+    /// <summary>
+    /// True iff both named agents exist and currently share a location. An unknown id is a runtime error
+    /// (<c>DRAMA-CEL-003</c>), the same style as <c>spouse()</c>; an agent that exists but is off stage (no location) makes
+    /// the predicate false, because "not on stage" is a legitimate state, not a configuration error.
+    /// <para>
+    /// <c>present(x)</c> only means "on stage" (<c>LocationId is not null</c>), so it can never gate co-presence: this
+    /// predicate is the one a two-person beat needs.
+    /// </para>
+    /// </summary>
     public static bool Together(ICelState state, string a, string b)
     {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentException.ThrowIfNullOrWhiteSpace(a);
+        ArgumentException.ThrowIfNullOrWhiteSpace(b);
+
+        if (!state.HasAgent(a))
+        {
+            throw RuntimeError($"together: agent '{a}' does not exist.");
+        }
+
+        if (!state.HasAgent(b))
+        {
+            throw RuntimeError($"together: agent '{b}' does not exist.");
+        }
+
         var locationA = state.LocationOf(a);
         if (locationA is null)
         {

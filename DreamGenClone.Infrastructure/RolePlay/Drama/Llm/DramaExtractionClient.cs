@@ -7,7 +7,9 @@ using DreamGenClone.Domain.ModelManager;
 using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+using DreamGenClone.Domain.RolePlay.Drama.Director;
 using DreamGenClone.Domain.RolePlay.Drama.Extraction;
+using DreamGenClone.Domain.RolePlay.Drama.Journal;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 
 namespace DreamGenClone.Infrastructure.RolePlay.Drama.Llm;
@@ -18,8 +20,14 @@ namespace DreamGenClone.Infrastructure.RolePlay.Drama.Llm;
 /// call over every position, validates every extracted fact against the pinned load-bearing fact types and the step
 /// plan (<see cref="ExtractionOutputParser"/>), and returns the facts with every journal-ready
 /// <see cref="DramaLlmCallRecord"/>. An unusable answer is re-asked exactly once with the problems quoted; an answer that
-/// is still unusable is <c>DRAMA-EXT-001</c>, because the step cannot reconcile against an unreadable extraction
-/// (ARCHITECTURE-V2 section 7 stage 9).
+/// is still unusable is SILENCE, not a step failure (ARCHITECTURE-V2 section 14, amended 2026-11-10): the client returns
+/// no facts plus an <see cref="ExtractionUnusable"/> record carrying the code and reason, so the step commits with any
+/// planned <c>lands</c> outcome withheld and the operator can see that the miss was an unreadable answer.
+/// <para>
+/// Only the model's ANSWER is handled this way. A malformed REQUEST (no positions, a texture fact type in the request),
+/// a missing model row, and an infrastructure fault from the completion client still throw and still stop the step: the
+/// amendment is about silence, not about swallowing a broken call.
+/// </para>
 /// </summary>
 public sealed class DramaExtractionClient : IDramaExtractionClient
 {
@@ -27,6 +35,13 @@ public sealed class DramaExtractionClient : IDramaExtractionClient
     private const string ExtractPurpose = "extraction";
     private const string RepairPurpose = "extraction-repair";
     private const string AdjudicationPurpose = "extraction-adjudication";
+
+    /// <summary>
+    /// The journaled code for an answer that stayed unreadable after its one repair. It deliberately differs from
+    /// <c>DRAMA-EXT-001</c> (extraction contradicts the verifier), so the operator can tell the two apart: an unreadable
+    /// answer is silence and the step commits; a contradiction still rejects it.
+    /// </summary>
+    public const string UnusableAnswerCode = "DRAMA-EXT-003";
 
     private readonly ICompletionClient _completion;
     private readonly IModelResolutionService _models;
@@ -65,11 +80,11 @@ public sealed class DramaExtractionClient : IDramaExtractionClient
             cancellationToken);
         calls.Add(first.Call);
 
-        var facts = ExtractionOutputParser.Parse(first.Content, context, out var error);
-        if (facts is not null)
+        var parsed = ExtractionOutputParser.Parse(first.Content, context, out var error);
+        if (parsed is not null)
         {
-            return new ExtractionCallResult(
-                await ConfirmProseOriginatedAsync(request, resolved, facts, calls, cancellationToken), calls, 1);
+            var confirmed = await ConfirmProseOriginatedAsync(request, resolved, parsed, calls, cancellationToken);
+            return new ExtractionCallResult(confirmed.Facts, calls, 1, confirmed.Discarded);
         }
 
         var problems = new List<string> { error };
@@ -84,20 +99,39 @@ public sealed class DramaExtractionClient : IDramaExtractionClient
             cancellationToken);
         calls.Add(repaired.Call);
 
-        var repairedFacts = ExtractionOutputParser.Parse(repaired.Content, context, out var repairedError);
-        if (repairedFacts is null)
+        var repairedParse = ExtractionOutputParser.Parse(repaired.Content, context, out var repairedError);
+        if (repairedParse is null)
         {
-            throw new DramaConfigurationException(
-                "DRAMA-EXT-001",
-                $"The {nameof(AppFunction.DramaExtraction)} answer stayed unusable after one repair: {repairedError}"
-                + " The step cannot reconcile against an unreadable extraction (ARCHITECTURE-V2 section 7 stage 9).");
+            // ARCHITECTURE-V2 section 14 (amended 2026-11-10): an answer that is still unreadable after its one repair is
+            // treated as silence, not as a failed step. The step reconciles against no facts, withholds any planned
+            // landing outcome exactly as an unconfirmed one, and journals this record (code + reason) so the operator
+            // can see why the beat's effects were withheld. A malformed request or an infrastructure fault never reaches
+            // here - those throw above - so the amendment does not swallow them.
+            return new ExtractionCallResult(
+                [],
+                calls,
+                2,
+                [],
+                new ExtractionUnusable(
+                    UnusableAnswerCode,
+                    $"the {nameof(AppFunction.DramaExtraction)} answer stayed unusable after one repair: {repairedError} "
+                    + "The step treats it as silence (no facts) and withholds any unconfirmed planned outcome "
+                    + "(ARCHITECTURE-V2 section 14, amended 2026-11-10)."));
         }
 
-        return new ExtractionCallResult(repairedFacts, calls, 2);
+        return new ExtractionCallResult(repairedParse.Facts, calls, 2, repairedParse.Discarded);
     }
 
     private static ExtractionParseContext BuildContext(ExtractionRequest request)
     {
+        if (request.Locations is null || request.Locations.Count == 0)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Step '{request.StepId}' extraction request has no scenario location vocabulary (ScenarioSetup.locations); "
+                + "the extractor cannot address a place without the pinned ids and labels.");
+        }
+
         var agents = new List<ExtractionAgentContext>(request.Positions.Count);
         foreach (var position in request.Positions)
         {
@@ -124,7 +158,14 @@ public sealed class DramaExtractionClient : IDramaExtractionClient
             checkIds.Add(check.CheckId);
         }
 
-        return new ExtractionParseContext(agents, request.FactTypes, checkIds);
+        return new ExtractionParseContext(
+            agents,
+            request.FactTypes,
+            checkIds,
+            request.Aspects is { Count: > 0 }
+                ? request.Aspects.Select(aspect => aspect.Code).ToList()
+                : null,
+            request.Locations);
     }
 
     private async Task<ResolvedModel> ResolveModelAsync(CancellationToken cancellationToken)
@@ -153,25 +194,47 @@ public sealed class DramaExtractionClient : IDramaExtractionClient
     /// A verdict that cannot be read keeps the claim: the guard against prose deciding outcomes must not weaken because
     /// one judgement was unreadable.
     /// </summary>
-    private async Task<IReadOnlyList<ExtractedFact>> ConfirmProseOriginatedAsync(
+    private async Task<ConfirmedExtraction> ConfirmProseOriginatedAsync(
         ExtractionRequest request,
         ResolvedModel resolved,
-        IReadOnlyList<ExtractedFact> facts,
+        ExtractionParseResult parsed,
         List<DramaLlmCallRecord> calls,
         CancellationToken cancellationToken)
     {
-        var confirmed = new List<ExtractedFact>(facts.Count);
-        foreach (var fact in facts)
+        var confirmed = new List<ExtractedFact>(parsed.Facts.Count);
+        var discarded = new List<ExtractionDiscard>(parsed.Discarded);
+        foreach (var fact in parsed.Facts)
         {
+            // A prologue-aspect fact is coverage bookkeeping, not a claim that the prose originated a load-bearing event:
+            // it carries no effects and decides no outcome, and the adjudicator prompt is not about coverage. The parser
+            // has already proved its code is one of the step's declared aspects, so it passes straight through.
+            if (string.Equals(fact.FactTypeId, PrologueAspectProgress.FactTypeId, StringComparison.Ordinal))
+            {
+                confirmed.Add(fact);
+                continue;
+            }
+
             if (fact.PlannedCheckId is not null)
             {
                 confirmed.Add(fact);
                 continue;
             }
 
-            var renderText = RenderTextFor(request, fact.AgentId);
-            if (!ProseClaimGrounding.IsGrounded(renderText, fact.EvidenceSpan))
+            // S1-2: ground against the text the reader actually saw. A position's <public> is discarded at commit
+            // (RepairLoop.PositionRecord), so a claim quoting it quotes prose that never reached the page; a Public fact
+            // is grounded in the shared scene (or an operator's own public input), and a Covert/Private fact in that
+            // position's own covert/private channels.
+            var readerText = ReaderVisibleTextFor(request, fact);
+            if (readerText.Length == 0
+                || !ProseClaimGrounding.IsGrounded(readerText, fact.EvidenceSpan))
             {
+                discarded.Add(new ExtractionDiscard(
+                    null,
+                    fact.AgentId,
+                    fact.FactTypeId,
+                    $"fact type '{fact.FactTypeId}' for agent '{fact.AgentId}' was discarded: the quoted evidence "
+                    + $"\"{fact.EvidenceSpan}\" does not appear in the reader-visible {fact.Channel} text (source: "
+                    + $"{SourceOf(fact)}; prose-claim grounding; a position's discarded <public> is not evidence)."));
                 continue;
             }
 
@@ -179,34 +242,76 @@ public sealed class DramaExtractionClient : IDramaExtractionClient
                 request,
                 resolved,
                 AdjudicationPromptTemplate.SystemPrompt,
-                AdjudicationPromptTemplate.BuildUserPrompt(fact, renderText),
+                AdjudicationPromptTemplate.BuildUserPrompt(fact, readerText),
                 AdjudicationPurpose,
                 1,
                 cancellationToken);
             calls.Add(verdict.Call);
 
-            if (AdjudicationPromptTemplate.ParseVerdict(verdict.Content) is not false)
+            if (AdjudicationPromptTemplate.ParseVerdict(verdict.Content) is false)
             {
-                confirmed.Add(fact);
+                discarded.Add(new ExtractionDiscard(
+                    null,
+                    fact.AgentId,
+                    fact.FactTypeId,
+                    $"fact type '{fact.FactTypeId}' for agent '{fact.AgentId}' was discarded: the adjudicator refused "
+                    + $"the prose claim (source: {SourceOf(fact)})."));
+                continue;
             }
+
+            confirmed.Add(fact);
         }
 
-        return confirmed;
+        return new ConfirmedExtraction(confirmed, discarded);
     }
 
-    private static string RenderTextFor(ExtractionRequest request, string agentId)
+    private static string SourceOf(ExtractedFact fact)
+        => string.Equals(fact.Provenance, FactProvenance.Operator, StringComparison.Ordinal)
+            ? "operator extraction"
+            : "prose extraction";
+
+    private sealed record ConfirmedExtraction(
+        IReadOnlyList<ExtractedFact> Facts,
+        IReadOnlyList<ExtractionDiscard> Discarded);
+
+    private static string ReaderVisibleTextFor(ExtractionRequest request, ExtractedFact fact)
     {
-        foreach (var position in request.Positions)
+        ExtractionPosition? position = null;
+        foreach (var candidate in request.Positions)
         {
-            if (string.Equals(position.AgentId, agentId, StringComparison.Ordinal))
+            if (string.Equals(candidate.AgentId, fact.AgentId, StringComparison.Ordinal))
             {
-                return position.RenderText;
+                position = candidate;
+                break;
             }
         }
 
-        throw new DramaConfigurationException(
-            "DRAMA-EXT-002",
-            $"The extraction reported a fact for agent '{agentId}', which is not a rendering position of step '{request.StepId}'.");
+        if (position is null)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-EXT-002",
+                $"The extraction reported a fact for agent '{fact.AgentId}', which is not a rendering position of step '{request.StepId}'.");
+        }
+
+        if (string.Equals(fact.Channel, FactChannels.Public, StringComparison.Ordinal))
+        {
+            // The scene is every reader's public prose. An operator's own public text is reader-visible too; an engine
+            // position's is the discarded scene copy and is deliberately absent from PublicText.
+            var parts = new List<string>(2);
+            if (!string.IsNullOrWhiteSpace(request.SceneText))
+            {
+                parts.Add(request.SceneText);
+            }
+
+            if (!string.IsNullOrWhiteSpace(position.PublicText))
+            {
+                parts.Add(position.PublicText);
+            }
+
+            return string.Join("\n\n", parts);
+        }
+
+        return position.CovertPrivateText;
     }
 
     private async Task<(string Content, DramaLlmCallRecord Call)> CallAsync(
