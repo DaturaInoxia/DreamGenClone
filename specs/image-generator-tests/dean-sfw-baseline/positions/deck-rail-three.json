@@ -1,0 +1,22 @@
+{
+  "id": "deck-rail-three",
+  "title": "Deck - three at the rail",
+  "actors": "1M1F1M",
+  "closeup": false,
+  "userInput": "Deck - three at the rail",
+  "expected": "Vivid color photograph of two adult men and one adult woman, three separate people with clear space between them standing along the deck rail with drinks, turned toward each other. The setting is a wooden deck outside a trailer, with a railing and pines beyond. All three are wearing brightly colored casual clothes in red, blue and yellow. All three are fully clothed. Medium wide shot at eye level, three separate people at the rail. Soft late-morning daylight, vivid natural colors, saturated natural skin tones and unretouched skin texture, a full-color 35mm photograph, sharp focus.",
+  "neutralScene": "Vivid color photograph of two adult men and one adult woman, three separate people with clear space between them standing along the deck rail with drinks, turned toward each other. The setting is a wooden deck outside a trailer, with a railing and pines beyond. All three are wearing brightly colored casual clothes in red, blue and yellow. All three are fully clothed. Medium wide shot at eye level, three separate people at the rail. Soft late-morning daylight, vivid natural colors, saturated natural skin tones and unretouched skin texture, a full-color 35mm photograph, sharp focus.",
+  "variants": {
+    "krea2": "Vivid color photograph of two adult men and one adult woman, three separate people with clear space between them standing along the deck rail with drinks, turned toward each other. The setting is a wooden deck outside a trailer, with a railing and pines beyond. All three are wearing brightly colored casual clothes in red, blue and yellow. All three are fully clothed. Medium wide shot at eye level, three separate people at the rail. Soft late-morning daylight, vivid natural colors, saturated natural skin tones and unretouched skin texture, a full-color 35mm photograph, sharp focus."
+  },
+  "settings": {
+    "seed": 63035,
+    "steps": 30,
+    "cfg": 5.0,
+    "sampler": "dpmpp_2m_sde",
+    "scheduler": "karras",
+    "denoise": 1.0,
+    "width": 1024,
+    "height": 1152
+  }
+}

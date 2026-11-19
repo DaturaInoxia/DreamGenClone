@@ -30,6 +30,7 @@ When modifying existing Razor files, do NOT restructure, refactor, or "improve" 
 
 - Utilize Blazor's built-in features for component lifecycle (e.g., OnInitializedAsync, OnParametersSetAsync).
 - Use data binding effectively with @bind.
+- **Free-text boxes never use a per-keystroke binding.** A `<textarea>` or text `<input>` the operator types into is `CommittedTextInput` (`Live` / `LiveChanged` / `Committed`). `value="@f" @oninput="…"`, `@bind … @bind:event="oninput"` and per-keystroke `@bind:get`/`@bind:set` let a render write the server's older copy back into the DOM, which truncates the box and throws the caret to the end ("the cursor jumps to the end while I type", operator 2026-11-19). Read [`.github/instructions/blazor-text-input-caret.instructions.md`](instructions/blazor-text-input-caret.instructions.md) before binding or debugging one.
 - Leverage Dependency Injection for services in Blazor.
 - Structure Blazor components and services following Separation of Concerns.
 - Always use the latest version C#, currently C# 13 features like record types, pattern matching, and global usings.

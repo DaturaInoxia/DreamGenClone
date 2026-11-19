@@ -9,17 +9,13 @@ title: desire-spoken
 A character says out loud that they want someone or something sexual: names the desire, asks for it, admits it in words. Not a look, a touch, or an implication.
 
 ## Source
-- legacy: RPThemeSemanticEventMappings#01CCDEC6E9CE1BE733265D170A3FB66E (desire-spoken)
-- legacy: RPThemeSemanticEventMappings#07a12c834ba34e2491fee6d459697522 (desire-spoken)
-- legacy: RPThemeSemanticEventMappings#1ED22049BED3A5C3AE1A6717F94A7113 (desire-spoken)
-- legacy: RPThemeSemanticEventMappings#50205DFF4C6D3E4FF2ED64760515AD83 (desire-spoken)
+- legacy: RPThemeSemanticEventMappings#01CCDEC6E9CE1BE733265D170A3FB66E,1ED22049BED3A5C3AE1A6717F94A7113,DAB2A98D0D0C2F3674EFDE71BA596ECC,f07bd33f8000476495d81ad0b7b19fac (desire-spoken)
+- legacy: RPThemeSemanticEventMappings#07a12c834ba34e2491fee6d459697522,50205DFF4C6D3E4FF2ED64760515AD83 (desire-spoken)
 - legacy: RPThemeSemanticEventMappings#7BA92CF18A9D77EE62F23EAF8700A500 (desire-spoken)
 - legacy: RPThemeSemanticEventMappings#8d2684ee8f334034b9424b235d621e32 (desire-spoken)
 - legacy: RPThemeSemanticEventMappings#9A89BE146FE0203E67C5550D57939CAD (desire-spoken)
 - legacy: RPThemeSemanticEventMappings#C1D8796B8370FEA67E4C8BD4DC4C79D3 (desire-spoken)
-- legacy: RPThemeSemanticEventMappings#DAB2A98D0D0C2F3674EFDE71BA596ECC (desire-spoken)
 - legacy: RPThemeSemanticEventMappings#ex-sem-3 (desire-spoken)
-- legacy: RPThemeSemanticEventMappings#f07bd33f8000476495d81ad0b7b19fac (desire-spoken)
 - legacy: RPThemeSemanticStatMappings#08b3b76dfb004e93b00b314c95f9ee5f (Desire increase)
 - legacy: RPThemeSemanticStatMappings#0d0021c65ee84c2995b4352e8815b124 (Restraint decrease)
 - legacy: RPThemeSemanticStatMappings#49572044E77A5E7D4D4763B71E7A59E4 (Restraint decrease)

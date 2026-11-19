@@ -136,7 +136,9 @@ public sealed class PromptPlanBuilderTests
 
         Assert.Contains("subject-count:1", plan.MustAppear);
         Assert.Contains("wardrobe:Becky", plan.MustAppear);
-        Assert.Contains("setting-kind", plan.MustAppear);
+        // A "setting-kind" used to be required here. There is no such fact: the place is the brief's own PLACE value,
+        // and a kind derived from the plate's label was a second, lossy copy of it.
+        Assert.DoesNotContain("setting-kind", plan.MustAppear);
         Assert.Contains("lighting", plan.MustAppear);
         Assert.Contains("holder-body", plan.MustAppear);
         Assert.Contains("frame", plan.MustAppear);

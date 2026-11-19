@@ -424,7 +424,7 @@ internal static class DramaRunner
         return StateHasher.Compute(state with { SessionId = string.Empty });
     }
 
-    private static (int Boundaries, int Leaks, int Deviations) CountVerification(
+    internal static (int Boundaries, int Leaks, int Deviations) CountVerification(
         IReadOnlyList<DramaStepRecord> committed)
     {
         var boundaries = 0;

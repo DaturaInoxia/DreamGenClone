@@ -1,0 +1,22 @@
+{
+  "id": "trail-walk-pair",
+  "title": "Trail - two walking together",
+  "actors": "1M1F",
+  "closeup": false,
+  "userInput": "Trail - two walking together",
+  "expected": "Vivid color photograph of one adult man and one adult woman, two separate people with clear space between them walking side by side mid-stride. The setting is a narrow dirt trail through a dense forest, with low ferns and leaf litter at the edges and trunks close on both sides. Both are wearing brightly colored hiking clothes in red, blue and yellow. Both are fully clothed. Medium shot at eye level, the trail and trees around them. Soft late-morning daylight, vivid natural colors, saturated natural skin tones and unretouched skin texture, a full-color 35mm photograph, sharp focus.",
+  "neutralScene": "Vivid color photograph of one adult man and one adult woman, two separate people with clear space between them walking side by side mid-stride. The setting is a narrow dirt trail through a dense forest, with low ferns and leaf litter at the edges and trunks close on both sides. Both are wearing brightly colored hiking clothes in red, blue and yellow. Both are fully clothed. Medium shot at eye level, the trail and trees around them. Soft late-morning daylight, vivid natural colors, saturated natural skin tones and unretouched skin texture, a full-color 35mm photograph, sharp focus.",
+  "variants": {
+    "krea2": "Vivid color photograph of one adult man and one adult woman, two separate people with clear space between them walking side by side mid-stride. The setting is a narrow dirt trail through a dense forest, with low ferns and leaf litter at the edges and trunks close on both sides. Both are wearing brightly colored hiking clothes in red, blue and yellow. Both are fully clothed. Medium shot at eye level, the trail and trees around them. Soft late-morning daylight, vivid natural colors, saturated natural skin tones and unretouched skin texture, a full-color 35mm photograph, sharp focus."
+  },
+  "settings": {
+    "seed": 63025,
+    "steps": 30,
+    "cfg": 5.0,
+    "sampler": "dpmpp_2m_sde",
+    "scheduler": "karras",
+    "denoise": 1.0,
+    "width": 1024,
+    "height": 1152
+  }
+}

@@ -140,11 +140,20 @@ public sealed class ContradictionVsAdditionTests
 
         var result = await harness.Orchestrator.PlayStepAsync(DramaStepHarness.SessionId);
 
-        Assert.Equal(DramaStepStatus.Failed, result.Status);
-        Assert.Equal("DRAMA-EXT-001", result.FailureCode);
-        Assert.Contains("proseContradiction", result.FailureMessage, StringComparison.Ordinal);
-        Assert.Contains("forbidden-touch", result.FailureMessage, StringComparison.Ordinal);
-        Assert.Empty(await harness.Db.Journal.LoadCommittedStepsAsync(DramaStepHarness.SessionId));
+        // ITERATION 11, stage 2: the refused crossing the prose showed anyway is the class the engine ABSORBS - the plan
+        // wins, the step commits, the prose fact is not committed, and the deviation is journaled by name.
+        Assert.Equal(DramaStepStatus.Committed, result.Status);
+        var committed = Assert.Single(await harness.Db.Journal.LoadCommittedStepsAsync(DramaStepHarness.SessionId));
+        using var verification = JsonDocument.Parse(committed.VerificationJson!);
+        var deviations = verification.RootElement.GetProperty("reconciliation").GetProperty("deviations");
+        Assert.Contains(
+            deviations.EnumerateArray(),
+            deviation => deviation.GetProperty("evidence").GetString()!.Contains(
+                "DRAMA-EXT-010",
+                StringComparison.Ordinal));
+        Assert.NotEqual(
+            0,
+            verification.RootElement.GetProperty("reconciliation").GetProperty("rejected").GetArrayLength());
     }
 
     /// <summary>

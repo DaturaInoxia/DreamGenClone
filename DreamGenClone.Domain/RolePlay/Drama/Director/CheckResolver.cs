@@ -179,7 +179,21 @@ public static class CheckResolver
         string storyletId,
         string field)
     {
-        var value = CelEvaluator.Evaluate(CelParser.Parse(source), state, AsBindings(bindings));
+        object value;
+        try
+        {
+            value = CelEvaluator.Evaluate(CelParser.Parse(source), state, AsBindings(bindings));
+        }
+        catch (DramaConfigurationException ex) when (ex.Code == "DRAMA-CEL-003")
+        {
+            // The context is part of the diagnostic: a CEL failure in a propensity names the storylet, the field, and the
+            // roles that were actually bound, so "unknown binding 'husband'" can be traced to the beat that read it.
+            throw new DramaConfigurationException(
+                ex.Code,
+                $"Kind='Storylet', EntryId='{storyletId}' field '{field}': {ex.Message} "
+                + $"(bound roles: {string.Join(", ", bindings.Keys)}).");
+        }
+
         if (value is decimal number)
         {
             return number;

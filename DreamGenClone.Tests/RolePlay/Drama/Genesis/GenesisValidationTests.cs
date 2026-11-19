@@ -187,9 +187,30 @@ public sealed class GenesisValidationTests
     }
 
     [Fact]
-    public void GenW02_NoClick_IsAWarningThatDoesNotBlock()
+    public void GenW02_NoAttractionAtAll_IsAWarningThatDoesNotBlock()
     {
-        var input = GenesisTestData.Input(clickSpread: 0m, clickAmount: 0m);
+        // GEN-W02 now means "nobody present is attractive to anyone" (ARCHITECTURE-V2 10.1): the only way to reach it
+        // on this fixture is zero appeal and zero spread, not simply a zero independent click roll.
+        var presets = GenesisTestData.Presets();
+        foreach (var id in presets.Keys.ToList())
+        {
+            var preset = presets[id];
+            if (preset.Layer != PresetLayer.Personality)
+            {
+                continue;
+            }
+
+            presets[id] = preset with
+            {
+                Ranges = preset.Ranges
+                    .Select(range => string.Equals(range.Path, "appeal", StringComparison.Ordinal)
+                        ? new DimensionRange(range.Path, 0m, 0m)
+                        : range)
+                    .ToList(),
+            };
+        }
+
+        var input = GenesisTestData.Input(clickSpread: 0m, clickAmount: 0m, presets: presets);
         var draft = GenesisDraftBuilder.Build(input);
 
         Assert.Contains(draft.Seed.Diagnostics, d => d.Code == "GEN-W02" && !d.BlocksStart);

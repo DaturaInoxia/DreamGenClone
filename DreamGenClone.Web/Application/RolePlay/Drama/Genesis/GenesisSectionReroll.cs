@@ -204,6 +204,16 @@ public static class GenesisSectionReroll
         }
 
         var draws = new List<RngDraw>(current.Draws);
+        if (section == GenesisReviewSection.Dyads)
+        {
+            // The merged dyads were rebuilt on this section's reroll stream (candidateInput.SeedValue), so their
+            // attraction spreads are the redraft's draws, not the draft's. Replace the records so every merged
+            // attraction keeps exactly one journaled draw, and the marker below says which reroll stream it came from.
+            draws.RemoveAll(draw => string.Equals(draw.StreamName, GenesisAttraction.Stream, StringComparison.Ordinal));
+            draws.AddRange(redraft.Draws.Where(draw =>
+                string.Equals(draw.StreamName, GenesisAttraction.Stream, StringComparison.Ordinal)));
+        }
+
         var stream = StreamName(section);
         var index = attempt - FirstAttempt;
         var streamSeed = RandomStreams.StreamSeed((ulong)current.SeedValue, stream);

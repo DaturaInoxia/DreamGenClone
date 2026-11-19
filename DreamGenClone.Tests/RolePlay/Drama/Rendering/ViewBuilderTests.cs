@@ -276,6 +276,52 @@ public sealed class ViewBuilderTests
         Assert.Equal("Warm, careful, and more tired than she lets on.", becky.Self.Voice);
     }
 
+    /// <summary>
+    /// LIVE DEFECT 2026-11-19 (session <c>0ebe1b6b</c>, step 3): Dean's position prompt said "Location: guest-room /
+    /// Present: no one else" while the beat placed him beside Becky in the living-room. The view is built BEFORE the
+    /// step commits, so the state still held him at the place he was selected in; the plan's arrival commits with the
+    /// beat, and the view must be built for the place the beat commits in. The old private thought is still his memory
+    /// (it happened), but the view's PRESENT location is the destination.
+    /// </summary>
+    [Fact]
+    public void AnArrivingAgent_IsViewedAtTheScene_NotAtThePlaceHeLeft()
+    {
+        var originThought = FactAt(
+            "f-dean-kitchen",
+            "thought",
+            FactChannels.Private,
+            clockMinute: 20,
+            stepIndex: 1,
+            ("owner", "dean"),
+            ("thought", "I came up here for a minute of quiet"));
+        var state = DramaFixtures.State(
+            agents:
+            [
+                DramaFixtures.Agent("becky", "wife", location: DramaFixtures.LivingRoom),
+                DramaFixtures.Agent("dean", "other", location: DramaFixtures.Kitchen),
+                DramaFixtures.Agent("host", "background", location: DramaFixtures.LivingRoom),
+            ],
+            facts: [originThought],
+            stepIndex: 2,
+            clockMinute: 29);
+
+        var views = Build(
+            state,
+            [Position("becky"), Position("dean")],
+            [],
+            arrivedAgentIds: ["dean"]);
+        var dean = views.Single(view => view.AgentId == "dean");
+
+        // The beat commits in the living-room, so that is where he is and who is with him.
+        Assert.Equal(DramaFixtures.LivingRoom, dean.LocationId);
+        Assert.Contains(dean.Present, present => present.AgentId == "becky");
+        Assert.Contains(dean.Present, present => present.AgentId == "host");
+        Assert.DoesNotContain(dean.Present, present => present.AgentId == "dean");
+
+        // The thought he had in the kitchen is memory, not a second present location; it stays in the history.
+        Assert.Contains(dean.PerceivedHistory, segment => IsFact(segment, "f-dean-kitchen"));
+    }
+
     private static IReadOnlyList<ActorView> Build(
         DramaState state,
         IReadOnlyList<PositionPlan> positions,
@@ -283,7 +329,8 @@ public sealed class ViewBuilderTests
         IReadOnlyList<ResolvedNoticing>? noticing = null,
         IReadOnlyList<CovertAction>? covertActions = null,
         HistoryWindow? window = null,
-        IReadOnlyDictionary<string, string>? voices = null)
+        IReadOnlyDictionary<string, string>? voices = null,
+        IReadOnlyList<string>? arrivedAgentIds = null)
     {
         var request = new ViewRequest(
             state,
@@ -297,7 +344,8 @@ public sealed class ViewBuilderTests
             window ?? new HistoryWindow(12, 6),
             voices ?? new SortedDictionary<string, string>(StringComparer.Ordinal),
             [],
-            DramaFixtures.Setup());
+            DramaFixtures.Setup(),
+            arrivedAgentIds);
 
         return ViewBuilder.Build(request);
     }

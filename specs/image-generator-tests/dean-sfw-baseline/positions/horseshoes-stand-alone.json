@@ -1,0 +1,22 @@
+{
+  "id": "horseshoes-stand-alone",
+  "title": "Horseshoes - watching the throw",
+  "actors": "1M",
+  "closeup": false,
+  "userInput": "Horseshoes - watching the throw",
+  "expected": "Vivid color photograph of one adult man standing with his hands on his hips, watching the pit. The setting is a sandy horseshoe pit with a wooden post, grass and pines beyond. He is wearing a bright red t-shirt and blue jeans. He is fully clothed. Medium shot at eye level, the pit and pines behind him. Soft late-morning daylight, vivid natural colors, saturated natural skin tones and unretouched skin texture, a full-color 35mm photograph, sharp focus.",
+  "neutralScene": "Vivid color photograph of one adult man standing with his hands on his hips, watching the pit. The setting is a sandy horseshoe pit with a wooden post, grass and pines beyond. He is wearing a bright red t-shirt and blue jeans. He is fully clothed. Medium shot at eye level, the pit and pines behind him. Soft late-morning daylight, vivid natural colors, saturated natural skin tones and unretouched skin texture, a full-color 35mm photograph, sharp focus.",
+  "variants": {
+    "krea2": "Vivid color photograph of one adult man standing with his hands on his hips, watching the pit. The setting is a sandy horseshoe pit with a wooden post, grass and pines beyond. He is wearing a bright red t-shirt and blue jeans. He is fully clothed. Medium shot at eye level, the pit and pines behind him. Soft late-morning daylight, vivid natural colors, saturated natural skin tones and unretouched skin texture, a full-color 35mm photograph, sharp focus."
+  },
+  "settings": {
+    "seed": 63018,
+    "steps": 30,
+    "cfg": 5.0,
+    "sampler": "dpmpp_2m_sde",
+    "scheduler": "karras",
+    "denoise": 1.0,
+    "width": 1024,
+    "height": 1152
+  }
+}

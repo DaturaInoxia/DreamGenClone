@@ -27,6 +27,20 @@ public sealed class PosePreset
     /// </summary>
     public string Keywords { get; set; } = string.Empty;
 
+    /// <summary>
+    /// The keywords as the TAGS they are: whitespace-separated words, blanks dropped, duplicates collapsed. The ONE
+    /// split every reader shares — the card's chip editor, the tag vocabulary and the bulk menus all see the same
+    /// words — so a tag shown on a card is always a tag the search can find.
+    /// </summary>
+    public IReadOnlyList<string> TagWords => SplitTagWords(Keywords);
+
+    /// <summary>The one keyword split, shared by every reader of the field.</summary>
+    public static List<string> SplitTagWords(string keywords) =>
+        keywords
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
     /// <summary>Serialized COCO-18 body keypoints.</summary>
     public string KeypointsJson { get; set; } = "[]";
 
@@ -86,6 +100,25 @@ public sealed class PosePreset
 
     /// <summary>Provenance: authored vs extracted-from-image.</summary>
     public string? ProvenanceJson { get; set; }
+
+    /// <summary>
+    /// The OPERATOR's mark that this pose is cleared to be used. Curation, not measurement — deliberately not
+    /// <see cref="KnownGood"/>, which records what a render proved. It is written only through the curation path
+    /// (keywords and this flag together), so an inline tag edit and an approval change can never disturb the pose
+    /// itself or its declared metadata.
+    /// </summary>
+    public bool ApprovedForUse { get; set; }
+
+    /// <summary>
+    /// Which way the FACE is turned, declared separately from <see cref="Direction"/> because a head can turn
+    /// differently from the body. This is the axis the FACE reference is matched on; the body reference is still
+    /// matched on <see cref="Direction"/>.
+    ///
+    /// <see cref="PoseFaceAngle.Unknown"/> is "not declared", and a render treats that as "the face follows the body" —
+    /// the rule every pose is given at creation and in the backfill, so an undeclared face angle means exactly what it
+    /// meant before the field existed.
+    /// </summary>
+    public PoseFaceAngle FaceAngle { get; set; } = PoseFaceAngle.Unknown;
 
     public DateTime CreatedUtc { get; set; } = DateTime.UtcNow;
 }

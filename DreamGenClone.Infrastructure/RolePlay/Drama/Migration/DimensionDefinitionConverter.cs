@@ -21,6 +21,9 @@ public static class DimensionDefinitionConverter
         "disposition.voyeurism", "disposition.compersion", "disposition.receptivity", "disposition.boundaryFirmness",
         "disposition.attachment", "disposition.possessiveness", "disposition.sociability", "disposition.manipulativeness",
         "drive.pursuit", "drive.persistence", "sex.libido",
+        // ARCHITECTURE-V2 10.1: how attractive the character is to others; a personality preset authors the range and
+        // the directional attraction seed reads it as the target of every dyad.
+        "appeal",
         "affect.arousal", "affect.guilt", "affect.thrill", "affect.tension", "affect.jealousy", "affect.intoxication",
         "affect.confidence", "circ.financialDependence", "circ.workLoad",
     ];
@@ -70,6 +73,11 @@ public static class DimensionDefinitionConverter
     private static ContentPackEntry Definition(string fullPath, string path, DimensionOwner owner, bool symmetric)
     {
         var label = Humanize(path);
+        // ARCHITECTURE-V2 10.1(i): appeal is fixed at genesis; no drift rule may write it. Every other number keeps the
+        // standard Effect/Drift/Genesis write set.
+        var writable = string.Equals(fullPath, "agent.appeal", StringComparison.Ordinal)
+            ? new[] { WriteContext.Effect, WriteContext.Genesis }
+            : new[] { WriteContext.Effect, WriteContext.Drift, WriteContext.Genesis };
         var payload = new DimensionDefinition(
             Path: fullPath,
             Owner: owner,
@@ -80,7 +88,7 @@ public static class DimensionDefinitionConverter
             EnumValues: null,
             Symmetric: symmetric,
             Overflow: Overflow.Clamp,
-            WritableBy: [WriteContext.Effect, WriteContext.Drift, WriteContext.Genesis],
+            WritableBy: writable,
             Label: label,
             Help: $"How much {label.ToLowerInvariant()} is in play, from 0 (not at all) to 100 (as much as it gets).",
             Example: "50");

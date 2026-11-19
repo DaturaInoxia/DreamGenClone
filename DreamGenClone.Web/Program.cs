@@ -279,6 +279,9 @@ builder.Services.AddSingleton<IStructuredTextCompletionClient>(
 builder.Services.AddSingleton<ISynchronousStructuredTextCompletionClient>(
     services => services.GetRequiredService<OpenAiStructuredTextCompletionClient>());
 builder.Services.AddScoped<IImageEditorModelResolver, ImageEditorModelResolver>();
+// The identity pass's checkpoint list: identity travels as a reference image, so the only editor rows that can run a
+// face-only pass are the ones that can carry one, and the pass defaults to the checkpoint that rendered its source.
+builder.Services.AddScoped<IIdentityEditModelCatalog, IdentityEditModelCatalog>();
 builder.Services.AddScoped<IHealthCheckService, HealthCheckService>();
 builder.Services.AddScoped<ModelManagerFacade>();
 builder.Services.AddScoped<AdministrationFacade>();
@@ -311,8 +314,8 @@ builder.Services.AddScoped<IBackgroundJobHandler, SceneImageEditCompilationJobHa
 builder.Services.AddScoped<IBackgroundJobHandler, SceneImageEditDescriptionJobHandler>();
 builder.Services.AddScoped<SceneImageTurnResolver>();
 builder.Services.AddScoped<SceneImageBeatAnalysisService>();
-builder.Services.AddSingleton<SceneBeatCatalogueSnapshotBuilder>();
-builder.Services.AddSingleton<SceneBeatCatalogueContract>();
+builder.Services.AddScoped<SceneBeatCatalogueSnapshotBuilder>();
+builder.Services.AddScoped<SceneBeatCatalogueContract>();
 builder.Services.AddSingleton<SceneBeatProductionSnapshotBuilder>();
 builder.Services.AddSingleton<SceneBeatProductionContract>();
 builder.Services.AddSingleton<SceneBeatProductionParser>();
@@ -570,6 +573,11 @@ builder.Services.AddSingleton<ICharacterIdentityMeasurementRunner, ProcessCharac
 builder.Services.AddHostedService<SceneAssetPendingJobRecovery>();
 builder.Services.AddHostedService<TextAnalysisDurableWorker>();
 builder.Services.AddSingleton<ICharacterAppearanceVersionRepository, CharacterAppearanceVersionRepository>();
+builder.Services.AddSingleton<ICharacterWardrobeLinkRepository, CharacterWardrobeLinkRepository>();
+builder.Services.AddSingleton<IWardrobeLeanRuleRepository, WardrobeLeanRuleRepository>();
+builder.Services.AddScoped<ICharacterWardrobeLinkService, CharacterWardrobeLinkService>();
+builder.Services.AddScoped<IWardrobeLeanRuleService, WardrobeLeanRuleService>();
+builder.Services.AddScoped<ICharacterWardrobeReadinessResolver, CharacterWardrobeReadinessResolver>();
 builder.Services.AddSingleton<ICharacterLoraRepository, CharacterLoraRepository>();
 builder.Services.AddScoped<ICharacterLoraCoveragePlanGenerator, CharacterLoraCoveragePlanGenerator>();
 builder.Services.AddScoped<ICharacterLoraCellService, CharacterLoraCellService>();
@@ -599,6 +607,9 @@ builder.Services.AddSingleton<ISceneAssetStorageService, SceneAssetStorageServic
 builder.Services.AddScoped<ISceneAssetService, SceneAssetService>();
 // B-168: resolves the world/current location-node texts for a prompt's actor, including the per-character voyeur gate.
 builder.Services.AddScoped<ILocationNodeTextResolver, LocationNodeTextResolver>();
+// B-196: resolves each prompt character's KNOWN wardrobe (linked garments + the stat-driven lean line) for the
+// character-data slot. No links, no block; a broken link fails the build by name.
+builder.Services.AddScoped<ICharacterWardrobeTextResolver, CharacterWardrobeTextResolver>();
 // B-169: the spatial graph. The repository is the runtime store; the layout service is the authoring surface and the
 // view service is describe_view/describe_path plus the vantage render entry (both flags default false).
 builder.Services.AddSingleton<SpatialRepository>();

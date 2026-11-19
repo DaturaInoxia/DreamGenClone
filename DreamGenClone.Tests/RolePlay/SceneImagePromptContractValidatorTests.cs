@@ -368,8 +368,14 @@ public sealed class SceneImagePromptContractValidatorTests
         Assert.DoesNotContain(violations, violation => violation.Blocking);
     }
 
+    /// <summary>
+    /// There is no "the setting's kind" check any more, and no value to check it against: the place is the brief's own
+    /// PLACE fact, which the compiler is told to use. A kind derived from the plate's label was a second, lossy copy of
+    /// that fact — its absence from a caption was advisory anyway, and its PRESENCE could not be verified, because
+    /// nothing could tell whether the noun came from the brief or from the compiler's worked example.
+    /// </summary>
     [Fact]
-    public void Validate_RefusesAMissingSettingKindWhenTheLocationImageOwnsTheRoom()
+    public void Validate_WithAReferenceSuppliedRoom_DoesNotDemandADerivedSettingKind()
     {
         var violations = SceneImagePromptContractValidator.Validate(
             "The person on the LEFT kneels in the CENTER; another figure waits at the edge.",
@@ -377,7 +383,8 @@ public sealed class SceneImagePromptContractValidatorTests
             bindings: [Binding("p-becky")],
             textDescribedNames: new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Becky", "Dean" });
 
-        Assert.Contains(violations, violation => violation.Element == "the setting's kind");
+        Assert.DoesNotContain(violations, violation => violation.Element == "the setting's kind");
+        Assert.DoesNotContain(violations, violation => violation.Blocking);
     }
 
     [Fact]
@@ -678,7 +685,6 @@ public sealed class SceneImagePromptContractValidatorTests
                 subjects,
                 new SceneBlockingCamera("eye level", "medium shot", null),
                 subjects.Select(subject => subject.SubjectKey).ToList(),
-                "rationale"),
-            LocationType: "Shed behind the trailers");
+                "rationale"));
     }
 }

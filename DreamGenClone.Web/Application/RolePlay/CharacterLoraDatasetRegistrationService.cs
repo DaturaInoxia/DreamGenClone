@@ -124,6 +124,10 @@ public sealed class CharacterLoraDatasetRegistrationService : ICharacterLoraData
                 $"LoRA dataset '{dataset.Id}' holds a coverage plan that cannot be registered against: {staleReason}");
         }
 
+        // The same far-lighting repair the workspace applies, so the caption written for a member names the light the
+        // cell will actually be shot under rather than a portrait rim stored by an older build.
+        CharacterLoraCoveragePlanGenerator.NormalizeFarLighting(plan);
+
         var captionTemplateBody = (await _templates.ResolveAsync(
             LoraCellWorkflowKeys.Caption, dataset.CharacterTemplateId, cancellationToken)).Body;
 

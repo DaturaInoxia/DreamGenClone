@@ -14,6 +14,7 @@ internal static class HarnessEntryPoint
             var command = HarnessCommandLine.Parse(args);
 
             var repoRoot = HarnessRunPaths.FindRepositoryRoot();
+            HarnessRunPaths.UseWorkspaceTemp(repoRoot);
             return command switch
             {
                 LegacyCommand legacy => HarnessCommands.RunLegacyAsync(repoRoot, legacy, CancellationToken.None).GetAwaiter().GetResult(),
@@ -21,6 +22,7 @@ internal static class HarnessEntryPoint
                 ConvertCommand convert => HarnessCommands.RunConvertAsync(convert, CancellationToken.None).GetAwaiter().GetResult(),
                 HeadlessCommand headless => HarnessCommands.RunHeadlessAsync(headless, CancellationToken.None).GetAwaiter().GetResult(),
                 DramaCommand drama => HarnessCommands.RunDramaAsync(repoRoot, drama, CancellationToken.None).GetAwaiter().GetResult(),
+                DramaCreateCommand dramaCreate => HarnessCommands.RunDramaCreateAsync(repoRoot, dramaCreate, CancellationToken.None).GetAwaiter().GetResult(),
                 _ => 3,
             };
         }

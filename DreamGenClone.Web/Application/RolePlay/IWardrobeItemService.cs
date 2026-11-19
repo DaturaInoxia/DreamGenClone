@@ -53,6 +53,17 @@ public interface IWardrobeItemService
     Task<SceneAsset> CreateItemAsync(string name, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Writes the item's RP prose and fixed garment-hint bitmask (B-196). The narrow writer the wardrobe editor uses,
+    /// so an unrelated save cannot erase operator-authored prose; the hint mask is validated against the code-owned
+    /// vocabulary and an unknown bit is refused by name.
+    /// </summary>
+    Task<SceneAsset> SetItemAuthoringAsync(
+        string assetId,
+        string? narrativeDescription,
+        WardrobeGarmentHint? wardrobeHints,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Makes an image usable as a reference image, or stops it being one. The platform's provenance fields are
     /// written here, so the operator never fills in a form; stopping first is what makes the image deletable.
     /// </summary>

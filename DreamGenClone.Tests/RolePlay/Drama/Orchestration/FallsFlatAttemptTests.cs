@@ -34,27 +34,44 @@ public sealed class FallsFlatAttemptTests
         ]}
         """;
 
+    /// <summary>
+    /// A scene that shows no attempt at all on a NON-LANDING branch is an omission, not a contradiction, so the step
+    /// commits with the miss journaled as a deviation (ARCHITECTURE-V2 section 14, "silence is not a contradiction").
+    /// This replaces the earlier expectation that the step be rejected: the 2026-11-18 and 2026-11-19 sessions died on
+    /// exactly this shape (the 11-19 rerun after all three attempts), and no rewrite makes a model narrate an absence
+    /// the contract itself phrases as "the moment passes unremarked". The contract still ASKS for the attempt (the
+    /// scene prompt carries it, asserted below), and a scene that shows the crossing LANDING still fails as a
+    /// contradiction through extraction and the reconciler.
+    /// </summary>
     [Fact]
-    public async Task AttemptLessScene_IsRejectedByTheVerifier()
+    public async Task AttemptLessScene_CommitsWithTheMissJournaledAsADeviation()
     {
         await using var harness = await DramaStepHarness.CreateAsync(
             0,
             [DisclosureBeat()],
             DramaStepHarness.RenderText,
-            LiveVerifierRejection);
+            // The verifier's answer: the attempt is missing. Then the prose gate's extraction finds no contradiction,
+            // and the close is rendered.
+            LiveVerifierRejection,
+            DramaStepHarness.ExtractionEmpty,
+            DramaStepHarness.CloseText);
         harness.Completion.UseScene(
             "<public>Ken draws a breath to say it but Becky stands up and leaves; no attempt is made.</public>");
 
         var result = await harness.Orchestrator.PlayStepAsync(DramaStepHarness.SessionId);
 
-        Assert.Equal(DramaStepStatus.Failed, result.Status);
-        Assert.Equal("DRAMA-VER-001", result.FailureCode);
-        Assert.Contains("mustIncludeMissing", result.FailureMessage, StringComparison.Ordinal);
-        Assert.Contains("Disclosure", result.FailureMessage, StringComparison.Ordinal);
-        Assert.Empty(await harness.Db.Journal.LoadCommittedStepsAsync(DramaStepHarness.SessionId));
+        Assert.True(
+            result.Status == DramaStepStatus.Committed,
+            $"{result.FailureCode}: {result.FailureMessage}");
 
-        // The contract the writer was given already demanded the attempt: the rejection is now the writer's miss, and
-        // the repaired contract tells it exactly what to render.
+        var step = Assert.Single(await harness.Db.Journal.LoadCommittedStepsAsync(DramaStepHarness.SessionId));
+        Assert.Contains("mustIncludeMissing", step.VerificationJson!, StringComparison.Ordinal);
+        Assert.Contains(
+            harness.Sink.Events,
+            record => string.Equals(record.EventKind, "DramaProseDeviation", StringComparison.Ordinal));
+
+        // The contract the writer was given already demanded the attempt: the deviation is the writer's omission, and
+        // the scene prompt told it exactly what to render.
         var scenePrompt = Assert.Single(
             harness.Completion.Requests,
             request => request.System.StartsWith(DramaScenePromptBuilder.SceneTemplate, StringComparison.Ordinal));

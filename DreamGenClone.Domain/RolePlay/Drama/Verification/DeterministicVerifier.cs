@@ -287,6 +287,12 @@ public static class DeterministicVerifier
 
                 CheckCovertChannels(render.AgentId, contract, channels, publicText, violations);
                 CheckPrivateLeak(render.AgentId, channels, publicText, violations);
+
+                // The private channel is interiority, not prose: at most two sentences about what the character wants,
+                // fears or decides now. The tempo word band belongs to the shared scene, so it cannot police this, and
+                // checking it ONLY on the legacy no-scene path (as the band is) left the live padding unmeasured. The
+                // cap runs on both paths, exactly as the leak checks do.
+                CheckPrivateWordCap(render.AgentId, channels, violations);
                 CheckCrossPositionLeak(render.AgentId, channels, parsed, publicText, violations);
 
                 if (hasSceneProse)
@@ -430,6 +436,40 @@ public static class DeterministicVerifier
         }
     }
 
+    /// <summary>
+    /// The private-interiority cap (<see cref="ContractBuilder.PrivateWordTarget"/>): a position render's private channel
+    /// is at most two sentences of what the character wants, fears or decides right now, and is enforced here because
+    /// this is where the engine's word budgets are enforced. The failure names the private target, so an operator can
+    /// tell padding from a genuine rendering fault. The minimum is deliberately advisory: writing less private text is
+    /// never a violation.
+    /// </summary>
+    private static void CheckPrivateWordCap(
+        string agentId,
+        ParsedChannels channels,
+        List<VerificationViolation> violations)
+    {
+        if (channels.Private.Length == 0)
+        {
+            return;
+        }
+
+        var words = WordCount(channels.Private);
+        var target = ContractBuilder.PrivateWordTarget.Max;
+        if (words <= target)
+        {
+            return;
+        }
+
+        violations.Add(new VerificationViolation(
+            agentId,
+            VerificationClass.Style,
+            VerificationKinds.Evidence(
+                VerificationKinds.WordBandMissed,
+                $"{words} words in the private channel is over its private target of {target} words (at most two "
+                + "sentences; only what the character wants, fears or decides right now). Atmosphere, backstory and "
+                + "scene description belong in the public scene.")));
+    }
+
     private static void CheckPrivateLeak(
         string agentId,
         ParsedChannels channels,
@@ -542,12 +582,16 @@ public static class DeterministicVerifier
 
             if (!present)
             {
+                // The message names the clause that was missed. A bare quote of the prose (the live
+                // "mustIncludeMissing: Becky's eyes came up and met his…") told the operator nothing: it neither named
+                // the contract clause nor said what the prose did instead, so it could not be acted on.
                 violations.Add(new VerificationViolation(
                     agentId,
                     VerificationClass.Commitment,
                     VerificationKinds.Evidence(
                         VerificationKinds.MustIncludeMissing,
-                        $"none of the clause's terms ({JoinOrNone(words)}) appears in the render: '{clause}'.")));
+                        $"the must-include clause '{clause}' was missed: none of its terms ({JoinOrNone(words)}) appears "
+                        + $"in the render. The prose instead: \"{Excerpt(text)}\".")));
             }
         }
 
@@ -806,6 +850,22 @@ public static class DeterministicVerifier
 
     private static string JoinOrNone(IReadOnlyList<string> values)
         => values.Count == 0 ? "none" : string.Join(", ", values);
+
+    /// <summary>
+    /// A short, single-line excerpt of the render for a violation message: enough for the operator to see what the
+    /// prose did instead, without pasting the whole scene into the journal. Collapses whitespace and marks a cut with
+    /// an ellipsis.
+    /// </summary>
+    private static string Excerpt(string text, int maxLength = 160)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return "the render is empty";
+        }
+
+        var collapsed = string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        return collapsed.Length <= maxLength ? collapsed : collapsed[..maxLength] + "…";
+    }
 
     private static readonly HashSet<string> StopWords = new(StringComparer.OrdinalIgnoreCase)
     {

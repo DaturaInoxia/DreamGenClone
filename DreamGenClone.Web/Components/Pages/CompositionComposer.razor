@@ -123,6 +123,8 @@
                                                    SelectedModelId="@_selectedModelId"
                                                    SelectedModelIdChanged="OnCompositionModelSelectedAsync"
                                                    ModelPlaceholder="Choose an image model"
+                                                   ImageSize="@_compositionImageSize"
+                                                   ImageSizeChanged="OnCompositionImageSizeChanged"
                                                    Bindings="_referenceBindings"
                                                    BindingsChanged="OnReferenceBindingsChanged"
                                                    IdentityOwnerKeys="@IdentityOwnerKeys"
@@ -238,15 +240,25 @@
                                     }
                                 </div>
                                 <label class="form-label small fw-semibold mb-1">User intent</label>
-                                <textarea class="form-control font-monospace" rows="8" @bind="_userIntentText" @bind:event="oninput" @bind:after="QueuePromptDraftSave"
-                                          placeholder="Write the instruction you want compiled: what the shot is, who is in it, where they stand, how the frame is composed. The reference tags above are the ones this render will receive."></textarea>
+                                @* CommittedTextInput, not a per-keystroke two-way bind: this box is typed into while the
+                                   group has work in flight, and the 2-second poll's renders used to write the server's
+                                   older copy of the text back into it — truncating the box and throwing the caret to
+                                   the end in the middle of a sentence. See CommittedTextInput's own header. *@
+                                <CommittedTextInput Multiline="true" class="form-control font-monospace" rows="8"
+                                                    Live="@_userIntentText" LiveChanged="OnUserIntentChanged"
+                                                    placeholder="Write the instruction you want compiled: what the shot is, who is in it, where they stand, how the frame is composed. The reference tags above are the ones this render will receive." />
                                 <div class="form-text">@WordCount(_userIntentText) words · ~@EstimateTokens(_userIntentText) tokens</div>
                             }
                             else
                             {
                                 <label class="form-label small fw-semibold mb-1">Prompt</label>
-                                <textarea class="form-control font-monospace" rows="8" @bind="PromptText"
-                                          placeholder="Generate a prompt for the selected model's family, then edit it before generating a Composition."></textarea>
+                                @* The compiled prompt is edited here, and edited WHILE a render is running: the poll
+                                   re-renders this page every 2 seconds then, and a box bound value + @bind hands each
+                                   render the server's copy to write back. CommittedTextInput draws only what the
+                                   operator committed, so a render can no longer truncate the box or move the caret. *@
+                                <CommittedTextInput Multiline="true" class="form-control font-monospace" rows="8"
+                                                    Live="@PromptText" LiveChanged="OnCompiledPromptChanged"
+                                                    placeholder="Generate a prompt for the selected model's family, then edit it before generating a Composition." />
                                 <div class="form-text">@WordCount(PromptText) words · ~@EstimateTokens(PromptText) tokens · the selected model's family decides the prompt dialect, so there is one prompt rather than one per style.</div>
                             }
 
@@ -295,8 +307,11 @@
                                     </button>
                                 }
                             </div>
-                            <textarea class="form-control font-monospace" rows="8"
-                                      value="@PromptAsSent" @oninput="OnFinalPromptInput"></textarea>
+                            @* Edited text is sent verbatim, so this is the box that must survive a poll: its host value
+                               changes on every keystroke (the override IS the live value), which is exactly the
+                               binding that let a render write an older sentence back and push the caret to the end. *@
+                            <CommittedTextInput Multiline="true" class="form-control font-monospace" rows="8"
+                                                Live="@FinalPromptBoxText" LiveChanged="OnFinalPromptChanged" />
                             <div class="form-text">
                                 @if (_finalPromptEdited && _finalPromptStyle == RenderStyle)
                                 {
@@ -612,7 +627,7 @@
                                                 <div class="border rounded p-2 mt-2">
                                                     <ImageMetadataRail Item="ReviewDeckMapper.MapStudio(attempt, _approvedAttemptIds.Contains(attempt.Id))"
                                                                        TagTarget="ImageTagTarget.Rendered"
-                                                                       TagsJson="attempt.TagsJson"
+                                                                       TagsJson="@attempt.TagsJson"
                                                                        Details="ImageGenerationInputDetails.FromSceneImage(attempt)"
                                                                        TagsChanged="OnCompositionTagsChangedAsync" />
                                                 </div>
@@ -694,6 +709,13 @@
     /// </summary>
     private string? _metadataImageId;
     private List<SceneImageModelChoice> _modelChoices = [];
+
+    /// <summary>
+    /// The canvas this Composition renders at. The composer's own size control reports it (the blueprint declares the
+    /// production menu), and it rides BOTH the prompt draft and the render settings so the prose and the frame state one
+    /// size instead of the prompt describing a square while the render makes a portrait.
+    /// </summary>
+    private string _compositionImageSize = ImageSizeDefaults.ProductionMultipleFigures;
     private string _sdxlPromptText = string.Empty;
     private string _ponyPromptText = string.Empty;
 
@@ -741,6 +763,15 @@
         }
     }
 
+    /// <summary>
+    /// A keystroke in the compiled-prompt box. Reported live rather than on blur so every reader of <see
+    /// cref="PromptText"/> — the word count, the frame preview, the text the render would send, the Generate button —
+    /// moves as the operator types instead of one blur behind. Nothing is written back into the box: it draws the
+    /// committed text <c>CommittedTextInput</c> holds, so this handler moving the host value cannot truncate what is on
+    /// screen or move the caret.
+    /// </summary>
+    private void OnCompiledPromptChanged(string? text) => PromptText = text ?? string.Empty;
+
     /// <summary>How many renders one Generate Image click submits. Request data: the operator's number, default 1.</summary>
     private int _imageCount = 1;
 
@@ -779,49 +810,66 @@
     /// </summary>
     private bool _promptSourceInitialized;
 
+    /// <summary>
+    /// A keystroke in the User Intent box. The host value moves on every keystroke — the compiler reads it and the
+    /// saved draft must survive a reload without a blur — while the BOX keeps drawing only what the operator committed,
+    /// so the poll's renders cannot write an older copy back into it (the reported "the cursor jumps to the end while I
+    /// type"). The draft save it queues is debounced for the same reason it always was: one SQLite write per keystroke
+    /// is churn nobody asked for.
+    /// </summary>
+    private void OnUserIntentChanged(string? text)
+    {
+        _userIntentText = text ?? string.Empty;
+        QueuePromptDraftSave();
+    }
+
     /// <summary>How long the intent box waits after the last keystroke before its draft is written.</summary>
     private static readonly TimeSpan PromptDraftSaveDelay = TimeSpan.FromSeconds(1.5);
 
     private CancellationTokenSource? _draftSaveCts;
 
     /// <summary>
-    /// The COMPLETE text the render submits: the compiled brief plus the reference block and camera clause the render
-    /// appends, composed through the SAME owners and rules the render applies, so the preview cannot disagree with what
-    /// is actually sent.
+    /// The COMPLETE text the render submits when the operator has not edited it: the compiled brief plus the reference
+    /// block and camera clause the render appends, composed through the SAME owners and rules the render applies, so the
+    /// preview cannot disagree with what is actually sent.
     /// </summary>
     /// <remarks>
-    /// The operator may EDIT this text. An edit is sent verbatim and the render is told not to assemble the blocks
-    /// again (<c>PromptIsFinal</c>), which is why the field is an override rather than a second copy of the compiled
-    /// prompt. An unedited field keeps today's behaviour: the render composes the blocks from the references it
-    /// actually sends, so the preview and the render stay identical.
+    /// An operator EDIT suppresses this: the edit is sent verbatim and the render is told not to assemble the blocks
+    /// again (<c>PromptIsFinal</c>). An unedited box keeps today's behaviour — the render composes the blocks from the
+    /// references it actually sends, so the preview and the render stay identical.
     /// </remarks>
-    private string PromptAsSent
-    {
-        get
-        {
-            if (_finalPromptEdited
-                && _finalPromptStyle == RenderStyle
-                && !string.IsNullOrWhiteSpace(_finalPromptText))
-            {
-                return _finalPromptText;
-            }
+    private string GeneratedPromptPreview => FinalImagePromptPlanBuilder.Build(
+        PromptTextFor(RenderStyle),
+        ReferenceRoleClauses.RolesFor(_referenceBindings),
+        SelectedCompositionModelFamily,
+        ReferenceRoleClauses.LeadingImageCount.Generate,
+        EffectiveCompositionBlocking).Prompt;
 
-            return FinalImagePromptPlanBuilder.Build(
-                PromptTextFor(RenderStyle),
-                ReferenceRoleClauses.RolesFor(_referenceBindings),
-                SelectedCompositionModelFamily,
-                ReferenceRoleClauses.LeadingImageCount.Generate,
-                EffectiveCompositionBlocking).Prompt;
-        }
-    }
+    /// <summary>
+    /// The text the "Prompt sent to the model" BOX draws.
+    /// </summary>
+    /// <remarks>
+    /// It differs from what is SENT in exactly one case: while the operator's override is EMPTY. An empty override still
+    /// sends the generated preview (a render must never receive nothing), but a box that swapped that preview back in
+    /// while the operator was clearing the field to retype it would fight the edit and adopt a value the field does not
+    /// hold — so the box draws the empty override it is being given. <see cref="ResetFinalPrompt"/> clears the override,
+    /// which makes the box adopt the preview again.
+    /// </remarks>
+    private string FinalPromptBoxText
+        => _finalPromptEdited && _finalPromptStyle == RenderStyle ? _finalPromptText : GeneratedPromptPreview;
 
     /// <summary>
     /// Records an operator edit of the final prompt. The text is sent verbatim for this style; <see
     /// cref="ResetFinalPrompt"/> returns to the generated preview.
     /// </summary>
-    private void OnFinalPromptInput(ChangeEventArgs args)
+    /// <remarks>
+    /// Reported per keystroke because the override IS the live value the render submits: Generate Image must send the
+    /// last character typed even if the box was never left. The box itself draws committed text (see the markup), which
+    /// is what keeps the poll's renders from writing an older sentence back into it.
+    /// </remarks>
+    private void OnFinalPromptChanged(string? text)
     {
-        _finalPromptText = args.Value?.ToString() ?? string.Empty;
+        _finalPromptText = text ?? string.Empty;
         _finalPromptEdited = true;
         _finalPromptStyle = RenderStyle;
         QueuePromptDraftSave();
@@ -1054,9 +1102,15 @@
 
     /// <summary>
     /// Which reference view this moment's recorded stance suggests for one participant (B-166 D8), or null when the
-    /// brief records no angle. GUIDANCE for the view picker: it never pre-selects a view, and an unrecorded angle
-    /// says nothing rather than guessing.
+    /// brief records no derivable angle. GUIDANCE for the view picker: it never pre-selects a view, and an angle the
+    /// record cannot support says nothing rather than guessing.
     /// </summary>
+    /// <remarks>
+    /// The suggestion reads the FULL recorded stance — the v4 <c>facing.toward</c> fact and the frame seat the brief's
+    /// own blocking gives the character, not only the sightline/position prose — so two characters facing each other
+    /// get opposing side views instead of the front references their placement prose once suggested (production group
+    /// 38609edb, 2026-11-13).
+    /// </remarks>
     private string? ViewHintFor(string profileKey)
     {
         var character = _frozenState?.Characters.FirstOrDefault(candidate =>
@@ -1066,7 +1120,7 @@
             return null;
         }
 
-        var recommendation = SceneViewRecommender.Resolve(character.Sightline, character.Position);
+        var recommendation = SceneViewRecommender.Resolve(StanceFactsFor(character));
         if (recommendation.IsEmpty)
         {
             return null;
@@ -1085,6 +1139,124 @@
             : "Back (no face visible)";
 
         return $"{view} — {recommendation.Basis}";
+    }
+
+    /// <summary>
+    /// The frame seat the render's own frame gives each frozen profile key, read from the SAME blocking the render
+    /// reads — the brief's snapshot with the operator's placement corrections applied — and reseated for the cast the
+    /// POV's projection actually shows. Null when the brief carries no frame, the POV is a participant's (an
+    /// egocentric camera states no external seats), or the projection cannot be resolved; a view suggestion then
+    /// claims no side rather than guessing one.
+    /// </summary>
+    /// <remarks>
+    /// Cached per brief id and per override instance: <c>LoadAsync</c> runs on the 2-second poll and the blueprint is
+    /// rebuilt on every render, so the projection would otherwise run on each pass. The override is compared by
+    /// REFERENCE because <see cref="OnBlockingOverrideChanged"/> replaces the instance on every change, so a new
+    /// correction invalidates the cache and a re-render of the same correction does not.
+    /// </remarks>
+    private IReadOnlyDictionary<string, FrameHorizontal>? FrameSeats
+    {
+        get
+        {
+            var brief = _compiledMediaBrief;
+            if (brief is null)
+            {
+                _frameSeatsBriefId = null;
+                _frameSeats = null;
+                return null;
+            }
+
+            if (string.Equals(_frameSeatsBriefId, brief.Id, StringComparison.Ordinal)
+                && ReferenceEquals(_frameSeatsOverride, _blockingOverride))
+            {
+                return _frameSeats;
+            }
+
+            _frameSeatsBriefId = brief.Id;
+            _frameSeatsOverride = _blockingOverride;
+            try
+            {
+                var projection = SceneImagePovProjection.Resolve(
+                    brief, _productionGroup!.Pov, EffectiveCompositionBlocking, BuildPromptOverrides());
+                _frameSeats = projection.Frame?.Subjects is { Count: > 0 } subjects
+                    ? subjects
+                        .Where(subject => !string.IsNullOrWhiteSpace(subject.SubjectKey))
+                        .GroupBy(subject => subject.SubjectKey!, StringComparer.OrdinalIgnoreCase)
+                        .ToDictionary(
+                            group => group.Key,
+                            group => group.First().Position.Horizontal,
+                            StringComparer.OrdinalIgnoreCase)
+                    : null;
+            }
+            catch (Exception exception)
+            {
+                // A frame that cannot be projected is reported, not guessed: the suggestion then says the side is not
+                // derivable instead of naming one the render may not show.
+                _frameSeats = null;
+                Logger.LogWarning(
+                    exception,
+                    "Reading the brief's frame seats for view suggestions failed: BriefId={BriefId}, Pov={Pov}",
+                    brief.Id, _productionGroup?.Pov);
+            }
+
+            return _frameSeats;
+        }
+    }
+
+    private string? _frameSeatsBriefId;
+    private SceneBlockingOverride? _frameSeatsOverride;
+    private IReadOnlyDictionary<string, FrameHorizontal>? _frameSeats;
+
+    /// <summary>The frame seat the render's frame gives one profile key, or null when the frame records none.</summary>
+    private FrameHorizontal? SeatFor(string? profileKey)
+        => !string.IsNullOrWhiteSpace(profileKey)
+           && FrameSeats?.TryGetValue(profileKey, out var seat) == true
+            ? seat
+            : null;
+
+    /// <summary>
+    /// The character HOLDING the camera for this POV, by name and profile key — the person a facing target names when
+    /// it means the lens. Null for an Omniscient frame, whose camera is nobody's eyes.
+    /// </summary>
+    private (string? Name, string? ProfileKey) CameraHolderIdentity()
+    {
+        var pov = _productionGroup?.Pov?.Trim();
+        if (string.IsNullOrWhiteSpace(pov)
+            || string.Equals(pov, SceneImagePovFramer.Omniscient, StringComparison.OrdinalIgnoreCase))
+        {
+            return (null, null);
+        }
+
+        var holder = _frozenState?.Characters.FirstOrDefault(candidate =>
+            string.Equals(candidate.Name, pov, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(candidate.ProfileKey, pov, StringComparison.OrdinalIgnoreCase));
+        return (holder?.Name ?? pov, holder?.ProfileKey);
+    }
+
+    /// <summary>
+    /// The recorded stance one frozen character's view suggestion is derived from: their own sightline, position and
+    /// v4 facing fact, their frame seat, the POV's camera holder, and the other people the moment records with the
+    /// seats the render's frame gives them. The camera holder is NOT among the mates — they are never in the picture,
+    /// so a facing target naming them means the lens, which the facts carry separately.
+    /// </summary>
+    private SceneViewFacts StanceFactsFor(SceneMomentFrozenCharacter character)
+    {
+        var (holderName, holderKey) = CameraHolderIdentity();
+        var mates = _frozenState?.Characters
+            .Where(other => !string.Equals(other.ProfileKey, character.ProfileKey, StringComparison.OrdinalIgnoreCase))
+            .Where(other => !IsCameraHolder(other.Name, other.ProfileKey))
+            .Select(other => new SceneViewCastMate(
+                other.Name, other.ProfileKey, SeatFor(other.ProfileKey)))
+            .ToList() ?? [];
+
+        return new SceneViewFacts(
+            character.Sightline,
+            character.Position,
+            character.Facing?.Toward,
+            SeatFor(character.ProfileKey),
+            holderName,
+            holderKey,
+            mates);
     }
 
     /// <summary>
@@ -1220,21 +1392,20 @@
     }
 
     /// <summary>
-    /// A model change runs the page's own model logic AND drops the step's bindings: the slots a step offers depend on
-    /// the selected model's capability, so keeping them would leave the plan describing a model no longer chosen. The
-    /// composer's per-slot menu resolves strategies from that same capability, so the page no longer resets them.
+    /// A model change wipes NOTHING (operator decision 2026-11-16): the bindings, the scene LoRAs and the seeded
+    /// references all survive, on every model change including a family change. What cannot carry over is refused
+    /// where it always was — the scene-LoRA picker drops a row the new family does not catalogue (naming what it
+    /// dropped), and the render refuses a binding the new model cannot run — so nothing stale reaches a render
+    /// silently, and the operator does not lose a bound composition to a model switch.
     /// </summary>
     private async Task OnCompositionModelSelectedAsync(string? modelId)
     {
         _selectedModelId = modelId;
-        _referenceBindings = [];
-        // A scene LoRA binds to a model FAMILY, so changing the model invalidates the choice: carrying it over would
-        // either refuse the render or apply a LoRA trained against a different family. Cleared here, where the change
-        // happens, rather than filtered later.
-        _sceneLoras = [];
         // Qwen-Image-2.1 carries identity as reference images and pose as a reference skeleton, so the IP-Adapter /
         // ControlNet machinery on this page is hidden for that family. It is CLEARED as well: a hidden control that
-        // still reaches the render is invisible behaviour the operator can neither see nor switch off.
+        // still reaches the render is invisible behaviour the operator can neither see nor switch off — and with the
+        // tick kept, the render would silently run on the identity model instead of the model just picked. This is
+        // the one clear a model change still does, and it is announced.
         if (SelectedCompositionModelFamily == SceneImageModelFamily.QwenImage21
             && (_applyIdentityOnCreate || !string.IsNullOrWhiteSpace(_poseStoragePath)))
         {
@@ -1243,13 +1414,16 @@
             _statusMessage = "Qwen-Image-2.1 carries identity and pose through reference images, so 'Identity on create' "
                 + "and the pose upload were cleared for this model.";
         }
-        // The location binding re-seeds only after re-validation against the new model's slot plan; a blueprint that
-        // declares no location slot shows a notice instead of a silent drop. Forced, because the step was just cleared
-        // above and the once-per-page latch would otherwise swallow this deliberate re-seed.
-        await SeedLocationBackdropIfBoundAsync(force: true);
-        await SeedIdentityReferencesAsync(force: true);
         await OnModelChangedAsync();
     }
+
+    /// <summary>
+    /// The composer's ONE size control reports the operator's pick here. Nothing else is rebuilt: the prompt is re-drafted
+    /// on the next Generate Prompt and the render reads the value at enqueue, so a canvas change never silently rewrites
+    /// a prompt the operator is reading.
+    /// </summary>
+    private void OnCompositionImageSizeChanged(string imageSize) => _compositionImageSize = imageSize;
+
     private CancellationTokenSource? _pollingCts;
     private Task? _pollingTask;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
@@ -1930,34 +2104,31 @@
     /// binding list with the location alone, so a face and a body the operator had just added disappeared a moment
     /// later (reported 2026-10-12). Both guards are needed: the emptiness check stops the poll overwriting the
     /// operator's bindings, and the once-per-page latch stops the seed re-adding a location the operator removed. A
-    /// model change still re-seeds — it clears the step and passes <paramref name="force"/>, because the backdrop has
-    /// to be re-validated against the new model's declared slots.
+    /// COMPOSITION model change no longer re-seeds — it clears nothing (operator decision 2026-11-16), so the seeded
+    /// backdrop survives like any other binding. The forced callers left are the identity-model change and the
+    /// identity-on-create toggle: with the tick on, the RENDER model becomes the identity model, so the seed's own
+    /// binding is re-proved against it — in place, never touching the operator's bindings.
     /// </para>
     /// </summary>
     /// <param name="force">
-    /// Bypasses the once-per-page latch for a caller that has just cleared the step on purpose. It never bypasses the
-    /// emptiness check: nothing may overwrite what the operator bound.
+    /// Re-proves the binding this method seeded against the model that will now run the render, swapping it in place
+    /// when the new model can still carry it and withdrawing it with a notice when it cannot. It never touches what
+    /// the operator bound, and it never bypasses the emptiness check for a FRESH seed.
     /// </param>
     private async Task SeedLocationBackdropIfBoundAsync(bool force = false)
     {
         _locationSeedNotice = null;
 
-        // A forced re-seed withdraws ONLY the binding this method seeded, because the model that will run the render
-        // can change under it (a new composition model, a new identity model, identity-on-create) and a reference the
-        // previous model could carry has to be re-proved against the new one. Withdrawing it is what lets the check
-        // below be reached at all: without it the step looks populated and the stale binding is left to fail at render
-        // time. Anything the OPERATOR bound is never touched — the emptiness check is about their bindings, not ours.
-        if (force && _locationSeededImageId is not null)
-        {
-            _referenceBindings = _referenceBindings
-                .Where(binding => !string.Equals(binding.SceneAssetImageId, _locationSeededImageId, StringComparison.Ordinal))
-                .ToList();
-            _locationSeededImageId = null;
-        }
+        // A forced re-proof addresses ONLY the binding this method seeded: the model that will run the render can
+        // change under it (a new identity model, identity-on-create) and a reference the previous model could carry
+        // has to be re-proved against the new one. The seeded binding is swapped IN PLACE below — withdrawn only when
+        // the new model cannot carry it, and said so. Anything the OPERATOR bound is never touched.
+        var reproveSeeded = force && _locationSeededImageId is not null;
 
-        // A populated step is never touched, whatever else is configured. Checked before the latch so that no caller,
-        // forced or not, can overwrite the operator's bindings.
-        if (_referenceBindings.Count > 0)
+        // A populated step is never seeded fresh, whatever else is configured. Checked before the latch so that no
+        // caller, forced or not, can overwrite the operator's bindings — a forced re-proof of the seed's own binding
+        // is the one exception, and it swaps only that binding.
+        if (_referenceBindings.Count > 0 && !reproveSeeded)
         {
             return;
         }
@@ -2002,11 +2173,34 @@
             _locationSeedNotice = seed.Outcome == LocationBackdropSeedOutcome.ModelCannotCarry
                 ? $"This model cannot carry the location reference; the bound backdrop was not applied. {seed.Reason}"
                 : seed.Reason;
+            if (reproveSeeded)
+            {
+                // The re-proof failed: the seeded binding comes out (it cannot be carried by the model that will now
+                // run the render), and the notice above says why. Operator bindings are untouched.
+                _referenceBindings = _referenceBindings
+                    .Where(existing => !string.Equals(existing.SceneAssetImageId, _locationSeededImageId, StringComparison.Ordinal))
+                    .ToList();
+                _locationSeededImageId = null;
+            }
+
             return;
         }
 
-        _referenceBindings = [await WithLocationAnalysisAsync(binding)];
-        _locationSeededImageId = binding.SceneAssetImageId;
+        var proven = await WithLocationAnalysisAsync(binding);
+        if (reproveSeeded)
+        {
+            // Swap the seeded binding in place: same slot, re-proved against the model that will now run the render.
+            var index = _referenceBindings.ToList().FindIndex(existing =>
+                string.Equals(existing.SceneAssetImageId, _locationSeededImageId, StringComparison.Ordinal));
+            _referenceBindings = index >= 0
+                ? _referenceBindings.Select((existing, position) => position == index ? proven : existing).ToList()
+                : [.. _referenceBindings, proven];
+            _locationSeededImageId = proven.SceneAssetImageId;
+            return;
+        }
+
+        _referenceBindings = [proven];
+        _locationSeededImageId = proven.SceneAssetImageId;
     }
 
     /// <summary>
@@ -2016,25 +2210,20 @@
     ///
     /// <para>
     /// It fills an EMPTY face/body step once and never overwrites what the operator bound, for the same reason the
-    /// location seed guards emptiness — <c>LoadAsync</c> runs on the 2-second poll. A model change clears the step and
-    /// passes <paramref name="force"/>, which re-runs it on the new model (the location seed does the same).
+    /// location seed guards emptiness — <c>LoadAsync</c> runs on the 2-second poll. A model change clears nothing
+    /// (operator decision 2026-11-16), so there is no forced re-run: the bindings survived the change, and re-running
+    /// the fill would overwrite them.
     /// </para>
     /// </summary>
-    private async Task SeedIdentityReferencesAsync(bool force = false)
+    private async Task SeedIdentityReferencesAsync()
     {
-        if (force)
-        {
-            _identityAutoFillDone = false;
-        }
-
         if (_identityAutoFillDone)
         {
             return;
         }
 
-        // Never overwrite a face or body the operator already bound on a non-forced pass. A forced pass follows a model
-        // change, which has already cleared the whole step.
-        if (!force && _referenceBindings.Any(IsFaceOrBodyBinding))
+        // Never overwrite a face or body the operator already bound: a populated step is the fill's answer "done".
+        if (_referenceBindings.Any(IsFaceOrBodyBinding))
         {
             _identityAutoFillDone = true;
             return;
@@ -2073,11 +2262,10 @@
 
             inputs.Add(new CompositionReferenceAutoFill.Input(
                 actor,
-                frozen.Sightline,
-                frozen.Position,
                 frozen.Clothing,
                 owner.PackId,
-                owner.ApprovedAssets));
+                owner.ApprovedAssets,
+                StanceFactsFor(frozen)));
         }
 
         var result = CompositionReferenceAutoFill.Resolve(inputs, _explicitness);
@@ -2181,6 +2369,9 @@
                     SceneBlockingOverride = _blockingOverride,
                     Explicitness = _explicitness,
                     CameraHolderParts = _cameraHolderParts,
+                    // The draft is written FOR one canvas: the size is part of the brief the prompt compiler reads, so a
+                    // portrait composition must not be drafted as a square one.
+                    ImageSize = _compositionImageSize,
                     // B-167: the parts come from the moment's recorded contacts, so no custom text travels with the prompt.
                     CameraHolderPartsText = null,
                     // B-166 D6: the prompt is drafted with the LoRAs this composition will render, so the appearance a
@@ -2337,6 +2528,9 @@
 
             var firstPackId = identityPacks?.FirstOrDefault()?.PackId ?? nativePacks.FirstOrDefault()?.PackId;
             var renderSettings = new SceneImageStudioSettings();
+            // The canvas the operator picked on the composer's size control. Both the request and the settings snapshot
+            // carry it: the record reads the request, and the render reads the settings, so the two can never disagree.
+            renderSettings.ImageSize = _compositionImageSize;
             // The final-text flag travels WITH the prompt it describes: the render reads it to decide whether to
             // assemble the reference and camera blocks or to send the operator's text exactly as written.
             renderSettings.PromptIsFinal = finalPromptOverride;
@@ -2380,6 +2574,7 @@
                 InteractionId = interactionId,
                 PromptRecordId = promptRecord.Id,
                 Prompt = promptToSend,
+                ImageSize = _compositionImageSize,
                 RequestedModelId = _applyIdentityOnCreate ? _selectedIdentityModelId : _selectedModelId,
                 SettingsJson = JsonSerializer.Serialize(renderSettings),
                 RegenerateOfId = regenerateOfId,
@@ -3740,9 +3935,11 @@
         }
 
         await RestoreCompositionInputsAsync(attempt);
+        // The target is stated: this page's "use as reference" is a LOCATION command (the tooltip says so), and the
+        // Body slot now also accepts the app's own images — without the stated target the step's own order would
+        // route this to the Body slot instead of the place the operator asked for.
         _requestedLocationReference = SceneImageLocationReferenceRequest.ForRenderedImage(
-            attempt.Id, attempt.Sha256, attempt.DisplayName);
-        // The restore's own report is kept rather than replaced: which inputs came back (and which the image never
+            attempt.Id, attempt.Sha256, attempt.DisplayName, targetSlotKind: ImageStepSlotKind.Location);        // The restore's own report is kept rather than replaced: which inputs came back (and which the image never
         // recorded) is what tells the operator whether this really is the render they meant to continue from.
         _statusMessage = $"{_statusMessage} Bound this image itself as the Location reference — render to continue from it.";
         await InvokeAsync(StateHasChanged);
@@ -3782,7 +3979,10 @@
         _identityModelChoices = (await ModelResolutionService.ListSceneImageModelsAsync(identityCapableOnly: true)).ToList();
         if (!_identityModelChoices.Any(choice => choice.ModelId == _selectedIdentityModelId))
             _selectedIdentityModelId = ModelChoiceOrdering.AutoSelect(_identityModelChoices)?.ModelId;
-        _applyIdentityOnCreate = false;
+        // 'Identity on create' is the operator's own tick and survives a model change (operator decision
+        // 2026-11-16): the block stays visible on a non-Qwen model, and CanGenerateComposition refuses to run while
+        // the ticked state is not applicable. The one untick a model change still does is the Qwen branch in
+        // OnCompositionModelSelectedAsync, where the block is hidden and the tick would silently re-route the render.
         await RefreshIdentityResolutionAsync();
 
         // A strategy chosen for the PREVIOUS model is not necessarily executable on this one. The composer's own

@@ -154,7 +154,10 @@ public static class DramaKindDescriptors
                 CelField("preconditions", "Preconditions", "A CEL predicate over state and facts that must hold before the storylet is eligible.", "agent(wife).affect.intoxication > 20 and together(wife, dean)", DramaCelContext.Storylet),
                 CelField("interest", "Interest", "A CEL decimal that ranks eligible storylets. recent.* is allowed here and only here.", "recent.tension > 0.4", DramaCelContext.Storylet),
                 TagsField("tags", "Tags", "Vocabulary tags used by tendencies to bias selection.", "flirtation,public"),
-                TextField("location", "Location", "The place this beat happens in, from the scenario's locations (the Scenario Setup's Places). Leave empty and the beat happens where its initiator is. A declared place that the scenario does not have fails the step by name, and every bound role must already be there (or the storylet is ineligible).", "garden", false)),
+                TextField("location", "Location", "The place this beat happens in, from the scenario's locations (the Scenario Setup's Places). Leave empty and the beat happens where its initiator is. A declared place that the scenario does not have fails the step by name, and every bound role must already be there (or the storylet is ineligible).", "garden", false),
+                TextField("relocation", "Relocation", "A destination POLICY the engine resolves against the scenario's places, instead of the place id above (only 'private' exists: the beat happens in the scenario's most private place and takes its bound roles there, staging the walk). Use it for content shared by every scenario, which cannot name a place id. Leave empty normally; 'location' and 'relocation' are mutually exclusive.", "private", false),
+                BoolField("exclusivePair", "Exclusive pair", "When true the beat's intimacy belongs to its two rendering roles and nobody else: the contract names the pair for the writer, and a prose fact about another pair is a contradiction. Use it on any beat whose intimacy must not be handed to another present character.", "true", false),
+                TextField("contract.mustIncludeByRung", "Hints by rung", "Optional per-rung instruction sets, as JSON keyed by rung (1..5): {\"3\": [\"...\"], \"4\": [\"...\"]}. A clause written for rung 2 overrides a rung-4 directive in practice, so a beat whose band spans registers should declare what the writer must deliver at each one. Leave empty to use the single mustInclude list.", "{\"4\": [\"the act itself, in plain words\"]}", false)),
             Section("What can happen", "Outcomes are decided before prose. Each check names its class, subject, and propensity; each outcome carries its effects and prose contract.",
                 ListField("checks", "Checks", "One row per check. A storylet with no checks still renders its contract.", "Check",
                     TextField("id", "Id", "The check id used by the step plan and debug events.", "kiss-attempt"),
@@ -471,7 +474,8 @@ public static class DramaKindDescriptors
                 TagsField("directives", "Directives", "One prose directive per row.", "Write in close third person,Keep sentences short"),
                 TextField("perspective", "Perspective", "The narrative perspective.", "Close third person, alternating by position."),
                 TextField("tense", "Tense", "The narrative tense.", "Past tense."),
-                TagsField("avoid", "Avoid", "One forbidden prose move per row.", "Purple prose,Summarising the scene instead of showing it"))
+                TagsField("avoid", "Avoid", "One forbidden prose move per row.", "Purple prose,Summarising the scene instead of showing it"),
+                TextField("directivesByRung", "Directives by rung", "Optional per-rung directive sets, as JSON keyed by rung (1..5): {\"4\": [\"...\"], \"5\": [\"...\"]}. Use it when a rule that is right at rung 1-3 is the opposite of what a rung-4/5 scene is for (e.g. 'let desire accumulate before anything explicit happens'). Leave empty to use the single directives list at every rung.", "{\"4\": [\"Deliver the act plainly; do not fade, do not cut away\"]}", false))
         ],
         [DramaPreviewKinds.UsedBy],
         ["style.sultry", "style.atmospheric"]);

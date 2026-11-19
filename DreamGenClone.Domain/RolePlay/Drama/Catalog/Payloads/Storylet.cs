@@ -31,12 +31,25 @@ public sealed record Noticing(string Observer, string Propensity);
 /// <summary>B-170 DATA-MODEL 3.2 <c>Storylet.contract.covertActions</c>.</summary>
 public sealed record CovertAction(string Id, string ActorRole, string Description, IReadOnlyList<Noticing> Noticing);
 
-/// <summary>B-170 DATA-MODEL 3.2 <c>Storylet.contract</c>.</summary>
+/// <summary>
+/// B-170 DATA-MODEL 3.2 <c>Storylet.contract</c>.
+/// <para>
+/// <b><c>MustIncludeByRung</c> (added 2026-11-19, iteration 7).</b> Instructions that are correct at rung 2 can be WRONG at
+/// rung 4: a ladder rung whose contract said "barely touching lips" was written at a tender register even when the
+/// intensity rung was 4, because the writer follows the specific clause over the rung directive (measured on seeds
+/// 20261118 and 7: rung 4, zero explicit terms). A storylet whose band spans several registers therefore declares its
+/// must-include instructions PER RUNG, keyed by the resolved rung, and the contract builder uses the set for the rung it
+/// actually renders at. <see cref="MustInclude"/> stays the fallback for a rung with no declared set, so a storylet that
+/// does not declare any (every non-ladder family) behaves exactly as before.
+/// </para>
+/// </summary>
 public sealed record StoryletContract(
     IReadOnlyList<string> MustInclude,
     IReadOnlyList<string> MustNot,
     string StopCondition,
-    IReadOnlyList<CovertAction> CovertActions);
+    IReadOnlyList<CovertAction> CovertActions,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyDictionary<int, IReadOnlyList<string>>? MustIncludeByRung = null);
 
 /// <summary>B-170 DATA-MODEL 3.2 <c>Storylet.cooldown.scope</c>: <c>Storylet | Binding | { tag: string }</c>.</summary>
 [JsonConverter(typeof(CooldownScopeJsonConverter))]
@@ -61,6 +74,24 @@ public sealed record IntensityBand(int Min, int Max);
 public sealed record StoryletMilestone(string RecognizerId, string MilestoneId, string? OnOutcome);
 
 /// <summary>
+/// The values <see cref="Storylet.Relocation"/> accepts (added 2026-11-19). A relocation names a destination POLICY
+/// rather than a place id, because the place is scenario data and a <c>Global</c> storylet (the escalation ladder) is
+/// shared by every scenario: the ladder cannot name <c>guest-room</c> without becoming wrong in a scenario that has no
+/// guest room.
+/// <para>
+/// <c>private</c>: the scene is the scenario's most private declared place
+/// (<see cref="DreamGenClone.Domain.RolePlay.Drama.World.LocationMap.MostPrivate"/>), and the beat itself moves its
+/// bound roles there (ARCHITECTURE-V2 section 16.1 rules 2-3). The plan records them as arrived, the committer applies the
+/// movement with the beat, and the contract stages the walk, so the relocation is a visible event rather than a teleport.
+/// </para>
+/// </summary>
+public static class StoryletRelocations
+{
+    /// <summary>The scene is the scenario's most private place and the beat takes its bound roles there.</summary>
+    public const string Private = "private";
+}
+
+/// <summary>
 /// B-170 DATA-MODEL 3.2 <c>Storylet</c>: a situation. CEL fields are the source text (<c>string</c>).
 /// <para>
 /// <c>Interest</c> is a CEL expression evaluated per candidate under that candidate's role bindings. It accepts either
@@ -73,6 +104,13 @@ public sealed record StoryletMilestone(string RecognizerId, string MilestoneId, 
 /// <c>locations</c>. Absent means the beat happens where its initiator is; a declared id the scenario does not define is
 /// a named <c>DRAMA-CFG-002</c> failure, never a fallback. It is ignored when absent in serialized form, so an entry
 /// without a declaration keeps the payload shape it had before the amendment.
+/// </para>
+/// <para>
+/// <c>Relocation</c> is the optional declared destination POLICY (added 2026-11-19; see
+/// <see cref="StoryletRelocations"/>): <c>"private"</c> means the beat happens in the scenario's most private declared
+/// place and the beat itself takes its bound roles there. It is the scenario-relative form of <c>Location</c> for
+/// content that is shared by every scenario, and it is mutually exclusive with <c>Location</c> (one beat has one
+/// declared destination). Absent in serialized form when not declared, so an entry without one keeps its payload shape.
 /// </para>
 /// </summary>
 public sealed record Storylet(
@@ -94,7 +132,19 @@ public sealed record Storylet(
     IReadOnlyList<StoryletMilestone> Milestones,
     IReadOnlyList<string>? ClosesBasins,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    string? Location = null);
+    string? Location = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? Relocation = null,
+    /// <summary>
+    /// The beat's intimacy is exclusively between its two rendering roles (added 2026-11-19, iteration 7). The contract
+    /// builder then names the pair in every rendering position's must-include ("in this beat the two are Becky and
+    /// Dean"), so the writer cannot hand one of the parts to another present character. Measured defect: the ladder's
+    /// rung bound <c>other</c> to Dean, the prose made the husband the lover, and the engine still committed the rung's
+    /// fact. It is the prose-side half of that fix; the reconciler's pair rule (a fact for the staged pair only) is the
+    /// state-side half.
+    /// </summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    bool? ExclusivePair = null);
 
 /// <summary>
 /// W7 Option A payload converter for <see cref="Storylet.Interest"/>: accepts the constant form (a JSON number) or the

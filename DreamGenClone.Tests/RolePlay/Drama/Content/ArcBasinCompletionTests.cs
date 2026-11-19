@@ -198,8 +198,11 @@ public sealed class ArcBasinCompletionTests
         var firstStepClock = firstStep.ClockMinute;
 
         // A refused advance is an arc.affair milestone (`refused`), so the arc instance exists - the test is not
-        // vacuous: before the fix this pass put it straight into fling-ended.
-        await ForceAsync(harness, sessionId, "wife.keep-distance");
+        // vacuous: before the fix this pass put it straight into fling-ended. The keep-distance propensity is now
+        // GENERATED from tension-spike (low impulse control / low self-regard / high tension predict closing the
+        // distance), so a single forced attempt may land; keep attempting (with a filler to clear the cooldown) until
+        // the fall-flat writes advance-refused.
+        await RefuseAsync(db, harness, sessionId);
 
         var state = await ReplayAsync(db, harness, sessionId);
         var affair = Assert.Single(state.Arcs, arc => arc.RecognizerId == "arc.affair");
@@ -424,7 +427,7 @@ public sealed class ArcBasinCompletionTests
                 genesisProposal: PackSeedingTests.RealGenesisProposal,
                 extractionScript: FirstRunFixture.PrologueThenOrdinaryExtraction,
                 projectorOverride: new NoOpProjector());
-            await harness.Service.AutoAcceptGenesisAsync(created.SessionId);
+            await WillingWife.PinAsync(harness.Service, created.SessionId);
             return (db, harness, created.SessionId);
         }
         catch
@@ -476,6 +479,36 @@ public sealed class ArcBasinCompletionTests
             new SortedDictionary<string, string>(StringComparer.Ordinal),
             PickedStoryletId: storyletId));
         AssertCommitted(step, storyletId);
+    }
+
+    /// <summary>
+    /// Plays <c>wife.keep-distance</c> until its Crossing check takes the <c>falls-flat</c> branch, which writes the
+    /// <c>advance-refused</c> fact arc.affair's <c>refused</c> milestone reads. The derived propensity is state-driven,
+    /// so the branch is not fixed; the loop (with a filler beat to clear the agenda cooldown) is what keeps the arc
+    /// trigger honest instead of assuming one forced attempt refuses.
+    /// </summary>
+    private static async Task RefuseAsync(DramaTestDb db, FirstRunHarness harness, string sessionId)
+    {
+        for (var attempt = 0; attempt < 8; attempt++)
+        {
+            if (attempt > 0)
+            {
+                await ForceAsync(harness, sessionId, "world.arrival");
+            }
+
+            await ForceAsync(harness, sessionId, "wife.keep-distance");
+            var state = await ReplayAsync(db, harness, sessionId);
+            if (state.Facts.Any(fact => fact.FactTypeId == "advance-refused"
+                && Equals(fact.Args["a"], BeckyAgent)
+                && Equals(fact.Args["b"], DeanAgent)
+                && fact.Args.TryGetValue("beat", out var beat)
+                && Equals(beat, "agenda:keep-distance")))
+            {
+                return;
+            }
+        }
+
+        Assert.Fail("wife.keep-distance never fell flat within eight attempts");
     }
 
     private static void AssertCommitted(DramaStepResult step, string what)

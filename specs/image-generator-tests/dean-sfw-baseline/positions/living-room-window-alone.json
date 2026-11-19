@@ -1,0 +1,22 @@
+{
+  "id": "living-room-window-alone",
+  "title": "Living room - at the window",
+  "actors": "1M",
+  "closeup": false,
+  "userInput": "Living room - at the window",
+  "expected": "Vivid color photograph of one adult man standing at the window with a mug in one hand, looking out at the pines. The setting is a trailer living room with a worn couch, a low table and a window. He is wearing a bright red t-shirt and blue jeans. He is fully clothed. Medium shot at eye level, the window frame around him. Soft late-morning daylight, vivid natural colors, saturated natural skin tones and unretouched skin texture, a full-color 35mm photograph, sharp focus.",
+  "neutralScene": "Vivid color photograph of one adult man standing at the window with a mug in one hand, looking out at the pines. The setting is a trailer living room with a worn couch, a low table and a window. He is wearing a bright red t-shirt and blue jeans. He is fully clothed. Medium shot at eye level, the window frame around him. Soft late-morning daylight, vivid natural colors, saturated natural skin tones and unretouched skin texture, a full-color 35mm photograph, sharp focus.",
+  "variants": {
+    "krea2": "Vivid color photograph of one adult man standing at the window with a mug in one hand, looking out at the pines. The setting is a trailer living room with a worn couch, a low table and a window. He is wearing a bright red t-shirt and blue jeans. He is fully clothed. Medium shot at eye level, the window frame around him. Soft late-morning daylight, vivid natural colors, saturated natural skin tones and unretouched skin texture, a full-color 35mm photograph, sharp focus."
+  },
+  "settings": {
+    "seed": 63006,
+    "steps": 30,
+    "cfg": 5.0,
+    "sampler": "dpmpp_2m_sde",
+    "scheduler": "karras",
+    "denoise": 1.0,
+    "width": 1024,
+    "height": 1152
+  }
+}

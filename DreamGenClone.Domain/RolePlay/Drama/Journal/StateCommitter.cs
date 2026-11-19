@@ -35,6 +35,19 @@ public sealed record CommitInput(
 /// <summary>One entry of the ordered commit log, so the fixed ARCH-7 order is observable and testable.</summary>
 public sealed record CommitStep(string Stage, string Detail);
 
+/// <summary>
+/// A committed extraction fact the commit boundary refused, by name. It is a rejection of a CLAIM, never of the step:
+/// the prose stands, the fact does not enter state, and every other fact of the step still commits (ARCHITECTURE-V2
+/// section 14's per-fact-claim rule). <see cref="Code"/> is <see cref="StateCommitter.UnknownAgentArgumentCode"/> today.
+/// </summary>
+public sealed record FactRejection(
+    string Code,
+    string FactId,
+    string FactTypeId,
+    string Argument,
+    string Value,
+    string Reason);
+
 /// <summary>The committed state plus every delta the journal records.</summary>
 public sealed record CommitResult(
     DramaState State,
@@ -47,7 +60,8 @@ public sealed record CommitResult(
     IReadOnlyList<MoveUpdate> Moves,
     IReadOnlyList<ArcInstance> Arcs,
     Completion? Completion,
-    IReadOnlyList<PresenceRejection> PresenceRejections);
+    IReadOnlyList<PresenceRejection> PresenceRejections,
+    IReadOnlyList<FactRejection> FactRejections);
 
 /// <summary>
 /// B-170 T-S2-33 / ARCHITECTURE-V2 section 7 stage 10: the state committer. It applies a step in the fixed order â€”
@@ -65,6 +79,12 @@ public static class StateCommitter
 
     /// <summary>The fact type a <c>milestone()</c> effect records (DATA-MODEL 5.5).</summary>
     public const string MilestoneFactType = "milestone";
+
+    /// <summary>
+    /// The code a fact is refused with when one of its Agent-typed arguments names nobody in the session. The fact is
+    /// dropped by name; the step commits (see <see cref="FactRejection"/>).
+    /// </summary>
+    public const string UnknownAgentArgumentCode = "DRAMA-EXT-002";
 
     /// <summary>The perceiver binding a fact type's <c>influence</c> effects read (DATA-MODEL 3.2 <c>influence.perceiver</c>).</summary>
     public const string PerceiverBinding = "perceiver";
@@ -123,6 +143,30 @@ public static class StateCommitter
 
         var context = new EffectContext(input.Plan.StepIndex, input.Plan.ClockEnd, Provenance, input.NextFactId);
         var view = new StateCelView(input.State, input.Settings, input.LocationPrivacy, input.Recent);
+
+        // --- Stage 0: the beat's declared relocation (added 2026-11-19; ARCHITECTURE-V2 section 16.1 rules 2-3). ---
+        // A storylet that declares 'relocation: private' happens in the scenario's most private place and the beat
+        // ITSELF takes its bound roles there: selection recorded them in the plan's ArrivedAgentIds, and the committer
+        // applies that movement with the beat on the same path a move(...) effect takes, so the journaled moves delta is
+        // the one record of who went where. It is applied before the beat's effects and before presence/perception, so
+        // every later stage sees the pair where the scene says they are. The destination is the PLAN's recorded place
+        // (rule 1: everything downstream reads the plan's value, never a re-derived one).
+        var relocatedTo = input.Plan.SceneLocationId;
+        if (input.Storylet.Payload.Relocation is not null && !string.IsNullOrWhiteSpace(relocatedTo))
+        {
+            foreach (var agentId in input.Plan.ArrivedAgentIds)
+            {
+                if (workingLocations.TryGetValue(agentId, out var current)
+                    && string.Equals(current, relocatedTo, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                workingLocations[agentId] = relocatedTo;
+                moves.Add(new MoveUpdate(agentId, relocatedTo));
+                steps.Add(new CommitStep("relocation", $"{agentId}:{relocatedTo}"));
+            }
+        }
 
         var bindings = new SortedDictionary<string, object>(StringComparer.Ordinal);
         foreach (var pair in input.Plan.RoleBindings)
@@ -185,6 +229,7 @@ public static class StateCommitter
         Absorb(CelEffects.Apply(effects, view, bindings, context, DimensionRegistry.ResolveNumericSpec));
 
         // --- Stage 1b: the reconciled extraction facts accepted for this step (prose- or operator-originated). ---
+        var rejectedFacts = new List<FactRejection>();
         foreach (var fact in committedFacts)
         {
             // ARCHITECTURE-V2 section 14 (amended 2026-11-10): a prose-originated claim of an Interpretive type that the
@@ -195,6 +240,20 @@ public static class StateCommitter
             if (withheld is not null && withheld.Contains(WithheldOutcomeKeys.Fact(fact.FactTypeId)))
             {
                 steps.Add(new CommitStep("extract", $"fact-withheld:{fact.FactTypeId}"));
+                continue;
+            }
+
+            // An agent argument that names nobody in the session would reach this fact type's own effects, where
+            // agent(a) throws DRAMA-CEL-003 and the STEP dies. Session 840bd051 step 17 did exactly that: a ladder beat
+            // staged for Becky and Dean, the prose named Ken watching it, and extraction wrote forbidden-touch(a="Ken").
+            // A claim about an agent who does not exist is a bad FACT, not a failed beat: it is refused by name here,
+            // journaled, and the rest of the step commits (ARCHITECTURE-V2 section 14's "never a step failure" rule for a
+            // malformed per-fact claim).
+            var unknown = UnknownAgentArgument(fact, input);
+            if (unknown is not null)
+            {
+                rejectedFacts.Add(unknown);
+                steps.Add(new CommitStep("extract-rejected", unknown.Code));
                 continue;
             }
 
@@ -210,20 +269,24 @@ public static class StateCommitter
         }
 
         // --- Stage 1c: presence (ARCHITECTURE-V2 section 16.1 rule 4, amended 2026-11-10; third amendment
-        // 2026-11-10). Every committed presence fact - engine-authored or prose-originated - is applied to the working
-        // agent locations on the same path a MoveUpdate effect takes, so the journaled moves delta is the one record of
-        // who went where. A destination the scenario does not declare, a place the adjacency graph does not reach, or a
-        // departure with no destination refuses THAT movement with a named code: the prose stands, nobody moves, and
-        // the step continues. A character goes off stage only through the explicit off-stage destination; nothing sets
-        // LocationId null by omission. This is the defect cause (a) of session 2922374f, where moved/arrived/left
-        // carried no effects and the committer only moved agents for MoveUpdate, so the prose relocated everyone and
-        // the state never did. ---
+        // 2026-11-10; fourth amendment 2026-11-17). Every committed presence fact - engine-authored or
+        // prose-originated - is applied to the working agent locations on the same path a MoveUpdate effect takes, so
+        // the journaled moves delta is the one record of who went where. A destination the scenario does not declare, a
+        // place the adjacency graph does not reach, a departure with no destination, or a PROSE-originated off-stage
+        // destination for a PRINCIPAL refuses THAT movement with a named code: the prose stands, nobody moves, and the
+        // step continues. A character goes off stage only through the explicit off-stage destination; nothing sets
+        // LocationId null by omission, and prose may not take a principal out of the story even explicitly. This is the
+        // defect cause (a) of session 2922374f, where moved/arrived/left carried no effects and the committer only moved
+        // agents for MoveUpdate, so the prose relocated everyone and the state never did. ---
         var presence = PresenceResolver.Apply(
             newFacts,
             workingLocations,
             input.SceneLocationId,
             input.Locations,
-            (factTypeId, _) => FindFactTypeOrNull(input.FactTypes, factTypeId));
+            (factTypeId, _) => FindFactTypeOrNull(input.FactTypes, factTypeId),
+            // The runtime agent carries the setup's cast[].principal flag (GenesisStateBuilder copies it), so the
+            // commit boundary can answer "is this principal?" without reaching back into the scenario setup.
+            agentId => input.State.Agents.TryGetValue(agentId, out var agent) && agent.Principal);
         if (presence.Moves.Count > 0)
         {
             moves.AddRange(presence.Moves);
@@ -463,7 +526,8 @@ public static class StateCommitter
             moves,
             recognition.Arcs,
             completion,
-            presenceRejections);
+            presenceRejections,
+            rejectedFacts);
     }
 
     /// <summary>
@@ -850,6 +914,55 @@ public static class StateCommitter
             {
                 return entry.Payload;
             }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The first Agent-typed argument of <paramref name="fact"/> that names an agent the session does not contain, or null
+    /// when every agent argument resolves. Reading the fact type's own schema is what makes this precise: a Text argument
+    /// that happens to look like a name is not touched, and a fact type with no agent arguments can never fail it. This is
+    /// the commit boundary's guarantee that an extraction claim about a character who does not exist is a refused FACT,
+    /// never a dead step (session 840bd051 step 17).
+    /// </summary>
+    private static FactRejection? UnknownAgentArgument(Fact fact, CommitInput input)
+    {
+        for (var i = 0; i < input.FactTypes.Count; i++)
+        {
+            var declared = input.FactTypes[i];
+            if (!string.Equals(declared.Id, fact.FactTypeId, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            foreach (var argument in declared.Payload.Args)
+            {
+                if (argument.Type != FactArgType.Agent)
+                {
+                    continue;
+                }
+
+                if (!fact.Args.TryGetValue(argument.Name, out var raw)
+                    || raw is not string agentId
+                    || agentId.Length == 0
+                    || input.State.Agents.ContainsKey(agentId))
+                {
+                    continue;
+                }
+
+                return new FactRejection(
+                    UnknownAgentArgumentCode,
+                    fact.FactId,
+                    fact.FactTypeId,
+                    argument.Name,
+                    agentId,
+                    $"the {fact.Provenance}-originated fact '{fact.FactId}' of type '{fact.FactTypeId}' names "
+                    + $"'{agentId}' in its '{argument.Name}' argument, and no agent of that id or name is in the session's "
+                    + $"cast ({input.State.Agents.Count} agents). The fact was refused and nothing moved; the step commits.");
+            }
+
+            return null;
         }
 
         return null;

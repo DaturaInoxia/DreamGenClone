@@ -59,7 +59,15 @@ public sealed record ProsePass(
 /// is recorded on the attempt (so the journal shows what the pass was refused for) and the instruction is what the
 /// model is asked to fix: "the scene showed this; the plan decided that".
 /// </summary>
-public sealed record ProseRepairInstruction(VerificationViolation Violation, string Instruction);
+public sealed record ProseRepairInstruction(VerificationViolation Violation, string Instruction)
+{
+    /// <summary>
+    /// Whether the correction came from the verifier's verdict on the scene rather than from the prose gate's
+    /// reconciliation. Only the heading of the repair prompt differs: a contradiction names what the plan refused and
+    /// the scene showed, a verifier violation names what the contract required and the scene did not deliver.
+    /// </summary>
+    public bool IsVerifierViolation { get; init; }
+}
 
 /// <summary>
 /// The prose gate's verdict on one pass. <see cref="Contradictions"/> is every contradiction the plan's own facts found
@@ -191,11 +199,12 @@ public abstract record RepairOutcome
 /// <summary>
 /// B-170 T-S2-37 / ARCHITECTURE-V2 section 13: the render + verify + repair loop. It renders every engine-controlled
 /// position (stage 6), runs the deterministic checks and one batched <c>DramaVerifier</c> call (stage 7), re-renders
-/// only the positions whose violations can be repaired — with the violations quoted
-/// (<see cref="VerifierFeedback"/>) — up to <c>VerifierPolicy.maxRepairs</c>, and then applies the per-class policy:
-/// a class configured <c>RejectStep</c> fails the step with <c>DRAMA-FMT-001</c> (channel format), <c>DRAMA-BND-001</c>
-/// (hard boundary), or <c>DRAMA-VER-001</c>; every other remaining violation is journaled and the step continues
-/// (<see cref="RepairOutcome.AcceptedWithDeviation"/>).
+/// the failing renders with the violations quoted (<see cref="VerifierFeedback"/>) up to
+/// <c>VerifierPolicy.maxRepairs</c>, and then applies the per-class policy: a class configured <c>RejectStep</c> fails
+/// the step with <c>DRAMA-FMT-001</c> (channel format), <c>DRAMA-BND-001</c> (hard boundary), or <c>DRAMA-VER-001</c>;
+/// every other remaining violation is journaled and the step continues
+/// (<see cref="RepairOutcome.AcceptedWithDeviation"/>). The failing renders are the SCENE, whose violations are repaired
+/// first (it is the render that carries the beat, and every position answers it), and then the positions.
 /// <para>
 /// T-S2-38 amendment: when the orchestrator supplies a <see cref="ProseGate"/>, the loop also judges each pass it
 /// would otherwise decide against the plan (extraction + reconciliation). A <c>proseContradiction</c> /
@@ -316,18 +325,30 @@ public sealed class RepairLoop
             }
 
             var repairable = RepairAsyncCandidates(request, violations);
+            // ARCHITECTURE-V2 section 13: "Repair: re-render the failing position with the violation feedback, up to K
+            // attempts". A violation the verifier reports against the SCENE is a violation of the scene render, so the
+            // scene is the failing render and it gets the same feedback and the same attempt budget as a position. It
+            // used to be exempt ("scene violations are not repairable: the scene render runs once"), which meant the one
+            // render that carries the whole beat was judged exactly once and a RejectStep class ended the step with no
+            // repair at all - measured on both 2026-11-18 sessions (nymphomaniac step 22, loyal step 23, "failed
+            // verification after 1 attempt"). The prose gate's contradiction repair already re-renders this way; this is
+            // the same mechanism for the verifier's own verdict, with the verdict's evidence as the instruction.
+            var sceneRepairs = SceneRepairInstructions(request, violations);
+            var canRepairScene = attempt < totalPasses && sceneRepairs.Count > 0;
             var canRepairPositions = attempt < totalPasses && repairable.Count > 0;
 
             // --- The prose gate (T-S2-38 amendment): the scene is what the reader gets, so it is judged against the
             // plan BEFORE the loop decides. It runs on every pass the loop would otherwise stop on (clean, out of
             // position repairs, or out of budget) and not on a pass that is already going to be rejected: a rejection
             // never renders prose, and extraction on a pass that will be thrown away is a wasted model call. A
-            // contradiction is then repaired exactly like a verifier violation, with the same attempt counter.
+            // contradiction is then repaired exactly like a verifier violation, with the same attempt counter. It keeps
+            // priority over a scene repair: a contradiction is the plan's own evidence, and the rewritten scene must
+            // answer it before any verifier wording is worth appending.
             IReadOnlyList<ProseRepairInstruction> contradictions = [];
             if (request.Gate is not null
                 && (violations.Count == 0 || !canRepairPositions)
                 && !CarriesFormatViolation(violations)
-                && !WillReject(request.Policy, violations))
+                && !WillReject(request.Policy, violations, request))
             {
                 var pass = new ProsePass(
                     attempt,
@@ -383,6 +404,21 @@ public sealed class RepairLoop
                     Renders(texts, request),
                     attempts,
                     calls);
+            }
+
+            if (canRepairScene)
+            {
+                (request, sceneText) = await RepairSceneAsync(
+                    request,
+                    sceneRepairs,
+                    texts,
+                    records,
+                    calls,
+                    sceneSoFar,
+                    attempt + 1,
+                    cancellationToken);
+                attempt++;
+                continue;
             }
 
             if (!canRepairPositions)
@@ -612,6 +648,13 @@ public sealed class RepairLoop
     /// answer the NEW scene, because a position that still answers the contradicted prose would describe a moment that
     /// no longer exists. Both the scene prompt and the position prompts are the ones the first pass used, so the plan
     /// and the draws are unchanged - only the instruction gains the corrections.
+    /// <para>
+    /// The same pass is used for a scene violation the verifier reported (ARCHITECTURE-V2 section 13's "re-render the
+    /// failing position with the violation feedback"): the scene is the render that carries the beat, so its own
+    /// violations are repaired here with the verifier's words as the correction. Only the heading differs - a
+    /// contradiction is something the plan refused and the scene showed, a verifier violation is something the contract
+    /// required and the scene did not deliver.
+    /// </para>
     /// </summary>
     private async Task<(RepairRequest Request, string Scene)> RepairSceneAsync(
         RepairRequest request,
@@ -632,7 +675,7 @@ public sealed class RepairLoop
 
         var revised = request with
         {
-            Scene = WithProseRepair(request.Scene, contradictions, request.Format),
+            Scene = WithProseRepair(request.Scene, contradictions, request.Format, SceneRepairHeading(contradictions)),
         };
 
         texts.Clear();
@@ -645,6 +688,14 @@ public sealed class RepairLoop
     }
 
     /// <summary>
+    /// The heading a scene repair's corrections sit under: the contradiction heading for the prose gate's verdicts (they
+    /// name what the plan decided against what the scene showed) and the verifier heading for a scene violation (it names
+    /// what the contract required and the scene did not deliver).
+    /// </summary>
+    private static string SceneRepairHeading(IReadOnlyList<ProseRepairInstruction> repairs)
+        => repairs.Any(repair => repair.IsVerifierViolation) ? VerifierRepairHeading : ProseRepairHeading;
+
+    /// <summary>
     /// The heading the contradiction corrections sit under. The feedback is appended to the scene prompt the pass was
     /// built from: the model keeps the same contract, cast, place, style and memory, and is told exactly what the last
     /// draft showed that the plan refused.
@@ -654,6 +705,14 @@ public sealed class RepairLoop
         + "corrections hold, and keep everything they do not mention:";
 
     /// <summary>
+    /// The heading a verifier-driven scene repair's corrections sit under (ARCHITECTURE-V2 section 13's repair step): the
+    /// verifier judges the scene against its beat contract, so its corrections say what the scene did not deliver.
+    /// </summary>
+    public const string VerifierRepairHeading =
+        "REVISE THIS SCENE. The verifier found that the scene did not deliver parts of the beat's contract. Rewrite the "
+        + "whole scene so every correction below is shown on the page, and keep everything they do not mention:";
+
+    /// <summary>
     /// Appends the contradiction corrections and the re-render instruction to the scene prompt. The corrections are the
     /// gate's plain-language sentences (what the prose showed and what the plan decided); the closing instruction keeps
     /// the one-segment scene format and forbids changing the decided outcome.
@@ -661,7 +720,8 @@ public sealed class RepairLoop
     private static ScenePrompt WithProseRepair(
         ScenePrompt scene,
         IReadOnlyList<ProseRepairInstruction> contradictions,
-        ChannelFormat format)
+        ChannelFormat format,
+        string heading)
     {
         if (contradictions.Count == 0)
         {
@@ -672,7 +732,7 @@ public sealed class RepairLoop
 
         var text = new System.Text.StringBuilder(scene.Text.Length + 512);
         text.Append(scene.Text).AppendLine().AppendLine();
-        text.Append("## ").AppendLine(ProseRepairHeading);
+        text.Append("## ").AppendLine(heading);
         foreach (var contradiction in contradictions)
         {
             text.Append("- ").AppendLine(contradiction.Instruction);
@@ -688,21 +748,128 @@ public sealed class RepairLoop
     }
 
     /// <summary>
+    /// The scene violations this pass may repair: everything the verifier reported against the SCENE whose class the
+    /// policy rejects, except a channel format violation (an unparseable render has nothing to revise and is the policy's
+    /// verdict). A class the policy ACCEPTS with a deviation is not repaired: the step will not fail on it, so spending a
+    /// whole scene re-render (and its position renders and extraction) on it would burn the budget for nothing. Each
+    /// repair carries the verifier's own evidence, so the rewrite is told exactly which clause was missed and what the
+    /// prose did instead.
+    /// </summary>
+    private static IReadOnlyList<ProseRepairInstruction> SceneRepairInstructions(
+        RepairRequest request,
+        IReadOnlyList<VerificationViolation> violations)
+    {
+        var repairs = new List<ProseRepairInstruction>();
+        foreach (var violation in violations)
+        {
+            if (!string.Equals(violation.AgentId, SceneAgentId, StringComparison.Ordinal)
+                || violation.Class == VerificationClass.Format
+                || EffectiveAction(request.Policy, violation, request) != VerifierAction.RejectStep)
+            {
+                continue;
+            }
+
+            repairs.Add(new ProseRepairInstruction(
+                violation,
+                $"[{VerificationClasses.Name(violation.Class)}] {violation.Evidence}")
+            {
+                IsVerifierViolation = true,
+            });
+        }
+
+        return repairs;
+    }
+
+    /// <summary>
     /// Whether the step is already going to be rejected after this pass: any violation whose class is configured
     /// <c>RejectStep</c>. Such a pass is never extracted or gated - the rejection throws the prose away, so judging it
     /// against the plan would spend a model call on a step that cannot commit.
     /// </summary>
-    private static bool WillReject(VerifierPolicy policy, IReadOnlyList<VerificationViolation> violations)
+    private static bool WillReject(VerifierPolicy policy, IReadOnlyList<VerificationViolation> violations, RepairRequest request)
     {
         foreach (var violation in violations)
         {
-            if (VerificationClasses.ActionFor(policy, violation.Class) == VerifierAction.RejectStep)
+            if (EffectiveAction(policy, violation, request) == VerifierAction.RejectStep)
             {
                 return true;
             }
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// The action a violation is finally judged by: its class's configured policy, with ONE amendment for a missed
+    /// must-include on a branch that did NOT land.
+    /// <para>
+    /// ARCHITECTURE-V2 section 14, "silence is not a contradiction" (amended 2026-11-10): rejection is reserved for a
+    /// CONTRADICTION - the prose showing the opposite of what the plan decided. A non-landing branch's must-include
+    /// states that the decided event did NOT happen ("the attempt is made and it goes nowhere", "the noticing does not
+    /// happen"); a scene that merely fails to narrate that non-event has omitted it, it has not contradicted it, and the
+    /// contradiction path is untouched: prose that shows the landing outcome still fails through extraction and the
+    /// reconciler (<c>DRAMA-EXT-001</c>). A missed must-include on a LANDING branch stays a RejectStep: there the prose
+    /// failed to deliver the event the engine decided, which is the one thing the verifier exists to catch.
+    /// </para>
+    /// <para>
+    /// The measured defect: both 2026-11-18 sessions died at their last step on exactly this shape (nymphomaniac step
+    /// 22 <c>wife.socialize</c>, loyal step 23 <c>wife.keep-distance.witnessed</c>), and the 2026-11-19 rerun died again
+    /// at step 7 after the maximum three attempts, because no amount of rewriting makes a model narrate an absence the
+    /// prompt itself frames as "the moment passes unremarked". The clause is right; failing the step for it is not.
+    /// </para>
+    /// </summary>
+    private static VerifierAction EffectiveAction(
+        VerifierPolicy policy,
+        VerificationViolation violation,
+        RepairRequest? request)
+    {
+        var action = VerificationClasses.ActionFor(policy, violation.Class);
+        if (action != VerifierAction.RejectStep || request is null)
+        {
+            return action;
+        }
+
+        return IsMissedNonLandingClause(request, violation) ? VerifierAction.AcceptWithDeviation : action;
+    }
+
+    /// <summary>
+    /// Whether the violation is a <c>mustIncludeMissing</c> whose class resolved ONLY to non-landing branches in this
+    /// step's plan. Ambiguity is resolved against the exemption: if any resolved check of that class landed, the miss
+    /// stays load-bearing.
+    /// </summary>
+    private static bool IsMissedNonLandingClause(RepairRequest request, VerificationViolation violation)
+    {
+        if (!violation.Evidence.StartsWith(VerificationKinds.MustIncludeMissing + ":", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var sawClass = false;
+        foreach (var position in request.Plan.Positions)
+        {
+            if (position.Contract.ResolvedOutcomes is null)
+            {
+                continue;
+            }
+
+            foreach (var outcome in position.Contract.ResolvedOutcomes)
+            {
+                if (!string.Equals(
+                        VerificationClasses.Name(violation.Class),
+                        outcome.Class.ToString(),
+                        StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                sawClass = true;
+                if (outcome.Lands)
+                {
+                    return false;
+                }
+            }
+        }
+
+        return sawClass;
     }
 
     private async Task<RepairOutcome> DecideAsync(
@@ -730,7 +897,7 @@ public sealed class RepairLoop
         var sawBoundary = false;
         foreach (var violation in remaining)
         {
-            var action = VerificationClasses.ActionFor(request.Policy, violation.Class);
+            var action = EffectiveAction(request.Policy, violation, request);
             if (action == VerifierAction.AcceptWithDeviation)
             {
                 if (violation.Class == VerificationClass.Format)
@@ -796,7 +963,7 @@ public sealed class RepairLoop
     {
         foreach (var violation in remaining)
         {
-            var action = VerificationClasses.ActionFor(request.Policy, violation.Class);
+            var action = EffectiveAction(request.Policy, violation, request);
             await EmitDeviationAsync(request, violation, action, cancellationToken);
         }
 
@@ -831,8 +998,8 @@ public sealed class RepairLoop
     {
         foreach (var violation in violations)
         {
-            // Scene violations are not repairable: the scene render runs once, and its failures are the step's verdict
-            // (reject or accept-with-deviation per policy), never a position re-render.
+            // Scene violations are repaired by <see cref="SceneRepairInstructions"/>: the scene is re-rendered whole with
+            // the verifier's evidence as the correction, so it is never a position candidate here.
             if (string.Equals(violation.AgentId, SceneAgentId, StringComparison.Ordinal))
             {
                 continue;

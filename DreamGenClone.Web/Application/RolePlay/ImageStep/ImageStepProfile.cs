@@ -74,15 +74,16 @@ public sealed record ImageStepProfile(ImageStepKind StepKind, ImageStepFeature F
         {
             [ImageStepKind.AssetCreate] =
                 Always | ImageStepFeature.CompilePrompt | ImageStepFeature.Presets | ImageStepFeature.CharacterLoras,
-            // Scene LoRAs are declared ONLY for Edit. The compose, asset-create, playground and body-view hosts
-            // already render their own SceneLoraPicker beside the composer, so granting the feature here as well
-            // would put two pickers over one value on those surfaces. The edit workspace has no picker of its own,
-            // which is exactly what this row fixes.
+            // Scene LoRAs are declared for Edit and LoraCell. The edit workspace has no picker of its own, and the
+            // LoRA cell's composer is the only place its scene-LoRA stack could be chosen at all - a training cell
+            // legitimately needs the unlock / anatomy / style stack the finished LoRA will be rendered with. The
+            // compose, asset-create, playground and body-view hosts render their own SceneLoraPicker beside the
+            // composer, so granting the feature there as well would put two pickers over one value.
             [ImageStepKind.Edit] =
                 Always | ImageStepFeature.CompilePrompt | ImageStepFeature.Presets
                 | ImageStepFeature.CharacterLoras | ImageStepFeature.SceneLoras,
             [ImageStepKind.LoraCell] =
-                Always | ImageStepFeature.CompilePrompt | ImageStepFeature.Presets,
+                Always | ImageStepFeature.CompilePrompt | ImageStepFeature.Presets | ImageStepFeature.SceneLoras,
             [ImageStepKind.Compose] =
                 ImageStepFeature.Presets | ImageStepFeature.CharacterLoras,
             [ImageStepKind.PoseRender] = Always,

@@ -253,7 +253,8 @@ public sealed class CharacterIdentityBodyViewsPanelTests
 
     /// <summary>
     /// Every body view offers the character LoRA picker: the shared step's selections are wired back into the body
-    /// render's LoRA conditioning, and a model change clears them exactly as it clears the reference bindings.
+    /// render's LoRA conditioning. A model change clears nothing (operator decision 2026-11-16) — the picker itself
+    /// drops an artifact the new checkpoint cannot load, naming what it dropped.
     /// </summary>
     [Fact]
     public void TheBodyView_OffersCharacterLoras_AndSendsThemToTheRender()
@@ -263,13 +264,13 @@ public sealed class CharacterIdentityBodyViewsPanelTests
         Assert.Contains("CharacterLoras=\"ViewLorasFor(keyText)\"", panel, StringComparison.Ordinal);
         Assert.Contains("CharacterLorasChanged=\"loras => SetViewLoras(keyText, loras)\"", panel, StringComparison.Ordinal);
         Assert.Contains("characterLoras: loras.Count > 0 ? loras : null", panel, StringComparison.Ordinal);
-        Assert.Contains("_viewLoras.Clear();", panel, StringComparison.Ordinal);
+        Assert.DoesNotContain("_viewLoras.Clear();", panel, StringComparison.Ordinal);
     }
 
     /// <summary>
     /// Every body view also offers the shared scene-LoRA picker (unlock / act / anatomy / style), because those are
     /// the LoRAs the body models actually carry (e.g. the Qwen-Image-2.1 unlock/anatomy catalog). Its selections reach
-    /// the render's SceneLoras and clear on a model change, exactly like the character LoRAs.
+    /// the render's SceneLoras and survive a model change — the picker drops a row the new family does not catalogue.
     /// </summary>
     [Fact]
     public void TheBodyView_OffersSceneLoras_AndSendsThemToTheRender()
@@ -280,7 +281,7 @@ public sealed class CharacterIdentityBodyViewsPanelTests
         Assert.Contains("Selections=\"ViewSceneLorasFor(keyText)\"", panel, StringComparison.Ordinal);
         Assert.Contains("SelectionsChanged=\"loras => SetViewSceneLoras(keyText, loras)\"", panel, StringComparison.Ordinal);
         Assert.Contains("sceneLoras: sceneLoras.Count > 0 ? sceneLoras : null", panel, StringComparison.Ordinal);
-        Assert.Contains("_viewSceneLoras.Clear();", panel, StringComparison.Ordinal);
+        Assert.DoesNotContain("_viewSceneLoras.Clear();", panel, StringComparison.Ordinal);
         Assert.Contains("private SceneImageModelFamily SelectedModelFamily", panel, StringComparison.Ordinal);
     }
 

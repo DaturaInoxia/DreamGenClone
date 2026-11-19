@@ -18,8 +18,9 @@ namespace DreamGenClone.Infrastructure.RolePlay.Drama.Migration;
 public static class EventTypeConverter
 {
     // Legacy stat name -> Drama agent dimension (B-193 DESIGN-SPEC section 3.1). The semantic stat mappings' TargetStat
-    // values are the five legacy stats plus the encounter Tension stat.
-    private static readonly IReadOnlyDictionary<string, string> StatToDimension =
+    // values are the five legacy stats plus the encounter Tension stat. Internal because the agenda propensity
+    // derivation reads the SAME map: an event's propensity and the effects it commits must name one dimension set.
+    internal static readonly IReadOnlyDictionary<string, string> StatToDimension =
         new SortedDictionary<string, string>(StringComparer.Ordinal)
         {
             ["Desire"] = "sex.libido",
@@ -170,6 +171,29 @@ public static class EventTypeConverter
 
     private const OutcomeClass DefaultOutcome = OutcomeClass.Crossing;
 
+    /// <summary>
+    /// Content a generated <c>FactType</c> carries BEYOND its legacy stat mapping. The crossover fix: a charged moment
+    /// (<c>tension-spike</c>) must leave a mark on the two dimensions that actually gate willingness - the line she has
+    /// drawn (<c>disposition.boundaryFirmness</c>) and the cost of crossing it (<c>disposition.conscience</c>) - not only
+    /// on impulse control, self-regard and tension. The legacy mapping never wrote those two dimensions, and inventing a
+    /// mapping row would also change the derived propensity (the derivation is a separate open decision), so they are
+    /// curated here, at a few tenths per event: small enough to be a mark rather than the crossing itself, and the same
+    /// order as the drift that carries them (-1/h and -0.5/h).
+    /// <para>
+    /// The value is deliberately NOT a dimension the legacy map names for this event: it must not silently become a term
+    /// of a derived propensity the derivation already owns.
+    /// </para>
+    /// </summary>
+    private static readonly IReadOnlyDictionary<string, IReadOnlyList<string>> CuratedEffects =
+        new SortedDictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
+        {
+            ["tension-spike"] =
+            [
+                "add(agent(a).disposition.boundaryFirmness, -0.4)",
+                "add(agent(a).disposition.conscience, -0.25)",
+            ],
+        };
+
     public static async Task<IReadOnlyList<ContentPackEntry>> ConvertAsync(SqliteConnection connection, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(connection);
@@ -201,7 +225,30 @@ public static class EventTypeConverter
         return entries;
     }
 
-    private sealed record EventMappingRow(string Id, string EventId, string Description);
+    // Every column except Id and ThemeId is carried so two theme rows can be compared on what they contribute. Id and
+    // ThemeId are identity, not content: the converter merges all themes into one global fact type.
+    private sealed record EventMappingRow(
+        string Id,
+        string EventId,
+        string Direction,
+        decimal Delta,
+        decimal ConfidenceMin,
+        decimal ConfidenceMax,
+        string ReasonCode,
+        string AttributionKey,
+        int SortOrder,
+        string Description);
+
+    /// <summary>The columns of one event-mapping row that reach the generated entry. Equality is the merge key.</summary>
+    private readonly record struct MappingContribution(
+        string Direction,
+        decimal Delta,
+        decimal ConfidenceMin,
+        decimal ConfidenceMax,
+        string ReasonCode,
+        string AttributionKey,
+        int SortOrder,
+        string Description);
 
     private sealed record StatMappingRow(string Id, string EventId, string TargetStat, string Direction, decimal Delta);
 
@@ -209,11 +256,21 @@ public static class EventTypeConverter
     {
         var byEvent = new SortedDictionary<string, List<EventMappingRow>>(StringComparer.Ordinal);
         await using var command = connection.CreateCommand();
-        command.CommandText = "SELECT Id, EventId, Description FROM RPThemeSemanticEventMappings ORDER BY Id";
+        command.CommandText = "SELECT Id, EventId, Direction, Delta, ConfidenceMin, ConfidenceMax, ReasonCode, AttributionKey, SortOrder, Description FROM RPThemeSemanticEventMappings ORDER BY Id";
         await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
         while (await reader.ReadAsync(ct).ConfigureAwait(false))
         {
-            var row = new EventMappingRow(reader.GetString(0), reader.GetString(1), reader.GetString(2));
+            var row = new EventMappingRow(
+                reader.GetString(0),
+                reader.GetString(1),
+                reader.GetString(2),
+                (decimal)reader.GetDouble(3),
+                (decimal)reader.GetDouble(4),
+                (decimal)reader.GetDouble(5),
+                reader.GetString(6),
+                reader.GetString(7),
+                reader.GetInt32(8),
+                reader.GetString(9));
             if (!byEvent.TryGetValue(row.EventId, out var list))
             {
                 list = [];
@@ -262,11 +319,18 @@ public static class EventTypeConverter
             FirstDescription(eventId, eventRows));
 
         var effects = BuildEffects(eventId, statRows);
+        if (CuratedEffects.TryGetValue(eventId, out var curated))
+        {
+            effects.AddRange(curated);
+        }
 
         var sources = new List<SourceItem>();
-        foreach (var row in eventRows)
+        foreach (var group in GroupByContribution(eventRows))
         {
-            sources.Add(MigrationCommon.Legacy("RPThemeSemanticEventMappings", row.Id, eventId));
+            sources.Add(MigrationCommon.LegacyGroup(
+                "RPThemeSemanticEventMappings",
+                group.Select(row => row.Id).ToArray(),
+                eventId));
         }
 
         foreach (var row in statRows)
@@ -294,6 +358,50 @@ public static class EventTypeConverter
             description,
             MigrationCommon.Source(sources.ToArray()),
             MigrationCommon.Serialize(payload));
+    }
+
+    /// <summary>
+    /// One provenance line per distinct contribution, not one per row. <c>RPThemeSemanticEventMappings</c> is keyed by
+    /// THEME, so one semantic event carries a separate row for every theme that maps it, and many themes happen to tune
+    /// the same event identically. Such rows differ only in <c>Id</c> and <c>ThemeId</c>, which are identity rather than
+    /// content: neither reaches the generated entry, because the description comes from the first non-empty
+    /// <c>Description</c> and the effects come from <c>RPThemeSemanticStatMappings</c>. Emitting one line per row produced
+    /// N duplicate-looking <c>## Source</c> lines for one global fact type. The rule is:
+    /// <list type="bullet">
+    /// <item>two rows for one event merge into ONE line when every content column matches (direction, delta, confidence
+    /// bounds, reason code, attribution key, sort order, description);</item>
+    /// <item>the line names every merged row id, in the loader's deterministic <c>ORDER BY Id</c> order, so a merged
+    /// line never drops provenance;</item>
+    /// <item>rows that differ in any content column keep their own line — a real difference is never hidden by a merge,
+    /// even where the current payload happens not to read that column.</item>
+    /// </list>
+    /// </summary>
+    private static List<List<EventMappingRow>> GroupByContribution(IReadOnlyList<EventMappingRow> eventRows)
+    {
+        var groups = new List<List<EventMappingRow>>();
+        var indexByKey = new Dictionary<MappingContribution, int>();
+        foreach (var row in eventRows)
+        {
+            var key = new MappingContribution(
+                row.Direction,
+                row.Delta,
+                row.ConfidenceMin,
+                row.ConfidenceMax,
+                row.ReasonCode,
+                row.AttributionKey,
+                row.SortOrder,
+                row.Description);
+            if (!indexByKey.TryGetValue(key, out var index))
+            {
+                index = groups.Count;
+                indexByKey[key] = index;
+                groups.Add([]);
+            }
+
+            groups[index].Add(row);
+        }
+
+        return groups;
     }
 
     /// <summary>

@@ -55,6 +55,26 @@ public static class PoseMetadataPrompt
     }
 
     /// <summary>
+    /// True when <paramref name="storedPrompt"/> is exactly the text <see cref="Compose"/> produces for
+    /// <paramref name="metadata"/> — the mark of a prompt nobody wrote by hand.
+    ///
+    /// One rule, asked by both writers that have to know. An inline metadata edit recomposes the prompt only when it
+    /// is this, and the pose editor opens a row's prompt as "the operator's own" only when it is not. Two separate
+    /// comparisons would drift, and the drift would silently discard one side's wording — which is what happened
+    /// (2026-11-16) when the editor assumed every adopted prompt was the pack's.
+    ///
+    /// An EMPTY prompt is composed exactly when the metadata composes nothing (an undeclared rating): that is a pose
+    /// nobody has worded yet, so a field change may fill it in. Beside a rating it is not composed — an operator who
+    /// cleared the box declared "no wording", and a later field change must not resurrect one.
+    /// </summary>
+    public static bool IsComposedFor(PoseMetadata metadata, string? storedPrompt)
+    {
+        ArgumentNullException.ThrowIfNull(metadata);
+
+        return string.Equals(storedPrompt ?? string.Empty, Compose(metadata), StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// The plan for a STORED preset, read from the metadata columns it carries.
     ///
     /// This overload exists so a caller holding a preset cannot build the plan from a hand-made metadata value and
@@ -71,7 +91,8 @@ public static class PoseMetadataPrompt
             Rating: preset.ContentRating,
             Prompt: preset.MetadataPrompt,
             NeedsReview: preset.MetadataNeedsReview,
-            ReviewNote: preset.MetadataReviewNote));
+            ReviewNote: preset.MetadataReviewNote,
+            FaceAngle: preset.FaceAngle));
     }
 
     /// <summary>
@@ -104,17 +125,23 @@ public static class PoseMetadataPrompt
             _ => (SceneImageReferenceBodyView?)null
         };
 
-        var faceView = metadata.Direction switch
-        {
-            PoseFacingDirection.Front => SceneImageReferenceFaceView.Front,
-            PoseFacingDirection.ThreeQuarterLeft => SceneImageReferenceFaceView.ThreeQuarterLeft,
-            PoseFacingDirection.ThreeQuarterRight => SceneImageReferenceFaceView.ThreeQuarterRight,
-            PoseFacingDirection.ProfileLeft => SceneImageReferenceFaceView.ProfileLeft,
-            PoseFacingDirection.ProfileRight => SceneImageReferenceFaceView.ProfileRight,
-            // A back-facing pose shows no face, so conditioning it on a face reference would assert a face the pose
-            // contradicts — and the render would then put one where the pose has none.
-            _ => (SceneImageReferenceFaceView?)null
-        };
+        // The FACE angle is its own declared fact: it is what the operator sets when the head turns differently from
+        // the body — INCLUDING a back-facing pose whose head is turned enough to show a profile, which is exactly the
+        // case the separate field exists for. Declared, it wins. Undeclared, the face follows the body — the rule
+        // every pose is given at creation and in the backfill — and an undeclared angle on a Back pose means no face,
+        // because "the face follows the body" of a back view is no face at all.
+        var faceView = PoseFaceAngles.ToFaceView(metadata.FaceAngle)
+            ?? (metadata.Direction == PoseFacingDirection.Back
+                ? (SceneImageReferenceFaceView?)null
+                : metadata.Direction switch
+                {
+                    PoseFacingDirection.Front => SceneImageReferenceFaceView.Front,
+                    PoseFacingDirection.ThreeQuarterLeft => SceneImageReferenceFaceView.ThreeQuarterLeft,
+                    PoseFacingDirection.ThreeQuarterRight => SceneImageReferenceFaceView.ThreeQuarterRight,
+                    PoseFacingDirection.ProfileLeft => SceneImageReferenceFaceView.ProfileLeft,
+                    PoseFacingDirection.ProfileRight => SceneImageReferenceFaceView.ProfileRight,
+                    _ => (SceneImageReferenceFaceView?)null
+                });
 
         var bodyState = metadata.Rating switch
         {
@@ -133,9 +160,12 @@ public static class PoseMetadataPrompt
                     + "Declare the pack's rating in its pack.json.");
         }
 
+        // The face is named by the angle that was RESOLVED — the declared face angle when there is one, the body's
+        // direction otherwise — so the rationale names the reference that will actually be sent, not the field it
+        // came from.
         var faceText = faceView is null
             ? "no face reference (a back-facing pose shows no face)"
-            : $"{PoseMetadataLabels.Direction(metadata.Direction)} face";
+            : $"{IdentityPackReferenceLabels.FaceView(faceView.Value)} face";
         var rationale =
             $"Sent as {faceText} and {View(metadata.Direction)} "
             + $"body, {(bodyState == SceneImageReferenceBodyState.Unclothed ? "unclothed" : "clothed")} "

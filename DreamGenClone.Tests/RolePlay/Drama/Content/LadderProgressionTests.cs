@@ -101,29 +101,201 @@ public sealed class LadderProgressionTests
         Assert.DoesNotContain(result.NewFacts, fact => string.Equals(fact.FactTypeId, "intimacy-step", StringComparison.Ordinal));
     }
 
-    [Fact]
-    public void LadderRungs_AuthorInterestAsThePressureExpression()
+    /// <summary>
+    /// A-41 / section 11 item 2: every rung's interest is a CEL function of the SITUATION (arousal x privacy), of the
+    /// pair's intimacy history, and of the wife's WILLINGNESS, not a constant, not the initiator's need, and not the
+    /// rung's ordinal. Replaces the W7 "8 + (need.intimacy - 50)/2" pressure expression, which read a need that the
+    /// ladder itself lowers and never read the room. The willingness factor was added in iteration 2: a hesitant wife's
+    /// rung must not outbid the room just because it is next in the chain (the measured loyal wife escalated three rungs
+    /// while the nymphomaniac's never fired).
+    /// </summary>
+    [Theory]
+    [InlineData("1c")]
+    [InlineData("3c")]
+    [InlineData("8g")]
+    public void LadderRungs_AuthorInterestAsTheSituationHistoryAndWillingnessExpression(string code)
     {
-        // W7 Option A: every rung scales its interest with the initiator's need, so pressure produces escalation.
-        foreach (var id in new[] { "ladder.1a", "ladder.3c", "ladder.8g" })
-        {
-            Assert.Equal("8 + (agent(wife).need.intimacy - 50) / 2", Storylet(id).Payload.Interest);
-        }
+        const string Situation =
+            "clamp((6 + 30 * (agent(wife).affect.arousal / 100) * (location(wife).privacy / 100)"
+            + " + 25 * min(count(fact('intimacy-step', {a: wife, b: other})), 3)) * clamp(1 - ";
+
+        var interest = Storylet("ladder." + code).Payload.Interest;
+        Assert.StartsWith(Situation, interest, StringComparison.Ordinal);
+        Assert.DoesNotContain("need.intimacy", interest, StringComparison.Ordinal);
+        Assert.Contains("count(fact('intimacy-step'", interest, StringComparison.Ordinal);
+        Assert.Contains("affect.arousal", interest, StringComparison.Ordinal);
+        Assert.Contains("location(wife).privacy", interest, StringComparison.Ordinal);
+        // The same two authored dimensions and the same shape the temptation beats read.
+        Assert.Contains("disposition.boundaryFirmness", interest, StringComparison.Ordinal);
+        Assert.Contains("disposition.conscience", interest, StringComparison.Ordinal);
+        Assert.Contains("0.40", interest, StringComparison.Ordinal);
+        Assert.Contains("0.80", interest, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// The one rung that crosses nothing - 1a, pre-touch tension - carries neither the eligibility gate nor the
+    /// willingness weight: a wife whose line holds can still stand in a charged room and feel it, and gating the rung
+    /// would zero its interest (and so its salience) for exactly the profile whose refusal the operator wants to see.
+    /// <para>
+    /// Iteration 5 changed WHAT drives that interest: not a flat base but her attraction to this man, squared, plus her
+    /// arousal in the room (base 2, so a cold first rung stays under routine small talk). It is consequently a different
+    /// expression from the deeper rungs, and this test pins the difference: same arousal·privacy term, plus the dyad
+    /// attraction, and no willingness factor.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void ContactlessFirstRung_IsNotGatedAndIsDrivenByAttractionAndArousal()
+    {
+        var storylet = Storylet("ladder.1a").Payload;
+
+        Assert.DoesNotContain("boundaryFirmness", storylet.Preconditions, StringComparison.Ordinal);
+        Assert.DoesNotContain("boundaryFirmness", storylet.Interest, StringComparison.Ordinal);
+        Assert.StartsWith(
+            "clamp(2 + 30 * (agent(wife).affect.arousal / 100) * (location(wife).privacy / 100)",
+            storylet.Interest,
+            StringComparison.Ordinal);
+        Assert.Contains("dyad(wife, other).attraction", storylet.Interest, StringComparison.Ordinal);
+        Assert.DoesNotContain("0.40", storylet.Interest, StringComparison.Ordinal);
+
+        // Her direction only: the reverse record (his attraction to her) is 59-87 in every profile and would erase the
+        // divergence between a wife who wants him and one who does not.
+        Assert.DoesNotContain("dyad(other, wife)", storylet.Interest, StringComparison.Ordinal);
+
+        // The second rung keeps the same attraction term but IS gated, so it must carry the willingness weight.
+        var second = Storylet("ladder.1b").Payload;
+        Assert.Contains("dyad(wife, other).attraction", second.Interest, StringComparison.Ordinal);
+        Assert.Contains("boundaryFirmness", second.Interest, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// FIX 3 (iteration 2): the ladder's willingness gate, read off three acceptance profiles. It is a REFUSAL at or
+    /// above the high value (the rung is ineligible, not merely less likely) and a weight on the interest in between:
+    /// <list type="bullet">
+    /// <item>devoted / low-libido, resistance 0.925 (and the measured draw 0.831): INELIGIBLE all night.</item>
+    /// <item>middle, resistance 0.575: eligible, at 0.5625 of the situation weight - it outbids the room only once
+    /// arousal, privacy and history have built.</item>
+    /// <item>nymphomaniac, the measured 0.3816 draw: full weight, so her rungs lead the pool from the start.</item>
+    /// </list>
+    /// The probe is <c>ladder.1c</c> (the first gated rung): the previous rung's fact is present and well behind the
+    /// clock, so the causal and spacing gates pass and only willingness can refuse. One prior rung and the fixture's
+    /// arousal 20 / privacy 30 give a situation interest of <b>32.8</b> before the willingness factor
+    /// (<c>6 + 30·0.2·0.3 + 25·1</c>; iteration 4 raised the history weight from 8 to 25, so this number moved from
+    /// 15.8 to 32.8 - the gate itself, and the 0.5625 middle weight, are unchanged).
+    /// </summary>
     [Theory]
-    [InlineData(50, 8)]
-    [InlineData(80, 23)]
-    public void RealRung_JournaledInterestRisesWithTheInitiatorsNeed(int intimacy, decimal expected)
+    [InlineData(90d, 95d, false, 0d)]
+    [InlineData(83d, 83.2d, false, 0d)]
+    [InlineData(55d, 60d, true, 0.5625d)]
+    [InlineData(9d, 67d, true, 1d)]
+    public void LadderRung_WillingnessGateRefusesTheDevotedWifeAndWeightsTheMiddleProfile(
+        double boundary,
+        double conscience,
+        bool eligible,
+        double weight)
+    {
+        var row = Candidate(boundary, conscience);
+
+        Assert.Equal(eligible, row.Eligible);
+        if (!eligible)
+        {
+            Assert.Contains("preconditions", row.Failed);
+            Assert.Equal(0m, row.Interest);
+            return;
+        }
+
+        Assert.Equal(32.8m * (decimal)weight, row.Interest);
+    }
+
+    private static EligibilityCandidate Candidate(double boundary, double conscience)
     {
         var agents = new[]
         {
-            WithIntimacy(DramaFixtures.Agent("becky", "wife"), intimacy),
+            WithDims(
+                DramaFixtures.Agent("becky", "wife", arousal: 20),
+                ("disposition.boundaryFirmness", (decimal)boundary),
+                ("disposition.conscience", (decimal)conscience)),
+            WithReceptivity(DramaFixtures.Agent("dean", "other")),
+            DramaFixtures.Agent("ken", "husband"),
+        };
+
+        var storylet = Storylet("ladder.1c");
+        var state = DramaFixtures.State(
+            agents: agents,
+            facts:
+            [
+                DramaFixtures.MakeFact(
+                    "test:1b",
+                    "intimacy-step",
+                    clockMinute: 100,
+                    args: [("a", (object)"becky"), ("b", (object)"dean"), ("code", (object)"1b")]),
+            ],
+            clockMinute: 300);
+        var view = DramaFixtures.View(state);
+        var intentions = IntentionCalculator.Compute(agents, [storylet], view);
+
+        var outcome = StoryletSelector.TrySelect(new SelectionRequest(
+            [storylet],
+            agents,
+            intentions,
+            view,
+            new SortedDictionary<string, Cooldown>(StringComparer.Ordinal),
+            Array.Empty<BoundaryRuleEntry>(),
+            Array.Empty<TendencyBundleEntry>(),
+            DramaFixtures.Settings(),
+            1m,
+            new IntensityWindow(1, 5),
+            DramaFixtures.ScenarioId,
+            null,
+            1,
+            42UL,
+            0,
+            0,
+            DramaFixtures.Locations()));
+
+        return Assert.Single(outcome.Report.Candidates);
+    }
+
+    private static AgentRuntime WithDims(AgentRuntime agent, params (string Path, decimal Value)[] dims)
+    {
+        var map = new SortedDictionary<string, decimal>(agent.Dims, StringComparer.Ordinal);
+        foreach (var (path, value) in dims)
+        {
+            map[path] = value;
+        }
+
+        return agent with { Dims = map };
+    }
+
+    /// <summary>
+    /// The journaled interest actually rises with the two things A-41 names for a rung: the pair's intimacy history and
+    /// arousal. The old expectation here was need.intimacy 50 -> 8 and 80 -> 23; the rung no longer reads a need at all.
+    /// </summary>
+    [Fact]
+    public void RealRung_JournaledInterestRisesWithTheHistoryAndArousal()
+    {
+        var cold = JournaledInterest(priorSteps: 0, arousal: 20);
+        var aroused = JournaledInterest(priorSteps: 0, arousal: 70);
+        var oneRung = JournaledInterest(priorSteps: 1, arousal: 20);
+        var twoRungs = JournaledInterest(priorSteps: 2, arousal: 20);
+
+        Assert.True(aroused > cold, $"arousal did not raise the rung's interest: {cold} -> {aroused}");
+        Assert.True(oneRung > cold, $"one prior rung did not raise it: {cold} -> {oneRung}");
+        Assert.True(twoRungs > oneRung, $"the second prior rung did not raise it: {oneRung} -> {twoRungs}");
+
+        // The history term is 25 per prior rung (saturating at 3; it was 8 before iteration 4), so two rungs add 50.
+        Assert.Equal(50m, twoRungs - cold);
+    }
+
+    private static decimal JournaledInterest(int priorSteps, int arousal)
+    {
+        var agents = new[]
+        {
+            DramaFixtures.Agent("becky", "wife", arousal: arousal),
             WithReceptivity(DramaFixtures.Agent("dean", "other")),
             DramaFixtures.Agent("ken", "husband"),
         };
         var storylet = Storylet("ladder.1a");
-        var state = DramaFixtures.State(agents: agents);
+        var state = DramaFixtures.State(agents: agents, facts: IntimacyFacts(priorSteps));
         var view = DramaFixtures.View(state);
         var intentions = IntentionCalculator.Compute(agents, [storylet], view);
 
@@ -147,8 +319,30 @@ public sealed class LadderProgressionTests
             DramaFixtures.Locations()));
 
         var row = Assert.Single(outcome.Report.Candidates);
-        Assert.True(row.Eligible);
-        Assert.Equal(expected, row.Interest);
+        Assert.True(row.Eligible, string.Join(",", row.Failed));
+        return row.Interest;
+    }
+
+    /// <summary><paramref name="priorSteps"/> landed rungs for the pair, which is the ladder's history term.</summary>
+    private static IReadOnlyList<Fact> IntimacyFacts(int priorSteps)
+    {
+        var facts = new List<Fact>(priorSteps);
+        for (var index = 0; index < priorSteps; index++)
+        {
+            facts.Add(DramaFixtures.MakeFact(
+                $"test:intimacy-{index}",
+                "intimacy-step",
+                args:
+                [
+                    ("a", (object)"becky"),
+                    ("b", (object)"dean"),
+                    // A code no shipped rung declares, so the history facts cannot also satisfy a rung's own
+                    // "not exists(code ...)" gate ("1a" would block ladder.1a itself).
+                    ("code", (object)$"history-{index}"),
+                ]));
+        }
+
+        return facts;
     }
 
     [Fact]

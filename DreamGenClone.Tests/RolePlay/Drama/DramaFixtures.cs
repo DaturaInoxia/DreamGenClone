@@ -48,7 +48,8 @@ internal static class DramaFixtures
         string? location = LivingRoom,
         AgentControl control = AgentControl.Engine,
         IReadOnlyList<Limit>? limits = null,
-        string? characterDefinitionId = null)
+        string? characterDefinitionId = null,
+        bool principal = true)
     {
         var dims = new SortedDictionary<string, decimal>(StringComparer.Ordinal)
         {
@@ -59,13 +60,17 @@ internal static class DramaFixtures
             ["affect.tension"] = 0m,
             ["affect.confidence"] = 0m,
             ["disposition.impulsivity"] = 30m,
+            // The resistance pair the crossing gate reads (the ladder and the temptation both read it): 30 + 40 averages
+            // 0.35, i.e. below the gate's low band, so a fixture wife's resistance is OPEN unless a test says otherwise.
+            ["disposition.boundaryFirmness"] = 30m,
+            ["disposition.conscience"] = 40m,
         };
 
         return new AgentRuntime(
             agentId,
             role,
             control,
-            true,
+            principal,
             agentId,
             characterDefinitionId,
             location,
@@ -78,6 +83,12 @@ internal static class DramaFixtures
             []);
     }
 
+    /// <summary>
+    /// The dyad the fixture world always has: the pair the ladder and the temptation beat both read
+    /// (<c>dyad(wife, other).attraction</c>). It is a directed record under <c>a|b</c>, exactly as genesis builds it, so
+    /// content that reads the pair's attraction is evaluable in a fixture - a missing dyad is <c>DRAMA-CEL-003</c> at
+    /// selection, which is a step failure, not a low interest.
+    /// </summary>
     internal static DyadRuntime Dyad(string a, string b, decimal trust = 40m, decimal attraction = 30m)
         => new(
             a,
@@ -164,7 +175,13 @@ internal static class DramaFixtures
             agentMap[agent.AgentId] = agent;
         }
 
-        var dyadList = dyads is null ? Array.Empty<DyadRuntime>() : dyads;
+        // The fixture world's pair is Becky and Dean, the two agents every fixture selection test uses. It carries the
+        // dyad genesis would build for a declared pair, because the ladder's first rungs and the temptation beat read
+        // dyad(wife, other).attraction and a missing dyad is DRAMA-CEL-003 (a step failure) rather than a low interest.
+        // A test that wants a specific attraction passes `dyads:` itself.
+        var dyadList = dyads ?? (agentMap.ContainsKey("becky") && agentMap.ContainsKey("dean")
+            ? [Dyad("becky", "dean")]
+            : Array.Empty<DyadRuntime>());
         var dyadMap = new SortedDictionary<string, DyadRuntime>(StringComparer.Ordinal);
         foreach (var dyad in dyadList)
         {
@@ -259,7 +276,8 @@ internal static class DramaFixtures
         IntensityBand? band = null,
         string tempo = "tempo.steady",
         int version = 1,
-        string? location = null)
+        string? location = null,
+        string? relocation = null)
         => new(
             id,
             version,
@@ -282,7 +300,8 @@ internal static class DramaFixtures
                 Cooldown: cooldown ?? new StoryletCooldown(60, null, new StoryletScope()),
                 Milestones: milestones ?? [],
                 ClosesBasins: closesBasins,
-                Location: location));
+                Location: location,
+                Relocation: relocation));
 
     internal static StoryletRole Role(string name, string eligibility = "true", bool renders = true, int order = 0)
         => new(name, eligibility, renders, order);
@@ -401,7 +420,8 @@ internal static class DramaFixtures
         int stepIndex = 1,
         int rung = 2,
         string tempoId = "tempo.steady",
-        string sceneLocationId = LivingRoom)
+        string sceneLocationId = LivingRoom,
+        IReadOnlyList<string>? arrivedAgentIds = null)
         => new(
             "step-1",
             stepIndex,
@@ -410,7 +430,7 @@ internal static class DramaFixtures
             storyletId,
             1,
             sceneLocationId,
-            Array.Empty<string>(),
+            arrivedAgentIds ?? Array.Empty<string>(),
             new SortedDictionary<string, string>(StringComparer.Ordinal)
             {
                 ["wife"] = "becky",

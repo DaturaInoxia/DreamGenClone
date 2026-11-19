@@ -4,12 +4,14 @@ using DreamGenClone.Domain.RolePlay;
 namespace DreamGenClone.Web.Application.RolePlay;
 
 /// <summary>
-/// Session-wide beat pipeline batch driver. One background task per session walks three phases strictly
+/// Session-wide beat pipeline batch driver. One background task per session walks its phases strictly
 /// one item at a time — Beat Catalogues for every completed turn, then a Beat Production plan (item) for
-/// every beat of every complete catalogue, then a Moment Set for every complete plan. Each item is
-/// created only when it does not exist yet (existing records are never replaced or retried); the driver
-/// waits for the item's terminal status before advancing, and a failed item is recorded and the loop
-/// continues with the next one. The run is independent of the Blazor circuit that started it.
+/// every beat of every complete catalogue, then a Moment Set for every complete plan, and — only when
+/// the operator selected moment enrichment at start — a Moment Enrichment for every moment of every
+/// complete set. Each item is created only when it does not exist yet (existing records are never
+/// replaced or retried); the driver waits for the item's terminal status before advancing, and a failed
+/// item is recorded and the loop continues with the next one. The run is independent of the Blazor
+/// circuit that started it.
 /// </summary>
 public sealed class SceneBeatBatchGenerationService : ISceneBeatBatchGenerationService
 {
@@ -34,7 +36,7 @@ public sealed class SceneBeatBatchGenerationService : ISceneBeatBatchGenerationS
         _logger = logger;
     }
 
-    public void Start(string sessionId)
+    public void Start(string sessionId, bool includeMomentEnrichment)
     {
         if (string.IsNullOrWhiteSpace(sessionId))
             throw new InvalidOperationException("Session id is required to start the beat batch.");
@@ -47,7 +49,7 @@ public sealed class SceneBeatBatchGenerationService : ISceneBeatBatchGenerationS
             var now = _timeProvider.GetUtcNow().UtcDateTime;
             var run = new BatchRun
             {
-                Progress = new BatchProgress(sessionId, now),
+                Progress = new BatchProgress(sessionId, now, includeMomentEnrichment),
                 Cancellation = new CancellationTokenSource()
             };
             _runs[sessionId] = run;
@@ -83,6 +85,7 @@ public sealed class SceneBeatBatchGenerationService : ISceneBeatBatchGenerationS
             var beatPipeline = scope.ServiceProvider.GetRequiredService<ISceneBeatPipelineService>();
             var beatProduction = scope.ServiceProvider.GetRequiredService<ISceneBeatProductionPipelineService>();
             var momentDiscovery = scope.ServiceProvider.GetRequiredService<ISceneMomentDiscoveryPipelineService>();
+            var momentEnrichment = scope.ServiceProvider.GetRequiredService<ISceneMomentEnrichmentPipelineService>();
 
             var sessionId = run.Progress.SessionId;
             var turns = (await stateRepository.LoadTurnsAsync(sessionId, MaximumTurns, cancellationToken))
@@ -93,7 +96,11 @@ public sealed class SceneBeatBatchGenerationService : ISceneBeatBatchGenerationS
 
             var catalogues = await GenerateBeatsAsync(run, sessionId, turns, beatPipeline, cancellationToken);
             var plans = await GenerateItemsAsync(run, turnLabels, catalogues, beatProduction, cancellationToken);
-            await GenerateMomentsAsync(run, plans, momentDiscovery, cancellationToken);
+            var momentSets = await GenerateMomentsAsync(run, plans, momentDiscovery, cancellationToken);
+            if (run.Progress.IncludesEnrichments)
+            {
+                await GenerateEnrichmentsAsync(run, momentSets, momentEnrichment, cancellationToken);
+            }
 
             run.Progress.Finish(SceneBeatBatchRunState.Completed, null, _timeProvider.GetUtcNow().UtcDateTime);
         }
@@ -209,14 +216,15 @@ public sealed class SceneBeatBatchGenerationService : ISceneBeatBatchGenerationS
         return plans;
     }
 
-    /// <summary>Phase 3 — one Moment Set per complete Beat Production plan.</summary>
-    private async Task GenerateMomentsAsync(
+    /// <summary>Phase 3 — one Moment Set per complete Beat Production plan. Returns the complete sets for phase 4.</summary>
+    private async Task<List<SceneMomentSet>> GenerateMomentsAsync(
         BatchRun run,
         IReadOnlyList<PlannedItem> plans,
         ISceneMomentDiscoveryPipelineService momentDiscovery,
         CancellationToken cancellationToken)
     {
         run.Progress.BeginPhase(SceneBeatBatchPhase.Moments, plans.Count);
+        var momentSets = new List<SceneMomentSet>();
         foreach (var planned in plans)
         {
             run.Progress.StartItem(planned.Label);
@@ -237,12 +245,63 @@ public sealed class SceneBeatBatchGenerationService : ISceneBeatBatchGenerationS
                     View,
                     async (id, token) => await momentDiscovery.GetAsync(id, token),
                     cancellationToken);
+                if (momentSet.Status == SceneBeatCatalogueStatus.Complete)
+                {
+                    momentSets.Add(momentSet);
+                }
                 run.Progress.FinishItem(Outcome(planned.Label, View(momentSet), typeof(SceneMomentSet).Name, existed: existing is not null));
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 _logger.LogWarning(ex, "Beat batch: Moment discovery failed for plan {PlanId}", planned.Plan.Id);
                 run.Progress.FinishItem(new SceneBeatBatchItemSnapshot(planned.Label, SceneBeatBatchItemStatus.Failed, ex.Message));
+            }
+        }
+
+        return momentSets;
+    }
+
+    /// <summary>Phase 4 — one Moment Enrichment per moment of every complete Moment Set, in moment order.</summary>
+    private async Task GenerateEnrichmentsAsync(
+        BatchRun run,
+        IReadOnlyList<SceneMomentSet> momentSets,
+        ISceneMomentEnrichmentPipelineService momentEnrichment,
+        CancellationToken cancellationToken)
+    {
+        run.Progress.BeginPhase(SceneBeatBatchPhase.Enrichments, momentSets.Sum(set => set.Moments.Count));
+        foreach (var momentSet in momentSets)
+        {
+            foreach (var moment in momentSet.Moments.OrderBy(moment => moment.Order))
+            {
+                var label = $"{momentSet.BeatId} · Moment {moment.Order}. {moment.Label}";
+                run.Progress.StartItem(label);
+                try
+                {
+                    var existing = await momentEnrichment.GetCurrentAsync(momentSet.Id, moment.MomentId, cancellationToken);
+                    SceneMomentEnrichment enrichment;
+                    if (existing is not null)
+                    {
+                        enrichment = existing;
+                    }
+                    else
+                    {
+                        enrichment = await momentEnrichment.EnqueueAsync(new(momentSet.Id, moment.MomentId), cancellationToken);
+                    }
+                    enrichment = await WaitForTerminalAsync(
+                        enrichment,
+                        View,
+                        async (id, token) => await momentEnrichment.GetAsync(id, token),
+                        cancellationToken);
+                    run.Progress.FinishItem(Outcome(label, View(enrichment), typeof(SceneMomentEnrichment).Name, existed: existing is not null));
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    _logger.LogWarning(
+                        ex,
+                        "Beat batch: Moment enrichment failed for moment {MomentId} of set {MomentSetId}",
+                        moment.MomentId, momentSet.Id);
+                    run.Progress.FinishItem(new SceneBeatBatchItemSnapshot(label, SceneBeatBatchItemStatus.Failed, ex.Message));
+                }
             }
         }
     }
@@ -258,6 +317,8 @@ public sealed class SceneBeatBatchGenerationService : ISceneBeatBatchGenerationS
     private static PipelineRecordView View(SceneBeatProductionPlan record) => new(record.Id, record.Status, record.ErrorCode, record.ErrorMessage);
 
     private static PipelineRecordView View(SceneMomentSet record) => new(record.Id, record.Status, record.ErrorCode, record.ErrorMessage);
+
+    private static PipelineRecordView View(SceneMomentEnrichment record) => new(record.Id, record.Status, record.ErrorCode, record.ErrorMessage);
 
     private async Task<T> WaitForTerminalAsync<T>(
         T record,
@@ -318,20 +379,24 @@ public sealed class SceneBeatBatchGenerationService : ISceneBeatBatchGenerationS
         private readonly List<SceneBeatBatchItemSnapshot> _beats = [];
         private readonly List<SceneBeatBatchItemSnapshot> _items = [];
         private readonly List<SceneBeatBatchItemSnapshot> _moments = [];
+        private readonly List<SceneBeatBatchItemSnapshot> _enrichments = [];
 
-        public BatchProgress(string sessionId, DateTime startedUtc)
+        public BatchProgress(string sessionId, DateTime startedUtc, bool includesEnrichments)
         {
             SessionId = sessionId;
             StartedUtc = startedUtc;
+            IncludesEnrichments = includesEnrichments;
         }
 
         public string SessionId { get; }
         public DateTime StartedUtc { get; }
+        public bool IncludesEnrichments { get; }
         public SceneBeatBatchRunState State { get; private set; } = SceneBeatBatchRunState.Running;
         public SceneBeatBatchPhase Phase { get; private set; } = SceneBeatBatchPhase.NotStarted;
         public int BeatsTotal { get; private set; }
         public int ItemsTotal { get; private set; }
         public int MomentsTotal { get; private set; }
+        public int EnrichmentsTotal { get; private set; }
         public string? CurrentLabel { get; private set; }
         public DateTime? CompletedUtc { get; private set; }
         public string? Error { get; private set; }
@@ -347,6 +412,7 @@ public sealed class SceneBeatBatchGenerationService : ISceneBeatBatchGenerationS
                     case SceneBeatBatchPhase.Beats: BeatsTotal = total; break;
                     case SceneBeatBatchPhase.Items: ItemsTotal = total; break;
                     case SceneBeatBatchPhase.Moments: MomentsTotal = total; break;
+                    case SceneBeatBatchPhase.Enrichments: EnrichmentsTotal = total; break;
                 }
             }
         }
@@ -368,6 +434,7 @@ public sealed class SceneBeatBatchGenerationService : ISceneBeatBatchGenerationS
                     case SceneBeatBatchPhase.Beats: _beats.Add(outcome); break;
                     case SceneBeatBatchPhase.Items: _items.Add(outcome); break;
                     case SceneBeatBatchPhase.Moments: _moments.Add(outcome); break;
+                    case SceneBeatBatchPhase.Enrichments: _enrichments.Add(outcome); break;
                 }
             }
         }
@@ -391,9 +458,11 @@ public sealed class SceneBeatBatchGenerationService : ISceneBeatBatchGenerationS
                     SessionId,
                     State,
                     Phase,
+                    IncludesEnrichments,
                     new SceneBeatBatchPhaseSnapshot(BeatsTotal, _beats.Count, Phase == SceneBeatBatchPhase.Beats ? CurrentLabel : null, [.. _beats]),
                     new SceneBeatBatchPhaseSnapshot(ItemsTotal, _items.Count, Phase == SceneBeatBatchPhase.Items ? CurrentLabel : null, [.. _items]),
                     new SceneBeatBatchPhaseSnapshot(MomentsTotal, _moments.Count, Phase == SceneBeatBatchPhase.Moments ? CurrentLabel : null, [.. _moments]),
+                    new SceneBeatBatchPhaseSnapshot(EnrichmentsTotal, _enrichments.Count, Phase == SceneBeatBatchPhase.Enrichments ? CurrentLabel : null, [.. _enrichments]),
                     StartedUtc,
                     CompletedUtc,
                     Error);

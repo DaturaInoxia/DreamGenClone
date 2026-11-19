@@ -9,16 +9,12 @@ title: emotional-surrender
 A character stops resisting an attraction or the affair and lets it carry them: admits the feeling and acts on it in the scene. Not a moment of weakness they pull back from.
 
 ## Source
-- legacy: RPThemeSemanticEventMappings#4f43aadaba89444cb2d602b7cb235848 (emotional-surrender)
-- legacy: RPThemeSemanticEventMappings#57B442F541796B44B1C7000F653EB7EC (emotional-surrender)
+- legacy: RPThemeSemanticEventMappings#4f43aadaba89444cb2d602b7cb235848,57B442F541796B44B1C7000F653EB7EC,A485E8EF2C8D295B805E1A53E388863F,F0F27083C7475597F4B341312CAFC907 (emotional-surrender)
 - legacy: RPThemeSemanticEventMappings#5C3EEFE7D5E100F33964EF8BAE4EC218 (emotional-surrender)
 - legacy: RPThemeSemanticEventMappings#8796C797405037C3DEF42D252846F57C (emotional-surrender)
 - legacy: RPThemeSemanticEventMappings#8c2484bc85ce4a5099769c5944f61b1f (emotional-surrender)
-- legacy: RPThemeSemanticEventMappings#A485E8EF2C8D295B805E1A53E388863F (emotional-surrender)
 - legacy: RPThemeSemanticEventMappings#A860228A29AF5589E68759558D18C1C1 (emotional-surrender)
-- legacy: RPThemeSemanticEventMappings#ADEFB2A74A6A25DD4CC2BC06029F51B6 (emotional-surrender)
-- legacy: RPThemeSemanticEventMappings#F0F27083C7475597F4B341312CAFC907 (emotional-surrender)
-- legacy: RPThemeSemanticEventMappings#ece7b300629e494f888cadb962b45b38 (emotional-surrender)
+- legacy: RPThemeSemanticEventMappings#ADEFB2A74A6A25DD4CC2BC06029F51B6,ece7b300629e494f888cadb962b45b38 (emotional-surrender)
 - legacy: RPThemeSemanticEventMappings#ex-sem-2 (emotional-surrender)
 - legacy: RPThemeSemanticEventMappings#exv2-sem-2 (emotional-surrender)
 - legacy: RPThemeSemanticStatMappings#056F40095D644D2BEA2B0917752D5357 (Loyalty decrease)

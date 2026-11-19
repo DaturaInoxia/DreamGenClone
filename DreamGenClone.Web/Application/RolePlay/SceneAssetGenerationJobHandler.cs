@@ -433,7 +433,7 @@ public sealed class SceneAssetGenerationJobHandler : IBackgroundJobHandler, IDur
             // survives (B-140 D2/FR-6).
             await _repository.AddImageTagsAsync(
                 image.Id,
-                await BuildTagsAsync(payload, asset, sceneLoras, cancellationToken),
+                await BuildTagsAsync(payload, asset, model, sceneLoras, cancellationToken),
                 cancellationToken);
 
             // The native gates run ONLY on Playground renders (the evidence layer they exist for), in the same
@@ -1272,6 +1272,7 @@ public sealed class SceneAssetGenerationJobHandler : IBackgroundJobHandler, IDur
     private async Task<IReadOnlyList<string>> BuildTagsAsync(
         SceneAssetGenerationJobPayload payload,
         SceneAsset asset,
+        ResolvedImageModel? model,
         IReadOnlyList<ResolvedSceneLora> sceneLoras,
         CancellationToken cancellationToken)
     {
@@ -1293,7 +1294,11 @@ public sealed class SceneAssetGenerationJobHandler : IBackgroundJobHandler, IDur
             DeclaredTags = payload.DeclaredTags,
             AssetName = asset.Name,
             AssetType = asset.Type,
-            ModelId = payload.ModelId,
+            // The model's registered DISPLAY NAME — the label the operator picked in Model Manager — so the tag is the
+            // word they would search for. Neither the registered row's id (payload.ModelId, a GUID) nor the checkpoint
+            // identifier is substituted: a GUID looks like provenance while finding nothing, and the file name is not
+            // what the model is called in the app. A render that resolved no model contributes no tag.
+            ModelDisplayName = model?.DisplayName,
             Pose = pose,
             PoseLibraryName = poseLibraryName,
             PoseStance = payload.PoseStance,

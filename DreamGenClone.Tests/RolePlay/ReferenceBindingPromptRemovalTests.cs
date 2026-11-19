@@ -32,15 +32,18 @@ public sealed class ReferenceBindingPromptRemovalTests
     };
 
     /// <summary>
-    /// A bound location removes the room's prose AND its lighting. Lighting is the one that was measured: the
-    /// pre-processor is REQUIRED to give lighting its own sentence, so before this a bound location image was always
-    /// fighting a prompt that had already decided the light (reported live 2026-10-03 — brief lighting
-    /// "Thinning blue light from the last of the day; dim inside the shed." transcribed verbatim into the prompt, and
-    /// the render landed at mean brightness 43.5 against its reference's 72.0 without reproducing the room).
+    /// A bound location removes the room's objects and the frame rationale — and nothing else.
     ///
     /// <para>
-    /// TIME OF DAY and MOOD are deliberately NOT removed: time of day is a narrative anchor ("the last of the day")
-    /// rather than a visual claim the image duplicates, and mood makes no claim about what the image owns at all.
+    /// LIGHTING was once removed too, and stopped being removed on 2026-10-25 (operator decision): the pre-processor is
+    /// REQUIRED to give lighting its own sentence, and a bound room image says where the people are, not how the light
+    /// falls. ENVIRONMENT and LIGHTING are the operator's.
+    /// </para>
+    /// <para>
+    /// The location's NAME stopped being removed on 2026-11-19. It is not the room's description — it is the fact that
+    /// says WHICH place this is, and the caption has to state it. Removing it left the compiler with no place fact while
+    /// the request still ordered it to name the setting's "kind", so it filled the slot from its own worked example's
+    /// "shed" (production group 626fae66).
     /// </para>
     /// </summary>
     [Fact]
@@ -54,10 +57,12 @@ public sealed class ReferenceBindingPromptRemovalTests
         // continuity blocks are not selected into a Still brief at all.
         Assert.Equal(
             [
-                "frozenState.location", "frozenState.objects", "moment.compositionRationale"
+                "frozenState.objects", "moment.compositionRationale"
             ],
             fields.Select(field => field.ElementKey));
         Assert.All(fields, field => Assert.True(field.Removed));
+        // The place's NAME survives: it is what the caption names the setting with.
+        Assert.DoesNotContain(fields, field => field.ElementKey == "frozenState.location");
         Assert.DoesNotContain(fields, field => field.ElementKey == "frozenState.timeOfDay");
         Assert.DoesNotContain(fields, field => field.ElementKey == "frozenState.mood");
         // ENVIRONMENT and LIGHTING are the operator's, not the reference's (operator decision 2026-10-25): a room image

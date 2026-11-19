@@ -41,7 +41,10 @@ public sealed record ImageGenerationInputDetails(
 
     string? CompilerId,
 
-    /// <summary>The registered model id that rendered.</summary>
+    /// <summary>
+    /// The model that actually RAN — its checkpoint identifier ("noctQUncensored…safetensors"), read from the image's
+    /// own model snapshot, never the registration the operator pinned (a GUID) when the row recorded both.
+    /// </summary>
     string? ModelId,
 
     string? ImageSize,
@@ -112,7 +115,7 @@ public sealed record ImageGenerationInputDetails(
             string.IsNullOrWhiteSpace(image.Prompt) ? null : image.Prompt,
             ReadString(metadata, "compiledPrompt"),
             ReadString(metadata, "compilerId"),
-            ReadString(metadata, "requestedModelId"),
+            ReadModelName(metadata, image.ModelSnapshotJson),
             ReadString(metadata, "imageSize"),
             // The handler records the negative it actually resolved in the metadata; the image column is only set at
             // enqueue, so it is null for a precompiled render even when a profile negative was used. The empty string
@@ -204,6 +207,29 @@ public sealed record ImageGenerationInputDetails(
         || References.Count > 0
         || !string.IsNullOrWhiteSpace(PosePresetId)
         || !string.IsNullOrWhiteSpace(IdentityPackId);
+
+    /// <summary>
+    /// The model that RAN, from the image's own model snapshot; only when the snapshot names none — an upload, a
+    /// render that failed before a model was resolved, or a row written before the snapshot existed — the
+    /// registration the operator pinned, which is the only provenance such a row has.
+    ///
+    /// <para>
+    /// The same rule <see cref="FromSceneImage"/> follows, and for the same reason. An asset render records
+    /// <c>requestedModelId</c> — the registered ROW's id, a GUID — in its completed metadata while its model snapshot
+    /// records the checkpoint identifier that actually ran. Reading only the request is what printed
+    /// "5c7e1a90-8b3d-4f42-9a61-2d8e7f3c4b19" where the model's name belonged on the asset review page
+    /// (2026-11-15, the model tag's own bug in the panel beside it).
+    /// </para>
+    /// </summary>
+    private static string? ReadModelName(JsonDocument? metadata, string? modelSnapshotJson)
+    {
+        using var snapshot = ReadObject(modelSnapshotJson);
+        var identifier = snapshot is not null && snapshot.RootElement.ValueKind == JsonValueKind.Object
+            ? ReadString(snapshot, "modelIdentifier")
+            : null;
+
+        return string.IsNullOrWhiteSpace(identifier) ? ReadString(metadata, "requestedModelId") : identifier;
+    }
 
     private static JsonDocument? ReadObject(string? json)
     {

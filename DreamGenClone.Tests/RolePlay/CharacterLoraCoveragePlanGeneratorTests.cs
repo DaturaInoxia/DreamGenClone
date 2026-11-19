@@ -39,6 +39,80 @@ public sealed class CharacterLoraCoveragePlanGeneratorTests
         }
     }
 
+    /// <summary>
+    /// Regression for the cell-36 failure (2026-11-13). The matrix is 37 core cells plus 6 variation cells, but the
+    /// paired table held eighteen coherent pairs — thirty-six slots at two cells each. The dealer therefore ran out
+    /// of pairs at the last over-shoulder cell ("no setting is left for cell 36 of 6|fb") and creating a LoRA dataset
+    /// failed before it produced a plan. The table gained bathroom and office; this holds what the fix is for: the
+    /// plan completes, no angle+framing group repeats a setting, and no pair carries more than two cells.
+    /// </summary>
+    [Fact]
+    public async Task Generate_CoversTheWholeMatrixWithoutRepeatingASettingInAGroup()
+    {
+        var world = await World.CreateAsync();
+        try
+        {
+            var plan = await world.GenerateAsync();
+
+            Assert.Equal(43, plan.Records.Count);
+
+            var repeatedInGroup = plan.Records
+                .GroupBy(record => new { record.AngleYawDeg, record.Distance })
+                .Where(group => group.GroupBy(record => record.BackgroundKey).Any(bySetting => bySetting.Count() > 1))
+                .Select(group => $"{group.Key.Distance} yaw{group.Key.AngleYawDeg}")
+                .ToList();
+            Assert.Empty(repeatedInGroup);
+
+            var overUsedPairs = plan.Records
+                .GroupBy(record => $"{record.LightingKey}|{record.BackgroundKey}")
+                .Where(group => group.Count() > 2)
+                .Select(group => $"{group.Count()}x {group.Key}")
+                .ToList();
+            Assert.Empty(overUsedPairs);
+
+            // A far cell is a wide shot with a small subject: its light must be one that reads across the room
+            // (bright/ambient), and it must still be a pair the table says is coherent with its setting.
+            var badFarLighting = plan.Records
+                .Where(record => record.Distance == LoraCoverageDistance.Far)
+                .Where(record => !CharacterLoraCoveragePlanGenerator.IsFarLighting(record.LightingKey)
+                    || !CharacterLoraCoveragePlanGenerator.IsCoherentPair(record.LightingKey, record.BackgroundKey))
+                .Select(record => $"{record.Key}: {record.LightingKey} + {record.BackgroundKey}")
+                .ToList();
+            Assert.Empty(badFarLighting);
+        }
+        finally
+        {
+            world.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// A stored plan can carry a portrait rim light on a far cell. Reading it back must replace that light with the first
+    /// bright/ambient light the cell's own setting is coherent in, and must not change the setting: the operator's
+    /// "far and low lighting does not make sense" card (2026-11-13).
+    /// </summary>
+    [Fact]
+    public async Task NormalizeFarLighting_ReplacesAPortraitRimOnAWideShot()
+    {
+        var world = await World.CreateAsync();
+        try
+        {
+            var plan = await world.GenerateAsync();
+            var far = plan.Records.First(record => record.Distance == LoraCoverageDistance.Far);
+            far.LightingKey = LoraCellWorkflowKeys.VocabularyLightingHardRim;
+            far.BackgroundKey = LoraCellWorkflowKeys.VocabularyBackgroundStudio;
+
+            CharacterLoraCoveragePlanGenerator.NormalizeFarLighting(plan);
+
+            Assert.Equal(LoraCellWorkflowKeys.VocabularyLightingIndoorBright, far.LightingKey);
+            Assert.Equal(LoraCellWorkflowKeys.VocabularyBackgroundStudio, far.BackgroundKey);
+        }
+        finally
+        {
+            world.Dispose();
+        }
+    }
+
     /// <summary>The per-angle, per-distance counts are the capture matrix: profiles and angled views weighted highest.</summary>
     [Theory(Skip = Excused)]
     [InlineData(LoraCoverageAngleFamily.Front, 7)]
@@ -382,10 +456,10 @@ public sealed class CharacterLoraCoveragePlanGeneratorTests
                 Assert.Contains(record.PoseClass!.Value, showable);
             }
 
-            // The stance axis survives where it is visible: the body framings still sweep it, so the set is still not
-            // one standing frame repeated and the policy's minimum is still met by cells that can show a stance.
+            // The stance axis survives where it is visible: the body framings sweep it, so the set is still not one
+            // standing frame repeated and the policy's minimum is still met by cells that can show a stance.
             var bodyCells = plan.Records
-                .Where(record => record.Distance != LoraCoverageDistance.CloseUp)
+                .Where(record => LoraCellWorkflowKeys.StancesFor(record.Distance).Count > 0)
                 .Select(record => record.PoseClass!.Value)
                 .Distinct()
                 .ToList();

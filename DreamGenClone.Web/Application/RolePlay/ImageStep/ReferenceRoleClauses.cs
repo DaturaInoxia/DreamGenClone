@@ -627,7 +627,23 @@ public static class ReferenceRoleClauses
         bool introducesSubject,
         bool severalPlaces)
     {
-        var label = string.IsNullOrWhiteSpace(role.Label) ? string.Empty : $" ({role.Label.Trim()})";
+        // A DISPLAY NAME IS METADATA, AND IT USED TO BE PASTED IN WHOLE. Two things read it as content about the
+        // picture: a body plate's state ("3/4 Left · Unclothed" became "nude", beside a wardrobe reference that dressed
+        // her), and a location plate's view name ("Clothesline Close" became "in a clothesline close-up") — production
+        // group 626fae66, prompts 5845f428 / f2ce5af9 / f78a51fe. So a PERSON's label contributes its VIEW only, a
+        // single PLACE's label contributes nothing (the place is named from the brief's PLACE fact), and only the slots
+        // whose label IS content keep it whole: the garment the caption must name, and the object.
+        var label = role.SlotKind switch
+        {
+            ImageStepSlotKind.Wardrobe or ImageStepSlotKind.Prop when !string.IsNullOrWhiteSpace(role.Label)
+                => $" ({role.Label.Trim()})",
+            ImageStepSlotKind.Face or ImageStepSlotKind.Body or ImageStepSlotKind.CharacterPose
+                when ViewOf(role.Label) is { Length: > 0 } view => $" ({view})",
+            // Several PLACES in one frame still need their labels to stay apart; one place's name is its own place.
+            ImageStepSlotKind.Location when severalPlaces && !string.IsNullOrWhiteSpace(role.Label)
+                => $" ({role.Label.Trim()})",
+            _ => string.Empty
+        };
         var placed = blocking is null ? null : SubjectFor(blocking, role.SubjectKey);
         var person = placed is null
             ? null
@@ -650,13 +666,14 @@ public static class ReferenceRoleClauses
                 $"is the WARDROBE reference{owner}. NAME the garment this image shows and dress the person in it. Do not "
                 + "invent a different outfit, and do not leave them with nothing on.",
             ImageStepSlotKind.Location => severalPlaces
-                ? "is one of the PLACES in this frame: it supplies that place. Name each place only by its KIND (a "
-                    + "trailer, a shed, a yard) and do NOT describe their structure, surfaces, fixtures or objects. "
-                    + "Lighting is not supplied by it: state a lighting or atmosphere value the request records. Do not "
-                    + "merge them into one and do not leave one out."
-                : "is the LOCATION reference: it supplies the setting. Name the place only by its KIND (a shed, a yard, "
-                    + "a beach) and do NOT describe its structure, surfaces, fixtures or objects. Lighting is not "
-                    + "supplied by it: state a lighting or atmosphere value the request records.",
+                ? "is one of the PLACES in this frame: it supplies that place. Name each place exactly as the brief's "
+                    + "PLACE fact names it, followed by that place's own tag, and do NOT describe their structure, "
+                    + "surfaces, fixtures or objects. Lighting is not supplied by it: state a lighting or atmosphere "
+                    + "value the request records. Do not merge them into one and do not leave one out."
+                : "is the LOCATION reference: it supplies the room's structure, surfaces, fixtures and objects. Name "
+                    + "the place exactly as the brief's PLACE fact names it, followed by this image's tag, and do NOT "
+                    + "describe its structure, surfaces, fixtures or objects. Lighting is not supplied by it: state a "
+                    + "lighting or atmosphere value the request records.",
             ImageStepSlotKind.Pose =>
                 $"is the POSE reference{owner}: it supplies the stance. Do NOT describe limb positions or body angles.",
             ImageStepSlotKind.CharacterPose =>
@@ -802,6 +819,14 @@ public static class ReferenceRoleClauses
 
         return $"{label} {sentence}{DirectionStatement(role.Directions)}";
     }
+
+    /// <summary>
+    /// The VIEW part of a pack label ("Front · Unclothed" → "Front"). The state is deliberately not returned: a body
+    /// plate's label is a name for the plate, and handing "Unclothed" to the caption writer dressed nobody — it
+    /// undressed the person ("nude wearing jean shorts", production group 626fae66).
+    /// </summary>
+    private static string ViewOf(string? label)
+        => string.IsNullOrWhiteSpace(label) ? string.Empty : label.Split('·')[0].Trim();
 
     /// <summary>
     /// The facing a BODY reference's pack view label ("Back", "Front", "3/4 Left"…) states, as a sentence the model

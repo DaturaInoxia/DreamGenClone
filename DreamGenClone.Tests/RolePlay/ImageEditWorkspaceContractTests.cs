@@ -163,16 +163,45 @@ public sealed class ImageEditWorkspaceContractTests
     [Fact]
     public void TheFormDecidesTheModel_ForIdentityToo()
     {
-        Assert.Contains("RunIdentityEditAsync(Subject, selections, _selectedEditorModelId!)", WorkspaceSource, StringComparison.Ordinal);
+        Assert.Contains("RunIdentityEditAsync(Subject, selections, _selectedIdentityEditorModelId!)", WorkspaceSource, StringComparison.Ordinal);
         Assert.Contains("LoadRosterAsync(Subject)", WorkspaceSource, StringComparison.Ordinal);
         Assert.DoesNotContain("LoadRosterAsync(Subject.SessionId", WorkspaceSource, StringComparison.Ordinal);
 
-        // The tab refuses to run without a chosen model, exactly as the Edit tab's run does.
-        Assert.Contains("string.IsNullOrWhiteSpace(_selectedEditorModelId)", WorkspaceSource, StringComparison.Ordinal);
+        // The tab refuses to run without a chosen checkpoint, exactly as the Edit tab's run refuses without its model.
+        Assert.Contains("string.IsNullOrWhiteSpace(_selectedIdentityEditorModelId)", WorkspaceSource, StringComparison.Ordinal);
 
         // And neither adapter resolves one of its own for the identity run.
         Assert.Contains("EditorModelId = (editorModelId ?? string.Empty).Trim()", SceneAdapterSource, StringComparison.Ordinal);
         Assert.Contains("EditorModelId = editorModelId", AssetAdapterSource, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The Identity tab must offer the checkpoints a face-only pass can actually run on, and start on the one that
+    /// rendered the image. The editor form's own model is NOT that default: a correction re-decodes the whole frame, so
+    /// the family that produced it is the only one that leaves everything else alone — and the operator may still pick
+    /// another, because comparing checkpoints on one face is a legitimate experiment.
+    /// </summary>
+    [Fact]
+    public void IdentityTab_StartsOnTheCheckpointThatRenderedTheImage_AndLetsItChange()
+    {
+        Assert.Contains("@inject IIdentityEditModelCatalog IdentityEditModels", WorkspaceSource, StringComparison.Ordinal);
+        Assert.Contains("Identity editor checkpoint", WorkspaceSource, StringComparison.Ordinal);
+        Assert.Contains("Choices=\"_identityCheckpointChoices\"", WorkspaceSource, StringComparison.Ordinal);
+        Assert.Contains("@bind-SelectedModelId=\"_selectedIdentityEditorModelId\"", WorkspaceSource, StringComparison.Ordinal);
+        Assert.Contains("await IdentityEditModels.DescribeAsync(sourceModelId)", WorkspaceSource, StringComparison.Ordinal);
+
+        // The identity run must never quietly carry the Edit tab's model: that is the silent substitution the whole
+        // change exists to end.
+        Assert.DoesNotContain(
+            "RunIdentityEditAsync(Subject, selections, _selectedEditorModelId!)", WorkspaceSource, StringComparison.Ordinal);
+
+        // Which model produced the image is a per-store fact, read from the store that owns the row.
+        Assert.Contains("GetSourceModelIdAsync", SceneAdapterSource, StringComparison.Ordinal);
+        Assert.Contains("record.RequestedModelId", SceneAdapterSource, StringComparison.Ordinal);
+        Assert.Contains("GetSourceModelIdAsync", AssetAdapterSource, StringComparison.Ordinal);
+        // The asset store records only an identifier+provider snapshot and usually holds uploaded photos, so it says
+        // "no producer" rather than guessing one from a string.
+        Assert.Contains("Task.FromResult<string?>(null)", AssetAdapterSource, StringComparison.Ordinal);
     }
 
     [Fact]

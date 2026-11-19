@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using DreamGenClone.Application.Abstractions;
 using DreamGenClone.Application.ModelManager;
 using DreamGenClone.Application.Processing;
@@ -12,6 +12,7 @@ using DreamGenClone.Web.Application.RolePlay;
 using DreamGenClone.Web.Domain.RolePlay;
 using DreamGenClone.Web.Domain.Scenarios;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace DreamGenClone.Tests.RolePlay;
 
@@ -39,7 +40,7 @@ public sealed class SceneBeatPipelineEndToEndTests
             var session = CreateSession(now);
             var turn = CreateTurn(now);
 
-            var catalogueBuilder = new SceneBeatCatalogueSnapshotBuilder();
+            var catalogueBuilder = new SceneBeatCatalogueSnapshotBuilder(null, NullLogger<SceneBeatCatalogueSnapshotBuilder>.Instance);
             var catalogueService = new SceneBeatPipelineService(
                 new SessionReader(session), new TurnReader(turn), new ScenarioReader(), resolver,
                 catalogueBuilder, new SceneBeatCatalogueContract(catalogueBuilder), catalogues, queue, TimeProvider.System);
@@ -290,3 +291,4 @@ public sealed class SceneBeatPipelineEndToEndTests
         public Task<IReadOnlyList<CompiledMediaBrief>> ListByBeatProductionPlanAsync(string beatProductionPlanId, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<CompiledMediaBrief>>([]);
     }
 }
+

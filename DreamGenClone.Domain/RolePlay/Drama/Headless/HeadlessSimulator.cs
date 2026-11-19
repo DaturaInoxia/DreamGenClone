@@ -353,12 +353,34 @@ public static class HeadlessSimulator
                 StreamIndex(state, CheckResolver.ChecksStream),
                 StreamIndex(state, CheckResolver.NoticingStream)));
 
+            // The walk is the consequence of the escalation (iteration 6): a refused crossing keeps the pair where they
+            // are - the recorded scene stops being the relocation destination and nobody is recorded as arrived.
+            var sceneLocationId = chosen.SceneLocationId;
+            var arrivedAgentIds = chosen.ArrivedAgentIds;
+            if (chosen.Storylet.Payload.Relocation is not null && CrossedAndRefused(chosen.Storylet.Payload, checks.Checks))
+            {
+                sceneLocationId = ScenePlacement.TryResolve(
+                    chosen.Storylet.Payload,
+                    chosen.Bindings,
+                    state.Agents.Values,
+                    locations,
+                    chosen.Storylet.Id,
+                    allowRelocation: false);
+                arrivedAgentIds = [];
+            }
+
             var intensity = IntensityExecutor.Resolve(
                 config.Timeframe,
                 clockEnd,
                 config.Settings.Intensity,
                 chosen.Storylet.Payload.IntensityBand,
-                config.Rungs);
+                config.Rungs,
+                // The rung reads the RECORDED SCENE's privacy (section 16.1 rule 1), not the actor's current place.
+                IntensityExecutor.ReadContext(
+                    view,
+                    chosen.Storylet.Payload,
+                    chosen.Bindings,
+                    PrivacyOf(config.Locations, sceneLocationId)));
 
             var planTempoId = chosen.Storylet.Payload.Tempo;
             var planTempo = RequireTempo(config.Tempos, planTempoId);
@@ -378,7 +400,10 @@ public static class HeadlessSimulator
                 intensity.Rung,
                 chosen.BoundaryRuleIds,
                 config.Settings.AgentControl,
-                displayNames));
+                displayNames,
+                Spouses.Map(state.Couples),
+                arrivedAgentIds,
+                LabelOf(config.Locations, sceneLocationId)));
 
             draws.AddRange(chosen.Draws);
             draws.AddRange(checks.Draws);
@@ -390,8 +415,8 @@ public static class HeadlessSimulator
                 clockEnd,
                 chosen.Storylet.Id,
                 chosen.Storylet.Version,
-                chosen.SceneLocationId,
-                chosen.ArrivedAgentIds,
+                sceneLocationId,
+                arrivedAgentIds,
                 chosen.Bindings,
                 checks.Checks,
                 contracts.Positions,
@@ -412,7 +437,7 @@ public static class HeadlessSimulator
                 config.LocationPrivacy,
                 locations,
                 window,
-                chosen.SceneLocationId,
+                sceneLocationId,
                 nextFactId));
 
             var milestones = new List<HeadlessMilestone>(commit.Milestones.Count);
@@ -459,7 +484,7 @@ public static class HeadlessSimulator
                 clockStart,
                 clockEnd,
                 chosen.Storylet.Id,
-                chosen.SceneLocationId,
+                sceneLocationId,
                 intensity.Rung,
                 isClosingStep,
                 new List<RngDraw>(draws),
@@ -675,6 +700,73 @@ public static class HeadlessSimulator
         }
 
         throw ConfigError($"the drawn storylet '{report.Drawn}' is not among the eligibility candidates.");
+    }
+
+    /// <summary>
+    /// True when a CROSSING check decided the escalation did not land (the resolved outcome is not the declared check's
+    /// first, landing, branch). A refused crossing keeps the pair where they are (iteration 6).
+    /// </summary>
+    private static bool CrossedAndRefused(Storylet storylet, IReadOnlyList<ResolvedCheck> checks)
+    {
+        foreach (var check in checks)
+        {
+            if (check.Class != OutcomeClass.Crossing)
+            {
+                continue;
+            }
+
+            foreach (var declared in storylet.Checks)
+            {
+                if (!string.Equals(declared.Id, check.CheckId, StringComparison.Ordinal) || declared.Outcomes.Count == 0)
+                {
+                    continue;
+                }
+
+                if (!string.Equals(declared.Outcomes[0].Id, check.OutcomeId, StringComparison.Ordinal))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>The authored privacy of the plan's recorded place; null when the setup does not declare it.</summary>
+    private static decimal? PrivacyOf(IReadOnlyList<LocationDefinition> locations, string? locationId)
+    {
+        if (string.IsNullOrWhiteSpace(locationId))
+        {
+            return null;
+        }
+
+        foreach (var location in locations)
+        {
+            if (string.Equals(location.Id, locationId, StringComparison.Ordinal))
+            {
+                return location.Privacy;
+            }
+        }
+
+        return null;
+    }
+
+    private static string? LabelOf(IReadOnlyList<LocationDefinition> locations, string? locationId)
+    {
+        if (string.IsNullOrWhiteSpace(locationId))
+        {
+            return null;
+        }
+
+        foreach (var location in locations)
+        {
+            if (string.Equals(location.Id, locationId, StringComparison.Ordinal))
+            {
+                return location.Label;
+            }
+        }
+
+        return null;
     }
 
     private static TempoBounds RequireTempo(IReadOnlyDictionary<string, TempoBounds> tempos, string tempoId)

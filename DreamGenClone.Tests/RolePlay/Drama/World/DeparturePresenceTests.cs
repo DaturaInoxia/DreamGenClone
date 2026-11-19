@@ -1,6 +1,7 @@
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
+using DreamGenClone.Domain.RolePlay.Drama.Extraction;
 using DreamGenClone.Domain.RolePlay.Drama.Journal;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 using DreamGenClone.Domain.RolePlay.Drama.World;
@@ -253,6 +254,164 @@ public sealed class DeparturePresenceTests
             []);
         Assert.Equal(StateHasher.Compute(result.State), StateHasher.Compute(replayed));
         Assert.Null(replayed.Agents[Becky].LocationId);
+    }
+
+    /// <summary>
+    /// ARCHITECTURE-V2 section 16.1 rule 4, fourth amendment (2026-11-17): a PROSE-originated off-stage destination for a
+    /// PRINCIPAL is refused with <c>DRAMA-PRES-007</c>. Nobody moves, the fact still commits, and replaying the journaled
+    /// delta reproduces the state hash exactly - the refusal is a journaled deviation like every other
+    /// <c>DRAMA-PRES-*</c> rejection, not a failed step.
+    /// </summary>
+    [Fact]
+    public void Committer_RefusesAProseOffStageDepartureForAPrincipal_JournalsPres007_AndReplaysIdentically()
+    {
+        var state = DramaFixtures.State(
+            agents:
+            [
+                DramaFixtures.Agent(Becky, "wife"),
+                DramaFixtures.Agent(Ken, "husband"),
+            ]);
+        var storylet = DramaFixtures.MakeStorylet(
+            "beat.one",
+            roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("husband", order: 1, renders: false)],
+            effects: []);
+        var fact = DramaFixtures.MakeFact("f:1", "left", args: [("a", Becky), ("loc", "off-stage")])
+            with { Provenance = FactProvenance.Prose };
+
+        var result = StateCommitter.Commit(
+            new CommitInput(
+                state,
+                DramaFixtures.Plan("beat.one", sceneLocationId: DramaFixtures.LivingRoom),
+                storylet,
+                [new FactTypeEntry("left", DepartFactType())],
+                [],
+                [storylet],
+                [],
+                DramaFixtures.Timeframe(),
+                DramaFixtures.Settings(),
+                Privacy(),
+                DramaFixtures.LocationMap(),
+                new RecentBeatWindow(0m, new HashSet<string>(StringComparer.Ordinal)),
+                DramaFixtures.LivingRoom,
+                DramaFixtures.FactIds()),
+            [fact]);
+
+        Assert.Empty(result.Moves);
+        var rejection = Assert.Single(result.PresenceRejections);
+        Assert.Equal("DRAMA-PRES-007", rejection.Code);
+        Assert.Equal(PresenceCodes.ProsePrincipalOffStage, rejection.Code);
+        Assert.Contains("prose may not take a principal off stage", rejection.Reason, StringComparison.Ordinal);
+        Assert.Equal(DramaFixtures.LivingRoom, result.State.Agents[Becky].LocationId);
+        Assert.Contains(result.State.Facts, committed => string.Equals(committed.FactId, "f:1", StringComparison.Ordinal));
+
+        var replayed = StateCommitter.ApplyDelta(
+            state,
+            new StateDelta(
+                result.DimensionUpdates,
+                result.NewFacts,
+                result.BeliefUpdates,
+                [],
+                result.Cooldowns,
+                result.Moves),
+            result.State.StepIndex,
+            result.State.Clock.Minute,
+            result.Arcs,
+            result.Completion,
+            []);
+        Assert.Equal(StateHasher.Compute(result.State), StateHasher.Compute(replayed));
+        Assert.Equal(DramaFixtures.LivingRoom, replayed.Agents[Becky].LocationId);
+    }
+
+    /// <summary>
+    /// A prose exit for a BACKGROUND character stays legal: the host may leave the page without ending the story. The
+    /// fourth amendment is about the principals the story is told through, and the decision is reported with the fix.
+    /// </summary>
+    [Fact]
+    public void Committer_AllowsAProseOffStageDepartureForABackgroundCharacter()
+    {
+        const string Host = "host";
+        var state = DramaFixtures.State(
+            agents:
+            [
+                DramaFixtures.Agent(Becky, "wife"),
+                DramaFixtures.Agent(Host, "background", principal: false),
+            ]);
+        var storylet = DramaFixtures.MakeStorylet(
+            "beat.one",
+            roles: [DramaFixtures.Role("wife")],
+            effects: []);
+        var fact = DramaFixtures.MakeFact("f:1", "left", args: [("a", Host), ("loc", "off-stage")])
+            with { Provenance = FactProvenance.Prose };
+
+        var result = StateCommitter.Commit(
+            new CommitInput(
+                state,
+                DramaFixtures.Plan("beat.one", sceneLocationId: DramaFixtures.LivingRoom),
+                storylet,
+                [new FactTypeEntry("left", DepartFactType())],
+                [],
+                [storylet],
+                [],
+                DramaFixtures.Timeframe(),
+                DramaFixtures.Settings(),
+                Privacy(),
+                DramaFixtures.LocationMap(),
+                new RecentBeatWindow(0m, new HashSet<string>(StringComparer.Ordinal)),
+                DramaFixtures.LivingRoom,
+                DramaFixtures.FactIds()),
+            [fact]);
+
+        var move = Assert.Single(result.Moves);
+        Assert.Equal(Host, move.AgentId);
+        Assert.Null(move.LocationId);
+        Assert.Empty(result.PresenceRejections);
+        Assert.Null(result.State.Agents[Host].LocationId);
+        Assert.Equal(DramaFixtures.LivingRoom, result.State.Agents[Becky].LocationId);
+    }
+
+    /// <summary>
+    /// An OPERATOR-authored exit for a principal stays legal: the fourth amendment refuses MODEL prose, not a human
+    /// explicitly steering the story (A-29). Engine/effect facts are covered by the existing off-stage committer test.
+    /// </summary>
+    [Fact]
+    public void Committer_AllowsAnOperatorOffStageDepartureForAPrincipal()
+    {
+        var state = DramaFixtures.State(
+            agents:
+            [
+                DramaFixtures.Agent(Becky, "wife"),
+                DramaFixtures.Agent(Ken, "husband"),
+            ]);
+        var storylet = DramaFixtures.MakeStorylet(
+            "beat.one",
+            roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("husband", order: 1, renders: false)],
+            effects: []);
+        var fact = DramaFixtures.MakeFact("f:1", "left", args: [("a", Becky), ("loc", "off-stage")])
+            with { Provenance = FactProvenance.Operator };
+
+        var result = StateCommitter.Commit(
+            new CommitInput(
+                state,
+                DramaFixtures.Plan("beat.one", sceneLocationId: DramaFixtures.LivingRoom),
+                storylet,
+                [new FactTypeEntry("left", DepartFactType())],
+                [],
+                [storylet],
+                [],
+                DramaFixtures.Timeframe(),
+                DramaFixtures.Settings(),
+                Privacy(),
+                DramaFixtures.LocationMap(),
+                new RecentBeatWindow(0m, new HashSet<string>(StringComparer.Ordinal)),
+                DramaFixtures.LivingRoom,
+                DramaFixtures.FactIds()),
+            [fact]);
+
+        var move = Assert.Single(result.Moves);
+        Assert.Equal(Becky, move.AgentId);
+        Assert.Null(move.LocationId);
+        Assert.Empty(result.PresenceRejections);
+        Assert.Null(result.State.Agents[Becky].LocationId);
     }
 
     private static SortedDictionary<string, string?> Working()

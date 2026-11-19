@@ -31,6 +31,79 @@ public sealed record ProseContradiction(
     string? RefusedOutcomeId,
     string? MustNotClause);
 
+/// <summary>
+/// The deviations a step may COMMIT instead of failing (iteration 11, stage 2 of the refused-outcome policy). When the plan
+/// refused a branch and the prose showed that outcome anyway, the plan is the authority on what happened: after the
+/// repair budget is spent, the step commits the plan's branch and journals the deviation, so a story where "she does not
+/// say it" was written as said anyway does not end the night. The prose facts stay REJECTED (the committed state keeps the
+/// plan's decision); the deviation carries the code <see cref="RefusedOutcomeCommittedCode"/>, the refused fact and the
+/// prose fragment, and the Director panel reads it from the prose-deviation event.
+/// <para>
+/// SCOPE: only <c>the prose showed the outcome the plan refused</c> - <see cref="IsRefusedOutcomeShown"/>. Every other
+/// contradiction keeps the old behaviour (repair, then reject): the pair rule (a fact for a pair the beat did not stage)
+/// means the prose is about a different pair and the plan cannot absorb it; <c>mustNotPresent</c> on a LANDED branch
+/// means the prose showed something the branch explicitly forbids, which is incoherence rather than a decision the plan
+/// can overrule; a relocation/contract contradiction and a missing must-include are prose that failed to render the
+/// decision, not prose that decided otherwise.
+/// </para>
+/// </summary>
+public static class ProseDeviations
+{
+    /// <summary>The journal code a committed refused-outcome deviation carries.</summary>
+    public const string RefusedOutcomeCommittedCode = "DRAMA-EXT-010";
+
+    /// <summary>True for the one contradiction the plan can absorb: a refused branch whose outcome the prose showed.</summary>
+    public static bool IsRefusedOutcomeShown(ProseContradiction contradiction)
+    {
+        ArgumentNullException.ThrowIfNull(contradiction);
+        return contradiction.CheckId is not null
+            && contradiction.RefusedOutcomeId is not null
+            && contradiction.MustNotClause is null;
+    }
+
+    /// <summary>
+    /// The contradictions this pass may commit a deviation for: every rejecting violation must be one of them, so a pass
+    /// that also carries an unabsorbable contradiction keeps failing. Returns empty when the pass is not eligible.
+    /// </summary>
+    public static IReadOnlyList<ProseContradiction> Committable(
+        IReadOnlyList<ProseContradiction> contradictions,
+        IReadOnlyList<VerificationViolation> rejecting)
+    {
+        ArgumentNullException.ThrowIfNull(contradictions);
+        ArgumentNullException.ThrowIfNull(rejecting);
+
+        if (rejecting.Count == 0)
+        {
+            return [];
+        }
+
+        var covered = new List<ProseContradiction>(rejecting.Count);
+        foreach (var violation in rejecting)
+        {
+            var match = contradictions.FirstOrDefault(contradiction =>
+                ReferenceEquals(contradiction.Violation, violation) && IsRefusedOutcomeShown(contradiction));
+            if (match is null)
+            {
+                return [];
+            }
+
+            covered.Add(match);
+        }
+
+        return covered;
+    }
+
+    /// <summary>The evidence the deviation is journaled with: the code, the refused decision, and the prose fragment.</summary>
+    public static string Evidence(ProseContradiction contradiction)
+    {
+        ArgumentNullException.ThrowIfNull(contradiction);
+        return $"{RefusedOutcomeCommittedCode} proseDeviationCommitted: the plan refused check "
+            + $"'{contradiction.CheckId}' (branch '{contradiction.RefusedOutcomeId}') and the prose showed "
+            + $"'{contradiction.Fact.FactTypeId}' - \"{contradiction.Fact.EvidenceSpan.Trim()}\". The step committed the "
+            + "plan's decision; the prose fact was not committed.";
+    }
+}
+
 /// <summary>The inputs of one reconciliation (ARCHITECTURE-V2 section 14, T-S2-38).</summary>
 /// <param name="Plan">The step plan the facts are reconciled against.</param>
 /// <param name="Facts">The extraction's readable load-bearing facts; empty when the extraction produced none.</param>
@@ -49,7 +122,8 @@ public sealed record ReconciliationRequest(
     IReadOnlyList<FactTypeEntry> FactTypes,
     VerificationRecord Verification,
     VerifierPolicy Policy,
-    ExtractionUnusable? UnusableExtraction = null);
+    ExtractionUnusable? UnusableExtraction = null,
+    IReadOnlyList<PlannedFactPair>? PlannedFacts = null);
 
 /// <summary>
 /// B-170 ARCHITECTURE-V2 section 14: the reconciliation result. <see cref="Accepted"/> facts commit;
@@ -152,6 +226,37 @@ public static class FactReconciler
             if (string.Equals(fact.FactTypeId, PrologueAspectProgress.FactTypeId, StringComparison.Ordinal))
             {
                 accepted.Add(fact);
+                continue;
+            }
+
+            // --- The pair rule (iteration 6, ARCHITECTURE-V2 section 14). ---
+            // A beat may write a fact FOR a bound pair: the ladder's rung writes intimacy-step(a: wife, b: other). When
+            // the prose shows that fact for a DIFFERENT pair, the beat's own fact cannot stand: session
+            // <c>iter5b seed 42</c> beat 21 bound Dean, the prose made Ken the lover, the extraction reported
+            // intimacy-step(a=Ken, b=Becky) as an ordinary ADDITION, and the engine still committed
+            // intimacy-step(a=Becky, b=Dean, code=1e). The same fact type for another pair is a CONTRADICTION of the
+            // pair the plan staged, not an addition to the night.
+            // The pairs this beat's own effects write, or null when the caller staged none (the pair rule then never
+            // fires - it is not a fallback to an empty list, it is "this beat declares no pair").
+            if (request.PlannedFacts is { Count: > 0 } plannedFacts
+                && PlannedFactPairs.Contradicts(plannedFacts, fact, out var plannedPair))
+            {
+                var pairViolation = new VerificationViolation(
+                    fact.AgentId,
+                    VerificationClass.Disclosure,
+                    VerificationKinds.Evidence(
+                        VerificationKinds.ProseContradiction,
+                        $"the prose wrote '{fact.FactTypeId}' for {DescribeAgents(PlannedFactPairs.PairAgents(fact))}, but this beat's "
+                        + $"own '{fact.FactTypeId}' is between {DescribeAgents([plannedPair.AgentA, plannedPair.AgentB])}: "
+                        + $"the beat's fact cannot be written for another pair (evidence: \"{fact.EvidenceSpan}\")."));
+                rejected.Add(fact);
+                violations.Add(pairViolation);
+                contradictions.Add(new ProseContradiction(
+                    pairViolation,
+                    fact,
+                    CheckId: null,
+                    RefusedOutcomeId: null,
+                    MustNotClause: null));
                 continue;
             }
 
@@ -345,12 +450,27 @@ public static class FactReconciler
     /// ARCHITECTURE-V2 section 14: extraction and the verifier must agree that a planned outcome happened. A violation of
     /// the check's class whose evidence kind is <see cref="VerificationKinds.MustIncludeMissing"/> says the position did
     /// not render the beat, so an extraction that confirms the same beat contradicts it (<c>DRAMA-EXT-001</c>).
+    /// <para>
+    /// A NON-LANDING branch is the exception, and not a contradiction at all: its outcome IS "it did not happen", so an
+    /// extraction that confirms the refusal and a verifier that reports the attempt (or the absence) as under-written are
+    /// saying the same thing about the decision and disagreeing only about how much prose the non-event got. §14 reserves
+    /// rejection for a CONTRADICTION - the prose showing the opposite of what the plan decided - and the measured defect
+    /// is exactly this shape: session <c>e1e41c40</c> step 3 (2026-11-19) confirmed <c>beat=falls-flat</c> while the
+    /// verifier reported the attempt under-written, and the step died after the session had already committed three
+    /// beats. A landed branch keeps the strict check: there, a confirmed outcome beside "the beat was not rendered" is
+    /// the genuine disagreement this exists to catch.
+    /// </para>
     /// </summary>
     private static void EnsureNoContradiction(ReconciliationRequest request, SortedSet<string> confirmed)
     {
         foreach (var check in request.Plan.Checks)
         {
             if (!confirmed.Contains(check.CheckId))
+            {
+                continue;
+            }
+
+            if (IsNonLanding(request.Plan, check.CheckId))
             {
                 continue;
             }
@@ -381,6 +501,32 @@ public static class FactReconciler
                     + "commits.");
             }
         }
+    }
+
+    /// <summary>
+    /// Whether the plan's contract records the check's taken branch as a non-landing one. The plan's
+    /// <see cref="ResolvedCheck"/> does not carry the flag; the resolved outcomes on the positions' contracts do, which is
+    /// the same value the render and verifier prompts were built from.
+    /// </summary>
+    private static bool IsNonLanding(StepPlan plan, string checkId)
+    {
+        foreach (var position in plan.Positions)
+        {
+            if (position.Contract.ResolvedOutcomes is null)
+            {
+                continue;
+            }
+
+            foreach (var outcome in position.Contract.ResolvedOutcomes)
+            {
+                if (string.Equals(outcome.CheckId, checkId, StringComparison.Ordinal))
+                {
+                    return !outcome.Lands;
+                }
+            }
+        }
+
+        return false;
     }
 
     /// <summary>

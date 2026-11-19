@@ -7,6 +7,7 @@ using DreamGenClone.Domain.RolePlay;
 using DreamGenClone.Domain.ModelManager;
 using DreamGenClone.Domain.Processing;
 using DreamGenClone.Web.Application.BackgroundJobs;
+using DreamGenClone.Web.Application.ModelManager;
 using DreamGenClone.Web.Application.RolePlay.Editing;
 using DreamGenClone.Web.Application.RolePlay.Models;
 using DreamGenClone.Web.Application.Sessions;
@@ -39,6 +40,7 @@ public sealed class SceneImageService : ISceneImageService
     private readonly SceneImageRenderingJobHandler? _renderingJobHandler;
     private readonly SceneImageEditingJobHandler? _editingJobHandler;
     private readonly IImageEditorModelResolver? _imageEditorModelResolver;
+    private readonly IIdentityEditModelCatalog? _identityEditModelCatalog;
     private readonly IImageEditorEndpointReadiness? _imageEditorEndpointReadiness;
     private readonly IDurableBackgroundJobQueue? _durableJobQueue;
     private readonly IMediaEditCompilationService? _mediaEdits;
@@ -104,7 +106,8 @@ public sealed class SceneImageService : ISceneImageService
         IDurableBackgroundJobQueue? durableJobQueue = null,
         IMediaEditCompilationService? mediaEdits = null,
         IImagePresetService? presets = null,
-        IReferenceStrategyResolver? referenceStrategies = null)
+        IReferenceStrategyResolver? referenceStrategies = null,
+        IIdentityEditModelCatalog? identityEditModelCatalog = null)
     {
         _sessionService = sessionService;
         _repository = repository;
@@ -126,6 +129,7 @@ public sealed class SceneImageService : ISceneImageService
         _mediaEdits = mediaEdits;
         _presets = presets;
         _referenceStrategies = referenceStrategies;
+        _identityEditModelCatalog = identityEditModelCatalog;
     }
 
     public Task<SceneImageBeatAnalysisRecord?> GetBeatAnalysisByTurnAsync(
@@ -363,7 +367,13 @@ public sealed class SceneImageService : ISceneImageService
         var carriedReferences = request.ReferenceApplications is { Count: > 0 }
             ? request.ReferenceApplications
             : ReadReferenceApplications(parent.AppliedReferenceBindingsJson);
-        var resolvedEditorModel = await ResolveEditorModelForDispatchAsync(cancellationToken);
+        // WHICH checkpoint runs the pass is part of the request, not a hidden default: the operator may change it in
+        // the Identity stage, and when they have not, the default is the checkpoint that rendered the source attempt
+        // (an editor row of the same DiT / text encoder / VAE), not "whatever the editor function default happens to
+        // be". A face is corrected by re-decoding the whole frame, so a different VAE alone re-textures every pixel
+        // the pass claims to preserve.
+        var resolvedEditorModel = await ResolveIdentityEditorModelAsync(
+            request.EditorModelId, parent.RequestedModelId, cancellationToken);
         await RequireReferenceImagesAreCarryableAsync(
             resolvedEditorModel.RegisteredModelId, resolvedEditorModel.ModelIdentifier, carriedReferences, cancellationToken);
         var appliedReferenceBindingsJson = SerializeReferenceApplications(carriedReferences);
@@ -395,7 +405,10 @@ public sealed class SceneImageService : ISceneImageService
             MomentEnrichmentId = parent.MomentEnrichmentId,
             MomentEnrichmentRevision = parent.MomentEnrichmentRevision,
             IdentityReferenceBindingsJson = JsonSerializer.Serialize(bindings, JsonOptions),
-            AppliedReferenceBindingsJson = appliedReferenceBindingsJson
+            AppliedReferenceBindingsJson = appliedReferenceBindingsJson,
+            // The editor row ID, exactly as every other edit pass records it. It is also the pairing key the NEXT
+            // identity pass on this image reads to default to the same checkpoint.
+            RequestedModelId = resolvedEditorModel.RegisteredModelId
         };
         await _repository.InsertImageAsync(record, cancellationToken);
         return await DispatchEditAsync(
@@ -1694,6 +1707,27 @@ public sealed class SceneImageService : ISceneImageService
         var resolver = _imageEditorModelResolver
             ?? throw new InvalidOperationException("Image edit dispatch requires the image editor model resolver.");
         return await resolver.ResolveByIdAsync(modelId.Trim(), cancellationToken);
+    }
+
+    /// <summary>
+    /// The checkpoint a face-only identity pass runs on. With the catalogue wired, the operator's explicit choice wins,
+    /// and an absent one defaults to the checkpoint that rendered the source attempt. Without it, the pre-existing
+    /// behaviour is unchanged (the configured editor default), so every host that does not compose the catalogue — the
+    /// focused job tests among them — keeps resolving exactly what it did before.
+    /// </summary>
+    private async Task<ResolvedImageEditorModel> ResolveIdentityEditorModelAsync(
+        string? requestedModelId,
+        string? sourceModelId,
+        CancellationToken cancellationToken)
+    {
+        if (_identityEditModelCatalog is null)
+        {
+            return string.IsNullOrWhiteSpace(requestedModelId)
+                ? await ResolveEditorModelForDispatchAsync(cancellationToken)
+                : await ResolveEditorModelByIdForDispatchAsync(requestedModelId, cancellationToken);
+        }
+
+        return await _identityEditModelCatalog.ResolveAsync(requestedModelId, sourceModelId, cancellationToken);
     }
 
     /// <summary>

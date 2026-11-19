@@ -159,6 +159,35 @@ internal static class HarnessCommands
         return await ExecuteDramaAsync(paths, live, command, output, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// The <c>drama-create</c> command. It copies the source database, composes the web container's real Drama services,
+    /// and lets <see cref="DramaCreateRunner"/> create, edit, accept, and auto-play the sessions; the live completion
+    /// client and its call log come from the same <see cref="HarnessHostFactory"/> the <c>drama</c> command uses.
+    /// </summary>
+    internal static async Task<int> RunDramaCreateAsync(
+        string repoRoot,
+        DramaCreateCommand command,
+        CancellationToken cancellationToken,
+        TextWriter? output = null)
+    {
+        var paths = HarnessRunPaths.Create(repoRoot, "drama-create", command.Out);
+        var workingDb = Path.Combine(paths.WorkingDir, "session.db");
+
+        await WorkingDatabase.CreateAsync(command.SourceDb, workingDb, cancellationToken).ConfigureAwait(false);
+
+        using var host = new HarnessHostFactory(paths);
+        host.VerifyWorkingConnectionString();
+        using var scope = host.Services.CreateScope();
+        var services = DramaCreateRunner.CreateLive(scope.ServiceProvider);
+        return await DramaCreateRunner.RunAsync(
+            services,
+            command,
+            paths,
+            () => host.Calls,
+            output ?? Console.Out,
+            cancellationToken).ConfigureAwait(false);
+    }
+
     private static async Task<int> ExecuteDramaAsync(
         HarnessRunPaths paths,
         DramaHarnessServices services,

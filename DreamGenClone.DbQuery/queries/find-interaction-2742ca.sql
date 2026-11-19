@@ -1,0 +1,1 @@
+SELECT TurnIndex, OutputInteractionIdsJson FROM RolePlayV2Turns WHERE SessionId = '0b960363-0d3a-4891-afbd-913bd87280d4' AND OutputInteractionIdsJson LIKE '%2742ca%' ORDER BY TurnIndex;

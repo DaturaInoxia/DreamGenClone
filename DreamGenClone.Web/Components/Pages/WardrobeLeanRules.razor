@@ -1,0 +1,280 @@
+@page "/wardrobe-lean-rules"
+@rendermode InteractiveServer
+
+@using DreamGenClone.Application.StoryAnalysis
+@using DreamGenClone.Domain.RolePlay
+@using DreamGenClone.Domain.StoryAnalysis
+@using DreamGenClone.Web.Application.RolePlay
+@inject IWardrobeLeanRuleService LeanRules
+@implements IAsyncDisposable
+
+@* B-196 D11: the stat-driven wardrobe lean rules. Role-scoped, UI-editable configuration — the one surface where the
+   stat→garment mapping is authored, so no lean behaviour is hidden in code. The seeded wife rules are visible rows on
+   first open and editable like any other; seeding happens once and never overwrites an operator edit. *@
+
+<PageTitle>Wardrobe Lean Rules - DreamGenClone</PageTitle>
+
+<div class="container-fluid mt-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <div>
+            <h4 class="mb-0">Wardrobe lean rules</h4>
+            <span class="small text-muted">
+                When a character's stats sit in a rule's band, the RP wardrobe lean prefers the garments the rule names.
+                The lean is guidance, never a restriction: out-of-lean garments stay listed.
+            </span>
+        </div>
+        <a href="/asset-studio" class="btn btn-outline-secondary btn-sm">Back to Asset Studio</a>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(_error))
+    {
+        <div class="alert alert-danger py-2">@_error</div>
+    }
+    @if (!string.IsNullOrWhiteSpace(_message))
+    {
+        <div class="alert alert-secondary py-2 small mb-2">@_message</div>
+    }
+
+    <div class="card mb-3">
+        <div class="card-header py-2 d-flex justify-content-between align-items-center">
+            <span class="small fw-semibold">Rules</span>
+            <button type="button" class="btn btn-sm btn-outline-primary py-0" disabled="@_busy" @onclick="AddRuleAsync">
+                <i class="bi bi-plus-lg me-1"></i>Add rule
+            </button>
+        </div>
+        <div class="card-body py-2">
+            @if (_loading)
+            {
+                <span class="text-muted small">loading…</span>
+            }
+            else if (_rules.Count == 0)
+            {
+                <div class="text-muted small">No rules — the stat-driven lean is off. Add one, or leave it off: the base
+                    wardrobe lean (prefer the character's known garments) does not depend on these rules.</div>
+            }
+            else
+            {
+                @foreach (var rule in _rules)
+                {
+                    var ruleId = rule.Id;
+                    <div class="border rounded p-2 mb-2">
+                        <div class="row g-2 align-items-end">
+                            <div class="col-sm-2">
+                                <label class="form-label small mb-1" for="@($"role-{ruleId}")">Role</label>
+                                <select id="@($"role-{ruleId}")" class="form-select form-select-sm" value="@rule.TargetRole"
+                                        @onchange="e => EditAsync(rule, r => r.TargetRole = e.Value?.ToString() ?? r.TargetRole)">
+                                    <option value="Wife">Wife</option>
+                                    <option value="Husband">Husband</option>
+                                    <option value="OtherMan">Other Man</option>
+                                    <option value="Any">Any role</option>
+                                </select>
+                            </div>
+                            <div class="col-sm-3">
+                                <label class="form-label small mb-1" for="@($"stat-{ruleId}")">Stat</label>
+                                <select id="@($"stat-{ruleId}")" class="form-select form-select-sm" value="@rule.StatName"
+                                        @onchange="e => EditAsync(rule, r => r.StatName = e.Value?.ToString() ?? r.StatName)">
+                                    <optgroup label="Adaptive stats">
+                                        @foreach (var stat in AdaptiveStatCatalog.CanonicalStatNames)
+                                        {
+                                            <option value="@stat">@stat</option>
+                                        }
+                                    </optgroup>
+                                    <optgroup label="Encounter dimensions">
+                                        @foreach (var dimension in BehavioralDimensionCatalog.AllDimensionNames.OrderBy(name => name, StringComparer.Ordinal))
+                                        {
+                                            <option value="@dimension">@dimension</option>
+                                        }
+                                    </optgroup>
+                                </select>
+                            </div>
+                            <div class="col-sm-2">
+                                <label class="form-label small mb-1" for="@($"comparison-{ruleId}")">When</label>
+                                <select id="@($"comparison-{ruleId}")" class="form-select form-select-sm" value="@rule.Comparison.ToString()"
+                                        @onchange="e => EditAsync(rule, r => r.Comparison = Enum.TryParse<WardrobeLeanComparison>(e.Value?.ToString(), out var parsed) ? parsed : r.Comparison)">
+                                    <option value="@WardrobeLeanComparison.AtOrBelow">at or below</option>
+                                    <option value="@WardrobeLeanComparison.AtOrAbove">at or above</option>
+                                </select>
+                            </div>
+                            <div class="col-sm-1">
+                                <label class="form-label small mb-1" for="@($"threshold-{ruleId}")">Value</label>
+                                <input id="@($"threshold-{ruleId}")" type="number" class="form-control form-control-sm" min="0" max="100"
+                                       value="@rule.Threshold" @onchange="e => EditAsync(rule, r => r.Threshold = int.TryParse(e.Value?.ToString(), out var parsed) ? Math.Clamp(parsed, 0, 100) : r.Threshold)" />
+                            </div>
+                            <div class="col-sm-3">
+                                <span class="form-label small mb-1 d-block">Prefers</span>
+                                <div class="d-flex flex-wrap gap-1">
+                                    @foreach (var hint in WardrobeGarmentHintCatalog.All)
+                                    {
+                                        var hintValue = hint.Hint;
+                                        <button type="button" class="btn btn-sm py-0 @(rule.PreferHints.HasFlag(hintValue) ? "btn-success" : "btn-outline-secondary")"
+                                                title="@hint.Description" disabled="@_busy"
+                                                @onclick="() => ToggleHintAsync(rule, hintValue)">
+                                            @hint.Label
+                                        </button>
+                                    }
+                                </div>
+                            </div>
+                            <div class="col-sm-1 d-flex gap-1 justify-content-end">
+                                <button type="button" class="btn btn-sm btn-outline-secondary py-0" disabled="@_busy || rule.SortOrder == 0"
+                                        title="Move up" @onclick="() => MoveAsync(rule, -1)"><i class="bi bi-arrow-up"></i></button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary py-0" disabled="@_busy || rule.SortOrder == _rules.Count - 1"
+                                        title="Move down" @onclick="() => MoveAsync(rule, 1)"><i class="bi bi-arrow-down"></i></button>
+                                <button type="button" class="btn btn-sm btn-outline-danger py-0" disabled="@_busy"
+                                        title="Delete this rule" @onclick="() => DeleteRuleAsync(rule)"><i class="bi bi-trash"></i></button>
+                            </div>
+                        </div>
+                    </div>
+                }
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private IReadOnlyList<WardrobeLeanRule> _rules = [];
+    private bool _loading = true;
+    private bool _busy;
+    private string? _message;
+    private string? _error;
+    private bool _disposed;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _rules = await LeanRules.ListAsync();
+        }
+        catch (Exception exception)
+        {
+            _error = exception.Message;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task AddRuleAsync()
+    {
+        _busy = true;
+        _error = null;
+        _message = null;
+        try
+        {
+            var added = await LeanRules.AddAsync(new WardrobeLeanRule
+            {
+                TargetRole = "Wife",
+                StatName = AdaptiveStatCatalog.CanonicalStatNames[0],
+                Comparison = WardrobeLeanComparison.AtOrAbove,
+                Threshold = 50,
+                PreferHints = WardrobeGarmentHint.Revealing,
+                SortOrder = _rules.Count
+            });
+            _message = $"Rule added for {added.TargetRole} — {added.StatName}.";
+            await ReloadAsync();
+        }
+        catch (Exception exception)
+        {
+            _error = exception.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task EditAsync(WardrobeLeanRule rule, Action<WardrobeLeanRule> change)
+    {
+        _busy = true;
+        _error = null;
+        _message = null;
+        try
+        {
+            change(rule);
+            await LeanRules.UpdateAsync(rule);
+            await ReloadAsync();
+        }
+        catch (Exception exception)
+        {
+            _error = exception.Message;
+            await ReloadAsync();
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task ToggleHintAsync(WardrobeLeanRule rule, WardrobeGarmentHint hint)
+    {
+        rule.PreferHints = rule.PreferHints.HasFlag(hint) ? rule.PreferHints & ~hint : rule.PreferHints | hint;
+        await EditAsync(rule, _ => { });
+    }
+
+    private async Task DeleteRuleAsync(WardrobeLeanRule rule)
+    {
+        _busy = true;
+        _error = null;
+        _message = null;
+        try
+        {
+            await LeanRules.RemoveAsync(rule.Id);
+            _message = "Rule deleted.";
+            await ReloadAsync();
+        }
+        catch (Exception exception)
+        {
+            _error = exception.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task MoveAsync(WardrobeLeanRule rule, int direction)
+    {
+        var index = _rules.ToList().FindIndex(candidate => candidate.Id == rule.Id);
+        var target = index + direction;
+        if (index < 0 || target < 0 || target >= _rules.Count)
+        {
+            return;
+        }
+
+        var ordered = _rules.ToList();
+        (ordered[index], ordered[target]) = (ordered[target], ordered[index]);
+        _busy = true;
+        _error = null;
+        _message = null;
+        try
+        {
+            _rules = await LeanRules.ReorderAsync(ordered.Select(candidate => candidate.Id).ToList());
+        }
+        catch (Exception exception)
+        {
+            _error = exception.Message;
+            await ReloadAsync();
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task ReloadAsync()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _rules = await LeanRules.ListAsync();
+        StateHasChanged();
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        _disposed = true;
+        return ValueTask.CompletedTask;
+    }
+}

@@ -53,8 +53,15 @@ public sealed class ApproachSalienceTests
         var approachReport = await EligibilityAsync(db, sessionId, natural.StepIndex);
         var approachRow = approachReport.Candidates.Single(row => string.Equals(row.StoryletId, Approach, StringComparison.Ordinal));
         Assert.True(approachRow.Eligible);
+
+        // The escalation beats now GATHER TOO (they declare move_to('other','wife')), so one of them may legitimately be
+        // the highest row while the pair are apart: a charged situation outranking a room change is the design. The bar
+        // this test exists for is unchanged: the approach still outranks the couple's ROUTINE beats, which are the ones
+        // that would otherwise keep the cast apart all night.
         var highest = approachReport.Candidates
-            .Where(row => row.Eligible)
+            .Where(row => row.Eligible && !row.StoryletId.StartsWith("ladder.", StringComparison.Ordinal))
+            .Where(row => !string.Equals(row.StoryletId, "wife.keep-distance", StringComparison.Ordinal)
+                && !string.Equals(row.StoryletId, "wife.keep-distance.witnessed", StringComparison.Ordinal))
             .OrderByDescending(row => row.Salience)
             .First();
         Assert.Equal(Approach, highest.StoryletId);
@@ -62,6 +69,11 @@ public sealed class ApproachSalienceTests
             .Where(row => row.Eligible
                 && (row.StoryletId.StartsWith("wife.", StringComparison.Ordinal)
                     || row.StoryletId.StartsWith("husband.", StringComparison.Ordinal)))
+            // The temptation family is an ESCALATION beat, not a routine: it outranking the approach while they are apart
+            // is exactly the new behaviour (it gathers too), and it was the wife's routine set that this bar was written
+            // against.
+            .Where(row => !string.Equals(row.StoryletId, "wife.keep-distance", StringComparison.Ordinal)
+                && !string.Equals(row.StoryletId, "wife.keep-distance.witnessed", StringComparison.Ordinal))
             .ToList();
         Assert.NotEmpty(routines);
         foreach (var routine in routines)

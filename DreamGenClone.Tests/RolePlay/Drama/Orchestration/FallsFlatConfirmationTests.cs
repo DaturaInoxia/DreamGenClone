@@ -257,14 +257,23 @@ public sealed class FallsFlatConfirmationTests
 
         var result = await harness.Orchestrator.PlayStepAsync(DramaStepHarness.SessionId);
 
-        Assert.Equal(DramaStepStatus.Failed, result.Status);
-        Assert.Equal("DRAMA-EXT-001", result.FailureCode);
-        Assert.Contains("proseContradiction", result.FailureMessage, StringComparison.Ordinal);
-        Assert.Contains("told", result.FailureMessage, StringComparison.Ordinal);
+        // ITERATION 11, stage 2: with no repair budget left and the refused outcome shown by the prose, the plan wins and
+        // the step COMMITS with a named deviation - this shape (a refused disclosure written anyway) is the one class the
+        // engine absorbs, because a session must never die on it.
+        Assert.Equal(DramaStepStatus.Committed, result.Status);
+        var committed = Assert.Single(await harness.Db.Journal.LoadCommittedStepsAsync(DramaStepHarness.SessionId));
+        using var verification = JsonDocument.Parse(committed.VerificationJson!);
+        var deviations = verification.RootElement.GetProperty("reconciliation").GetProperty("deviations");
+        var deviation = Assert.Single(deviations.EnumerateArray());
+        Assert.Contains(
+            "DRAMA-EXT-010",
+            deviation.GetProperty("evidence").GetString()!,
+            StringComparison.Ordinal);
 
-        // The non-landing branch is confirmed by default, so the contradiction is the ONLY step-blocking violation.
-        Assert.DoesNotContain("outcomeUnconfirmed", result.FailureMessage, StringComparison.Ordinal);
-        Assert.Empty(await harness.Db.Journal.LoadCommittedStepsAsync(DramaStepHarness.SessionId));
+        // The prose fact stayed rejected: the committed state keeps the plan's decision.
+        Assert.NotEqual(
+            0,
+            verification.RootElement.GetProperty("reconciliation").GetProperty("rejected").GetArrayLength());
     }
 
     /// <summary>

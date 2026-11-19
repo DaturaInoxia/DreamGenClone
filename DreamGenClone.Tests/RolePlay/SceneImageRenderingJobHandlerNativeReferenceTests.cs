@@ -644,6 +644,8 @@ public sealed class SceneImageRenderingJobHandlerNativeReferenceTests
         public Task<IReadOnlyList<SceneAsset>> ListAsync(CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
+        public Task<SceneAsset?> GetCharacterPosesContainerAsync(string characterProfileId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
         public Task<IReadOnlyList<SceneAsset>> ListByPackAsync(string identityPackId, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
@@ -674,7 +676,7 @@ public sealed class SceneImageRenderingJobHandlerNativeReferenceTests
         public Task<SceneAssetImage> SetImageDisplayNameAsync(string imageId, string displayName, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
-        public Task<IReadOnlyList<SceneAssetImage>> SearchImagesByTagAsync(string tagQuery, int maxResults = 200, CancellationToken cancellationToken = default)
+        public Task<IReadOnlyList<SceneAssetImage>> SearchImagesByTagAsync(IReadOnlyList<string> tagTerms, int maxResults = 200, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
         public Task DeleteImageAsync(string imageId, CancellationToken cancellationToken = default)

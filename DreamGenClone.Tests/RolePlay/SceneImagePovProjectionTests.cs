@@ -496,23 +496,46 @@ public sealed class SceneImagePovProjectionTests
     }
 
     /// <summary>
-    /// B-166 D5: when a location image owns the room, the caption still has to say what KIND of place it is, derived
-    /// mechanically from the brief's own location text. The room's structure is never described.
+    /// A bound location plate owns the room's STRUCTURE, not the fact that this room is the one the brief names — so the
+    /// projection states no "kind" of its own. The caption says the place from the brief's PLACE fact, which the operator
+    /// can see and edit. A derived kind was a second, lossy copy of that fact: it turned
+    /// "Husband and Wife Trailer - bedroom" into "Husband and Wife" (cut at the word cap before "Trailer"), and with no
+    /// place fact left in the request the compiler filled the slot from its own worked example's "shed" (production
+    /// group 626fae66, prompt record 5845f428).
     /// </summary>
     [Fact]
-    public void Resolve_WithAReferenceSuppliedRoom_NamesTheSettingKindOnly()
+    public void Resolve_WithAReferenceSuppliedRoom_StatesNoDerivedKind()
     {
         var projection = SceneImagePovProjection.Resolve(
             BriefWithShedMoment(), "Omniscient", Blocking(), suppression: null, sceneSuppliedByReference: true);
 
-        // The KIND is the head noun phrase: "Shed behind the trailers - gritty boards" names a SHED. Carrying the whole
-        // label made the caption model pad around it with its own room guess ("within a small, confined space that gives
-        // an intimate feeling", record eabff5a2).
-        Assert.Equal("Shed", projection.LocationType);
         var text = projection.ToPromptText();
-        Assert.Contains("\"Shed\"", text, StringComparison.Ordinal);
-        Assert.Contains("name it only as that kind of place", text, StringComparison.Ordinal);
-        Assert.Contains("never its structure", text, StringComparison.Ordinal);
+        Assert.Contains("The place is the KIND of place this request records in its PLACE fact", text, StringComparison.Ordinal);
+        Assert.Contains("Its structure, surfaces, fixtures and objects", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("The setting is", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("name it only as that kind of place", text, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The one case where the request carries no place at all: the operator removed the location FACT itself. A bound
+    /// plate still owns the structure, but there is no name left to say, so the caption names no place — it must not be
+    /// sent looking for one in a PLACE fact that is not there.
+    /// </summary>
+    [Fact]
+    public void Resolve_WithTheLocationFactRemoved_NamesNoPlaceAtAll()
+    {
+        var suppression = new ScenePromptOverrides
+        {
+            Fields = [new ScenePromptFieldOverride { ElementKey = "frozenState.location", Removed = true }]
+        };
+
+        var projection = SceneImagePovProjection.Resolve(
+            BriefWithShedMoment(), "Omniscient", Blocking(), suppression, sceneSuppliedByReference: true);
+
+        Assert.True(projection.LocationFactRemoved);
+        var text = projection.ToPromptText();
+        Assert.Contains("The setting is not described in this request", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("PLACE fact", text, StringComparison.Ordinal);
     }
 
     /// <summary>

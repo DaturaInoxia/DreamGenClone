@@ -294,11 +294,41 @@ public sealed class SceneBeatProductionParser
     {
         var subjectId = item.SubjectKey is null ? null : resolver.ResolveCharacterId(item.SubjectKey);
         if (item.Window is not null) ValidateWindow(item.Window, eventKeys, beatWindow, $"Reference '{item.ReferenceKey}' window");
-        if (item.SourceRecordId is not null || item.AssetId is not null)
-            throw new InvalidOperationException($"Reference '{item.ReferenceKey}' cannot invent source records or assets during analysis.");
+        var assetId = ResolveReferenceAssetId(item, resolver);
         return new TypedMediaReference(
-            item.ReferenceKey, item.Role, item.MediaKind, null, null, subjectId,
+            item.ReferenceKey, item.Role, item.MediaKind, null, assetId, subjectId,
             item.Window is null ? null : ToWindow(item.Window), item.Required);
+    }
+
+    /// <summary>
+    /// Analysis may not invent source records, and may name one asset only: the linked wardrobe item the source
+    /// snapshot itself carries for the participant (B-196 §5.2, bound to <c>wardrobe-{profileKey}</c> by
+    /// <see cref="SceneBeatProductionAssembler"/>). Every other record or asset fails by name instead of silently
+    /// binding a reference that no supplied data backs.
+    /// </summary>
+    private static string? ResolveReferenceAssetId(
+        ReferenceInput item,
+        SceneBeatProductionSourceResolver resolver)
+    {
+        if (item.SourceRecordId is not null)
+            throw new InvalidOperationException(
+                $"Reference '{item.ReferenceKey}' cannot invent source records during analysis.");
+
+        if (item.AssetId is null) return null;
+
+        if (item.Role != TypedMediaReferenceRole.WardrobeContinuity
+            || string.IsNullOrWhiteSpace(item.SubjectKey))
+            throw new InvalidOperationException(
+                $"Reference '{item.ReferenceKey}' cannot name asset '{item.AssetId}': only a participant's linked "
+                + "wardrobe reference may be bound during analysis.");
+
+        var suppliedAssetId = resolver.ResolveProfile(item.SubjectKey).WardrobeAssetId;
+        if (!string.Equals(suppliedAssetId, item.AssetId, StringComparison.Ordinal))
+            throw new InvalidOperationException(
+                $"Reference '{item.ReferenceKey}' names asset '{item.AssetId}', but the selected Beat's source "
+                + $"snapshot supplies no such wardrobe asset for profile '{item.SubjectKey}'.");
+
+        return item.AssetId;
     }
 
     private static SceneVideoCoveragePlan ParseVideo(

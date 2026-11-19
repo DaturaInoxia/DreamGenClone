@@ -17,13 +17,16 @@
 
 @* B-130: this surface used to lay out its own model select, its own reference panel and its own prompt box. It now
    presents a STEP through the one composer: the blueprint says which elements an asset creation has (data), and the
-   composer decides what is offerable from the selected model's own capability. The asset-specific controls - image
-   size and output count - ride along as ChildContent, because they are this surface's own data, not a second layout. *@
+   composer decides what is offerable from the selected model's own capability. The image size is the composer's own
+   control too (the blueprint declares the asset menu), so this page no longer carries a second copy of the list; the
+   asset-specific OUTPUT COUNT rides along as ChildContent because it is this surface's own data, not a second layout. *@
 <ImageStepComposer Blueprint="Blueprint"
                   ModelChoices="_models"
                   SelectedModelId="@_modelId"
                   SelectedModelIdChanged="OnModelChanged"
                   ModelPlaceholder="Select an image model"
+                  ImageSize="@_imageSize"
+                  ImageSizeChanged="OnImageSizeChanged"
                   Bindings="_bindings"
                   BindingsChanged="OnBindingsChanged"
                   Prompt="@_prompt"
@@ -90,19 +93,6 @@
             <div class="alert alert-warning py-2 small">@_characterError</div>
         }
         <div class="row g-2">
-            <div class="col-sm-6">
-                <label class="form-label" for="generated-asset-size">Image size</label>
-                <select id="generated-asset-size" class="form-select" @bind="_imageSize">
-                    <option value="1024x1024">1024 x 1024</option>
-                    <option value="1152x896">1152 x 896</option>
-                    @* Wide canvases for rooms and other settings: a full-room view cannot fit a square frame, and the
-                       square default compresses it. All three divide by 16, which the Qwen / Krea / FLUX VAEs need. *@
-                    <option value="1344x768">1344 x 768 (wide)</option>
-                    <option value="1536x1024">1536 x 1024 (wide)</option>
-                    <option value="1664x928">1664 x 928 (16:9)</option>
-                    <option value="896x1152">896 x 1152</option>
-                </select>
-            </div>
             <div class="col-sm-6">
                 <label class="form-label" for="generated-asset-count">Outputs</label>
                 <input id="generated-asset-count" type="number" class="form-control" min="1" max="8" @bind="_outputCount" />
@@ -294,7 +284,7 @@
     /// </summary>
     private bool _promptAuthoredByCompiler;
     private string? _modelId;
-    private string _imageSize = "1024x1024";
+    private string _imageSize = ImageSizeDefaults.FaceReference;
     private int _outputCount = 1;
     private string? _candidateBatchId;
     private IReadOnlyList<ReferenceApplicationSelection> _bindings = [];
@@ -308,11 +298,160 @@
     private string? _appliedDraftImageId;
 
     /// <summary>
+    /// The draft whose settings are currently in the form, kept so the character-reference restore can run again when
+    /// the roster arrives after the draft did. Null until a draft is applied.
+    /// </summary>
+    private ImageGenerationDraft? _appliedDraft;
+
+    /// <summary>
+    /// The image whose character references have already been synthesized into bindings — the marker that keeps the
+    /// roster-late retry from duplicating them.
+    /// </summary>
+    private string? _identityBindingsFromImageId;
+
+    /// <summary>
     /// The step this surface presents. The subject is the character the operator PICKED, falling back to the asset's
     /// own character when it has one - because the per-character slots are declared from this, and a character slot
     /// must name its character. Without a subject an asset legitimately has only its frame-wide slots.
     /// </summary>
     private ImageStepBlueprint Blueprint => ImageStepBlueprintFactory.ForAssetCreate(StepSubject);
+
+    /// <summary>
+    /// The composer's ONE size control reports the operator's pick here; the value is what every render this panel
+    /// queues carries. The menu itself is the blueprint's (the artist's own list), so it is never copied into this page.
+    /// </summary>
+    private void OnImageSizeChanged(string imageSize) => _imageSize = imageSize;
+
+    /// <summary>
+    /// Resolves the step's subject from the loaded bindings' own character, when no character is picked. A Qwen
+    /// render's face and body references are ADDRESSED TO A CHARACTER, and the per-character slots are declared from
+    /// the subject — so an image loaded with them must name that character, or the Character group would not exist
+    /// and the restored references would have nowhere to show, which is what made "load this image's settings" a
+    /// half-load. The roster must hold the character: a binding naming a character who has since lost their pack is
+    /// not a subject this step can serve, and inventing one would be a claim the picker cannot back.
+    /// </summary>
+    private void ResolveSubjectFromBindings()
+    {
+        if (!string.IsNullOrWhiteSpace(_characterProfileId))
+        {
+            return;
+        }
+
+        var boundActorKey = _bindings
+            .Select(binding => binding.ActorKey)
+            .FirstOrDefault(key => !string.IsNullOrWhiteSpace(key));
+
+        if (boundActorKey is { Length: > 0 } actorKey
+            && _characters.Any(character =>
+                string.Equals(character.CharacterProfileId, actorKey, StringComparison.Ordinal)))
+        {
+            _characterProfileId = actorKey;
+        }
+    }
+
+    /// <summary>
+    /// Restores a loaded image's CHARACTER references into the step: the subject the per-character slots are declared
+    /// from, and — when the image recorded its references OUTSIDE the binding set — the Face and Body bindings
+    /// themselves.
+    ///
+    /// <para>
+    /// The two recordings exist because there are two render routes: an asset-studio render stores its references AS
+    /// reference applications (which carry the character they are addressed to), while a POSE-SUITE run carries them
+    /// on the payload as an identity pack id and asset ids. Reading only the first made "load this image's settings"
+    /// drop the identity off a playground pose render entirely — the prompt came back, the character did not.
+    /// </para>
+    ///
+    /// <para>
+    /// Runs when the draft is applied and again when the roster arrives, whichever is last, because both the subject
+    /// and the labels need the roster. Idempotent: the subject is set only when empty, and the synthesized bindings
+    /// are marked with the image they came from so a retry cannot duplicate them.
+    /// </para>
+    /// </summary>
+    private void ApplyIdentityReferencesFromDraft()
+    {
+        if (_appliedDraft is not { } draft)
+        {
+            return;
+        }
+
+        // The subject: from the bindings' own character first, then from the identity pack the image recorded.
+        ResolveSubjectFromBindings();
+        var packId = !string.IsNullOrWhiteSpace(draft.IdentityPackId)
+            ? draft.IdentityPackId
+            : draft.BodyReferencePackId;
+        var owner = string.IsNullOrWhiteSpace(packId)
+            ? null
+            : _characters.FirstOrDefault(character =>
+                string.Equals(character.PackId, packId, StringComparison.Ordinal));
+        if (string.IsNullOrWhiteSpace(_characterProfileId) && owner is not null)
+        {
+            _characterProfileId = owner.CharacterProfileId;
+        }
+
+        // The bindings, when the image recorded its references outside the binding set. The roster must hold the
+        // character AND the exact approved assets, because a binding names an asset inside its pack — a restored
+        // binding for an asset that is no longer approved would be a claim the render would refuse.
+        if (string.IsNullOrWhiteSpace(draft.IdentityFaceAssetId) && string.IsNullOrWhiteSpace(draft.BodyReferenceAssetId))
+        {
+            return;
+        }
+
+        if (owner is null
+            || _bindings.Any(binding =>
+                string.Equals(binding.Kind, nameof(ImageStepSlotKind.Face), StringComparison.OrdinalIgnoreCase)
+                || string.Equals(binding.Kind, nameof(ImageStepSlotKind.Body), StringComparison.OrdinalIgnoreCase))
+            || string.Equals(_identityBindingsFromImageId, draft.ImageId, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        var restored = new List<ReferenceApplicationSelection>(2);
+        if (!string.IsNullOrWhiteSpace(draft.IdentityFaceAssetId)
+            && owner.ApprovedAssets.FirstOrDefault(asset =>
+                string.Equals(asset.Id, draft.IdentityFaceAssetId, StringComparison.Ordinal)) is { } face)
+        {
+            restored.Add(new ReferenceApplicationSelection
+            {
+                ElementKey = ReferenceStrategyCatalogue.ElementKeyForSlot(ImageStepSlotKind.Face),
+                // The role phrase the prompt compilers read ("the approved Front face reference") — the same wording
+                // the pose library's own character bindings use, built from the asset's filed angle.
+                SemanticRole = $"approved {IdentityPackReferenceLabels.Describe(face)} face",
+                Kind = nameof(ImageStepSlotKind.Face),
+                ActorKey = owner.CharacterProfileId,
+                Source = nameof(ImageStepReferenceSourceKind.IdentityPackAsset),
+                Strategy = ReferenceStrategyResolver.IdentityNativeMultiReference,
+                IdentityPackId = face.IdentityPackId,
+                ReferenceAssetId = face.Id,
+                ReferenceLabel = IdentityPackReferenceLabels.Describe(face)
+            });
+        }
+
+        if (!string.IsNullOrWhiteSpace(draft.BodyReferenceAssetId)
+            && owner.ApprovedAssets.FirstOrDefault(asset =>
+                string.Equals(asset.Id, draft.BodyReferenceAssetId, StringComparison.Ordinal)) is { } body)
+        {
+            restored.Add(new ReferenceApplicationSelection
+            {
+                ElementKey = ReferenceStrategyCatalogue.ElementKeyForSlot(ImageStepSlotKind.Body),
+                SemanticRole = $"approved {IdentityPackReferenceLabels.Describe(body)} build",
+                Kind = nameof(ImageStepSlotKind.Body),
+                ActorKey = owner.CharacterProfileId,
+                Source = nameof(ImageStepReferenceSourceKind.IdentityPackAsset),
+                Strategy = ReferenceStrategyResolver.IdentityNativeMultiReference,
+                IdentityPackId = body.IdentityPackId,
+                ReferenceAssetId = body.Id,
+                ReferenceLabel = IdentityPackReferenceLabels.Describe(body)
+            });
+        }
+
+        if (restored.Count == 0)
+        {
+            return;
+        }
+
+        _bindings = [.. _bindings, .. restored];
+        _identityBindingsFromImageId = draft.ImageId;
+    }
 
     /// <summary>
     /// The character this step is for. The picked character wins over the asset's own, so an asset that belongs to
@@ -355,15 +494,25 @@
 
     private Task OnModelChanged(string? modelId)
     {
+        // A model change WITHIN a family (Qwen → Qwen) keeps the composition: the references, the scene LoRAs and the
+        // prompt were all made for a model of THIS family, and the new checkpoint carries what the old one did. What
+        // cannot carry over is still dropped, by the controls that own those rules — the scene-LoRA picker drops a row
+        // the family does not catalogue, the character-LoRA picker drops an artifact the new checkpoint cannot load
+        // (naming what it dropped), and the render refuses what it cannot run — so nothing stale reaches a render
+        // silently, and the operator does not lose a bound composition to a same-family switch.
+        var previousFamily = SelectedModelFamily();
         _modelId = modelId;
+        if (SelectedModelFamily() == previousFamily)
+        {
+            return Task.CompletedTask;
+        }
 
-        // The slots a step offers depend on the model's capability, so a model change invalidates what was bound
-        // under the previous capability. Keeping the bindings would leave the plan describing a model that is no
-        // longer selected.
+        // A family CHANGE is the wipe: the slots a step offers depend on the model's capability, so what was bound
+        // under the previous capability would leave the plan describing a model that is no longer selected.
         _bindings = [];
 
         // The scene LoRAs follow the same rule for a stronger reason: a LoRA binds only to the family it was trained
-        // against and the render refuses a mismatch, so a selection made under the previous model would fail this one.
+        // against and the render refuses a mismatch, so a selection made under the previous family would fail this one.
         _sceneLoras = [];
         return Task.CompletedTask;
     }
@@ -522,6 +671,10 @@
             _models = (await ModelResolutionService.ListSceneImageModelsAsync(identityCapableOnly: false)).ToList();
             _presetChoices = await ImagePresets.ListAsync(characterId: SubjectActor?.ActorKey);
             _characters = await IdentityService.ListPackOwnersAsync();
+            // The roster may have arrived after a loaded draft did (the first render runs while this is still
+            // awaiting), so the identity restore is retried here — a draft applied before the roster existed has not
+            // had its character references resolved yet.
+            ApplyIdentityReferencesFromDraft();
         }
         catch (Exception ex)
         {
@@ -645,8 +798,25 @@
         }
 
         tags.Add(ImageTagCatalog.Tag(ImageTagCatalog.Source, "composer")!);
+        // The loaded image's own tags ride along — the operator's hand edits, a suite position, the source. The axes
+        // this composition states for itself (the character is the SUBJECT's, the source is this composer) win over
+        // the carried values, so a subject change cannot stack the old character beside the new one; the tag builder
+        // keeps every remaining tag once, so nothing is duplicated.
+        var stated = new HashSet<string>(System.StringComparer.Ordinal)
+        {
+            ImageTagCatalog.Character,
+            ImageTagCatalog.Source
+        };
+        tags.AddRange(_declaredTags.Where(tag =>
+        {
+            var separator = tag.IndexOf(':');
+            return separator <= 0 || !stated.Contains(tag[..separator]);
+        }));
         return tags;
     }
+
+    /// <summary>The carry-over tags of the image whose recipe is loaded, or none. Set once per load, by the draft.</summary>
+    private IReadOnlyList<string> _declaredTags = [];
 
     /// <summary>Removes every clause this panel inserted, leaving the operator's and the compiler's text untouched.</summary>
     private void RevertPresetClauses()
@@ -685,6 +855,7 @@
         }
 
         _appliedDraftImageId = draft.ImageId;
+        _appliedDraft = draft;
         _seedApplied = true;
         _userInput = draft.UserInput ?? string.Empty;
 
@@ -697,6 +868,8 @@
         _prompt = draft.UserInput ?? draft.CompiledPrompt ?? string.Empty;
         _seedText = draft.Seed?.ToString() ?? string.Empty;
         _bindings = WithPoseBinding(draft);
+        _identityBindingsFromImageId = null;
+        ApplyIdentityReferencesFromDraft();
 
         // The pose, the LoRAs and the applied presets come back too, or "load this image's settings" would reproduce a
         // prompt while dropping the conditioning that gave it its shape (B-140 FR-11). Each is restored only when the
@@ -705,6 +878,9 @@
         _characterLoras = draft.CharacterLoras;
         _sceneLoras = draft.SceneLoras;
         RestoreAppliedPresets(draft.AppliedPresets);
+        // The loaded image's own carry-over tags ride into the next render's declared tags, so the new image is
+        // searchable the same way without the operator retyping them.
+        _declaredTags = draft.DeclaredTags;
 
         _results = [];
         _candidateBatchId = null;
@@ -738,14 +914,22 @@
     /// <summary>
     /// What a load actually put back, named rather than counted: "restored everything" is exactly the claim an operator
     /// cannot check, and the difference between a half-loaded image and a full one is the difference between a
-    /// reproduction and a near-miss.
+    /// reproduction and a near-miss. The step's OWN bindings are what is named — the character references a pose-suite
+    /// image records outside its binding set are in the step by now, and the notice must not claim less.
     /// </summary>
-    private static string RestoredSummary(ImageGenerationDraft draft)
+    private string RestoredSummary(ImageGenerationDraft draft)
     {
         var parts = new List<string>
         {
-            $"prompt, model, size{(draft.Seed is null ? string.Empty : ", seed")}, {draft.Bindings.Count} reference(s)"
+            $"prompt, model, size{(draft.Seed is null ? string.Empty : ", seed")}, {_bindings.Count} reference(s)"
         };
+
+        if (_bindings.Any(binding =>
+                string.Equals(binding.Kind, nameof(ImageStepSlotKind.Face), StringComparison.OrdinalIgnoreCase)
+                || string.Equals(binding.Kind, nameof(ImageStepSlotKind.Body), StringComparison.OrdinalIgnoreCase)))
+        {
+            parts.Add("the character's face and build");
+        }
 
         if (!string.IsNullOrWhiteSpace(draft.PosePresetId))
         {

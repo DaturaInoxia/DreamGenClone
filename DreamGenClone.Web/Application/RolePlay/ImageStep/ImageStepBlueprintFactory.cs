@@ -88,14 +88,16 @@ public static class ImageStepBlueprintFactory
                 // The build is always required: a cell rendered without it is a training image of an unverified body.
                 WithElementText(new ImageStepSlotBlueprint(ImageStepSlotKind.Body, ImageStepSlotPrefill.RecordRule,
                     faceAndBodySources, actorKey, Required: true, ActorDisplayName: actorName), ImageStepSlotKind.Body, elementText),
-                // Wardrobe is NOT required: the render does not demand it, so the step must not either. It is SUPPLIED BY
-                // THE BODY REFERENCE (2026-09-27): that reference is state-matched, so a clothed cell's is a clothed
-                // full-body image and the garment is in it. Describing an outfit as well made the prompt contradict the
-                // image it was conditioned on, so the element is now left out of the prompt and shown as supplied.
-                WithElementText(new ImageStepSlotBlueprint(ImageStepSlotKind.Wardrobe, ImageStepSlotPrefill.RecordRule,
+                // Wardrobe is TEXT. The coverage plan names a specific outfit for every cell (frame-scoped: a
+                // full-body garment line at full body, the top at waist-up, the neckline at close-up) and that phrase
+                // is what the cell is meant to wear, so it must reach the prompt. It was briefly declared SUPPLIED BY
+                // THE BODY REFERENCE (2026-09-27) because the reference is state-matched and already clothed, but that
+                // silently dropped all five plan outfits from every image: the rotation was inert. The body reference
+                // still supplies the build and the clothed/unclothed state; a wardrobe image the operator binds here
+                // remains an optional override, and only then is the text left out.
+                WithElementText(new ImageStepSlotBlueprint(ImageStepSlotKind.Wardrobe, ImageStepSlotPrefill.None,
                     [ImageStepReferenceSourceKind.ApprovedSceneAsset], actorKey, AllowsMultiple: true,
-                    ActorDisplayName: actorName)
-                    { SuppliedBySlotKind = ImageStepSlotKind.Body },
+                    ActorDisplayName: actorName),
                     ImageStepSlotKind.Wardrobe, elementText),
                 // The POSE is bindable, and it COMPOSES with the face and body references (restored 2026-09-27).
                 // RenderIdentityConditionedAsync adds the skeleton as one more native reference beside them, and a host
@@ -107,9 +109,9 @@ public static class ImageStepBlueprintFactory
                     [ImageStepReferenceSourceKind.PoseLibrarySkeleton]), ImageStepSlotKind.Pose, elementText)
             ],
             ImageStepPersistenceKind.LoraCellAttempt,
-            // No batch, by operator rule: the training set is judged frame by frame, and a sweep is how a set of
-            // near-duplicates gets made. The flag is data because the character pose library DOES batch - the component
-            // must not impose either.
+            // No batch ON THE STEP, by operator rule: a submit is one render of one cell, and the operator judges
+            // each frame. The workspace may QUEUE several candidate attempts per cell ("Queue 3 per cell"), but it
+            // does so by submitting this same single-render step and never accepts an image automatically.
             AllowsBatch: false));
     }
 
@@ -196,11 +198,23 @@ public static class ImageStepBlueprintFactory
         // (measured 2026-09-30: two characters hold approved packs carrying 5 faces and up to 12 bodies, while ZERO
         // character-owned face/body scene assets carry an approved usable image). This is the same defect the LoRA cell
         // had - see ForLoraCell.
-        ImageStepReferenceSourceKind[] characterSources =
+        ImageStepReferenceSourceKind[] faceSources =
         [
             ImageStepReferenceSourceKind.ApprovedSceneAsset,
             ImageStepReferenceSourceKind.IdentityPackAsset,
             ImageStepReferenceSourceKind.ScratchImage
+        ];
+
+        // The BODY slot takes one more source than the face: the app's own images, which is what turns the Body tab's
+        // search on (the same search the Location tab offers). The character's POSES container is where that search
+        // starts — a pose render IS a body reference — and an approved asset image or an app image conditions the
+        // body exactly as a pack build does on the native-reference route (operator request 2026-11-17).
+        ImageStepReferenceSourceKind[] bodySources =
+        [
+            ImageStepReferenceSourceKind.ApprovedSceneAsset,
+            ImageStepReferenceSourceKind.IdentityPackAsset,
+            ImageStepReferenceSourceKind.ScratchImage,
+            ImageStepReferenceSourceKind.AppImage
         ];
 
         // Wardrobe and location are SHARED library entries, never pack images: a pack carries faces and bodies.
@@ -213,8 +227,8 @@ public static class ImageStepBlueprintFactory
         if (subject is { } actor)
         {
             var resolved = RequireActor(actor);
-            slots.Add(new ImageStepSlotBlueprint(ImageStepSlotKind.Face, ImageStepSlotPrefill.None, characterSources, resolved.ActorKey, ActorDisplayName: resolved.DisplayName));
-            slots.Add(new ImageStepSlotBlueprint(ImageStepSlotKind.Body, ImageStepSlotPrefill.None, characterSources, resolved.ActorKey, ActorDisplayName: resolved.DisplayName));
+            slots.Add(new ImageStepSlotBlueprint(ImageStepSlotKind.Face, ImageStepSlotPrefill.None, faceSources, resolved.ActorKey, ActorDisplayName: resolved.DisplayName));
+            slots.Add(new ImageStepSlotBlueprint(ImageStepSlotKind.Body, ImageStepSlotPrefill.None, bodySources, resolved.ActorKey, ActorDisplayName: resolved.DisplayName));
             slots.Add(new ImageStepSlotBlueprint(ImageStepSlotKind.Wardrobe, ImageStepSlotPrefill.None, sharedSources, resolved.ActorKey, AllowsMultiple: true, ActorDisplayName: resolved.DisplayName));
         }
 
@@ -234,7 +248,10 @@ public static class ImageStepBlueprintFactory
 
         return Build(new ImageStepBlueprint(
             ImageStepKind.AssetCreate, "Generate Image", ImageStepSourceMode.None, slots,
-            ImageStepPersistenceKind.SceneAsset));
+            ImageStepPersistenceKind.SceneAsset,
+            // The canvas is an asset-creation choice, declared HERE (with its own menu) rather than typed into the asset
+            // creator's child content, so the composer's one size control presents it. See ImageSizeDefaults.AssetSizes.
+            ImageSizeChoices: ImageSizeDefaults.AssetSizes));
     }
 
     /// <summary>A source-image edit. The source is the image being changed, not the subject of the references.</summary>
@@ -282,9 +299,15 @@ public static class ImageStepBlueprintFactory
         ];
 
         // Build too, but without Scratch: the build reference is what the render conditions the BODY on, so a scratch
-        // frame of the scene belongs on the face, not here.
+        // frame of the scene belongs on the face, not here. It DOES take the app's own images, which is what turns the
+        // Body tab's search on — the same search the Location tab offers, starting at the character's poses container
+        // (operator request 2026-11-17).
         ImageStepReferenceSourceKind[] buildSources =
-            [ImageStepReferenceSourceKind.ApprovedSceneAsset, ImageStepReferenceSourceKind.IdentityPackAsset];
+            [
+                ImageStepReferenceSourceKind.ApprovedSceneAsset,
+                ImageStepReferenceSourceKind.IdentityPackAsset,
+                ImageStepReferenceSourceKind.AppImage
+            ];
 
         ImageStepReferenceSourceKind[] sharedSources =
             [ImageStepReferenceSourceKind.ApprovedSceneAsset, ImageStepReferenceSourceKind.ScratchImage];
@@ -327,7 +350,12 @@ public static class ImageStepBlueprintFactory
             [ImageStepReferenceSourceKind.PoseLibrarySkeleton]));
 
         return Build(new ImageStepBlueprint(
-            ImageStepKind.Compose, "Composition", ImageStepSourceMode.None, slots, ImageStepPersistenceKind.SceneImage));
+            ImageStepKind.Compose, "Composition", ImageStepSourceMode.None, slots, ImageStepPersistenceKind.SceneImage,
+            // The production still's canvas. Declared on the composition's own blueprint so the composer's one size
+            // control presents it; the page supplies the value and carries it into the prompt and the render settings.
+            ImageSizeChoices: ImageSizeDefaults.ProductionSizes,
+            ImageSizeHelp: "Square for two or more people; portrait for one figure head to feet; wide only when the place "
+                + "is the subject."));
     }
 
     /// <summary>

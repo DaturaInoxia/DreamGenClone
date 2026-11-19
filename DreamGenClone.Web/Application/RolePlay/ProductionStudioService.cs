@@ -106,7 +106,6 @@ public sealed class ProductionStudioService : IProductionStudioService
                 SceneAssetSha256 = reference.SceneAssetSha256,
                 IdentityVersionId = reference.IdentityVersionId,
                 BodyProfileVersionId = reference.BodyProfileVersionId,
-                WardrobeLookVersionId = reference.WardrobeLookVersionId,
                 BindingSnapshotJson = reference.BindingSnapshotJson, CreatedUtc = command.CreatedUtc
             });
         }

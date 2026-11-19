@@ -31,10 +31,14 @@ public sealed class StepPromptElementPlanTests
 
         Assert.Equal(
             [
-                "frozenState.location",
                 "frozenState.objects", "moment.compositionRationale"
             ],
             scopes);
+        // The place's NAME is not the room's description. Removing it took the last place fact out of the compiler's
+        // input, and the request then ordered it to name the setting's "kind" anyway — which is how a caption came to
+        // name a shed the brief never recorded (production group 626fae66). The name stays; the plate owns the
+        // structure, which is what ENVIRONMENT and ENVIRONMENT's surfaces describe.
+        Assert.DoesNotContain("frozenState.location", scopes);
         Assert.DoesNotContain("frozenState.timeOfDay", scopes);
         Assert.DoesNotContain("frozenState.mood", scopes);
         // The PEOPLE are never taken from the text: only the room is the image's.
@@ -163,7 +167,6 @@ public sealed class StepPromptElementPlanTests
                 "character:p-becky.appearance.build",
                 "character:p-becky.clothing",
                 "character:p-becky.position",
-                "frozenState.location",
                 "frozenState.objects",
                 "moment.compositionRationale",
                 "character:p-dean.clothing"
@@ -246,7 +249,11 @@ public sealed class StepPromptElementPlanTests
         Assert.Contains("p-probe's build — height, body shape and proportions", described);
 
         // A scene-level scope belongs to nobody, so it carries no owner prefix.
-        Assert.Contains("the setting — its structure, surfaces and objects", described);
+        Assert.Contains("the objects and props", described);
+        Assert.Contains("the composition rationale", described);
+        // The place's NAME is no longer taken over by a bound location plate (2026-11-19), so it is not one of the
+        // scopes the plan can emit: it stays an editable Prompt Input row, and the caption states it.
+        Assert.DoesNotContain("the setting — its structure, surfaces and objects", described);
         // LIGHTING is no longer removed for a location reference (operator decision 2026-10-25), so it is not one of the
         // scopes the plan can emit — it stays an editable Prompt Input row.
         Assert.DoesNotContain("the lighting", described);

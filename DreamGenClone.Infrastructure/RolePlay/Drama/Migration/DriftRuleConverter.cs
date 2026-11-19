@@ -42,6 +42,29 @@ public static class DriftRuleConverter
     private const string AttentionUnanswered =
         "since(fact('noticed', {b: self}), none: 9999) >= 60 and agent(self).need.attention < 95";
 
+    /// <summary>
+    /// The crossover path's exposure predicate: an agent whose recent history carries a charged two-hander is under
+    /// exposure and its resistance drifts down. An agent-bound drift rule binds only <c>self</c>, so the literal pair
+    /// predicate <c>together(wife, other)</c> cannot be written here; the facts the together-gated temptation beat (and
+    /// the crossings it can open) write ARE the self-keyed exposure signal, and they are true only while the pair have
+    /// been in one room recently and false otherwise:
+    /// <list type="bullet">
+    /// <item><c>advance-refused {a: self, beat: 'agenda:keep-distance'}</c> - she stayed where she was while he was near;
+    /// the refusal is exposure too, which is what lets a LOYAL wife's resistance start moving before she has crossed
+    /// anything (the defect this exists for: only the crossing events used to move conscience, so a wife who never
+    /// crossed could never become willing).</item>
+    /// <item><c>tension-spike {a: self}</c> - she closed the distance and the charged moment landed.</item>
+    /// <item><c>forbidden-touch</c> / <c>desire-spoken {a: self}</c> - the named crossings the brief calls out.</item>
+    /// </list>
+    /// The 240-minute window is "recent history" in story time: eight 30-minute beats, far longer than the beat that
+    /// produced the fact and much shorter than a night, so the erosion stops when the exposure stops.
+    /// </summary>
+    private const string ExposedToTemptation =
+        "since(fact('advance-refused', {a: self, beat: 'agenda:keep-distance'}), none: 9999) <= 240"
+        + " or since(fact('tension-spike', {a: self}), none: 9999) <= 240"
+        + " or since(fact('forbidden-touch', {a: self}), none: 9999) <= 240"
+        + " or since(fact('desire-spoken', {a: self}), none: 9999) <= 240";
+
     public static async Task<IReadOnlyList<ContentPackEntry>> ConvertAsync(SqliteConnection connection, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(connection);
@@ -60,8 +83,31 @@ public static class DriftRuleConverter
                 IntimacyNeedUnanswered, "add(agent(self).need.intimacy, 1)"),
             Rule("drift.affect.arousal", DriftOwner.Agent, "Arousal fades when nothing sustains it.",
                 ArousalSustainedRecently, "add(agent(self).affect.arousal, -2)"),
+            // The crossover path (the operator's principle: "they should break; it only needs a small crossover"). Being
+            // near him must MOVE her, not merely slow her decay. Arousal's -2/h fade is exactly offset and then outpaced:
+            // +3/h under exposure is a net +1/h. The same hour is worth one landed tension-spike (+3), so a sustained
+            // proximity hour is a charged moment's worth of want, not a new scale.
+            Rule("drift.affect.arousal-proximity", DriftOwner.Agent,
+                "Arousal rises while she is under sustained exposure to the other man.",
+                ExposedToTemptation, "add(agent(self).affect.arousal, 3)"),
             Rule("drift.affect.tension", DriftOwner.Agent, "Tension eases when nothing sustains it.",
                 "true", "add(agent(self).affect.tension, -2)"),
+            // "Tension eases when nothing sustains it" - and proximity IS the sustainer. +3/h against the -2/h ease is a
+            // net +1/h while he is near, so the charge does not leak away between the beats that touch her.
+            Rule("drift.affect.tension-proximity", DriftOwner.Agent,
+                "Tension holds while she is under sustained exposure to the other man.",
+                ExposedToTemptation, "add(agent(self).affect.tension, 3)"),
+            // Resistance. The boundary is the line she has drawn; the conscience is the cost of crossing it. They erode
+            // at the existing slow-drift scale: boundary -1/h matches need.intimacy's +1/h growth, conscience -0.5/h
+            // matches guilt's -0.5/h fade. Both are well below arousal's -2/h mood swing (a disposition moves slower
+            // than a feeling), but over a six-hour party that is -6 boundary and -3 conscience - a real crack rather
+            // than the flat line the defect session recorded.
+            Rule("drift.disposition.boundaryFirmness", DriftOwner.Agent,
+                "Sustained exposure to the other man slowly lowers the line she has drawn.",
+                ExposedToTemptation, "add(agent(self).disposition.boundaryFirmness, -1)"),
+            Rule("drift.disposition.conscience", DriftOwner.Agent,
+                "Sustained exposure to the other man slowly quiets her conscience.",
+                ExposedToTemptation, "add(agent(self).disposition.conscience, -0.5)"),
             Rule("drift.affect.guilt", DriftOwner.Agent, "Guilt fades slowly unless something reinforces it.",
                 "true", "add(agent(self).affect.guilt, -0.5)"),
             Rule("drift.affect.intoxication", DriftOwner.Agent, "Drink wears off over the evening.",

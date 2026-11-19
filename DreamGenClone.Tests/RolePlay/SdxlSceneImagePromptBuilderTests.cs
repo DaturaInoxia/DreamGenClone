@@ -1,8 +1,10 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using DreamGenClone.Domain.ModelManager;
 using DreamGenClone.Domain.RolePlay;
 using DreamGenClone.Domain.Templates;
 using DreamGenClone.Web.Application.RolePlay;
+using DreamGenClone.Web.Application.RolePlay.ImageStep;
 using DreamGenClone.Web.Application.RolePlay.Models;
 using DreamGenClone.Web.Domain.RolePlay;
 using DreamGenClone.Web.Domain.Scenarios;
@@ -592,16 +594,98 @@ public sealed class SdxlSceneImagePromptBuilderTests
         // The room is an image in this request: the system prompt must drop it from the element order, and the user
         // prompt must spend the caption on the people and their exact frame positions.
         Assert.Contains("THE ROOM IS A REFERENCE IMAGE IN THIS REQUEST", system, StringComparison.Ordinal);
-        // B-166 D5: the geometry is the image's, but the KIND of place is still named so the caption stays coherent.
-        Assert.Contains("name it only as that kind of place", user, StringComparison.Ordinal);
-        Assert.Contains("never its structure, surfaces, fixtures or objects", user, StringComparison.Ordinal);
+        // The place is the brief's own PLACE fact, stated as recorded — and it now reaches the compiler, because a bound
+        // plate only removes the room's objects and the frame rationale, not the room's name.
+        Assert.Contains("PLACE: ", user, StringComparison.Ordinal);
+        Assert.Contains("The place is the KIND of place this request records in its PLACE fact", user, StringComparison.Ordinal);
+        Assert.Contains("Its structure, surfaces, fixtures and objects are that reference's", user, StringComparison.Ordinal);
         Assert.Contains("LIGHTING or atmosphere fact recorded above is still yours to write", user, StringComparison.Ordinal);
+        // The derived-kind requirement is gone: it was unsatisfiable from the request and the compiler filled it with a
+        // place noun from its own worked example ("in a shed").
+        Assert.DoesNotContain("name it only as that kind of place", user, StringComparison.Ordinal);
         Assert.Contains("exactly where they are in the frame", user, StringComparison.Ordinal);
 
         // Without that fact the rule is absent — a fully-textual step still describes the room.
         var (plainSystem, _) = _preprocessor.BuildMessages(
             brief, SceneImagePovFramer.Omniscient, settings, ImageContentPolicy.AdultAllowed, null);
         Assert.DoesNotContain("THE ROOM IS A REFERENCE IMAGE IN THIS REQUEST", plainSystem, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A bound location removes the room's OBJECTS and the frame rationale — and nothing else. The notice used to say
+    /// "the room — its setting, surfaces, fixtures, objects and lighting" from one hard-coded phrase, while the scope
+    /// set deliberately keeps ENVIRONMENT and LIGHTING: the model was told the lighting had been removed and then handed
+    /// a LIGHTING line, and it was told the setting had been removed while the setting's NAME is the fact the caption
+    /// has to say. A phrase that is not derived from the scope set is a phrase that can lie.
+    /// </summary>
+    [Fact]
+    public void BuildCanonicalMessages_WithABoundLocation_NoticeClaimsNeitherTheSettingNorTheLighting()
+    {
+        var settings = new SceneImageStudioSettings { Style = "realistic", ImageSize = "1024x1024" };
+        var brief = BriefWithAFrame();
+        // Exactly what a location binding derives, so this test cannot drift from the binding's own scope set.
+        var bindingRemovals = new ScenePromptOverrides
+        {
+            Fields =
+            [
+                .. StepPromptElementPlan.LocationScopes.Select(
+                    scope => new ScenePromptFieldOverride { ElementKey = scope, Removed = true })
+            ]
+        };
+        var projection = SceneImagePovProjection.Resolve(
+            brief, SceneImagePovFramer.Omniscient,
+            SceneBlockingJson.TryRead(brief.SemanticInputSnapshotJson),
+            suppression: bindingRemovals,
+            sceneSuppliedByReference: true);
+
+        var (_, user) = _preprocessor.BuildMessages(
+            brief, SceneImagePovFramer.Omniscient, settings, ImageContentPolicy.AdultAllowed,
+            refineInstruction: null, characters: null,
+            effectiveOverrides: bindingRemovals, povProjection: projection);
+
+        var noticeLine = user
+            .Split('\n')
+            .First(line => line.StartsWith("- Removed elements:", StringComparison.Ordinal));
+
+        Assert.DoesNotContain("lighting", noticeLine, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("setting", noticeLine, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("the objects and props", noticeLine, StringComparison.Ordinal);
+
+        // Both facts the notice does NOT claim are still in the request: the place, and the light.
+        Assert.Contains("PLACE: ", user, StringComparison.Ordinal);
+        Assert.Contains("LIGHTING: ", user, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The exact label that produced the bug, end to end. A moment's location is written "&lt;scenario&gt; - &lt;room&gt;"
+    /// ("Husband and Wife Trailer - bedroom"), and the prompt must carry it AS RECORDED. It must not be reduced to a
+    /// "kind": the old derivation took the first three words — "Husband and Wife" — and with that as the request's only
+    /// place noun the compiler filled the slot from the only place noun in its instructions, its worked example's "shed"
+    /// (production group 626fae66, prompt record 5845f428).
+    /// </summary>
+    [Fact]
+    public void BuildCanonicalMessages_WithAScenarioPrefixedRoom_CarriesThePlaceVerbatim()
+    {
+        var settings = new SceneImageStudioSettings { Style = "realistic", ImageSize = "1024x1024" };
+        var brief = BriefWithAFrame();
+        var root = JsonNode.Parse(brief.SemanticInputSnapshotJson)!.AsObject();
+        root["frozenState"]!["location"] = "Husband and Wife Trailer - bedroom";
+        brief = brief with { SemanticInputSnapshotJson = root.ToJsonString() };
+
+        var projection = SceneImagePovProjection.Resolve(
+            brief, SceneImagePovFramer.Omniscient,
+            SceneBlockingJson.TryRead(brief.SemanticInputSnapshotJson),
+            suppression: null,
+            sceneSuppliedByReference: true);
+
+        var (_, user) = _preprocessor.BuildMessages(
+            brief, SceneImagePovFramer.Omniscient, settings, ImageContentPolicy.AdultAllowed,
+            refineInstruction: null, characters: null, povProjection: projection);
+
+        Assert.Contains("PLACE: Husband and Wife Trailer - bedroom", user, StringComparison.Ordinal);
+        // No derived kind, so no fabricated place noun and nothing for the compiler to fill in from an example.
+        Assert.DoesNotContain("The setting is", user, StringComparison.Ordinal);
+        Assert.DoesNotContain("in a shed", user, StringComparison.Ordinal);
     }
 
     [Fact]

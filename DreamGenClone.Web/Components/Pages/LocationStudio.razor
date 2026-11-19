@@ -372,7 +372,7 @@
     private bool _vantagePrimary;
     private bool _vantageProvisional;
     private string? _renderModelId;
-    private string _renderImageSize = "1024x1024";
+    private string _renderImageSize = ImageSizeDefaults.LocationPlate;
 
     protected override async Task OnParametersSetAsync() => await LoadAsync();
 

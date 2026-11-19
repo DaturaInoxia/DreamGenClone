@@ -118,6 +118,17 @@ selection — and state where it breaks. Earlier links often look healthy while 
 design change (P2) and requires the operator. If a test fails because a real behaviour is missing, the failure is the
 finding.
 
+**P9. Generated artefacts are never hand-edited.** Everything a tool writes — `content/drama/**`, migration output, the
+pack manifest (`pack.json`), seed output, and any ledger or debt list — is a build product, not a source. When generated
+output disagrees with its source, fix the source (the database row, the converter, or the seed input) and regenerate;
+never edit the output to make a diff tidy. A clean diff is not a reason to touch generated output, and a dirty diff that
+reflects the real source is the correct outcome. If a row appears in generated output that should not exist, the fix is
+still at source, but "looks duplicate in the generated output" is not evidence that the row is redundant: check who else
+consumes it (a legacy engine, another tool) before deleting, then remove the genuinely stale row with a targeted,
+reversible delete after a backup, and regenerate. (Incident: a duplicate-looking `## Source` line was a real legacy
+mapping, and the correct fix was the generator.) Never add another author's violation to a debt list; fix it or report
+it.
+
 ## Also obey
 
 `.github/copilot-instructions.md` (RP-engine change gate, never kill the web app, no `git restore`, tests green,

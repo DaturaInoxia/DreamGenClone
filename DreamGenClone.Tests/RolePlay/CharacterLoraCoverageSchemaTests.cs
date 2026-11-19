@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using DreamGenClone.Domain.RolePlay;
 
 namespace DreamGenClone.Tests.RolePlay;
@@ -44,6 +45,93 @@ public sealed class CharacterLoraCoverageSchemaTests
         Assert.Equal(41000, first.Seed);
         Assert.Equal(CharacterLoraDatasetSplit.Train, first.Split);
         Assert.Equal("a front-facing portrait", reread.PhraseFor(first.ExpressionKey));
+    }
+
+    /// <summary>
+    /// A FAR frame states a standing wide shot, so standing is the only class it may claim. The old "far and lying
+    /// down" card was the contradiction this refuses.
+    /// </summary>
+    [Fact]
+    public void FarFrame_ClaimsStanding()
+    {
+        Assert.Equal(
+            new[] { LoraCoveragePoseClass.Standing },
+            LoraCellWorkflowKeys.StancesFor(LoraCoverageDistance.Far));
+        Assert.True(LoraCellWorkflowKeys.FramingShowsStance(LoraCoverageDistance.Far));
+
+        var record = BuildRecord();
+        record.Key = "core.pl.far.1";
+        record.AngleFamily = LoraCoverageAngleFamily.Profile;
+        record.AngleYawDeg = -90;
+        record.FaceCanonicalSlot = SceneImageReferenceFaceView.ProfileLeft;
+        record.BodyCanonicalSlot = SceneImageReferenceBodyView.ProfileLeft;
+        record.Distance = LoraCoverageDistance.Far;
+        record.Aspect = "1536x1024";
+        record.PoseClass = LoraCoveragePoseClass.Standing;
+        record.Validate();
+
+        record.PoseClass = LoraCoveragePoseClass.Lying;
+        var error = Assert.Throws<InvalidOperationException>(() => record.Validate());
+        Assert.Contains("cannot show the stance", error.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A plan stored BEFORE the far rule changed can carry a lying/all-fours stance on a far cell. It must still open,
+    /// and the claim is replaced with the one class the far templates state: standing.
+    /// </summary>
+    [Fact]
+    public void FromStoredJson_ReplacesAStoredFarStanceWithStanding()
+    {
+        var plan = BuildPlan();
+        var record = plan.Records[0];
+        record.Key = "core.pl.far.1";
+        record.AngleFamily = LoraCoverageAngleFamily.Profile;
+        record.AngleYawDeg = -90;
+        record.FaceCanonicalSlot = SceneImageReferenceFaceView.ProfileLeft;
+        record.BodyCanonicalSlot = SceneImageReferenceBodyView.ProfileLeft;
+        record.Distance = LoraCoverageDistance.Far;
+        record.PoseClass = LoraCoveragePoseClass.Standing;
+        record.Aspect = "1536x1024";
+
+        // Write the stored shape by hand: a far stance the current rule refuses, exactly as an older build saved it.
+        var node = JsonNode.Parse(plan.ToJson())!;
+        var storedRecord = node["records"]!.AsArray()
+            .First(item => item!["key"]!.GetValue<string>() == "core.pl.far.1")!;
+        storedRecord["poseClass"] = (int)LoraCoveragePoseClass.Lying;
+
+        var reread = CoveragePlan.FromStoredJson(node.ToJsonString(), out var staleReason);
+
+        Assert.Null(staleReason);
+        Assert.Equal(
+            LoraCoveragePoseClass.Standing,
+            reread.Records.Single(item => item.Key == "core.pl.far.1").PoseClass);
+    }
+
+    /// <summary>
+    /// A stored full-body stance is DATA and is kept — an approved all-fours/low-light cell is a valid training image.
+    /// The narrowed-skeleton experiment must never rewrite that card (operator report, 2026-11-14: core.pl.fb.2 was
+    /// accepted all-fours and had been changed to standing).
+    /// </summary>
+    [Fact]
+    public void FromStoredJson_KeepsAStoredAllFoursBodyCell()
+    {
+        var plan = BuildPlan();
+        var record = plan.Records[0];
+        record.Key = "core.pl.fb.2";
+        record.AngleFamily = LoraCoverageAngleFamily.Profile;
+        record.AngleYawDeg = -90;
+        record.FaceCanonicalSlot = SceneImageReferenceFaceView.ProfileLeft;
+        record.BodyCanonicalSlot = SceneImageReferenceBodyView.ProfileLeft;
+        record.Distance = LoraCoverageDistance.FullBody;
+        record.PoseClass = LoraCoveragePoseClass.AllFours;
+        record.Aspect = "832x1216";
+
+        var reread = CoveragePlan.FromStoredJson(plan.ToJson(), out var staleReason);
+
+        Assert.Null(staleReason);
+        Assert.Equal(
+            LoraCoveragePoseClass.AllFours,
+            reread.Records.Single(item => item.Key == "core.pl.fb.2").PoseClass);
     }
 
     /// <summary>

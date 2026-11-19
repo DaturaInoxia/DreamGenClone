@@ -321,6 +321,10 @@
     private LocationNodeTree _locationTree = LocationNodeTree.Empty;
     private string? _openedFor;
     private string _sourceId = LibrarySourceId;
+
+    /// <summary>The CHARACTER POSES container id per character profile id, seen in the last library listing — the
+    /// group a character slot's search pre-selects when it opens.</summary>
+    private readonly Dictionary<string, string> _posesContainerByCharacter = new(StringComparer.Ordinal);
     private string _search = string.Empty;
     private string? _statusKey;
     private string? _selectedKey;
@@ -577,7 +581,11 @@
             _loadError = null;
             _search = string.Empty;
             _groupIds.Clear();
-            _sourceId = HasIdentitySource ? IdentitySourceId : LibrarySourceId;
+            // The search opens on the ASSET LIBRARY — the asset-manager search — for every slot that offers it. A
+            // character slot's pack source stays one click away on the source buttons, but the search the operator
+            // asked for is over the app's images, starting at the character's poses container (operator request
+            // 2026-11-17); opening on the packs instead would make the poses search the second click every time.
+            _sourceId = LibrarySourceId;
             // The scope opens where the host said it should - the current moment, in practice - and the operator
             // widens it from there.
             _scopeLevel = ProductionScope?.Level ?? SceneImageSearchScopeLevel.Moment;
@@ -681,6 +689,18 @@
                 _ => await LoadLibraryOptionsAsync()
             };
             _cache[sourceId] = options;
+
+            // The library search for a CHARACTER's slot opens on that character's POSES container (operator request
+            // 2026-11-17): a pose render is the body reference an operator is usually looking for, so its group is
+            // pre-selected and every other container is one click away on the group buttons that were already here.
+            // Applied once per open, only while the operator has chosen no group of their own.
+            if (sourceId == LibrarySourceId
+                && !string.IsNullOrWhiteSpace(CharacterTemplateId)
+                && _groupIds.Count == 0
+                && _posesContainerByCharacter.TryGetValue(CharacterTemplateId, out var posesContainer))
+            {
+                _groupIds.Add(posesContainer);
+            }
         }
         catch (Exception exception)
         {
@@ -755,6 +775,18 @@
         var assets = allAssets
             .Where(asset => AssetTypeFilter is null || asset.Type == AssetTypeFilter)
             .ToList();
+
+        // The character's POSES containers, by the character they belong to: the group a character slot's search
+        // pre-selects, so the search opens on the poses the operator is usually looking for.
+        _posesContainerByCharacter.Clear();
+        foreach (var asset in allAssets)
+        {
+            if (asset.Type == SceneAssetType.CharacterPoses
+                && !string.IsNullOrWhiteSpace(asset.CharacterProfileId))
+            {
+                _posesContainerByCharacter[asset.CharacterProfileId] = asset.Id;
+            }
+        }
 
         // The directory is built from ALL rows rather than the filtered list: a World is a location node even when its
         // Type drifted, and the location tree is the one thing this picker must not silently truncate.

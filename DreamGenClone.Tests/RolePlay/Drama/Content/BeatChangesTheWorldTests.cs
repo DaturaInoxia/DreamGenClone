@@ -43,23 +43,43 @@ public sealed class BeatChangesTheWorldTests
     /// The gather was in the pack and never won a draw: every world storylet carried the same interest 6 and the agenda
     /// beats carry 8, so over twelve steps the cast never ended up in one room and the escalation ladder could not start.
     /// This asserts the gather now outranks every agenda beat, which is what makes movement actually happen.
+    /// <para>
+    /// Since 2026-11-18 an agenda beat's interest may be a CEL expression over the SITUATION (the temptation and the
+    /// ladder read arousal, privacy, attraction and the pair's history), so a literal-number comparison is no longer
+    /// possible or meaningful. The bar is therefore evaluated instead of parsed: each interest is evaluated over one
+    /// COLD, ordinary moment (panic-free cast, arousal 20, no prior rungs, no attraction beyond the fixture's) and must
+    /// still be outranked by <c>world.gather</c>. That keeps the bar strict - a charged escalation beat is ALLOWED to
+    /// outrank the gather (that is the point: once they are touching, the next rung beats a room change), while an
+    /// ordinary agenda beat still never starves the cast of the room it needs.
+    /// </para>
     /// </summary>
     [Fact]
     public void Pack_GatherOutranksTheAgendaBeats()
     {
         var storyletDirectory = Path.Combine(TestRepositoryRoot.Find(), "content", "drama", "Storylet");
 
-        static string Interest(string file)
+        static string InterestSource(string file)
         {
             var text = File.ReadAllText(file);
-            var match = System.Text.RegularExpressions.Regex.Match(text, "\"interest\":\"(?<v>[0-9]+)\"");
+            var match = System.Text.RegularExpressions.Regex.Match(
+                text,
+                "\"interest\":\"(?<v>(?:[^\"\\\\]|\\\\.)*)\"");
             Assert.True(match.Success, Path.GetFileName(file) + " has no interest.");
-            return match.Groups["v"].Value;
+            return System.Text.Json.JsonSerializer.Deserialize<string>("\"" + match.Groups["v"].Value + "\"")!;
         }
 
-        var gather = decimal.Parse(
-            Interest(Path.Combine(storyletDirectory, "world.gather.md")),
-            System.Globalization.CultureInfo.InvariantCulture);
+        static decimal Interest(string file)
+        {
+            var source = InterestSource(file);
+            var view = ColdView.Value;
+            var value = DreamGenClone.Domain.RolePlay.Drama.Cel.CelEvaluator.Evaluate(
+                DreamGenClone.Domain.RolePlay.Drama.Cel.CelParser.Parse(source),
+                view,
+                ColdBindings);
+            return Assert.IsType<decimal>(value);
+        }
+
+        var gather = Interest(Path.Combine(storyletDirectory, "world.gather.md"));
 
         var agenda = Directory.EnumerateFiles(storyletDirectory, "*.md")
             .Where(file => Path.GetFileName(file).StartsWith("wife.", StringComparison.Ordinal)
@@ -71,9 +91,27 @@ public sealed class BeatChangesTheWorldTests
         Assert.All(
             agenda,
             file => Assert.True(
-                gather > decimal.Parse(Interest(file), System.Globalization.CultureInfo.InvariantCulture),
-                Path.GetFileName(file) + " outranks world.gather, so the cast is never drawn together."));
+                gather > Interest(file),
+                Path.GetFileName(file) + " outranks world.gather in a cold room, so the cast is never drawn together."));
     }
+
+    private static readonly SortedDictionary<string, object> ColdBindings =
+        new(StringComparer.Ordinal)
+        {
+            ["wife"] = "becky",
+            ["other"] = "dean",
+            ["husband"] = "ken",
+        };
+
+    /// <summary>One cold, ordinary moment: arousal 20, no history, the fixture's declared places and the click dyad.</summary>
+    private static readonly Lazy<StateCelView> ColdView = new(() =>
+    {
+        var state = DramaFixtures.State(
+            agents: DramaFixtures.DefaultAgents(),
+            dyads: [DramaFixtures.Dyad("becky", "dean"), DramaFixtures.Dyad("dean", "becky")],
+            facts: []);
+        return DramaFixtures.View(state);
+    });
 
     /// <summary>
     /// THE root-cause test (the three ladder failures of 2026-11-06 all slipped past 797 green tests). It runs the real

@@ -29,12 +29,10 @@ public sealed record PromptPlan
     /// <summary>The recorded place in words, or null when the brief records none.</summary>
     public string? Setting { get; init; }
 
-    /// <summary>The place named by its KIND only ("a shed"); the bound location image owns its structure.</summary>
-    public string? SettingKind { get; init; }
-
     /// <summary>
-    /// True when a bound location reference supplies the room, so the renderer states the KIND of place and never its
-    /// structure. The fact is carried so the decision is data on the plan rather than a rule each renderer re-derives.
+    /// True when a bound location reference supplies the room, so the renderer does not describe its structure. The
+    /// place itself is <see cref="Setting"/>: the projection derives no "kind" of its own, because a kind derived from a
+    /// label is a second, lossy copy of a fact the brief already states.
     /// </summary>
     public bool SettingSuppliedByReference { get; init; }
 

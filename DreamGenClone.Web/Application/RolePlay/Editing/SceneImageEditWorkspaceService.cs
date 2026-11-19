@@ -401,6 +401,19 @@ public sealed class SceneImageEditWorkspaceService : IImageEditWorkspaceService,
                 : "No scenario characters currently have an approved identity pack with approved face references.");
     }
 
+    /// <summary>
+    /// The generation/editor registration that produced this scene image, read from the row's own
+    /// <c>RequestedModelId</c>. A composition records the generation row; a previous identity or finish pass records
+    /// the editor row — either way the identity catalogue pairs it with the editor row of the same diffusion artifact.
+    /// </summary>
+    public async Task<string?> GetSourceModelIdAsync(
+        ImageEditSubject subject, CancellationToken cancellationToken = default)
+    {
+        var record = (await ListInteractionImagesAsync(subject, cancellationToken))
+            .FirstOrDefault(image => string.Equals(image.Id, subject.ImageId, StringComparison.OrdinalIgnoreCase));
+        return string.IsNullOrWhiteSpace(record?.RequestedModelId) ? null : record.RequestedModelId.Trim();
+    }
+
     public async Task<ImageEditResultView> RunIdentityEditAsync(
         ImageEditSubject subject,
         IReadOnlyList<ImageIdentitySelection> selections,

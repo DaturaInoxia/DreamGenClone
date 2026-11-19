@@ -1,0 +1,531 @@
+using System.Globalization;
+using System.Text.Json;
+using DreamGenClone.Application.RolePlay.Drama;
+using DreamGenClone.Domain.RolePlay.Drama;
+using DreamGenClone.Domain.RolePlay.Drama.Director;
+using DreamGenClone.Domain.RolePlay.Drama.State;
+using DreamGenClone.Domain.RolePlay.Drama.Verification;
+
+namespace DreamGenClone.Web.Application.RolePlay.Drama.Journal;
+
+/// <summary>
+/// The four salience terms and the product the selector journaled for one candidate
+/// (<c>EligibilityCandidate</c>): intention strength x interest x envelope fit x tendency bias.
+/// </summary>
+public sealed record DirectorSalienceView(
+    decimal IntentionStrength,
+    decimal Interest,
+    decimal EnvelopeFit,
+    decimal TendencyBias,
+    decimal Salience);
+
+/// <summary>One gathered candidate: whether it was eligible, whether it was the one drawn, its terms, and why not.</summary>
+public sealed record DirectorCandidateView(
+    string StoryletId,
+    bool Eligible,
+    bool Chosen,
+    IReadOnlyList<string> Failed,
+    IReadOnlyDictionary<string, string> Bindings,
+    DirectorSalienceView Terms);
+
+/// <summary>One staged rendering position: the agent id and the display name the state gives it.</summary>
+public sealed record DirectorStagedView(string AgentId, string DisplayName);
+
+/// <summary>One position's contract: the clauses it carries and the resolved branch of every check it is subject to.</summary>
+public sealed record DirectorContractView(
+    string AgentId,
+    string DisplayName,
+    IReadOnlyList<string> MustInclude,
+    IReadOnlyList<string> MustNot,
+    IReadOnlyList<DirectorOutcomeView> Outcomes);
+
+/// <summary>One resolved branch: the check, its class, the branch taken, the alternative, and whether it landed.</summary>
+public sealed record DirectorOutcomeView(
+    string CheckId,
+    string Class,
+    string Branch,
+    string? AlternativeBranch,
+    bool Lands);
+
+/// <summary>One resolved check: class, subject, propensity terms, draw, and the branch the draw took.</summary>
+public sealed record DirectorCheckView(
+    string CheckId,
+    string Class,
+    string SubjectAgentId,
+    string SubjectDisplayName,
+    string Propensity,
+    decimal Draw,
+    string Branch,
+    string? AlternativeBranch,
+    bool Lands);
+
+/// <summary>One fact the step committed.</summary>
+public sealed record DirectorFactView(string FactTypeId, string Arguments, string Channel, string Provenance);
+
+/// <summary>One journaled effect/decision note, always with its machine code.</summary>
+public sealed record DirectorNoteView(string Code, string Detail);
+
+/// <summary>
+/// ARCHITECTURE-V2 section 7 stage 4 and DATA-MODEL 8, read back for the operator: what the Director decided for one
+/// step. Every field is derived from the step's own journal columns (<c>PlanJson</c>, <c>EligibilityJson</c>,
+/// <c>FactsJson</c>, <c>VerificationJson</c>) exactly as they were written; nothing is re-decided here.
+/// <para>
+/// A column that is absent (a step from before the field existed, or a genesis row) degrades to an empty list. A column
+/// that is present but unreadable throws <c>DRAMA-JRN-001</c> naming it; the inspector catches that and renders the panel
+/// as "-" so a malformed payload can never take the read-only page down.
+/// </para>
+/// </summary>
+public sealed record DirectorPanelView(
+    string? StoryletId,
+    string? SceneLocationId,
+    IReadOnlyList<DirectorCandidateView> Candidates,
+    IReadOnlyList<DirectorStagedView> Staged,
+    IReadOnlyList<DirectorContractView> Contracts,
+    IReadOnlyList<DirectorCheckView> Checks,
+    IReadOnlyList<DirectorFactView> Facts,
+    IReadOnlyList<DirectorNoteView> WithheldOutcomes,
+    IReadOnlyList<DirectorNoteView> Deviations,
+    IReadOnlyList<DirectorNoteView> Violations,
+    IReadOnlyList<DirectorNoteView> PresenceRejections,
+    string? ExtractionUnusableCode,
+    string? ExtractionUnusableReason);
+
+/// <summary>
+/// Builds the Director panel for one journaled step. It reads the same fields the engine wrote. Pure and deterministic:
+/// no clock, no model, no re-selection.
+/// </summary>
+public static class DirectorPanelViewBuilder
+{
+    private static readonly IReadOnlyDictionary<string, string> NoNames =
+        new SortedDictionary<string, string>(StringComparer.Ordinal);
+
+    /// <summary>The panel a caller renders when the step's own payload cannot be read at all.</summary>
+    public static DirectorPanelView Empty { get; } = new(
+        null,
+        null,
+        [],
+        [],
+        [],
+        [],
+        [],
+        [],
+        [],
+        [],
+        [],
+        null,
+        null);
+
+    public static DirectorPanelView Build(DramaStepRecord step, IReadOnlyDictionary<string, string>? displayNames = null)
+    {
+        ArgumentNullException.ThrowIfNull(step);
+
+        IReadOnlyDictionary<string, string> names = NoNames;
+        if (displayNames is not null)
+        {
+            names = displayNames;
+        }
+
+        var plan = TryRead<StepPlan>(step.PlanJson, "PlanJson");
+        var eligibility = TryRead<EligibilityReport>(step.EligibilityJson, "EligibilityJson");
+        var facts = TryRead<List<Fact>>(step.FactsJson, "FactsJson");
+        if (facts is null)
+        {
+            facts = [];
+        }
+
+        var verification = ReadVerification(step.VerificationJson);
+
+        var candidates = new List<DirectorCandidateView>();
+        if (eligibility is not null && eligibility.Candidates is not null)
+        {
+            foreach (var candidate in eligibility.Candidates)
+            {
+                var bindings = candidate.Bindings;
+                if (bindings is null)
+                {
+                    bindings = new SortedDictionary<string, string>(StringComparer.Ordinal);
+                }
+
+                candidates.Add(new DirectorCandidateView(
+                    candidate.StoryletId,
+                    candidate.Eligible,
+                    string.Equals(eligibility.Drawn, candidate.StoryletId, StringComparison.Ordinal),
+                    ValuesOf(candidate.Failed),
+                    bindings,
+                    new DirectorSalienceView(
+                        candidate.IntentionStrength,
+                        candidate.Interest,
+                        candidate.EnvelopeFit,
+                        candidate.TendencyBias,
+                        candidate.Salience)));
+            }
+
+            // Ranked: the ranking the operator needs is the salience order the selector used for its weighted draw.
+            // Ties fall back to the ordinal id so two runs read identically.
+            candidates.Sort((left, right) =>
+            {
+                var bySalience = right.Terms.Salience.CompareTo(left.Terms.Salience);
+                return bySalience != 0 ? bySalience : string.CompareOrdinal(left.StoryletId, right.StoryletId);
+            });
+        }
+
+        var staged = new List<DirectorStagedView>();
+        var contracts = new List<DirectorContractView>();
+        var checks = new List<DirectorCheckView>();
+        if (plan is not null)
+        {
+            var allOutcomes = new List<ContractOutcome>();
+            if (plan.Positions is not null)
+            {
+                foreach (var position in plan.Positions)
+                {
+                    staged.Add(new DirectorStagedView(position.AgentId, NameOf(names, position.AgentId)));
+
+                    var contract = position.Contract;
+                    if (contract is null)
+                    {
+                        continue;
+                    }
+
+                    var outcomes = new List<DirectorOutcomeView>();
+                    if (contract.ResolvedOutcomes is not null)
+                    {
+                        foreach (var outcome in contract.ResolvedOutcomes)
+                        {
+                            allOutcomes.Add(outcome);
+                            outcomes.Add(new DirectorOutcomeView(
+                                outcome.CheckId,
+                                outcome.Class.ToString(),
+                                outcome.OutcomeId,
+                                outcome.AlternativeOutcomeId,
+                                outcome.Lands));
+                        }
+                    }
+
+                    contracts.Add(new DirectorContractView(
+                        position.AgentId,
+                        NameOf(names, position.AgentId),
+                        ValuesOf(contract.MustInclude),
+                        ValuesOf(contract.MustNot),
+                        outcomes));
+                }
+            }
+
+            if (plan.Checks is not null)
+            {
+                foreach (var check in plan.Checks)
+                {
+                    ContractOutcome? resolved = null;
+                    foreach (var outcome in allOutcomes)
+                    {
+                        if (string.Equals(outcome.CheckId, check.CheckId, StringComparison.Ordinal))
+                        {
+                            resolved = outcome;
+                            break;
+                        }
+                    }
+
+                    var alternative = resolved is null ? null : resolved.AlternativeOutcomeId;
+                    var lands = resolved is not null && resolved.Lands;
+                    checks.Add(new DirectorCheckView(
+                        check.CheckId,
+                        check.Class.ToString(),
+                        check.SubjectAgentId,
+                        NameOf(names, check.SubjectAgentId),
+                        PropensityText(check.Propensity),
+                        check.Draw,
+                        check.OutcomeId,
+                        alternative,
+                        lands));
+                }
+            }
+        }
+
+        var factViews = new List<DirectorFactView>(facts.Count);
+        foreach (var fact in facts)
+        {
+            factViews.Add(new DirectorFactView(
+                fact.FactTypeId,
+                ArgumentsText(fact.Args),
+                fact.Channel,
+                fact.Provenance));
+        }
+
+        return new DirectorPanelView(
+            plan is null ? null : plan.StoryletId,
+            plan is null ? null : plan.SceneLocationId,
+            candidates,
+            staged,
+            contracts,
+            checks,
+            factViews,
+            verification.WithheldOutcomes,
+            verification.Deviations,
+            verification.Violations,
+            verification.PresenceRejections,
+            verification.ExtractionUnusableCode,
+            verification.ExtractionUnusableReason);
+    }
+
+    /// <summary>The invariant-culture number the panel shows: no thousand separators and no trailing zeroes.</summary>
+    public static string Number(decimal value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+
+    private static string NameOf(IReadOnlyDictionary<string, string> names, string agentId)
+    {
+        if (names.TryGetValue(agentId, out var name) && !string.IsNullOrWhiteSpace(name))
+        {
+            return name;
+        }
+
+        return agentId;
+    }
+
+    /// <summary>A collection a malformed or older payload left null reads as "nothing here", never as a crash.</summary>
+    private static IReadOnlyList<string> ValuesOf(IReadOnlyList<string>? values)
+    {
+        if (values is null)
+        {
+            return [];
+        }
+
+        return values;
+    }
+
+    private static string PropensityText(PropensityTerms terms)
+        => Number(terms.Effective) + " (raw " + Number(terms.Raw) + " x scale " + Number(terms.Scale) + ")";
+
+    private static string ArgumentsText(SortedDictionary<string, object>? args)
+    {
+        if (args is null || args.Count == 0)
+        {
+            return "-";
+        }
+
+        var parts = new List<string>(args.Count);
+        foreach (var pair in args)
+        {
+            parts.Add(pair.Key + "=" + ArgumentValue(pair.Value));
+        }
+
+        return string.Join(", ", parts);
+    }
+
+    private static string ArgumentValue(object? value)
+    {
+        if (value is null)
+        {
+            return "-";
+        }
+
+        if (value is JsonElement element)
+        {
+            switch (element.ValueKind)
+            {
+                case JsonValueKind.String:
+                    var text = element.GetString();
+                    return text is null ? "-" : text;
+
+                case JsonValueKind.Number:
+                    return element.GetRawText();
+
+                case JsonValueKind.Null:
+                case JsonValueKind.Undefined:
+                    return "-";
+
+                default:
+                    return element.ToString();
+            }
+        }
+
+        var rendered = value.ToString();
+        return rendered is null ? "-" : rendered;
+    }
+
+    /// <summary>
+    /// Reads one journal column. An absent column is "no data" (null), never an error: older steps and the genesis row
+    /// genuinely do not carry every column. A column that is present but unreadable is a named journal integrity error,
+    /// which the inspector turns into the panel's "-" rather than a failed render.
+    /// </summary>
+    private static T? TryRead<T>(string? json, string column) where T : class
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return null;
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<T>(json, DramaJson.Options);
+        }
+        catch (JsonException exception)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-JRN-001",
+                $"Step column {column} is unreadable ({exception.Message}); the Director panel cannot show it "
+                + "(DRAMA-JRN-001).");
+        }
+    }
+
+    /// <summary>
+    /// The verification record is read as a document, not deserialised into a private anonymous type: its shape is the
+    /// orchestrator's (<c>attempts</c>, <c>extraction</c>, <c>reconciliation</c>, <c>presenceRejections</c>), and an
+    /// older step may carry only some of it.
+    /// </summary>
+    private static VerificationView ReadVerification(string? verificationJson)
+    {
+        var view = new VerificationView();
+        if (string.IsNullOrWhiteSpace(verificationJson))
+        {
+            return view;
+        }
+
+        JsonElement root;
+        try
+        {
+            using var document = JsonDocument.Parse(verificationJson);
+            root = document.RootElement.Clone();
+        }
+        catch (JsonException exception)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-JRN-001",
+                $"Step column VerificationJson is unreadable ({exception.Message}); the Director panel cannot show it "
+                + "(DRAMA-JRN-001).");
+        }
+
+        if (root.ValueKind != JsonValueKind.Object)
+        {
+            return view;
+        }
+
+        if (root.TryGetProperty("reconciliation", out var reconciliation)
+            && reconciliation.ValueKind == JsonValueKind.Object)
+        {
+            if (reconciliation.TryGetProperty("withheldOutcomes", out var withheld)
+                && withheld.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in withheld.EnumerateArray())
+                {
+                    if (item.ValueKind != JsonValueKind.String)
+                    {
+                        continue;
+                    }
+
+                    var key = item.GetString();
+                    if (key is not null && key.Length > 0)
+                    {
+                        view.WithheldOutcomes.Add(new DirectorNoteView("withheldOutcome", key));
+                    }
+                }
+            }
+
+            ReadNotes(reconciliation, "deviations", view.Deviations);
+            ReadNotes(reconciliation, "violations", view.Violations);
+        }
+
+        if (root.TryGetProperty("extraction", out var extraction)
+            && extraction.ValueKind == JsonValueKind.Object
+            && extraction.TryGetProperty("unusable", out var unusable)
+            && unusable.ValueKind == JsonValueKind.Object)
+        {
+            view.ExtractionUnusableCode = StringProperty(unusable, "code");
+            view.ExtractionUnusableReason = StringProperty(unusable, "reason");
+        }
+
+        if (root.TryGetProperty("presenceRejections", out var presence)
+            && presence.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var rejection in presence.EnumerateArray())
+            {
+                if (rejection.ValueKind != JsonValueKind.Object)
+                {
+                    continue;
+                }
+
+                var code = StringProperty(rejection, "code");
+                if (code is null)
+                {
+                    code = "-";
+                }
+
+                var agentId = StringProperty(rejection, "agentId");
+                if (agentId is null)
+                {
+                    agentId = "-";
+                }
+
+                var factTypeId = StringProperty(rejection, "factTypeId");
+                var reason = StringProperty(rejection, "reason");
+                if (reason is null)
+                {
+                    reason = string.Empty;
+                }
+
+                var detail = agentId
+                    + (factTypeId is null ? string.Empty : " (" + factTypeId + ")")
+                    + ": " + reason;
+                view.PresenceRejections.Add(new DirectorNoteView(code, detail));
+            }
+        }
+
+        return view;
+    }
+
+    private static void ReadNotes(JsonElement parent, string property, List<DirectorNoteView> notes)
+    {
+        if (!parent.TryGetProperty(property, out var array) || array.ValueKind != JsonValueKind.Array)
+        {
+            return;
+        }
+
+        foreach (var item in array.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object)
+            {
+                continue;
+            }
+
+            var agentId = StringProperty(item, "agentId");
+            var evidence = StringProperty(item, "evidence");
+            if (evidence is null)
+            {
+                evidence = string.Empty;
+            }
+
+            var code = "-";
+            var detail = evidence;
+            if (VerificationKinds.TrySplit(evidence, out var kind, out var remainder))
+            {
+                code = kind;
+                detail = remainder;
+            }
+
+            if (agentId is not null && agentId.Length > 0)
+            {
+                detail = agentId + ": " + detail;
+            }
+
+            notes.Add(new DirectorNoteView(code, detail));
+        }
+    }
+
+    private static string? StringProperty(JsonElement element, string name)
+        => element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
+
+    private sealed class VerificationView
+    {
+        internal List<DirectorNoteView> WithheldOutcomes { get; } = [];
+
+        internal List<DirectorNoteView> Deviations { get; } = [];
+
+        internal List<DirectorNoteView> Violations { get; } = [];
+
+        internal List<DirectorNoteView> PresenceRejections { get; } = [];
+
+        internal string? ExtractionUnusableCode { get; set; }
+
+        internal string? ExtractionUnusableReason { get; set; }
+    }
+}

@@ -501,6 +501,40 @@ public static class GenesisSeedAssembler
             }
         }
 
+        // The proposal only fills open origins; every dyad it created is new to the seed and needs its directional
+        // attraction seeded now (ARCHITECTURE-V2 10.1). The draft's existing dyads were already derived.
+        var existing = new HashSet<string>(
+            seed.Dyads.Select(dyad => GenesisCollections.DirectedKey(dyad.A, dyad.B)),
+            StringComparer.Ordinal);
+        var marriages = new SortedDictionary<string, CoupleSeed>(StringComparer.Ordinal);
+        foreach (var couple in seed.Couples)
+        {
+            marriages[GenesisCollections.OrderedKey(couple.A, couple.B)] = couple;
+        }
+
+        foreach (var pair in dyads)
+        {
+            if (existing.Contains(pair.Key))
+            {
+                continue;
+            }
+
+            var dyad = pair.Value;
+            var chemistry = GenesisAttraction.Chemistry(input, celState, dyad.A, dyad.B, dyad.Vector);
+            marriages.TryGetValue(GenesisCollections.OrderedKey(dyad.A, dyad.B), out var marriage);
+            dyad.Vector["attraction"] = GenesisAttraction.Derive(
+                agents[dyad.A],
+                agents[dyad.B],
+                chemistry,
+                input.Engine.GenesisClickSpread,
+                rng,
+                marriage,
+                dyad.Vector);
+            provenance["dyad." + pair.Key + ".dimensions.attraction"] =
+                new GenesisProvenance(GenesisSource.Genesis, "attraction:" + dyad.A + "|" + dyad.B, null, null);
+            celState.Dyads[pair.Key] = dyad.ToSeed();
+        }
+
         foreach (var fact in proposal.Backstory!)
         {
             var args = GenesisValues.NormalizeArgs(

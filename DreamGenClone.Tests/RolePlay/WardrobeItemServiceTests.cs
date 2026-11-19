@@ -950,6 +950,8 @@ public sealed class WardrobeItemServiceTests
         public Task<IReadOnlyList<SceneAsset>> ListAsync(CancellationToken cancellationToken = default)
             => Task.FromResult<IReadOnlyList<SceneAsset>>(Assets);
 
+        public Task<SceneAsset?> GetCharacterPosesContainerAsync(string characterProfileId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
         public Task<SceneAssetImage?> GetImageAsync(string imageId, CancellationToken cancellationToken = default)
             => Task.FromResult(_images.FirstOrDefault(image => image.Id == imageId));
 
@@ -1026,7 +1028,7 @@ public sealed class WardrobeItemServiceTests
         public Task<IReadOnlyList<string>> AddImageTagsAsync(string imageId, IReadOnlyList<string> tags, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
-        public Task<IReadOnlyList<SceneAssetImage>> SearchImagesByTagAsync(string tagQuery, int maxResults = 200, CancellationToken cancellationToken = default)
+        public Task<IReadOnlyList<SceneAssetImage>> SearchImagesByTagAsync(IReadOnlyList<string> tagTerms, int maxResults = 200, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
         public Task UpdateCandidateFieldsAsync(string assetId, string? candidateBatchId, SceneAssetCandidateDecision? candidateDecision, string? candidateNotes, string? candidateSourceAssetId, CancellationToken cancellationToken = default)

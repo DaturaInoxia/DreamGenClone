@@ -23,6 +23,7 @@ public static class DimensionRegistry
         "disposition.voyeurism", "disposition.compersion", "disposition.receptivity", "disposition.boundaryFirmness",
         "disposition.attachment", "disposition.possessiveness", "disposition.sociability", "disposition.manipulativeness",
         "drive.pursuit", "drive.persistence", "sex.libido",
+        "appeal",
         "affect.arousal", "affect.guilt", "affect.thrill", "affect.tension", "affect.jealousy", "affect.intoxication", "affect.confidence",
         "circ.financialDependence", "circ.workLoad",
     };

@@ -53,7 +53,11 @@
                             @onclick="ClearTagSearch">
                         Clear
                     </button>
-                    <span class="text-muted small">Matches a tag's value, so "kneel" finds <code>stance:kneeling</code>.</span>
+                    <span class="text-muted small">
+                        Matches a tag's value, so "kneel" finds <code>stance:kneeling</code> and "left" finds
+                        <code>direction:profile-left</code> — camera angles, stances, directions, ratings and faces are
+                        all tags on the images.
+                    </span>
                 </div>
             </div>
             <div class="d-flex flex-wrap gap-3 align-items-center mt-2">
@@ -97,7 +101,7 @@
                                 <div class="text-truncate fw-semibold" title="@OwnerLabel(tagged)">@OwnerLabel(tagged)</div>
                                 <div class="text-muted text-truncate" title="@tagged.Prompt">@tagged.Prompt</div>
                                 <div class="mt-1">
-                                    <ImageTags ImageId="tagged.Id" Target="ImageTagTarget.AssetLibrary" TagsJson="tagged.TagsJson" />
+                                    <ImageTags ImageId="@tagged.Id" Target="ImageTagTarget.AssetLibrary" TagsJson="@tagged.TagsJson" />
                                 </div>
                                 <a class="btn btn-sm btn-outline-secondary py-0 mt-1" href="/asset-studio/@tagged.AssetId">
                                     Open asset
@@ -386,18 +390,21 @@
         await ReloadAssetsAsync();
     }
 
-    private readonly HashSet<string> _collapsed = new(StringComparer.Ordinal);
+    // Every container starts COLLAPSED (operator request 2026-11-17): the manager opens as a list of owner rows, and
+    // the operator opens the one they came for. The set holds the ids the operator has OPENED, so a fresh page load
+    // shows every row folded.
+    private readonly HashSet<string> _expanded = new(StringComparer.Ordinal);
     private string? _draggingId;
     private string? _dragOverId;
     private string _moveParentId = string.Empty;
 
-    private bool IsExpanded(string assetId) => !_collapsed.Contains(assetId);
+    private bool IsExpanded(string assetId) => _expanded.Contains(assetId);
 
     private void ToggleExpanded(string assetId)
     {
-        if (!_collapsed.Remove(assetId))
+        if (!_expanded.Remove(assetId))
         {
-            _collapsed.Add(assetId);
+            _expanded.Add(assetId);
         }
     }
 

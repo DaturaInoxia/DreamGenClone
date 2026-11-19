@@ -1,0 +1,22 @@
+{
+  "id": "trailer-kitchen-alone",
+  "title": "Trailer - making coffee",
+  "actors": "1M",
+  "closeup": false,
+  "userInput": "Trailer - making coffee",
+  "expected": "Vivid color photograph of one adult man standing at the kitchen counter with a coffee pot in one hand, a mug in the other. The setting is the other man's trailer kitchen, with a counter, a sink and a window. He is wearing a bright red t-shirt and blue jeans. He is fully clothed. Medium shot at eye level across the counter. Soft late-morning daylight, vivid natural colors, saturated natural skin tones and unretouched skin texture, a full-color 35mm photograph, sharp focus.",
+  "neutralScene": "Vivid color photograph of one adult man standing at the kitchen counter with a coffee pot in one hand, a mug in the other. The setting is the other man's trailer kitchen, with a counter, a sink and a window. He is wearing a bright red t-shirt and blue jeans. He is fully clothed. Medium shot at eye level across the counter. Soft late-morning daylight, vivid natural colors, saturated natural skin tones and unretouched skin texture, a full-color 35mm photograph, sharp focus.",
+  "variants": {
+    "krea2": "Vivid color photograph of one adult man standing at the kitchen counter with a coffee pot in one hand, a mug in the other. The setting is the other man's trailer kitchen, with a counter, a sink and a window. He is wearing a bright red t-shirt and blue jeans. He is fully clothed. Medium shot at eye level across the counter. Soft late-morning daylight, vivid natural colors, saturated natural skin tones and unretouched skin texture, a full-color 35mm photograph, sharp focus."
+  },
+  "settings": {
+    "seed": 63010,
+    "steps": 30,
+    "cfg": 5.0,
+    "sampler": "dpmpp_2m_sde",
+    "scheduler": "karras",
+    "denoise": 1.0,
+    "width": 1024,
+    "height": 1152
+  }
+}

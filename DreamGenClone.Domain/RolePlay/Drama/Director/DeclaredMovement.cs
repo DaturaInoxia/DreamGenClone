@@ -122,6 +122,14 @@ public static class DeclaredMovements
             changed = false;
             foreach (var movement in movements)
             {
+                // Only a BOUND role can be brought into the scene. An effect may name a literal agent id instead of a
+                // role (ResolveAgentReference supports it), and that movement is already applied by the committer; it
+                // says nothing about the roles this beat stages, and there is no binding to project it onto.
+                if (!bindings.ContainsKey(movement.Role))
+                {
+                    continue;
+                }
+
                 if (present.Contains(movement.Role))
                 {
                     continue;

@@ -234,12 +234,60 @@ public sealed class DramaPromptBuilderTests
         var contract = Contract("becky", ["knee"]);
         var prompt = DramaPromptBuilder.Build(Request(View("becky"), contract));
 
-        var expected = ContractBuilder.Render(contract).TrimEnd();
+        // The position prompt carries the contract WITHOUT the tempo word band: that band is the shared scene's, and it
+        // is what told a private-only render to fill 200-400 words. The private target replaces it.
+        var expected = ContractBuilder.Render(contract, includeWordTarget: false).TrimEnd();
         Assert.Contains(expected, prompt.Text);
         Assert.Contains("Must include: her hand settles on his", prompt.Text);
         Assert.Contains("Heat ceiling: rung ", prompt.Text);
         Assert.Contains("Must not: explicit anatomy", prompt.Text);
-        Assert.Contains("Words: 200-400", prompt.Text);
+        Assert.Contains("Private words: 20-80", prompt.Text);
+        Assert.DoesNotContain("Words: 200-400", prompt.Text, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// PART 2 acceptance: the interiority is capped hard and small. The private segment is at most two sentences about
+    /// what the character wants, fears or decides right now; atmosphere, backstory and scene description belong to the
+    /// public scene. The position's word budget for private text is the 20-80 private target, not the 200-400 tempo band
+    /// the scene is measured against.
+    /// </summary>
+    [Fact]
+    public void Build_PrivateInstruction_CapsInteriorityAtTwoSentencesOfWantFearDecisionOnly()
+    {
+        var prompt = DramaPromptBuilder.Build(Request(View("becky"), Contract("becky")));
+
+        Assert.Contains("at most two sentences", prompt.SystemText, StringComparison.Ordinal);
+        Assert.Contains(
+            "only about what this character wants, fears or decides right now",
+            prompt.SystemText,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "Atmosphere, backstory recap and scene description belong in the public scene, not in interiority",
+            prompt.SystemText,
+            StringComparison.Ordinal);
+        Assert.Contains("20-80 words", prompt.SystemText, StringComparison.Ordinal);
+
+        var contract = prompt.Sections.Single(section => section.Section == DramaPromptSection.Contract).Body;
+        Assert.Contains("Private words: 20-80", contract, StringComparison.Ordinal);
+        Assert.Contains("at most two sentences", contract, StringComparison.Ordinal);
+        Assert.Contains(
+            "only what this character wants, fears or decides right now",
+            contract,
+            StringComparison.Ordinal);
+
+        // The output format says it too, where the private channel itself is defined.
+        var format = prompt.Sections.Single(section => section.Section == DramaPromptSection.Format).Body;
+        Assert.Contains("at most two sentences", format, StringComparison.Ordinal);
+        Assert.Contains(
+            "only about what they want, fear or decide right now",
+            format,
+            StringComparison.Ordinal);
+        Assert.Contains("No atmosphere, backstory recap or scene description", format, StringComparison.Ordinal);
+
+        // Old vs new: the per-position tempo target the prompt used to demand (200-400) versus the private target.
+        Assert.Equal(new WordRange(200, 400), Contract("becky").WordTarget);
+        Assert.Equal(new WordRange(20, 80), ContractBuilder.PrivateWordTarget);
+        Assert.Equal(80, ContractBuilder.PrivateWordTarget.Max);
     }
 
     [Fact]
@@ -305,6 +353,69 @@ public sealed class DramaPromptBuilderTests
         Assert.DoesNotContain("SECRET-COVERT", prompt.Text);
         Assert.DoesNotContain("f-dean-private", prompt.Text);
         Assert.DoesNotContain("f-dean-covert", prompt.Text);
+    }
+
+    /// <summary>
+    /// LIVE DEFECT 2026-11-19 (session <c>0ebe1b6b</c>, step 3): Dean's prompt presented the guest-room as his PRESENT
+    /// ("Location: guest-room / Present: no one else") while the beat committed him beside Becky in the living-room. The
+    /// prompt is built from the view, and the view must be built for the scene the beat commits in, after the declared
+    /// arrival. A private fact from the room he left is memory, and reads only under PERCEIVED HISTORY.
+    /// </summary>
+    [Fact]
+    public void Build_AnArrivingCharacterSeesTheDestination_AndTheOriginIsOnlyMemory()
+    {
+        var originThought = FactAt(
+            "f-dean-kitchen",
+            "thought",
+            "Private",
+            20,
+            1,
+            ("owner", "dean"),
+            ("thought", "I came up here for a minute of quiet"));
+        var state = DramaFixtures.State(
+            agents:
+            [
+                DramaFixtures.Agent("becky", "wife", location: DramaFixtures.LivingRoom),
+                DramaFixtures.Agent("dean", "other", location: DramaFixtures.Kitchen),
+                DramaFixtures.Agent("host", "background", location: DramaFixtures.LivingRoom),
+            ],
+            facts: [originThought],
+            stepIndex: 2,
+            clockMinute: 29);
+
+        var view = ViewBuilder.Build(new ViewRequest(
+            state,
+            [Position("becky"), Position("dean")],
+            [],
+            [],
+            new SortedDictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["wife"] = "becky",
+                ["other"] = "dean",
+            },
+            [],
+            DramaFixtures.Intentions(),
+            DramaFixtures.LivingRoom,
+            new HistoryWindow(12, 6),
+            new SortedDictionary<string, string>(StringComparer.Ordinal),
+            [],
+            DramaFixtures.Setup(),
+            ["dean"])).Single(candidate => candidate.AgentId == "dean");
+
+        var prompt = DramaPromptBuilder.Build(Request(view, Contract("dean")));
+
+        // The PRESENT section is the destination and the people there, never the room he left.
+        Assert.Contains("Location: living-room", prompt.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Location: kitchen", prompt.Text, StringComparison.Ordinal);
+        Assert.Contains("Present: becky", prompt.Text, StringComparison.Ordinal);
+        Assert.Contains("host", prompt.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Present: no one else", prompt.Text, StringComparison.Ordinal);
+
+        // The old thought is still memory: it appears after the history heading, never as location context.
+        var history = prompt.Text.IndexOf("## PERCEIVED HISTORY", StringComparison.Ordinal);
+        var origin = prompt.Text.IndexOf("I came up here for a minute of quiet", StringComparison.Ordinal);
+        Assert.True(history >= 0, "the prompt must carry a perceived-history section");
+        Assert.True(origin > history, "an origin-room memory must read under PERCEIVED HISTORY, not as the present location");
     }
 
     [Fact]

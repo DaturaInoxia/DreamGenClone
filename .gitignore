@@ -1,3 +1,5 @@
+tmp/*
+.review-harness/*
 # .NET build artifacts
 bin/
 obj/

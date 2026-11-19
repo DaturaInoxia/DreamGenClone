@@ -208,7 +208,7 @@ public static class ThemeStoryletConverter
                                 // Live DRAMA-VER-001: "the moment does not land" was satisfied by writing no attempt at
                                 // all, so the attempt classes keep the attempt wording.
                                 new OutcomeContract(
-                                    [BranchWording.FallsFlatMustInclude(spec.OutcomeClass, landsEffects)],
+                                    [BranchWording.FallsFlatMustInclude(spec.OutcomeClass, landsEffects, IntensityBand(i).Min)],
                                     []),
                                 false),
                         ]),

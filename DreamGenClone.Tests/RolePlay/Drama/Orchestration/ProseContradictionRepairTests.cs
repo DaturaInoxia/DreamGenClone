@@ -106,10 +106,15 @@ public sealed class ProseContradictionRepairTests
         Assert.Equal(2, sceneRequests.Count);
         var repair = sceneRequests[1];
         Assert.Contains("REVISE THIS SCENE", repair, StringComparison.Ordinal);
-        Assert.Contains("the scene showed becky doing this", repair, StringComparison.Ordinal);
+        // Iteration 11: the instruction NAMES the refused fact, quotes the branch's own clause, and asks for a surgical
+        // edit rather than a rewrite - a full rewrite reproduced the violation in three live sessions.
+        Assert.Contains("the scene showed 'forbidden-touch'", repair, StringComparison.Ordinal);
+        Assert.Contains("REFUSED", repair, StringComparison.Ordinal);
         Assert.Contains(ViolatingSpan, repair, StringComparison.Ordinal);
+        Assert.Contains("The beat's words for that branch", repair, StringComparison.Ordinal);
         Assert.Contains("does not land", repair, StringComparison.Ordinal);
-        Assert.Contains("makes the attempt and it does not land", repair, StringComparison.Ordinal);
+        Assert.Contains("SURGICAL FIX, not a rewrite", repair, StringComparison.Ordinal);
+        Assert.Contains("change nothing else", repair, StringComparison.Ordinal);
 
         // Determinism/replay: the repaired step is a normal committed step and replays to its own hash.
         var replay = await harness.Replayer.ReplayToAsync(DramaStepHarness.SessionId, step.StepIndex);
@@ -143,21 +148,28 @@ public sealed class ProseContradictionRepairTests
 
         var result = await harness.Orchestrator.PlayStepAsync(DramaStepHarness.SessionId);
 
-        Assert.Equal(DramaStepStatus.Failed, result.Status);
-        Assert.Equal("DRAMA-EXT-001", result.FailureCode);
-        Assert.Contains("proseContradiction", result.FailureMessage, StringComparison.Ordinal);
-        Assert.Contains("failed reconciliation", result.FailureMessage, StringComparison.Ordinal);
+        // ITERATION 11, stage 2: when the ONLY surviving contradiction is "the prose showed the outcome the plan
+        // refused", the plan wins and the step COMMITS with a named deviation - a session must never die on this class.
+        Assert.Equal(DramaStepStatus.Committed, result.Status);
+        var committed = Assert.Single(await harness.Db.Journal.LoadCommittedStepsAsync(DramaStepHarness.SessionId));
+        Assert.Equal(DramaStepStatus.Committed, committed.Status);
 
-        // Nothing committed, and the failed row names the reconcile stage (the original failure path).
-        Assert.Empty(await harness.Db.Journal.LoadCommittedStepsAsync(DramaStepHarness.SessionId));
-        var failed = Assert.Single(await harness.Db.Journal.LoadStepsAsync(DramaStepHarness.SessionId));
-        Assert.Equal(DramaStepStatus.Failed, failed.Status);
-        using var failure = JsonDocument.Parse(failed.FailureJson!);
-        Assert.Equal("DRAMA-EXT-001", failure.RootElement.GetProperty("code").GetString());
-        Assert.Equal("reconcile", failure.RootElement.GetProperty("stage").GetString());
+        // The prose fact was NOT committed (the plan's decision stands) and the deviation is journaled with its code.
+        using var verification = JsonDocument.Parse(committed.VerificationJson!);
+        var deviation = Assert.Single(
+            verification.RootElement.GetProperty("reconciliation").GetProperty("deviations").EnumerateArray());
+        var evidence = deviation.GetProperty("evidence").GetString()!;
+        Assert.Contains("DRAMA-EXT-010", evidence, StringComparison.Ordinal);
+        Assert.Contains("proseDeviationCommitted", evidence, StringComparison.Ordinal);
+        Assert.Contains("falls-flat", evidence, StringComparison.Ordinal);
+        Assert.Contains(ViolatingSpan, evidence, StringComparison.Ordinal);
 
-        // The budget was spent: two passes, each with the contradiction recorded, and exactly one scene repair.
-        using var verification = JsonDocument.Parse(failed.VerificationJson!);
+        // The prose fact itself stayed rejected, so the committed state keeps the plan's decision.
+        Assert.NotEqual(
+            0,
+            verification.RootElement.GetProperty("reconciliation").GetProperty("rejected").GetArrayLength());
+
+        // The budget was still spent: two passes, each with the contradiction recorded, and exactly one scene repair.
         Assert.Equal(2, verification.RootElement.GetProperty("attempts").GetArrayLength());
         Assert.Equal(2, SceneRequests(harness).Count);
     }

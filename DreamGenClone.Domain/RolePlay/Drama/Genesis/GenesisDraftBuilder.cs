@@ -1013,7 +1013,49 @@ public static class GenesisDraftBuilder
                 new GenesisProvenance(GenesisSource.Preset, build.Seed.MarriagePresetRef, null, null);
         }
 
+        // Every directed dyad, including the marriage dyads the couple loop just created, gets the directional seed
+        // after its origins, compatibility chemistry, and couple values are all in place (ARCHITECTURE-V2 10.1).
+        DeriveAttractions(input, rng, celState, agents, couples, dyads, provenance);
         return dyads;
+    }
+
+    /// <summary>
+    /// Derives every directed dyad's attraction. <paramref name="dyads"/> is a <see cref="SortedDictionary{TKey,TValue}"/>
+    /// (ordinal by directed key), so the iteration order is stable; each direction records its own
+    /// <c>genesis.attraction</c> draw, keyed by the pair, so the value is order-independent as well.
+    /// </summary>
+    private static void DeriveAttractions(
+        GenesisInput input,
+        GenesisRng rng,
+        GenesisCelState celState,
+        SortedDictionary<string, AgentSeed> agents,
+        IReadOnlyList<CoupleBuild> couples,
+        SortedDictionary<string, MutableDyad> dyads,
+        SortedDictionary<string, GenesisProvenance> provenance)
+    {
+        var marriages = new SortedDictionary<string, CoupleSeed>(StringComparer.Ordinal);
+        foreach (var couple in couples)
+        {
+            marriages[GenesisCollections.OrderedKey(couple.Seed.A, couple.Seed.B)] = couple.Seed;
+        }
+
+        foreach (var pair in dyads)
+        {
+            var dyad = pair.Value;
+            var chemistry = GenesisAttraction.Chemistry(input, celState, dyad.A, dyad.B, dyad.Vector);
+            marriages.TryGetValue(GenesisCollections.OrderedKey(dyad.A, dyad.B), out var marriage);
+            dyad.Vector["attraction"] = GenesisAttraction.Derive(
+                agents[dyad.A],
+                agents[dyad.B],
+                chemistry,
+                input.Engine.GenesisClickSpread,
+                rng,
+                marriage,
+                dyad.Vector);
+            provenance["dyad." + pair.Key + ".dimensions.attraction"] =
+                new GenesisProvenance(GenesisSource.Genesis, "attraction:" + dyad.A + "|" + dyad.B, null, null);
+            celState.Dyads[pair.Key] = dyad.ToSeed();
+        }
     }
 
     internal static MutableDyad CreateOriginDyad(
@@ -1062,21 +1104,18 @@ public static class GenesisDraftBuilder
         }
 
         celState.Dyads[key] = dyad.ToSeed();
-        ApplyCompatibility(input, rng, celState, provenance, a, b, vector, key);
-
-        var uniform = rng.Uniform(GenesisRng.ClickStream, "click:" + key);
-        var variance = input.Engine.GenesisClickSpread * ((uniform * 2m) - 1m);
-        vector["attraction"] = Clamp(vector["attraction"] + variance);
-        provenance["dyad." + key + ".dimensions.attraction"] =
-            new GenesisProvenance(GenesisSource.Genesis, GenesisRng.ClickStream, rng.LastIndex(GenesisRng.ClickStream), null);
-
+        ApplyCompatibility(input, celState, provenance, a, b, vector, key);
         celState.Dyads[key] = dyad.ToSeed();
         return dyad;
     }
 
-    private static void ApplyCompatibility(
+    /// <summary>
+    /// W10: the compatibility rules' effects on one dyad. The attraction effects are the "chemistry" the directional
+    /// derivation reads; the other dimensions (trust, closeness, ...) are written here once. <see cref="GenesisAttraction"/>
+    /// runs the same rules against a scratch vector to recompute the chemistry on a profile change.
+    /// </summary>
+    internal static void ApplyCompatibility(
         GenesisInput input,
-        GenesisRng rng,
         GenesisCelState celState,
         SortedDictionary<string, GenesisProvenance> provenance,
         string a,

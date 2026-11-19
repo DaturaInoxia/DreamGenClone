@@ -10,14 +10,10 @@ Physical contact the situation forbids and that carries sexual intent (a is the 
 
 ## Source
 - legacy: RPThemeSemanticEventMappings#0D6ECAE32C9A7EF22E0204FF9B2558C5 (forbidden-touch)
-- legacy: RPThemeSemanticEventMappings#21ef4756f33d4ac795d898afda13fbb3 (forbidden-touch)
-- legacy: RPThemeSemanticEventMappings#2410AE869EF5945089E6BEB70A84D18C (forbidden-touch)
-- legacy: RPThemeSemanticEventMappings#26C8ED55A125077C752EAA65485686A8 (forbidden-touch)
-- legacy: RPThemeSemanticEventMappings#5408cfb66976481682878a1a2cbfd4bb (forbidden-touch)
-- legacy: RPThemeSemanticEventMappings#7F5EDB44B10781031CCBC2FFA0C121E7 (forbidden-touch)
+- legacy: RPThemeSemanticEventMappings#21ef4756f33d4ac795d898afda13fbb3,2410AE869EF5945089E6BEB70A84D18C,26C8ED55A125077C752EAA65485686A8,EDFEFA1DD26C97F24B38F38489C09D6D (forbidden-touch)
+- legacy: RPThemeSemanticEventMappings#5408cfb66976481682878a1a2cbfd4bb,7F5EDB44B10781031CCBC2FFA0C121E7 (forbidden-touch)
 - legacy: RPThemeSemanticEventMappings#854762ADB6F178D21AF11D7D9862F933 (forbidden-touch)
 - legacy: RPThemeSemanticEventMappings#B1DF9AE12BDF66957E36ED2410155848 (forbidden-touch)
-- legacy: RPThemeSemanticEventMappings#EDFEFA1DD26C97F24B38F38489C09D6D (forbidden-touch)
 - legacy: RPThemeSemanticEventMappings#bd25ea13752143eaaa3ae18537d938ca (forbidden-touch)
 - legacy: RPThemeSemanticEventMappings#ex-sem-5 (forbidden-touch)
 - legacy: RPThemeSemanticEventMappings#exv2-sem-4 (forbidden-touch)

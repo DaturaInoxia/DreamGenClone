@@ -18,24 +18,33 @@ using DreamGenClone.Web.Application.Sessions;
 using DreamGenClone.Web.Domain.Scenarios;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit.Abstractions;
+using ArcRecognizerPayload = DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads.ArcRecognizer;
 
 namespace DreamGenClone.Tests.RolePlay.Drama.Content;
 
 /// <summary>
-/// ARCHITECTURE-V2 section 16.1 rule 4 (amended 2026-11-10, second amendment): a departure with no destination is a
-/// departure from the room, not from the story.
+/// ARCHITECTURE-V2 section 16.1 rule 4 (amended 2026-11-10, second and fourth amendments): a departure with no
+/// destination is a departure from the room, not from the story, and PROSE may not take a principal off stage at all.
 /// <para>
-/// THE DEFECT (measured, session <c>3b52193b-96f6-4dd5-a29e-4a307195c101</c>): the prologue's prose said the pair left
-/// the room and went up, extraction reported <c>left</c> with no <c>loc</c>, and the old rule read that as "off stage".
-/// Becky and Ken were <c>LocationId</c> null from step 2 onward, 82 of about 116 candidates failed eligibility with
-/// <c>presence:scene</c>, and nine of twelve committed beats were <c>ambient.*</c>/<c>world.*</c> because nothing else
-/// could be cast. No error, no warning: a party of ghosts.
+/// THE FIRST DEFECT (measured, session <c>3b52193b-96f6-4dd5-a29e-4a307195c101</c>): the prologue's prose said the pair
+/// left the room and went up, extraction reported <c>left</c> with no <c>loc</c>, and the old rule read that as "off
+/// stage". Becky and Ken were <c>LocationId</c> null from step 2 onward, 82 of about 116 candidates failed eligibility
+/// with <c>presence:scene</c>, and nine of twelve committed beats were <c>ambient.*</c>/<c>world.*</c> because nothing
+/// else could be cast. No error, no warning: a party of ghosts.
 /// </para>
 /// <para>
-/// These tests drive the REAL pack through the REAL orchestrator with the same deterministic doubles the soak uses. The
-/// live prologue is replayed verbatim (its extraction answer reports a bare <c>left</c> for Becky and Ken); an
-/// equivalent OFF-STAGE state is produced with the explicit <c>loc: "off-stage"</c> signal, and the two eligibility
-/// reports are compared.
+/// THE BLOCKER (measured, session <c>a227cf3b-e60d-42de-aabc-7a9c8884655c</c>): step 13's extraction reported
+/// <c>moved {a: Becky, loc: "off-stage"}</c> and <c>moved {a: Ken, loc: "off-stage"}</c> with provenance <c>Prose</c>.
+/// From step 14 to the end Becky and Ken were <c>LocationId</c> null, Dean was in the game room, and every remaining beat
+/// was <c>world.*</c>/<c>bg.*</c>: ten beats of background activity because no character storylet could be cast. The
+/// extraction prompt had offered <c>off-stage</c> as the way to express a real exit, so the extractor used it. That
+/// offer is gone, and the committer refuses a prose-originated off-stage destination for a principal
+/// (<c>DRAMA-PRES-007</c>): nobody moves, the fact still commits, and the refusal is journaled like every other
+/// <c>DRAMA-PRES-*</c> rejection. An engine/effect-authored exit still works, and a background character may still leave
+/// the page.
+/// </para>
+/// <para>
+/// These tests drive the REAL pack through the REAL orchestrator with the same deterministic doubles the soak uses.
 /// </para>
 /// </summary>
 public sealed class DepartureStarvationTests
@@ -51,6 +60,7 @@ public sealed class DepartureStarvationTests
     private const string DeanAgent = "a9e0782a-137e-4016-8e9c-d99fdc16a94e";
     private const string KenAgent = "e5043e83-e414-4ced-9f79-239623df0ab3";
     private const string ScenarioId = "a3f6e87d-a6b0-4161-9888-efec7db35039";
+    private const string TestGuardArcId = "test.guard.arc";
 
     /// <summary>
     /// THE live case, before the fix: the prologue's extraction says both principals <c>left</c> with no destination.
@@ -62,7 +72,7 @@ public sealed class DepartureStarvationTests
     public async Task PrologueThatSaysLeftWithNoDestination_LeavesThePrincipalsWhereTheyWere_AndTheNextBeatCastsThem()
     {
         await using var db = await SeedRealPackAsync();
-        var live = await CreateSessionAsync(db, seed: 1313, left: LeftWithNoDestination);
+        var live = await CreateSessionAsync(db, seed: 1313, fact: LeftWithNoDestination);
         var harness = live.Harness;
 
         var prologue = await harness.Orchestrator.PlayStepAsync(DramaStepRequest.Continue(live.SessionId));
@@ -99,92 +109,99 @@ public sealed class DepartureStarvationTests
     }
 
     /// <summary>
-    /// The eligibility measurement: the same post-prologue shape with the two principals OFF STAGE (the old inferred
-    /// state, produced here with the explicit off-stage destination) against the live case's fixed state. The report
-    /// prints the eligible counts and the <c>presence:*</c> failure counts for both.
+    /// THE blocker, measured live: the extraction reports <c>moved {a: Becky, loc: "off-stage"}</c> and the same for Ken,
+    /// both with <c>Prose</c> provenance. The committer refuses both movements as <c>DRAMA-PRES-007</c>, so the two
+    /// principals stay where the prologue put them, the facts still commit, and the next beat can cast them. The
+    /// eligible-cast count printed here is the "after" number; the live session's step-14 report is the "before" (0).
     /// </summary>
     [Fact]
-    public async Task FixedState_HasCastStoryletsEligible_WhereTheEquivalentOffStageStateDoesNot()
+    public async Task PrologueThatSaysMovedOffStage_LeavesThePrincipalsWhereTheyWere_AndTheNextBeatCastsThem()
     {
         await using var db = await SeedRealPackAsync();
+        var live = await CreateSessionAsync(db, seed: 1313, fact: Moved);
+        var harness = live.Harness;
 
-        var fixedState = await CreateSessionAsync(db, seed: 1313, left: LeftWithNoDestination);
-        var prologueFixed = await fixedState.Harness.Orchestrator.PlayStepAsync(
-            DramaStepRequest.Continue(fixedState.SessionId));
-        Assert.True(prologueFixed.Status == DramaStepStatus.Committed, prologueFixed.FailureMessage);
-        var fixedBeat = await fixedState.Harness.Orchestrator.PlayStepAsync(
-            DramaStepRequest.Continue(fixedState.SessionId));
-        Assert.True(fixedBeat.Status == DramaStepStatus.Committed, fixedBeat.FailureMessage);
-        var fixedReport = await LoadEligibilityAsync(db, fixedState.SessionId, fixedBeat.StepIndex);
-
-        var offStageState = await CreateSessionAsync(db, seed: 1313, left: ExplicitOffStage);
-        var prologueOffStage = await offStageState.Harness.Orchestrator.PlayStepAsync(
-            DramaStepRequest.Continue(offStageState.SessionId));
-        Assert.True(prologueOffStage.Status == DramaStepStatus.Committed, prologueOffStage.FailureMessage);
-        var offStageReplay = await offStageState.Harness.Replayer.ReplayToAsync(
-            offStageState.SessionId,
-            prologueOffStage.StepIndex);
-        Assert.Null(offStageReplay.State.Agents[BeckyAgent].LocationId);
-        Assert.Null(offStageReplay.State.Agents[KenAgent].LocationId);
-        var offStageBeat = await offStageState.Harness.Orchestrator.PlayStepAsync(
-            DramaStepRequest.Continue(offStageState.SessionId));
-        Assert.True(offStageBeat.Status == DramaStepStatus.Committed, offStageBeat.FailureMessage);
-        var offStageReport = await LoadEligibilityAsync(db, offStageState.SessionId, offStageBeat.StepIndex);
-
-        var fixedCounts = Summarize(fixedReport);
-        var offStageCounts = Summarize(offStageReport);
-
-        // The acceptance's before/after record.
-        _output.WriteLine("after the fix (live prologue, bare left): " + fixedCounts);
-        _output.WriteLine("equivalent off-stage state (explicit left, no fix): " + offStageCounts);
-
-        // The comparison this suite exists for: a run after the fix has the principals and the cast beats again.
-        Assert.True(
-            fixedCounts.CastEligible > offStageCounts.CastEligible,
-            $"cast storylets eligible: fixed {fixedCounts.CastEligible} vs off-stage {offStageCounts.CastEligible}"
-            + Environment.NewLine + fixedCounts + Environment.NewLine + offStageCounts);
-        Assert.True(
-            fixedCounts.PresenceFailures < offStageCounts.PresenceFailures,
-            $"presence failures: fixed {fixedCounts.PresenceFailures} vs off-stage {offStageCounts.PresenceFailures}");
-        Assert.True(fixedCounts.Eligible > offStageCounts.Eligible);
-        Assert.Contains(offStageReport.Candidates, candidate =>
-            candidate.Failed.Any(failure => failure.StartsWith("presence:", StringComparison.Ordinal)));
-    }
-
-    /// <summary>
-    /// The guard that should have caught the live defect: a commit that leaves EVERY principal off stage (here only the
-    /// background host remains) is never silent. The step still commits (an ending may legitimately empty the stage),
-    /// but it emits a warning <c>DramaCastOffStage</c> naming the principals and journals the deviation under the seeded
-    /// Presence policy.
-    /// </summary>
-    [Fact]
-    public async Task CommitThatLeavesOnlyBackgroundCast_EmitsCastOffStageWarning_AndStillCommits()
-    {
-        const string sceneLine = "leave a room without explaining it";
-        var extraction = new CheckConfirmingExtractionClient(
-            FirstRunFixture.AspectExtraction(FirstRunFixture.PrologueAspectCodes),
-            extractionByStep: step => step == 1
-                ? Facts(
-                    Left("becky", "off-stage", sceneLine),
-                    Left("ken", "off-stage", sceneLine),
-                    Left("dean", "off-stage", sceneLine))
-                : null);
-
-        await using var harness = await FirstRunFixture.CreateAsync(
-            autoAcceptGenesis: false,
-            extractionCompletion: extraction);
-        await SeedLeftFactTypeAsync(harness.Db);
-        await harness.Service.AutoAcceptGenesisAsync(FirstRunFixture.SessionId);
-
-        var prologue = await harness.Orchestrator.PlayStepAsync(FirstRunFixture.SessionId);
-
-        // Never a step failure: all principals off stage is legitimate at the very end of a story.
+        var prologue = await harness.Orchestrator.PlayStepAsync(DramaStepRequest.Continue(live.SessionId));
         Assert.True(
             prologue.Status == DramaStepStatus.Committed,
             $"{prologue.FailureCode}: {prologue.FailureMessage}");
 
-        var step = (await harness.Db.Journal.LoadCommittedStepsAsync(FirstRunFixture.SessionId))
+        var afterPrologue = await harness.Replayer.ReplayToAsync(live.SessionId, prologue.StepIndex);
+        Assert.Equal("guest-room", afterPrologue.State.Agents[BeckyAgent].LocationId);
+        Assert.Equal("guest-room", afterPrologue.State.Agents[KenAgent].LocationId);
+
+        // The prose movement was refused by name, not silently ignored, and the fact itself still committed.
+        var step = (await db.Journal.LoadCommittedStepsAsync(live.SessionId))
             .Single(candidate => candidate.StepIndex == prologue.StepIndex);
+        using (var verification = JsonDocument.Parse(step.VerificationJson!))
+        {
+            var rejections = verification.RootElement.GetProperty("presenceRejections");
+            Assert.Equal(2, rejections.GetArrayLength());
+            Assert.All(
+                rejections.EnumerateArray(),
+                rejection => Assert.Equal("DRAMA-PRES-007", rejection.GetProperty("code").GetString()));
+        }
+
+        // The committed facts still carry the prose claim (the prose happened; only its address was refused).
+        var committedFacts = await db.Journal.LoadFactsAsync(live.SessionId);
+        Assert.Equal(2, committedFacts.Count(fact =>
+            string.Equals(fact.FactTypeId, "moved", StringComparison.Ordinal)
+            && string.Equals(fact.Provenance, "Prose", StringComparison.Ordinal)));
+
+        // The next beat's eligibility report is the live shape's answer: a cast beat binding the principals is
+        // selectable again. The live step-14 state had 0 cast-eligible storylets; this is the "after" measurement.
+        var next = await harness.Orchestrator.PlayStepAsync(DramaStepRequest.Continue(live.SessionId));
+        Assert.True(next.Status == DramaStepStatus.Committed, $"{next.FailureCode}: {next.FailureMessage}");
+        var report = await LoadEligibilityAsync(db, live.SessionId, next.StepIndex);
+        var counts = Summarize(report);
+        _output.WriteLine("after the fix (live moved/off-stage prologue, refused): " + counts);
+        Assert.True(counts.CastEligible > 0, "no cast storylet is eligible after the off-stage prose was refused: "
+            + counts);
+        Assert.Contains(
+            CastCandidates(report),
+            candidate => candidate.Bindings.Values.Contains(BeckyAgent, StringComparer.Ordinal)
+                || candidate.Bindings.Values.Contains(KenAgent, StringComparer.Ordinal));
+    }
+
+    /// <summary>
+    /// The every-principal case is kept: a commit that leaves EVERY principal off stage (here only the background host
+    /// remains) is never silent. The exit is ENGINE-authored here - a storylet's own effect takes all three principals
+    /// off stage - because the fourth amendment forbids PROSE from doing it. That also proves the engine/effect path
+    /// still works. The step still commits (an ending may legitimately empty the stage), emits
+    /// <c>DramaCastOffStage</c> naming the principals, and journals the deviation under the seeded Presence policy.
+    /// </summary>
+    [Fact]
+    public async Task EngineAuthoredExitOfEveryPrincipal_EmitsCastOffStageWarning_AndStillCommits()
+    {
+        await using var harness = await FirstRunFixture.CreateAsync(
+            autoAcceptGenesis: false,
+            extractionCompletion: new CheckConfirmingExtractionClient(
+                FirstRunFixture.AspectExtraction(FirstRunFixture.PrologueAspectCodes)));
+        await SeedLeftFactTypeAsync(harness.Db);
+        await SeedGuardStoryletAsync(
+            harness.Db,
+            "test.evacuate.all",
+            FirstRunFixture.RecognizerId,
+            "living-room",
+            DepartOffStage("becky"),
+            DepartOffStage("ken"),
+            DepartOffStage("dean"));
+        await harness.Service.AutoAcceptGenesisAsync(FirstRunFixture.SessionId);
+
+        var prologue = await harness.Orchestrator.PlayStepAsync(FirstRunFixture.SessionId);
+        Assert.True(
+            prologue.Status == DramaStepStatus.Committed,
+            $"{prologue.FailureCode}: {prologue.FailureMessage}");
+
+        var evacuation = await harness.Orchestrator.PlayStepAsync(Picked(
+            FirstRunFixture.SessionId,
+            "test.evacuate.all"));
+        Assert.True(
+            evacuation.Status == DramaStepStatus.Committed,
+            $"{evacuation.FailureCode}: {evacuation.FailureMessage}");
+
+        var step = (await harness.Db.Journal.LoadCommittedStepsAsync(FirstRunFixture.SessionId))
+            .Single(candidate => candidate.StepIndex == evacuation.StepIndex);
         var replay = await harness.Replayer.ReplayToAsync(FirstRunFixture.SessionId, step.StepIndex);
         Assert.All(
             new[] { "becky", "dean", "ken" },
@@ -219,7 +236,68 @@ public sealed class DepartureStarvationTests
             var deviation = Assert.Single(deviations);
             Assert.Equal(nameof(VerificationClass.Presence), deviation.GetProperty("class").GetString());
             Assert.Equal(nameof(VerifierAction.AcceptWithDeviation), deviation.GetProperty("policy").GetString());
+            Assert.Contains("every principal character is off stage", deviation.GetProperty("evidence").GetString()!);
         }
+    }
+
+    /// <summary>
+    /// THE widened guard, on the REAL pack: the dangerous shape is not the empty stage but a principal the story
+    /// depends on leaving it. A storylet's own effect takes Becky (and only Becky) off stage while an active arc is bound
+    /// to her; the warning fires and names her, with Dean and Ken still on stage - the live session's shape.
+    /// </summary>
+    [Fact]
+    public async Task ActiveArcBoundPrincipalOffStage_EmitsCastOffStageWarning_AndNamesHer()
+    {
+        await using var db = await SeedRealPackAsync();
+        await SeedGuardArcAsync(db);
+        await SeedGuardStoryletAsync(
+            db,
+            "test.evacuate.becky",
+            TestGuardArcId,
+            "guest-room",
+            DepartOffStage(BeckyAgent));
+        var live = await CreateSessionAsync(db, seed: 1313, fact: null);
+        var harness = live.Harness;
+
+        var prologue = await harness.Orchestrator.PlayStepAsync(DramaStepRequest.Continue(live.SessionId));
+        Assert.True(prologue.Status == DramaStepStatus.Committed, prologue.FailureMessage);
+
+        var evacuation = await harness.Orchestrator.PlayStepAsync(Picked(live.SessionId, "test.evacuate.becky"));
+        Assert.True(
+            evacuation.Status == DramaStepStatus.Committed,
+            $"{evacuation.FailureCode}: {evacuation.FailureMessage}");
+
+        var step = (await db.Journal.LoadCommittedStepsAsync(live.SessionId))
+            .Single(candidate => candidate.StepIndex == evacuation.StepIndex);
+        var replay = await harness.Replayer.ReplayToAsync(live.SessionId, evacuation.StepIndex);
+        Assert.Null(replay.State.Agents[BeckyAgent].LocationId);
+        Assert.NotNull(replay.State.Agents[KenAgent].LocationId);
+        Assert.NotNull(replay.State.Agents[DeanAgent].LocationId);
+
+        // The arc the guard depends on is active and bound to Becky: the story still needs her.
+        Assert.Contains(replay.State.Arcs, arc =>
+            arc.Basin is null && arc.Bindings.Values.Contains(BeckyAgent, StringComparer.Ordinal));
+
+        var warning = Assert.Single(harness.Sink.Events, record => record.EventKind == "DramaCastOffStage");
+        Assert.Equal("Warning", warning.Severity);
+        using var metadata = JsonDocument.Parse(warning.MetadataJson);
+        var named = metadata.RootElement.GetProperty("agents")
+            .EnumerateArray()
+            .Select(agent => agent.GetProperty("agentId").GetString())
+            .ToList();
+        Assert.Equal(new[] { BeckyAgent }, named);
+        Assert.True(metadata.RootElement.GetProperty("countedAsDeviation").GetBoolean());
+
+        // The all-principals case did NOT fire here: only one principal left the stage.
+        using var verification = JsonDocument.Parse(step.VerificationJson!);
+        var evidence = verification.RootElement
+            .GetProperty("reconciliation")
+            .GetProperty("deviations")
+            .EnumerateArray()
+            .Select(deviation => deviation.GetProperty("evidence").GetString()!)
+            .Single(text => text.StartsWith("castOffStage:", StringComparison.Ordinal));
+        Assert.Contains("bound to an active arc", evidence, StringComparison.Ordinal);
+        Assert.DoesNotContain("every principal", evidence, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -273,7 +351,7 @@ public sealed class DepartureStarvationTests
     private static async Task<RealSession> CreateSessionAsync(
         DramaTestDb db,
         long seed,
-        Func<string, string, string> left)
+        Func<string, string, string>? fact)
     {
         var scenario = new Scenario
         {
@@ -306,11 +384,11 @@ public sealed class DepartureStarvationTests
 
         var extraction = new CheckConfirmingExtractionClient(
             FirstRunFixture.AspectExtraction(FirstRunFixture.PrologueAspectCodes),
-            extractionByStep: step => step == 1
+            extractionByStep: step => step == 1 && fact is not null
                 ? FirstRunFixture.AspectExtraction(
                     FirstRunFixture.PrologueAspectCodes,
-                    left(BeckyAgent, "leave a room without explaining it"),
-                    left(KenAgent, "leave a room without explaining it"))
+                    fact(BeckyAgent, "leave a room without explaining it"),
+                    fact(KenAgent, "leave a room without explaining it"))
                 : null);
         var harness = FirstRunFixture.BuildService(
             db,
@@ -321,13 +399,19 @@ public sealed class DepartureStarvationTests
         return new RealSession(db, created.SessionId, harness);
     }
 
+    /// <summary>The original live shape: a prose-originated <c>left</c> fact with no destination (fact type Depart).</summary>
     private static string LeftWithNoDestination(string agentId, string evidence)
-        => Left(agentId, destination: null, evidence);
+        => Fact(agentId, "left", destination: null, evidence);
 
-    private static string ExplicitOffStage(string agentId, string evidence)
-        => Left(agentId, "off-stage", evidence);
+    /// <summary>One prose-originated <c>moved</c> fact, the live blocker's shape (fact type Move).</summary>
+    private static string Moved(string agentId, string evidence)
+        => Fact(agentId, "moved", "off-stage", evidence);
 
-    private static string Left(string agentId, string? destination, string evidence)
+    /// <summary>One engine-authored <c>left</c> effect that takes the given agent off stage (fact type Depart).</summary>
+    private static string DepartOffStage(string agentId)
+        => "fact('left', {a: '" + agentId + "', loc: 'off-stage'}, channel: 'Public')";
+
+    private static string Fact(string agentId, string factTypeId, string? destination, string evidence)
     {
         var args = new SortedDictionary<string, object>(StringComparer.Ordinal) { ["a"] = agentId };
         if (destination is not null)
@@ -339,7 +423,7 @@ public sealed class DepartureStarvationTests
             new
             {
                 agentId,
-                factTypeId = "left",
+                factTypeId,
                 plannedCheckId = (string?)null,
                 args,
                 channel = "Public",
@@ -349,7 +433,85 @@ public sealed class DepartureStarvationTests
             DramaJson.Options);
     }
 
-    private static string Facts(params string[] facts) => "{\"facts\":[" + string.Join(",", facts) + "]}";
+    /// <summary>The forced-storylet request (the steer path), so the engine-authored exit is deterministic.</summary>
+    private static DramaStepRequest Picked(string sessionId, string storyletId)
+        => new(
+            sessionId,
+            new SortedDictionary<string, string>(StringComparer.Ordinal),
+            storyletId);
+
+    /// <summary>
+    /// Seeds the test's own arc recognizer INTO the real pack: one role, one milestone. A storylet's declared milestone
+    /// then creates an ACTIVE instance bound to every agent the role accepts, which is what "the story depends on them"
+    /// means at the commit boundary.
+    /// </summary>
+    private static async Task SeedGuardArcAsync(DramaTestDb db)
+    {
+        var payload = JsonSerializer.Serialize(
+            new ArcRecognizerPayload(
+                [new ArcRole("wife", "true")],
+                [new Milestone("engaged", "they engaged", false, "true")],
+                null,
+                [
+                    new Basin("kept", "kept", "ending.kept", "false", []),
+                    new Basin("left", "left", "ending.left", "false", []),
+                ],
+                new UnnamedBasin("nothing happened", ["closing:unnamed"])),
+            DramaJson.Options);
+        await db.Catalog.SeedAsync(new DramaCatalogEntry(
+            CatalogKinds.ArcRecognizer,
+            TestGuardArcId,
+            0,
+            "Global",
+            DramaCatalogStatus.Active,
+            DramaCatalogOrigin.ContentPack,
+            "test-guard",
+            TestGuardArcId,
+            "A test recognizer with one always-bound role.",
+            "[]",
+            payload,
+            "hash-ArcRecognizer-" + TestGuardArcId,
+            DateTime.UtcNow,
+            "seeder:test-guard"));
+    }
+
+    /// <summary>
+    /// Seeds a world storylet whose own effects take the named agents off stage and whose declared milestone creates an
+    /// active arc instance. Its exit is Engine-authored, so the fourth amendment does not refuse it.
+    /// </summary>
+    private static async Task SeedGuardStoryletAsync(
+        DramaTestDb db,
+        string storyletId,
+        string recognizerId,
+        string locationId,
+        params string[] effects)
+    {
+        var payload = DramaFixtures.MakeStorylet(
+            storyletId,
+            initiatorRole: "wife",
+            world: false,
+            roles: [DramaFixtures.Role("wife")],
+            tags: ["agenda:socialize"],
+            effects: effects,
+            milestones: [new StoryletMilestone(recognizerId, "engaged", null)],
+            cooldown: new StoryletCooldown(null, 1, new StoryletScope()),
+            location: locationId);
+        await db.Catalog.SeedAsync(new DramaCatalogEntry(
+            CatalogKinds.Storylet,
+            storyletId,
+            0,
+            "Global",
+            DramaCatalogStatus.Active,
+            DramaCatalogOrigin.ContentPack,
+            "test-guard",
+            storyletId,
+            "A test beat that declares its own exit.",
+            "[]",
+            JsonSerializer.Serialize(payload.Payload, DramaJson.Options),
+            "hash-Storylet-" + storyletId,
+            DateTime.UtcNow,
+            "seeder:test-guard"));
+    }
 
     private static async Task<EligibilityReport> LoadEligibilityAsync(
         DramaTestDb db,

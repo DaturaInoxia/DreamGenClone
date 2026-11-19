@@ -45,6 +45,9 @@ public static class GenesisDimensions
         "disposition.jealousy", "disposition.compersion", "disposition.receptivity",
         "disposition.boundaryFirmness", "disposition.attachment", "disposition.sociability",
         "drive.pursuit", "drive.persistence", "sex.libido",
+        // Appeal is the stable, other-directed half of attraction (10.1): a personality preset authors it, and the
+        // directional derivation reads it as the target of every dyad.
+        "appeal",
         "affect.arousal", "affect.guilt", "affect.thrill", "affect.tension", "affect.jealousy",
         "affect.intoxication", "affect.confidence",
     };

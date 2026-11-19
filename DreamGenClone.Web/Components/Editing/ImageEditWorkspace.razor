@@ -3,6 +3,7 @@
 @using DreamGenClone.Domain.ModelManager
 @using DreamGenClone.Domain.RolePlay
 @using DreamGenClone.Web.Application.RolePlay
+@using DreamGenClone.Web.Application.ModelManager
 @using DreamGenClone.Web.Application.RolePlay.Editing
 @using DreamGenClone.Web.Application.RolePlay.ImageStep
 @using DreamGenClone.Web.Application.RolePlay.Models
@@ -14,6 +15,7 @@
 @inject IImageWorkflowTemplateService WorkflowTemplates
 @inject IImagePresetService ImagePresets
 @inject IReferenceStrategyResolver ReferenceStrategies
+@inject IIdentityEditModelCatalog IdentityEditModels
 @inject IMediaEditHeadMeasurementService HeadMeasurements
 @inject IJSRuntime JS
 @inject NavigationManager Nav
@@ -766,6 +768,37 @@ else
                             <strong>Apply identity by edit</strong>
                         </div>
                     </div>
+                    @* WHICH checkpoint runs the face pass. A correction re-decodes the whole frame, so the family that
+                       rendered the image is the one that leaves everything else alone; another family is a legitimate
+                       choice, which is why the list is offered and the source's own row is preselected. *@
+                    <div class="border rounded p-3 mt-2 mb-3" aria-label="Identity editor checkpoint">
+                        <label class="form-label small mb-1" for="@IdentityCheckpointSelectId">Identity editor checkpoint</label>
+                        @if (_identityCheckpointChoices.Count == 0)
+                        {
+                            @* An empty list is either a configuration gap or a listing failure; the two must not look alike. *@
+                            <div class="small @(string.IsNullOrWhiteSpace(_identityCheckpointNote) ? "text-muted" : "text-warning")">
+                                @if (string.IsNullOrWhiteSpace(_identityCheckpointNote))
+                                {
+                                    <text>
+                                        No identity-capable editor checkpoint is configured. A face-only pass needs an editor model that
+                                        declares a qualified native-reference identity strategy and carries no camera adapter.
+                                    </text>
+                                }
+                                else
+                                {
+                                    @_identityCheckpointNote
+                                }
+                            </div>
+                        }
+                        else
+                        {
+                            <ModelPicker Id="@IdentityCheckpointSelectId"
+                                         Choices="_identityCheckpointChoices"
+                                         @bind-SelectedModelId="_selectedIdentityEditorModelId"
+                                         Disabled="@_busy" />
+                            <div class="form-text">@_identityCheckpointNote</div>
+                        }
+                    </div>
                     <div class="mb-3">
                         <p class="small text-muted">Bind each detected person to a character's approved identity pack, then run a separate face-only identity correction. No typed prompt is required — identity compiles from the source image and runs independently of the Edit tab.</p>
                         @if (_compilationResult?.Status != SceneImageEditCompilationResultStatus.Ready)
@@ -873,7 +906,7 @@ else
                                     </div>
                                 }
                                 <div class="d-flex align-items-center gap-2 mt-3">
-                                    <button type="button" class="btn btn-sm btn-outline-success" disabled="@(_busy || !_identityTargetSelections.Any(target => target.IsBound) || _result?.IsInFlight == true || string.IsNullOrWhiteSpace(_selectedEditorModelId))" @onclick="RunIdentityEditAsync">
+                                    <button type="button" class="btn btn-sm btn-outline-success" disabled="@(_busy || !_identityTargetSelections.Any(target => target.IsBound) || _result?.IsInFlight == true || string.IsNullOrWhiteSpace(_selectedIdentityEditorModelId))" @onclick="RunIdentityEditAsync">
                                         <i class="bi bi-person-badge me-1"></i> Run identity edit
                                     </button>
                                     <span class="small text-muted">Runs a separate face-only identity correction that becomes its own image; content edits on the Edit tab are independent.</span>
@@ -1117,6 +1150,13 @@ else
     private IReadOnlyList<SceneImageModelChoice> _editorModelChoices = [];
     private string? _selectedEditorModelId;
 
+    // The Identity tab's OWN checkpoint. Identity is a separate face-only pass (the panel says so), and it carries a
+    // face as a reference image, so the models it may run on are a narrower list than "every editor row" - and the
+    // honest default is the checkpoint that rendered this very image, not the form's editor default.
+    private IReadOnlyList<SceneImageModelChoice> _identityCheckpointChoices = [];
+    private string? _selectedIdentityEditorModelId;
+    private string _identityCheckpointNote = string.Empty;
+
     /// <summary>
     /// The NON-identity scene LoRAs (unlock / act / anatomy / style) this edit applies, in chain order. Empty means
     /// NO scene LoRA, which is a configured state: the queued run then carries none and the editor graph emits no
@@ -1256,7 +1296,7 @@ else
 
     /// <summary>Stable element id, one per subject, so two workspaces on a page cannot collide.</summary>
     private string CameraModelSelectId => $"camera-model-{SubjectKey}";
-
+    private string IdentityCheckpointSelectId => $"identity-checkpoint-{SubjectKey}";
     // Crop state. The aspect and headroom start from persisted configuration (never from a value
     // invented here); the horizontal offset is a plain form control the user sets per run, and it is
     // recorded with the operation.
@@ -1753,6 +1793,7 @@ else
             if (IdentityAvailable)
             {
                 await LoadIdentityRosterAsync();
+                await LoadIdentityCheckpointChoicesAsync();
             }
 
             // The references the source image was made with are read AFTER the roster, so the actors they name can be
@@ -1764,7 +1805,8 @@ else
             // The scene LoRAs the source image was MADE with. Without this the edit opened with an empty picker and ran
             // with none, even when the operator had picked a stack on the surface that produced the image - the run then
             // silently differed from what they saw. From here the workspace's own picker owns the value: a model change
-            // clears it (a LoRA binds only its family) and the run re-validates whatever it is against that family.
+            // clears nothing (operator decision 2026-11-16), the picker drops a row the new family does not catalogue,
+            // and the run re-validates whatever it is against that family.
             _sceneLoras = await _service.GetSourceSceneLorasAsync(Subject);
 
             await _service.ReanalyzeAsync(_session.Id);
@@ -2766,16 +2808,12 @@ else
     private async Task OnEditorModelChangedAsync(string? modelId)
     {
         _selectedEditorModelId = modelId;
-        // A scene LoRA binds only to the FAMILY it was trained against, so a pick made under the previous model cannot
-        // survive into a different checkpoint. Cleared rather than re-validated: the picker re-lists the new family's
-        // catalogue, and a silently carried-over stack is exactly the "looks like success" case the resolver refuses.
-        _sceneLoras = [];
-        // The slots a step offers depend on the selected model's capability, so a model change invalidates what was
-        // bound under the previous one: keeping the bindings would leave the plan describing a model no longer chosen.
-        // The SOURCE's own references are offered again, because they are a fact about the image rather than a choice
-        // made against the old model — so the new model is asked whether it can carry each one, and says so when it
-        // cannot.
-        await ApplySourceReferenceSeedAsync();
+        // A model change wipes NOTHING (operator decision 2026-11-16): the scene-LoRA stack and the bound references
+        // survive, on every model change including a family change. The source-reference seed is a LOAD-time
+        // establishment, not a per-model-change one — re-running it here would replace whatever the operator bound
+        // since the workspace opened. What cannot carry over is refused where it always was: the scene-LoRA picker
+        // drops a row the new family does not catalogue (naming what it dropped), and the render refuses a binding
+        // the new model cannot run.
     }
 
     private Task OnSceneLorasChanged(IReadOnlyList<SceneImageLoraSelection> selections)
@@ -2786,8 +2824,9 @@ else
 
     /// <summary>
     /// Binds the references the SOURCE image was made with, so an edit starts from what the image already is instead
-    /// of from nothing. Run at load and after every model change — the two moments where the binding set is
-    /// (re)established — and never on an operator's edit, so it cannot fight what they bound by hand.
+    /// of from nothing. Run at LOAD only — the one moment the binding set is established — and never on an operator's
+    /// edit or a model change (operator decision 2026-11-16: a model change wipes nothing, and re-seeding here would
+    /// replace whatever the operator bound since the workspace opened).
     /// </summary>
     private async Task ApplySourceReferenceSeedAsync()
     {
@@ -2988,10 +3027,71 @@ else
                 .ToList();
 
             // The model chosen in this form, passed through unchanged — the identity run never resolves one.
-            _result = await _identityService.RunIdentityEditAsync(Subject, selections, _selectedEditorModelId!);
+            _result = await _identityService.RunIdentityEditAsync(Subject, selections, _selectedIdentityEditorModelId!);
             _statusMessage = "Identity correction queued.";
             EnsurePolling();
         });
+    }
+
+    /// <summary>
+    /// The checkpoints a face-only pass may run on, and the one this pass starts on.
+    ///
+    /// <para>
+    /// The default is the checkpoint that PRODUCED this image, which the catalogue pairs through the diffusion artifact
+    /// the generation row and its editor row both name. A store that cannot name a producer (an uploaded photo) leaves
+    /// the default empty and the picker falls back to the form's own model, so the surface never silently decides.
+    /// </para>
+    /// </summary>
+    private async Task LoadIdentityCheckpointChoicesAsync()
+    {
+        _identityCheckpointChoices = [];
+        _selectedIdentityEditorModelId = null;
+        _identityCheckpointNote = string.Empty;
+
+        try
+        {
+            var sourceModelId = _identityService is null ? null : await _identityService.GetSourceModelIdAsync(Subject);
+            var described = await IdentityEditModels.DescribeAsync(sourceModelId);
+            _identityCheckpointChoices = described.Choices;
+            _selectedIdentityEditorModelId = described.DefaultModelId
+                ?? _identityCheckpointChoices
+                    .FirstOrDefault(choice => string.Equals(choice.ModelId, _selectedEditorModelId, StringComparison.Ordinal))
+                    ?.ModelId;
+            _identityCheckpointNote = IdentityCheckpointNoteFor(described, _selectedIdentityEditorModelId);
+        }
+        catch (Exception exception)
+        {
+            _identityCheckpointNote = $"The identity checkpoints could not be listed: {exception.Message}";
+            Logger.LogWarning(exception, "Identity editor checkpoints could not be listed: Subject={Subject}", SubjectKey);
+        }
+    }
+
+    /// <summary>
+    /// Why the pass starts where it starts. A default the operator cannot account for is one they will not trust, so
+    /// the note names the checkpoint that rendered this image, and says the choice is theirs.
+    /// </summary>
+    private static string IdentityCheckpointNoteFor(
+        IdentityEditModelCatalogResult described, string? selectedModelId)
+    {
+        if (described.Choices.Count == 0)
+            return string.Empty;
+
+        if (described.DefaultIsTheSourceCheckpoint)
+        {
+            return $"Defaulted to {described.DefaultModelName} - the checkpoint that rendered this image "
+                + $"(rendered by {described.SourceModelName}), so its own VAE re-decodes the frame. "
+                + "Pick another checkpoint to run the same face pass on a different one.";
+        }
+
+        if (!string.IsNullOrWhiteSpace(selectedModelId))
+        {
+            return "This store does not record which model produced the image, so no checkpoint could be paired with it. "
+                + "The pass keeps the editor model already selected - check it matches the family that rendered the "
+                + "image, because the whole frame is re-decoded.";
+        }
+
+        return "No editor row matches the checkpoint that rendered this image. Pick the checkpoint explicitly - "
+            + "the pass re-decodes the whole frame, so a different family can shift its texture.";
     }
 
     private async Task LoadIdentityRosterAsync()

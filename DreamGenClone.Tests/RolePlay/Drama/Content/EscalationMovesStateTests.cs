@@ -90,7 +90,7 @@ public sealed class EscalationMovesStateTests
             db,
             genesisProposal: PackSeedingTests.RealGenesisProposal,
             extractionScript: FirstRunFixture.PrologueThenOrdinaryExtraction);
-        await harness.Service.AutoAcceptGenesisAsync(created.SessionId);
+        await WillingWife.PinAsync(harness.Service, created.SessionId);
 
         var prologue = await harness.Orchestrator.PlayStepAsync(DramaStepRequest.Continue(created.SessionId));
         Assert.True(prologue.Status != DramaStepStatus.Failed, prologue.FailureCode + ": " + prologue.FailureMessage);
@@ -227,9 +227,67 @@ public sealed class EscalationMovesStateTests
                 StringComparison.Ordinal);
         }
 
+        // ITERATION 3 (2026-11-19): a crossing rung from the relocation threshold up has an empty top level by design.
+        // Its movement is the beat's RELOCATION (Storylet.relocation:"private"), which the plan records as
+        // ArrivedAgentIds and the committer applies - it is not a CEL effect, so it does not appear here. Below the
+        // threshold the gather effect is the top-level movement. The set is asserted by name so the exception is visible.
         Assert.Equal(
             new[] { "ladder.1c", "ladder.2b", "ladder.2d", "ladder.3a", "ladder.3b", "ladder.5a", "ladder.5b", "ladder.8b" },
-            emptyTopLevel);
+            emptyTopLevel.ToArray());
+    }
+
+    /// <summary>
+    /// The escalation's movement is declared at top level on every rung, but WHICH movement changes at the relocation
+    /// threshold (iteration 3, 2026-11-19): 1a-1b gather him to her with <c>move_to('other', 'wife')</c>, and from 1c on
+    /// the rung declares <c>relocation:"private"</c>, which takes both of them to the scenario's most private place. The
+    /// relocation replaces the gather rather than stacking with it (two movements of one character in one beat would
+    /// journal two moves for one walk), and it is still a declared movement, not a teleport: the plan records the
+    /// arrivals and the committer applies them. What the old "empty top level" check protected is asserted directly
+    /// below: the flat branch must not satisfy the need, so nothing top-level may move <c>need.intimacy</c>.
+    /// </summary>
+    [Fact]
+    public void EveryRung_DeclaresItsMovementAtTopLevel_AndNoTopLevelEffectSatisfiesTheNeed()
+    {
+        var directory = Path.Combine(TestRepositoryRoot.Find(), "content", "drama", "Storylet");
+        var files = Directory.GetFiles(directory, "ladder.*.md").OrderBy(Path.GetFileName, StringComparer.Ordinal);
+        var checkedRungs = 0;
+        var gathering = new List<string>();
+        var relocating = new List<string>();
+        foreach (var file in files)
+        {
+            var id = Path.GetFileNameWithoutExtension(file);
+            var payload = RealStorylet(id).Payload;
+            if (payload.Relocation is not null)
+            {
+                Assert.Equal(StoryletRelocations.Private, payload.Relocation);
+                Assert.DoesNotContain("move_to('other', 'wife')", payload.Effects);
+                relocating.Add(id);
+            }
+            else
+            {
+                Assert.Contains("move_to('other', 'wife')", payload.Effects);
+                gathering.Add(id);
+            }
+
+            // A CROSSING rung decides its rung in the landed branch, so nothing top-level may satisfy the need - a flat
+            // attempt must not. A rung with no check always lands, so its top level legitimately carries the move.
+            if (payload.Checks.Count > 0)
+            {
+                Assert.DoesNotContain(
+                    payload.Effects,
+                    effect => effect.Contains("need.intimacy", StringComparison.Ordinal));
+            }
+
+            checkedRungs++;
+        }
+
+        Assert.Equal(32, checkedRungs);
+
+        // Iteration 8: the relocation starts at 1b (first contact), so 1a is the only rung that gathers in place - it is
+        // the one rung a wife whose line holds can still feel, and moving her before she has decided anything would be
+        // the engine making the decision for her.
+        Assert.Equal(new[] { "ladder.1a" }, gathering.ToArray());
+        Assert.Equal(31, relocating.Count);
     }
 
     /// <summary>
@@ -362,7 +420,7 @@ public sealed class EscalationMovesStateTests
             genesisProposal: PackSeedingTests.RealGenesisProposal,
             extractionScript: FirstRunFixture.PrologueThenOrdinaryExtraction,
             projectorOverride: new NoOpProjector());
-        await harness.Service.AutoAcceptGenesisAsync(created.SessionId);
+        await WillingWife.PinAsync(harness.Service, created.SessionId);
 
         var prologue = await harness.Orchestrator.PlayStepAsync(DramaStepRequest.Continue(created.SessionId));
         Assert.True(prologue.Status == DramaStepStatus.Committed, $"{prologue.FailureCode}: {prologue.FailureMessage}");

@@ -69,6 +69,19 @@ holds and the affected tests pass.
   applied presets by key word, scene LoRAs by catalog purpose, model, owner by asset type). 12 builder tests.
   **Deviation (ordering):** tags are written at COMPLETION, not enqueue — a tag is a claim about a picture, and a render
   that failed has no picture. The write ADDS rather than replaces, so a tag added by hand while the render ran survives.
+  **Fixed 2026-11-15 (model axis):** the tag carried `payload.ModelId` — the registered ROW's id — so an image's
+  provenance read `model 5c7e1a90 8b3d 4f42 9a61 2d8e7f3c4b19` on the review page: a GUID, searchable by nobody. The
+  axis now carries the model's registered DISPLAY NAME, the label the operator picks in Model Manager
+  (`model:qwen-image-2-1-noct-q-uncensored-local-comfyui`), supplied by the resolution as
+  `ResolvedImageModel.DisplayName`; a render that resolved no display name contributes NO model tag rather than the id
+  as a fallback (the fallback was also what the no-fallback guard flagged). The checkpoint identifier is not used
+  either — it is the file the render loaded, not the word the model is called by. Existing rows (both earlier
+  spellings: the GUID and the identifier) were re-pointed by
+  `DreamGenClone.DbQuery/queries/fix-image-model-tag-display-name.sql` (per-model mapping, the GUID confirmed against
+  each image's own `ModelSnapshotJson`, re-runnable; `…-verify.sql` proves no GUID is left), and the review page's
+  **Model** row, which read the same `requestedModelId`, now prefers the snapshot's identifier too
+  (`ImageGenerationInputDetails.FromAssetImage`, the rule the rendered-image path already used) — the card shows the
+  checkpoint that RAN, the tag is the searchable label.
 - [x] **T2.4** Asset page tag surface — read-only chips + manual add/remove on the asset image.
   *Acceptance:* tags shown; add/remove persists.
   **Delivered:** `Components/Assets/ImageTags.razor` (chips; axis pick list from the catalog; live `prefix:value`

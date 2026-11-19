@@ -387,6 +387,45 @@ public sealed class DramaJournalStoreTests
     }
 
     [Fact]
+    public async Task LoadLlmCalls_LargeSession_ReturnsEveryCallInJournalOrder()
+    {
+        // The measured defect: `ORDER BY rowid` over these rows (full prompts and responses) makes SQLite build a TEMP
+        // B-TREE; by the twelfth beat it spills, and a process whose temp directory is unwritable fails with
+        // `SQLite Error 14: unable to open database file`. The reader must preserve journal order without asking SQLite
+        // for a sorter, so this session is deliberately larger than the sorter's in-memory budget (1500 calls x 4KB).
+        var db = await DramaTestDb.CreateAsync();
+        try
+        {
+            var calls = new List<DramaLlmCallRecord>(1500);
+            for (var i = 0; i < 1500; i++)
+            {
+                calls.Add(MakeCall($"call-{i:D4}", "session-1", "step-1") with
+                {
+                    RequestJson = new string('r', 2000),
+                    ResponseText = new string('t', 2000),
+                });
+            }
+
+            await db.Journal.AppendLlmCallsAsync("session-1", calls);
+
+            var loaded = await db.Journal.LoadLlmCallsAsync("session-1");
+
+            Assert.Equal(calls.Count, loaded.Count);
+            for (var i = 0; i < loaded.Count; i++)
+            {
+                Assert.Equal(calls[i].CallId, loaded[i].CallId);
+            }
+
+            Assert.Equal(calls[0].RequestJson, loaded[0].RequestJson);
+            Assert.Equal(calls[^1].ResponseText, loaded[^1].ResponseText);
+        }
+        finally
+        {
+            await db.DisposeAsync();
+        }
+    }
+
+    [Fact]
     public async Task LoadHead_ReturnsLatestSnapshotPlusCommittedDeltasSinceIt()
     {
         var db = await DramaTestDb.CreateAsync();

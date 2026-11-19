@@ -61,6 +61,10 @@ public static class DramaScenePromptBuilder
         + "- Write plain prose. No markdown, no emphasis, no headings.\n"
         + "- Write the people in the room INTERACTING: who speaks and what is said back, what one does and how the other "
         + "answers, hands and looks and the room changing between them. This is an exchange, not a narrated tableau.\n"
+        + "- Open the scene by establishing, in one clause, who is present and where they are. One clause, not a "
+        + "paragraph of setting: the reader must know the room and the people in it before anything happens in it.\n"
+        + "- Every line of dialogue names its speaker in the sentence itself - \"Ken said\", \"Becky said\" - never a bare "
+        + "quoted line and never an outside tag or label. A reader must never have to infer who spoke, or to whom.\n"
         + "- Continue the moment from the current situation. Do not open as though nothing has happened yet, and do not "
         + "re-describe a room or a person the scene before it already established.\n"
         + "- Return only the channel segment the OUTPUT FORMAT section defines.";
@@ -241,10 +245,17 @@ public static class DramaScenePromptBuilder
 
         sections.Add(new PromptSection(DramaPromptSection.Self, "PRESENT", cast.ToString().TrimEnd(), request.Settings.SectionBudgets.Self));
 
+        // The contract's format lines: the must-include clauses say what happens, these two say how the reader must be
+        // able to follow it. They are scene-only (the character renders write no dialogue and establish no place).
+        var contractText = ContractBuilder.Render(request.Contract).TrimEnd()
+            + Environment.NewLine
+            + "Format: every line of dialogue names its speaker in the sentence itself (\"Ken said\"); the scene opens by "
+            + "establishing, in one clause, who is present and where they are.";
+
         sections.Add(new PromptSection(
             DramaPromptSection.Contract,
             "CONTRACT",
-            ContractBuilder.Render(request.Contract).TrimEnd(),
+            contractText,
             request.Settings.SectionBudgets.Contract));
 
         sections.Add(new PromptSection(
@@ -550,12 +561,18 @@ public static class DramaScenePromptBuilder
     private static string FormatStyle(WritingStyle style, IntensityRung rung)
     {
         var body = new StringBuilder();
+
+        // The operator's two readability requirements, restated where the style directives live so the scene writer sees
+        // them beside the voice and heat rules, not only in the system block.
+        body.Append("Attribution: every line of dialogue names its speaker in the sentence itself - \"Ken said\", "
+            + "\"Becky said\" - never a bare quoted line and never an outside tag. Open the scene by establishing, in one "
+            + "clause, who is present and where they are (one clause, not a paragraph of setting).").AppendLine();
         body.Append("Perspective: ").Append(style.Perspective)
             .Append(" | Tense: ").Append(style.Tense).AppendLine();
         body.Append("Rung ").Append(rung.Rung.ToString(CultureInfo.InvariantCulture))
             .Append(" (").Append(rung.Label).Append("): scene=").Append(rung.Directives.Scene)
             .Append("; heat=").Append(rung.Directives.Heat).AppendLine();
-        foreach (var directive in style.Directives)
+        foreach (var directive in style.DirectivesFor(rung.Rung))
         {
             body.Append("- ").Append(directive).AppendLine();
         }

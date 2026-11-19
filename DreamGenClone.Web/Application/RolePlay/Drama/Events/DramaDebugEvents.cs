@@ -44,14 +44,28 @@ public static class DramaDebugEvents
     public const string BoundaryBlocked = "DramaBoundaryBlocked";
     public const string GenesisCompleted = "DramaGenesisCompleted";
     public const string ProjectionFailed = "DramaProjectionFailed";
+    public const string ProjectionRecovered = "DramaProjectionRecovered";
     public const string StepCommitted = "DramaStepCommitted";
     public const string StepFailed = "DramaStepFailed";
     public const string ThinEligibility = "DramaEligibilityThin";
     public const string CompletionDeferred = "DramaCompletionDeferred";
     public const string CastOffStage = "DramaCastOffStage";
+    public const string CastIsolated = "DramaCastIsolated";
 
     /// <summary>One principal agent the cast-off-stage guard named, with the display name the scenario authored.</summary>
     public sealed record OffStageAgent(string AgentId, string DisplayName);
+
+    /// <summary>
+    /// One principal the present-but-isolated guard named: who, which authored place, and for how many consecutive beats.
+    /// <see cref="AtLeast"/> is true when the streak reached the oldest beat the guard read, so it may be longer.
+    /// </summary>
+    public sealed record IsolatedAgent(
+        string AgentId,
+        string DisplayName,
+        string LocationId,
+        string LocationLabel,
+        int ConsecutiveBeats,
+        bool AtLeast);
 
     /// <summary><c>{stepIndex, input}</c> where <c>input</c> is the classified step input.</summary>
     public static RolePlayDebugEventRecord StepStartedEvent(
@@ -553,6 +567,27 @@ public static class DramaDebugEvents
             $"Step {stepIndex} committed but its transcript projection failed.",
             new { stepIndex, code, error });
 
+    /// <summary>
+    /// <c>{stepIndex, turnId}</c>: a lagging projection was drained (re-projected from the journal) before the next step
+    /// played. DATA-MODEL 9.4 keeps the step committed; this event makes the recovery visible instead of silent.
+    /// </summary>
+    public static RolePlayDebugEventRecord ProjectionRecoveredEvent(
+        string sessionId,
+        string stepId,
+        int stepIndex,
+        string? turnId)
+        => Create(
+            sessionId,
+            stepId,
+            ProjectionRecovered,
+            "Information",
+            actorName: null,
+            modelIdentifier: null,
+            providerName: null,
+            durationMs: null,
+            $"Step {stepIndex}'s transcript projection was caught up from the journal before the next step.",
+            new { stepIndex, turnId });
+
     /// <summary><c>{stepIndex, stateHash, durationMs, calls}</c>.</summary>
     public static RolePlayDebugEventRecord StepCommittedEvent(
         string sessionId,
@@ -637,10 +672,10 @@ public static class DramaDebugEvents
             new { stepIndex, basins, reason });
 
     /// <summary>
-    /// <c>{stepIndex, agents: [{agentId, displayName}], countedAsDeviation}</c> when a committed state leaves EVERY
-    /// principal character off stage: only the background cast (if any) remains. ARCHITECTURE-V2 section 16.1 rule 6
-    /// (added 2026-11-10). It never fails the step - a story's ending may legitimately empty the stage - but the shape is
-    /// never silent.
+    /// <c>{stepIndex, agents: [{agentId, displayName}], countedAsDeviation}</c> when a committed state leaves every
+    /// principal character off stage (only the background cast remains), or an off-stage principal the story still
+    /// depends on: one bound to an active arc. ARCHITECTURE-V2 section 16.1 rule 6 (added 2026-11-10, widened 2026-11-17).
+    /// It never fails the step - a story's ending may legitimately empty the stage - but the shape is never silent.
     /// </summary>
     public static RolePlayDebugEventRecord CastOffStageEvent(
         string sessionId,
@@ -657,15 +692,66 @@ public static class DramaDebugEvents
             modelIdentifier: null,
             providerName: null,
             durationMs: null,
-            $"Step {stepIndex} committed with every principal character off stage ("
+            $"Step {stepIndex} committed with principal character(s) off stage ("
             + string.Join(", ", agents.Select(agent => agent.DisplayName + " (" + agent.AgentId + ")"))
-            + "); only the background cast remains.",
+            + "); the story's own cast is missing from the stage.",
             new
             {
                 stepIndex,
                 agents = agents.Select(agent => new { agentId = agent.AgentId, displayName = agent.DisplayName }).ToList(),
                 countedAsDeviation,
             });
+
+    /// <summary>
+    /// <c>{stepIndex, agents: [{agentId, displayName, locationId, locationLabel, consecutiveBeats, atLeast}],
+    /// thresholdBeats, countedAsDeviation}</c> when a committed state leaves a principal character present but isolated -
+    /// on stage, in a place with no other principal - for more consecutive beats than the guard's threshold.
+    /// ARCHITECTURE-V2 section 16.1 rule 7 (proposed 2026-11-18). It never fails the step: it is a diagnostic, not a
+    /// director input, and a stranded character is a fact about staging rather than a reason to reject prose.
+    /// </summary>
+    public static RolePlayDebugEventRecord CastIsolatedEvent(
+        string sessionId,
+        string stepId,
+        int stepIndex,
+        IReadOnlyList<IsolatedAgent> agents,
+        int thresholdBeats,
+        bool countedAsDeviation)
+        => Create(
+            sessionId,
+            stepId,
+            CastIsolated,
+            "Warning",
+            actorName: null,
+            modelIdentifier: null,
+            providerName: null,
+            durationMs: null,
+            $"Step {stepIndex} committed with principal character(s) present but isolated ("
+            + string.Join(", ", agents.Select(agent => Wording(agent)))
+            + "); they are on stage but in no scene with another principal.",
+            new
+            {
+                stepIndex,
+                agents = agents.Select(agent => new
+                {
+                    agentId = agent.AgentId,
+                    displayName = agent.DisplayName,
+                    locationId = agent.LocationId,
+                    locationLabel = agent.LocationLabel,
+                    consecutiveBeats = agent.ConsecutiveBeats,
+                    atLeast = agent.AtLeast,
+                }).ToList(),
+                thresholdBeats,
+                countedAsDeviation,
+            });
+
+    private static string Wording(IsolatedAgent agent)
+    {
+        var place = string.IsNullOrWhiteSpace(agent.LocationLabel) ? agent.LocationId : agent.LocationLabel;
+        var beats = agent.AtLeast
+            ? "at least " + agent.ConsecutiveBeats.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            : agent.ConsecutiveBeats.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return agent.DisplayName + " (" + agent.AgentId + ") alone in " + place + " for " + beats + " beat(s)";
+    }
 
     private static RolePlayDebugEventRecord Create(
         string sessionId,

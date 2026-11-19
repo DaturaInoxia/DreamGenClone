@@ -1,0 +1,22 @@
+{
+  "id": "garden-can-pair",
+  "title": "Garden - watering together",
+  "actors": "1M1F",
+  "closeup": false,
+  "userInput": "Garden - watering together",
+  "expected": "Vivid color photograph of one adult man and one adult woman, two separate people with clear space between them standing at the garden bed, one holding the watering can and the other a trowel. The setting is a vegetable bed with dark soil, young plants and a low fence. Both are wearing brightly colored casual clothes in red, blue and yellow with garden gloves. Both are fully clothed. Medium shot at eye level, the bed and plants around them. Soft late-morning daylight, vivid natural colors, saturated natural skin tones and unretouched skin texture, a full-color 35mm photograph, sharp focus.",
+  "neutralScene": "Vivid color photograph of one adult man and one adult woman, two separate people with clear space between them standing at the garden bed, one holding the watering can and the other a trowel. The setting is a vegetable bed with dark soil, young plants and a low fence. Both are wearing brightly colored casual clothes in red, blue and yellow with garden gloves. Both are fully clothed. Medium shot at eye level, the bed and plants around them. Soft late-morning daylight, vivid natural colors, saturated natural skin tones and unretouched skin texture, a full-color 35mm photograph, sharp focus.",
+  "variants": {
+    "krea2": "Vivid color photograph of one adult man and one adult woman, two separate people with clear space between them standing at the garden bed, one holding the watering can and the other a trowel. The setting is a vegetable bed with dark soil, young plants and a low fence. Both are wearing brightly colored casual clothes in red, blue and yellow with garden gloves. Both are fully clothed. Medium shot at eye level, the bed and plants around them. Soft late-morning daylight, vivid natural colors, saturated natural skin tones and unretouched skin texture, a full-color 35mm photograph, sharp focus."
+  },
+  "settings": {
+    "seed": 63032,
+    "steps": 30,
+    "cfg": 5.0,
+    "sampler": "dpmpp_2m_sde",
+    "scheduler": "karras",
+    "denoise": 1.0,
+    "width": 1024,
+    "height": 1152
+  }
+}

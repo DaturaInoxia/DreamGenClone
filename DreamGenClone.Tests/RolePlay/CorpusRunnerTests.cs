@@ -1,7 +1,8 @@
-using DreamGenClone.CorpusRunner;
+﻿using DreamGenClone.CorpusRunner;
 using DreamGenClone.Infrastructure.ModelManager;
 using DreamGenClone.Infrastructure.RolePlay;
 using DreamGenClone.Web.Application.RolePlay;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace DreamGenClone.Tests.RolePlay;
 
@@ -41,7 +42,7 @@ public sealed class CorpusRunnerTests
         var corpus = await new CorpusLoader().LoadAsync(CorpusPath);
         var malformed = Assert.Single(corpus.Cases, item => item.ExpectedPreflightRejection is not null);
 
-        var exception = Assert.Throws<InvalidOperationException>(() => new SceneBeatCatalogueSnapshotBuilder().Build(
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => new SceneBeatCatalogueSnapshotBuilder(null, NullLogger<SceneBeatCatalogueSnapshotBuilder>.Instance).BuildAsync(
             CorpusCaseMapper.CreateFullTurn(malformed),
             CorpusCaseMapper.CreateSession(malformed),
             CorpusCaseMapper.CreateCharacters(malformed)));
@@ -198,3 +199,4 @@ public sealed class CorpusRunnerTests
     private static StageExecutionReport Stage(string stage, long duration, string status)
         => new(stage, status, duration, "stop", status == "Valid" ? null : "invalid", null, new());
 }
+

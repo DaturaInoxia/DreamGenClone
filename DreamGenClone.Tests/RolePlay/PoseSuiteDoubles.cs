@@ -36,6 +36,8 @@ internal sealed class StubPoseLibraryService : IPoseLibraryService
                 || string.Equals(preset.Category, query.Category, StringComparison.OrdinalIgnoreCase))
             .Where(preset => string.IsNullOrWhiteSpace(query.Keyword)
                 || preset.Name.Contains(query.Keyword, StringComparison.OrdinalIgnoreCase))
+            .Where(preset => query.ApprovedForUse is not { } approved
+                || preset.ApprovedForUse == approved)
             .ToList());
     }
 
@@ -87,6 +89,27 @@ internal sealed class StubPoseLibraryService : IPoseLibraryService
 
     public Task<PosePreset> OverwritePoseAsync(
         string id, AuthoredPoseRequest request, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+
+    public Task<IReadOnlyList<PosePreset>> ApplyTagAsync(
+        IReadOnlyList<string> presetIds, string? addTag, string? removeTag, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+
+    public Task<IReadOnlyList<PosePreset>> SetApprovedForUseAsync(
+        IReadOnlyList<string> presetIds, bool approved, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+
+    public Task<IReadOnlyList<string>> ListTagsAsync(CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+
+    public Task<IReadOnlyList<PosePreset>> SetPoseMetadataAsync(
+        IReadOnlyList<string> presetIds, PoseStance? stance, PoseFacingDirection? direction,
+        PoseCameraAngle? camera, PoseContentRating? rating, PoseFaceAngle? faceAngle = null,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+
+    public Task<IReadOnlyList<PosePreset>> SetPosePromptAsync(
+        IReadOnlyList<string> presetIds, string prompt, CancellationToken cancellationToken = default) =>
         throw new NotSupportedException();
 
     public string? SkeletonUrl(PosePreset preset) => preset.SkeletonPngPath;

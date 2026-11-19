@@ -9,15 +9,11 @@ title: near-discovery
 The affair or a betrayal is nearly exposed: someone almost sees, hears, or walks in on it and the moment passes. Not an actual discovery, and not a risk that exists only in someone's mind.
 
 ## Source
-- legacy: RPThemeSemanticEventMappings#05e1316fb5014845b659453e12ca8be0 (near-discovery)
-- legacy: RPThemeSemanticEventMappings#21b82b776b124e4e9e71e86cc0a341c0 (near-discovery)
+- legacy: RPThemeSemanticEventMappings#05e1316fb5014845b659453e12ca8be0,7C0280261BF9D49CA7975228268164CD,911FCAEACA0847D9C0F9526C56879CAA,9637BD77E56DE649C252BDFDAB09C467 (near-discovery)
+- legacy: RPThemeSemanticEventMappings#21b82b776b124e4e9e71e86cc0a341c0,8EF12AC683FEDB4130DE494E15003D39 (near-discovery)
 - legacy: RPThemeSemanticEventMappings#3BB54DFF1D5D4EA12237DA231C1F58D6 (near-discovery)
 - legacy: RPThemeSemanticEventMappings#4ea80979f9264761b607afe2928882b8 (near-discovery)
-- legacy: RPThemeSemanticEventMappings#7C0280261BF9D49CA7975228268164CD (near-discovery)
 - legacy: RPThemeSemanticEventMappings#89F732796DF690884A73CC97891062D0 (near-discovery)
-- legacy: RPThemeSemanticEventMappings#8EF12AC683FEDB4130DE494E15003D39 (near-discovery)
-- legacy: RPThemeSemanticEventMappings#911FCAEACA0847D9C0F9526C56879CAA (near-discovery)
-- legacy: RPThemeSemanticEventMappings#9637BD77E56DE649C252BDFDAB09C467 (near-discovery)
 - legacy: RPThemeSemanticEventMappings#FC5ACA794A10498BC8E1F049223229BF (near-discovery)
 - legacy: RPThemeSemanticEventMappings#ex-sem-8 (near-discovery)
 - legacy: RPThemeSemanticStatMappings#1706CDBC915F27889841DC31CEDE58B5 (SelfRespect decrease)

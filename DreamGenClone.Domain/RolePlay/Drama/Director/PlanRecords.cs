@@ -38,13 +38,15 @@ public sealed record ResolvedNoticing(
 /// ARCHITECTURE-V2 section 11.4/12.3: one check the plan resolved for the position whose contract this is. The branch the
 /// check took is the decision the writer must express; <see cref="Lands"/> is true when the taken branch is the storylet's
 /// first (the attempt succeeds) and false when it is the alternative (the attempt does not land). The render prompt states
-/// this outcome explicitly and the contract's must-include clauses are the taken branch's clauses, never the storylet's
-/// default success clause. <see cref="Clauses"/> is everything the writer is told to render for this branch (the branch's
-/// own clauses plus the class-specific playable clause), so the extraction request can describe what "realized" looks
-/// like without the extractor having to infer it from an outcome id. <see cref="PlayableClauses"/> is only the
-/// class-specific clause: it is rendered as the resolved branch's instruction and is deliberately not part of
-/// <see cref="BeatContract.MustInclude"/>, whose lexical term check would otherwise reject a scene that depicts the act
-/// without repeating the clause's abstract vocabulary.
+/// this outcome explicitly and the contract's must-include clauses are the taken branch's clauses COMPOSED with the
+/// beat's own action: the action is never dropped, and for a non-landing attempt it is issued in its qualified form
+/// ("tries ... and is refused") rather than asserted as the success template said. <see cref="Clauses"/> is everything
+/// the writer is told to render for this branch (the branch's own clauses plus the class-specific playable clause), so
+/// the extraction request can describe what "realized" looks like without the extractor having to infer it from an
+/// outcome id. <see cref="PlayableClauses"/> is only the class-specific clause: it is rendered as the resolved branch's
+/// instruction and is deliberately not part of <see cref="BeatContract.MustInclude"/>, whose lexical term check would
+/// otherwise reject a scene that depicts the act without repeating the clause's abstract vocabulary. A Perception
+/// playable clause is composed (the actor's behaviour plus the non-noticing) so neither half can be dropped.
 /// </summary>
 public sealed record ContractOutcome(
     string CheckId,

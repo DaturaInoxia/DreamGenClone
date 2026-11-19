@@ -1,0 +1,22 @@
+{
+  "id": "trail-walk-alone",
+  "title": "Trail - walking alone",
+  "actors": "1M",
+  "closeup": false,
+  "userInput": "Trail - walking alone",
+  "expected": "Vivid color photograph of one adult man walking mid-stride with a small daypack on his shoulders. The setting is a narrow dirt trail through a dense forest, with low ferns and leaf litter at the edges and trunks close on both sides. He is wearing a bright red t-shirt, blue jeans and hiking boots. He is fully clothed. Medium shot at eye level, the trail receding behind him. Soft late-morning daylight, vivid natural colors, saturated natural skin tones and unretouched skin texture, a full-color 35mm photograph, sharp focus.",
+  "neutralScene": "Vivid color photograph of one adult man walking mid-stride with a small daypack on his shoulders. The setting is a narrow dirt trail through a dense forest, with low ferns and leaf litter at the edges and trunks close on both sides. He is wearing a bright red t-shirt, blue jeans and hiking boots. He is fully clothed. Medium shot at eye level, the trail receding behind him. Soft late-morning daylight, vivid natural colors, saturated natural skin tones and unretouched skin texture, a full-color 35mm photograph, sharp focus.",
+  "variants": {
+    "krea2": "Vivid color photograph of one adult man walking mid-stride with a small daypack on his shoulders. The setting is a narrow dirt trail through a dense forest, with low ferns and leaf litter at the edges and trunks close on both sides. He is wearing a bright red t-shirt, blue jeans and hiking boots. He is fully clothed. Medium shot at eye level, the trail receding behind him. Soft late-morning daylight, vivid natural colors, saturated natural skin tones and unretouched skin texture, a full-color 35mm photograph, sharp focus."
+  },
+  "settings": {
+    "seed": 63001,
+    "steps": 30,
+    "cfg": 5.0,
+    "sampler": "dpmpp_2m_sde",
+    "scheduler": "karras",
+    "denoise": 1.0,
+    "width": 1024,
+    "height": 1152
+  }
+}

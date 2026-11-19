@@ -58,6 +58,12 @@ public sealed class SceneImageStudioUiContractTests
         // and no longer owns a per-element strategy list. What it still owns is the prompt flow and the inspector.
         Assert.Contains("ImageStepComposer Blueprint=\"CompositionBlueprint\"", CompositionComposerSource, StringComparison.Ordinal);
         Assert.Contains("ForPackIdentityComposition", CompositionComposerSource, StringComparison.Ordinal);
+        // The canvas is a real control from the ONE composer: the page passes its value, and BOTH the prompt draft and the
+        // render read it, so the prose and the frame cannot state different sizes (the size select used to exist only in
+        // the asset creator's own child content, which is why this page had none).
+        Assert.Contains("ImageSize=\"@_compositionImageSize\"", CompositionComposerSource, StringComparison.Ordinal);
+        Assert.Contains("renderSettings.ImageSize = _compositionImageSize;", CompositionComposerSource, StringComparison.Ordinal);
+        Assert.Contains("ImageSize = _compositionImageSize,", CompositionComposerSource, StringComparison.Ordinal);
         Assert.DoesNotContain("@bind=\"_selectedModelId\"", CompositionComposerSource, StringComparison.Ordinal);
         Assert.DoesNotContain("ExecutableStrategies=", CompositionComposerSource, StringComparison.Ordinal);
         // B-111 composer rework: real-payload prompt-input inspector (edit/remove per element, remove
@@ -228,6 +234,8 @@ public sealed class SceneImageStudioUiContractTests
         var method = Source[methodStart..methodEnd];
 
         Assert.Contains("Instruction = \"Face-only identity correction.\"", method, StringComparison.Ordinal);
+        // The pass states the checkpoint it runs on, so the family the operator saw selected is the family that runs.
+        Assert.Contains("EditorModelId = _selectedProductionIdentityEditorModelId,", method, StringComparison.Ordinal);
         // B-130: the identity step's identity IS IdentityReferences. It used to also hand the render the shared
         // reference list, which gave one face two identity channels in a single request - the duplicate path the
         // reference rules forbid. The step now says so explicitly.
@@ -294,6 +302,43 @@ public sealed class SceneImageStudioUiContractTests
         Assert.Contains("@bind-SelectedModelId=\"_selectedGenericModelId\"", Source, StringComparison.Ordinal);
         Assert.Contains("@bind-SelectedModelId:after=\"OnGenericModelChangedAsync\"", Source, StringComparison.Ordinal);
         Assert.Contains("await RefreshIdentityResolutionAsync();\r\n        await RevalidateProductionReferenceStrategiesAsync();", Source, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The Identity stage must offer the checkpoints a face-only pass can actually run on, and it must START on the one
+    /// that rendered the attempt. A checkpoint's generation row and editor row are separate registrations, so the
+    /// default is a pairing question the service answers - and the operator may still change it, because editing a Noct Q
+    /// frame on the stock editor re-decodes every pixel through a different VAE.
+    /// </summary>
+    [Fact]
+    public void IdentityStage_DefaultsTheCheckpointToTheOneThatRenderedTheAttempt_AndLetsItChange()
+    {
+        Assert.Contains("@inject IIdentityEditModelCatalog IdentityEditModels", Source, StringComparison.Ordinal);
+        Assert.Contains("Identity editor checkpoint", Source, StringComparison.Ordinal);
+        Assert.Contains("Choices=\"_productionIdentityEditorChoices\"", Source, StringComparison.Ordinal);
+        Assert.Contains("@bind-SelectedModelId=\"_selectedProductionIdentityEditorModelId\"", Source, StringComparison.Ordinal);
+        Assert.Contains(
+            "var described = await IdentityEditModels.DescribeAsync(_selectedProductionAttempt?.RequestedModelId);",
+            Source,
+            StringComparison.Ordinal);
+
+        // Recomputed only when the SOURCE attempt changes: a group reload after every enqueue must not quietly
+        // overwrite a checkpoint the operator picked on purpose.
+        Assert.Contains(
+            "if (string.Equals(sourceId, _productionIdentityEditorChoicesForSourceId, StringComparison.Ordinal)",
+            Source,
+            StringComparison.Ordinal);
+        Assert.Contains("await LoadProductionIdentityEditorModelsAsync();", Source, StringComparison.Ordinal);
+
+        // The service owns the decision: the catalogue resolves it, and the chosen row is recorded on the attempt, so
+        // the NEXT pass on this image pairs through the editor row that actually ran.
+        Assert.Contains(
+            "return await _identityEditModelCatalog.ResolveAsync(requestedModelId, sourceModelId, cancellationToken);",
+            SceneImageServiceSource,
+            StringComparison.Ordinal);
+        Assert.Contains("RequestedModelId = resolvedEditorModel.RegisteredModelId", SceneImageServiceSource, StringComparison.Ordinal);
+        Assert.Contains("public string? EditorModelId { get; set; }", File.ReadAllText(Path.Combine(
+            FindRepositoryRoot(), "DreamGenClone.Web", "Application", "RolePlay", "Models", "SceneImageIdentityRequest.cs")), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -438,9 +483,16 @@ public sealed class SceneImageStudioUiContractTests
             CompositionComposerSource,
             StringComparison.Ordinal);
 
-        // A scene LoRA binds to a model FAMILY, so changing the model must drop the selection rather than carry it to
-        // a family it was not trained against.
-        Assert.Contains("_sceneLoras = [];", CompositionComposerSource, StringComparison.Ordinal);
+        // A model change wipes NOTHING (operator decision 2026-11-16): the handler must not clear the bindings or the
+        // scene LoRAs — the scene-LoRA picker owns the family filter, and the render refuses what it cannot run.
+        var handlerStart = CompositionComposerSource.IndexOf(
+            "private async Task OnCompositionModelSelectedAsync", StringComparison.Ordinal);
+        var handlerEnd = CompositionComposerSource.IndexOf(
+            "private CancellationTokenSource? _pollingCts;", handlerStart, StringComparison.Ordinal);
+        Assert.True(handlerStart >= 0 && handlerEnd > handlerStart, "The composition model-change handler must exist.");
+        var handlerBody = CompositionComposerSource[handlerStart..handlerEnd];
+        Assert.DoesNotContain("_referenceBindings = [];", handlerBody, StringComparison.Ordinal);
+        Assert.DoesNotContain("_sceneLoras = [];", handlerBody, StringComparison.Ordinal);
     }
 
     [Fact]

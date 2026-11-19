@@ -47,7 +47,9 @@ public interface IImageTagService
     /// <summary>
     /// Images in the ASSET LIBRARY whose tag list matches what the operator typed — the reference-image search. Matched
     /// on the tag's VALUE, so "kneeling" finds <c>stance:kneeling</c> without matching a character whose name happens to
-    /// contain the word.
+    /// contain the word, and on complete dash-separated segments of the value, so "left" finds
+    /// <c>direction:profile-left</c> — a word that sits after a dash, never after the colon. Search synonyms
+    /// (<see cref="ImageTagCatalog.NormalizeSearch"/>) map the words an operator types onto the stored spelling.
     /// </summary>
     /// <remarks>
     /// The asset library's search, deliberately: it answers "which reference images can I bind", and a rendered image

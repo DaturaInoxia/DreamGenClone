@@ -131,6 +131,89 @@ public sealed class Cp1ConverterTests
     }
 
     /// <summary>
+    /// The provenance-dedupe rule: a legacy event mapping is keyed by THEME, so one event can carry several rows that
+    /// are identical apart from Id/ThemeId. Two such rows must yield ONE <c>## Source</c> line that names both row ids,
+    /// not two duplicate-looking lines (the shape a previous hand-edit trimmed out of the generated pack), and the
+    /// payload must not change.
+    /// </summary>
+    [Fact]
+    public async Task EventTypeConverter_MergesColumnIdenticalThemeRows_IntoOneSourceLine()
+    {
+        var db = await MigrationTestDb.CreateAsync();
+        try
+        {
+            await db.SeedAsync();
+            await using (var connection = db.OpenConnection())
+            {
+                await connection.OpenAsync();
+                await using var command = connection.CreateCommand();
+                command.CommandText = """
+                    INSERT INTO RPThemeSemanticEventMappings (Id, ThemeId, EventId, Direction, Delta, ConfidenceMin, ConfidenceMax, ReasonCode, AttributionKey, Description, SortOrder)
+                    VALUES ('evtmap-1-b', 'theme-b', 'near-discovery', 'increase', 1, 0, 1, 'reason', '', 'A near miss with discovery.', 0);
+                    """;
+                await command.ExecuteNonQueryAsync();
+            }
+
+            var entry = Assert.Single(await RunAsync(db, EventTypeConverter.ConvertAsync));
+            var sources = ContentPackFormat.ParseSourceList(entry.Source);
+
+            var mappingLine = Assert.Single(sources, item => item.Ref.StartsWith("RPThemeSemanticEventMappings#", StringComparison.Ordinal));
+            Assert.Equal("RPThemeSemanticEventMappings#evtmap-1,evtmap-1-b", mappingLine.Ref);
+            Assert.Equal("near-discovery", mappingLine.Detail);
+
+            // One line in the file, and both stat lines are untouched: three source lines total.
+            Assert.Single(entry.Source.Split('\n'), line => line.Contains("RPThemeSemanticEventMappings", StringComparison.Ordinal));
+            Assert.Equal(3, sources.Count);
+
+            // No payload field changes: the merged row carries nothing the first row did not already supply.
+            var payload = Payload(entry);
+            Assert.Equal(new[] { "add(agent(a).disposition.conscience, -2)", "add(agent(a).affect.tension, 1)" }, payload.Effects);
+            Assert.Equal(entry.Description, payload.ExtractionHint);
+        }
+        finally
+        {
+            await db.DisposeAsync();
+        }
+    }
+
+    /// <summary>
+    /// The other half of the rule: a row that differs in any content column is not a duplicate, so it keeps its own
+    /// line. The merge may never hide a difference it does not understand.
+    /// </summary>
+    [Fact]
+    public async Task EventTypeConverter_KeepsRowsThatDiffer_OnTheirOwnSourceLines()
+    {
+        var db = await MigrationTestDb.CreateAsync();
+        try
+        {
+            await db.SeedAsync();
+            await using (var connection = db.OpenConnection())
+            {
+                await connection.OpenAsync();
+                await using var command = connection.CreateCommand();
+                command.CommandText = """
+                    INSERT INTO RPThemeSemanticEventMappings (Id, ThemeId, EventId, Direction, Delta, ConfidenceMin, ConfidenceMax, ReasonCode, AttributionKey, Description, SortOrder)
+                    VALUES ('evtmap-1-reason', 'theme-b', 'near-discovery', 'increase', 1, 0, 1, 'different-reason', '', 'A near miss with discovery.', 0);
+                    """;
+                await command.ExecuteNonQueryAsync();
+            }
+
+            var entry = Assert.Single(await RunAsync(db, EventTypeConverter.ConvertAsync));
+            var mappingLines = ContentPackFormat.ParseSourceList(entry.Source)
+                .Where(item => item.Ref.StartsWith("RPThemeSemanticEventMappings#", StringComparison.Ordinal))
+                .ToArray();
+
+            Assert.Equal(2, mappingLines.Length);
+            Assert.Contains(mappingLines, item => item.Ref == "RPThemeSemanticEventMappings#evtmap-1");
+            Assert.Contains(mappingLines, item => item.Ref == "RPThemeSemanticEventMappings#evtmap-1-reason");
+        }
+        finally
+        {
+            await db.DisposeAsync();
+        }
+    }
+
+    /// <summary>
     /// The live <c>forbidden-touch</c> payload recorded libido +1, +2 and +3 plus conscience -3: the converter emitted one
     /// effect per DISTINCT legacy stat row instead of one per dimension. <c>RPThemeSemanticStatMappings</c> is per THEME,
     /// so several themes tune the same mapping to different deltas, and the old exact-string dedup kept every distinct
@@ -490,6 +573,50 @@ internal sealed class MigrationTestDb : IAsyncDisposable
         // five phase-guidance rows. Each converter test seeds only the tables it needs; the whole-pack fixture needs
         // every required source row, or the conversion fails by name (ThemeStorylet: source theme ... was not found).
         await SeedThemeConversionSourcesAsync(connection);
+    }
+
+    /// <summary>
+    /// Seeds one <c>RPThemeSemanticStatMappings</c> row for every semantic event the agenda beats enact. The
+    /// <c>AgendaStoryletConverter</c> derives each beat's CEL from those rows, so the whole-pack conversion fixture must
+    /// carry them exactly as the dev database does; the per-converter tests that assert a single FactType keep using
+    /// <see cref="SeedAsync"/> alone.
+    /// </summary>
+    public async Task SeedAgendaSemanticMappingsAsync()
+    {
+        await using var connection = OpenConnection();
+        await connection.OpenAsync();
+
+        var rows = new (string EventId, string TargetStat, string Direction)[]
+        {
+            ("otherman-charmer", "Loyalty", "decrease"),
+            ("loyalty-reaffirmed", "Loyalty", "increase"),
+            ("tension-spike", "Tension", "increase"),
+            ("focus-shift", "Desire", "increase"),
+            ("sexual-release", "Desire", "decrease"),
+            ("desire-spoken", "Desire", "increase"),
+            ("lying-to-husband", "Loyalty", "decrease"),
+            ("wife-desire-others", "Desire", "increase"),
+            ("shared-pleasure", "Desire", "increase"),
+            ("guilt-suppressed", "Loyalty", "decrease"),
+            ("husband-attentive", "Loyalty", "increase"),
+            ("secret-voyeur-watch", "Desire", "increase"),
+            ("boundary-asserted", "SelfRespect", "increase"),
+            ("otherman-confidante", "Loyalty", "decrease"),
+            ("seduction-push", "Desire", "increase"),
+            ("emotional-surrender", "Desire", "increase"),
+        };
+
+        var index = 0;
+        foreach (var (eventId, targetStat, direction) in rows)
+        {
+            index++;
+            await ExecuteAsync(connection, $"""
+                INSERT INTO RPThemeSemanticStatMappings (Id, ThemeId, EventId, TargetStat, Direction, Delta, ConfidenceMin, ConfidenceMax, ReasonCode, AttributionKey, SortOrder)
+                VALUES ('agenda-statmap-{index}', 'theme-a', '{eventId}', '{targetStat}', '{direction}', 1, 0, 1, 'reason', '', 0);
+                """);
+        }
+
+        // near-discovery already carries its two rows in SeedAsync (Loyalty decrease, Tension increase).
     }
 
     /// <summary>

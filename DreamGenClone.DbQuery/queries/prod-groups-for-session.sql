@@ -1,0 +1,1 @@
+SELECT Id, SessionId, InteractionId, Pov, Status, CreatedUtc FROM SceneImageProductionGroups WHERE SessionId = '0b960363-0d3a-4891-afbd-913bd87280d4' ORDER BY CreatedUtc DESC LIMIT 10;

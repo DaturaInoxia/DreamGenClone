@@ -1,4 +1,5 @@
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+using DreamGenClone.Domain.RolePlay.Drama.Extraction;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 using DreamGenClone.Domain.RolePlay.Drama.World;
 
@@ -39,6 +40,14 @@ public static class PresenceCodes
     /// stage requires the explicit <see cref="LocationVocabulary.OffStageId"/> destination.
     /// </summary>
     public const string DepartureWithoutDestination = "DRAMA-PRES-006";
+
+    /// <summary>
+    /// ARCHITECTURE-V2 section 16.1 rule 4, fourth amendment (2026-11-17): a PROSE-originated presence fact takes a
+    /// PRINCIPAL character off stage. Prose may move a principal between declared places, never out of the story; an
+    /// engine/effect-authored exit (a storylet declaring the departure) still works, and a background character may
+    /// still leave the page. Nobody moves, the fact still commits, and the step journals the deviation.
+    /// </summary>
+    public const string ProsePrincipalOffStage = "DRAMA-PRES-007";
 }
 
 /// <summary>The moves one beat's presence facts produced and the movements they refused, in fact order.</summary>
@@ -74,13 +83,19 @@ public sealed record PresenceResolution(
 /// </summary>
 public static class PresenceResolver
 {
-    /// <summary>Applies every presence fact in <paramref name="facts"/> order.</summary>
+    /// <summary>
+    /// Applies every presence fact in <paramref name="facts"/> order. <paramref name="isPrincipal"/> is the runtime
+    /// principal flag (the setup's <c>cast[].principal</c>): when it is supplied, a PROSE-originated off-stage
+    /// destination for a principal is refused with <see cref="PresenceCodes.ProsePrincipalOffStage"/>. Engine/effect
+    /// facts and background characters are unaffected, and a null predicate keeps the resolver's pure movement job.
+    /// </summary>
     public static PresenceResolution Apply(
         IReadOnlyList<Fact> facts,
         IDictionary<string, string?> workingLocations,
         string sceneLocationId,
         LocationMap locations,
-        Func<string, string, FactType?> factType)
+        Func<string, string, FactType?> factType,
+        Func<string, bool>? isPrincipal = null)
     {
         ArgumentNullException.ThrowIfNull(facts);
         ArgumentNullException.ThrowIfNull(workingLocations);
@@ -193,6 +208,24 @@ public static class PresenceResolver
 
             if (offStage)
             {
+                // ARCHITECTURE-V2 section 16.1 rule 4, fourth amendment (2026-11-17): prose may not take a PRINCIPAL out
+                // of the story. The extractor used the reserved value for a real exit and emptied the stage; an
+                // engine/effect-authored exit (a storylet declaring the departure) and a background character's exit
+                // remain allowed, so the refusal is scoped to the prose provenance and the principal flag.
+                if (isPrincipal is not null
+                    && isPrincipal(agentId)
+                    && string.Equals(fact.Provenance, FactProvenance.Prose, StringComparison.Ordinal))
+                {
+                    rejections.Add(new PresenceRejection(
+                        agentId,
+                        fact.FactTypeId,
+                        PresenceCodes.ProsePrincipalOffStage,
+                        $"the prose-originated presence fact '{fact.FactId}' of type '{fact.FactTypeId}' takes the "
+                        + $"principal character '{agentId}' off stage; prose may not take a principal off stage (an "
+                        + "engine effect or an operator may), so the movement was discarded and nobody moved."));
+                    continue;
+                }
+
                 // The ONLY way a presence fact takes a character off stage: an explicit destination the vocabulary
                 // defines as off stage. It needs no route: an exit is reachable from wherever the character is.
                 if (from is not null)

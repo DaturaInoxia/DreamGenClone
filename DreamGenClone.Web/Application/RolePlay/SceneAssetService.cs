@@ -99,6 +99,161 @@ public sealed class SceneAssetService : ISceneAssetService
         return asset;
     }
 
+    /// <summary>
+    /// The character's OWN pose container (B-197), created on first use and always the same one afterwards. Named
+    /// after the character so the asset manager lists it readably; keyed by the character's canonical template id,
+    /// which is the same key the identity pack is addressed by.
+    /// </summary>
+    public async Task<SceneAsset> EnsureCharacterPosesContainerAsync(
+        string characterProfileId,
+        string characterName,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(characterProfileId))
+            throw new InvalidOperationException("A character profile id is required for a pose container.");
+
+        var existing = await _repository.GetCharacterPosesContainerAsync(characterProfileId, cancellationToken);
+        if (existing is not null)
+        {
+            return existing;
+        }
+
+        var name = characterName?.Trim();
+        var asset = new SceneAsset
+        {
+            Name = $"{(string.IsNullOrWhiteSpace(name) ? "Character" : name)} poses",
+            Type = SceneAssetType.CharacterPoses,
+            IsContainerOnly = true,
+            Kind = SceneAssetKind.Uploaded,
+            CharacterProfileId = characterProfileId.Trim()
+        };
+        await _repository.UpsertAsync(asset, cancellationToken);
+        _logger.LogInformation(
+            "Created character pose container: AssetId={AssetId}, Character={CharacterId}",
+            asset.Id, characterProfileId.Trim());
+        return asset;
+    }
+
+    /// <summary>
+    /// Imports COPIES of a Playground container's completed images into the target container (B-197). Each copy is a
+    /// NEW row and a NEW file — the source container can be deleted without touching the copies — and the import is
+    /// idempotent: a source already imported into the target is skipped, so re-importing the same container adds
+    /// only what is new. The copy carries the source's prompt, name and TAGS, so what was searchable stays
+    /// searchable in its new home.
+    /// </summary>
+    public async Task<PlaygroundImportReport> ImportPlaygroundImagesAsync(
+        string sourceAssetId,
+        string targetAssetId,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(sourceAssetId) || string.IsNullOrWhiteSpace(targetAssetId))
+            throw new InvalidOperationException("An import needs the source and the target container ids.");
+        if (string.Equals(sourceAssetId.Trim(), targetAssetId.Trim(), StringComparison.Ordinal))
+            throw new InvalidOperationException("A container cannot import from itself.");
+
+        var source = await RequireAssetAsync(sourceAssetId, cancellationToken);
+        if (source.Type != SceneAssetType.Playground)
+            throw new InvalidOperationException(
+                $"Scene asset '{source.Name}' is {source.Type}, not a Playground container — only Playground "
+                + "containers can be imported from.");
+        var target = await RequireAssetAsync(targetAssetId, cancellationToken);
+
+        var sources = (await _repository.ListImagesAsync(source.Id, cancellationToken))
+            .Where(image => image.Status == SceneAssetStatus.Complete)
+            .ToList();
+        var existingCopies = (await _repository.ListImagesAsync(target.Id, cancellationToken))
+            .Where(image => !string.IsNullOrWhiteSpace(image.ImportedFromImageId))
+            .ToDictionary(image => image.ImportedFromImageId!, StringComparer.Ordinal);
+
+        var imported = 0;
+        var already = 0;
+        var notComplete = (await _repository.ListImagesAsync(source.Id, cancellationToken)).Count
+            - sources.Count;
+
+        foreach (var sourceImage in sources)
+        {
+            if (existingCopies.TryGetValue(sourceImage.Id, out var existing))
+            {
+                already++;
+                // A copy imported before the recipe travelled with it has no metadata to load from, so "load this
+                // prompt" on it restored the words while dropping the pose, the identity, the LoRAs and the model.
+                // The import is still idempotent — no new row, no new file — but a copy MISSING a recipe field the
+                // source records is topped up to what the source carries, so re-importing the same container heals
+                // those copies instead of leaving them half-loaded forever.
+                if (IsMissingRecipe(existing, sourceImage))
+                {
+                    existing.AssociationMetadataJson = sourceImage.AssociationMetadataJson;
+                    existing.Seed = sourceImage.Seed;
+                    existing.ModelSnapshotJson = sourceImage.ModelSnapshotJson;
+                    existing.PromptCompilerId = sourceImage.PromptCompilerId;
+                    existing.NegativePrompt = sourceImage.NegativePrompt;
+                    existing.UpdatedUtc = _timeProvider.GetUtcNow().UtcDateTime;
+                    await _repository.UpsertImageAsync(existing, cancellationToken);
+                    _logger.LogInformation(
+                        "Playground import topped up the recipe of copy {CopyImageId} from source {SourceImageId}",
+                        existing.Id, sourceImage.Id);
+                }
+
+                continue;
+            }
+
+            var copy = new SceneAssetImage
+            {
+                AssetId = target.Id,
+                Kind = SceneAssetKind.Imported,
+                Status = SceneAssetStatus.Pending,
+                Prompt = sourceImage.Prompt,
+                DisplayName = sourceImage.DisplayName,
+                TagsJson = sourceImage.TagsJson,
+                ImportedFromImageId = sourceImage.Id,
+                // The RECIPE travels with the copy, or "load this prompt" on the copy would restore the words while
+                // dropping everything that made the picture: the bindings, the pose, the identity, the LoRAs, the
+                // model and the seed all live in the source row's own metadata (ImageGenerationDraft and the
+                // generation-details rail read it back from there), so a copy without it loads as an empty draft.
+                AssociationMetadataJson = sourceImage.AssociationMetadataJson,
+                Seed = sourceImage.Seed,
+                ModelSnapshotJson = sourceImage.ModelSnapshotJson,
+                // The precompiled-prompt marker: a copy whose prompt was authored by a compiler must regenerate as
+                // precompiled too, or the render path would recompile text that is already model-ready.
+                PromptCompilerId = sourceImage.PromptCompilerId,
+                NegativePrompt = sourceImage.NegativePrompt
+            };
+
+            await using var content = await _storage.OpenReadAsync(sourceImage.FileRelativePath, cancellationToken);
+            var stored = await _storage.SaveAsync($"{copy.Id}{SafeImageExtension(sourceImage.FileRelativePath)}", content, cancellationToken);
+            copy.Status = SceneAssetStatus.Complete;
+            copy.FileRelativePath = stored.RelativePath;
+            copy.MediaType = stored.MediaType;
+            copy.Width = stored.Width;
+            copy.Height = stored.Height;
+            copy.ByteLength = stored.ByteLength;
+            copy.Sha256 = stored.Sha256;
+            copy.CompletedUtc = _timeProvider.GetUtcNow().UtcDateTime;
+            copy.UpdatedUtc = copy.CompletedUtc.Value;
+            await _repository.UpsertImageAsync(copy, cancellationToken);
+            imported++;
+        }
+
+        _logger.LogInformation(
+            "Playground import: Source={SourceAssetId}, Target={TargetAssetId}, Imported={Imported}, AlreadyImported={Already}, NotComplete={NotComplete}",
+            source.Id, target.Id, imported, already, notComplete);
+
+        return new PlaygroundImportReport(imported, already, notComplete);
+    }
+
+    /// <summary>
+    /// Whether a copy is missing a recipe field its source records. A repair, not an override: a copy that already
+    /// carries a field keeps its own value, so a re-import can never rewrite a recipe an operator's copy already has.
+    /// </summary>
+    private static bool IsMissingRecipe(SceneAssetImage copy, SceneAssetImage source)
+        => (string.IsNullOrWhiteSpace(copy.AssociationMetadataJson)
+                && !string.IsNullOrWhiteSpace(source.AssociationMetadataJson))
+            || (copy.Seed is null && source.Seed is not null)
+            || (string.IsNullOrWhiteSpace(copy.ModelSnapshotJson)
+                && !string.IsNullOrWhiteSpace(source.ModelSnapshotJson))
+            || (string.IsNullOrWhiteSpace(copy.PromptCompilerId)
+                && !string.IsNullOrWhiteSpace(source.PromptCompilerId));
+
     public async Task<SceneAsset> UpdateLocationContainerAsync(
         string assetId,
         string name,
@@ -167,7 +322,9 @@ public sealed class SceneAssetService : ISceneAssetService
                 ? null
                 : options!.PromptCompilerId!.Trim(),
             CandidateBatchId = string.IsNullOrWhiteSpace(candidateBatchId) ? null : candidateBatchId.Trim(),
-            CandidateDecision = string.IsNullOrWhiteSpace(candidateBatchId) ? null : SceneAssetCandidateDecision.Undecided
+            CandidateDecision = string.IsNullOrWhiteSpace(candidateBatchId) ? null : SceneAssetCandidateDecision.Undecided,
+            // The caller's name for what this image stands for, written with the row rather than renamed after it.
+            DisplayName = string.IsNullOrWhiteSpace(options?.DisplayName) ? null : options!.DisplayName!.Trim()
         };
         var hasStance = options?.Pose is not null;
         var hasPosePreset = !string.IsNullOrWhiteSpace(options?.PosePresetId);
@@ -529,6 +686,26 @@ public sealed class SceneAssetService : ISceneAssetService
         var saved = await _repository.SetVoyeurVariantAsync(
             assetId, narrativeDescription, imagePrompt, cancellationToken);
         _logger.LogInformation("Saved voyeur variant: AssetId={AssetId}", saved.Id);
+        return saved;
+    }
+
+    /// <summary>
+    /// Writes a WARDROBE item's RP prose and fixed garment-hint bitmask (B-196). The narrow writer the wardrobe
+    /// editor uses, so an unrelated asset save cannot erase operator-authored prose.
+    /// </summary>
+    public async Task<SceneAsset> SetWardrobeAuthoringAsync(
+        string assetId,
+        string? narrativeDescription,
+        WardrobeGarmentHint? wardrobeHints,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(assetId))
+            throw new InvalidOperationException("A wardrobe item id is required.");
+
+        var saved = await _repository.SetWardrobeAuthoringAsync(
+            assetId, narrativeDescription, wardrobeHints, cancellationToken);
+        _logger.LogInformation(
+            "Saved wardrobe authoring: AssetId={AssetId}, Hints={Hints}", saved.Id, saved.WardrobeHints);
         return saved;
     }
 

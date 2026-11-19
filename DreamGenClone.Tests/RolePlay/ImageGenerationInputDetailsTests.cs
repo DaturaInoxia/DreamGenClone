@@ -122,10 +122,71 @@ public sealed class ImageGenerationInputDetailsTests
         Assert.True(details.HasAnythingToShow); // The prompt and model are still worth showing.
     }
 
+    /// <summary>
+    /// The model SHOWN for an asset image is the one that ran, not the registration the operator pinned.
+    ///
+    /// <para>
+    /// An asset render records both: <c>requestedModelId</c> (the registered ROW's id — a GUID) in its completed
+    /// metadata, and the checkpoint identifier that actually ran in its model snapshot. Reading only the request is
+    /// what printed "5c7e1a90-8b3d-4f42-9a61-2d8e7f3c4b19" where the model's name belonged on the asset review page
+    /// (2026-11-15) — the same defect the rendered-image path already fixed for production group 0f98cb6f.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void FromAssetImage_ShowsTheModelThatRanRatherThanTheRequestedRegistrationId()
+    {
+        var image = new SceneAssetImage
+        {
+            Id = "image-model",
+            Prompt = "a woman",
+            AssociationMetadataJson = """
+                { "semanticDescription": "a woman",
+                  "requestedModelId": "5c7e1a90-8b3d-4f42-9a61-2d8e7f3c4b19" }
+                """,
+            ModelSnapshotJson = """
+                { "requestedModelId": "5c7e1a90-8b3d-4f42-9a61-2d8e7f3c4b19",
+                  "modelIdentifier": "noctQUncensoredRealismBuiltOn_v40Base_3260131.safetensors" }
+                """
+        };
+
+        var details = ImageGenerationInputDetails.FromAssetImage(image);
+
+        Assert.Equal("noctQUncensoredRealismBuiltOn_v40Base_3260131.safetensors", details.ModelId);
+    }
+
+    /// <summary>
+    /// A row whose snapshot names no model keeps the pin it recorded: a render that failed before a model resolved has
+    /// no identifier, and its registration is then the only provenance it has — the rule the rendered-image path states.
+    /// </summary>
+    [Fact]
+    public void FromAssetImage_ARowWithNoResolvedModelShowsThePinItRecorded()
+    {
+        var image = new SceneAssetImage
+        {
+            Id = "image-failed",
+            Prompt = "a woman",
+            AssociationMetadataJson = """
+                { "semanticDescription": "a woman",
+                  "requestedModelId": "5c7e1a90-8b3d-4f42-9a61-2d8e7f3c4b19" }
+                """,
+            ModelSnapshotJson = """{ "requestedModelId": "5c7e1a90-8b3d-4f42-9a61-2d8e7f3c4b19" }"""
+        };
+
+        var details = ImageGenerationInputDetails.FromAssetImage(image);
+
+        Assert.Equal("5c7e1a90-8b3d-4f42-9a61-2d8e7f3c4b19", details.ModelId);
+    }
+
     [Fact]
     public void FromAssetImage_UnreadableMetadata_ReadsNothingAndDoesNotThrow()
     {
-        var image = new SceneAssetImage { Id = "image-broken", AssociationMetadataJson = "{ not json" };
+        var image = new SceneAssetImage
+        {
+            Id = "image-broken",
+            AssociationMetadataJson = "{ not json",
+            // A snapshot that is valid JSON but not an object must read as "no identifier", not throw.
+            ModelSnapshotJson = "[1, 2]"
+        };
 
         var details = ImageGenerationInputDetails.FromAssetImage(image);
 

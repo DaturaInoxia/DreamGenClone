@@ -1,0 +1,22 @@
+{
+  "id": "body-medium-front",
+  "title": "Medium, body, front",
+  "actors": "1M",
+  "closeup": false,
+  "userInput": "Medium, body, front",
+  "expected": "Vivid color photograph of one adult man in a room with a warm wooden floor, a green plant and a window with blue sky. He is standing still, his weight settled and his hands loose at his sides, facing the camera straight on, looking into the lens, wearing a bright red t-shirt and blue jeans and simple shoes. Three-quarter framing from his head to below his knees at eye level, a few steps back from him. Soft daylight from the window behind the camera, vivid natural colors, saturated natural skin tones and skin texture, a full-color 35mm photograph, sharp focus.",
+  "neutralScene": "Vivid color photograph of one adult man in a room with a warm wooden floor, a green plant and a window with blue sky. He is standing still, his weight settled and his hands loose at his sides, facing the camera straight on, looking into the lens, wearing a bright red t-shirt and blue jeans and simple shoes. Three-quarter framing from his head to below his knees at eye level, a few steps back from him. Soft daylight from the window behind the camera, vivid natural colors, saturated natural skin tones and skin texture, a full-color 35mm photograph, sharp focus.",
+  "variants": {
+    "krea2": "Vivid color photograph of one adult man in a room with a warm wooden floor, a green plant and a window with blue sky. He is standing still, his weight settled and his hands loose at his sides, facing the camera straight on, looking into the lens, wearing a bright red t-shirt and blue jeans and simple shoes. Three-quarter framing from his head to below his knees at eye level, a few steps back from him. Soft daylight from the window behind the camera, vivid natural colors, saturated natural skin tones and skin texture, a full-color 35mm photograph, sharp focus."
+  },
+  "settings": {
+    "seed": 62007,
+    "steps": 30,
+    "cfg": 5.0,
+    "sampler": "dpmpp_2m_sde",
+    "scheduler": "karras",
+    "denoise": 1.0,
+    "width": 1024,
+    "height": 1152
+  }
+}

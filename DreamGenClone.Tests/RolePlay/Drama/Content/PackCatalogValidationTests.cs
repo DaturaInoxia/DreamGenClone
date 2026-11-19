@@ -1,3 +1,4 @@
+using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Infrastructure.RolePlay.Drama.Catalog;
@@ -83,6 +84,44 @@ public sealed class PackCatalogValidationTests
             Assert.Null(payload.PhysicalAttributes);
             Assert.Null(payload.BaseStats);
         }
+    }
+
+    /// <summary>
+    /// V-016, the class guard behind the live <c>ladder.1a</c> failure: a must-include is verified as an EVENT in the
+    /// prose, so a clause demanding the ABSENCE of another character can never pass in a room with bystanders. The
+    /// validator rejects it at load time, which makes the guard stricter (an invalid pack no longer loads) rather than
+    /// looser. The tampered entry is the real pack plus that one clause, so everything else still validates.
+    /// </summary>
+    [Fact]
+    public void Pack_AnAbsenceInAMustInclude_IsRejectedByTheCatalogValidator()
+    {
+        var entries = LoadPack().ToList();
+        var index = entries.FindIndex(entry =>
+            string.Equals(entry.Kind, CatalogKinds.Storylet, StringComparison.Ordinal)
+            && string.Equals(entry.EntryId, "ladder.1a", StringComparison.Ordinal));
+        Assert.True(index >= 0, "the pack must carry ladder.1a");
+
+        var storylet = Assert.IsType<Storylet>(entries[index].Payload);
+        var tampered = storylet with
+        {
+            Contract = storylet.Contract with
+            {
+                MustInclude =
+                [
+                    .. storylet.Contract.MustInclude,
+                    "In this beat the two are Becky and Dean: the intimacy is theirs, no other character present takes "
+                    + "either part, and no other man touches her.",
+                ],
+            },
+        };
+        entries[index] = entries[index] with { Payload = tampered };
+
+        var exception = Assert.Throws<DramaConfigurationException>(() => CatalogValidator.Validate(entries));
+
+        Assert.Equal("DRAMA-CFG-002", exception.Code);
+        Assert.Contains("V-016", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("contract.mustInclude", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("ABSENCE", exception.Message, StringComparison.Ordinal);
     }
 
     private static IReadOnlyList<CatalogEntryPayload> LoadPack()

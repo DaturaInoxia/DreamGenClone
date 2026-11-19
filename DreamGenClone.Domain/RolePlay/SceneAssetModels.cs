@@ -21,7 +21,14 @@ public enum SceneAssetKind
     ProfilePackFace = 5,
 
     /// <summary>An explicitly promoted approved production frame. The source file is shared.</summary>
-    PromotedApprovedFrame = 6
+    PromotedApprovedFrame = 6,
+
+    /// <summary>
+    /// A COPY of another container's image, imported into this one (B-197). The copy is a new row and a new file —
+    /// independent of the source container's lifetime — and carries the source image's id in
+    /// <c>ImportedFromImageId</c>, which is also what makes a re-import skip it.
+    /// </summary>
+    Imported = 7
 }
 
 /// <summary>Async generation lifecycle for a scene asset.</summary>
@@ -67,7 +74,15 @@ public enum SceneAssetType
     /// lineage chain — instead of growing a second pipeline, but it is its OWN type so playground scratch images never
     /// appear among production assets that carry approval and licensing meaning.
     /// </summary>
-    Playground = 10
+    Playground = 10,
+
+    /// <summary>
+    /// A per-character container for the character's POSE images (B-197) — the Poses tab's own store. A real asset
+    /// so the tab inherits the whole existing image loop (storage, tags, the generation job handler, candidates,
+    /// gates) instead of a second pipeline, but its OWN type so pose images never appear among production assets
+    /// and never in the CharacterPose reference picker (that type is the bindable pose asset).
+    /// </summary>
+    CharacterPoses = 11
 }
 
 /// <summary>
@@ -208,6 +223,160 @@ public static class LocationPathHintCatalog
 }
 
 /// <summary>
+/// A fixed, code-owned vocabulary of what a WARDROBE item offers the RP engine and the Studio (B-196). Stored as a
+/// bitmask so it is queryable and carries no JSON.
+/// </summary>
+/// <remarks>
+/// Deliberately a closed seed list rather than operator-extensible free text, for the same reason
+/// <see cref="LocationPathHint"/> is: the stat-driven lean needs stable keys to match on, and a typo'd free-text hint
+/// would silently never match. Adding a member is a code change by design.
+///
+/// <para>
+/// Three axes in one bitmask, because a garment carries them independently: a situation (what it is FOR), a coverage
+/// (how much it shows) and an exhibition-support flag. "Sleepwear + Modest" is the oversized shirt; "Everyday +
+/// Revealing" is the low-cut sundress. A garment with no coverage bit is neutral — it matches neither lean and is
+/// never excluded by one.
+/// </para>
+/// </remarks>
+[Flags]
+public enum WardrobeGarmentHint
+{
+    None = 0,
+
+    // ── Situation axis: what the garment is FOR ──────────────────────────────────────────
+
+    /// <summary>Casual daily wear.</summary>
+    Everyday = 1,
+
+    /// <summary>Dressed up — events, evenings out.</summary>
+    Formal = 2,
+
+    /// <summary>Pool, lake, beach.</summary>
+    Swimwear = 4,
+
+    /// <summary>Night, bedroom.</summary>
+    Sleepwear = 8,
+
+    /// <summary>Workout, running, sport.</summary>
+    Athletic = 16,
+
+    /// <summary>Rugged, outdoor work, manual labour.</summary>
+    Workwear = 32,
+
+    /// <summary>Around the home, relaxed.</summary>
+    Loungewear = 64,
+
+    /// <summary>Lingerie and similar.</summary>
+    Intimate = 128,
+
+    // ── Coverage axis: how much it shows (orthogonal to situation) ───────────────────────
+
+    /// <summary>Covering, concealing — the "comfortable and not revealing" pole.</summary>
+    Modest = 256,
+
+    /// <summary>Shows skin, low coverage, tight or sheer.</summary>
+    Revealing = 512,
+
+    // ── Exhibition-support axis ──────────────────────────────────────────────────────────
+
+    /// <summary>Built for flashing / peek views / easy access (wrap fronts, loose legs).</summary>
+    ExhibitionFriendly = 1024
+}
+
+/// <summary>
+/// The display labels and help text for every <see cref="WardrobeGarmentHint"/>, so the chip editor and the stat-lean
+/// evaluator read one catalog rather than two drifting lists.
+/// </summary>
+public static class WardrobeGarmentHintCatalog
+{
+    public sealed record Entry(WardrobeGarmentHint Hint, string Label, string Description);
+
+    public static IReadOnlyList<Entry> All { get; } =
+    [
+        new(WardrobeGarmentHint.Everyday, "Everyday",
+            "Casual daily wear."),
+        new(WardrobeGarmentHint.Formal, "Formal",
+            "Dressed up — events, evenings out."),
+        new(WardrobeGarmentHint.Swimwear, "Swimwear",
+            "Pool, lake, beach."),
+        new(WardrobeGarmentHint.Sleepwear, "Sleepwear",
+            "Night, bedroom."),
+        new(WardrobeGarmentHint.Athletic, "Athletic",
+            "Workout, running, sport."),
+        new(WardrobeGarmentHint.Workwear, "Workwear",
+            "Rugged, outdoor work, manual labour."),
+        new(WardrobeGarmentHint.Loungewear, "Loungewear",
+            "Around the home, relaxed."),
+        new(WardrobeGarmentHint.Intimate, "Intimate",
+            "Lingerie and similar."),
+        new(WardrobeGarmentHint.Modest, "Modest",
+            "Covering, concealing — comfortable and not revealing."),
+        new(WardrobeGarmentHint.Revealing, "Revealing",
+            "Shows skin, low coverage, tight or sheer."),
+        new(WardrobeGarmentHint.ExhibitionFriendly, "Exhibition-friendly",
+            "Built for flashing, peek views or easy access — wrap fronts, loose legs.")
+    ];
+
+    /// <summary>The hints a bitmask carries, in catalog order.</summary>
+    public static IReadOnlyList<WardrobeGarmentHint> ToList(WardrobeGarmentHint? hints)
+    {
+        if (hints is not { } value
+            || value == WardrobeGarmentHint.None)
+        {
+            return [];
+        }
+
+        return All.Where(entry => value.HasFlag(entry.Hint)).Select(entry => entry.Hint).ToList();
+    }
+
+    /// <summary>
+    /// The display label for one hint — the ONE place the prose rendering reads, so a prompt never shows an enum
+    /// member name ("ExhibitionFriendly") where the operator-facing label ("Exhibition-friendly") belongs.
+    /// </summary>
+    public static string LabelOf(WardrobeGarmentHint hint) =>
+        All.FirstOrDefault(entry => entry.Hint == hint)?.Label
+        ?? throw new InvalidOperationException($"'{hint}' is not a wardrobe garment hint.");
+
+    /// <summary>Builds a bitmask from a set of hints. An empty set yields <see cref="WardrobeGarmentHint.None"/>.</summary>
+    public static WardrobeGarmentHint ToMask(IEnumerable<WardrobeGarmentHint> hints)
+    {
+        var mask = WardrobeGarmentHint.None;
+        foreach (var hint in hints)
+        {
+            if (!Enum.IsDefined(hint) || hint == WardrobeGarmentHint.None)
+            {
+                throw new InvalidOperationException($"'{hint}' is not a wardrobe garment hint.");
+            }
+
+            mask |= hint;
+        }
+
+        return mask;
+    }
+
+    /// <summary>
+    /// Validates a stored mask, refusing any bit that is not a known hint instead of silently ignoring it.
+    /// </summary>
+    public static WardrobeGarmentHint Validate(WardrobeGarmentHint mask)
+    {
+        var known = WardrobeGarmentHint.None;
+        foreach (var entry in All)
+        {
+            known |= entry.Hint;
+        }
+
+        if ((mask & ~known) != 0)
+        {
+            throw new InvalidOperationException(
+                $"Wardrobe garment hints contain an unknown flag ({mask & ~known}). The vocabulary is fixed in code, "
+                + "so this value was not produced by this app.");
+        }
+
+        return mask;
+    }
+}
+
+/// <summary>
 /// Which image-naming rules an asset container's TYPE carries.
 ///
 /// <para>
@@ -295,6 +464,10 @@ public static class SceneAssetApprovalDefaults
         SceneAssetType.CharacterFace => SceneAssetApprovedUseScope.CharacterIdentity,
         SceneAssetType.CharacterBody => SceneAssetApprovedUseScope.CharacterBody,
         SceneAssetType.Prop => SceneAssetApprovedUseScope.ProductionSource,
+        // A character-poses image's one production use is as a reference for a render — the same answer a prop
+        // gets. Leaving it null made every pose image's approval (and the batch approve over a filtered list)
+        // stop at a scope picker no consumer reads for this container.
+        SceneAssetType.CharacterPoses => SceneAssetApprovedUseScope.ProductionSource,
         _ => null
     };
 }
@@ -430,10 +603,16 @@ public sealed class SceneAsset
     public LocationNodeKind? LocationNodeKind { get; set; }
 
     /// <summary>
-    /// The RP narrative for this node — "what the place is", what is heard, what it feels like.
+    /// The RP narrative for this asset — the register the RP Session injects.
     ///
     /// <para>
-    /// Deliberately separate from <see cref="Prompt"/> (the Krea-compatible rendering brief): the two are aligned but
+    /// For a location node (B-168) it is "what the place is", what is heard, what it feels like. For a wardrobe item
+    /// (B-196) it is "what the garment is, how it fits, how it moves, when it is worn". One column, one meaning — the
+    /// RP-facing prose for this asset, whatever its type.
+    /// </para>
+    ///
+    /// <para>
+    /// Deliberately separate from <see cref="Prompt"/> (the Studio-facing rendering brief): the two are aligned but
     /// different registers, and one is never pressed into the other's job.
     /// </para>
     /// </summary>
@@ -443,6 +622,13 @@ public sealed class SceneAsset
     /// The fixed path-hint bitmask — what this place offers the RP engine for choosing/steering locations (D7).
     /// </summary>
     public LocationPathHint? PathHints { get; set; }
+
+    /// <summary>
+    /// The fixed garment-hint bitmask for a WARDROBE item (B-196) — situation, coverage and exhibition-support axes in
+    /// one closed vocabulary. Null when the item declares none. Never mixed with <see cref="PathHints"/>: the two
+    /// vocabularies are different enums and per-type validation must not cross.
+    /// </summary>
+    public WardrobeGarmentHint? WardrobeHints { get; set; }
 
     /// <summary>The RP narrative for the hidden (voyeur) vantage of this node, or null when it declares none.</summary>
     public string? VoyeurNarrativeDescription { get; set; }
@@ -553,6 +739,14 @@ public sealed class SceneAssetImage
     /// </para>
     /// </summary>
     public string? DisplayName { get; set; }
+
+    /// <summary>
+    /// The image this row was IMPORTED from, when it was (B-197): the source image's id in its own container —
+    /// a Playground container today. Written once at import; the dedupe reads it (re-importing the same container
+    /// adds only what is new), and the copy's independence is the point: the source container can be deleted
+    /// without touching this row or its file.
+    /// </summary>
+    public string? ImportedFromImageId { get; set; }
 
     public SceneAssetKind Kind { get; set; }
     public SceneAssetStatus Status { get; set; }

@@ -337,5 +337,7 @@ internal static class GenesisTestData
         "disposition.sociability",
         "drive.pursuit",
         "drive.persistence",
+        // ARCHITECTURE-V2 10.1: the personality preset authors how attractive the character is to others.
+        "appeal",
     ];
 }

@@ -109,6 +109,28 @@ public sealed class WardrobeItemService : IWardrobeItemService
         return await _assetService.CreateAssetAsync(trimmed, SceneAssetType.Wardrobe, characterProfileId: null, cancellationToken);
     }
 
+    public async Task<SceneAsset> SetItemAuthoringAsync(
+        string assetId,
+        string? narrativeDescription,
+        WardrobeGarmentHint? wardrobeHints,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(assetId))
+        {
+            throw new InvalidOperationException("A wardrobe item id is required to save its prose and hints.");
+        }
+
+        var asset = await _assets.GetAsync(assetId, cancellationToken)
+            ?? throw new InvalidOperationException($"Wardrobe item '{assetId}' was not found.");
+        if (asset.Type != SceneAssetType.Wardrobe)
+        {
+            throw new InvalidOperationException($"Asset '{assetId}' is not a wardrobe item.");
+        }
+
+        return await _assetService.SetWardrobeAuthoringAsync(
+            assetId, narrativeDescription, wardrobeHints, cancellationToken);
+    }
+
     public async Task<SceneAssetImage> SetImageInUseAsync(
         string imageId,
         bool inUse,

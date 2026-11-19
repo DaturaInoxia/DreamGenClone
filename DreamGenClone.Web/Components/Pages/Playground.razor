@@ -16,7 +16,9 @@
 @inject IModelResolutionService ModelResolution
 @inject IImageSuiteImporter Importer
 @inject IPoseLibrarySuiteBuilder PoseSuites
+@inject IPoseLibraryService PoseLibrary
 @inject ICharacterImageIdentityService Identity
+@inject ISceneAssetService AssetService
 
 <PageTitle>Image Playground - DreamGenClone</PageTitle>
 
@@ -486,6 +488,40 @@
                                 <button class="btn btn-sm btn-outline-secondary" type="button" @onclick="ClearRenderCells">None</button>
                             </span>
                         </div>
+                        @if (SelectedSuiteIsPoseLibrary && _cellPosesByCellId.Count > 0)
+                        {
+                            @* Bulk selection by what each cell's POSE is, read live from the library: pick a field and
+                               a value, then add the matching cells to the run or take them back out. The same facts the
+                               pose library's own filters and bulk tools write — category, approval and the declared
+                               metadata — so a run can be narrowed the same way the library was curated. *@
+                            <div class="d-flex flex-wrap align-items-center gap-1 mb-1">
+                                <span class="small text-muted text-nowrap">Select by pose:</span>
+                                <select class="form-select form-select-sm" style="width: auto;" value="@_bulkFilterField"
+                                        @onchange="OnBulkFilterFieldChanged" title="Which fact of the pose to match on">
+                                    <option value="category">Category</option>
+                                    <option value="approved">Approved for use</option>
+                                    <option value="stance">Stance</option>
+                                    <option value="direction">Direction</option>
+                                    <option value="camera">Camera angle</option>
+                                    <option value="rating">Content rating</option>
+                                </select>
+                                <select class="form-select form-select-sm" style="width: auto;" value="@_bulkFilterValue"
+                                        @onchange="OnBulkFilterValueChanged" title="The value to match">
+                                    @foreach (var option in BulkFilterOptions)
+                                    {
+                                        <option value="@option.Value">@option.Label</option>
+                                    }
+                                </select>
+                                <button class="btn btn-sm btn-outline-secondary" type="button"
+                                        @onclick="SelectMatchingCells" title="Add every cell whose pose matches to the run">
+                                    Select matching
+                                </button>
+                                <button class="btn btn-sm btn-outline-secondary" type="button"
+                                        @onclick="DeselectMatchingCells" title="Take every cell whose pose matches back out of the run">
+                                    Deselect matching
+                                </button>
+                            </div>
+                        }
                         <div class="border rounded p-2 mb-2" style="max-height: 220px; overflow-y: auto;">
                             @foreach (var cell in _cells)
                             {
@@ -625,6 +661,16 @@
                                     @if (!string.IsNullOrWhiteSpace(row.Cell.UserDirection))
                                     {
                                         <div class="small mb-1"><span class="text-muted">direction:</span> @row.Cell.UserDirection</div>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(row.ImageTagsJson))
+                                    {
+                                        @* The tags the produced image carries — the words every other part of the app
+                                           searches images by, shown here so the run's evidence says what each image is
+                                           findable by. Read-only: the place to EDIT a tag is the image's own card. *@
+                                        <div class="mb-1">
+                                            <ImageTags ImageId="@row.Cell.ImageId" Target="ImageTagTarget.AssetLibrary"
+                                                       TagsJson="@row.ImageTagsJson" />
+                                        </div>
                                     }
                                     @if (!string.IsNullOrWhiteSpace(row.Cell.CompiledPrompt))
                                     {
@@ -769,7 +815,7 @@
 
     private string _renderVariantKey = string.Empty;
     private string _renderModelId = string.Empty;
-    private string _renderImageSize = "1024x1024";
+    private string _renderImageSize = ImageSizeDefaults.ProductionMultipleFigures;
     private ImageSeedSource _renderSeedSource = ImageSeedSource.Declared;
     private string _renderRunName = string.Empty;
     private string _renderIdentityPackId = string.Empty;
@@ -788,6 +834,21 @@
     /// <summary>The character in force, or null when the run is not conditioned on one.</summary>
     private IdentityPackOwner? SelectedCharacter => _packOwners
         .FirstOrDefault(owner => string.Equals(owner.CharacterProfileId, _renderCharacterProfileId, StringComparison.Ordinal));
+
+    /// <summary>
+    /// The pose each cell of a POSE-LIBRARY suite stands for, by cell id — the LIVE library rows the bulk cell
+    /// selection filters on. Empty for a suite that is not derived from the pose library, or when the cells' pose
+    /// bindings could not be read (the reason is reported).
+    ///
+    /// Read from the library rather than copied onto the cell at build time, on purpose: a corrected direction, a
+    /// new approval or a re-categorised pose must be reflected the next time the list is opened, which is the same
+    /// rule the render itself follows when it resolves a cell's angles from the preset's current metadata.
+    /// </summary>
+    private readonly Dictionary<string, PosePreset> _cellPosesByCellId = new(StringComparer.Ordinal);
+
+    /// <summary>Which fact of the pose the bulk cell selection matches on, and the value it must hold.</summary>
+    private string _bulkFilterField = "category";
+    private string _bulkFilterValue = string.Empty;
 
     /// <summary>
     /// Whether the selected suite's cells name a POSE rather than a per-model prompt. A pose suite has no variant to
@@ -812,11 +873,16 @@
     private readonly List<ImageSuiteImportReport> _importReports = [];
     private readonly List<PoseLibrarySuiteReport> _poseSuiteReports = [];
 
-    /// <summary>One run cell with its layer verdicts already parsed, so rendering never re-parses or throws.</summary>
+    /// <summary>
+    /// One run cell with its layer verdicts already parsed, so rendering never re-parses or throws, plus the tags the
+    /// produced image carries — the record the asset studio's cards and the tag search read, shown here so a run's
+    /// evidence names what each image can be found by.
+    /// </summary>
     private sealed record RunCellRow(
         ImageRunCell Cell,
         IReadOnlyList<ImagePromptCheck> PromptChecks,
-        IReadOnlyList<ImagePromptCheck> RequestChecks);
+        IReadOnlyList<ImagePromptCheck> RequestChecks,
+        string? ImageTagsJson);
 
     protected override Task OnInitializedAsync() => Task.CompletedTask;
 
@@ -897,6 +963,7 @@
         // The tick boxes hold cell ids, so a cell that no longer exists must not stay selected: the run would render
         // fewer cells than the count on screen claims, with nothing to say so.
         _renderCells.RemoveWhere(id => _cells.All(cell => cell.Id != id));
+        await LoadCellPosesAsync();
         RefreshVariantKeys();
     }
 
@@ -916,10 +983,34 @@
             _runRows.Add(new RunCellRow(
                 cell,
                 ReadChecks(cell.PromptLayerJson, cell.Name, "prompt layer"),
-                ReadChecks(cell.RequestLayerJson, cell.Name, "request layer")));
+                ReadChecks(cell.RequestLayerJson, cell.Name, "request layer"),
+                await ReadImageTagsAsync(cell)));
         }
 
         _runRenderFrom = _runRows.Count > 0 ? _runRows[0].Cell.RenderFromPath.ToString() : string.Empty;
+    }
+
+    /// <summary>
+    /// The tags the cell's produced image carries, read from the image's own row — the same record the asset studio's
+    /// cards and the tag search read. A cell that has not produced its image yet, or whose image is gone, contributes
+    /// no tags rather than an empty claim; a read failure is reported rather than silently dropped.
+    /// </summary>
+    private async Task<string?> ReadImageTagsAsync(ImageRunCell cell)
+    {
+        if (string.IsNullOrWhiteSpace(cell.ImageId))
+        {
+            return null;
+        }
+
+        try
+        {
+            return (await AssetService.GetImageAsync(cell.ImageId))?.TagsJson;
+        }
+        catch (Exception exception)
+        {
+            _error = $"The tags for cell '{cell.Name}' could not be read: {exception.Message}";
+            return null;
+        }
     }
 
     /// <summary>
@@ -953,6 +1044,7 @@
             {
                 _cells.AddRange(await Suites.ListCellsAsync(_selectedSuite.Id));
             }
+            await LoadCellPosesAsync();
         }
         catch (Exception exception)
         {
@@ -1180,6 +1272,117 @@
     }
 
     private void ClearRenderCells() => _renderCells.Clear();
+
+    /// <summary>
+    /// Loads the pose rows a POSE-LIBRARY suite's cells stand for, so the bulk selection can filter by what the pose
+    /// IS — its category, its declared metadata, its approval — rather than by cell name. The cell's pose is read
+    /// through the render driver's own reader, so the selection and the render can never disagree about what a cell
+    /// declares; a cell whose bindings cannot be read is reported and turns the bulk selection off rather than being
+    /// silently skipped by a filter that would then match the wrong set.
+    /// </summary>
+    private async Task LoadCellPosesAsync()
+    {
+        _cellPosesByCellId.Clear();
+        if (!SelectedSuiteIsPoseLibrary || _cells.Count == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            var presets = (await PoseLibrary.SearchAsync(new PoseLibraryQuery()))
+                .ToDictionary(preset => preset.Id, StringComparer.Ordinal);
+
+            foreach (var cell in _cells)
+            {
+                var presetId = ImageSuiteRenderDriver.ReadPosePresetId(cell);
+                if (presets.TryGetValue(presetId, out var pose))
+                {
+                    _cellPosesByCellId[cell.Id] = pose;
+                }
+            }
+        }
+        catch (Exception exception)
+        {
+            _cellPosesByCellId.Clear();
+            _error = $"Selecting cells by pose metadata is unavailable: {exception.Message}";
+        }
+    }
+
+    private sealed record BulkFilterOption(string Value, string Label);
+
+    /// <summary>The values the current bulk-filter field offers, from the poses the suite's cells actually stand for.</summary>
+    private IReadOnlyList<BulkFilterOption> BulkFilterOptions => _bulkFilterField switch
+    {
+        "category" => _cellPosesByCellId.Values
+            .Select(pose => pose.Category)
+            .Where(category => !string.IsNullOrWhiteSpace(category))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(category => category, StringComparer.OrdinalIgnoreCase)
+            .Select(category => new BulkFilterOption(category, category))
+            .ToList(),
+        "approved" =>
+        [
+            new BulkFilterOption("approved", "Approved"),
+            new BulkFilterOption("unapproved", "Not approved")
+        ],
+        "stance" => Enum.GetValues<PoseStance>()
+            .Select(stance => new BulkFilterOption(stance.ToString(), PoseMetadataLabels.Stance(stance)))
+            .ToList(),
+        "direction" => Enum.GetValues<PoseFacingDirection>()
+            .Select(direction => new BulkFilterOption(direction.ToString(), PoseMetadataLabels.Direction(direction)))
+            .ToList(),
+        "camera" => Enum.GetValues<PoseCameraAngle>()
+            .Select(camera => new BulkFilterOption(camera.ToString(), PoseMetadataLabels.Camera(camera)))
+            .ToList(),
+        "rating" => Enum.GetValues<PoseContentRating>()
+            .Select(rating => new BulkFilterOption(rating.ToString(), PoseMetadataLabels.Rating(rating)))
+            .ToList(),
+        _ => []
+    };
+
+    private void OnBulkFilterFieldChanged(ChangeEventArgs args)
+    {
+        _bulkFilterField = args.Value?.ToString() ?? "category";
+        _bulkFilterValue = BulkFilterOptions.FirstOrDefault()?.Value ?? string.Empty;
+    }
+
+    private void OnBulkFilterValueChanged(ChangeEventArgs args) =>
+        _bulkFilterValue = args.Value?.ToString() ?? string.Empty;
+
+    /// <summary>The cells whose pose holds the bulk-filter's value — the set both bulk actions address.</summary>
+    private IEnumerable<ImageSuiteCell> CellsMatchingBulkFilter() =>
+        _cells.Where(cell =>
+            _cellPosesByCellId.TryGetValue(cell.Id, out var pose) && MatchesBulkFilter(pose));
+
+    private bool MatchesBulkFilter(PosePreset pose) => _bulkFilterField switch
+    {
+        "category" => string.Equals(pose.Category, _bulkFilterValue, StringComparison.OrdinalIgnoreCase),
+        "approved" => string.Equals(_bulkFilterValue, "approved", StringComparison.Ordinal)
+            ? pose.ApprovedForUse
+            : !pose.ApprovedForUse,
+        "stance" => Enum.TryParse<PoseStance>(_bulkFilterValue, out var stance) && pose.Stance == stance,
+        "direction" => Enum.TryParse<PoseFacingDirection>(_bulkFilterValue, out var direction) && pose.Direction == direction,
+        "camera" => Enum.TryParse<PoseCameraAngle>(_bulkFilterValue, out var camera) && pose.CameraAngle == camera,
+        "rating" => Enum.TryParse<PoseContentRating>(_bulkFilterValue, out var rating) && pose.ContentRating == rating,
+        _ => false
+    };
+
+    /// <summary>Adds every cell whose pose matches the bulk filter to the run's selection.</summary>
+    private void SelectMatchingCells()
+    {
+        foreach (var cell in CellsMatchingBulkFilter())
+        {
+            _renderCells.Add(cell.Id);
+        }
+    }
+
+    /// <summary>Takes every cell whose pose matches the bulk filter back out of the run's selection.</summary>
+    private void DeselectMatchingCells()
+    {
+        var matching = CellsMatchingBulkFilter().Select(cell => cell.Id).ToHashSet(StringComparer.Ordinal);
+        _renderCells.RemoveWhere(matching.Contains);
+    }
 
     private void ToggleRenderCell(string cellId, ChangeEventArgs args)
     {

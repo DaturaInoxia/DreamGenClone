@@ -9,15 +9,11 @@ title: resistance-breaks
 The wife stops refusing an act or an advance she was resisting and allows it, in the scene. Not a first hesitation, and not a limit she states and keeps.
 
 ## Source
-- legacy: RPThemeSemanticEventMappings#411D86F677D8293DE50BBEE3F5CFD89E (resistance-breaks)
+- legacy: RPThemeSemanticEventMappings#411D86F677D8293DE50BBEE3F5CFD89E,D81570D3B4E20BF527BFA0CFA46F0619,F95F0193ED63C284C4D51771777FB975,ccfd8704e1c44d3cb35612ab1e7300a9 (resistance-breaks)
 - legacy: RPThemeSemanticEventMappings#66C49168FBCEA018F04C72D399B0F968 (resistance-breaks)
 - legacy: RPThemeSemanticEventMappings#6B25DB110773F7A4D9D26A3A33784AB3 (resistance-breaks)
-- legacy: RPThemeSemanticEventMappings#9133DD476FC0B83BEAF38AB97E28652F (resistance-breaks)
-- legacy: RPThemeSemanticEventMappings#9870c246ac014c66b8941b4d45aa6188 (resistance-breaks)
+- legacy: RPThemeSemanticEventMappings#9133DD476FC0B83BEAF38AB97E28652F,9870c246ac014c66b8941b4d45aa6188 (resistance-breaks)
 - legacy: RPThemeSemanticEventMappings#D394173F02C07795C4EEBDB01910B836 (resistance-breaks)
-- legacy: RPThemeSemanticEventMappings#D81570D3B4E20BF527BFA0CFA46F0619 (resistance-breaks)
-- legacy: RPThemeSemanticEventMappings#F95F0193ED63C284C4D51771777FB975 (resistance-breaks)
-- legacy: RPThemeSemanticEventMappings#ccfd8704e1c44d3cb35612ab1e7300a9 (resistance-breaks)
 - legacy: RPThemeSemanticEventMappings#d673ca912510470f88c21f713b9bd9ed (resistance-breaks)
 - legacy: RPThemeSemanticEventMappings#ex-sem-7 (resistance-breaks)
 - legacy: RPThemeSemanticStatMappings#00D0B42F6ADDEAE4C98148FA43630937 (Desire increase)

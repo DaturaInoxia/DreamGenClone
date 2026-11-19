@@ -9,14 +9,10 @@ title: seduction-push
 The other man makes a deliberate move to escalate: a sexual suggestion, a touch that asks for more, an invitation he expects answered. Not charm, banter, or ordinary attentiveness.
 
 ## Source
-- legacy: RPThemeSemanticEventMappings#07bbc4cfd96b47b39e40ccec83735edf (seduction-push)
-- legacy: RPThemeSemanticEventMappings#195FAE1A3AB7F374F27D753759A10724 (seduction-push)
+- legacy: RPThemeSemanticEventMappings#07bbc4cfd96b47b39e40ccec83735edf,195FAE1A3AB7F374F27D753759A10724,33F16D9B62821A89C8E461099D614A96,47E7A8BEE6A4993913AC32CCBCEF099F (seduction-push)
 - legacy: RPThemeSemanticEventMappings#249aa28d0d3d43309572da85ae073b22 (seduction-push)
-- legacy: RPThemeSemanticEventMappings#24B781CD6375EB80CE2F032ECAF903FA (seduction-push)
-- legacy: RPThemeSemanticEventMappings#33F16D9B62821A89C8E461099D614A96 (seduction-push)
+- legacy: RPThemeSemanticEventMappings#24B781CD6375EB80CE2F032ECAF903FA,69ddf40fd6704ef48e5ed9205269fe38 (seduction-push)
 - legacy: RPThemeSemanticEventMappings#4427075712C2F424535FF8A00DFCCF4E (seduction-push)
-- legacy: RPThemeSemanticEventMappings#47E7A8BEE6A4993913AC32CCBCEF099F (seduction-push)
-- legacy: RPThemeSemanticEventMappings#69ddf40fd6704ef48e5ed9205269fe38 (seduction-push)
 - legacy: RPThemeSemanticEventMappings#A02552AC6180B3ECFCC8177D8D2220E2 (seduction-push)
 - legacy: RPThemeSemanticEventMappings#A503272F173BBAEC96CAE6D8769B4F4E (seduction-push)
 - legacy: RPThemeSemanticEventMappings#ex-sem-4 (seduction-push)

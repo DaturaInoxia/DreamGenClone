@@ -27,6 +27,26 @@ internal sealed record HeadlessCommand(string SourceDb, string Recipe, int Runs,
 internal sealed record DramaCommand(string SourceDb, string Session, int Runs, int MaxSteps, bool Scripted, string? Out)
     : HarnessCommand("drama");
 
+/// <summary>One wife dimension the operator pins on the genesis draft (<c>--wife-dimension path=value</c>).</summary>
+internal sealed record DramaDimensionPin(string Path, decimal Value);
+
+/// <summary>
+/// The <c>drama-create</c> command: create a Drama session for a scenario and seed through the same creation and
+/// genesis-draft path the web app uses, apply the wife's preset overrides as draft edits, then auto-play it with the
+/// real completion client. <see cref="Seed"/> is the base seed; run <c>i</c> uses <c>Seed + i</c>.
+/// </summary>
+internal sealed record DramaCreateCommand(
+    string SourceDb,
+    string Out,
+    int Runs,
+    int MaxSteps,
+    long? Seed,
+    string Scenario,
+    string? WifePersonality,
+    string? WifeSexualSelf,
+    IReadOnlyList<DramaDimensionPin> WifeDimensions)
+    : HarnessCommand("drama-create");
+
 /// <summary>
 /// B-177 (S1): command-line parsing. Every behavior option is required (or explicit); nothing has a default.
 /// Missing/invalid options raise <see cref="HarnessUsageException"/> so <c>Program</c> prints usage and exits 1.
@@ -67,6 +87,18 @@ internal static class HarnessCommandLine
                   --max-steps <n>             (required) maximum steps per run
                   [--scripted]                optional deterministic fake completion client
                   [--out <dir>]               optional output root
+          drama-create  Create a Drama session, apply the wife's preset overrides through the genesis draft, then
+                        auto-play it with the real completion client and write the run to --out.
+                  --source-db <path>          (required) database to copy
+                  --out <dir>                 (required) output root for the run artifacts
+                  --scenario <id|name>        (default The Party) scenario to create the session for
+                  --max-steps <n>             (required) auto-play steps per run
+                  [--runs <n>]                number of independent sessions (default 1)
+                  [--seed <n>]                base session seed (default: a fresh random seed; run i uses seed + i)
+                  [--wife-personality <id>]   wife's personality preset, e.g. wife.uninhibited
+                  [--wife-sexual-self <id>]   wife's sexual-self preset, e.g. sexself.high-libido
+                  [--wife-dimension <p>=<v>]  pin one of the wife's draft dimensions (repeatable), e.g.
+                                              disposition.conscience=95
         """;
 
     internal static HarnessCommand Parse(string[] args)
@@ -82,6 +114,7 @@ internal static class HarnessCommandLine
         return command switch
         {
             "drama" => ParseDrama(rest),
+            "drama-create" => ParseDramaCreate(rest),
             "convert" => ParseConvert(rest),
             "headless" => ParseHeadless(rest),
             "legacy" => ParseLegacy(rest),
@@ -199,6 +232,148 @@ internal static class HarnessCommandLine
         }
 
         return new DramaCommand(sourceDb, session, runs, maxSteps, scripted, outDir);
+    }
+
+    /// <summary>
+    /// Parses <c>drama-create</c>. Its options are stricter than the other commands' because two of them are repeatable
+    /// (<c>--wife-dimension</c>) and each value is validated here, so a typo fails before any database copy or model call.
+    /// </summary>
+    private static HarnessCommand ParseDramaCreate(string[] args)
+    {
+        string? sourceDb = null;
+        string? outDir = null;
+        string? scenario = null;
+        int? runs = null;
+        int? maxSteps = null;
+        long? seed = null;
+        string? wifePersonality = null;
+        string? wifeSexualSelf = null;
+        var wifeDimensions = new List<DramaDimensionPin>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+
+        for (var i = 0; i < args.Length; i++)
+        {
+            var arg = args[i];
+            if (!arg.StartsWith("--", StringComparison.Ordinal))
+            {
+                throw new HarnessUsageException($"Expected an option, got '{arg}'.");
+            }
+
+            var key = arg[2..];
+            if (i + 1 >= args.Length || args[i + 1].StartsWith("--", StringComparison.Ordinal))
+            {
+                throw new HarnessUsageException($"Option '--{key}' requires a value.");
+            }
+
+            var value = args[++i];
+            switch (key)
+            {
+                case "source-db":
+                    RequireOnce(seen, key);
+                    sourceDb = value;
+                    break;
+                case "out":
+                    RequireOnce(seen, key);
+                    outDir = value;
+                    break;
+                case "scenario":
+                    RequireOnce(seen, key);
+                    scenario = value;
+                    break;
+                case "runs":
+                    RequireOnce(seen, key);
+                    runs = ParsePositiveInt(key, value);
+                    break;
+                case "max-steps":
+                    RequireOnce(seen, key);
+                    maxSteps = ParsePositiveInt(key, value);
+                    break;
+                case "seed":
+                    RequireOnce(seen, key);
+                    seed = long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedSeed)
+                        ? parsedSeed
+                        : throw new HarnessUsageException("Option '--seed' must be a 64-bit integer.");
+                    break;
+                case "wife-personality":
+                    RequireOnce(seen, key);
+                    wifePersonality = value;
+                    break;
+                case "wife-sexual-self":
+                    RequireOnce(seen, key);
+                    wifeSexualSelf = value;
+                    break;
+                case "wife-dimension":
+                    wifeDimensions.Add(ParseDimensionPin(value));
+                    break;
+                default:
+                    throw new HarnessUsageException($"Unknown 'drama-create' option '--{key}'.");
+            }
+        }
+
+        if (sourceDb is null)
+        {
+            throw new HarnessUsageException("Missing required option '--source-db'.");
+        }
+
+        if (outDir is null)
+        {
+            throw new HarnessUsageException("Missing required option '--out'.");
+        }
+
+        if (maxSteps is null)
+        {
+            throw new HarnessUsageException("Missing required option '--max-steps'.");
+        }
+
+        return new DramaCreateCommand(
+            sourceDb,
+            outDir,
+            runs ?? 1,
+            maxSteps.Value,
+            seed,
+            string.IsNullOrWhiteSpace(scenario) ? "The Party" : scenario.Trim(),
+            string.IsNullOrWhiteSpace(wifePersonality) ? null : wifePersonality.Trim(),
+            string.IsNullOrWhiteSpace(wifeSexualSelf) ? null : wifeSexualSelf.Trim(),
+            wifeDimensions);
+    }
+
+    private static void RequireOnce(HashSet<string> seen, string key)
+    {
+        if (!seen.Add(key))
+        {
+            throw new HarnessUsageException($"Option '--{key}' was given twice.");
+        }
+    }
+
+    private static int ParsePositiveInt(string key, string value)
+    {
+        var parsed = int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var result)
+            ? result
+            : throw new HarnessUsageException($"Option '--{key}' must be an integer.");
+        if (parsed <= 0)
+        {
+            throw new HarnessUsageException($"--{key} must be a positive integer.");
+        }
+
+        return parsed;
+    }
+
+    private static DramaDimensionPin ParseDimensionPin(string value)
+    {
+        var separator = value.IndexOf('=');
+        if (separator <= 0 || separator == value.Length - 1)
+        {
+            throw new HarnessUsageException(
+                $"Option '--wife-dimension' expects '<path>=<value>', got '{value}'.");
+        }
+
+        var path = value[..separator].Trim();
+        var raw = value[(separator + 1)..].Trim();
+        var parsed = decimal.TryParse(raw, NumberStyles.Number, CultureInfo.InvariantCulture, out var number)
+            ? number
+            : throw new HarnessUsageException($"Option '--wife-dimension' value '{raw}' is not a number.");
+
+        return new DramaDimensionPin(path, parsed);
     }
 
     private static HarnessCommand ParseHeadless(string[] args)

@@ -217,6 +217,7 @@ public sealed class LocalCharacterLoraTrainingDispatchAdapterTests
 
         public Task<SceneAssetImage?> GetImageAsync(string imageId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<IReadOnlyList<SceneAsset>> ListAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<SceneAsset?> GetCharacterPosesContainerAsync(string characterProfileId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<IReadOnlyList<SceneAsset>> ListByPackAsync(string identityPackId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<IReadOnlyList<SceneAsset>> ListByCandidateBatchAsync(string candidateBatchId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<IReadOnlyList<SceneAssetImage>> ListImagesAsync(string assetId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
@@ -227,7 +228,7 @@ public sealed class LocalCharacterLoraTrainingDispatchAdapterTests
         // Tags are not what this double is for: it stands in for the asset store on a LoRA-dataset path.
         public Task SetImageTagsAsync(string imageId, IReadOnlyList<string> tags, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<IReadOnlyList<string>> AddImageTagsAsync(string imageId, IReadOnlyList<string> tags, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<IReadOnlyList<SceneAssetImage>> SearchImagesByTagAsync(string tagQuery, int maxResults = 200, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<IReadOnlyList<SceneAssetImage>> SearchImagesByTagAsync(IReadOnlyList<string> tagTerms, int maxResults = 200, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task DeleteImageAsync(string imageId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<SceneAssetImage> ApproveImageForProductionAsync(string imageId, string sourceProvenanceJson, SceneAssetConsentState consentState, SceneAssetLicenseState licenseState, string licenseLabel, SceneAssetApprovedUseScope approvedUseScope, string contentPolicyKey, string compatibilityMetadataJson, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task UpsertAsync(SceneAsset asset, CancellationToken cancellationToken = default) => throw new NotSupportedException();

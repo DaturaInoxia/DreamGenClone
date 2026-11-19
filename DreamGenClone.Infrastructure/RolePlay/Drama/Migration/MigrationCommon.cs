@@ -18,6 +18,22 @@ internal static class MigrationCommon
     internal static SourceItem Legacy(string table, string id, string? detail = null)
         => new("legacy", $"{table}#{id}", detail);
 
+    /// <summary>
+    /// One provenance item for several legacy rows that share a single contribution: <c>Table#id1,id2</c>, ids in the
+    /// caller's deterministic order. Used where a converter merges per-theme legacy rows into one global entry, so the
+    /// `## Source` list shows one line per distinct contribution instead of one line per row.
+    /// </summary>
+    internal static SourceItem LegacyGroup(string table, IReadOnlyList<string> ids, string? detail = null)
+    {
+        ArgumentNullException.ThrowIfNull(ids);
+        if (ids.Count == 0)
+        {
+            throw new ArgumentException("At least one legacy row id is required.", nameof(ids));
+        }
+
+        return new("legacy", $"{table}#{string.Join(",", ids)}", detail);
+    }
+
     internal static SourceItem Corpus(string file, string section, string? detail = null)
         => new("corpus", $"{file}#{section}", detail);
 

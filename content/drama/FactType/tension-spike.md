@@ -9,15 +9,11 @@ title: tension-spike
 A sudden spike of romantic or sexual tension.
 
 ## Source
-- legacy: RPThemeSemanticEventMappings#2CA86ED18D5A363C1296B0FDD3D3A62A (tension-spike)
+- legacy: RPThemeSemanticEventMappings#2CA86ED18D5A363C1296B0FDD3D3A62A,73DB362EE9608AA8878BDC1FDA8A89CF,7D1C9887A661E619B9BEA86D9AC071ED,b69612e05cf94863867e7d9a26528098 (tension-spike)
 - legacy: RPThemeSemanticEventMappings#35606DDF0639FCE808E1CF7FD19E7AB1 (tension-spike)
 - legacy: RPThemeSemanticEventMappings#46CA52CE5EADC40A49F776653D5D3466 (tension-spike)
-- legacy: RPThemeSemanticEventMappings#4b4eabb7424c411bb2707820180c7992 (tension-spike)
-- legacy: RPThemeSemanticEventMappings#685999EAE3EECFB010CAFB161A667D55 (tension-spike)
-- legacy: RPThemeSemanticEventMappings#73DB362EE9608AA8878BDC1FDA8A89CF (tension-spike)
-- legacy: RPThemeSemanticEventMappings#7D1C9887A661E619B9BEA86D9AC071ED (tension-spike)
+- legacy: RPThemeSemanticEventMappings#4b4eabb7424c411bb2707820180c7992,685999EAE3EECFB010CAFB161A667D55 (tension-spike)
 - legacy: RPThemeSemanticEventMappings#F79B871D8C6099534B53BC084C39A99B (tension-spike)
-- legacy: RPThemeSemanticEventMappings#b69612e05cf94863867e7d9a26528098 (tension-spike)
 - legacy: RPThemeSemanticEventMappings#ex-sem-10 (tension-spike)
 - legacy: RPThemeSemanticEventMappings#exv2-sem-5 (tension-spike)
 - legacy: RPThemeSemanticEventMappings#f802cfe6144d472f8d66844b1bbb5c45 (tension-spike)
@@ -32,5 +28,5 @@ A sudden spike of romantic or sexual tension.
 
 ## Payload
 ```json
-{"category":"Texture","observability":"Interpretive","outcomeClass":"Crossing","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).disposition.impulseControl, -1)","add(agent(a).disposition.selfRegard, -1)","add(agent(a).affect.tension, 3)"],"influence":[],"milestoneCandidate":false,"extractionHint":"A sudden spike of romantic or sexual tension."}
+{"category":"Texture","observability":"Interpretive","outcomeClass":"Crossing","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).disposition.impulseControl, -1)","add(agent(a).disposition.selfRegard, -1)","add(agent(a).affect.tension, 3)","add(agent(a).disposition.boundaryFirmness, -0.4)","add(agent(a).disposition.conscience, -0.25)"],"influence":[],"milestoneCandidate":false,"extractionHint":"A sudden spike of romantic or sexual tension."}
 ```

@@ -171,6 +171,15 @@ internal sealed record SoakBeatLocation(
     string SceneLocationId,
     IReadOnlyList<string> Agents);
 
+/// <summary>One <c>DramaCastIsolated</c> warning a run emitted: which principal, where, and for how many beats.</summary>
+internal sealed record SoakIsolationWarning(
+    int StepIndex,
+    string AgentId,
+    string DisplayName,
+    string LocationId,
+    int ConsecutiveBeats,
+    bool AtLeast);
+
 /// <summary>The per-run record: the beat sequence, every rejection, how it ended, and the extraction-fact counts.</summary>
 internal sealed record SoakRun(
     long Seed,
@@ -185,7 +194,9 @@ internal sealed record SoakRun(
     IReadOnlyList<int> FactCounts,
     string? ErrorMessage,
     IReadOnlyList<SoakBeatLocation>? BeatLocations = null,
-    IReadOnlyList<int>? EligibleCounts = null);
+    IReadOnlyList<int>? EligibleCounts = null,
+    IReadOnlyList<SoakIsolationWarning>? IsolationWarnings = null,
+    IReadOnlyList<string>? CrossingFacts = null);
 
 /// <summary>The ranked report the test prints.</summary>
 internal sealed record SoakReport(IReadOnlyList<SoakRun> Runs, int Beats, TimeSpan Elapsed, TimeSpan SeedTime)
@@ -218,11 +229,13 @@ internal sealed record SoakReport(IReadOnlyList<SoakRun> Runs, int Beats, TimeSp
 
         AppendProfiles(text);
         AppendTerminations(text);
+        AppendCrossings(text);
         AppendLocations(text);
         AppendCauses(text, rejections);
         AppendKinds(text);
         AppendFacts(text);
         AppendEligibility(text);
+        AppendIsolation(text);
         AppendRuns(text);
         return text.ToString();
     }
@@ -272,6 +285,53 @@ internal sealed record SoakReport(IReadOnlyList<SoakRun> Runs, int Beats, TimeSp
                 + Seeds(Runs.Where(run => run.Termination == termination)));
         }
 
+        text.AppendLine();
+    }
+
+    /// <summary>
+    /// How often a line is actually crossed. The crossing rate is the acceptance the crossover task asks for: the
+    /// termination table says whether a night finished, this table says whether anything happened in it. Counted from
+    /// the committed crossing facts (<see cref="CrossingFactTypes"/>), per profile and overall, as runs with at least
+    /// one crossing and as crossing beats per 100 committed beats.
+    /// </summary>
+    private void AppendCrossings(StringBuilder text)
+    {
+        text.AppendLine("--- CROSSINGS (committed crossing facts; how often a line is actually crossed) ---");
+        var allBeats = Runs.Sum(run => run.Beats.Count);
+        var allRuns = Runs.Count;
+        var allRunsWithCrossing = Runs.Count(run => run.CrossingFacts is { Count: > 0 });
+        var allCrossingSteps = Runs.Sum(run => run.CrossingFacts?.Count ?? 0);
+        foreach (var profile in Enum.GetValues<SoakProfile>())
+        {
+            var runs = Runs.Where(run => run.Profile == profile).ToList();
+            if (runs.Count == 0)
+            {
+                continue;
+            }
+
+            var beats = runs.Sum(run => run.Beats.Count);
+            var withCrossing = runs.Count(run => run.CrossingFacts is { Count: > 0 });
+            var crossingSteps = runs.Sum(run => run.CrossingFacts?.Count ?? 0);
+            var byType = new SortedDictionary<string, int>(StringComparer.Ordinal);
+            foreach (var fact in runs.SelectMany(run => run.CrossingFacts ?? []))
+            {
+                byType.TryGetValue(fact, out var count);
+                byType[fact] = count + 1;
+            }
+
+            text.AppendLine(
+                $"{Fit(profile.ToString(), 20)} runs with a crossing {withCrossing,3}/{runs.Count,-3} "
+                + $"({Percent(withCrossing, runs.Count)})   crossing beats {crossingSteps,3}/{beats,-4} "
+                + $"({Percent(crossingSteps, beats)})   "
+                + (byType.Count == 0
+                    ? "types: none"
+                    : "types: " + string.Join(", ", byType.Select(pair => $"{pair.Key}={pair.Value}"))));
+        }
+
+        text.AppendLine(
+            $"{Fit("all profiles", 20)} runs with a crossing {allRunsWithCrossing,3}/{allRuns,-3} "
+            + $"({Percent(allRunsWithCrossing, allRuns)})   crossing beats {allCrossingSteps,3}/{allBeats,-4} "
+            + $"({Percent(allCrossingSteps, allBeats)})");
         text.AppendLine();
     }
 
@@ -491,6 +551,60 @@ internal sealed record SoakReport(IReadOnlyList<SoakRun> Runs, int Beats, TimeSp
         text.AppendLine();
     }
 
+    /// <summary>
+    /// FIX 2's measurement: how often the present-but-isolated guard fired. The warning names a principal who has been on
+    /// stage, alone among the principals, for more than three consecutive beats - the party continuing around someone the
+    /// story left in a side room. This is the real measure of how often a principal is stranded, and - with Fix 1 in the
+    /// pack - how often the approach beats fail to bring him back.
+    /// </summary>
+    private void AppendIsolation(StringBuilder text)
+    {
+        text.AppendLine(
+            "--- ISOLATION WARNINGS (DramaCastIsolated: a principal on stage but alone for more than 3 consecutive beats) ---");
+        var warnings = Runs.SelectMany(run => run.IsolationWarnings ?? []).ToList();
+        var firing = Runs.Count(run => (run.IsolationWarnings?.Count ?? 0) > 0);
+        var beats = Runs.Sum(run => run.Beats.Count);
+        text.AppendLine(
+            $"{firing} of {Runs.Count} run(s) emitted {warnings.Count} warning(s) across {beats} committed beat(s)"
+            + (beats == 0 ? "." : $" ({warnings.Count * 100m / beats:0.0}% of beats)"));
+
+        // Who is being stranded, and for how long: a warning is emitted on every beat past the threshold, so the
+        // per-agent numbers say BOTH how many beats warned and how long the longest strand was.
+        foreach (var agent in warnings
+                     .GroupBy(warning => warning.AgentId, StringComparer.Ordinal)
+                     .OrderByDescending(group => group.Count())
+                     .ThenBy(group => group.Key, StringComparer.Ordinal))
+        {
+            var name = agent.First().DisplayName;
+            var places = agent.Select(warning => warning.LocationId).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal);
+            var longest = agent.Max(warning => warning.ConsecutiveBeats);
+            var runsWithAgent = Runs.Count(run => (run.IsolationWarnings ?? [])
+                .Any(warning => string.Equals(warning.AgentId, agent.Key, StringComparison.Ordinal)));
+            text.AppendLine(
+                $"  {Fit(name, 8)} {agent.Key}  warnings {agent.Count(),4}  runs {runsWithAgent,3}  "
+                + $"longest reported strand {longest,2}{(agent.Any(warning => warning.AtLeast) ? "+" : " ")} beat(s)  "
+                + $"place(s) {string.Join(", ", places)}");
+        }
+
+        foreach (var run in Runs)
+        {
+            var runWarnings = run.IsolationWarnings;
+            if (runWarnings is null || runWarnings.Count == 0)
+            {
+                continue;
+            }
+
+            var strands = runWarnings
+                .Select(warning => $"{warning.DisplayName} step {warning.StepIndex} for {warning.ConsecutiveBeats}{(warning.AtLeast ? "+" : string.Empty)}")
+                .ToList();
+            text.AppendLine(
+                $"seed {run.Seed,3}  {Fit(run.Profile.ToString(), 20)} beats {run.Beats.Count,3}  "
+                + string.Join("; ", strands));
+        }
+
+        text.AppendLine();
+    }
+
     private void AppendRuns(StringBuilder text)
     {
         text.AppendLine("--- PER RUN (beat sequence, and how the run ended) ---");
@@ -500,6 +614,7 @@ internal sealed record SoakReport(IReadOnlyList<SoakRun> Runs, int Beats, TimeSp
                 $"seed {run.Seed,3}  {Fit(run.Profile.ToString(), 20)} {Fit(run.Termination.ToString(), 9)} "
                 + $"beats {run.Beats.Count,3}  rejections {run.Rejections.Count}  extraction steps "
                 + $"{run.ExtractionSteps}  zero-fact {run.ZeroFactSteps}  non-landing {run.NonLandingZeroFactSteps}"
+                + $"  crossings {run.CrossingFacts?.Count ?? 0}"
                 + (run.ErrorMessage is null ? string.Empty : $"  error: {run.ErrorMessage}"));
             text.AppendLine("    beats: " + (run.Beats.Count == 0 ? "(none)" : string.Join(" > ", run.Beats)));
             foreach (var rejection in run.Rejections)
@@ -568,6 +683,47 @@ internal static class DramaSoak
     private const string ExtractionEvent = "DramaExtractionResult";
     private const string StoryletSelectedEvent = "DramaStoryletSelected";
     private const string CheckResolvedEvent = "DramaCheckResolved";
+    private const string IsolationEvent = "DramaCastIsolated";
+
+    /// <summary>
+    /// The fact types that mean a line was actually crossed, not merely charged. <c>intimacy-step</c> is the escalation
+    /// ladder's landed rung, <c>forbidden-touch</c> a physical transgression, <c>betrayal-committed</c> the affair act,
+    /// <c>encounter-completed</c> a consummated encounter, and <c>resistance-breaks</c> the wife allowing what she was
+    /// resisting. A committed step carrying any of these is a crossing beat; the soak reports how often one happens so
+    /// the crossover work can be measured on real play, not only on the driven acceptance.
+    /// </summary>
+    private static readonly HashSet<string> CrossingFactTypes = new(StringComparer.Ordinal)
+    {
+        "intimacy-step",
+        "forbidden-touch",
+        "betrayal-committed",
+        "encounter-completed",
+        "resistance-breaks",
+    };
+
+    /// <summary>The crossing fact types committed by one step, read from its <c>DramaFactCommitted</c> events.</summary>
+    private static IReadOnlyList<string> CrossingFactsFor(FirstRunHarness harness, string stepId)
+    {
+        var facts = new List<string>();
+        foreach (var record in harness.Sink.Events)
+        {
+            if (record.EventKind != "DramaFactCommitted"
+                || !string.Equals(record.CorrelationId, stepId, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            using var document = JsonDocument.Parse(record.MetadataJson);
+            if (document.RootElement.TryGetProperty("factTypeId", out var type)
+                && type.GetString() is { } factType
+                && CrossingFactTypes.Contains(factType))
+            {
+                facts.Add(factType);
+            }
+        }
+
+        return facts;
+    }
 
     /// <summary>
     /// The engine draws new values for a retried step on purpose (T-S2-40: a retry draws on an attempt-mixed seed while
@@ -709,6 +865,7 @@ internal static class DramaSoak
         var sequence = new List<string>();
         var factCounts = new List<int>();
         var eligibleCounts = new List<int>();
+        var crossingFacts = new List<string>();
         var extractionSteps = 0;
         var nonLandingSteps = 0;
         var termination = SoakTermination.BeatCap;
@@ -753,6 +910,7 @@ internal static class DramaSoak
                 var result = attempt.Result!;
                 RecordBeat(
                     harness, result, sequence, factCounts, eligibleCounts, ref extractionSteps, ref nonLandingSteps);
+                crossingFacts.AddRange(CrossingFactsFor(harness, result.StepId));
                 committed++;
                 advanced = true;
 
@@ -779,7 +937,45 @@ internal static class DramaSoak
         var zero = factCounts.Count(count => count == 0);
         return new SoakRun(
             seed, profile, created.SessionId, termination, sequence, rejections, extractionSteps, zero,
-            nonLandingSteps, factCounts, error, EligibleCounts: eligibleCounts);
+            nonLandingSteps, factCounts, error, EligibleCounts: eligibleCounts,
+            IsolationWarnings: IsolationWarnings(harness),
+            CrossingFacts: crossingFacts);
+    }
+
+    /// <summary>Every <c>DramaCastIsolated</c> warning a run emitted, with the principal, place and streak it names.</summary>
+    private static IReadOnlyList<SoakIsolationWarning> IsolationWarnings(FirstRunHarness harness)
+    {
+        var warnings = new List<SoakIsolationWarning>();
+        foreach (var record in harness.Sink.Events)
+        {
+            if (record.EventKind != IsolationEvent)
+            {
+                continue;
+            }
+
+            using var document = JsonDocument.Parse(record.MetadataJson);
+            var root = document.RootElement;
+            if (!root.TryGetProperty("stepIndex", out var stepIndex)
+                || stepIndex.ValueKind != JsonValueKind.Number
+                || !root.TryGetProperty("agents", out var agents)
+                || agents.ValueKind != JsonValueKind.Array)
+            {
+                continue;
+            }
+
+            foreach (var agent in agents.EnumerateArray())
+            {
+                warnings.Add(new SoakIsolationWarning(
+                    stepIndex.GetInt32(),
+                    agent.GetProperty("agentId").GetString() ?? "?",
+                    agent.GetProperty("displayName").GetString() ?? "?",
+                    agent.GetProperty("locationId").GetString() ?? "?",
+                    agent.GetProperty("consecutiveBeats").GetInt32(),
+                    agent.GetProperty("atLeast").GetBoolean()));
+            }
+        }
+
+        return warnings;
     }
 
     private static bool IsFailed((DramaStepResult? Result, string? Error) attempt)

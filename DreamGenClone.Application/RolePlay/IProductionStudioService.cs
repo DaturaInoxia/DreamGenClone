@@ -24,7 +24,6 @@ public sealed record ProductionPrepareReference(
     string SceneAssetSha256,
     string? IdentityVersionId,
     string? BodyProfileVersionId,
-    string? WardrobeLookVersionId,
     string BindingSnapshotJson);
 
 public sealed record ProductionPrepareCommand(

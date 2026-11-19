@@ -148,7 +148,7 @@ public sealed class CompatibilityProjectorTests
     }
 
     [Fact]
-    public async Task Project_MissingLegacySession_FailsAndBlocksTheNextStep()
+    public async Task Project_MissingLegacySession_FailsAndTheNextStepSurfacesTheLegibleError()
     {
         await using var harness = await DramaStepOrchestratorTests.Harness.CreateWithProjectorAsync(
             maxRepairs: 0,
@@ -178,9 +178,21 @@ public sealed class CompatibilityProjectorTests
         Assert.Equal(1, session!.ProjectionStepIndex);
         Assert.Equal(2, session.HeadStepIndex);
 
+        // DATA-MODEL 9.4: the lag is drained (the projection is retried), and because the header really is missing the
+        // drain reports ONE legible error naming the step and the cause instead of the old generic block. The journal is
+        // untouched: the committed step and the session head are exactly what they were.
         var blocked = await Assert.ThrowsAsync<DramaConfigurationException>(
             () => harness.Orchestrator.PlayStepAsync(SessionId));
         Assert.Equal("DRAMA-PRJ-001", blocked.Code);
+        Assert.Contains("Projection failed at step 2", blocked.Message, StringComparison.Ordinal);
+        Assert.Contains("no role-play session header", blocked.Message, StringComparison.Ordinal);
+        Assert.Contains("the journal is intact", blocked.Message, StringComparison.Ordinal);
+
+        var unchanged = await harness.Db.Sessions.GetSessionAsync(SessionId);
+        Assert.NotNull(unchanged);
+        Assert.Equal(2, unchanged!.HeadStepIndex);
+        Assert.Equal(1, unchanged.ProjectionStepIndex);
+        Assert.Single(await harness.Db.Journal.LoadCommittedStepsAsync(SessionId));
     }
 
     [Fact]

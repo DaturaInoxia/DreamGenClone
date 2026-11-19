@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Cel;
 using DreamGenClone.Domain.RolePlay.Drama.State;
@@ -31,11 +32,25 @@ public static class CatalogValidator
         catalog.ValidateCel();
         catalog.ValidateProvenance();
         catalog.ValidateContractLexicon();
+        catalog.ValidateMustIncludeEvents();
         catalog.ValidateRanges();
         catalog.ValidateHardLimits();
         catalog.ValidateReferences();
         catalog.ValidateScenarioCoverage();
     }
+
+    /// <summary>
+    /// V-016's predicate: does this must-include clause require another character NOT to be present or NOT to act?
+    /// "no other character", "no other man", "nobody else", "no one else". This is the exclusivity class of error, not
+    /// every negative sentence: a refusal clause ("the attempt does not land") and a self-directed negative ("nobody
+    /// moves for a while") describe events and stay legal.
+    /// </summary>
+    public static bool RequiresAbsenceOfOthers(string clause)
+        => !string.IsNullOrWhiteSpace(clause) && AbsenceOfOthersPattern.IsMatch(clause);
+
+    private static readonly Regex AbsenceOfOthersPattern = new(
+        @"\b(?:no other (?:character|person|man|woman|guest|agent|partner|lover)|no one else|nobody else)\b",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     private sealed class Catalog
     {
@@ -379,6 +394,70 @@ public static class CatalogValidator
                     break; // generated methods are free-form ("conversion prompt ... v1", "supporting cast for ...").
                 default:
                     throw ConfigError("V-014", kind, entryId, $"{field}.type", $"unknown source type '{item.Type}' (expected 'legacy', 'corpus', or 'generated').");
+            }
+        }
+
+        // --- V-016: a must-include is an EVENT, so it may not require an ABSENCE. ---
+
+        /// <summary>
+        /// V-016: the verifier checks a must-include by looking for the EVENT in the prose. A clause that requires the
+        /// absence of another character ("no other character takes either part", "nobody else is present") can never be
+        /// satisfied by a scene with bystanders, so a public room becomes unwritable for a low-rung beat. Such an
+        /// absence belongs in <c>mustNot</c>, where the prose check is "this must not happen". This is a class guard,
+        /// not a clause guard: every storylet contract, every outcome contract and every per-rung set is checked.
+        /// </summary>
+        public void ValidateMustIncludeEvents()
+        {
+            foreach (var pair in _storylets)
+            {
+                var storylet = pair.Value;
+                ValidateMustIncludeEvents(CatalogKinds.Storylet, pair.Key, "contract.mustInclude", storylet.Contract.MustInclude);
+                if (storylet.Contract.MustIncludeByRung is { Count: > 0 } byRung)
+                {
+                    foreach (var rung in byRung)
+                    {
+                        ValidateMustIncludeEvents(
+                            CatalogKinds.Storylet,
+                            pair.Key,
+                            $"contract.mustIncludeByRung[{rung.Key}]",
+                            rung.Value);
+                    }
+                }
+
+                for (var i = 0; i < storylet.Checks.Count; i++)
+                {
+                    var check = storylet.Checks[i];
+                    for (var j = 0; j < check.Outcomes.Count; j++)
+                    {
+                        ValidateMustIncludeEvents(
+                            CatalogKinds.Storylet,
+                            pair.Key,
+                            $"checks[{i}].outcomes[{j}].contract.mustInclude",
+                            check.Outcomes[j].Contract.MustInclude);
+                    }
+                }
+            }
+        }
+
+        private static void ValidateMustIncludeEvents(
+            string kind,
+            string id,
+            string field,
+            IReadOnlyList<string> clauses)
+        {
+            for (var i = 0; i < clauses.Count; i++)
+            {
+                if (RequiresAbsenceOfOthers(clauses[i]))
+                {
+                    throw ConfigError(
+                        "V-016",
+                        kind,
+                        id,
+                        $"{field}[{i}]",
+                        $"a must-include is an event the prose must contain, but this clause requires the ABSENCE of "
+                        + $"another character ('{clauses[i]}'); an absence belongs in mustNot, and bystanders must stay "
+                        + "legal in a public room.");
+                }
             }
         }
 

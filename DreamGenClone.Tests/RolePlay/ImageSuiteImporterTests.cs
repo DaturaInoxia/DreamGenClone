@@ -372,4 +372,66 @@ public sealed class ImageSuiteImporterTests
             }
         });
     }
+
+    /// <summary>
+    /// The Dean validation matrix is the one-character LoRA test the operator will actually run: it must import with a
+    /// krea2 prompt and a declared seed on every cell, or the suite would silently skip cells at render time.
+    /// </summary>
+    [Fact]
+    public async Task TheRealDeanValidationCatalogImportsWithKrea2PromptsAndSeeds()
+    {
+        var db = NewDbPath();
+        var root = RealCatalogRoot("dean-lora-validation");
+        var manifestPath = Path.Combine(root, "manifest.json");
+        Assert.True(File.Exists(manifestPath), $"Expected the real catalog at '{manifestPath}'.");
+
+        var report = await NewImporter(db, root).ImportAsync(manifestPath);
+
+        Assert.Equal("dean-lora-validation", report.SuiteName);
+        Assert.Equal(24, report.CellCount);
+
+        var cells = await NewSuiteRepo(db).ListCellsAsync(report.SuiteId);
+        Assert.All(cells, cell =>
+        {
+            var variants = JsonSerializer.Deserialize<Dictionary<string, string>>(cell.VariantsJson)!;
+            Assert.True(
+                variants.TryGetValue("krea2", out var prompt) && !string.IsNullOrWhiteSpace(prompt),
+                $"Cell '{cell.Name}' carries no krea2 prompt, so it cannot be run on Krea 2.");
+            using var settings = JsonDocument.Parse(cell.SettingsJson);
+            Assert.True(
+                settings.RootElement.TryGetProperty("seed", out var seed) && seed.GetInt64() > 0,
+                $"Cell '{cell.Name}' declares no usable seed, so a reproducible suite run would skip it.");
+        });
+    }
+
+    /// <summary>
+    /// The male SFW baseline adds the multi-person half that the single-character matrix cannot answer: it must import
+    /// all 36 cells (24 single male, 8 male+female, 4 three-person) with a krea2 prompt and a declared seed.
+    /// </summary>
+    [Fact]
+    public async Task TheRealMaleSfwBaselineImportsWithKrea2PromptsAndSeeds()
+    {
+        var db = NewDbPath();
+        var root = RealCatalogRoot("dean-sfw-baseline");
+        var manifestPath = Path.Combine(root, "manifest.json");
+        Assert.True(File.Exists(manifestPath), $"Expected the real catalog at '{manifestPath}'.");
+
+        var report = await NewImporter(db, root).ImportAsync(manifestPath);
+
+        Assert.Equal("dean-sfw-baseline", report.SuiteName);
+        Assert.Equal(36, report.CellCount);
+
+        var cells = await NewSuiteRepo(db).ListCellsAsync(report.SuiteId);
+        Assert.All(cells, cell =>
+        {
+            var variants = JsonSerializer.Deserialize<Dictionary<string, string>>(cell.VariantsJson)!;
+            Assert.True(
+                variants.TryGetValue("krea2", out var prompt) && !string.IsNullOrWhiteSpace(prompt),
+                $"Cell '{cell.Name}' carries no krea2 prompt, so it cannot be run on Krea 2.");
+            using var settings = JsonDocument.Parse(cell.SettingsJson);
+            Assert.True(
+                settings.RootElement.TryGetProperty("seed", out var seed) && seed.GetInt64() > 0,
+                $"Cell '{cell.Name}' declares no usable seed, so a reproducible suite run would skip it.");
+        });
+    }
 }

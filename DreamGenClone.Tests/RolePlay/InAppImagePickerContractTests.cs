@@ -172,7 +172,12 @@ public sealed class InAppImagePickerContractTests
         // asked for — the library is read when its button is pressed, not on open.
         Assert.Contains("if (!_cache.ContainsKey(_sourceId))", PickerSource, StringComparison.Ordinal);
         Assert.Contains("await LoadSourceAsync(_sourceId);", PickerSource, StringComparison.Ordinal);
-        Assert.Contains("_sourceId = HasIdentitySource ? IdentitySourceId : LibrarySourceId;", PickerSource, StringComparison.Ordinal);
+
+        // The search opens on the ASSET LIBRARY for every slot that offers it (operator request 2026-11-17): the
+        // asset-manager search is what the operator asked for, and a character slot's pack source stays one click
+        // away on the source buttons.
+        Assert.Contains("_sourceId = LibrarySourceId;", PickerSource, StringComparison.Ordinal);
+        Assert.DoesNotContain("_sourceId = HasIdentitySource ? IdentitySourceId : LibrarySourceId;", PickerSource, StringComparison.Ordinal);
     }
 
     [Fact]

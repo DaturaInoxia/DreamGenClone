@@ -269,6 +269,17 @@
                                 }
                             </select>
                         </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-semibold mb-1">Face angle</label>
+                            <select class="form-select form-select-sm" value="@_metaFaceAngle"
+                                    @onchange="e => SetFaceAngleAsync(e.Value?.ToString())">
+                                @foreach (var faceAngle in MetaFaceAngles)
+                                {
+                                    <option value="@faceAngle">@PoseMetadataLabels.FaceAngle(faceAngle)</option>
+                                }
+                            </select>
+                            <span class="form-text">Which way the FACE is turned — the angle the face reference is matched on. "Not declared" means the face follows the body.</span>
+                        </div>
                         <div class="col-12">
                             <label class="form-label small fw-semibold mb-1">Metadata prompt</label>
                             <CommittedTextInput Multiline="true" class="form-control form-control-sm" rows="3"
@@ -501,6 +512,7 @@
     private PoseFacingDirection _metaDirection = PoseFacingDirection.Unknown;
     private PoseCameraAngle _metaCamera = PoseCameraAngle.Unknown;
     private PoseContentRating _metaRating = PoseContentRating.Unrated;
+    private PoseFaceAngle _metaFaceAngle = PoseFaceAngle.Unknown;
     private string? _metaPrompt;
 
     /// <summary>
@@ -517,6 +529,7 @@
     private static readonly PoseFacingDirection[] MetaDirections = Enum.GetValues<PoseFacingDirection>();
     private static readonly PoseCameraAngle[] MetaCameras = Enum.GetValues<PoseCameraAngle>();
     private static readonly PoseContentRating[] MetaRatings = Enum.GetValues<PoseContentRating>();
+    private static readonly PoseFaceAngle[] MetaFaceAngles = Enum.GetValues<PoseFaceAngle>();
 
     /// <summary>The configured step, so the button and the geometry use one number and it is changed in one place.</summary>
     private double StepDegrees => StudioOptions.Value.RequireRotationStepDegrees();
@@ -635,8 +648,20 @@
         _metaDirection = LoadedFrom.Direction;
         _metaCamera = LoadedFrom.CameraAngle;
         _metaRating = LoadedFrom.ContentRating;
+        _metaFaceAngle = LoadedFrom.FaceAngle;
         _metaPrompt = LoadedFrom.MetadataPrompt;
-        _promptHandEdited = false;
+
+        // Whether the box is holding the OPERATOR's wording is a fact about the text, and the editor has to read it
+        // from the row: a stored prompt that already equals what its own fields compose is the pack's sentence, so a
+        // field change may keep it in step; anything else is the operator's and must survive. The same rule decides an
+        // inline metadata edit (PoseMetadataPrompt.IsComposedFor), so the two writers cannot disagree about which
+        // prompts are theirs to rewrite.
+        //
+        // This used to be an unconditional `false`, which claimed every adopted prompt was the pack's: opening a pose
+        // whose wording an operator had written and then changing ANY metadata select silently recomposed the box,
+        // and Save wrote that sentence over their text (2026-11-16). The row stayed marked operator-edited, so nothing
+        // later could bring the wording back.
+        _promptHandEdited = !PoseMetadataPrompt.IsComposedFor(MetadataOnScreen(), _metaPrompt);
 
         // The residual is reported, never rounded away: a fitted pose is an approximation and the operator is the
         // one who decides whether it is close enough to edit from. The ambiguity flag matters more than the number,
@@ -671,6 +696,7 @@
         _metaDirection = PoseFacingDirection.Unknown;
         _metaCamera = PoseCameraAngle.Unknown;
         _metaRating = PoseContentRating.Unrated;
+        _metaFaceAngle = PoseFaceAngle.Unknown;
         _metaPrompt = null;
         _promptHandEdited = false;
         await RefreshPreviewAsync();
@@ -955,7 +981,7 @@
         // been recorded as "dragged", which is a different act by a different tool.
         Origin: TurningTheHead ? "head-turned" : null,
         Metadata: new PoseMetadataEdit(
-            _metaStance, _metaDirection, _metaCamera, _metaRating, _metaPrompt ?? string.Empty));
+            _metaStance, _metaDirection, _metaCamera, _metaRating, _metaPrompt ?? string.Empty, _metaFaceAngle));
 
     /// <summary>
     /// Reads one of the panel's OWN dropdown values. Throws rather than defaulting: these options are rendered from the
@@ -992,10 +1018,19 @@
         return RecomposeUnlessHandEditedAsync();
     }
 
+    private Task SetFaceAngleAsync(string? value)
+    {
+        _metaFaceAngle = ParseMetadataChoice<PoseFaceAngle>(value, "face angle");
+        // The face angle is not part of the composed prompt (it selects the face reference; the skeleton carries the
+        // head's own geometry), so there is nothing to recompose — the change is recorded for the save.
+        return Task.CompletedTask;
+    }
+
     /// <summary>
-    /// Records that the operator typed their own prompt. Set from the input event rather than by comparing the text
-    /// against the composed one, because the two can coincide — a prompt typed to match the fields is still the
-    /// operator's own wording.
+    /// Records that the box holds the operator's own prompt. Typing sets it whatever the text says — a prompt typed to
+    /// match the fields exactly is still their wording — and adoption sets it from the row, for a prompt that is not
+    /// the composition of its own fields (see OnParametersSetAsync). Both are needed: the input event cannot see a
+    /// prompt written in an earlier session, and the text cannot see a prompt typed to match the fields.
     /// </summary>
     private void OnMetadataPromptInput(string? text)
     {
@@ -1012,9 +1047,10 @@
     }
 
     /// <summary>
-    /// Rewrites the prompt from the metadata fields unless the operator has written their own wording. The four fields
-    /// ARE the description, so keeping the prompt in step with them is the common case; their own text survives an
-    /// unrelated field change, and Recompose is the way back.
+    /// Rewrites the prompt from the metadata fields unless the box holds the operator's own wording. The four fields
+    /// ARE the description, so keeping a COMPOSED prompt in step with them is the common case; their own text — whether
+    /// typed here or written on the card in an earlier session — survives an unrelated field change, and Recompose is
+    /// the way back to the pack's sentence.
     /// </summary>
     private Task RecomposeUnlessHandEditedAsync()
     {
@@ -1026,14 +1062,20 @@
     /// The prompt the current fields compose, from the ONE composer the importer and the backfill also use — so a pose
     /// edited here and a pose filled from its pack are worded identically rather than by two implementations.
     /// </summary>
-    private string ComposeMetadataPrompt() => PoseMetadataPrompt.Compose(new PoseMetadata(
+    private string ComposeMetadataPrompt() => PoseMetadataPrompt.Compose(MetadataOnScreen());
+
+    /// <summary>
+    /// The metadata the panel is showing, read from the five editable fields. The prompt is not one of them: it is
+    /// what this records, so passing it in would make the record describe itself.
+    /// </summary>
+    private PoseMetadata MetadataOnScreen() => new(
         Stance: _metaStance,
         Direction: _metaDirection,
         Camera: _metaCamera,
         Rating: _metaRating,
         Prompt: string.Empty,
         NeedsReview: false,
-        ReviewNote: string.Empty));
+        ReviewNote: string.Empty);
 
     /// <summary>
     /// Copies the pose's metadata prompt into the Test tab's box.

@@ -137,20 +137,12 @@ public static class SceneImagePromptContractValidator
             }
         }
 
-        if (projection.SceneSuppliedByReference && projection.LocationType is { Length: > 0 } type)
-        {
-            // D5 — the KIND of place should still be named, or the caption reads as if the people float in nowhere.
-            // ADVISORY only: whether a paraphrase names the setting is a judgement about prose, and making it fatal
-            // turned a slightly loose caption into a failed compile (measured 2026-10-20).
-            if (!ContainsAnyWord(prompt, type))
-            {
-                violations.Add(new PromptContractViolation(
-                    "the setting's kind",
-                    null,
-                    $"The setting is supplied by a location reference, but the prompt never names it as {type}. Name "
-                    + "it only as that kind of place."));
-            }
-        }
+        // The setting's KIND is not checked here, and there is no longer such a value to check. A bound location plate
+        // owns the room's structure, but the place's NAME is the brief's own PLACE fact, which the compiler is told to
+        // use — so a "kind" derived from the plate's label was a second, lossy copy of a recorded fact (it turned
+        // "Husband and Wife Trailer - bedroom" into "Husband and Wife"). Its absence from a caption was advisory
+        // anyway, and its PRESENCE was unverifiable: nothing could tell whether the noun came from the brief or from
+        // the compiler's own worked example.
 
         return violations;
     }

@@ -32,6 +32,10 @@ public sealed class ImageCompilerProfileTests
         "flux1-dev-fp8.safetensors",
         "qwen_image_2.1_int8_convrot.safetensors",
         "noctQUncensoredRealismBuiltOn_v40Base_3260131.safetensors",
+        // The 2026-11 acquisitions: the anime line of the same Noct Q family and ChatR Labs' unified
+        // generation+editing merge. Both are DiT-only swaps behind the shared Qwen-Image-2.1 graph.
+        "NoctQA_V1_int8_convrot.safetensors",
+        "qwen-image-2.1-step90000-INT8-ConvRot-comfy.safetensors",
         "krea2_turbo_fp8_scaled.safetensors",
         "black-forest-labs/FLUX.2-pro",
         "ByteDance-Seed/Seedream-4.0",
@@ -354,6 +358,60 @@ public sealed class ImageCompilerProfileTests
         Assert.Equal(baseQwen.MaxTokens, noctQ.MaxTokens);
         Assert.Contains("\"cfg\":3.0", noctQ.SettingsEnvelopeJson, StringComparison.Ordinal);
         Assert.NotEqual(baseQwen.SettingsEnvelopeJson, noctQ.SettingsEnvelopeJson);
+    }
+
+    [Fact]
+    public async Task Seed_CoversTheNovember2026UncensoredCheckpoints()
+    {
+        // Both rows are DiT-only swaps that run the SAME Qwen-Image-2.1 graph, so a profile must exist per
+        // FILENAME: resolution is keyed on the checkpoint, never on the family, and a derivative without its own
+        // row is refused by name at compile time.
+        var repository = NewRepository(NewDbPath());
+        var baseQwen = await repository.FindByCheckpointAsync("qwen_image_2.1_int8_convrot.safetensors");
+
+        var anime = await repository.FindByCheckpointAsync("NoctQA_V1_int8_convrot.safetensors");
+        Assert.NotNull(anime);
+        Assert.Equal(SceneImageModelFamily.QwenImage21, anime!.Family);
+        Assert.Equal(SceneImagePromptDialect.NaturalLanguage, anime.PromptDialect);
+        Assert.Equal(ImagePoseInText.Full, anime.PoseInText);
+        Assert.Equal(SceneImageCompilerSystemPrompts.Qwen21Beat, anime.SystemPrompt);
+        // The author's envelope: 25 / cfg 3 / euler / simple. cfg 3 (not the base row's cfg 1) is what makes the
+        // negative branch live on this build.
+        Assert.Contains("\"steps\":25", anime.SettingsEnvelopeJson, StringComparison.Ordinal);
+        Assert.Contains("\"cfg\":3.0", anime.SettingsEnvelopeJson, StringComparison.Ordinal);
+        Assert.Contains("euler", anime.SettingsEnvelopeJson, StringComparison.Ordinal);
+        // The card's measured prompt trap: without the word "anime" this checkpoint renders a PHOTO. The
+        // requirement is declared on the row so it is not lost; the render path does not enforce it yet.
+        Assert.Contains("anime-illustration-opening", anime.RequiredComponentsJson, StringComparison.Ordinal);
+        Assert.EndsWith(".safetensors", anime.CheckpointIdentifier, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("NoctQ Anime", anime.ResearchSource, StringComparison.OrdinalIgnoreCase);
+
+        // Same prompt budget as the base row: a derivative that swaps weights does not change the architecture's
+        // budget, and a different floor would make the anchored contract unsatisfiable on this checkpoint only.
+        Assert.Equal(baseQwen!.MinChars, anime.MinChars);
+        Assert.Equal(baseQwen.MaxChars, anime.MaxChars);
+        Assert.Equal(baseQwen.MaxTokens, anime.MaxTokens);
+
+        var omni = await repository.FindByCheckpointAsync("qwen-image-2.1-step90000-INT8-ConvRot-comfy.safetensors");
+        Assert.NotNull(omni);
+        Assert.Equal(SceneImageModelFamily.QwenImage21, omni!.Family);
+        Assert.Equal(SceneImagePromptDialect.NaturalLanguage, omni.PromptDialect);
+        Assert.Equal(ImagePoseInText.Full, omni.PoseInText);
+        // 30 steps at cfg 3.0 on er_sde/beta: the plain row's REFERENCE envelope, adopted on 2026-11-16 after a
+        // same-seed A/B showed the author's 35 / cfg 5.0 / simple discarded the identity references. The row is
+        // therefore NOT a copy of the card's inference grid, and this assertion is what stops a future "restore the
+        // author's settings" edit from silently re-breaking identity.
+        Assert.Contains("\"steps\":30", omni.SettingsEnvelopeJson, StringComparison.Ordinal);
+        Assert.Contains("\"cfg\":3.0", omni.SettingsEnvelopeJson, StringComparison.Ordinal);
+        Assert.Contains("er_sde", omni.SettingsEnvelopeJson, StringComparison.Ordinal);
+        Assert.Contains("beta", omni.SettingsEnvelopeJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"cfg\":5", omni.SettingsEnvelopeJson, StringComparison.Ordinal);
+        Assert.Equal(baseQwen.MaxChars, omni.MaxChars);
+        Assert.EndsWith(".safetensors", omni.CheckpointIdentifier, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("ChatR Labs", omni.ResearchSource, StringComparison.Ordinal);
+        // The card's benchmark, recorded so the row cannot later be sold to an operator as an anatomy fix: it
+        // trades anatomy for prompt adherence.
+        Assert.Contains("70.3 -> 69.4", omni.ResearchSource, StringComparison.Ordinal);
     }
 
     [Fact]

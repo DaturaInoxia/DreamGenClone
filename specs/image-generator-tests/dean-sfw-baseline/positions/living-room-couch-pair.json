@@ -1,0 +1,22 @@
+{
+  "id": "living-room-couch-pair",
+  "title": "Living room - on the couch",
+  "actors": "1M1F",
+  "closeup": false,
+  "userInput": "Living room - on the couch",
+  "expected": "Vivid color photograph of one adult man and one adult woman, two separate people with clear space between them sitting at opposite ends of the couch, turned toward each other in conversation. The setting is a trailer living room with a worn couch, a low table and a window. Both are wearing brightly colored casual clothes in red, blue and yellow. Both are fully clothed. Medium shot at eye level, the couch and window around them. Soft late-morning daylight, vivid natural colors, saturated natural skin tones and unretouched skin texture, a full-color 35mm photograph, sharp focus.",
+  "neutralScene": "Vivid color photograph of one adult man and one adult woman, two separate people with clear space between them sitting at opposite ends of the couch, turned toward each other in conversation. The setting is a trailer living room with a worn couch, a low table and a window. Both are wearing brightly colored casual clothes in red, blue and yellow. Both are fully clothed. Medium shot at eye level, the couch and window around them. Soft late-morning daylight, vivid natural colors, saturated natural skin tones and unretouched skin texture, a full-color 35mm photograph, sharp focus.",
+  "variants": {
+    "krea2": "Vivid color photograph of one adult man and one adult woman, two separate people with clear space between them sitting at opposite ends of the couch, turned toward each other in conversation. The setting is a trailer living room with a worn couch, a low table and a window. Both are wearing brightly colored casual clothes in red, blue and yellow. Both are fully clothed. Medium shot at eye level, the couch and window around them. Soft late-morning daylight, vivid natural colors, saturated natural skin tones and unretouched skin texture, a full-color 35mm photograph, sharp focus."
+  },
+  "settings": {
+    "seed": 63027,
+    "steps": 30,
+    "cfg": 5.0,
+    "sampler": "dpmpp_2m_sde",
+    "scheduler": "karras",
+    "denoise": 1.0,
+    "width": 1024,
+    "height": 1152
+  }
+}

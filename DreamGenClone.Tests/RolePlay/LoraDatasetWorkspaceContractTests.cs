@@ -4,8 +4,9 @@ using DreamGenClone.Web.Application.RolePlay;
 namespace DreamGenClone.Tests.RolePlay;
 
 /// <summary>
-/// B-123 Phase 1 surfaces, as source contracts. Two of these are the item's whole point: the workspace must be
-/// a plan somebody works through cell by cell, so no batch action may exist in it, and identity reads must go
+/// B-123 Phase 1 surfaces, as source contracts. Two of these are the item's whole point: the workspace may QUEUE
+/// the candidate attempts for every cell, but it must never accept, reject or register in bulk - the training set
+/// is still judged frame by frame and the operator still chooses one attempt per cell. Identity reads must go
 /// through the resolved character key rather than the route id (B-127).
 /// </summary>
 public sealed class LoraDatasetWorkspaceContractTests
@@ -75,10 +76,11 @@ public sealed class LoraDatasetWorkspaceContractTests
 
     /// <summary>
     /// A render is one image for one cell. The service offers exactly one render method, it is singular, and nothing
-    /// on the surface takes a collection of cells to shoot.
+    /// on the surface takes a collection of cells to shoot. Queueing many attempts is the WORKSPACE's loop around
+    /// this singular call, not a range parameter on the service.
     /// </summary>
     [Fact]
-    public void RenderSurface_OffersNoRangeAndSweepsNothing()
+    public void RenderSurface_OffersNoRangeAndRendersOneCellAtATime()
     {
         var renderMethods = typeof(ICharacterLoraCellService).GetMethods()
             .Where(member => member.Name.StartsWith("Render", StringComparison.Ordinal))
@@ -87,49 +89,102 @@ public sealed class LoraDatasetWorkspaceContractTests
         var render = Assert.Single(renderMethods);
         Assert.Equal("RenderCellAsync", render.Name);
 
-        // Singular by signature: it takes a cell key, never a set of them.
+        // Singular by signature: it takes a cell key, never a set of them, and its only non-cell new input is the
+        // attempt's seed.
         Assert.DoesNotContain(render.GetParameters(), parameter =>
             parameter.ParameterType != typeof(string)
             && parameter.ParameterType.IsGenericType
             && parameter.ParameterType.GetGenericTypeDefinition() == typeof(IEnumerable<>));
-
-        var source = Workspace;
-        Assert.DoesNotMatch(new Regex(@"foreach[^\n]*(_plan\.Records|Records)[^\n]*\n[^\n]*Render", RegexOptions.Multiline), source);
+        Assert.Contains(render.GetParameters(), parameter =>
+            parameter.Name == "seed" && parameter.ParameterType == typeof(long?));
     }
 
     /// <summary>
-    /// There is no way to shoot the dataset in one action. This is the rule the item exists to enforce: a
-    /// "generate 30" button would produce near-duplicate images and a training set nobody judged.
-    /// <para>
-    /// The check is on the ACTION TARGETS rather than on the file's text, because the component explains in prose
-    /// that there is no sweep — and an assertion that cannot tell an explanation from a button is not a contract.
-    /// </para>
+    /// Queueing is bulk, rendering is not. The loop asks the singular render for each attempt of each cell, so a
+    /// queued batch is still N independent one-cell renders and no call ever hands the service a set of cells.
     /// </summary>
     [Fact]
-    public void Workspace_HasNoBatchAction()
-    {
-        var handlers = Regex.Matches(Workspace, "@(?:onclick|onchange)=\"([^\"]+)\"")
-            .Select(match => match.Groups[1].Value)
-            .ToList();
-
-        Assert.NotEmpty(handlers);
-        foreach (var handler in handlers)
-        {
-            foreach (var forbidden in new[] { "All", "Batch", "Range", "Sweep", "Every", "Whole" })
-            {
-                Assert.DoesNotContain(forbidden, handler, StringComparison.OrdinalIgnoreCase);
-            }
-        }
-    }
-
-    /// <summary>And no loop that renders: every render in this pipeline is one operator action on one cell.</summary>
-    [Fact]
-    public void Workspace_ContainsNoRenderLoop()
+    public void Workspace_QueuesAttemptsForEveryCell_ButRendersEachOneSingly()
     {
         var source = Workspace;
 
-        Assert.DoesNotMatch(new Regex(@"foreach[^\n]*\n[^\n]*(Render|Generate|Dispatch)", RegexOptions.Multiline), source);
+        Assert.Contains("QueueThreeAttemptsPerCellAsync", source, StringComparison.Ordinal);
+        Assert.Contains("foreach (var record in _plan.Records)", source, StringComparison.Ordinal);
+        Assert.Contains("RenderSelectedCellAsync(", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("RenderCellsAsync", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("RenderBatchAsync", source, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The batch is QUEUE-ONLY. It may enqueue the three candidates for each cell, but it must not record a
+    /// decision, register a member or freeze anything: those stay operator actions on one attempt at a time, which
+    /// is what keeps "three candidates, pick one" a human judgement rather than a sweep.
+    /// </summary>
+    [Fact]
+    public void Workspace_BatchQueuesOnly_AndNeverAcceptsOrRegisters()
+    {
+        var body = MethodBody(Workspace, "private async Task QueueThreeAttemptsPerCellAsync()");
+
+        Assert.Contains("RenderSelectedCellAsync(", body, StringComparison.Ordinal);
+        Assert.Contains("LoraCellSeeds.AttemptsPerCell", body, StringComparison.Ordinal);
+        // Top-up, not "add three every press": a rejected frame stops counting, a live one does not.
+        Assert.Contains("SceneAssetCandidateDecision.Rejected", body, StringComparison.Ordinal);
+
+        foreach (var forbidden in new[]
+                 {
+                     "SetAttemptDecisionAsync", "RegisterAsync", "CharacterLoraCurationStatus", "FreezeAsync",
+                     "AddDatasetMemberAsync"
+                 })
+        {
+            Assert.DoesNotContain(forbidden, body, StringComparison.Ordinal);
+        }
+
+        // ... and the per-attempt decision is still an operator action elsewhere in the page.
+        Assert.Contains("OnAttemptDecisionAsync", Workspace, StringComparison.Ordinal);
+        Assert.Contains("SetAttemptDecisionAsync", Workspace, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Every render goes through the cell service, which owns the identity-aware path. The queue loop must not reach
+    /// a provider directly, and the page still carries no prompt sentence of its own.
+    /// </summary>
+    [Fact]
+    public void Workspace_ContainsNoDirectRenderLoop()
+    {
+        var source = Workspace;
+
+        Assert.Contains("CellService.RenderCellAsync", source, StringComparison.Ordinal);
         Assert.DoesNotContain("ComfyUI", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("HttpClient", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("GenerateAll", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("Parallel.ForEach", source, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The batch method's body, brace-matched so the assertions are about what the batch itself calls rather than
+    /// about what the file contains. Interpolated-string braces are balanced, so the match is exact.
+    /// </summary>
+    private static string MethodBody(string source, string signature)
+    {
+        var start = source.IndexOf(signature, StringComparison.Ordinal);
+        Assert.True(start >= 0, $"'{signature}' was not found in the workspace.");
+        var open = source.IndexOf('{', start);
+        Assert.True(open > start, $"'{signature}' has no body.");
+        var depth = 0;
+        for (var index = open; index < source.Length; index++)
+        {
+            if (source[index] == '{')
+            {
+                depth++;
+            }
+            else if (source[index] == '}' && --depth == 0)
+            {
+                return source[open..(index + 1)];
+            }
+        }
+
+        Assert.Fail($"'{signature}' has an unbalanced body.");
+        return string.Empty;
     }
 
     /// <summary>
@@ -329,6 +384,23 @@ public sealed class LoraDatasetWorkspaceContractTests
 
         Assert.Contains("CellService.DescribeBodyReferenceAsync", source, StringComparison.Ordinal);
         Assert.Contains("_cellBodyReference", source, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The cell's non-identity scene stack is chosen in the composer and carried to the render per cell. A training
+    /// cell must not offer the CHARACTER LoRA (circular), but the scene stack is what a cell may be composed with —
+    /// and the batch loop re-selects each cell, so the stack has to be remembered per cell rather than globally.
+    /// </summary>
+    [Fact]
+    public void Workspace_OffersTheSceneLoraPicker_AndCarriesItPerCell()
+    {
+        var source = Workspace;
+
+        Assert.Contains("SceneLoras=\"_cellSceneLoras\"", source, StringComparison.Ordinal);
+        Assert.Contains("SceneLorasChanged=\"OnCellSceneLorasChanged\"", source, StringComparison.Ordinal);
+        Assert.Contains("_cellSceneLorasByCell", source, StringComparison.Ordinal);
+        Assert.Contains("sceneLoras, seed", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("CharacterLoras=\"", source, StringComparison.Ordinal);
     }
 
     /// <summary>

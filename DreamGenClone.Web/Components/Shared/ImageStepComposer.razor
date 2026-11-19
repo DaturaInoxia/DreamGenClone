@@ -4,6 +4,7 @@
 @using DreamGenClone.Web.Application.RolePlay.Editing
 @using DreamGenClone.Web.Application.RolePlay.ImageStep
 @using DreamGenClone.Web.Application.RolePlay.Models
+@inject IPoseLibraryService PoseLibrary
 
 @* The ONE composer. Every surface that produces an image presents a step through this component, and everything
    that differs between surfaces arrives as data on the blueprint - so a capability added here is added everywhere
@@ -48,6 +49,39 @@
         @if (SelectedChoice is null)
         {
             <div class="alert alert-warning py-2 small mb-0">Choose an image model before binding references.</div>
+        }
+
+        @* The canvas the render will produce. The CHOICES are blueprint data and the VALUE is the host's, so a surface
+           that offers a size gets this one control instead of re-implementing a select in its own child content — which is
+           how the composition page came to have no size control while the asset creator had two copies of the list. A host
+           with nowhere to store the value (no ImageSizeChanged) shows nothing, so the control can never accept a size the
+           render would drop. *@
+        @if (Blueprint.ImageSizeChoices is { Count: > 0 } sizeChoices && ImageSizeChanged.HasDelegate)
+        {
+            <div class="row g-2 align-items-end mt-1">
+                <div class="col-md-4">
+                    <label class="form-label small fw-semibold mb-1" for="step-size-@_instanceId">Image size</label>
+                    <select id="step-size-@_instanceId" class="form-select" value="@EffectiveImageSize"
+                            disabled="@Busy" @onchange="OnImageSizeChangedAsync">
+                        @if (!sizeChoices.Any(choice => string.Equals(choice.Size, EffectiveImageSize, StringComparison.Ordinal)))
+                        {
+                            @* A value recorded by another surface, outside this menu, stays selected rather than the
+                               select silently showing its first option while the render keeps the recorded size. *@
+                            <option value="@EffectiveImageSize">@EffectiveImageSize</option>
+                        }
+                        @foreach (var choice in sizeChoices)
+                        {
+                            <option value="@choice.Size">@choice.Label</option>
+                        }
+                    </select>
+                </div>
+                @if (!string.IsNullOrWhiteSpace(Blueprint.ImageSizeHelp))
+                {
+                    <div class="col-md-8">
+                        <div class="form-text">@Blueprint.ImageSizeHelp</div>
+                    </div>
+                }
+            </div>
         }
 
         @* Scene LoRAs (non-identity: unlock / act / anatomy / style). A SIBLING of both the reference route and the
@@ -289,6 +323,100 @@
                                                           SelectedStrategyChanged="strategy => SetStrategyAsync(slot, strategy)" />
                                     </div>
                                 </div>
+                                @if (binding.PosePresetId is { Length: > 0 } && _boundPose is { } boundPose)
+                                {
+                                    @* The bound pose's declared attributes, edited inline. The render resolves the face
+                                       and body reference angles from the preset's CURRENT metadata, so correcting them
+                                       here changes what the next render conditions on — no re-bind, no rebuild. The
+                                       skeleton beside them is the artifact the render actually conditions on, at a
+                                       size the pose can be judged at, and clicking it opens the shared inspector. *@
+                                    <div class="mt-2">
+                                        <label class="form-label small mb-1">Pose attributes</label>
+                                        <div class="d-flex gap-2">
+                                            @if (PoseLibrary.SkeletonUrl(boundPose) is { } skeletonUrl)
+                                            {
+                                                <img src="@skeletonUrl" alt="@boundPose.Name skeleton"
+                                                     class="border rounded" style="height: 150px; width: auto; background: #101010; cursor: zoom-in;"
+                                                     title="Click to inspect full size — scroll to zoom, drag to pan"
+                                                     @onclick="() => OpenSkeletonViewerAsync()" />
+                                            }
+                                            <div class="flex-grow-1">
+                                                <div class="d-flex flex-wrap gap-1">
+                                            <select class="form-select form-select-sm" style="width: 8.5rem;" @bind="boundPose.Stance"
+                                                    @bind:after="() => SavePoseAttributesAsync(boundPose)" disabled="@_poseAttributesBusy"
+                                                    aria-label="Stance" title="What the figure is doing with its body">
+                                                @foreach (var stance in PoseAttributeStances)
+                                                {
+                                                    <option value="@stance">@PoseMetadataLabels.Stance(stance)</option>
+                                                }
+                                            </select>
+                                            <select class="form-select form-select-sm" style="width: 8.5rem;" @bind="boundPose.Direction"
+                                                    @bind:after="() => SavePoseAttributesAsync(boundPose)" disabled="@_poseAttributesBusy"
+                                                    aria-label="Facing direction" title="Which way the body faces — the angle the body reference is matched on">
+                                                @foreach (var direction in PoseAttributeDirections)
+                                                {
+                                                    <option value="@direction">@PoseMetadataLabels.Direction(direction)</option>
+                                                }
+                                            </select>
+                                            <select class="form-select form-select-sm" style="width: 8.5rem;" @bind="boundPose.CameraAngle"
+                                                    @bind:after="() => SavePoseAttributesAsync(boundPose)" disabled="@_poseAttributesBusy"
+                                                    aria-label="Camera angle" title="Where the camera sits relative to the figure">
+                                                @foreach (var camera in PoseAttributeCameras)
+                                                {
+                                                    <option value="@camera">@PoseMetadataLabels.Camera(camera)</option>
+                                                }
+                                            </select>
+                                            <select class="form-select form-select-sm" style="width: 8.5rem;" @bind="boundPose.ContentRating"
+                                                    @bind:after="() => SavePoseAttributesAsync(boundPose)" disabled="@_poseAttributesBusy"
+                                                    aria-label="Content rating" title="Clothed or unclothed — decides the prompt's subject and the body reference's state">
+                                                @foreach (var rating in PoseAttributeRatings)
+                                                {
+                                                    <option value="@rating">@PoseMetadataLabels.Rating(rating)</option>
+                                                }
+                                            </select>
+                                            <select class="form-select form-select-sm" style="width: 8.5rem;" @bind="boundPose.FaceAngle"
+                                                    @bind:after="() => SavePoseAttributesAsync(boundPose)" disabled="@_poseAttributesBusy"
+                                                    aria-label="Face angle" title="Which way the FACE is turned — the angle the face reference is matched on. Not declared means the face follows the body.">
+                                                @foreach (var faceAngle in PoseAttributeFaceAngles)
+                                                {
+                                                    <option value="@faceAngle">@PoseMetadataLabels.FaceAngle(faceAngle)</option>
+                                                }
+                                            </select>
+                                        </div>
+                                        @* The prompt the pose renders with, edited beside its attributes: it saves on Enter
+                                           or when the box is left, through the one prompt path. The service only marks the
+                                           row operator-edited when the text actually changed, so a box that was opened
+                                           and left alone never claims the pose away from its pack. *@
+                                        <label class="form-label small mb-0 mt-1" for="composer-pose-prompt">Prompt</label>
+                                        <CommittedTextInput type="text" class="form-control form-control-sm"
+                                                            id="composer-pose-prompt"
+                                                            placeholder="the wording this pose renders with"
+                                                            Live="@boundPose.MetadataPrompt"
+                                                            LiveChanged="args => boundPose.MetadataPrompt = args ?? string.Empty"
+                                                            Committed="() => SavePosePromptAsync(boundPose)"
+                                                            disabled="@_poseAttributesBusy" />
+                                        @if (_poseAttributesError is not null)
+                                        {
+                                            <div class="alert alert-warning py-1 px-2 small mt-1 mb-0">@_poseAttributesError</div>
+                                        }
+                                        else if (_poseAttributesSaved is not null)
+                                        {
+                                            <div class="small text-success mt-1">@_poseAttributesSaved</div>
+                                        }
+                                        <div class="form-check form-switch mt-1">
+                                            <input class="form-check-input" type="checkbox" role="switch"
+                                                   id="@($"composer-pose-approved-{boundPose.Id}")"
+                                                   @bind="boundPose.ApprovedForUse"
+                                                   @bind:after="() => SavePoseApprovalAsync(boundPose)"
+                                                   disabled="@_poseAttributesBusy" />
+                                            <label class="form-check-label small" for="@($"composer-pose-approved-{boundPose.Id}")">
+                                                Approved for use
+                                            </label>
+                                        </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                }
                                 <ReferenceDirectionControls Binding="binding" Busy="@Busy"
                                                             SideChanged="args => OnSideChangedAsync(binding, args)"
                                                             FacingChanged="args => OnFacingChangedAsync(binding, args)"
@@ -492,6 +620,18 @@
                    CancelRequested="CloseAppImageSearch"
                    Picked="OnAppImagePickedAsync" />
 
+@* The ONE inspector, so the bound pose's skeleton opens the same pan-and-zoom viewer every other image in the app
+   does. The skeleton is a real file under /pose-library, so the raw-file link works for it. *@
+@if (_skeletonViewerOpen && _boundPose is { } viewerPose && PoseLibrary.SkeletonUrl(viewerPose) is { } viewerUrl)
+{
+    <ImageInspector Open="_skeletonViewerOpen"
+                    ImagePath="@viewerUrl"
+                    Title="Pose skeleton"
+                    Caption="@viewerPose.Name"
+                    Alt="@($"{viewerPose.Name} skeleton")"
+                    Closed="() => _skeletonViewerOpen = false" />
+}
+
 @code {
     /// <summary>Everything that differs between surfaces. The component holds no host knowledge of its own.</summary>
     [Parameter, EditorRequired]
@@ -522,6 +662,35 @@
     /// </summary>
     [Parameter]
     public string? ModelPlaceholder { get; set; }
+
+    /// <summary>
+    /// The canvas this step will render at. Passing <see cref="ImageSizeChanged"/> is what OPTS a host in — the same
+    /// idiom as <see cref="CharacterLoras"/> — so a host with nowhere to store the value shows no size control rather
+    /// than one that accepts a size the render would drop. The menu itself is declared on the blueprint
+    /// (<see cref="ImageStepBlueprint.ImageSizeChoices"/>), which keeps each surface's own list out of this component.
+    /// </summary>
+    [Parameter]
+    public string? ImageSize { get; set; }
+
+    [Parameter]
+    public EventCallback<string> ImageSizeChanged { get; set; }
+
+    /// <summary>The size the select shows: the host's value, or the menu's first entry until the host names one.</summary>
+    private string EffectiveImageSize =>
+        !string.IsNullOrWhiteSpace(ImageSize)
+            ? ImageSize.Trim()
+            : Blueprint.ImageSizeChoices is { Count: > 0 } choices ? choices[0].Size : string.Empty;
+
+    private Task OnImageSizeChangedAsync(ChangeEventArgs args)
+    {
+        var value = args.Value?.ToString();
+        if (string.IsNullOrWhiteSpace(value) || string.Equals(value, EffectiveImageSize, StringComparison.Ordinal))
+        {
+            return Task.CompletedTask;
+        }
+
+        return ImageSizeChanged.InvokeAsync(value.Trim());
+    }
 
     /// <summary>
     /// The character LoRAs this step applies, in chain order (one per character in a multi-character frame).
@@ -770,6 +939,29 @@
 
     private ImageStepSlotBlueprint? _posePickerSlot;
 
+    /// <summary>The attribute choices the Pose tab's editor offers, from the enums themselves.</summary>
+    private static readonly PoseStance[] PoseAttributeStances = Enum.GetValues<PoseStance>();
+    private static readonly PoseFacingDirection[] PoseAttributeDirections = Enum.GetValues<PoseFacingDirection>();
+    private static readonly PoseCameraAngle[] PoseAttributeCameras = Enum.GetValues<PoseCameraAngle>();
+    private static readonly PoseContentRating[] PoseAttributeRatings = Enum.GetValues<PoseContentRating>();
+    private static readonly PoseFaceAngle[] PoseAttributeFaceAngles = Enum.GetValues<PoseFaceAngle>();
+
+    /// <summary>
+    /// The library pose the bound Pose slot stands for, with the id it was loaded for — the attributes editor's
+    /// subject. Null when no pose is bound, or when the binding names a preset the library no longer holds (the
+    /// render refuses that on its own; the editor simply has nothing to show).
+    /// </summary>
+    private PosePreset? _boundPose;
+    private string? _boundPosePresetId;
+    private bool _poseAttributesBusy;
+    private string? _poseAttributesError;
+    private string? _poseAttributesSaved;
+
+    /// <summary>Whether the bound pose's skeleton is open in the shared inspector.</summary>
+    private bool _skeletonViewerOpen;
+
+    private void OpenSkeletonViewerAsync() => _skeletonViewerOpen = true;
+
     /// <summary>
     /// The slot whose image search is open, or null. Held as the SLOT rather than as a flag so the pick is bound to
     /// the element the operator opened it from, even if they switch tabs while the modal is up.
@@ -1012,13 +1204,25 @@
     /// </summary>
     protected override async Task OnParametersSetAsync()
     {
+        await LoadBoundPoseAsync();
+
         if (RequestedLocationReference is not { } request
             || string.Equals(request.Key, _appliedLocationReferenceKey, StringComparison.Ordinal))
         {
             return;
         }
 
-        var slot = Blueprint is null ? null : Blueprint.Slots.FirstOrDefault(OffersAppImageSearch);
+        // The slot the image is meant for: the host's stated target when it named one, otherwise the step's own
+        // first slot that accepts one of the app's own images. A stated target that names no slot here FAILS rather
+        // than falling back — the host said where the image goes, and a silent re-route would put it somewhere the
+        // operator did not ask for.
+        var slot = request.TargetSlotKind is { } target
+            ? Blueprint is null
+                ? null
+                : Blueprint.Slots.FirstOrDefault(candidate => candidate.SlotKind == target)
+            : Blueprint is null
+                ? null
+                : Blueprint.Slots.FirstOrDefault(OffersAppImageSearch);
         if (slot is null)
         {
             throw new InvalidOperationException(
@@ -1035,6 +1239,119 @@
 
         _appliedLocationReferenceKey = request.Key;
         await BindSourceAsync(slot, request.ToSlotSource(StrategyFor(slot, request.SourceKind)), asSoleReference: true);
+    }
+
+    /// <summary>
+    /// The library pose a bound Pose slot stands for, loaded so the step can show — and edit — the attributes the
+    /// render resolves the reference angles from. Read LIVE from the library whenever the binding names a different
+    /// preset, the same rule the render follows: the angles come from the preset's current metadata, never from a
+    /// copy taken when the pose was bound.
+    /// </summary>
+    private async Task LoadBoundPoseAsync()
+    {
+        var presetId = Bindings
+            .Select(binding => binding.PosePresetId)
+            .FirstOrDefault(id => !string.IsNullOrWhiteSpace(id));
+
+        if (string.IsNullOrWhiteSpace(presetId))
+        {
+            _boundPose = null;
+            _boundPosePresetId = null;
+            return;
+        }
+
+        if (string.Equals(presetId, _boundPosePresetId, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _boundPosePresetId = presetId;
+        _boundPose = await PoseLibrary.GetPresetAsync(presetId);
+        _poseAttributesSaved = null;
+        _poseAttributesError = null;
+    }
+
+    /// <summary>
+    /// Saves the bound pose's attributes, edited inline in the Pose tab. The selects bind the loaded row's own
+    /// properties first, so the UI shows the intent; the write goes through the one metadata path, and the row is
+    /// re-read afterwards so the selects show the library's truth — a refused write is never shown as saved.
+    /// </summary>
+    private async Task SavePoseAttributesAsync(PosePreset pose)
+    {
+        _poseAttributesBusy = true;
+        _poseAttributesError = null;
+        _poseAttributesSaved = null;
+        try
+        {
+            await PoseLibrary.SetPoseMetadataAsync(
+                [pose.Id], pose.Stance, pose.Direction, pose.CameraAngle, pose.ContentRating, pose.FaceAngle);
+            _boundPose = await PoseLibrary.GetPresetAsync(pose.Id);
+            _poseAttributesSaved = "Saved — the next render resolves its references from these values.";
+        }
+        catch (Exception ex)
+        {
+            _poseAttributesError = ex.Message;
+            _boundPose = await PoseLibrary.GetPresetAsync(pose.Id);
+        }
+        finally
+        {
+            _poseAttributesBusy = false;
+        }
+    }
+
+    /// <summary>
+    /// Saves the bound pose's Approved-for-Use switch, with the same save-then-re-read rule as the attributes: the
+    /// write goes through the one curation path, and the row is re-read afterwards so a refused write is never
+    /// shown as saved.
+    /// </summary>
+    private async Task SavePoseApprovalAsync(PosePreset pose)
+    {
+        var approved = pose.ApprovedForUse;
+        _poseAttributesBusy = true;
+        _poseAttributesError = null;
+        _poseAttributesSaved = null;
+        try
+        {
+            await PoseLibrary.SetApprovedForUseAsync([pose.Id], approved);
+            _boundPose = await PoseLibrary.GetPresetAsync(pose.Id);
+            _poseAttributesSaved = approved ? "Approved for use." : "Approval removed.";
+        }
+        catch (Exception ex)
+        {
+            _poseAttributesError = ex.Message;
+            _boundPose = await PoseLibrary.GetPresetAsync(pose.Id);
+        }
+        finally
+        {
+            _poseAttributesBusy = false;
+        }
+    }
+
+    /// <summary>
+    /// Saves the bound pose's prompt, edited inline in the Pose tab, with the same save-then-re-read rule as the
+    /// attributes: the write goes through the one prompt path, and the row is re-read afterwards so a refused write
+    /// is never shown as saved.
+    /// </summary>
+    private async Task SavePosePromptAsync(PosePreset pose)
+    {
+        _poseAttributesBusy = true;
+        _poseAttributesError = null;
+        _poseAttributesSaved = null;
+        try
+        {
+            await PoseLibrary.SetPosePromptAsync([pose.Id], pose.MetadataPrompt);
+            _boundPose = await PoseLibrary.GetPresetAsync(pose.Id);
+            _poseAttributesSaved = "Saved — the next render sends this wording.";
+        }
+        catch (Exception ex)
+        {
+            _poseAttributesError = ex.Message;
+            _boundPose = await PoseLibrary.GetPresetAsync(pose.Id);
+        }
+        finally
+        {
+            _poseAttributesBusy = false;
+        }
     }
 
     /// <summary>

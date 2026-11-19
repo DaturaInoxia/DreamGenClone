@@ -94,8 +94,8 @@ public static class DramaPromptBuilder
         - Obey the CONTRACT section exactly; it is the engine's decision, not a suggestion.
         - The shared scene has already been written and it is the ONLY writer of the <public> channel: your <public> segment is IGNORED by the reader. Keep it to a short structural line (or a repeat of the scene) so the format is valid, and never put this character's writing there.
         - THIS character's material belongs in <private> (what they think, feel, notice and want, in their own voice) and <covert> (a hidden action they take). The scene's events are already on the page: show this character's part in them, not a retelling of the scene.
-        - <private> is interiority only. Never write the scene, another character's actions, or an exchange there: the interaction happens in the shared scene.
-        - Meet the contract's word target with the private and covert material. Its minimum is a floor, not a preference: a render under it is rejected and thrown away, however good the prose is.
+        - <private> is interiority only, at most two sentences, and only about what this character wants, fears or decides right now. Never write the scene, another character's actions, or an exchange there: the interaction happens in the shared scene. Atmosphere, backstory recap and scene description belong in the public scene, not in interiority.
+        - The private target is 20-80 words. Do not fill the segment with detail to reach a length: a private segment over 80 words is rejected, and the scene carries the beat's prose and its length, not this character's interiority.
         - Respect every hard boundary it lists, without exception.
         - Follow the STYLE section for prose voice and heat.
         - Write plain prose. Never use markdown emphasis (asterisks, underscores) or any other markup; the renderer shows text literally.
@@ -240,7 +240,7 @@ public static class DramaPromptBuilder
         body.Append("## STYLE").Append('\n')
             .Append("Perspective: ").Append(request.Style.Perspective)
             .Append(" | Tense: ").Append(request.Style.Tense).AppendLine();
-        AppendList(body, "Directives", request.Style.Directives);
+        AppendList(body, "Directives", request.Style.DirectivesFor(request.Rung.Rung));
         AppendList(body, "Avoid", request.Style.Avoid);
 
         body.Append("\n## INTENSITY").Append('\n')
@@ -381,9 +381,10 @@ public static class DramaPromptBuilder
             [SelfHeading] = "You, right now: your state, what you want, what draws you. Write from inside this.",
             [LocationHeading] = "Where you are and who is in the scene with you. Only these people are here.",
             [HistoryHeading] =
-                "Your memory: what you have already seen and heard. Continue from it. Do not re-introduce a room you are "
-                + "already in, do not re-describe someone you have already looked at, and do not repeat what has already "
-                + "been said. The newest entries are the moment you are in.",
+                "Your memory: what you have already seen and heard. Continue from it. Do not re-introduce a room you "
+                + "already left, do not re-describe someone you have already looked at, and do not repeat what has "
+                + "already been said. The newest entries lead up to the moment you are in; an entry made in an earlier "
+                + "room is memory, not where you are now (the LOCATION section alone says where you are).",
             [BeliefsHeading] =
                 "What you believe and how sure you are. A belief can be wrong; you act on what you believe, not on what is true.",
             [ContractHeading] =
@@ -803,7 +804,16 @@ public static class DramaPromptBuilder
         body.Append("Heat ceiling: rung ").Append(rung.Rung).Append(" (").Append(rung.Label)
             .Append("); stay at or below it — the STYLE section says what it permits.")
             .AppendLine();
-        body.Append(ContractBuilder.Render(contract).TrimEnd());
+
+        // The tempo word band is the SCENE's measure, not the position's: the position writes interiority only and the
+        // shared scene is the public prose. Stating the contract's 200-400 here is what made a render fill its private
+        // channel to the floor. The enforceable private target replaces it for this prompt.
+        body.Append("Private words: ").Append(ContractBuilder.PrivateWordTarget.Min).Append('-')
+            .Append(ContractBuilder.PrivateWordTarget.Max)
+            .Append(" (at most two sentences; only what this character wants, fears or decides right now). The scene "
+                + "carries the beat's length; do not pad the private segment.")
+            .AppendLine();
+        body.Append(ContractBuilder.Render(contract, includeWordTarget: false).TrimEnd());
         return body.ToString().TrimEnd();
     }
 
@@ -814,7 +824,7 @@ public static class DramaPromptBuilder
             .Append(" | Tense: ").Append(style.Tense)
             .AppendLine();
 
-        AppendList(body, "Directives", style.Directives);
+        AppendList(body, "Directives", style.DirectivesFor(rung.Rung));
         AppendList(body, "Avoid", style.Avoid);
 
         var directives = rung.Directives;
@@ -852,7 +862,14 @@ public static class DramaPromptBuilder
 
         if (contract.CovertActionIds.Count == 0)
         {
-            body.AppendLine("  Allowed covert action ids: none.");
+            // An EMPTY list means "no hidden action this beat", and the instruction has to say so: the generic line
+            // above asks for "one segment per hidden action", so a model can read "Allowed covert action ids: none" as
+            // an id and emit <covert id="none">. Session abead760 step 21 (ladder.1c) failed verification three times
+            // for exactly that: the writer labelled a covert segment "none", and the deterministic verifier correctly
+            // refused it (unknownCovertAction) after the repair loop had spent its attempts. Telling the writer to emit
+            // no covert segment is the fix; the verifier still refuses any id the contract does not plan.
+            body.AppendLine("  This beat gives this character NO hidden action: emit NO covert segment at all. There is no "
+                + "allowed covert id here, and a segment whose id is 'none' is not allowed.");
         }
         else
         {
@@ -863,8 +880,10 @@ public static class DramaPromptBuilder
 
         body.Append('<').Append(format.PrivateTag).Append(">...</").Append(format.PrivateTag)
             .AppendLine(">  - THIS IS WHERE THIS CHARACTER'S WRITING COUNTS: what they think, feel, notice and want, in "
-                + "their own voice. Interiority only: no scene narration, no other character's actions, and no exchange "
-                + "(the shared scene is where the interaction happens).");
+                + "their own voice. Interiority only, at most two sentences, and only about what they want, fear or decide "
+                + "right now. No atmosphere, backstory recap or scene description (those belong in the public scene); no "
+                + "scene narration, no other character's actions, and no exchange (the shared scene is where the "
+                + "interaction happens).");
         body.Append("Do not write text outside the tags, do not nest segments, and never repeat an id.");
 
         return body.ToString();

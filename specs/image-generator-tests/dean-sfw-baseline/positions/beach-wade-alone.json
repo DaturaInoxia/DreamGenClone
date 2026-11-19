@@ -1,0 +1,22 @@
+{
+  "id": "beach-wade-alone",
+  "title": "Beach - wading at the edge",
+  "actors": "1M",
+  "closeup": false,
+  "userInput": "Beach - wading at the edge",
+  "expected": "Vivid color photograph of one adult man wading ankle-deep at the water's edge with his jeans rolled, one hand shading his eyes. The setting is a lake shore with wet sand, calm water and a line of pines. He is wearing a plain t-shirt, jeans rolled at the ankle and no shoes. He is fully clothed. Full body shot at eye level, the water and shore around him. Soft late-morning daylight, vivid natural colors, saturated natural skin tones and unretouched skin texture, a full-color 35mm photograph, sharp focus.",
+  "neutralScene": "Vivid color photograph of one adult man wading ankle-deep at the water's edge with his jeans rolled, one hand shading his eyes. The setting is a lake shore with wet sand, calm water and a line of pines. He is wearing a plain t-shirt, jeans rolled at the ankle and no shoes. He is fully clothed. Full body shot at eye level, the water and shore around him. Soft late-morning daylight, vivid natural colors, saturated natural skin tones and unretouched skin texture, a full-color 35mm photograph, sharp focus.",
+  "variants": {
+    "krea2": "Vivid color photograph of one adult man wading ankle-deep at the water's edge with his jeans rolled, one hand shading his eyes. The setting is a lake shore with wet sand, calm water and a line of pines. He is wearing a plain t-shirt, jeans rolled at the ankle and no shoes. He is fully clothed. Full body shot at eye level, the water and shore around him. Soft late-morning daylight, vivid natural colors, saturated natural skin tones and unretouched skin texture, a full-color 35mm photograph, sharp focus."
+  },
+  "settings": {
+    "seed": 63019,
+    "steps": 30,
+    "cfg": 5.0,
+    "sampler": "dpmpp_2m_sde",
+    "scheduler": "karras",
+    "denoise": 1.0,
+    "width": 1024,
+    "height": 1152
+  }
+}

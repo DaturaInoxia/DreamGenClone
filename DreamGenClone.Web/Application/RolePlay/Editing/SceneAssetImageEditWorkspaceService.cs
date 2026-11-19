@@ -325,6 +325,16 @@ public sealed class SceneAssetImageEditWorkspaceService : IImageEditWorkspaceSer
     }
 
     /// <summary>
+    /// Null, deliberately. An asset image records only a model SNAPSHOT — an identifier and a provider name
+    /// (<c>modelSnapshotJson</c>) — with no registration id, and most of them are uploaded photos that no checkpoint
+    /// rendered at all. Pairing on an identifier string would be a guess dressed as a fact, so the workspace is told
+    /// "this store has no producer" and keeps the editor model it already had.
+    /// </summary>
+    public Task<string?> GetSourceModelIdAsync(
+        ImageEditSubject subject, CancellationToken cancellationToken = default)
+        => Task.FromResult<string?>(null);
+
+    /// <summary>
     /// Runs the face-only identity correction on this asset image. The result is an edited child of the
     /// subject image in the same draft group, so it shows up in the attempts grid and the review deck exactly
     /// like any other edit of that asset.

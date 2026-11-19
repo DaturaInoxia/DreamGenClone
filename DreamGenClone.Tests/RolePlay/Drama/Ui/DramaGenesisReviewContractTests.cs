@@ -85,6 +85,31 @@ public sealed class DramaGenesisReviewContractTests
     }
 
     [Fact]
+    public void DramaGenesisReview_NumericEditorsAcceptTypedNumbersAndStepByOne()
+    {
+        var markup = Markup();
+        var source = ReadPage();
+        var inputCount = Regex.Matches(markup, "<input type=\"number\"").Count;
+
+        // The operator types the number as well as stepping it: "any" keeps every typed value valid while the browser's
+        // up/down stepper moves by 1 (Chrome/Firefox). A fixed 0.01 step forces hundredths and rejects everything else.
+        Assert.True(inputCount >= 7, $"Expected at least 7 numeric editors, found {inputCount}.");
+        Assert.Equal(inputCount, Regex.Matches(markup, "step=\"any\"").Count);
+        Assert.DoesNotContain("step=\"0.01\"", markup, StringComparison.Ordinal);
+        Assert.Equal(inputCount, Regex.Matches(markup, "inputmode=\"decimal\"").Count);
+
+        // No forced two decimal places: every editor renders the number through the trimming formatter.
+        Assert.Contains("private static string NumberText(decimal value)", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("value=\"@dimension.Value.ToString(", markup, StringComparison.Ordinal);
+        Assert.DoesNotContain("value=\"@couple.Frequency.ToString(", markup, StringComparison.Ordinal);
+        Assert.DoesNotContain("value=\"@reason.Progress.ToString(", markup, StringComparison.Ordinal);
+
+        // The bounds the validator enforces are the bounds the input shows and steps within.
+        Assert.Contains("min=\"@BoundText(info.Min)\" max=\"@BoundText(info.Max)\"", markup, StringComparison.Ordinal);
+        Assert.Contains("min=\"0\" max=\"100\"", markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void DramaGenesisReview_ShowsTheDraftSectionsAndLocksTheHardLimits()
     {
         var source = ReadPage();

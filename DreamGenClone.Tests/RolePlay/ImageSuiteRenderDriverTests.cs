@@ -496,6 +496,58 @@ public sealed class ImageSuiteRenderDriverTests
     }
 
     [Fact]
+    public async Task RenderAsync_PoseSuite_NamesTheImageForItsCharacterAttributesAndPose()
+    {
+        var preset = Pose("standing 01", PoseStance.Standing, PoseFacingDirection.Front, PoseContentRating.Nsfw);
+        preset.CameraAngle = PoseCameraAngle.FromAbove;
+        preset.FaceAngle = PoseFaceAngle.ThreeQuarterLeft;
+        var cells = new[] { PoseCell(0, "standing 01", preset.Id, prompt: preset.MetadataPrompt) };
+        var (driver, assets) = BuildPose(
+            cells,
+            preset,
+            Character(SceneImageReferenceFaceView.ThreeQuarterLeft, (SceneImageReferenceBodyView.Front, SceneImageReferenceBodyState.Unclothed)));
+
+        var report = await driver.RenderAsync(new ImageSuiteRenderRequest(
+            SuiteId,
+            [cells[0].Id],
+            string.Empty,
+            "qwen-2.1",
+            "1024x1024",
+            ImageSeedSource.Declared,
+            "poses · naming",
+            CharacterProfileId: "character-1"));
+
+        Assert.True(report.Skipped.Count == 0, string.Join("; ", report.Skipped.Select(s => s.Reason)));
+
+        var options = Assert.Single(assets.Options)!;
+
+        // The name says what the image IS without opening it: the character, the pose's declared attributes in the
+        // order the card shows them, and the pose's own name.
+        Assert.Equal("Becky · standing, front, from above, NSFW, 3/4 left · standing 01", options.DisplayName);
+    }
+
+    [Fact]
+    public async Task RenderAsync_PoseSuite_WithNoCharacter_NamesTheImageForItsAttributesAndPoseAlone()
+    {
+        var preset = Pose("standing 01", PoseStance.Standing, PoseFacingDirection.Front, PoseContentRating.Nsfw);
+        var cells = new[] { PoseCell(0, "standing 01", preset.Id, prompt: preset.MetadataPrompt) };
+        var (driver, assets) = BuildPose(cells, preset, character: null);
+
+        await driver.RenderAsync(new ImageSuiteRenderRequest(
+            SuiteId,
+            [cells[0].Id],
+            string.Empty,
+            "qwen-2.1",
+            "1024x1024",
+            ImageSeedSource.Declared,
+            "poses · naming · nobody"));
+
+        var options = Assert.Single(assets.Options)!;
+
+        Assert.Equal("standing, front, eye level, NSFW · standing 01", options.DisplayName);
+    }
+
+    [Fact]
     public async Task RenderAsync_PoseSuite_SkipsAPoseTheCharacterHasNotApprovedTheAngleFor_AndNamesIt()
     {
         // The character has an approved FRONT face and FRONT unclothed body, so the front-facing pose renders and the

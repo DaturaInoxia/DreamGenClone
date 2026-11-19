@@ -123,12 +123,31 @@ public static class VerificationKinds
     public const string PresenceRejected = "presenceRejected";
 
     /// <summary>
-    /// ARCHITECTURE-V2 section 16.1 rule 6 (added 2026-11-10): a committed state left EVERY principal character off stage,
-    /// so only the background cast (if any) remains. It is a journaled deviation when the seeded Presence policy is
+    /// ARCHITECTURE-V2 section 16.1 rule 6 (added 2026-11-10, widened 2026-11-17): a committed state left EVERY principal
+    /// character off stage (only the background cast remains), or left off stage a principal bound to an ACTIVE arc - a
+    /// character the story currently depends on. It is a journaled deviation when the seeded Presence policy is
     /// <c>AcceptWithDeviation</c>, and a warning debug event always; it never fails the step, because a story's very end
     /// may legitimately empty the stage. The evidence names the off-stage principals.
     /// </summary>
     public const string CastOffStage = "castOffStage";
+
+    /// <summary>
+    /// ARCHITECTURE-V2 section 16.1 rule 7 (proposed 2026-11-18): a committed state has left a principal character ON
+    /// stage but isolated - present, and in a place with no other principal - for more consecutive beats than the guard's
+    /// threshold. It is the sibling of <see cref="CastOffStage"/>: the off-stage guard cannot see this shape, because the
+    /// stranded character is still in the world. It is a journaled deviation when the seeded Presence policy is
+    /// <c>AcceptWithDeviation</c>, and a warning debug event always; it never fails the step, because a diagnostic may
+    /// never decide the story.
+    /// </summary>
+    public const string CastIsolated = "castIsolated";
+
+    /// <summary>
+    /// ARCHITECTURE-V2 section 14 (2026-11-18): a committed extraction claim whose Agent argument names an agent the
+    /// session does not contain. The commit boundary refuses the FACT and journals it here; the step commits. Session
+    /// <c>840bd051</c> step 17 died with <c>DRAMA-CEL-003 agent 'Ken' does not exist</c> on exactly this claim, because a
+    /// per-fact mistake was reaching the fact type's own effects as if it were a plan violation.
+    /// </summary>
+    public const string FactRejected = "factRejected";
 
     /// <summary>Every kind the engine writes, in a fixed order (the deterministic verifier, extraction, and the model).</summary>
     public static readonly IReadOnlyList<string> All =
@@ -157,6 +176,8 @@ public static class VerificationKinds
         ExtractionUnusable,
         PresenceRejected,
         CastOffStage,
+        CastIsolated,
+        FactRejected,
     ];
 
     /// <summary>

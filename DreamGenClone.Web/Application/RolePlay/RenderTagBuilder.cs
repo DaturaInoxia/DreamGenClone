@@ -29,8 +29,14 @@ public sealed record RenderTagRequest
 
     public SceneAssetType? AssetType { get; init; }
 
-    /// <summary>The registered model that rendered.</summary>
-    public string? ModelId { get; init; }
+    /// <summary>
+    /// The model's registered DISPLAY NAME — the label the operator picked in Model Manager, e.g.
+    /// "Qwen-Image-2.1 Noct Q Uncensored (Local ComfyUI)" — as the resolution produced it. It is the ONLY source of
+    /// the model tag: the registered row's id is a GUID and the checkpoint identifier is a file name, and neither is
+    /// the name an operator sees when choosing the model, so neither is carried here. A caller that resolved no
+    /// display name contributes no model tag (see <c>ImageTagCatalog</c> on "not declared is not a tag").
+    /// </summary>
+    public string? ModelDisplayName { get; init; }
 
     /// <summary>The pose preset that conditioned the render, when a library preset was used.</summary>
     public PosePreset? Pose { get; init; }
@@ -77,46 +83,52 @@ public static class RenderTagBuilder
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var tags = new List<string?>();
+        // 1. What the caller declared — the operator's own words AND, on a reload, the loaded image's own tags. Kept
+        //    first so an operator's words are not reordered behind derived ones; the axis rule below decides which of
+        //    them survive beside the render's own facts.
+        var declared = request.DeclaredTags is { Count: > 0 } ? request.DeclaredTags.ToList() : [];
 
-        // 1. What the caller declared. Kept first so an operator's own words are not reordered behind derived ones.
-        if (request.DeclaredTags is { Count: > 0 } declared)
-        {
-            tags.AddRange(declared);
-        }
+        // 2. What the render states for itself, from the facts it resolved.
+        var derived = new List<string?>();
 
-        // 2. The owner of the image, by the asset's type. A CharacterFace/CharacterBody pack asset belongs to a
-        //    character, so it is tagged as one - the two are the same person and searching for them separately would
-        //    split a character's pictures in half.
+        // 2a. The owner of the image, by the asset's type. A CharacterFace/CharacterBody pack asset belongs to a
+        //     character, so it is tagged as one - the two are the same person and searching for them separately would
+        //     split a character's pictures in half. A FALLBACK: when the caller already declared the axis (the
+        //     composer states the SUBJECT's character, a reload carries the image's own), the caller's value is the
+        //     more specific fact and the container's name must not sit beside it as a second character.
         if (!string.IsNullOrWhiteSpace(request.AssetName) && request.AssetType is { } type)
         {
-            tags.Add(type switch
+            var ownerAxis = type switch
             {
                 SceneAssetType.Character or SceneAssetType.CharacterFace or SceneAssetType.CharacterBody
-                    => ImageTagCatalog.Tag(ImageTagCatalog.Character, request.AssetName),
-                SceneAssetType.Location => ImageTagCatalog.Tag(ImageTagCatalog.Location, request.AssetName),
-                SceneAssetType.Wardrobe => ImageTagCatalog.Tag(ImageTagCatalog.Wardrobe, request.AssetName),
+                    or SceneAssetType.CharacterPoses => ImageTagCatalog.Character,
+                SceneAssetType.Location => ImageTagCatalog.Location,
+                SceneAssetType.Wardrobe => ImageTagCatalog.Wardrobe,
                 _ => null
-            });
+            };
+            if (ownerAxis is not null && declared.All(tag => AxisOf(tag) != ownerAxis))
+            {
+                derived.Add(ImageTagCatalog.Tag(ownerAxis, request.AssetName));
+            }
         }
 
-        // 3. The pose. The preset carries the four metadata axes as ENUMS (the honest source); a payload stance string
-        //    is only consulted when there is no preset, because it is the weaker record of the same fact.
+        // 2b. The pose. The preset carries the four metadata axes as ENUMS (the honest source); a payload stance
+        //     string is only consulted when there is no preset, because it is the weaker record of the same fact.
         if (request.Pose is { } pose)
         {
-            tags.AddRange(ImageTagCatalog.FromPosePreset(pose, request.PoseLibraryName));
+            derived.AddRange(ImageTagCatalog.FromPosePreset(pose, request.PoseLibraryName));
         }
         else if (!string.IsNullOrWhiteSpace(request.PoseStance))
         {
-            tags.Add(ImageTagCatalog.StanceFromName(request.PoseStance));
+            derived.Add(ImageTagCatalog.StanceFromName(request.PoseStance));
         }
 
-        // 4. The presets that shaped the render, by the WORD in their key ("image.preset.expression.laughing" ->
-        //    "expression:laughing"), which is the word the operator picked in the picker.
+        // 2c. The presets that shaped the render, by the WORD in their key ("image.preset.expression.laughing" ->
+        //     "expression:laughing"), which is the word the operator picked in the picker.
         foreach (var preset in request.AppliedPresets ?? [])
         {
             var word = LastSegment(preset.Key);
-            tags.Add(preset.Axis switch
+            derived.Add(preset.Axis switch
             {
                 ImagePresetAxis.Expression => ImageTagCatalog.Tag(ImageTagCatalog.Expression, word),
                 ImagePresetAxis.Lighting => ImageTagCatalog.Tag(ImageTagCatalog.Lighting, word),
@@ -124,19 +136,46 @@ public static class RenderTagBuilder
             });
         }
 
-        // 5. The scene LoRAs, by the catalog's own purpose ("Krea2 NSFW unlock", "Cowgirl act LoKr"). The purpose is
-        //    what makes "which act LoRA was in this render" a query instead of a file-name grep; it falls back to the
-        //    file's stem only when the catalog recorded no purpose, because the file name is at least a real word.
+        // 2d. The scene LoRAs, by the catalog's own purpose ("Krea2 NSFW unlock", "Cowgirl act LoKr"). The purpose is
+        //     what makes "which act LoRA was in this render" a query instead of a file-name grep; it falls back to the
+        //     file's stem only when the catalog recorded no purpose, because the file name is at least a real word.
         foreach (var lora in request.SceneLoras ?? [])
         {
-            tags.Add(ImageTagCatalog.Tag(
+            derived.Add(ImageTagCatalog.Tag(
                 ImageTagCatalog.SceneLora,
                 string.IsNullOrWhiteSpace(lora.Purpose) ? Stem(lora.FileName) : lora.Purpose));
         }
 
-        tags.Add(ImageTagCatalog.Tag(ImageTagCatalog.Model, request.ModelId));
+        // 2e. The model tag is the model's registered DISPLAY NAME — the label the operator picks in Model Manager,
+        //     and the word they would type to find the images it made. Neither the registered row id (a GUID) nor the
+        //     checkpoint identifier (a file name) is substituted for it: a GUID in a tag list looks like provenance
+        //     while finding nothing (found live on the asset review page, 2026-11-15), and a file name is not what the
+        //     model is CALLED anywhere in the app. A caller that resolved no display name contributes NO tag, never a
+        //     placeholder.
+        derived.Add(ImageTagCatalog.Tag(ImageTagCatalog.Model, request.ModelDisplayName));
 
+        // 3. The render's own facts win their axis: a declared tag on an axis the render itself states is the OLD
+        //    render's value riding on a reload, and the fresh fact replaces it rather than sitting beside it — two
+        //    model tags, two stances. A declared tag on an axis the render does NOT state (a hand-added pose tag on a
+        //    reload whose recipe recorded no pose, a suite position, the source) survives: it is curation the render
+        //    cannot restate, and dropping it is what lost an image's tags on a reload (reported 2026-11-18).
+        var statedAxes = derived.Where(tag => tag is not null)
+            .Select(tag => AxisOf(tag!))
+            .Where(axis => axis is not null)
+            .ToHashSet(StringComparer.Ordinal);
+        var kept = declared.Where(tag => AxisOf(tag) is not { } axis || !statedAxes.Contains(axis));
+
+        var tags = new List<string?>();
+        tags.AddRange(kept);
+        tags.AddRange(derived);
         return ImageTagCatalog.NormalizeAll(tags);
+    }
+
+    /// <summary>The axis a catalog tag belongs to — the prefix before the colon — or null for a tag with no axis.</summary>
+    private static string? AxisOf(string tag)
+    {
+        var separator = tag.IndexOf(':');
+        return separator <= 0 ? null : tag[..separator];
     }
 
     private static string? LastSegment(string? key)

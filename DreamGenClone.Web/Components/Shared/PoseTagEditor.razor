@@ -1,0 +1,162 @@
+@using DreamGenClone.Domain.RolePlay
+@using DreamGenClone.Web.Application.RolePlay
+@inject IPoseLibraryService LibraryService
+@inject ILogger<PoseTagEditor> Logger
+
+@*
+    A pose's tags — its keywords, the words the pose-library search matches — as chips, with the controls to change
+    them inline: remove a chip, pick one from the list of tags already in use, or type a new word. Every change is
+    saved the moment it is made; there is no edit mode and no save button.
+
+    This is deliberately NOT the ImageTags component: an image's tags live in the image-tag store under the
+    ImageTagCatalog vocabulary (axis:value), while a pose's tags are its own free-text keywords, matched one word at
+    a time by the pose search. A different store with different vocabulary rules is a different editor — but the
+    same shape, and the write still goes through the one service path (ApplyTagAsync) rather than a store of its own.
+*@
+
+<div class="d-flex flex-wrap gap-1 align-items-center" title="Tags the pose search matches">
+    @foreach (var word in _words)
+    {
+        <span class="badge rounded-pill text-bg-secondary d-inline-flex align-items-center gap-1">
+            <span>@word</span>
+            @if (!Disabled)
+            {
+                <button type="button" class="btn-close btn-close-white" style="font-size:.5rem;"
+                        aria-label="Remove tag @word" disabled="@_busy" @onclick="() => RemoveAsync(word)"></button>
+            }
+        </span>
+    }
+
+    @if (_words.Count == 0)
+    {
+        <span class="text-muted small">No tags.</span>
+    }
+</div>
+
+@if (!Disabled)
+{
+    <div class="d-flex gap-1 mt-1" style="position: relative;">
+        @* Every tag already in use, one click to add. The pose's own tags are not offered — clicking them would be
+           a no-op — and a word nobody has used yet goes through the box beside it. *@
+        <div class="btn-group">
+            <button type="button" class="btn btn-outline-secondary dropdown-toggle" disabled="@_busy"
+                    title="Add one of the tags already in use" @onclick="ToggleMenu">
+                Add tag&#9662;
+            </button>
+            @if (_menuOpen)
+            {
+                <div class="dropdown-menu show"
+                     style="position: absolute; left: 0; top: 100%; z-index: 1050; max-height: 15rem; overflow-y: auto; min-width: 10rem;">
+                    @foreach (var tag in OfferedTags)
+                    {
+                        <button type="button" class="dropdown-item" @onclick="() => AddFromListAsync(tag)">@tag</button>
+                    }
+                    @if (OfferedTags.Count == 0)
+                    {
+                        <span class="dropdown-item-text text-muted small">Every tag in use is already on this pose.</span>
+                    }
+                </div>
+            }
+        </div>
+        <CommittedTextInput class="form-control" placeholder="new tag (one word)" @onkeydown="OnKeyDownAsync"
+                            Live="@_draft" LiveChanged="args => _draft = args ?? string.Empty" />
+    </div>
+}
+
+@if (!string.IsNullOrWhiteSpace(_error))
+{
+    <div class="alert alert-warning py-1 px-2 small mt-1 mb-0">@_error</div>
+}
+
+@code {
+    /// <summary>The pose whose tags these are.</summary>
+    [Parameter, EditorRequired] public string PresetId { get; set; } = string.Empty;
+
+    /// <summary>The pose's stored keywords, as the space-separated string the row carries.</summary>
+    [Parameter, EditorRequired] public string Keywords { get; set; } = string.Empty;
+
+    /// <summary>True while the host is busy with its own work, so a write cannot interleave with one.</summary>
+    [Parameter] public bool Disabled { get; set; }
+
+    /// <summary>
+    /// Every tag in use across the library, as the page loaded it — the list the picker offers. The pose's own tags
+    /// are filtered out of the menu here, where the pose's words are known.
+    /// </summary>
+    [Parameter] public IReadOnlyList<string> Vocabulary { get; set; } = [];
+
+    /// <summary>
+    /// Raised after a successful write. The host re-runs its search rather than patching its own copy: a tag removed
+    /// under an active keyword filter must drop the pose from the filtered list, and only a re-search can say that.
+    /// </summary>
+    [Parameter] public EventCallback TagsChanged { get; set; }
+
+    private List<string> _words = [];
+    private string _draft = string.Empty;
+    private bool _busy;
+    private string? _error;
+    private bool _menuOpen;
+
+    protected override void OnParametersSet() => _words = PosePreset.SplitTagWords(Keywords);
+
+    /// <summary>The vocabulary minus the tags this pose already carries — the menu offers only real additions.</summary>
+    private List<string> OfferedTags =>
+        Vocabulary.Where(tag => !_words.Contains(tag, StringComparer.Ordinal)).ToList();
+
+    private void ToggleMenu() => _menuOpen = !_menuOpen;
+
+    private async Task OnKeyDownAsync(KeyboardEventArgs args)
+    {
+        if (string.Equals(args.Key, "Enter", StringComparison.Ordinal))
+        {
+            await AddAsync();
+        }
+    }
+
+    private async Task AddAsync()
+    {
+        var tag = _draft.Trim();
+        if (tag.Length == 0) return;
+
+        if (_words.Contains(tag, StringComparer.Ordinal))
+        {
+            _draft = string.Empty;
+            return;
+        }
+
+        await WriteAsync(addTag: tag);
+    }
+
+    private async Task AddFromListAsync(string tag)
+    {
+        if (_words.Contains(tag, StringComparer.Ordinal))
+        {
+            _menuOpen = false;
+            return;
+        }
+
+        await WriteAsync(addTag: tag);
+    }
+
+    private async Task RemoveAsync(string tag) => await WriteAsync(removeTag: tag);
+
+    private async Task WriteAsync(string? addTag = null, string? removeTag = null)
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            await LibraryService.ApplyTagAsync([PresetId], addTag, removeTag);
+            _draft = string.Empty;
+            await TagsChanged.InvokeAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+            Logger.LogWarning(ex, "Tagging pose {PresetId} failed.", PresetId);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

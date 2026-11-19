@@ -564,7 +564,13 @@ public sealed class DramaStepOrchestratorTests
             IReadOnlyList<StoryletEntry> storylets,
             Completion? completion,
             params string[] responses)
-            => await CreateCoreAsync(maxRepairs, storylets, completion, _ => new RecordingProjector(), responses);
+            => await CreateCoreAsync(
+                maxRepairs,
+                storylets,
+                completion,
+                _ => new RecordingProjector(),
+                DramaProjectionPolicy.Default,
+                responses);
 
         /// <summary>
         /// T-S2-41: the projection seam under test. The caller supplies a factory because the harness owns the temp
@@ -575,13 +581,32 @@ public sealed class DramaStepOrchestratorTests
             IReadOnlyList<StoryletEntry> storylets,
             Func<DramaTestDb, IDramaStepProjector> projectorFactory,
             params string[] responses)
-            => await CreateCoreAsync(maxRepairs, storylets, null, projectorFactory, responses);
+            => await CreateCoreAsync(
+                maxRepairs,
+                storylets,
+                null,
+                projectorFactory,
+                DramaProjectionPolicy.Default,
+                responses);
+
+        /// <summary>
+        /// The projection seam with an explicit drain policy, so a test can exercise a timeout or a retry budget without
+        /// waiting the production 30s/attempt.
+        /// </summary>
+        internal static async Task<Harness> CreateWithProjectorAndPolicyAsync(
+            int maxRepairs,
+            IReadOnlyList<StoryletEntry> storylets,
+            Func<DramaTestDb, IDramaStepProjector> projectorFactory,
+            DramaProjectionPolicy projectionPolicy,
+            params string[] responses)
+            => await CreateCoreAsync(maxRepairs, storylets, null, projectorFactory, projectionPolicy, responses);
 
         private static async Task<Harness> CreateCoreAsync(
             int maxRepairs,
             IReadOnlyList<StoryletEntry> storylets,
             Completion? completion,
             Func<DramaTestDb, IDramaStepProjector> projectorFactory,
+            DramaProjectionPolicy projectionPolicy,
             params string[] responses)
         {
             var db = await DramaTestDb.CreateAsync();
@@ -634,7 +659,8 @@ public sealed class DramaStepOrchestratorTests
                 extraction,
                 repairLoop,
                 projector,
-                sink);
+                sink,
+                projectionPolicy);
 
             return new Harness(db, completionClient, sink, recordingProjector, orchestrator, head);
         }

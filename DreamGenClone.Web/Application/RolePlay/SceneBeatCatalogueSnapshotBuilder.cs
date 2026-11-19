@@ -4,6 +4,7 @@ using System.Text.Json;
 using DreamGenClone.Web.Application.RolePlay.Models;
 using DreamGenClone.Web.Domain.RolePlay;
 using DreamGenClone.Web.Domain.Scenarios;
+using Microsoft.Extensions.Logging;
 
 namespace DreamGenClone.Web.Application.RolePlay;
 
@@ -40,7 +41,11 @@ public sealed record SceneBeatCatalogueProfileSnapshot(
     string Appearance,
     string Clothing,
     bool IsPersona,
-    string SourceSha256);
+    string SourceSha256,
+    // B-196 §5.2: the character's linked wardrobe item (the SceneAssets.Id whose approved image the beat pipeline's
+    // WardrobeContinuity reference binds), or null when the character has no linked item with an approved image.
+    // Additive and nullable, so a persisted catalogue written before the field deserializes unchanged.
+    string? WardrobeAssetId = null);
 
 public sealed class SceneBeatCatalogueSnapshotBuilder
 {
@@ -48,11 +53,27 @@ public sealed class SceneBeatCatalogueSnapshotBuilder
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
-    public SceneBeatCatalogueInputSnapshot Build(
+    // Nullable at the COMPOSITION boundary only: the app (Program.cs) always registers the readiness resolver, so the
+    // app's one decision path is intact. A host that composes the beat pipeline without the wardrobe stack — the corpus
+    // benchmark harness — gets profiles with no wardrobe reference, which is the honest statement that the harness
+    // does not measure wardrobe binding, not a substituted value.
+    private readonly ICharacterWardrobeReadinessResolver? _wardrobeReadiness;
+    private readonly ILogger<SceneBeatCatalogueSnapshotBuilder> _logger;
+
+    public SceneBeatCatalogueSnapshotBuilder(
+        ICharacterWardrobeReadinessResolver? wardrobeReadiness,
+        ILogger<SceneBeatCatalogueSnapshotBuilder> logger)
+    {
+        _wardrobeReadiness = wardrobeReadiness;
+        _logger = logger;
+    }
+
+    public async Task<SceneBeatCatalogueInputSnapshot> BuildAsync(
         FullTurnContext fullTurn,
         RolePlaySession session,
         IReadOnlyList<Character>? characters,
-        IReadOnlyList<string>? locations = null)
+        IReadOnlyList<string>? locations = null,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(fullTurn);
         ArgumentNullException.ThrowIfNull(session);
@@ -118,7 +139,7 @@ public sealed class SceneBeatCatalogueSnapshotBuilder
             turn.CompletedUtc.Value,
             Hash(membership),
             evidence,
-            CreateProfiles(session, characters),
+            await CreateProfilesAsync(session, characters, cancellationToken),
             NormalizeLocations(locations));
     }
 
@@ -152,9 +173,10 @@ public sealed class SceneBeatCatalogueSnapshotBuilder
         return ResolveKeys(snapshot.Profiles, profileKeys, item => item.Key, item => item.CharacterId, "profile");
     }
 
-    private static IReadOnlyList<SceneBeatCatalogueProfileSnapshot> CreateProfiles(
+    private async Task<IReadOnlyList<SceneBeatCatalogueProfileSnapshot>> CreateProfilesAsync(
         RolePlaySession session,
-        IReadOnlyList<Character>? characters)
+        IReadOnlyList<Character>? characters,
+        CancellationToken cancellationToken)
     {
         // The persona is an ordinary cast member, not a separate participant: include every
         // scenario character as-is. The persona flag is derived from the authoritative
@@ -179,26 +201,61 @@ public sealed class SceneBeatCatalogueSnapshotBuilder
         if (sources.Select(source => source.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() != sources.Count)
             throw new InvalidOperationException("Beat Catalogue snapshot character names must be unique.");
 
-        return sources.Select((source, index) => new SceneBeatCatalogueProfileSnapshot(
-            $"p{index}",
-            source.CharacterId,
-            source.Name,
-            source.Role,
-            source.Gender,
-            source.Description,
-            source.Appearance,
-            source.Clothing,
-            source.IsPersona,
-            Hash([
-                source.CharacterId ?? string.Empty,
+        var profiles = new List<SceneBeatCatalogueProfileSnapshot>(sources.Count);
+        for (var index = 0; index < sources.Count; index++)
+        {
+            var source = sources[index];
+            profiles.Add(new SceneBeatCatalogueProfileSnapshot(
+                $"p{index}",
+                source.CharacterId,
                 source.Name,
                 source.Role,
                 source.Gender,
                 source.Description,
                 source.Appearance,
                 source.Clothing,
-                source.IsPersona.ToString()
-            ]))).ToList();
+                source.IsPersona,
+                Hash([
+                    source.CharacterId ?? string.Empty,
+                    source.Name,
+                    source.Role,
+                    source.Gender,
+                    source.Description,
+                    source.Appearance,
+                    source.Clothing,
+                    source.IsPersona.ToString()
+                ]),
+                await ResolveWardrobeAssetIdAsync(source, cancellationToken)));
+        }
+
+        return profiles;
+    }
+
+    /// <summary>
+    /// The character's linked wardrobe item for the beat pipeline's WardrobeContinuity reference (B-196 §5.2): the
+    /// FIRST linked item that carries an approved image, in link order. A character with no links, no identity or no
+    /// bindable item contributes null — the reference stays a requirement statement, exactly as before this existed.
+    /// A BROKEN link (a missing or non-wardrobe asset) fails the build by name; only the documented absence of an
+    /// identity or of an approved image is tolerated.
+    /// </summary>
+    private async Task<string?> ResolveWardrobeAssetIdAsync(ProfileSource source, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(source.CharacterId) || _wardrobeReadiness is null)
+        {
+            return null;
+        }
+
+        var readiness = await _wardrobeReadiness.TryResolveForOwnerAsync(source.CharacterId, cancellationToken);
+        if (readiness is null)
+        {
+            _logger.LogDebug(
+                "No wardrobe readiness for character {CharacterId}: the character has no identity owner, so its "
+                + "beat profile carries no wardrobe reference.",
+                source.CharacterId);
+            return null;
+        }
+
+        return readiness.FirstOrDefault(item => item.IsBindable)?.Asset.Id;
     }
 
     private static SceneBeatCatalogueEvidenceSnapshot CreateEvidence(

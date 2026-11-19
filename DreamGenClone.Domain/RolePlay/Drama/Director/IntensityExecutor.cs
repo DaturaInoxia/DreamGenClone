@@ -1,5 +1,6 @@
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+using DreamGenClone.Domain.RolePlay.Drama.Cel;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 
 namespace DreamGenClone.Domain.RolePlay.Drama.Director;
@@ -10,6 +11,22 @@ namespace DreamGenClone.Domain.RolePlay.Drama.Director;
 /// </summary>
 public sealed record IntensityWindow(int Floor, int Ceiling);
 
+/// <summary>
+/// What ARCHITECTURE-V2 section 11 item 9 makes the rung a function of, besides the storylet's own band: the place's
+/// privacy, the actors' arousal, the pair's intimacy history, and the inhibiting affect the moment carries.
+/// <para>
+/// The five values are read from committed state by <see cref="IntensityExecutor.ReadContext"/> and are the only inputs
+/// <see cref="IntensityExecutor.Heat"/> uses. They are a plain record so the formula is testable without a catalog, and
+/// so a caller can state an exact situation ("arousal 60, two prior rungs, a private room") in a test.
+/// </para>
+/// </summary>
+/// <param name="Privacy">The scene place's privacy, 0-100 as the location vocabulary declares it.</param>
+/// <param name="Arousal">The initiating actor's <c>affect.arousal</c>, 0-100.</param>
+/// <param name="IntimacySteps">How many <c>intimacy-step</c> facts the pair already holds, i.e. how far up the ladder they are.</param>
+/// <param name="Guilt">The initiating actor's <c>affect.guilt</c>, 0-100.</param>
+/// <param name="Tension">The initiating actor's <c>affect.tension</c>, 0-100.</param>
+public sealed record RungContext(decimal Privacy, decimal Arousal, int IntimacySteps, decimal Guilt, decimal Tension);
+
 /// <summary>The resolved intensity rung plus the window and the storylet band it was resolved from.</summary>
 public sealed record IntensityDecision(
     int Rung,
@@ -18,15 +35,181 @@ public sealed record IntensityDecision(
     IntensityBand Band);
 
 /// <summary>
-/// B-170 T-S2-32 / ARCHITECTURE-V2 section 11 item 9: the intensity executor. The rung is the top of the storylet's own
-/// band (the strongest the situation supports) capped by the timeframe's <c>intensityEnvelope</c> window for the current
-/// clock and by the operator's ceiling (and pin). The storylet band is never exceeded in either direction: content, not
-/// the envelope, owns how far a situation can go. The operator's <b>floor</b> never pushes a storylet above its own band;
-/// it acts through the envelope fit at selection time (a storylet whose band sits entirely below the floor has fit 0 and
-/// is not drawn). It never reads an arc recognizer (I-18).
+/// B-170 T-S2-32 / ARCHITECTURE-V2 section 11 item 9: the intensity executor. <b>A-41:</b>
+/// <c>rung = f(storylet band, privacy, arousal, the pair's intimacy history, affect)</c>, clamped by the timeframe's
+/// <c>intensityEnvelope</c> ceiling for the current clock and by the operator's ceiling (and pin).
+/// <para>
+/// <b>The implemented formula</b> (all inputs 0-1 except the history count, which is a count of prior rungs):
+/// <code>
+/// arousal   a = context.Arousal / 100
+/// history   h = min(context.IntimacySteps, 3) / 3         // three rungs = "they are already lovers"
+/// privacy   p = context.Privacy / 100
+/// inhibit   i = (context.Guilt + context.Tension) / 200   // 0 confident, 1 consumed by guilt and tension
+///
+/// heat = clamp( 0.30                 // the baseline heat of any moment that got selected
+///             + 0.45 * a             // aroused actors run hotter
+///             + 0.20 * h             // a pair with a history runs hotter than a pair with none
+///             + 0.25 * p * (0.5 + 0.5 * a)   // privacy only matters between aroused people
+///             - 0.35 * i,            // guilt and tension inhibit; this is the only negative term
+///             0, 1)
+///
+/// rung = clamp(band.Min + round(heat * (band.Max - band.Min)), band.Min, min(band.Max, window.Ceiling))
+/// </code>
+/// <c>heat = 1</c> reproduces the previous rule exactly (<c>min(band.Max, envelope)</c>); <c>heat = 0</c> sits at the
+/// bottom of the storylet's band. The band is still never exceeded in either direction (content, not the envelope, owns
+/// how far a situation can go), and the operator's <b>floor</b> never pushes a storylet above its own band; it acts
+/// through the envelope fit at selection time (a storylet whose band sits entirely below the floor has fit 0 and is not
+/// drawn). It never reads an arc recognizer (I-18).
+/// </para>
+/// <para>
+/// A storylet whose band is a single rung (<c>Min == Max</c>) is unaffected by heat by construction. That is a property of
+/// the content, not of this executor. The <c>ladder.*</c> family is deliberately NOT authored that way: its
+/// <c>IntensityBand</c> is <c>[content level, content level + 2]</c> (see <c>LadderConverter.BandOf</c>), because a rung's
+/// band states how explicit the beat's CONTENT is, not its ordinal position in the chain, and heat then decides the
+/// register the same moment is written in. A degenerate ladder band made the rung a function of the chain index, so a
+/// 20-25 beat night could never render above rung 1.
+/// </para>
 /// </summary>
 public static class IntensityExecutor
 {
+    /// <summary>How many prior <c>intimacy-step</c> facts make the pair's history "fully established" for the formula.</summary>
+    public const int HistorySaturation = 3;
+
+    /// <summary>
+    /// Reads the five A-41 inputs from committed state for one selection: the place the initiating actor is in, their
+    /// arousal, how many rungs the pair already holds, and their guilt and tension.
+    /// <para>
+    /// <paramref name="actorAgentId"/> is the bound initiator; <paramref name="partnerAgentId"/> is the other half of the
+    /// pair whose intimacy history matters (the bound partner of a two-hander; the initiator again for a solo beat, which
+    /// then reads its own history of 0).
+    /// </para>
+    /// </summary>
+    public static RungContext ReadContext(ICelState state, string actorAgentId, string? partnerAgentId)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentException.ThrowIfNullOrWhiteSpace(actorAgentId);
+
+        var history = 0;
+        if (partnerAgentId is not null && !string.Equals(partnerAgentId, actorAgentId, StringComparison.Ordinal))
+        {
+            var pattern = new FactPattern(
+                "intimacy-step",
+                new SortedDictionary<string, object>(StringComparer.Ordinal)
+                {
+                    ["a"] = actorAgentId,
+                    ["b"] = partnerAgentId,
+                });
+            history = state.QueryFacts(pattern).Count;
+        }
+
+        return new RungContext(
+            state.LocationPrivacy(actorAgentId),
+            state.AgentDimension(actorAgentId, "affect.arousal"),
+            history,
+            state.AgentDimension(actorAgentId, "affect.guilt"),
+            state.AgentDimension(actorAgentId, "affect.tension"));
+    }
+
+    /// <summary>
+    /// Reads the five A-41 inputs for a selected storylet: the initiator is the actor, and the partner whose intimacy
+    /// history matters is the first other bound rendering role. A <c>World</c>-initiated beat has no initiator, so its
+    /// lowest-order bound role stands in - the beat still happens somewhere, between somebody.
+    /// <para>
+    /// <b><paramref name="scenePrivacy"/> (added 2026-11-19, conformance fix).</b> The place the rung reads is the place
+    /// the beat COMMITS in - the plan's <c>SceneLocationId</c> after any declared relocation - not where the actors stood
+    /// when the beat was selected (ARCHITECTURE-V2 section 16.1 rule 1: the recorded place is what every downstream
+    /// consumer reads). The heat formula is unchanged and still takes the same five inputs; this only says which place's
+    /// authored privacy the fifth of them is. Measured defect it fixes: a ladder rung whose relocation brought the pair
+    /// BACK to the garden (started in the hallway, recorded garden) computed heat at the hallway's privacy 10 and
+    /// rendered at rung 3 inside a privacy-90 scene; at the garden's 90 the same state is heat 0.813, rung 4.
+    /// </para>
+    /// </summary>
+    public static RungContext ReadContext(
+        ICelState state,
+        Storylet storylet,
+        IReadOnlyDictionary<string, string> bindings,
+        decimal? scenePrivacy = null)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(storylet);
+        ArgumentNullException.ThrowIfNull(bindings);
+
+        string? actor = null;
+        var initiatorRole = storylet.Initiator.Role;
+        if (initiatorRole is not null && bindings.TryGetValue(initiatorRole, out var boundInitiator))
+        {
+            actor = boundInitiator;
+        }
+
+        string? partner = null;
+        foreach (var role in storylet.Roles)
+        {
+            if (!bindings.TryGetValue(role.Name, out var bound))
+            {
+                continue;
+            }
+
+            if (actor is null)
+            {
+                actor = bound;
+                continue;
+            }
+
+            if (!string.Equals(bound, actor, StringComparison.Ordinal))
+            {
+                partner = bound;
+                break;
+            }
+        }
+
+        if (actor is null)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                "The selected storylet has no bound role, so the intensity executor cannot read the situation's heat "
+                + "(ARCHITECTURE-V2 section 11 item 9).");
+        }
+
+        var context = ReadContext(state, actor, partner);
+        return scenePrivacy is null ? context : context with { Privacy = scenePrivacy.Value };
+    }
+
+    /// <summary>
+    /// How hot the moment is, 0 (cold: unaroused, no history, public, guilty) to 1 (charged: aroused, established, alone,
+    /// unconflicted). The formula is stated on the class.
+    /// </summary>
+    public static decimal Heat(RungContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+
+        var arousal = Clamp01(context.Arousal / 100m);
+        var privacy = Clamp01(context.Privacy / 100m);
+        var history = Math.Min(context.IntimacySteps, HistorySaturation) / (decimal)HistorySaturation;
+        var inhibit = Clamp01((context.Guilt + context.Tension) / 200m);
+
+        var heat = 0.30m
+            + (0.45m * arousal)
+            + (0.20m * history)
+            + (0.25m * privacy * (0.5m + (0.5m * arousal)))
+            - (0.35m * inhibit);
+
+        return Clamp01(heat);
+    }
+
+    /// <summary>The rung the heat selects inside the storylet's band, before the window caps it.</summary>
+    public static int RungInBand(IntensityBand band, decimal heat)
+    {
+        ArgumentNullException.ThrowIfNull(band);
+        ValidateBand(band);
+        var clamped = Clamp01(heat);
+        var span = band.Max - band.Min;
+        var offset = (int)decimal.Round(clamped * span, 0, MidpointRounding.AwayFromZero);
+        var rung = band.Min + offset;
+        return rung > band.Max ? band.Max : rung;
+    }
+
+    private static decimal Clamp01(decimal value)
+        => value < 0m ? 0m : value > 1m ? 1m : value;
     /// <summary>
     /// The permitted rung window for the current clock: <c>ceiling = min(envelope maxRung at the clock, session
     /// ceiling)</c>, <c>floor = min(session floor, ceiling)</c> (a permit can never be exceeded, so the envelope wins over
@@ -126,17 +309,23 @@ public static class IntensityExecutor
         int clockMinute,
         IntensitySettings settings,
         IntensityBand band,
-        IReadOnlyList<IntensityRungEntry> rungs)
+        IReadOnlyList<IntensityRungEntry> rungs,
+        RungContext context)
     {
         ArgumentNullException.ThrowIfNull(timeframe);
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(band);
         ArgumentNullException.ThrowIfNull(rungs);
+        ArgumentNullException.ThrowIfNull(context);
 
         ValidateBand(band);
         var window = PermittedWindow(timeframe, clockMinute, settings);
 
-        var rung = band.Max;
+        // A-41: the rung is a function of the situation, inside the storylet's own band. The envelope ceiling still wins
+        // over both the band and the heat (it permits, it never commands), and the operator's floor never lifts a
+        // storylet above its own band.
+        var heat = Heat(context);
+        var rung = RungInBand(band, heat);
         if (window.Ceiling < rung)
         {
             rung = window.Ceiling;

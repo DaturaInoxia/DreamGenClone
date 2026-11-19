@@ -116,6 +116,11 @@ else
                     <div class="alert alert-danger py-2 mb-2">@Pretty(failureText)</div>
                 }
 
+                @* PART 1: the operator-facing Director panel — chosen storylet, ranked candidates with their salience
+                   terms and failed predicates, place, staged cast, contract/outcome, checks, facts and deviations.
+                   It reads the step's journaled columns and is collapsible per step; raw JSON stays below it. *@
+                <DirectorPanel Step="step" DisplayNames="@_displayNames" />
+
                 <h3 class="h6">What was decided</h3>
                 <div>@_renderSummaries[step.StepId]</div>
                 <div class="text-muted">checks: @Checks(step.PlanJson)</div>
@@ -188,6 +193,8 @@ else
     private IReadOnlyList<DramaLlmCallRecord> _calls = [];
     private IReadOnlyDictionary<string, string> _renderSummaries =
         new SortedDictionary<string, string>(StringComparer.Ordinal);
+    private IReadOnlyDictionary<string, string> _displayNames =
+        new SortedDictionary<string, string>(StringComparer.Ordinal);
     private DramaState? _state;
     private int? _replayAt;
     private string? _error;
@@ -213,6 +220,7 @@ else
             {
                 var replay = await Replayer.ReplayToAsync(SessionId, _record.HeadStepIndex);
                 _state = replay.State;
+                _displayNames = DisplayNames(_state);
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -227,6 +235,7 @@ else
         {
             var replay = await Replayer.ReplayToAsync(SessionId, stepIndex);
             _state = replay.State;
+            _displayNames = DisplayNames(_state);
             _replayAt = stepIndex;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -237,6 +246,20 @@ else
 
     private IReadOnlyList<DramaLlmCallRecord> CallsFor(string stepId) =>
         _calls.Where(c => string.Equals(c.StepId, stepId, StringComparison.Ordinal)).ToList();
+
+    /// <summary>
+    /// The Director panel names people, not agent ids: the replayed state is the one place the display names live.
+    /// </summary>
+    private static IReadOnlyDictionary<string, string> DisplayNames(DramaState state)
+    {
+        var names = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        foreach (var pair in state.Agents)
+        {
+            names[pair.Key] = pair.Value.DisplayName;
+        }
+
+        return names;
+    }
 
     private static string Dims(AgentRuntime agent, string prefix)
     {

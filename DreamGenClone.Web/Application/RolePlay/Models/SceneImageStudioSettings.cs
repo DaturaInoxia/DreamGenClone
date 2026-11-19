@@ -95,7 +95,12 @@ public sealed class SceneImageStudioSettings
     /// </summary>
     public string? CameraHolderPartsText { get; set; }
 
-    public string ImageSize { get; set; } = "1024x1024";
+    /// <summary>
+    /// The production still's canvas. Defaults to the multi-figure size — a square frame holds two people without the
+    /// room becoming the subject — from the ONE owner of these defaults
+    /// (<see cref="DreamGenClone.Domain.RolePlay.ImageSizeDefaults"/>); the studio's menu is that owner's list.
+    /// </summary>
+    public string ImageSize { get; set; } = DreamGenClone.Domain.RolePlay.ImageSizeDefaults.ProductionMultipleFigures;
 
     public string? AspectRatio { get; set; }
 

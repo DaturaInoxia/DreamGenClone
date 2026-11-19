@@ -298,7 +298,10 @@ public sealed class ModelResolutionService : IModelResolutionService, IMultimoda
             Krea2: model.SceneImageModelFamily == SceneImageModelFamily.Krea2
                 ? Krea2ModelSettings.Resolve(model)
                 : null,
-            RegisteredModelId: model.Id);
+            RegisteredModelId: model.Id,
+            // The label the operator knows the model by. Provenance that a PERSON reads (the image tag, the review
+            // panel); nothing in the render branches on it.
+            DisplayName: model.DisplayName);
     }
 
     public async Task<ResolvedIdentityImageModel> ResolveIdentityImageModelAsync(

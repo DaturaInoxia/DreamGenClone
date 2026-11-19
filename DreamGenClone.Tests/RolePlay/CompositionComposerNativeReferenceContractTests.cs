@@ -95,14 +95,25 @@ public sealed class CompositionComposerNativeReferenceContractTests
     /// "Prompt sent to the model" is the exact text the render submits, so it is editable (reported 2026-11-06). An
     /// edited value is passed through with <c>PromptIsFinal</c>, which stops the render appending the reference and
     /// camera blocks a second time.
+    ///
+    /// <para>
+    /// It is editable through <c>CommittedTextInput</c>, not <c>value="@…" @oninput="…"</c>: the box is typed into while
+    /// a render is in flight, and the 2-second poll's renders used to write the server's older copy of the text back
+    /// into it — truncating the box and throwing the caret to the end mid-sentence (reported 2026-11-19). The binding it
+    /// draws is the override itself (<c>FinalPromptBoxText</c>), and the edit still flows into <c>_finalPromptText</c>,
+    /// which is what the render submits.
+    /// </para>
     /// </summary>
     [Fact]
     public void ThePromptSentToTheModelIsEditableAndOverridesTheBlocks()
     {
-        Assert.DoesNotContain("readonly value=\"@PromptAsSent\"", Page, StringComparison.Ordinal);
-        Assert.Contains("value=\"@PromptAsSent\"", Page, StringComparison.Ordinal);
-        Assert.Contains("@oninput=\"OnFinalPromptInput\"", Page, StringComparison.Ordinal);
-        Assert.Contains("private void OnFinalPromptInput(", Page, StringComparison.Ordinal);
+        // One-way and per-keystroke bindings are what lost the caret; committed text is what the box draws now.
+        Assert.DoesNotContain("value=\"@PromptAsSent\"", Page, StringComparison.Ordinal);
+        Assert.DoesNotContain("OnFinalPromptInput", Page, StringComparison.Ordinal);
+        Assert.Contains("Live=\"@FinalPromptBoxText\"", Page, StringComparison.Ordinal);
+        Assert.Contains("LiveChanged=\"OnFinalPromptChanged\"", Page, StringComparison.Ordinal);
+        Assert.Contains("private void OnFinalPromptChanged(", Page, StringComparison.Ordinal);
+        Assert.Contains("_finalPromptText = text ?? string.Empty;", Page, StringComparison.Ordinal);
         Assert.Contains("renderSettings.PromptIsFinal = finalPromptOverride", Page, StringComparison.Ordinal);
         Assert.Contains("Prompt = promptToSend", Page, StringComparison.Ordinal);
     }

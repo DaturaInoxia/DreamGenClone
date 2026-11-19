@@ -142,7 +142,16 @@ public sealed partial class DramaStepOrchestrator
             clockEnd,
             settings.Intensity,
             storylet.Payload.IntensityBand,
-            catalog.IntensityRungs);
+            catalog.IntensityRungs,
+            // A-41 read from the same pre-step state the original selection saw, so a retry re-renders the plan at the
+            // rung the plan was made at rather than drifting with the clock. The privacy is the PLAN's recorded scene,
+            // exactly as the first pass read it (section 16.1 rule 1; iteration 6): a retry must not compute a different
+            // rung from a different place.
+            IntensityExecutor.ReadContext(
+                driftCel,
+                storylet.Payload,
+                plan.RoleBindings,
+                ScenePrivacyOf(catalog.Setup.Locations, plan.SceneLocationId)));
 
         journal.Stage = "views";
         var views = ViewBuilder.Build(new ViewRequest(
@@ -157,7 +166,8 @@ public sealed partial class DramaStepOrchestrator
             catalog.Timeframe.HistoryWindow,
             catalog.Voices,
             catalog.FactTypes,
-            catalog.Setup));
+            catalog.Setup,
+            plan.ArrivedAgentIds));
 
         journal.Stage = "prompts";
         var positions = BuildRepairPositions(
@@ -207,6 +217,7 @@ public sealed partial class DramaStepOrchestrator
                         sessionId,
                         stepId,
                         plan,
+                        storylet,
                         catalog,
                         driftState,
                         opening,

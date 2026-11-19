@@ -419,6 +419,46 @@ public static class CharacterPresetConverter
             ["om.awkward"] = [W(45, 65), Co(55, 75), So(20, 40), J(40, 60), Pu(15, 35), R(25, 45), Ic(55, 75), As(20, 40), At(40, 60), Pc(45, 65), Cm(35, 55), Ps(30, 50)],
         };
 
+    // ARCHITECTURE-V2 10.1: agent.appeal is how attractive the character is to others - appearance, presence, and
+    // sexual confidence as the persona carries them. The personality layer is its author: it already carries charm,
+    // dominance, awkwardness, and inexperience, and a fourth preset layer for one number would add a selector and a
+    // schema change without a better answer. Appeal is fixed at genesis (no S2 drift rule writes it); what responds to
+    // another person is the dyad's directional attraction, which is derived from these ranges and driftable.
+    private static DimensionRange Ap(decimal a, decimal b) => new("appeal", a, b);
+
+    private static readonly IReadOnlyDictionary<string, DimensionRange> AppealByPresetId =
+        new SortedDictionary<string, DimensionRange>(StringComparer.Ordinal)
+        {
+            ["wife.devoted"] = Ap(55, 80),
+            ["wife.reserved"] = Ap(35, 60),
+            ["wife.curious"] = Ap(55, 80),
+            ["wife.drifting"] = Ap(40, 65),
+            ["wife.confident"] = Ap(65, 90),
+            ["wife.calculating"] = Ap(70, 92),
+            ["wife.uninhibited"] = Ap(65, 90),
+            ["wife.conflicted"] = Ap(40, 65),
+            ["husband.caring"] = Ap(40, 65),
+            ["husband.controlling"] = Ap(45, 68),
+            ["husband.inexperienced"] = Ap(30, 52),
+            ["husband.resentful"] = Ap(28, 48),
+            ["husband.distracted"] = Ap(30, 50),
+            ["husband.oblivious"] = Ap(25, 45),
+            ["husband.confident"] = Ap(55, 80),
+            ["husband.watchful"] = Ap(45, 65),
+            ["om.charmer"] = Ap(72, 92),
+            ["om.dominant"] = Ap(68, 88),
+            ["om.rival"] = Ap(58, 78),
+            ["om.nice-guy"] = Ap(40, 60),
+            ["om.vulnerable"] = Ap(40, 60),
+            ["om.experienced"] = Ap(65, 85),
+            ["om.eager"] = Ap(55, 75),
+            ["om.awkward"] = Ap(25, 45),
+            ["bg.host"] = Ap(50, 68),
+            ["bg.guest"] = Ap(45, 65),
+            ["bg.observant-friend"] = Ap(55, 70),
+            ["bg.reveller"] = Ap(45, 65),
+        };
+
     // The five required dimensions the legacy stats never reach for any role: no profile carries a stat for guilt
     // proneness, discretion, receptivity, boundary firmness or attachment on every role, so each role gets an authored
     // baseline. A preset extra or a stat-derived range still wins where either exists.
@@ -446,6 +486,12 @@ public static class CharacterPresetConverter
     }
     private static List<DimensionRange> MergeExtras(string presetId, List<DimensionRange> ranges)
     {
+        if (AppealByPresetId.TryGetValue(presetId, out var appeal)
+            && !ranges.Exists(range => string.Equals(range.Path, appeal.Path, StringComparison.Ordinal)))
+        {
+            ranges.Add(appeal);
+        }
+
         if (ExtrasByPresetId.TryGetValue(presetId, out var extras))
         {
             foreach (var extra in extras)

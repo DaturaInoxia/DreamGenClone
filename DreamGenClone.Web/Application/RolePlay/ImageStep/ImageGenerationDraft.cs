@@ -59,6 +59,21 @@ public sealed record ImageGenerationDraft(
 
     string? PoseSkeletonRelativePath,
 
+    /// <summary>
+    /// The character references the render was conditioned on, when it conditioned on any. A POSE-SUITE run records
+    /// them on the payload (pack id + asset id, face and body) rather than as reference applications, so they are read
+    /// from their own fields — an image whose recipe lives only in these fields would otherwise load as if it had no
+    /// character in it, and "load this image's settings" would reproduce a prompt while dropping the identity that
+    /// gave it its face and build.
+    /// </summary>
+    string? IdentityPackId,
+
+    string? IdentityFaceAssetId,
+
+    string? BodyReferencePackId,
+
+    string? BodyReferenceAssetId,
+
     /// <summary>The character (identity) LoRAs that were applied, so the picker comes back showing them.</summary>
     IReadOnlyList<SceneImageCharacterLoraSelection> CharacterLoras,
 
@@ -73,7 +88,15 @@ public sealed record ImageGenerationDraft(
     /// so applying it again would insert it twice. Empty means the image recorded none.
     /// </para>
     /// </summary>
-    IReadOnlyList<AppliedImagePreset> AppliedPresets)
+    IReadOnlyList<AppliedImagePreset> AppliedPresets,
+
+    /// <summary>
+    /// The tags the image carries, which ride the load into the composition's declared tags so the new image is
+    /// searchable the same way. The tag builder's axis rule decides what survives beside the new render's own facts —
+    /// a tag on an axis the render states is replaced by the fresh value, everything else is carried verbatim — which
+    /// is what keeps a reload from creating duplicate or stale tags.
+    /// </summary>
+    IReadOnlyList<string> DeclaredTags)
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -104,9 +127,19 @@ public sealed record ImageGenerationDraft(
             ReadBindings(ReadString(association, "referenceApplicationsJson")),
             ReadString(association, "posePresetId"),
             ReadString(association, "poseSkeletonRelativePath"),
+            ReadString(association, "identityPackId"),
+            ReadString(association, "identityFaceAssetId"),
+            ReadString(association, "bodyReferencePackId"),
+            ReadString(association, "bodyReferenceAssetId"),
             ReadList<SceneImageCharacterLoraSelection>(association, "characterLoras"),
             ReadList<SceneImageLoraSelection>(association, "sceneLoras"),
-            ReadList<AppliedImagePreset>(association, "appliedPresets"));
+            ReadList<AppliedImagePreset>(association, "appliedPresets"),
+            // ALL the image's own tags ride the load — the operator's hand edits (a pose tag on an image whose
+            // recipe recorded no pose), a suite position, the source. The tag builder's axis rule decides what
+            // survives beside the new render's own facts: a tag on an axis the render states is replaced by the
+            // fresh value, and everything else is carried verbatim — which is how a reload keeps an image's tags
+            // without duplicating or stale-pinning any of them.
+            ImageTagCatalog.Parse(image.TagsJson));
     }
 
     /// <summary>True when this draft carries anything worth loading, so a caller can say so instead of doing nothing.</summary>
@@ -115,10 +148,34 @@ public sealed record ImageGenerationDraft(
         || !string.IsNullOrWhiteSpace(CompiledPrompt)
         || !string.IsNullOrWhiteSpace(ModelId)
         || !string.IsNullOrWhiteSpace(PosePresetId)
+        || !string.IsNullOrWhiteSpace(IdentityPackId)
+        || !string.IsNullOrWhiteSpace(BodyReferencePackId)
         || CharacterLoras.Count > 0
         || SceneLoras.Count > 0
         || AppliedPresets.Count > 0
         || Bindings.Count > 0;
+
+    /// <summary>
+    /// This draft with ONE slot's own references removed — the "use as reference" command's rule, stated once.
+    ///
+    /// <para>
+    /// The command reloads what made an image AND fills one slot with the image the operator selected. The recipe's
+    /// own reference for that same slot must not come back with the reload — as a binding, or (for the body) as the
+    /// identity build — or the slot would already hold the old reference when the selected one arrives, and the
+    /// selected one loses the fight. The plain "load this prompt" keeps the recipe verbatim; only the command that
+    /// NAMES a slot drops it.
+    /// </para>
+    /// </summary>
+    public ImageGenerationDraft WithoutSlotReferences(ImageStepSlotKind slotKind) => this with
+    {
+        Bindings = Bindings
+            .Where(binding => !string.Equals(binding.Kind, slotKind.ToString(), StringComparison.Ordinal))
+            .ToList(),
+        // The identity build is the Body slot's other channel: the same reference travelling as fields rather than as
+        // a binding. Dropping the binding alone would leave the restore re-binding the pack build right after.
+        BodyReferencePackId = slotKind == ImageStepSlotKind.Body ? null : BodyReferencePackId,
+        BodyReferenceAssetId = slotKind == ImageStepSlotKind.Body ? null : BodyReferenceAssetId
+    };
 
     private static JsonDocument? ReadObject(string? json)
     {

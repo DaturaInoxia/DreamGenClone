@@ -46,13 +46,22 @@ public sealed record ExtractionAgentContext(string AgentId, string DisplayName, 
 /// location vocabulary. <see cref="Locations"/> lets a <c>loc</c> argument written as a label ("The Garden") be stored as
 /// the authored id ("garden"); a written place that resolves ambiguously or not at all is deliberately left as written so
 /// the presence stage can reject it with its named code (the claim itself still commits).
+/// <para>
+/// <see cref="Cast"/> is every OTHER agent in the session (id + display name), used only to resolve an agent argument the
+/// prose names by display name. A fact about a beat may legitimately name someone the beat did not give a rendering
+/// position to - session <c>840bd051</c> step 17 committed a <c>ladder.1a</c> beat staged for Becky and Dean whose prose
+/// named Ken watching, and the extractor wrote <c>forbidden-touch(a="Ken")</c>, which reached the commit's fact-type
+/// effects and threw <c>DRAMA-CEL-003 agent 'Ken' does not exist</c> mid-step. Resolution covers the whole cast; the
+/// provenance a fact carries is still the rendering position's, so an agent outside the positions cannot launder it.
+/// </para>
 /// </summary>
 public sealed record ExtractionParseContext(
     IReadOnlyList<ExtractionAgentContext> Agents,
     IReadOnlyList<FactTypeEntry> FactTypes,
     IReadOnlyList<string> PlannedCheckIds,
     IReadOnlyList<string>? PrologueAspectCodes = null,
-    IReadOnlyList<LocationDefinition>? Locations = null);
+    IReadOnlyList<LocationDefinition>? Locations = null,
+    IReadOnlyList<ExtractionAgentContext>? Cast = null);
 
 /// <summary>
 /// One extracted fact the parser refused, with the reason it was refused. Extraction facts are claims about prose that
@@ -368,27 +377,18 @@ public static class ExtractionOutputParser
                     {
                         // The model writes agents as it sees them in the render, which is by display name ("Ken"), not by
                         // id. An unresolved name reaches the commit's fact-type effects, where agent(a) throws
-                        // DRAMA-CEL-003 mid-step and the session stops. Resolve here, where the cast is known; an
-                        // unresolved name remains a claim about a character who may not be rendering this beat.
-                        var resolved = value;
-                        foreach (var agent in context.Agents)
+                        // DRAMA-CEL-003 mid-step and the session stops. Resolve here against the rendering positions AND
+                        // the rest of the cast: a fact may name someone the beat staged no position for (Ken watching a
+                        // ladder beat staged for Becky and Dean). A name that matches neither is left as the model wrote
+                        // it and the commit refuses that FACT with a named journal entry (StateCommitter), never the step.
+                        var byPosition = ResolveAgent(value, context.Agents);
+                        var resolved = byPosition;
+                        if (resolved is null)
                         {
-                            if (string.Equals(agent.AgentId, value, StringComparison.Ordinal))
-                            {
-                                resolved = agent.AgentId;
-                                break;
-                            }
-
-                            if (string.Equals(agent.DisplayName, value, StringComparison.OrdinalIgnoreCase))
-                            {
-                                resolved = agent.AgentId;
-                                break;
-                            }
+                            resolved = ResolveAgent(value, context.Cast);
                         }
 
-                        // A value that matches neither an id nor a name is left as the model wrote it: a fact may name a
-                        // character who is not rendering this beat, and rejecting it here would throw away a true fact.
-                        args[property.Name] = resolved;
+                        args[property.Name] = resolved is null ? value : resolved;
                         break;
                     }
 
@@ -426,6 +426,37 @@ public static class ExtractionOutputParser
         }
 
         return errors.Count == before ? args : null;
+    }
+
+    /// <summary>
+    /// Resolves a written agent reference to an agent id: an exact id wins, then a display name. Returns null when the
+    /// list does not know the value at all, so the caller can try the next source of truth (positions, then the cast)
+    /// before leaving the model's word as written.
+    /// </summary>
+    private static string? ResolveAgent(string value, IReadOnlyList<ExtractionAgentContext>? agents)
+    {
+        if (agents is null)
+        {
+            return null;
+        }
+
+        foreach (var agent in agents)
+        {
+            if (string.Equals(agent.AgentId, value, StringComparison.Ordinal))
+            {
+                return agent.AgentId;
+            }
+        }
+
+        foreach (var agent in agents)
+        {
+            if (string.Equals(agent.DisplayName, value, StringComparison.OrdinalIgnoreCase))
+            {
+                return agent.AgentId;
+            }
+        }
+
+        return null;
     }
 
     private static string? ProvenanceFor(ExtractionParseContext context, string agentId)

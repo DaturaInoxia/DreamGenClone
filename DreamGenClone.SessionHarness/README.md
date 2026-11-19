@@ -11,6 +11,8 @@ v1      --source-db <path> --fixtures <dir> --samples <n> --judge-temperature <t
 convert --source-db <path> --out <dir>
 headless --source-db <path> --recipe <json> --runs <n> --max-steps <n> --seed <n>
 drama   --source-db <path> --session <id> --runs <n> --max-steps <n> [--scripted] [--out <dir>]
+drama-create --source-db <path> --out <dir> --max-steps <n> [--runs <n>] [--seed <n>] [--scenario <id|name>]
+             [--wife-personality <id>] [--wife-sexual-self <id>] [--wife-dimension <path>=<value> ...]
 ```
 
 `headless` runs the pure Drama layers with no LLM (A-44); it prints the `HeadlessBatchReport` JSON to stdout. Run `i`
@@ -31,6 +33,38 @@ fixture pack, not arbitrary live content.
   `DreamGenClone.Web/data/dreamgenclone.dev.db`). The harness refuses to run when the resolved working connection string
   equals the source path or points outside the run folder.
 - `--out` absent → the run folder is created under `artifacts/tmp/harness/` with a timestamped run id.
+- Every run path is made absolute, and the process `TMP`/`TEMP` are pointed at `harness/_tmp` (inside the repo): a
+  confined runner may not be able to write the host temp directory, and SQLite reports that as
+  `SQLite Error 14: unable to open database file` the first time a query needs a temp file.
+
+## `drama-create` (operator review sessions)
+
+`drama-create` creates a Drama session for a scenario and seed through the same path the web app uses — the
+`DramaSessionCreation` header (locations projected from the asset tree, voyeur flags from the encounter profile, the
+engine/scenario defaults), the live `DramaGenesis` draft, and the review screen's draft-edit + accept calls — then
+auto-plays it with the **real** completion client and writes the run to `--out`. It is the way to judge a content change
+in a real playable session instead of a fixture.
+
+```
+drama-create --source-db DreamGenClone.Web/data/dreamgenclone.dev.db \
+             --out artifacts/review-sessions/nymphomaniac \
+             --scenario "The Party" --seed 20261118 --max-steps 25 \
+             --wife-personality wife.uninhibited --wife-sexual-self sexself.high-libido
+```
+
+- `--scenario` matches a scenario id or, case-insensitively, a unique scenario name. Default `The Party`.
+- `--seed` is the base seed; run `i` (of `--runs`, default 1) uses `seed + i`. Omit it and the command prints the fresh
+  seed it used, so a run can be reproduced later.
+- `--wife-personality` / `--wife-sexual-self` change the wife cast member's preset layers on the draft, which re-derives
+  every dimension those presets declare (the same edit the review screen's preset dropdowns make).
+- `--wife-dimension path=value` pins one of her draft dimensions after that re-derivation (repeatable), which is the
+  review screen's second edit. The path is the draft's dimension path, e.g. `disposition.conscience=95`.
+- Each run writes `run-<i>/transcript.md` (verbatim journal prose per beat), `run-<i>/run.json` (the analysis: beat
+  sequence, places, staged cast, checks, facts, the `wife.keep-distance` gate trace, the drift/effect split, genesis),
+  `run-<i>/g2-report.json`, `run-<i>/session-id.txt`, and a top-level `report.json` + `session-ids.txt`. A run that
+  crashes or fails a step records where (step + storylet) and the journal code in `report.json`; the process exits 4.
+- The command requires the real provider configuration in the database (Model Manager function defaults). It has no
+  `--scripted` mode: a review session is a real-model session.
 
 ## Main-machine rule (O-17)
 

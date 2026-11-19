@@ -158,6 +158,18 @@ public sealed class DramaExtractionClient : IDramaExtractionClient
             checkIds.Add(check.CheckId);
         }
 
+        var cast = new List<ExtractionAgentContext>();
+        if (request.Cast is not null)
+        {
+            cast.Capacity = request.Cast.Count;
+            foreach (var position in request.Cast)
+            {
+                // A cast entry is not a rendering position, so its facts cannot borrow an operator's provenance; the
+                // parser only uses these entries to turn a display name into an id.
+                cast.Add(new ExtractionAgentContext(position.AgentId, position.DisplayName, FactProvenance.Prose));
+            }
+        }
+
         return new ExtractionParseContext(
             agents,
             request.FactTypes,
@@ -165,7 +177,8 @@ public sealed class DramaExtractionClient : IDramaExtractionClient
             request.Aspects is { Count: > 0 }
                 ? request.Aspects.Select(aspect => aspect.Code).ToList()
                 : null,
-            request.Locations);
+            request.Locations,
+            cast);
     }
 
     private async Task<ResolvedModel> ResolveModelAsync(CancellationToken cancellationToken)

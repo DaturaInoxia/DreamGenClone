@@ -238,7 +238,10 @@ public sealed class ImageSuiteRenderDriver : IImageSuiteRenderDriver
                         // wording produced it, and which character was in it. The render adds what it resolved itself
                         // (pose metadata, LoRAs, presets, model) and unions the two, so a set render is findable by
                         // cell name, by character and by variant without the caller guessing any of those.
-                        DeclaredTags = DeclaredTagsFor(suite, cell, character, request.VariantKey)
+                        DeclaredTags = DeclaredTagsFor(suite, cell, character, request.VariantKey),
+                        // A pose render is NAMED for what it stands for — the character, the pose's declared
+                        // attributes and the pose — written with the row rather than renamed after the fact.
+                        DisplayName = poseCell?.DisplayName
                     });
 
                 rendered.Add(new ImageSuiteRenderItem(
@@ -318,7 +321,8 @@ public sealed class ImageSuiteRenderDriver : IImageSuiteRenderDriver
         string PosePresetId,
         string? SkeletonRelativePath,
         SceneAssetIdentityConditioning? Identity,
-        SceneAssetBodyReferenceConditioning? Body);
+        SceneAssetBodyReferenceConditioning? Body,
+        string DisplayName);
 
     /// <summary>
     /// Turns a pose cell into its render inputs, or refuses in words the operator can act on.
@@ -359,7 +363,8 @@ public sealed class ImageSuiteRenderDriver : IImageSuiteRenderDriver
             // No character: the pose renders from its skeleton alone, which is exactly what the pose proofs send. Said
             // rather than implied, because a set of unposed-looking images and a set with no character are otherwise
             // indistinguishable in the container.
-            return new PoseCellPlan(cell.ExpectedPrompt, preset.Id, preset.SkeletonPngPath, null, null);
+            return new PoseCellPlan(
+                cell.ExpectedPrompt, preset.Id, preset.SkeletonPngPath, null, null, PoseImageName(null, preset));
         }
 
         var plan = PoseMetadataPrompt.ReferencePlan(preset);
@@ -387,10 +392,35 @@ public sealed class ImageSuiteRenderDriver : IImageSuiteRenderDriver
             cell.ExpectedPrompt,
             preset.Id,
             preset.SkeletonPngPath,
-            // A back-facing pose resolves NO face and sends none: substituting the front here is the failure this whole
-            // route exists to avoid, and it would put a face where the pose has none.
+            // The face reference follows the pose's DECLARED face angle — including a back-facing pose whose head is
+            // turned enough to show a profile, which is why the angle is its own field. A back pose with no declared
+            // angle resolves no face and sends none: substituting one here is the failure this route exists to avoid.
             face is null ? null : new SceneAssetIdentityConditioning(character.PackId, face.Id),
-            new SceneAssetBodyReferenceConditioning(character.PackId, body.Id));
+            new SceneAssetBodyReferenceConditioning(character.PackId, body.Id),
+            PoseImageName(character, preset));
+    }
+
+    /// <summary>
+    /// The name a pose-suite render is born with: the character it was rendered on, the pose's declared attributes,
+    /// and the pose's own name — the three things an operator scanning a container of pose renders needs to tell the
+    /// images apart without opening one. An attribute the pose does not declare contributes nothing, so an undeclared
+    /// stance or camera is absent rather than guessed at, and with no character the name is attributes and pose alone.
+    /// </summary>
+    private static string PoseImageName(IdentityPackOwner? character, PosePreset preset)
+    {
+        var attributes = new List<string>(5);
+        if (preset.Stance != PoseStance.Unknown) attributes.Add(PoseMetadataLabels.Stance(preset.Stance));
+        if (preset.Direction != PoseFacingDirection.Unknown) attributes.Add(PoseMetadataLabels.Direction(preset.Direction));
+        if (preset.CameraAngle != PoseCameraAngle.Unknown) attributes.Add(PoseMetadataLabels.Camera(preset.CameraAngle));
+        if (preset.ContentRating != PoseContentRating.Unrated) attributes.Add(PoseMetadataLabels.Rating(preset.ContentRating));
+        if (preset.FaceAngle != PoseFaceAngle.Unknown) attributes.Add(PoseMetadataLabels.FaceAngle(preset.FaceAngle));
+
+        var parts = new List<string>(3);
+        if (character is not null) parts.Add(character.DisplayName);
+        if (attributes.Count > 0) parts.Add(string.Join(", ", attributes));
+        parts.Add(preset.Name);
+
+        return string.Join(" · ", parts);
     }
 
     /// <summary>
@@ -422,8 +452,11 @@ public sealed class ImageSuiteRenderDriver : IImageSuiteRenderDriver
     /// The pose a cell stands for, read from its declared bindings. Kept as the POSE ID rather than a skeleton path:
     /// the render reads the bytes by id, so a path that has gone stale cannot make the render read a different file than
     /// the pose it names.
+    ///
+    /// Public because the playground's bulk cell selection needs the same answer — which pose a cell stands for —
+    /// and a second reader beside this one is how the two start disagreeing about what a pose cell declares.
     /// </summary>
-    private static string ReadPosePresetId(ImageSuiteCell cell)
+    public static string ReadPosePresetId(ImageSuiteCell cell)
     {
         if (string.IsNullOrWhiteSpace(cell.BindingsJson))
         {

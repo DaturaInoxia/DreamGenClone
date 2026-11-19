@@ -50,6 +50,12 @@ public sealed record ExtractionPosition(
 /// A request without the vocabulary fails by name rather than letting the model guess (ARCHITECTURE-V2 section 16.1
 /// rule 4).
 /// </para>
+/// <para>
+/// <see cref="Cast"/> is every agent in the session, id and display name, including the ones this step gave no rendering
+/// position to. It exists so an agent argument the prose names by display name resolves to an id even when that character
+/// is only present in the room: session <c>840bd051</c> step 17 threw <c>DRAMA-CEL-003 agent 'Ken' does not exist</c>
+/// because a <c>ladder.1a</c> beat staged for Becky and Dean was narrated with Ken watching it.
+/// </para>
 /// </summary>
 public sealed record ExtractionRequest(
     string SessionId,
@@ -62,7 +68,8 @@ public sealed record ExtractionRequest(
     IReadOnlyList<PrologueAspect>? Aspects = null,
     string SceneText = "",
     IReadOnlyDictionary<string, IReadOnlyList<string>>? ResolvedClauses = null,
-    IReadOnlyList<LocationDefinition>? Locations = null);
+    IReadOnlyList<LocationDefinition>? Locations = null,
+    IReadOnlyList<ExtractionPosition>? Cast = null);
 
 /// <summary>
 /// B-170 DATA-MODEL 8 / SLICE-S2 section 3: the extracted load-bearing facts plus the journal-ready call records,

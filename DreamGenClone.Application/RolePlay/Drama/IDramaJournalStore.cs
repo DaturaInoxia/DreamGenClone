@@ -204,6 +204,18 @@ public interface IDramaJournalStore
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// The at most <paramref name="count"/> most recent state snapshots at or before <paramref name="maxStepIndex"/>, in
+    /// ascending step order (oldest first). This is the committed-beat history the presence diagnostics read: the
+    /// isolation guard counts how many consecutive beats a principal has stood alone, and a diagnostic must not become a
+    /// full journal replay. Replay itself still starts at the EARLIEST snapshot (<see cref="LoadEarliestSnapshotAsync"/>).
+    /// </summary>
+    Task<IReadOnlyList<DramaSnapshotRecord>> LoadRecentSnapshotsAsync(
+        string sessionId,
+        int maxStepIndex,
+        int count,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// T-S2-40: marks the committed steps at or after <paramref name="stepIndex"/> <see cref="DramaStepStatus.Truncated"/>
     /// and drops their after-state snapshots and projected facts, so a retried attempt can commit at that index. Journal
     /// rows are kept: an attempt is never deleted, it is superseded.

@@ -3,7 +3,7 @@
 @using DreamGenClone.Web.Application.RolePlay
 
 @inject IReferenceBootstrapService ReferenceBootstrapService
-@inject DreamGenClone.Application.StoryAnalysis.Abstractions.ICharacterProfileService CharacterProfiles
+@inject DreamGenClone.Application.Templates.ITemplateService Templates
 
 <section class="card mb-3" aria-label="Build reference">
     <div class="card-header"><strong>Build Reference</strong></div>
@@ -29,9 +29,9 @@
                 <label class="form-label" for="reference-bootstrap-character">Character</label>
                 <select id="reference-bootstrap-character" class="form-select" @bind="_characterProfileId">
                     <option value="">Select character</option>
-                    @foreach (var profile in _characterProfiles)
+                    @foreach (var template in _characterTemplates)
                     {
-                        <option value="@profile.Id">@profile.Name</option>
+                        <option value="@template.Id">@template.Name</option>
                     }
                 </select>
             </div>
@@ -67,7 +67,7 @@
 </section>
 
 @code {
-    private List<CharacterProfile> _characterProfiles = [];
+    private List<DreamGenClone.Domain.Templates.TemplateDefinition> _characterTemplates = [];
     private string _characterProfileId = string.Empty;
     private string _description = string.Empty;
     private ProducedImageReferenceKind _referenceKind = ProducedImageReferenceKind.CharacterFace;
@@ -82,7 +82,7 @@
 
     protected override async Task OnInitializedAsync()
     {
-        _characterProfiles = (await CharacterProfiles.GetAllAsync()).ToList();
+        _characterTemplates = (await Templates.GetAllAsync(DreamGenClone.Domain.Templates.TemplateType.Character)).ToList();
     }
 
     private async Task GenerateAsync()
@@ -94,7 +94,7 @@
             if (string.IsNullOrWhiteSpace(_description))
                 throw new InvalidOperationException("Frozen reference text is required.");
             if (string.IsNullOrWhiteSpace(_characterProfileId))
-                throw new InvalidOperationException("Select a character profile first.");
+                throw new InvalidOperationException("Select a character first.");
             var batch = await ReferenceBootstrapService.CreateBatchAsync(new ReferenceBootstrapBatch
             {
                 Description = _description.Trim(), FrozenTextBlock = _description.Trim(), RequestedCandidateCount = Math.Max(1, _count),

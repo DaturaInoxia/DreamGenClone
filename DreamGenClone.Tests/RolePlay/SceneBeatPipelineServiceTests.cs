@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using DreamGenClone.Application.Processing;
 using DreamGenClone.Application.RolePlay;
 using DreamGenClone.Domain.ModelManager;
@@ -10,6 +10,7 @@ using DreamGenClone.Web.Application.RolePlay;
 using DreamGenClone.Web.Domain.RolePlay;
 using DreamGenClone.Web.Domain.Scenarios;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace DreamGenClone.Tests.RolePlay;
 
@@ -131,8 +132,8 @@ public sealed class SceneBeatPipelineServiceTests
             new TurnReader(turn),
             new ScenarioReader(),
             new AnalyzerResolver(analyzerFailure),
-            new SceneBeatCatalogueSnapshotBuilder(),
-            new SceneBeatCatalogueContract(new SceneBeatCatalogueSnapshotBuilder()),
+            new SceneBeatCatalogueSnapshotBuilder(null, NullLogger<SceneBeatCatalogueSnapshotBuilder>.Instance),
+            new SceneBeatCatalogueContract(new SceneBeatCatalogueSnapshotBuilder(null, NullLogger<SceneBeatCatalogueSnapshotBuilder>.Instance)),
             repository,
             queue,
             TimeProvider.System);
@@ -246,3 +247,4 @@ public sealed class SceneBeatPipelineServiceTests
             => Task.CompletedTask;
     }
 }
+

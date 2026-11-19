@@ -8,6 +8,11 @@ For the behavior-oriented view of the suite, start with [`TEST-MATRIX.md`](TEST-
 organizes coverage by SFW/NSFW, stock/identity, one-person/two-person, and the Dean/Becky identity
 comparisons. Existing folders remain the canonical evidence packages and are not duplicated.
 
+For Krea 2 multi-character LoRA options (global stacking, the regional nodes, the one multi-character
+LoRA route, the two-pass fallback), the Dean/Becky evidence, the community/popularity research and the
+colour-vs-grey findings, see
+[`KREA2-MULTI-CHARACTER-LORA-RESEARCH.md`](KREA2-MULTI-CHARACTER-LORA-RESEARCH.md).
+
 ## Structure
 
 ```

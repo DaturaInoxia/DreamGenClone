@@ -6,9 +6,15 @@ namespace DreamGenClone.Domain.RolePlay.Drama.Genesis;
 
 /// <summary>
 /// B-170 DATA-MODEL 6.2 / B-193 8.1 step 4: the genesis draw recorder. Every value comes from a counter-based
-/// <see cref="RandomStreams"/> stream (<c>genesis.sample</c> or <c>genesis.click</c>) and every draw is recorded as an
-/// <see cref="RngDraw"/>, so the same session seed reproduces the same draft exactly. Pure: no clock, no
-/// <c>System.Random</c>, no I/O.
+/// <see cref="RandomStreams"/> stream (<c>genesis.sample</c>, <c>genesis.attraction</c>, or a per-agent re-derivation
+/// stream) and every draw is recorded as an <see cref="RngDraw"/>, so the same session seed reproduces the same draft
+/// exactly. Pure: no clock, no <c>System.Random</c>, no I/O.
+/// <para>
+/// Sequential draws (<see cref="Uniform"/>, <see cref="Range"/>, ...) advance a stream one index at a time. A keyed draw
+/// (<see cref="KeyedUniform"/>) addresses a counter slot derived from its purpose instead, so its value is independent
+/// of how many draws happened before it and of the order pairs were derived in; it is recorded in the same
+/// <see cref="Draws"/> list, with the same stream/index/value/purpose shape.
+/// </para>
 /// </summary>
 public sealed class GenesisRng
 {
@@ -63,6 +69,55 @@ public sealed class GenesisRng
         var index = NextIndex(stream);
         var value = RandomStreams.Uniform(RandomStreams.Draw(streamSeed, index));
         _draws.Add(new RngDraw(stream, index, value, purpose));
+        return value;
+    }
+
+    /// <summary>
+    /// A counter-addressed uniform draw: <paramref name="index"/> is chosen by the caller (typically from the purpose's
+    /// hash), not advanced sequentially. The draw is still a real <see cref="RandomStreams"/> draw and is recorded with
+    /// its stream, index, value, and purpose.
+    /// <para>
+    /// Recording is idempotent: asking again for an already-recorded (stream, index, purpose) returns the recorded value
+    /// without appending a second draw, so a draft edit that re-derives the same values cannot duplicate the journal.
+    /// A different purpose at an index already used is a key collision and is refused rather than silently sharing one
+    /// draw between two pairs.
+    /// </para>
+    /// </summary>
+    public decimal KeyedUniform(string stream, long index, string purpose)
+    {
+        if (index < 0)
+        {
+            throw new DramaConfigurationException(
+                "GEN-007",
+                $"A keyed genesis draw on '{stream}' needs a non-negative index ({purpose}).");
+        }
+
+        var streamSeed = RandomStreams.StreamSeed(_streamSeed, stream);
+        var value = RandomStreams.Uniform(RandomStreams.Draw(streamSeed, index));
+        foreach (var draw in _draws)
+        {
+            if (draw.Index != index || !string.Equals(draw.StreamName, stream, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (!string.Equals(draw.Purpose, purpose, StringComparison.Ordinal))
+            {
+                throw new DramaConfigurationException(
+                    "GEN-007",
+                    $"Two genesis draws address '{stream}' index {index}: '{draw.Purpose}' and '{purpose}'. The "
+                    + "addressing key collided; re-roll the session seed.");
+            }
+
+            return draw.Value;
+        }
+
+        _draws.Add(new RngDraw(stream, index, value, purpose));
+        if (!_nextIndex.TryGetValue(stream, out var next) || index >= next)
+        {
+            _nextIndex[stream] = index + 1;
+        }
+
         return value;
     }
 

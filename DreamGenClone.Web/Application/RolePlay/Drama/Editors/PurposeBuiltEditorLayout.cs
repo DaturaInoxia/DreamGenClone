@@ -250,8 +250,8 @@ public static class PurposeBuiltEditors
             new PurposeBuiltCard(
                 PurposeBuiltCardIds.Situation,
                 "When it can happen",
-                "Only state and committed facts. Counts, steps, phases, and arc positions are not eligible evidence; interest may read recent.* and nothing else may. The location is the place the beat happens in (empty: where the initiator is), and every bound role must be there or be brought by a declared move effect.",
-                ["preconditions", "interest", "location"]),
+                "Only state and committed facts. Counts, steps, phases, and arc positions are not eligible evidence; interest may read recent.* and nothing else may. The location is the place the beat happens in (empty: where the initiator is), and every bound role must be there or be brought by a declared move effect. A relocation is the scenario-relative form of that declaration (only 'private' exists): the beat happens in the scenario's most private place and takes its bound roles there. An exclusive pair means the beat's intimacy belongs to its two roles and nobody else.",
+                ["preconditions", "interest", "location", "relocation", "exclusivePair"]),
             new PurposeBuiltCard(
                 PurposeBuiltCardIds.Tags,
                 "Tags, agendas, and tendency terms",

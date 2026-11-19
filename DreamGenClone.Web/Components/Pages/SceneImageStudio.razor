@@ -5,6 +5,7 @@
 
 @using DreamGenClone.Web.Application.RolePlay
 @using DreamGenClone.Application.RolePlay
+@using DreamGenClone.Web.Application.ModelManager
 @using DreamGenClone.Web.Application.RolePlay.ImageStep
 @using DreamGenClone.Web.Application.RolePlay.Models
 @using DreamGenClone.Web.Application.Sessions
@@ -32,11 +33,14 @@
 @inject IRolePlayStateRepository StateRepository
 @inject ICharacterImageIdentityService IdentityService
 @inject IReferenceStrategyResolver ReferenceStrategies
+@inject IIdentityEditModelCatalog IdentityEditModels
 @inject IModelResolutionService ModelResolutionService
 @inject StoryAnalysisFacade StoryAnalysis
 @inject IScenarioService ScenarioService
 @inject ISceneMomentLocationService LocationService
 @inject ISceneAssetService AssetService
+@inject ICharacterWardrobeReadinessResolver WardrobeReadiness
+@inject IWardrobeLeanRuleService WardrobeLeanRules
 @inject WorkspaceSettingsState WorkspaceSettings
 @inject RolePlayDebugEventService DebugEventService
 @inject SceneImageTurnResolver TurnResolver
@@ -112,8 +116,12 @@
                     }
                     else
                     {
+                        <div class="form-check mb-0 text-nowrap" title="Moment enrichment turns each discovered moment into the frozen-state contract used for production. It is one LLM call per moment, so it adds the most runtime on a large session.">
+                            <input type="checkbox" class="form-check-input" id="batch-include-enrichments" @bind="_batchIncludeEnrichments" />
+                            <label class="form-check-label" for="batch-include-enrichments">Include moment enrichment</label>
+                        </div>
                         <button class="btn btn-sm btn-primary text-nowrap" disabled="@_busy" @onclick="StartBatchGenerationAsync" type="button"
-                                title="For every completed turn: create the missing Beat Catalogue, then a Beat Production item for every beat, then a Moment Set for every plan. Existing items are never replaced; a failed item is skipped and the loop continues. Runs one item at a time, so a large session takes a while.">
+                                title="For every completed turn: create the missing Beat Catalogue, then a Beat Production item for every beat, then a Moment Set for every plan, and — when 'Include moment enrichment' is selected — a Moment Enrichment for every moment. Existing items are never replaced; a failed item is skipped and the loop continues. Runs one item at a time, so a large session takes a while.">
                             <i class="bi bi-stack me-1"></i> Generate All Beats &amp; Moments
                         </button>
                     }
@@ -1522,6 +1530,39 @@
                                             {
                                                 <div class="small text-warning mt-1">Identity requires a completed Moment attempt.</div>
                                             }
+                                            @* The checkpoint is part of the pass, not a hidden default. A face correction
+                                               re-decodes the whole frame, so the family that rendered the frame - its DiT, text
+                                               encoder and VAE - is the one that leaves everything else alone; another family is
+                                               a legitimate choice, which is why the list is offered rather than imposed. *@
+                                            <label class="form-label small mt-3 mb-1">Identity editor checkpoint</label>
+                                            @if (_productionIdentityEditorChoices.Count == 0)
+                                            {
+                                                @* An empty list is either a configuration gap or a listing failure, and the two
+                                                   must not look alike: a failure disguised as "nothing is configured" sends the
+                                                   operator to Model Manager to fix something that is already right. *@
+                                                <div class="small @(string.IsNullOrWhiteSpace(_productionIdentityEditorNote) ? "text-muted" : "text-warning")">
+                                                    @if (string.IsNullOrWhiteSpace(_productionIdentityEditorNote))
+                                                    {
+                                                        <text>
+                                                            No identity-capable editor checkpoint is configured. A face-only pass needs an editor model
+                                                            that declares a qualified native-reference identity strategy and carries no camera adapter —
+                                                            configure one in <a href="/model-manager">Model Manager</a>.
+                                                        </text>
+                                                    }
+                                                    else
+                                                    {
+                                                        @_productionIdentityEditorNote
+                                                    }
+                                                </div>
+                                            }
+                                            else
+                                            {
+                                                <ModelPicker Id="production-identity-editor-model"
+                                                             Choices="_productionIdentityEditorChoices"
+                                                             @bind-SelectedModelId="_selectedProductionIdentityEditorModelId"
+                                                             Disabled="@(_busy || _selectedProductionAttempt?.Status != SceneImageStatus.Complete)" />
+                                                <div class="form-text">@_productionIdentityEditorNote</div>
+                                            }
                                             @if (_productionFrozenState?.Characters is { Count: > 0 } characters)
                                             {
                                                 <div class="scene-production-readiness-header mt-3">
@@ -1611,7 +1652,7 @@
                                                 </div>
                                             }
                                             <div class="d-flex flex-wrap gap-2 mt-3">
-                                                <button class="btn btn-sm btn-outline-success" disabled="@(_busy || _productionGroup is null || _productionIdentityReadinessError is not null || _selectedProductionAttempt?.Status != SceneImageStatus.Complete || _productionIdentityFaceSelections.All(selection => !selection.Selected) || _productionIdentityReadiness.Count != _productionIdentityFaceSelections.Count)" @onclick="ApplyProductionIdentityAsync">
+                                                <button class="btn btn-sm btn-outline-success" disabled="@(_busy || _productionGroup is null || _productionIdentityReadinessError is not null || _selectedProductionAttempt?.Status != SceneImageStatus.Complete || _productionIdentityFaceSelections.All(selection => !selection.Selected) || _productionIdentityReadiness.Count != _productionIdentityFaceSelections.Count || string.IsNullOrWhiteSpace(_selectedProductionIdentityEditorModelId))" @onclick="ApplyProductionIdentityAsync">
                                                     <i class="bi bi-person-badge me-1"></i> Apply Identity
                                                 </button>
                                                 <button @ref="_identitySkipOpener" class="btn btn-sm btn-outline-warning" disabled="@(_busy || _productionGroup is null || _productionGroup.IdentityPolicy == SceneImageIdentityPolicy.SkippedByUser)" @onclick="OpenIdentitySkipDialogAsync">Record identity skip</button>
@@ -2055,16 +2096,18 @@
                             </div>
                             <div class="col-md-4">
                                 <label class="form-label">Size</label>
+                                @* The menu is the DEFAULT owner's list, so the select, the seeded default and the
+                                   guidance in the code cannot drift apart (Domain/RolePlay/ImageSizes.cs). *@
                                 <select class="form-select form-select-sm" @bind="_settings.ImageSize">
-                                    <option value="512x512">512 x 512</option>
-                                    <option value="768x768">768 x 768</option>
-                                    <option value="1024x1024">1024 x 1024</option>
-                                    @* Wide canvases for rooms and other settings: a full-room view cannot fit a square
-                                       frame. All three divide by 16, which the Qwen / Krea / FLUX VAEs need. *@
-                                    <option value="1344x768">1344 x 768 (wide)</option>
-                                    <option value="1536x1024">1536 x 1024 (wide)</option>
-                                    <option value="1664x928">1664 x 928 (16:9)</option>
+                                    @foreach (var size in ImageSizeDefaults.ProductionSizes)
+                                    {
+                                        <option value="@size.Size">@size.Label</option>
+                                    }
                                 </select>
+                                <div class="form-text">
+                                    Square for two or more people; portrait for one figure head to feet; wide only when
+                                    the place is the subject.
+                                </div>
                             </div>
                             <div class="col-md-4">
                                 <label class="form-label">Aspect Ratio hint (optional)</label>
@@ -2634,7 +2677,10 @@
     private List<StoryArcTurn> _storyArcTurns = [];
 
     // Session-wide beat batch (Generate All Beats & Moments): progress snapshot from the singleton driver.
+    // Moment enrichment is opt-in per run: the operator selects it beside the start button, because it is
+    // one LLM call per moment and dominates the runtime on a large session.
     private SceneBeatBatchProgressSnapshot? _batchProgress;
+    private bool _batchIncludeEnrichments;
 
     private StoryArcTurn? _selectedArcTurn
         => string.IsNullOrWhiteSpace(_selectedArcTurnId)
@@ -2808,14 +2854,24 @@
     /// </summary>
     private Task OnProductionModelChanged(string? modelId)
     {
+        // A model change wipes NOTHING (operator decision 2026-11-16): the finish step's bindings survive, on every
+        // model change including a family change. What cannot carry over is refused where it always was — the render
+        // refuses a binding the new model cannot run — so nothing stale reaches a render silently.
         _selectedProductionModelId = modelId;
-        _productionFinishBindings = [];
         return Task.CompletedTask;
     }
     private List<IdentityPackOption> _productionIdentityPacks = [];
     private IReadOnlyList<SceneImageIdentityReadiness> _productionIdentityReadiness = [];
     private List<ProductionIdentityFaceSelection> _productionIdentityFaceSelections = [];
     private string? _productionIdentityReadinessError;
+
+    // The identity pass runs on an EDITOR row, and a checkpoint's generation row and editor row are separate
+    // registrations. These carry the selectable checkpoints, the operator's choice, and the source attempt those
+    // choices were last computed FOR — so a group reload never quietly resets a deliberate choice.
+    private List<SceneImageModelChoice> _productionIdentityEditorChoices = [];
+    private string? _selectedProductionIdentityEditorModelId;
+    private string? _productionIdentityEditorChoicesForSourceId;
+    private string _productionIdentityEditorNote = string.Empty;
     private string _productionIdentitySkipReason = string.Empty;
     private string _productionFinishInstruction = string.Empty;
     private SceneImageFinishChangeClass? _productionFinishChangeClass;
@@ -3385,19 +3441,81 @@
             .Where(attempt => attempt.Status == SceneImageStatus.Complete)
             .ToList();
 
-    private void OpenIdentityEdit(SceneImageRecord attempt)
+    private async Task OpenIdentityEdit(SceneImageRecord attempt)
     {
         if (attempt.Status != SceneImageStatus.Complete)
             throw new InvalidOperationException("Identity requires a completed Moment attempt.");
 
         _selectedProductionAttemptId = attempt.Id;
         _activeProductionStage = SceneImageProductionStage.Identity;
+        await LoadProductionIdentityEditorModelsAsync();
     }
 
-    private void OnIdentityParentChanged(ChangeEventArgs args)
+    private async Task OnIdentityParentChanged(ChangeEventArgs args)
     {
         _selectedProductionAttemptId = args.Value?.ToString();
         _activeProductionStage = SceneImageProductionStage.Identity;
+        await LoadProductionIdentityEditorModelsAsync();
+    }
+
+    /// <summary>
+    /// The identity checkpoint list, recomputed only when the SOURCE attempt changes: the default is a property of the
+    /// image being corrected (the checkpoint that rendered it), so re-reading the group must not overwrite a checkpoint
+    /// the operator picked on purpose.
+    /// </summary>
+    private async Task LoadProductionIdentityEditorModelsAsync()
+    {
+        var sourceId = _selectedProductionAttempt?.Id;
+        if (string.Equals(sourceId, _productionIdentityEditorChoicesForSourceId, StringComparison.Ordinal)
+            && _productionIdentityEditorChoices.Count > 0)
+        {
+            return;
+        }
+
+        _productionIdentityEditorChoicesForSourceId = sourceId;
+        _productionIdentityEditorChoices = [];
+        _selectedProductionIdentityEditorModelId = null;
+        _productionIdentityEditorNote = string.Empty;
+
+        try
+        {
+            var described = await IdentityEditModels.DescribeAsync(_selectedProductionAttempt?.RequestedModelId);
+            _productionIdentityEditorChoices = described.Choices.ToList();
+            _selectedProductionIdentityEditorModelId = described.DefaultModelId;
+            _productionIdentityEditorNote = IdentityEditorNoteFor(described);
+        }
+        catch (Exception exception)
+        {
+            _productionIdentityEditorNote = $"The identity checkpoints could not be listed: {exception.Message}";
+            Logger.LogWarning(exception, "Identity editor checkpoints could not be listed for group {GroupId}.", _productionGroup?.Id);
+        }
+    }
+
+    /// <summary>
+    /// Why the pass starts where it starts. A default the operator cannot account for is a default they will not
+    /// trust, so the note names the checkpoint that rendered the source, and says the choice is theirs.
+    /// </summary>
+    private static string IdentityEditorNoteFor(IdentityEditModelCatalogResult described)
+    {
+        if (described.Choices.Count == 0)
+            return string.Empty;
+
+        if (described.DefaultIsTheSourceCheckpoint)
+        {
+            return $"Defaulted to {described.DefaultModelName} — the checkpoint that rendered this attempt "
+                + $"(rendered by {described.SourceModelName}), so its own VAE re-decodes the frame. "
+                + "Pick another checkpoint to run the same face pass on a different one.";
+        }
+
+        if (!string.IsNullOrWhiteSpace(described.DefaultModelId))
+        {
+            return $"Defaulted to {described.DefaultModelName}. The attempt's own checkpoint could not be identified, "
+                + "so this may not be the family that rendered the image; pick the matching checkpoint to keep the "
+                + "frame's texture unchanged.";
+        }
+
+        return "No editor row matches the checkpoint that rendered this attempt. Pick the checkpoint explicitly — "
+            + "the pass re-decodes the whole frame, so a different family can shift its texture.";
     }
 
     private Task BranchFromAttemptAsync(SceneImageRecord attempt)
@@ -4305,10 +4423,15 @@
     {
         await RunAsync(async () =>
         {
-            BatchGenerationService.Start(sessionId);
+            BatchGenerationService.Start(sessionId, _batchIncludeEnrichments);
             _batchProgress = BatchGenerationService.GetProgress(sessionId);
-            _statusMessage = "Batch started: Beat Catalogues for every completed turn, then Beat Production items "
-                + "for every beat, then Moment Sets. Existing items are never replaced; failures are skipped.";
+            _statusMessage = _batchIncludeEnrichments
+                ? "Batch started: Beat Catalogues for every completed turn, then Beat Production items for every "
+                  + "beat, then Moment Sets, then a Moment Enrichment for every moment. Existing items are never "
+                  + "replaced; failures are skipped."
+                : "Batch started: Beat Catalogues for every completed turn, then Beat Production items for every "
+                  + "beat, then Moment Sets. Moment enrichment was not selected, so the run stops after discovery. "
+                  + "Existing items are never replaced; failures are skipped.";
             EnsurePolling();
         });
     }
@@ -4328,6 +4451,7 @@
         SceneBeatBatchPhase.Beats => "Beat Catalogues (all turns)",
         SceneBeatBatchPhase.Items => "Beat Production items (all beats)",
         SceneBeatBatchPhase.Moments => "Moment Sets (all plans)",
+        SceneBeatBatchPhase.Enrichments => "Moment Enrichments (all moments)",
         _ => "starting"
     };
 
@@ -4345,7 +4469,8 @@
             " · ",
             Phase("Beats", progress.Beats),
             Phase("Items", progress.Items),
-            Phase("Moments", progress.Moments));
+            Phase("Moments", progress.Moments),
+            progress.IncludesEnrichments ? Phase("Enrichments", progress.Enrichments) : "Enrichments off");
         return progress.State switch
         {
             SceneBeatBatchRunState.Completed => $"Done — {summary}",
@@ -4361,6 +4486,7 @@
             SceneBeatBatchPhase.Beats => progress.Beats.CurrentLabel,
             SceneBeatBatchPhase.Items => progress.Items.CurrentLabel,
             SceneBeatBatchPhase.Moments => progress.Moments.CurrentLabel,
+            SceneBeatBatchPhase.Enrichments => progress.Enrichments.CurrentLabel,
             _ => null
         };
 
@@ -4372,6 +4498,7 @@
         {
             SceneBeatBatchPhase.Items => progress.Items.Items,
             SceneBeatBatchPhase.Moments => progress.Moments.Items,
+            SceneBeatBatchPhase.Enrichments => progress.Enrichments.Items,
             _ => progress.Beats.Items
         };
         return items.Count <= MaximumRows ? items : items.Skip(items.Count - MaximumRows).ToList();
@@ -5286,6 +5413,7 @@
     _compiledMediaBrief = await ProductionService.GetOrCreateStillBriefAsync(_productionGroup.Id);
     await LoadProductionPromptAsync();
         await LoadProductionIdentityReadinessAsync();
+        await SeedProductionFinishWardrobeAsync();
         _productionAttempts = (await ProductionService.ListAttemptsAsync(_productionGroup.Id)).ToList();
         _approvalDecisions = (await ProductionService.ListApprovalDecisionsAsync(_productionGroup.Id)).ToList();
         if (_selectedProductionAttemptId is null
@@ -5293,6 +5421,7 @@
         {
             _selectedProductionAttemptId = _productionAttempts.FirstOrDefault()?.Id;
         }
+        await LoadProductionIdentityEditorModelsAsync();
         PreserveProductionStateKeys();
     }
 
@@ -5719,6 +5848,9 @@
                     .ToArray(),
                 // Deliberately NO ReferenceApplications: this step's identity IS IdentityReferences, and handing it a
                 // binding list would give the render a second identity channel for the same face (B-130).
+                // The checkpoint is explicit so the pass runs on the family the operator saw selected, and the service
+                // re-proves it can carry a face before any row is written.
+                EditorModelId = _selectedProductionIdentityEditorModelId,
             });
             await LoadProductionGroupAsync();
             _selectedProductionAttemptId = record.Id;
@@ -6264,6 +6396,120 @@
         {
             _productionIdentityReadinessError = string.Join(" ", errors.Distinct(StringComparer.Ordinal));
         }
+    }
+
+    /// <summary>
+    /// Seeds the FINISH step's wardrobe slots from each cast member's LINKED wardrobe items (B-196 §5.1): the same
+    /// auto-pick the location backdrop seed does for places. The reference is an approved image of a garment the
+    /// character is known to wear; when several linked items are bindable, the one matching the character's CURRENT
+    /// stat lean (the same rules and runtime snapshot the RP prompt reads) is preferred, then link order. An item
+    /// with no approved image is reported, never bound silently. Pre-fill is a convenience the operator can always
+    /// change or clear — never a lock.
+    /// </summary>
+    private async Task SeedProductionFinishWardrobeAsync()
+    {
+        if (_productionFinishBindings.Count > 0
+            || _productionGroup is null
+            || !ProductionModelStrategies.Contains(ReferenceStrategyCatalogue.NativeMultiReference, StringComparer.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        var rules = await WardrobeLeanRules.ListAsync();
+        var bindings = new List<ReferenceApplicationSelection>();
+        var notices = new List<string>();
+        foreach (var actor in ProductionCast)
+        {
+            IReadOnlyList<CharacterWardrobeReadinessItem> items;
+            try
+            {
+                items = await WardrobeReadiness.ResolveForOwnerAsync(actor.ActorKey);
+            }
+            catch (InvalidOperationException exception)
+            {
+                notices.Add($"{actor.DisplayName}: {exception.Message}");
+                continue;
+            }
+
+            if (items.Count == 0)
+            {
+                continue;
+            }
+
+            var lean = await ResolveCharacterLeanAsync(actor.ActorKey, rules);
+            var bindable = items.Where(item => item.IsBindable).ToList();
+            var unbindable = items.Where(item => !item.IsBindable).Select(item => item.Asset.Name).ToList();
+            if (unbindable.Count > 0)
+            {
+                notices.Add(
+                    $"{actor.DisplayName}: {string.Join(", ", unbindable)} ha"
+                    + (unbindable.Count == 1 ? "s" : "ve")
+                    + " no approved reference image — approve one on the Wardrobe tab.");
+            }
+
+            var preferred = bindable
+                .Where(item => lean != WardrobeGarmentHint.None
+                    && item.Asset.WardrobeHints is { } hints
+                    && (hints & lean) != 0)
+                .FirstOrDefault()
+                ?? bindable.FirstOrDefault();
+            if (preferred is null)
+            {
+                continue;
+            }
+
+            bindings.Add(WardrobeSlotPrefill.For(ProductionFinishBlueprint, actor, preferred));
+        }
+
+        if (bindings.Count > 0)
+        {
+            for (var index = 0; index < bindings.Count; index++)
+            {
+                bindings[index].Ordinal = index + 1;
+            }
+
+            _productionFinishBindings = bindings;
+        }
+
+        if (notices.Count > 0)
+        {
+            _statusMessage = string.Join(" ", notices);
+        }
+    }
+
+    /// <summary>
+    /// The character's current stat lean, evaluated from the SAME rules and the SAME runtime snapshot the RP prompt
+    /// reads — one evaluator, no second evaluation path. A character with no runtime snapshot (the persona before its
+    /// first scoring step) has no lean, which is the documented absence, not a guessed neutral.
+    /// </summary>
+    private async Task<WardrobeGarmentHint> ResolveCharacterLeanAsync(
+        string characterTemplateId,
+        IReadOnlyList<WardrobeLeanRule> rules)
+    {
+        var snapshot = _session?.AdaptiveState.CharacterSnapshots.FirstOrDefault(candidate =>
+            !string.IsNullOrWhiteSpace(candidate.CharacterId)
+            && string.Equals(
+                candidate.CharacterId,
+                _productionFrozenState?.Characters.FirstOrDefault(frozen =>
+                    string.Equals(frozen.ProfileKey, characterTemplateId, StringComparison.OrdinalIgnoreCase))?.CharacterId,
+                StringComparison.OrdinalIgnoreCase));
+        if (snapshot is null)
+        {
+            return WardrobeGarmentHint.None;
+        }
+
+        var state = new WardrobeLeanCharacterState(
+            snapshot.CharacterRole,
+            new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["Desire"] = snapshot.Desire,
+                ["Restraint"] = snapshot.Restraint,
+                ["Dominance"] = snapshot.Dominance,
+                ["Loyalty"] = snapshot.Loyalty,
+                ["SelfRespect"] = snapshot.SelfRespect
+            },
+            snapshot.RuntimeEncounterStats);
+        return WardrobeLeanRuleEvaluator.Evaluate(rules, state);
     }
 
     private async Task GeneratePromptAsync()

@@ -1,6 +1,7 @@
 # Wardrobe as a first-class, character-linked entity — implementation plan
 
-**Status:** plan only — awaiting operator approval. No code has been changed.
+**Status:** approved for S1 + S2 + P3 (operator, 2026-11-12). R2/R3 remain planned, NOT authorized.
+**Backlog:** [B-196](../../Planning/backlog.md).
 **Created:** 2026-11-12
 **Model:** mirrors [B-168 (First-class Location Entity)](../B-168-location-entity/README.md) — one record carrying
 both registers, references not embeds, a fixed hint vocabulary, per-character gating.
@@ -9,6 +10,10 @@ a fixed wardrobe-hint vocabulary IS wanted · this document is the deliverable (
 **Added same day (second operator message):** the system must also make **stat-driven wardrobe choices** —
 the wife example: low desire/confidence leans comfortable and non-revealing; high desire or high exhibitionism
 leans revealing, or garments that support exhibitionism / flashing / peek views (§4.4, increment R3).
+**Authorization (operator, 2026-11-12):** S1 + S2 + P3 approved — the increments that do NOT touch the legacy RP
+prompt path. R2 (RP wardrobe block) and R3 (stat lean line in the prompt) stay `planned` and need an explicit
+legacy-freeze exception (O-6). The lean-rules table, its editor and the Studio pre-fill's lean preference ship with
+S1/S2/P3 and take RP effect only when R2/R3 are approved.
 
 ---
 
@@ -263,14 +268,15 @@ CREATE INDEX IF NOT EXISTS IX_WardrobeLeanRules_Role ON WardrobeLeanRules (Targe
   dimensions read from `RuntimeEncounterStats` (a dimension the character's role does not carry reads as absent — the
   rule does not match, it does not fail: a Husband simply has no `Exhibitionism` to evaluate). Matching rules **union**
   their `PreferHints`.
-- **Seeded with the operator's example** (visible, editable rows — configuration, not a hidden default):
+- **Seeded with the operator's example** (visible, editable rows — configuration, not a hidden default). Thresholds
+  confirmed by the operator 2026-11-12 (low 25 / high 50; neutral band 26–49):
 
   | Role | Stat | Comparison | Threshold | Prefer |
   |---|---|---|---|---|
-  | Wife | Desire | AtOrBelow | 40 | `Modest` |
-  | Wife | SelfRespect | AtOrBelow | 40 | `Modest` |
-  | Wife | Desire | AtOrAbove | 70 | `Revealing` |
-  | Wife | Exhibitionism | AtOrAbove | 70 | `Revealing \| ExhibitionFriendly` |
+  | Wife | Desire | AtOrBelow | 25 | `Modest` |
+  | Wife | SelfRespect | AtOrBelow | 25 | `Modest` |
+  | Wife | Desire | AtOrAbove | 50 | `Revealing` |
+  | Wife | Exhibitionism | AtOrAbove | 50 | `Revealing \| ExhibitionFriendly` |
 
 - **Empty rule set = the stat lean is off.** That is a valid configuration (the base D6 lean still renders), not a
   missing-config failure. An INVALID stored rule (unknown stat, out-of-range threshold, unknown hint bit) fails the
@@ -424,9 +430,17 @@ identity-readiness pattern (`LoadProductionIdentityFaceSelectionsAsync` → `Pro
 ### 5.2 Bind the beat pipeline's `WardrobeContinuity` reference
 
 `SceneBeatProductionAssembler.BuildTypedReferences` emits `wardrobe-{profileKey}` with `assetId = null`. The assembler
-gains the character's linked wardrobe asset id (resolved once per plan build through the same link repository) so the
-typed reference names a real asset when the character has one with an approved image. A character with no linked
-item keeps `assetId = null` — the reference stays a requirement statement, not a binding, exactly as today.
+is a **pure function over the source snapshot**, so the binding is resolved UPSTREAM and travels as data — one owner,
+no second resolution path:
+
+- [SceneBeatCatalogueSnapshotBuilder.CreateProfiles](../../../DreamGenClone.Web/Application/RolePlay/SceneBeatCatalogueSnapshotBuilder.cs)
+  — the one place that turns scenario characters into plan data — resolves each character's linked wardrobe asset
+  through the SAME `ICharacterWardrobeReadinessResolver` §5.1 uses (owner → links → the first approved image's asset
+  id, in link order) and carries it on `SceneBeatCatalogueProfileSnapshot` as a new **nullable** `WardrobeAssetId`
+  (additive: persisted catalogue JSON from before the field deserializes with null, no migration).
+- `SceneBeatProductionSnapshotBuilder` passes the field through to the source snapshot; the assembler reads it when
+  emitting `wardrobe-{profileKey}`. A character with no linked item (or no approved image) keeps `assetId = null` —
+  the reference stays a requirement statement, not a binding, exactly as today.
 
 The moment's enrichment `clothing` prose **stays the authority** for what is worn in the moment (B-167's one-owner-
 per-fact rule). The linked item supplies the reference image and the canonical garment text; it never overwrites the
@@ -563,6 +577,12 @@ enforces — one validation owner, two surfaces.
 - `DreamGenClone.Web/Application/RolePlay/WardrobeItemService.cs` — prose/hints read-write; delete guard for linked items.
 - `DreamGenClone.Web/Application/RolePlay/CharacterAssetCatalogService.cs` — remove the wardrobe branch.
 - `DreamGenClone.Web/Application/RolePlay/ReferenceBootstrapService.cs` — rewire wardrobe promotion (§6.3).
+- `DreamGenClone.Web/Application/RolePlay/CharacterWardrobeReadinessResolver.cs` — new (the ONE owner→links→approved-image
+  resolution; consumed by the Studio pre-fill §5.1 AND the catalogue builder §5.2).
+- `DreamGenClone.Web/Application/RolePlay/SceneBeatCatalogueSnapshotBuilder.cs` — `SceneBeatCatalogueProfileSnapshot`
+  gains nullable `WardrobeAssetId`; `CreateProfiles` resolves it through the readiness resolver.
+- `DreamGenClone.Web/Application/RolePlay/SceneBeatProductionSnapshotBuilder.cs` — pass the field through to the
+  source snapshot.
 - `DreamGenClone.Web/Application/RolePlay/SceneBeatProductionAssembler.cs` — bind `WardrobeContinuity.assetId` (§5.2).
 - `DreamGenClone.Web/Application/RolePlay/ProductionStudioService.cs` — drop `WardrobeLookVersionId` carry-through.
 - `DreamGenClone.Web/Application/RolePlay/Prompts/PromptBuildContext.cs` — `ResolvedCharacterDetail.WardrobeText`.
@@ -589,12 +609,86 @@ enforces — one validation owner, two surfaces.
 
 | # | Increment | Contents |
 |---|---|---|
-| S1 | Schema + scaffold removal | `WardrobeGarmentHint` (all three axes) + catalog; `SceneAssets.WardrobeHints`; `CharacterWardrobeLinks` table + repository + service; `WardrobeLeanRules` table + repository + service + seed; remove the look-version scaffold end-to-end (D8); rewire bootstrap promotion. Suite green. |
-| S2 | Authoring UI | Panel + inspector prose/hints editors; link/unlink/reorder/context-note; delete guard; lean-rules editor page (§6.5). Suite green. |
-| R2 | RP Session element (**needs the operator's explicit go-ahead** — a new feature on the legacy prompt path, which the legacy freeze restricts to bug fixes) | Resolver + `ResolvedCharacterDetail.WardrobeText` + `CharacterDataSlot` block (base lean, §4.2). Suite green. |
-| R3 | Stat-driven lean (same go-ahead as R2 — same legacy path) | Pure rule evaluator + resolver extension + lean line in the block (§4.4). Suite green. |
-| P3 | Studio consumption | Pre-fill from links with lean preference (SceneImageStudio + composition); `WardrobeContinuity.assetId` binding. Suite green. |
+| S1 | Schema + scaffold removal **(AUTHORIZED)** | `WardrobeGarmentHint` (all three axes) + catalog; `SceneAssets.WardrobeHints`; `CharacterWardrobeLinks` table + repository + service; `WardrobeLeanRules` table + repository + service + seed (≤25 / ≥50); remove the look-version scaffold end-to-end (D8); rewire bootstrap promotion. Suite green. |
+| S2 | Authoring UI **(AUTHORIZED)** | Panel + inspector prose/hints editors; link/unlink/reorder/context-note; delete guard; lean-rules editor page (§6.5). Suite green. |
+| R2 | RP Session element (**NOT authorized** — legacy prompt path, O-6) | Resolver + `ResolvedCharacterDetail.WardrobeText` + `CharacterDataSlot` block (base lean, §4.2). Suite green. |
+| R3 | Stat-driven lean (**NOT authorized** — same legacy path) | Pure rule evaluator + resolver extension + lean line in the block (§4.4). Suite green. |
+| P3 | Studio consumption **(AUTHORIZED)** | Readiness resolver; pre-fill from links with lean preference (SceneImageStudio + composition); catalogue profile `WardrobeAssetId` + `WardrobeContinuity.assetId` binding (§5.2). Suite green. |
 
-R2 and R3 are the only increments that touch the legacy RP prompt path. If the operator prefers to keep the legacy
-prompt frozen, S1 + S2 + P3 stand alone: the library, links, prose, hints, rules and Studio pre-fill all work, and the
-RP lean (base + stat-driven) lands with the Drama engine's wardrobe design later.
+S1 + S2 + P3 are the authorized unit and stand alone: the library, links, prose, hints, lean rules and Studio
+pre-fill all work. R2/R3 (the RP prompt elements) are designed and waiting on an explicit legacy-freeze exception;
+until then the lean rules are authored, stored and consumed by the Studio pre-fill, but no RP prompt carries them.
+
+---
+
+## 12. Implementation record (2026-11-12)
+
+**S1 — shipped.** `WardrobeGarmentHint` (11 members, three axes) + `WardrobeGarmentHintCatalog` beside
+`LocationPathHint`; `SceneAsset.WardrobeHints` (own column, never `PathHints`); `SceneAssetRepository` gains the
+pragma-guarded `WardrobeHints` ALTER, the select/upsert round-trip, and the narrow writer `SetWardrobeAuthoringAsync`
+(the ONE writer of the wardrobe prose + hints, the `SetLocationNodeAsync` pattern); `CharacterWardrobeLinks` table
+(its asset column is `SceneAssetId`, matching the binding-table convention the asset-delete guard queries) +
+`CharacterWardrobeLinkRepository` + `ICharacterWardrobeLinkService`/`CharacterWardrobeLinkService` (the ONE
+owner→links path through B-127's resolver); `WardrobeLeanRules` table + `WardrobeLeanRuleRepository` (with the
+seed-once marker in `AppMetadata`) + `IWardrobeLeanRuleService`; the pure `WardrobeLeanRuleEvaluator` in the Domain.
+The look-version scaffold is removed end-to-end: models, 9 interface members, all repository SQL, the catalog branch
+(+ `CharacterAssetVersionKind.Wardrobe`), the repository test case, and `OrderedMediaReferenceBinding.WardrobeLookVersionId`
+with its carry-through (the DB column stays, dead and always null). `ReferenceBootstrapService.PromoteAcceptedWardrobeAsync`
+now writes a link and seeds the item's prose from the frozen text block; the bootstrap panel's character dropdown
+lists CHARACTER TEMPLATES (it listed encounter profiles, whose ids the identity owner resolver refuses — bootstrap
+packs were unreachable; the same dropdown feeds the face/body promotions, so this fixes them too). `WardrobeItemService`
+gains `SetItemAuthoringAsync`; the asset-delete guard refuses an item that is linked ("a character's wardrobe links").
+
+**S2 — shipped.** `CharacterWardrobePanel`: link/unlink per item card, link ordinal + context note inline, a
+garment-details editor (prose + hint chips) per item, linked items first in link order, the header states the new
+model. `AssetStudioView`: the same prose + hint editors in the container card for wardrobe items (seeded once per
+asset, like the name box). `WardrobeLeanRules.razor` (`/wardrobe-lean-rules`, Configuration group in the nav): role,
+stat (canonical + encounter dimensions, grouped), comparison, threshold, hint chips, reorder, delete — one validation
+owner shared with the repository.
+
+**P3 — shipped.** `ICharacterWardrobeReadinessResolver`/`CharacterWardrobeReadinessResolver`: the ONE
+owner→links→approved-image resolution, with `TryResolveForOwnerAsync` returning null for the documented
+"no identity, no wardrobe" state and failing by name on a broken link. `SceneBeatCatalogueProfileSnapshot` gains
+nullable `WardrobeAssetId`, resolved in `CreateProfilesAsync` (the builder's `Build` became `BuildAsync`; the corpus
+harness composes the builder without the wardrobe stack, which is a composition boundary, not a value substitution).
+`SceneBeatProductionAssembler` binds `WardrobeContinuity.assetId` from the profile. `WardrobeSlotPrefill` seeds the
+finish step's wardrobe slot from the character's linked items — preferring the item matching the character's current
+stat lean (evaluated from the SAME rules and runtime snapshot the RP prompt reads), then link order — and reports
+items with no approved image instead of binding nothing silently.
+
+**Tests:** 20 S1 (catalog, authoring round-trip, links, lean rules + evaluator), 4 S2 UI contract, 8 P3 (readiness,
+pre-fill, assembler binding) — plus the updated builder/contract/corpus tests for the async `BuildAsync`. Full suite
+green at close.
+
+**Deviations from the plan (all recorded, none silent):**
+- The link table's asset column is `SceneAssetId` (the plan's DDL said `WardrobeAssetId`) so the asset-delete
+  guard's generic in-use query works unchanged; the domain property keeps the clearer `WardrobeAssetId`.
+- The bootstrap panel's character dropdown now lists character templates — a fix the rewire forced, because the
+  encounter-profile ids it listed before cannot own a wardrobe link (and could not own identity packs either).
+- `SceneBeatCatalogueSnapshotBuilder.Build` became `BuildAsync` (the wardrobe resolution is async); the one sync
+  caller moved to the async form rather than blocking.
+- The corpus benchmark harness composes the catalogue builder without the wardrobe stack (nullable resolver at the
+  composition boundary); the app's registration is unconditional, so the app's one decision path is intact.
+
+**R2 + R3 — shipped 2026-11-12 (operator go-ahead same day).** `ICharacterWardrobeTextResolver` /
+`CharacterWardrobeTextResolver`: per prompt build, every character in the filtered cast resolves through the SAME
+readiness resolver (one owner→links path) and the SAME lean rules + runtime snapshot the Studio pre-fill reads; the
+block composes the header, one line per linked garment (name — hint labels — prose — context note), and the lean
+line when the character's current state matches a configured rule. The three documented absences are not fallbacks:
+no links ⇒ no block (the prompt is byte-identical to the pre-B-196 output), an unresolvable owner ⇒ no block with a
+debug log, no matching rule ⇒ no lean line. A BROKEN LINK fails the prompt build by name. The lean line quotes the
+character's REAL stat values for the rules that matched (`WardrobeLeanRuleEvaluator.EvaluateDetailed`, with
+`Evaluate` delegating to it so one decision path remains), names the preferred garments and weighs them against the
+out-of-lean ones — the lean NAMES, it never removes. Hint prose reads the catalog LABEL (`LabelOf`), never the enum
+member name. `ResolvedCharacterDetail.WardrobeText` carries the block; `CharacterDataSlot` renders it after the
+appearance text for every full-data character (narrative variant, POV persona via the persona character's detail,
+NPC self, present partners) and never for comparison-only ones; `Trim` drops the whole block before any truncation,
+so no orphan garment line or lean line naming an unlisted garment can survive budget pressure. Tests: 11 R2/R3
+(resolver composition, absences, broken-link failure, lean line with real values, neutral state, slot placement,
+comparison-only exclusion, trim-whole, detailed evaluator match).
+
+**No-fallback guard:** the R2/R3 code introduces no coalescing — `WardrobeLeanCharacterState` takes a nullable role
+and nullable encounter dimensions (a null is the documented absence: no role-scoped rule matches, no dimension rule
+matches, nothing fabricated), and the slot's truncation floor is an explicit comparison rather than the flagged
+`Math.Max` literal. The guard's debt list lost its one fixed `CharacterDataSlot` F5 entry (baselineCount 900 → 899)
+and gained nothing.

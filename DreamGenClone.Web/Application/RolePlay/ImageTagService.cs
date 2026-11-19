@@ -81,5 +81,8 @@ public sealed class ImageTagService : IImageTagService
         int maxResults = 200,
         CancellationToken cancellationToken = default)
         => await _assets.SearchImagesByTagAsync(
-            ImageTagCatalog.Normalize(tagQuery), maxResults, cancellationToken);
+            // The box may hold SEVERAL words ("kneeling left"): split and normalized per word — the synonyms apply
+            // to each word, not to the whole box — and the store ANDs them, so the search narrows exactly the way
+            // the client-side filter does.
+            ImageTagCatalog.SplitSearchTerms(tagQuery), maxResults, cancellationToken);
 }

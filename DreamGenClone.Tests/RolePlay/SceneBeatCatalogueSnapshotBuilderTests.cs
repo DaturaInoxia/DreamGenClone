@@ -1,4 +1,5 @@
-using DreamGenClone.Domain.RolePlay;
+﻿using DreamGenClone.Domain.RolePlay;
+using Microsoft.Extensions.Logging.Abstractions;
 using DreamGenClone.Web.Application.RolePlay;
 using DreamGenClone.Web.Application.RolePlay.Models;
 using DreamGenClone.Web.Domain.RolePlay;
@@ -8,14 +9,14 @@ namespace DreamGenClone.Tests.RolePlay;
 
 public sealed class SceneBeatCatalogueSnapshotBuilderTests
 {
-    private readonly SceneBeatCatalogueSnapshotBuilder _builder = new();
+    private readonly SceneBeatCatalogueSnapshotBuilder _builder = new(null, NullLogger<SceneBeatCatalogueSnapshotBuilder>.Instance);
 
     [Fact]
-    public void Build_FreezesAuthoritativeTurnAndAssignsDeterministicKeys()
+    public async Task Build_FreezesAuthoritativeTurnAndAssignsDeterministicKeys()
     {
         var fixture = CreateFixture();
 
-        var snapshot = _builder.Build(fixture.FullTurn, fixture.Session, fixture.Characters);
+        var snapshot = await _builder.BuildAsync(fixture.FullTurn, fixture.Session, fixture.Characters);
 
         Assert.Equal(SceneBeatCatalogueSnapshotBuilder.CurrentSchemaVersion, snapshot.SchemaVersion);
         Assert.Equal("session-1", snapshot.SessionId);
@@ -38,7 +39,7 @@ public sealed class SceneBeatCatalogueSnapshotBuilderTests
     }
 
     [Fact]
-    public void Build_IsDeterministicAcrossLoadedInteractionOrder()
+    public async Task Build_IsDeterministicAcrossLoadedInteractionOrder()
     {
         var first = CreateFixture();
         var second = CreateFixture();
@@ -47,14 +48,14 @@ public sealed class SceneBeatCatalogueSnapshotBuilderTests
             Interactions = second.FullTurn.Interactions.Reverse().ToList()
         };
 
-        var firstJson = _builder.Serialize(_builder.Build(first.FullTurn, first.Session, first.Characters));
-        var secondJson = _builder.Serialize(_builder.Build(second.FullTurn, second.Session, second.Characters));
+        var firstJson = _builder.Serialize(await _builder.BuildAsync(first.FullTurn, first.Session, first.Characters));
+        var secondJson = _builder.Serialize(await _builder.BuildAsync(second.FullTurn, second.Session, second.Characters));
 
         Assert.Equal(firstJson, secondJson);
     }
 
     [Fact]
-    public void Build_MissingAuthoritativeMember_FailsExplicitly()
+    public async Task Build_MissingAuthoritativeMember_FailsExplicitly()
     {
         var fixture = CreateFixture();
         fixture.FullTurn = fixture.FullTurn with
@@ -62,29 +63,29 @@ public sealed class SceneBeatCatalogueSnapshotBuilderTests
             Interactions = fixture.FullTurn.Interactions.Where(item => item.Id != "character-1").ToList()
         };
 
-        var error = Assert.Throws<InvalidOperationException>(() =>
-            _builder.Build(fixture.FullTurn, fixture.Session, fixture.Characters));
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            _builder.BuildAsync(fixture.FullTurn, fixture.Session, fixture.Characters));
 
         Assert.Contains("character-1", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void Build_WithoutNarrative_FailsExplicitly()
+    public async Task Build_WithoutNarrative_FailsExplicitly()
     {
         var fixture = CreateFixture();
         fixture.FullTurn.Interactions.Single(item => item.Id == "narrative-1").ActorName = "Observer";
 
-        var error = Assert.Throws<InvalidOperationException>(() =>
-            _builder.Build(fixture.FullTurn, fixture.Session, fixture.Characters));
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            _builder.BuildAsync(fixture.FullTurn, fixture.Session, fixture.Characters));
 
         Assert.Contains("exactly one authoritative Narrative", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void ResolveKeys_ReturnsAuthoritativeIdsAndRejectsUnknownKeys()
+    public async Task ResolveKeys_ReturnsAuthoritativeIdsAndRejectsUnknownKeys()
     {
         var fixture = CreateFixture();
-        var snapshot = _builder.Build(fixture.FullTurn, fixture.Session, fixture.Characters);
+        var snapshot = await _builder.BuildAsync(fixture.FullTurn, fixture.Session, fixture.Characters);
 
         Assert.Equal(
             ["narrative-1", "character-1"],

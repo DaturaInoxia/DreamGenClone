@@ -227,7 +227,9 @@ public static class GenesisValidator
                 {
                     throw new DramaConfigurationException(
                         "GEN-007",
-                        $"Agent '{agent.AgentId}' value {pair.Value} for '{pair.Key}' is outside the registry bounds [{spec.Min}, {spec.Max}].");
+                        $"Agent '{agent.AgentId}' value {pair.Value} for '{pair.Key}' is outside the registry bounds "
+                        + $"[{spec.Min}, {spec.Max}]. {ValueSourceClause(seed, agent.AgentId, pair.Key)} "
+                        + $"Edit the value into [{spec.Min}, {spec.Max}].");
                 }
 
                 DimensionRange? declared = null;
@@ -261,7 +263,9 @@ public static class GenesisValidator
                     {
                         throw new DramaConfigurationException(
                             "GEN-007",
-                            $"Agent '{agent.AgentId}' value {pair.Value} for '{pair.Key}' is outside the preset range [{effective.Min}, {effective.Max}].");
+                            $"Agent '{agent.AgentId}' value {pair.Value} for '{pair.Key}' is outside the preset range "
+                            + $"[{effective.Min}, {effective.Max}]. {ValueSourceClause(seed, agent.AgentId, pair.Key)} "
+                            + $"Re-roll the Cast section or edit the value into [{effective.Min}, {effective.Max}].");
                     }
                 }
             }
@@ -341,6 +345,23 @@ public static class GenesisValidator
         {
             presets.Add(preset);
         }
+    }
+
+    /// <summary>
+    /// The operator-facing source of a dimension value (FIX-1 item 2): the seed's provenance names the preset the
+    /// value was drawn from, so a stale value from the previous selection is distinguishable from a fresh draw instead
+    /// of reading as a bare range violation. The action is on the caller's line because the two ranges differ.
+    /// </summary>
+    private static string ValueSourceClause(GenesisSeed seed, string agentId, string path)
+    {
+        var key = "agent." + agentId + ".dimensions." + path;
+        if (!seed.Provenance.TryGetValue(key, out var provenance))
+        {
+            return "The seed records no source for this value, so it is a manual override.";
+        }
+
+        return $"The seed records its source as {provenance.Source} '{provenance.Ref}'; a value left over from a previous "
+            + "preset selection or a manual override does not satisfy the selected preset's range.";
     }
 
     // --- GEN-004: every principal pair has an origin type. ---
@@ -616,7 +637,7 @@ public static class GenesisValidator
             diagnostics.Add(new GenesisDiagnostic(
                 "GEN-W02",
                 "Warning",
-                "No pair clicks at the seed (every attraction is in the lowest band); a story where nothing happens is a valid basin.",
+                "Nobody present is attractive to anyone: every checked pair's attraction is in the lowest band; a story where nothing happens is a valid basin.",
                 "dyads",
                 false));
         }

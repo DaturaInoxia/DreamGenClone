@@ -9,7 +9,7 @@ title: encounter-completed
 A sexual encounter reaches its end in the scene: release, a clear finish, and the pair separating. Not a scene that cuts away before it is over.
 
 ## Source
-- legacy: RPThemeSemanticEventMappings#exv2-semencountercompleted (encounter-completed)
+- legacy: RPThemeSemanticEventMappings#exv2-semencountercompleted,exv3-semencountercompleted (encounter-completed)
 - legacy: RPThemeSemanticStatMappings#B98F53FC30A84F35626DF462B13D69AF (Desire increase)
 - legacy: RPThemeSemanticStatMappings#ex-stm-20 (Desire increase)
 

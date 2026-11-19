@@ -59,6 +59,7 @@ public sealed class RolePlayContinuationService : IRolePlayContinuationService
     private readonly IScenarioEngineSettingsRepository? _engineSettingsRepository;
     private readonly ILocationNodeTextResolver? _locationNodeTextResolver;
     private readonly IActorViewTextResolver? _actorViewTextResolver;
+    private readonly ICharacterWardrobeTextResolver? _characterWardrobeTextResolver;
     private readonly ILogger<RolePlayContinuationService> _logger;
 
     public RolePlayContinuationService(
@@ -85,7 +86,8 @@ public sealed class RolePlayContinuationService : IRolePlayContinuationService
         IOptions<RolePlayMemoryOptions>? memoryOptions = null,
         IScenarioEngineSettingsRepository? engineSettingsRepository = null,
         ILocationNodeTextResolver? locationNodeTextResolver = null,
-        IActorViewTextResolver? actorViewTextResolver = null)
+        IActorViewTextResolver? actorViewTextResolver = null,
+        ICharacterWardrobeTextResolver? characterWardrobeTextResolver = null)
     {
         _completionClient = completionClient;
         _modelResolver = modelResolver;
@@ -107,6 +109,7 @@ public sealed class RolePlayContinuationService : IRolePlayContinuationService
         _engineSettingsRepository = engineSettingsRepository;
         _locationNodeTextResolver = locationNodeTextResolver;
         _actorViewTextResolver = actorViewTextResolver;
+        _characterWardrobeTextResolver = characterWardrobeTextResolver;
         _enableLocationServices = rolePlayDecisionOptions?.Value.EnableLocationServices ?? true;
         _includeCandidateMenuWhileObserving = rolePlayFeatureFlagsOptions?.Value.IncludeCandidateMenuWhileObserving ?? true;
         _memoryOptions = memoryOptions;
@@ -677,6 +680,13 @@ public sealed class RolePlayContinuationService : IRolePlayContinuationService
         IReadOnlyDictionary<string, ResolvedCharacterDetail>? charDetails = null;
         if (scenario is not null && scenario.Characters.Count > 0)
         {
+            // B-196: the known-wardrobe text per character, resolved for the SAME filtered cast the details render.
+            // Null keeps every detail's WardrobeText null, so a prompt with no linked garments is byte-identical to
+            // the pre-B-196 output.
+            var wardrobeTexts = _characterWardrobeTextResolver is null
+                ? null
+                : await _characterWardrobeTextResolver.ResolveAsync(scenarioCharacters, session, cancellationToken);
+
             var dict = new Dictionary<string, ResolvedCharacterDetail>(StringComparer.OrdinalIgnoreCase);
             foreach (var ch in scenario.Characters)
             {
@@ -688,6 +698,10 @@ public sealed class RolePlayContinuationService : IRolePlayContinuationService
                 {
                     Description = ch.Description,
                     AppearanceText = appearance,
+                    WardrobeText = wardrobeTexts is not null
+                        && wardrobeTexts.TryGetValue(ch.Id, out var wardrobeText)
+                            ? wardrobeText
+                            : null,
                     ComparisonText = null,
                     Gender = ch.Gender,
                 };

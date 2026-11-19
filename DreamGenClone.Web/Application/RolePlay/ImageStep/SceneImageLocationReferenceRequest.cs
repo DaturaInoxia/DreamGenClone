@@ -34,7 +34,8 @@ public sealed record SceneImageLocationReferenceRequest
         string sha256,
         string? displayName,
         string? assetId,
-        int? productionVersion)
+        int? productionVersion,
+        ImageStepSlotKind? targetSlotKind = null)
     {
         SourceKind = sourceKind;
         ImageId = imageId;
@@ -42,6 +43,7 @@ public sealed record SceneImageLocationReferenceRequest
         DisplayName = displayName;
         AssetId = assetId;
         ProductionVersion = productionVersion;
+        TargetSlotKind = targetSlotKind;
     }
 
     /// <summary>The channel the image travels by. It decides which store the render reads it from.</summary>
@@ -62,6 +64,14 @@ public sealed record SceneImageLocationReferenceRequest
     /// <summary>The production version, on the approved-asset channel only.</summary>
     public int? ProductionVersion { get; }
 
+    /// <summary>
+    /// The slot the image is meant for, when the host states one. Null means the composer's own rule decides (the
+    /// first slot that accepts one of the app's own images). A host whose step has SEVERAL such slots states the one
+    /// it means — the composition page's "use as reference" is a Location command and says so, while an asset image
+    /// bound from the character's poses container is a Body command and lets the step's own order decide.
+    /// </summary>
+    public ImageStepSlotKind? TargetSlotKind { get; }
+
     /// <summary>The identity of this request, for a composer that applies one once per request.</summary>
     /// <remarks>
     /// It carries a NONCE as well as the image, so two presses of "use as reference" for the same image are two
@@ -75,12 +85,13 @@ public sealed record SceneImageLocationReferenceRequest
 
     /// <summary>An image the app itself rendered — a Studio attempt, a gallery render, an edit.</summary>
     public static SceneImageLocationReferenceRequest ForRenderedImage(
-        string imageId, string sha256, string? displayName = null)
+        string imageId, string sha256, string? displayName = null,
+        ImageStepSlotKind? targetSlotKind = null)
     {
         Require(imageId, "scene image id");
         Require(sha256, "image checksum");
         return new SceneImageLocationReferenceRequest(
-            ImageStepReferenceSourceKind.AppImage, imageId.Trim(), sha256.Trim(), displayName, null, null);
+            ImageStepReferenceSourceKind.AppImage, imageId.Trim(), sha256.Trim(), displayName, null, null, targetSlotKind);
     }
 
     /// <summary>
@@ -88,7 +99,8 @@ public sealed record SceneImageLocationReferenceRequest
     /// approved immutable selection, and the render re-validates the version and checksum against it.
     /// </summary>
     public static SceneImageLocationReferenceRequest ForApprovedAssetImage(
-        string assetId, string imageId, int productionVersion, string sha256, string? displayName = null)
+        string assetId, string imageId, int productionVersion, string sha256, string? displayName = null,
+        ImageStepSlotKind? targetSlotKind = null)
     {
         Require(assetId, "asset id");
         Require(imageId, "asset image id");
@@ -99,7 +111,8 @@ public sealed record SceneImageLocationReferenceRequest
             sha256.Trim(),
             displayName,
             assetId.Trim(),
-            productionVersion);
+            productionVersion,
+            targetSlotKind);
     }
 
     /// <summary>

@@ -288,8 +288,11 @@
                                             <tr>
                                                 <td>@info.Label</td>
                                                 <td style="max-width: 9rem;">
-                                                    <input type="number" class="form-control form-control-sm" step="0.01"
-                                                           value="@dimension.Value.ToString(CultureInfo.InvariantCulture)"
+                                                    @* Type any number or use the up/down stepper: "any" keeps typed values valid and steps by 1. *@
+                                                    <input type="number" class="form-control form-control-sm" step="any"
+                                                           inputmode="decimal"
+                                                           min="@BoundText(info.Min)" max="@BoundText(info.Max)"
+                                                           value="@NumberText(dimension.Value)"
                                                            @onchange="@(args => OnAgentDimensionChanged(agent, dimension.Key, args))" />
                                                 </td>
                                                 <td class="small">@AgentDimensionSource(agent, dimension.Key)</td>
@@ -353,12 +356,21 @@
                                             <tr>
                                                 <td>@info.Label</td>
                                                 <td style="max-width: 9rem;">
-                                                    <input type="number" class="form-control form-control-sm" step="0.01"
-                                                           value="@dimension.Value.ToString(CultureInfo.InvariantCulture)"
+                                                    @* Type any number or use the up/down stepper: "any" keeps typed values valid and steps by 1. *@
+                                                    <input type="number" class="form-control form-control-sm" step="any"
+                                                           inputmode="decimal"
+                                                           min="@BoundText(info.Min)" max="@BoundText(info.Max)"
+                                                           value="@NumberText(dimension.Value)"
                                                            @onchange="@(args => OnDyadDimensionChanged(dyad, dimension.Key, args))" />
                                                 </td>
                                                 <td class="small">@DyadDimensionSource(dyad, dimension.Key)</td>
-                                                <td class="small text-muted">@info.Help</td>
+                                                <td class="small text-muted">
+                                                    @info.Help
+                                                    @if (info.Min is decimal min && info.Max is decimal max)
+                                                    {
+                                                        <span>(@min.ToString(CultureInfo.InvariantCulture)–@max.ToString(CultureInfo.InvariantCulture))</span>
+                                                    }
+                                                </td>
                                             </tr>
                                         }
                                     </tbody>
@@ -397,8 +409,9 @@
                                         Frequency
                                         <span class="badge text-bg-secondary">@CoupleSource(couple, "frequency")</span>
                                     </label>
-                                    <input type="number" class="form-control form-control-sm" step="0.01"
-                                           value="@couple.Frequency.ToString(CultureInfo.InvariantCulture)"
+                                    <input type="number" class="form-control form-control-sm" step="any"
+                                           inputmode="decimal" min="0" max="100"
+                                           value="@NumberText(couple.Frequency)"
                                            @onchange="@(args => OnCoupleNumberChanged(couple, CoupleField.Frequency, args))" />
                                 </div>
                                 <div class="col-12 col-md-2">
@@ -406,8 +419,9 @@
                                         Variety
                                         <span class="badge text-bg-secondary">@CoupleSource(couple, "variety")</span>
                                     </label>
-                                    <input type="number" class="form-control form-control-sm" step="0.01"
-                                           value="@couple.Variety.ToString(CultureInfo.InvariantCulture)"
+                                    <input type="number" class="form-control form-control-sm" step="any"
+                                           inputmode="decimal" min="0" max="100"
+                                           value="@NumberText(couple.Variety)"
                                            @onchange="@(args => OnCoupleNumberChanged(couple, CoupleField.Variety, args))" />
                                 </div>
                                 <div class="col-12 col-md-2">
@@ -415,8 +429,9 @@
                                         Initiative balance
                                         <span class="badge text-bg-secondary">@CoupleSource(couple, "initiativeBalance")</span>
                                     </label>
-                                    <input type="number" class="form-control form-control-sm" step="0.01"
-                                           value="@couple.InitiativeBalance.ToString(CultureInfo.InvariantCulture)"
+                                    <input type="number" class="form-control form-control-sm" step="any"
+                                           inputmode="decimal" min="0" max="100"
+                                           value="@NumberText(couple.InitiativeBalance)"
                                            @onchange="@(args => OnCoupleNumberChanged(couple, CoupleField.InitiativeBalance, args))" />
                                 </div>
                             </div>
@@ -426,8 +441,9 @@
                                 {
                                     <div class="col-12 col-md-3">
                                         <label class="form-label small mb-0">@AgentName(satisfaction.Key)</label>
-                                        <input type="number" class="form-control form-control-sm" step="0.01"
-                                               value="@satisfaction.Value.ToString(CultureInfo.InvariantCulture)"
+                                        <input type="number" class="form-control form-control-sm" step="any"
+                                               inputmode="decimal" min="0" max="100"
+                                               value="@NumberText(satisfaction.Value)"
                                                @onchange="@(args => OnCoupleSatisfactionChanged(couple, satisfaction.Key, args))" />
                                     </div>
                                 }
@@ -511,8 +527,9 @@
                                         <td>@AgentName(reason.AgentId)</td>
                                         <td>@Labels.Reason(reason.ReasonId)</td>
                                         <td style="max-width: 9rem;">
-                                            <input type="number" class="form-control form-control-sm" step="0.01"
-                                                   value="@reason.Progress.ToString(CultureInfo.InvariantCulture)"
+                                            <input type="number" class="form-control form-control-sm" step="any"
+                                                   inputmode="decimal" min="0" max="100"
+                                                   value="@NumberText(reason.Progress)"
                                                    @onchange="@(args => OnReasonProgressChanged(reason, args))" />
                                         </td>
                                         <td>
@@ -1260,6 +1277,18 @@
 
         return rows;
     }
+
+    /// <summary>
+    /// A number in the editor's own words: no forced two decimal places and no trailing zeros, but every digit the seed
+    /// actually holds is kept. The operator can type any number (the input's step is "any") and the up/down stepper
+    /// moves by 1, so the field is both typeable and steppable.
+    /// </summary>
+    private static string NumberText(decimal value)
+        => value.ToString("0.############################", CultureInfo.InvariantCulture);
+
+    /// <summary>A dimension bound as an input <c>min</c>/<c>max</c> attribute value; null leaves the attribute off.</summary>
+    private static string? BoundText(decimal? bound)
+        => bound?.ToString(CultureInfo.InvariantCulture);
 
     private static bool TryParseDecimal(object? value, out decimal result)
         => decimal.TryParse(

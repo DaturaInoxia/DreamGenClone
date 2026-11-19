@@ -139,10 +139,24 @@ public sealed class DramaGenesisService
         return DeserializeSeed(record.SeedJson, sessionId);
     }
 
-    public async Task<GenesisSeed> EditGenesisDraftAsync(
+    public Task<GenesisSeed> EditGenesisDraftAsync(
         string sessionId,
         GenesisSeed seed,
         CancellationToken cancellationToken = default)
+        => EditGenesisDraftCoreAsync(sessionId, seed, rederiveProfile: true, cancellationToken);
+
+    /// <summary>
+    /// The draft edit shared by the review screen (save/accept/auto-accept, which all validate the in-memory draft)
+    /// and the section re-roll. <paramref name="rederiveProfile"/> is the FIX-1 repair: a changed preset selection
+    /// re-samples that agent's preset-drawn stats before <see cref="GenesisValidator"/> runs, so a stale value from the
+    /// old draw cannot fail GEN-007. The section re-roll passes false because the candidate draft it merges was just
+    /// built from the same pinned catalog on its own seeded stream, so its values are already derived.
+    /// </summary>
+    private async Task<GenesisSeed> EditGenesisDraftCoreAsync(
+        string sessionId,
+        GenesisSeed seed,
+        bool rederiveProfile,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(seed);
 
@@ -170,6 +184,16 @@ public sealed class DramaGenesisService
 
         var settings = ParseSettings(session);
         var snapshot = await _catalogBuilder.LoadAsync(session, settings, cancellationToken);
+        if (rederiveProfile)
+        {
+            // A changed preset selection means the draft's stat values may be from the previous draw. Re-derive them
+            // from the new selection before validation rejects a value the operator never edited.
+            seed = GenesisProfileRederivation.Apply(
+                snapshot.Input,
+                seed,
+                DeserializeSeed(existing.SeedJson, sessionId));
+        }
+
         GenesisValidator.Validate(snapshot.Input, seed, allowOpenPairs: true);
 
         var updated = seed with
@@ -269,7 +293,10 @@ public sealed class DramaGenesisService
 
         var redraft = GenesisSeedAssembler.Apply(candidateInput, draft, result.Proposal, callIds);
         var merged = GenesisSectionReroll.Apply(snapshot.Input, current, redraft, section, attempt);
-        return await EditGenesisDraftAsync(sessionId, merged, cancellationToken);
+
+        // The re-roll already built its section from the pinned catalog on the section's own seeded stream, so its
+        // values are current even when the cast (and therefore the preset selection) is the section being replaced.
+        return await EditGenesisDraftCoreAsync(sessionId, merged, rederiveProfile: false, cancellationToken);
     }
 
     public async Task<GenesisSeed> PinGenesisAsync(

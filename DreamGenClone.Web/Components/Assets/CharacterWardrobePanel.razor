@@ -2,18 +2,22 @@
 @using DreamGenClone.Domain.RolePlay
 @using DreamGenClone.Web.Application.RolePlay
 @inject IWardrobeItemService Wardrobe
+@inject ICharacterWardrobeLinkService WardrobeLinks
 @implements IAsyncDisposable
 
-@* The character Wardrobe tab. Wardrobe ITEMS are shared library entries, not character-owned assets: the same dress is
-   worn by whoever the scene calls for, so an item created here is reachable from every character's wardrobe row. The
-   tab exists on a character because that is where an operator looks for "what does she wear", and it says out loud
-   that the library is shared so nobody expects their garment to be private to one character. *@
+@* The character Wardrobe tab. Wardrobe ITEMS are shared library entries (the same dress is worn by whoever the scene
+   calls for), and this tab ALSO manages this character's LINKS to them (B-196): which garments this character is known
+   to wear, in what order, with an optional context note. The item's RP prose and garment hints are authored here too,
+   because this is where an operator looks for "what does she wear". *@
 
 <div class="card">
     <div class="card-header d-flex justify-content-between align-items-center">
         <span>
             <strong>Wardrobe</strong>
-            <span class="text-muted small ms-2">Shared library — an item you add here can be worn by any character.</span>
+            <span class="text-muted small ms-2">
+                Shared library — an item you add here can be worn by any character. Link the garments this character
+                wears so the RP session and the Studio lean towards them.
+            </span>
         </span>
         @if (_loading)
         {
@@ -79,6 +83,8 @@
                         <option value="1344x768">1344 x 768 (wide)</option>
                         <option value="1536x1024">1536 x 1024 (wide)</option>
                         <option value="1664x928">1664 x 928 (16:9)</option>
+                        <option value="1024x1536">1024 x 1536 (portrait)</option>
+                        <option value="768x1344">768 x 1344 (tall)</option>
                     </select>
                 </div>
                 <div class="col-md-2">
@@ -155,11 +161,91 @@
         {
             @foreach (var item in _items)
             {
+                var link = LinkFor(item.Asset.Id);
                 <div class="border rounded p-3 mb-3">
                     <div class="d-flex justify-content-between align-items-baseline">
-                        <strong>@item.Asset.Name</strong>
+                        <strong>
+                            @item.Asset.Name
+                            @if (link is not null)
+                            {
+                                <span class="badge text-bg-success ms-1" title="Linked to @(_linkSet?.OwnerDisplayName)">linked</span>
+                            }
+                        </strong>
                         <span class="small text-muted">@ItemStatus(item)</span>
                     </div>
+                    @if (CharacterId is not null)
+                    {
+                        <div class="d-flex flex-wrap align-items-center gap-2 mt-1">
+                            @if (link is null)
+                            {
+                                <button type="button" class="btn btn-sm btn-outline-success py-0" disabled="@_busy"
+                                        title="Mark this garment as one @(_linkSet?.OwnerDisplayName ?? "this character") is known to wear"
+                                        @onclick="() => LinkItemAsync(item)">
+                                    <i class="bi bi-link-45deg me-1"></i>Link to @(_linkSet?.OwnerDisplayName ?? "character")
+                                </button>
+                            }
+                            else
+                            {
+                                <button type="button" class="btn btn-sm btn-outline-secondary py-0" disabled="@_busy"
+                                        title="Remove this garment from @(_linkSet?.OwnerDisplayName ?? "this character")'s known wardrobe"
+                                        @onclick="() => UnlinkItemAsync(link)">
+                                    <i class="bi bi-link-slash me-1"></i>Unlink
+                                </button>
+                                <label class="form-label small mb-0" for="note-@link.Id">Context note</label>
+                                <input id="note-@link.Id" class="form-control form-control-sm w-auto" value="@link.ContextNote"
+                                       placeholder="her usual around the trailer"
+                                       @onchange="e => SaveContextNoteAsync(link, e.Value?.ToString())" />
+                            }
+                        </div>
+                    }
+                    @if (IsAuthoringOpen(item.Asset.Id))
+                    {
+                        <div class="border rounded p-2 mt-2 bg-light">
+                            <div class="mb-1">
+                                <label class="form-label small mb-1" for="@($"prose-{item.Asset.Id}")">RP prose — what the garment is, how it fits, when it is worn</label>
+                                <CommittedTextInput Multiline="true" id="@($"prose-{item.Asset.Id}")" class="form-control form-control-sm" rows="3"
+                                          aria-label="RP prose for this garment"
+                                          placeholder="A light cotton sundress that clings when damp; her usual on hot days."
+                                          Live="@ProseDraft(item.Asset)"
+                                          LiveChanged="e => SetProseDraft(item.Asset, e)" />
+                            </div>
+                            <div class="mb-2">
+                                <span class="form-label small mb-1 d-block">Garment hints</span>
+                                <div class="d-flex flex-wrap gap-1">
+                                    @foreach (var hint in WardrobeGarmentHintCatalog.All)
+                                    {
+                                        var hintValue = hint.Hint;
+                                        <button type="button"
+                                                class="btn btn-sm py-0 @(ProseHints(item.Asset).HasFlag(hintValue) ? "btn-success" : "btn-outline-secondary")"
+                                                title="@hint.Description"
+                                                @onclick="() => ToggleHintAsync(item.Asset, hintValue)">
+                                            @hint.Label
+                                        </button>
+                                    }
+                                </div>
+                            </div>
+                            <div class="d-flex gap-2">
+                                <button type="button" class="btn btn-sm btn-primary py-0" disabled="@_busy"
+                                        title="Save the prose and hints on this item"
+                                        @onclick="() => SaveAuthoringAsync(item.Asset)">
+                                    Save details
+                                </button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary py-0"
+                                        title="Close without saving"
+                                        @onclick="() => CloseAuthoring(item.Asset.Id)">
+                                    Close
+                                </button>
+                            </div>
+                        </div>
+                    }
+                    else
+                    {
+                        <button type="button" class="btn btn-sm btn-outline-info py-0 mt-2"
+                                title="Edit this garment's RP prose and hints"
+                                @onclick="() => OpenAuthoring(item.Asset)">
+                            <i class="bi bi-pencil me-1"></i>Garment details
+                        </button>
+                    }
                     @if (item.Images.Count == 0)
                     {
                         <div class="text-muted small mt-2">No images yet — describe the garment above and generate.</div>
@@ -276,12 +362,27 @@
     private string _description = string.Empty;
     private string _prompt = string.Empty;
     private string _modelId = string.Empty;
-    private string _imageSize = "896x1152";
+    // The WARDROBE-reference default from the one owner of these sizes (Domain/RolePlay/ImageSizes.cs): portrait,
+    // because a garment is a tall object and the wardrobe prompt compiles the frame into the request.
+    private string _imageSize = ImageSizeDefaults.WardrobeReference;
     private int _outputCount = 3;
     private bool _busy;
     private bool _loading;
     private string? _message;
     private string? _error;
+
+    /// <summary>This character's wardrobe links (B-196), or null when the tab is shown without a character.</summary>
+    private CharacterWardrobeLinkSet? _linkSet;
+
+    /// <summary>The item whose garment-details editor is open, or null when none is.</summary>
+    private string? _authoringAssetId;
+
+    /// <summary>Per-item prose edits, keyed by asset id. Kept here rather than on the row so a saved prose is shown as
+    /// saved until the operator actually changes it.</summary>
+    private readonly Dictionary<string, string> _proseDrafts = new(StringComparer.Ordinal);
+
+    /// <summary>Per-item hint-mask edits, keyed by asset id — the mask the editor is working on, not yet saved.</summary>
+    private readonly Dictionary<string, WardrobeGarmentHint> _proseHints = new(StringComparer.Ordinal);
 
     /// <summary>
     /// True once the operator has typed in the prompt box, which stops a later compile from overwriting their words.
@@ -348,6 +449,12 @@
                 _modelId = _models.Any(model => string.Equals(model.ModelId, configured, StringComparison.Ordinal))
                     ? configured!
                     : _models[0].ModelId;
+            }
+
+            if (!string.IsNullOrWhiteSpace(CharacterId))
+            {
+                _linkSet = await WardrobeLinks.ListForOwnerAsync(CharacterId);
+                _items = OrderItemsForCharacter(_items, _linkSet!.Links);
             }
 
             SyncPromptBoxWithDrafts();
@@ -633,6 +740,173 @@
         catch (Exception ex)
         {
             _error = ex.Message;
+        }
+    }
+
+    /// <summary>This character's link to one item, or null when the item is unlinked (or no character is showing).</summary>
+    private CharacterWardrobeLink? LinkFor(string assetId) =>
+        _linkSet?.Links.FirstOrDefault(link => string.Equals(link.WardrobeAssetId, assetId, StringComparison.Ordinal));
+
+    /// <summary>
+    /// The tab's item order: this character's linked garments first, in link order, then the rest of the library by
+    /// name — so "what does she wear" is answered at the top of the tab.
+    /// </summary>
+    private static IReadOnlyList<WardrobeItem> OrderItemsForCharacter(
+        IReadOnlyList<WardrobeItem> items,
+        IReadOnlyList<CharacterWardrobeLink> links)
+    {
+        var byId = items.ToDictionary(item => item.Asset.Id, StringComparer.Ordinal);
+        var ordered = new List<WardrobeItem>(items.Count);
+        foreach (var link in links)
+        {
+            if (byId.TryGetValue(link.WardrobeAssetId, out var item))
+            {
+                ordered.Add(item);
+                byId.Remove(link.WardrobeAssetId);
+            }
+        }
+
+        ordered.AddRange(byId.Values.OrderBy(item => item.Asset.Name, StringComparer.OrdinalIgnoreCase));
+        return ordered;
+    }
+
+    private async Task LinkItemAsync(WardrobeItem item)
+    {
+        if (_linkSet is null)
+        {
+            return;
+        }
+
+        _busy = true;
+        _error = null;
+        _message = null;
+        try
+        {
+            _linkSet = await WardrobeLinks.AddLinkAsync(CharacterId!, item.Asset.Id);
+            _message = $"{item.Asset.Name} is now one of {_linkSet.OwnerDisplayName}'s known garments.";
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task UnlinkItemAsync(CharacterWardrobeLink link)
+    {
+        if (_linkSet is null)
+        {
+            return;
+        }
+
+        _busy = true;
+        _error = null;
+        _message = null;
+        try
+        {
+            _linkSet = await WardrobeLinks.RemoveLinkAsync(CharacterId!, link.Id);
+            _message = "The garment is no longer in this character's known wardrobe. The item itself stays in the library.";
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task SaveContextNoteAsync(CharacterWardrobeLink link, string? note)
+    {
+        if (_linkSet is null)
+        {
+            return;
+        }
+
+        try
+        {
+            _linkSet = await WardrobeLinks.SetContextNoteAsync(CharacterId!, link.Id, note);
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    /// <summary>Whether the garment-details editor is open for this item.</summary>
+    private bool IsAuthoringOpen(string assetId) =>
+        string.Equals(_authoringAssetId, assetId, StringComparison.Ordinal);
+
+    private void OpenAuthoring(SceneAsset asset)
+    {
+        _authoringAssetId = asset.Id;
+        if (!_proseDrafts.ContainsKey(asset.Id))
+        {
+            _proseDrafts[asset.Id] = asset.NarrativeDescription ?? string.Empty;
+        }
+
+        if (!_proseHints.ContainsKey(asset.Id))
+        {
+            _proseHints[asset.Id] = asset.WardrobeHints ?? WardrobeGarmentHint.None;
+        }
+    }
+
+    private void CloseAuthoring(string assetId)
+    {
+        if (string.Equals(_authoringAssetId, assetId, StringComparison.Ordinal))
+        {
+            _authoringAssetId = null;
+        }
+    }
+
+    /// <summary>The prose the editor is working on, or the saved prose until the operator changes it.</summary>
+    private string ProseDraft(SceneAsset asset) =>
+        _proseDrafts.TryGetValue(asset.Id, out var draft) ? draft : asset.NarrativeDescription ?? string.Empty;
+
+    private void SetProseDraft(SceneAsset asset, string? text) =>
+        _proseDrafts[asset.Id] = text ?? string.Empty;
+
+    /// <summary>The hint mask the editor is working on, or the saved mask until the operator changes it.</summary>
+    private WardrobeGarmentHint ProseHints(SceneAsset asset) =>
+        _proseHints.TryGetValue(asset.Id, out var mask) ? mask : asset.WardrobeHints ?? WardrobeGarmentHint.None;
+
+    private void ToggleHintAsync(SceneAsset asset, WardrobeGarmentHint hint)
+    {
+        var current = ProseHints(asset);
+        _proseHints[asset.Id] = current.HasFlag(hint) ? current & ~hint : current | hint;
+    }
+
+    private async Task SaveAuthoringAsync(SceneAsset asset)
+    {
+        _busy = true;
+        _error = null;
+        _message = null;
+        try
+        {
+            var prose = _proseDrafts.TryGetValue(asset.Id, out var draft) ? draft : null;
+            var hints = _proseHints.TryGetValue(asset.Id, out var mask) ? mask : WardrobeGarmentHint.None;
+            await Wardrobe.SetItemAuthoringAsync(
+                asset.Id,
+                string.IsNullOrWhiteSpace(prose) ? null : prose,
+                hints == WardrobeGarmentHint.None ? null : hints);
+            _message = $"Saved the details for {asset.Name}.";
+            _authoringAssetId = null;
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
         }
     }
 

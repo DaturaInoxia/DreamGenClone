@@ -10,6 +10,16 @@ namespace DreamGenClone.Web.Application.RolePlay;
 /// </summary>
 public sealed record SceneAssetPoseConditioning(BodyReferenceStance Stance, double Strength);
 
+/// <summary>
+/// What one Playground import did (B-197): the copies it made, the sources skipped because they were already
+/// imported into the target, and the sources that could not be copied (not Complete). The counts are what the
+/// Poses tab's report line shows, so an operator can tell a fresh import from a no-op re-import.
+/// </summary>
+public sealed record PlaygroundImportReport(
+    int Imported,
+    int AlreadyImported,
+    int NotComplete);
+
 /// <summary>/// The approved identity reference a generated asset image is conditioned on. The caller resolves and validates the
 /// pack; the render path re-reads BOTH the pack and the asset before using them, so an image can never be conditioned
 /// on a reference that was unapproved, superseded or deleted in between the queue and the render.
@@ -140,6 +150,14 @@ public sealed record SceneAssetImageGenerationOptions
     public IReadOnlyList<DreamGenClone.Web.Application.RolePlay.Models.AppliedImagePreset>? AppliedPresets { get; init; }
 
     /// <summary>
+    /// The OPERATOR-facing name the image is born with, or null to leave it unnamed (the older labelling). A caller
+    /// that knows what the image stands for — a pose-suite run naming each render by its character, the pose's
+    /// attributes and the pose — states it here, so the name is written with the row rather than renamed after the
+    /// fact.
+    /// </summary>
+    public string? DisplayName { get; init; }
+
+    /// <summary>
     /// Tags the CALLER states about this render, in catalog shape (<c>prefix:value</c>) — the character's display name,
     /// the suite cell or catalog position it stands for, the wardrobe and location that were picked, a sex position the
     /// operator typed.
@@ -186,6 +204,32 @@ public interface ISceneAssetService
         CancellationToken cancellationToken = default)
         => throw new NotSupportedException(
             $"'{nameof(CreateLocationContainerAsync)}' is not implemented by {GetType().Name}.");
+
+    /// <summary>
+    /// The character's OWN pose container (B-197) — created on first use, always the same one afterwards. The Poses
+    /// tab addresses its images through this container, which is a real asset so the whole existing image loop
+    /// (storage, tags, the generation job handler) serves it. <paramref name="characterName"/> names the container
+    /// at creation ("<character> poses") and is ignored once it exists.
+    /// </summary>
+    Task<SceneAsset> EnsureCharacterPosesContainerAsync(
+        string characterProfileId,
+        string characterName,
+        CancellationToken cancellationToken = default)
+        => throw new NotSupportedException(
+            $"'{nameof(EnsureCharacterPosesContainerAsync)}' is not implemented by {GetType().Name}.");
+
+    /// <summary>
+    /// Imports COPIES of a Playground container's completed images into a target container (B-197). Each copy is a
+    /// NEW row pointing at a NEW file — the source container can be deleted without touching the copies — and the
+    /// import is idempotent: a source already imported into the target is skipped, so re-importing the same
+    /// container adds only what is new.
+    /// </summary>
+    Task<PlaygroundImportReport> ImportPlaygroundImagesAsync(
+        string sourceAssetId,
+        string targetAssetId,
+        CancellationToken cancellationToken = default)
+        => throw new NotSupportedException(
+            $"'{nameof(ImportPlaygroundImagesAsync)}' is not implemented by {GetType().Name}.");
 
     /// <summary>
     /// Corrects an existing location container's name, description and parent — what a scenario save does when a
@@ -293,6 +337,18 @@ public interface ISceneAssetService
         CancellationToken cancellationToken = default)
         => throw new NotSupportedException(
             $"'{nameof(SetVoyeurVariantAsync)}' is not implemented by {GetType().Name}, so this asset has no voyeur variant to save.");
+
+    /// <summary>
+    /// Writes a WARDROBE item's RP prose and fixed garment-hint bitmask (B-196). Implemented by
+    /// <c>SceneAssetService</c>; the default refuses loudly.
+    /// </summary>
+    Task<SceneAsset> SetWardrobeAuthoringAsync(
+        string assetId,
+        string? narrativeDescription,
+        WardrobeGarmentHint? wardrobeHints,
+        CancellationToken cancellationToken = default)
+        => throw new NotSupportedException(
+            $"'{nameof(SetWardrobeAuthoringAsync)}' is not implemented by {GetType().Name}, so this wardrobe item's prose and hints cannot be saved.");
 
     /// <summary>Sets a node's manual order among its siblings (B-168). Implemented by <c>SceneAssetService</c>.</summary>
     Task SetSortOrderAsync(

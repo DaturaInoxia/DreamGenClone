@@ -150,47 +150,6 @@ public sealed class CharacterAppearanceVersionRepositoryTests
     }
 
     [Fact]
-    public async Task WardrobeLookApprovalAndSupersession_PreserveCoverageAndBinding()
-    {
-        var fixture = await CreateFixtureAsync();
-        try
-        {
-            var asset = await fixture.CreateApprovedAssetAsync(
-                "wardrobe-1", SceneAssetType.Wardrobe, SceneAssetApprovedUseScope.CharacterWardrobe);
-            var look = await fixture.Appearance.CreateWardrobeLookDraftAsync(new CharacterWardrobeLookVersion
-            {
-                CharacterProfileId = "char-1",
-                CoverageFactsJson = "{\"coverage\":[\"torso\"]}"
-            });
-            await fixture.Appearance.AddWardrobeAssetBindingAsync(new CharacterWardrobeAssetBinding
-            {
-                WardrobeLookVersionId = look.Id,
-                SceneAssetId = asset.Id,
-                SemanticRole = "primary outfit",
-                Ordinal = 0,
-                GarmentFactsJson = "{\"garment\":\"dress\"}",
-                ColorFactsJson = "{\"primary\":\"red\"}",
-                BodyCoverageJson = "{\"coverage\":[\"torso\"]}"
-            });
-
-            var approved = await fixture.Appearance.ApproveWardrobeLookAsync(
-                look.Id,
-                "{\"look\":\"evening\"}",
-                "{\"coverage\":[\"torso\"]}");
-            var next = await fixture.Appearance.SupersedeWardrobeLookAsync(approved.Id);
-
-            Assert.Equal(CharacterAppearanceVersionStatus.Approved, approved.Status);
-            Assert.Equal(2, next.Version);
-            Assert.Equal(approved.CoverageFactsJson, next.CoverageFactsJson);
-            Assert.Equal(asset.Id, Assert.Single(await fixture.Appearance.ListWardrobeAssetBindingsAsync(next.Id)).SceneAssetId);
-        }
-        finally
-        {
-            fixture.Dispose();
-        }
-    }
-
-    [Fact]
     public async Task SharedAssetDeletion_IsBlockedWhileDraftBindingExists()
     {
         var fixture = await CreateFixtureAsync();

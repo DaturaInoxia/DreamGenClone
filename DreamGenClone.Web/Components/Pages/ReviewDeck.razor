@@ -232,6 +232,50 @@
                         </div>
                     </div>
 
+                    @* The three facts a skeleton cannot carry, declared here because the pose is only USABLE with them:
+                       the stance (which decides how a folded body's facing is measured at all), the camera, and the
+                       rating (which picks the prompt's subject and the body reference's state). The direction and the
+                       face angle are NOT asked for — they are measured from the keypoints by the same classifier the
+                       pack import runs. They stick between extractions, so the common case is one click. *@
+                    <div class="row g-2 align-items-end mt-2">
+                        <div class="col-md-2">
+                            <label class="form-label small fw-semibold mb-1">Stance</label>
+                            <select class="form-select form-select-sm" @bind="_extractStance" disabled="@_extractBusy"
+                                    title="What the figure is doing with its body. A folded body's facing is only measurable when the stance is all fours.">
+                                @foreach (var stance in ExtractStances)
+                                {
+                                    <option value="@stance">@PoseMetadataLabels.Stance(stance)</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label small fw-semibold mb-1">Camera</label>
+                            <select class="form-select form-select-sm" @bind="_extractCamera" disabled="@_extractBusy"
+                                    title="Where the camera sits relative to the figure — a flat skeleton cannot say.">
+                                @foreach (var camera in ExtractCameras)
+                                {
+                                    <option value="@camera">@PoseMetadataLabels.Camera(camera)</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label small fw-semibold mb-1">Rating</label>
+                            <select class="form-select form-select-sm" @bind="_extractRating" disabled="@_extractBusy"
+                                    title="Clothed or unclothed — decides the prompt's subject and the body reference's state. An unrated pose cannot be conditioned on a character.">
+                                @foreach (var rating in ExtractRatings)
+                                {
+                                    <option value="@rating">@PoseMetadataLabels.Rating(rating)</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <span class="form-text">
+                                The facing direction is measured from the keypoints rather than asked for; a pose that
+                                has one, plus a rating, can be used to condition a render the moment it is stored.
+                            </span>
+                        </div>
+                    </div>
+
                     @* Unticked by default, and deliberately a declaration rather than something worked out from the image:
                        a body pose keeps the COCO-18 five-point head, a head pose carries the estimator's 70-point face and
                        is judged by that instead of by the neck and shoulders. *@
@@ -252,6 +296,12 @@
                     @if (!string.IsNullOrWhiteSpace(_extractStatus))
                     {
                         <div class="alert alert-success py-1 small mt-2 mb-0">@_extractStatus</div>
+                    }
+                    @* Stored successfully, and still not usable — said plainly rather than left for the operator to
+                       discover at render time. Every gap named here is a field on the pose's own card. *@
+                    @if (!string.IsNullOrWhiteSpace(_extractWarning))
+                    {
+                        <div class="alert alert-warning py-1 small mt-2 mb-0">@_extractWarning</div>
                     }
                 </div>
             </div>
@@ -416,7 +466,23 @@
     private string? _extractLibraryId;
     private string? _extractError;
     private string? _extractStatus;
+    private string? _extractWarning;
     private bool _extractHeadOnly;
+
+    /// <summary>
+    /// The three declarations extraction cannot measure. They are kept on the component rather than reset per image:
+    /// they describe the LIBRARY's content (what the operator renders), so the same answer is right for the next
+    /// image, while the name and the category are per-pose. The facing direction is not here on purpose — it is
+    /// measured from the keypoints, and asking for it would invite a declaration the skeleton contradicts.
+    /// </summary>
+    private PoseStance _extractStance;
+
+    private PoseCameraAngle _extractCamera = PoseCameraAngle.EyeLevel;
+    private PoseContentRating _extractRating;
+
+    private static readonly PoseStance[] ExtractStances = Enum.GetValues<PoseStance>();
+    private static readonly PoseCameraAngle[] ExtractCameras = Enum.GetValues<PoseCameraAngle>();
+    private static readonly PoseContentRating[] ExtractRatings = Enum.GetValues<PoseContentRating>();
 
     private bool IsStudioRoute => string.Equals(RouteKind, "studio", StringComparison.OrdinalIgnoreCase);
     private bool IsAssetRoute => string.Equals(RouteKind, "asset", StringComparison.OrdinalIgnoreCase);
@@ -501,6 +567,7 @@
         _extractOpen = true;
         _extractError = null;
         _extractStatus = null;
+        _extractWarning = null;
         _extractName ??= Current is null ? null : $"Extracted {Current.Id}";
 
         try
@@ -535,6 +602,7 @@
         _extractOpen = false;
         _extractError = null;
         _extractStatus = null;
+        _extractWarning = null;
     }
 
     /// <summary>
@@ -552,6 +620,7 @@
         _extractBusy = true;
         _extractError = null;
         _extractStatus = null;
+        _extractWarning = null;
 
         try
         {
@@ -565,9 +634,20 @@
                 null,
                 _extractLibraryId ?? string.Empty,
                 $"review-deck {Current.Id}",
-                _extractHeadOnly));
+                _extractHeadOnly,
+                _extractStance,
+                _extractCamera,
+                _extractRating));
 
-            _extractStatus = $"Stored '{preset.Name}' as pose {preset.Id}; it is searchable in the pose library now.";
+            // The outcome is reported with the pose's own measured metadata rather than as a bare "stored": the two
+            // facts that decide whether a render can be driven by it are the direction and the rating, and a status
+            // line that omits them is what let a stored-but-unusable pose look like a success.
+            _extractStatus =
+                $"Stored '{preset.Name}' as pose {preset.Id} — "
+                + $"{PoseMetadataLabels.Stance(preset.Stance)}, facing {PoseMetadataLabels.Direction(preset.Direction)}, "
+                + $"{PoseMetadataLabels.Camera(preset.CameraAngle)}, {PoseMetadataLabels.Rating(preset.ContentRating)}. "
+                + "It is searchable in the pose library now.";
+            _extractWarning = DescribeUseGap(preset);
         }
         catch (Exception exception)
         {
@@ -577,6 +657,35 @@
         {
             _extractBusy = false;
         }
+    }
+
+    /// <summary>
+    /// What still stops a freshly stored pose from being used, or null when nothing does. Two independent metadata
+    /// gaps, each named with the action that closes it, because they are the two fields a render cannot invent: the
+    /// direction picks the angle of the character to condition on, and the rating picks the prompt's subject and the
+    /// body reference's clothed/unclothed state (<see cref="PoseReferenceRequirement"/> refuses a pose that has
+    /// neither). Both are editable on the pose's own card.
+    /// </summary>
+    private static string? DescribeUseGap(PosePreset preset)
+    {
+        var gaps = new List<string>();
+
+        if (preset.Direction == PoseFacingDirection.Unknown)
+        {
+            gaps.Add(
+                "no facing direction could be measured from these keypoints, so nothing says which angle of the "
+                + "character to condition on — set the stance (a folded body only measures a facing when it is declared "
+                + "as all fours) or pick the direction on the pose's card");
+        }
+
+        if (preset.ContentRating == PoseContentRating.Unrated)
+        {
+            gaps.Add(
+                "the pose is unrated, so it carries no prompt of its own and no clothed/unclothed body reference — set "
+                + "the rating on the pose's card");
+        }
+
+        return gaps.Count == 0 ? null : "Stored, but not usable yet: " + string.Join("; ", gaps) + ".";
     }
 
     protected override async Task OnParametersSetAsync()

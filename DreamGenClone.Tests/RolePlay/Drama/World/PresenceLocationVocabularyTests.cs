@@ -50,11 +50,12 @@ public sealed class PresenceLocationVocabularyTests
         Assert.Contains("A location argument must be one of the ids", prompt, StringComparison.Ordinal);
         Assert.Contains("Never write a label", prompt, StringComparison.Ordinal);
 
-        // The amended rule 4 reserves exactly one non-place destination: an explicit off-stage signal, never an inference
-        // from a missing one ("left the room" is not off stage).
-        Assert.Contains("\"off-stage\"", prompt, StringComparison.Ordinal);
-        Assert.Contains("never leave a departure's", prompt, StringComparison.Ordinal);
-        Assert.Contains("\"off-stage\"", ExtractionPromptTemplate.SystemPrompt, StringComparison.Ordinal);
+        // The amended rule 4 (2026-11-17) removed the non-place destination from the extraction vocabulary entirely: the
+        // prompt no longer offers "off-stage", and prose may not take a principal out of the story.
+        Assert.DoesNotContain("off-stage", prompt, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("off-stage", ExtractionPromptTemplate.SystemPrompt, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("never treat a character leaving the room as leaving the story", prompt, StringComparison.Ordinal);
+        Assert.Contains("Never express a character leaving the story", ExtractionPromptTemplate.SystemPrompt, StringComparison.Ordinal);
 
         // The system message states the same rule; the id is the only address the state can record.
         Assert.Contains("A \"loc\" argument is a place, not a phrase.", ExtractionPromptTemplate.SystemPrompt, StringComparison.Ordinal);

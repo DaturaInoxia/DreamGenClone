@@ -12,14 +12,19 @@ namespace DreamGenClone.Web.Application.RolePlay;
 
 public sealed class ReferenceBootstrapService : IReferenceBootstrapService
 {
-    private const string CandidateImageSize = "1024x1024";
+    /// <summary>
+    /// The canvas every identity-pack candidate is generated at: the FACE-reference default from the one owner of these
+    /// sizes (<see cref="DreamGenClone.Domain.RolePlay.ImageSizeDefaults"/>). Square and tight, because a face crop
+    /// gains nothing from vertical pixels and the encoder rescales a reference to its budget preserving aspect.
+    /// </summary>
+    private const string CandidateImageSize = DreamGenClone.Domain.RolePlay.ImageSizeDefaults.FaceReference;
 
     private readonly IReferenceBootstrapRepository _batches;
     private readonly IProducedImageRepository _producedImages;
     private readonly ISceneAssetService _sceneAssets;
     private readonly ISceneAssetStorageService _sceneAssetStorage;
     private readonly ICharacterImageIdentityService _identityService;
-    private readonly ICharacterAppearanceVersionRepository? _appearanceRepository;
+    private readonly ICharacterWardrobeLinkRepository? _wardrobeLinks;
     private readonly IDurableBackgroundJobQueue? _backgroundJobQueue;
     private readonly ISceneBeatAnalyzerResolver? _durableSettingsResolver;
     private readonly TimeProvider? _timeProvider;
@@ -33,7 +38,7 @@ public sealed class ReferenceBootstrapService : IReferenceBootstrapService
         ILogger<ReferenceBootstrapService> logger,
         ISceneAssetStorageService sceneAssetStorage,
         ICharacterImageIdentityService identityService,
-        ICharacterAppearanceVersionRepository? appearanceRepository = null,
+        ICharacterWardrobeLinkRepository? wardrobeLinks = null,
         IDurableBackgroundJobQueue? backgroundJobQueue = null,
         ISceneBeatAnalyzerResolver? durableSettingsResolver = null,
         TimeProvider? timeProvider = null)
@@ -43,7 +48,7 @@ public sealed class ReferenceBootstrapService : IReferenceBootstrapService
         _sceneAssets = sceneAssets;
         _sceneAssetStorage = sceneAssetStorage;
         _identityService = identityService;
-        _appearanceRepository = appearanceRepository;
+        _wardrobeLinks = wardrobeLinks;
         _ = modelResolution;
         _backgroundJobQueue = backgroundJobQueue;
         _durableSettingsResolver = durableSettingsResolver;
@@ -256,14 +261,11 @@ public sealed class ReferenceBootstrapService : IReferenceBootstrapService
         if (string.IsNullOrWhiteSpace(batch.CharacterProfileId))
             throw new InvalidOperationException(
                 $"Reference bootstrap batch '{batch.Id}' has no character profile target.");
+        if (_wardrobeLinks is null)
+            throw new InvalidOperationException("Wardrobe promotion requires wardrobe link configuration.");
 
-        var appearanceRepository = _appearanceRepository
-            ?? throw new InvalidOperationException("Wardrobe promotion requires appearance repository configuration.");
-        var look = await appearanceRepository.CreateWardrobeLookDraftAsync(new CharacterWardrobeLookVersion
-        {
-            CharacterProfileId = batch.CharacterProfileId,
-            DescriptorSnapshotJson = JsonSerializer.Serialize(batch.FrozenTextBlock!.Trim())
-        }, cancellationToken);
+        // The batch's character id is the identity owner the operator picked (a character template id — the panel
+        // lists character templates), so the link is keyed by the same id the RP resolution path produces.
         await using var source = await _sceneAssetStorage.OpenReadAsync(candidate.StoragePath!, cancellationToken);
         var asset = await _sceneAssets.CreateFromUploadAsync(
             $"Reference bootstrap wardrobe {batch.Id}",
@@ -271,11 +273,15 @@ public sealed class ReferenceBootstrapService : IReferenceBootstrapService
             $"{candidate.Id}.png",
             source,
             cancellationToken);
-        await appearanceRepository.AddWardrobeAssetBindingAsync(new CharacterWardrobeAssetBinding
+        await _sceneAssets.SetWardrobeAuthoringAsync(
+            asset.Id,
+            batch.FrozenTextBlock!.Trim(),
+            wardrobeHints: null,
+            cancellationToken);
+        await _wardrobeLinks.AddAsync(new CharacterWardrobeLink
         {
-            WardrobeLookVersionId = look.Id,
-            SceneAssetId = asset.Id,
-            SemanticRole = "reference-bootstrap",
+            CharacterTemplateId = batch.CharacterProfileId.Trim(),
+            WardrobeAssetId = asset.Id,
             Ordinal = 0
         }, cancellationToken);
     }

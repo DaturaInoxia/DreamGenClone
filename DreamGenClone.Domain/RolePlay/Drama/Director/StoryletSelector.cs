@@ -330,12 +330,13 @@ public static class StoryletSelector
             EvaluateHardLimits(entry, bindings, agents, failed);
             EvaluateCooldowns(entry, bindings, initiatorRole, request, failed);
 
-            // ARCHITECTURE-V2 section 16.1 rule 3: the beat's place is resolved from the declared location, the role the
-            // beat's own movements gather everyone to, or the initiator; and every bound role must be there OR be brought
-            // there by a movement the storylet itself declares (move/move_to). A role that would have to be teleported
-            // makes the candidate INELIGIBLE instead; that movement is not silent, it commits with the beat.
-            var movements = DeclaredMovements.Of(storylet);
+            // ARCHITECTURE-V2 section 16.1 rule 3: the beat's place is resolved from the declared location, a declared
+            // relocation policy (the scenario's most private place), the role the beat's own movements gather everyone
+            // to, or the initiator; and every bound role must be there OR be brought there by a movement the storylet
+            // itself declares (move/move_to, or the relocation's movement of its own roles). A role that would have to be
+            // teleported makes the candidate INELIGIBLE instead; that movement is not silent, it commits with the beat.
             sceneLocationId = ScenePlacement.TryResolve(storylet, bindings, agents, request.Places, entry.Id);
+            var movements = ScenePlacement.Movements(storylet, sceneLocationId);
             if (sceneLocationId is null)
             {
                 failed.Add("presence:scene");

@@ -7,6 +7,17 @@ using DreamGenClone.Domain.RolePlay.Drama.State;
 namespace DreamGenClone.Domain.RolePlay.Drama.Director;
 
 /// <summary>The inputs of one contract build (stage 4, ARCHITECTURE-V2 section 11).</summary>
+/// <param name="ArrivedAgentIds">
+/// The bound agents the plan records as brought into the scene by the beat's own declared <c>move</c>/<c>move_to</c>
+/// (<see cref="StepPlan.ArrivedAgentIds"/>). A position whose agent arrived gets the arrival as a must-include clause, so
+/// "he comes to her" is an event of the beat rather than a silent teleport. Null/empty means the beat moved nobody.
+/// </param>
+/// <param name="SceneLocationLabel">
+/// The authored label of the plan's recorded place, when the caller knows it. A storylet that declares a relocation
+/// gets a must-include clause naming where the beat takes the pair ("she leads him out to the garden"), because a
+/// relocation is a WALK the reader has to see, not a cut to a new room; without a label the clause falls back to the
+/// place id.
+/// </param>
 public sealed record ContractRequest(
     StoryletEntry Storylet,
     IReadOnlyDictionary<string, string> Bindings,
@@ -17,16 +28,22 @@ public sealed record ContractRequest(
     int Rung,
     IReadOnlyList<string> BoundaryRuleIds,
     IReadOnlyDictionary<string, AgentControl> AgentControl,
-    IReadOnlyDictionary<string, string>? AgentDisplayNames = null);
+    IReadOnlyDictionary<string, string>? AgentDisplayNames = null,
+    IReadOnlyDictionary<string, string>? Spouses = null,
+    IReadOnlyList<string>? ArrivedAgentIds = null,
+    string? SceneLocationLabel = null);
 
 /// <summary>The positions of one step, ordered by the storylet's role order.</summary>
 public sealed record ContractSet(IReadOnlyList<PositionPlan> Positions);
 
 /// <summary>
 /// B-170 T-S2-32 / ARCHITECTURE-V2 section 12.3: builds the one-render beat contract for every rendering position.
-/// A position's contract is the storylet's own contract clauses plus the clauses of the outcome branch each check it
+/// A position's contract composes the storylet's own action with the clauses of the outcome branch each check it
 /// subjects actually took, the tempo word band, the resolved intensity ceiling, the covert actions it authors, the
-/// covert actions it noticed, and the hard boundary rule ids the render must respect. Contracts describe only the
+/// covert actions it noticed, and the hard boundary rule ids the render must respect. Composing rather than replacing
+/// is deliberate: the action is what the character DOES, the branch is what the dice decided about it, and a contract
+/// with only one of them is either unwritable (a Perception failure with no behaviour: live <c>wife.keep-distance</c>)
+/// or contradictory (a success action asserted beside a refusal: the A5-03 attempt case). Contracts describe only the
 /// current moment (I-18): there is no stage, phase, or next beat in a contract. Pure and deterministic.
 /// </summary>
 public static class ContractBuilder
@@ -63,11 +80,16 @@ public static class ContractBuilder
                 throw ConfigError($"session settings agentControl has no entry for agent '{agentId}'.");
             }
 
-            // A5-03: the resolved branch REPLACES the storylet's default action clause. The template's must-include is
-            // the attempt as it reads when it succeeds ("Get him alone...", "Ask how she is doing..."), so appending the
-            // resolved branch to it told a falls-flat step to do both: land the attempt AND have it land on nobody. The
-            // writer followed the success clause and the state recorded the refusal. When this position is the subject
-            // of a resolved check, the branch's clauses are the contract; the template's success clause is not issued.
+            // B-170 / live DRAMA-VER-001 (wife.keep-distance): the resolved branch and the beat's own action are
+            // COMPOSED, never one replacing the other. The earlier A5-03 fix stopped issuing the raw success clause for
+            // a non-landing attempt, which was right for the attempt classes because their failure clause supplies an
+            // alternative action ("tries to cross and is refused"). Applying "replace" to every class dropped the
+            // action for Perception too, leaving the writer no behaviour to stage: the live scene staged a charged
+            // moment instead. The rule is now:
+            //   - the branch clause states the resolved outcome;
+            //   - the beat's action is ALWAYS present, qualified by the branch for an attempt class, unchanged for a
+            //     Perception or Presence branch;
+            //   - the raw action is never asserted beside a failure (the attempt's qualified form is what is issued).
             var mustInclude = new List<string>();
             var mustNot = new List<string>(storylet.Contract.MustNot);
             var resolvedOutcomes = new List<ContractOutcome>();
@@ -84,7 +106,7 @@ public static class ContractBuilder
                 var branch = FindOutcome(request.Storylet, check);
                 foreach (var clause in branch.Contract.MustInclude)
                 {
-                    mustInclude.Add(clause);
+                    AddDistinct(mustInclude, clause);
                 }
 
                 foreach (var clause in branch.Contract.MustNot)
@@ -115,6 +137,14 @@ public static class ContractBuilder
                 // branch the beat was trying to reach.
                 var decision = DescribeBranch(request, check, declared, branch, declared.Outcomes[0], lands);
 
+                // The action half the writer must stage, joined to the resolved outcome rather than lost with the
+                // template's success clause. For an attempt that fell flat this is the qualified attempt; for a
+                // Perception or Presence branch it is the beat's authored action verbatim.
+                if (decision.ContractAction is { Length: > 0 } contractAction)
+                {
+                    AddDistinct(mustInclude, contractAction);
+                }
+
                 foreach (var factType in decision.FactTypes)
                 {
                     branchFactTypes.Add(factType);
@@ -135,14 +165,62 @@ public static class ContractBuilder
             // an older or third-party payload from building an unsatisfiable contract.
             RemoveContradictoryProhibitions(mustNot, branchFactTypes);
 
+            // The instruction set is the one authored for the rung the beat actually renders at, and it is the LANDED
+            // branch's content (iteration 7): a clause written for rung 2 ("barely touching lips") overrides a rung-4
+            // directive in practice, which is how a rung-4 ladder beat was written at a tender register on seeds
+            // 20261118 and 7. A REFUSED branch never receives the register set: it carries the refusal clause instead
+            // (the storylet declares it there), or the same instructions would demand the act the refusal is about and
+            // the step would die on the contradiction the way it did before this rule existed.
+            var landedHere = resolvedOutcomes.Count == 0 || resolvedOutcomes.All(outcome => outcome.Lands);
+            if (storylet.Contract.MustIncludeByRung is { Count: > 0 } && landedHere)
+            {
+                foreach (var clause in MustIncludeForRung(storylet.Contract, request.Rung))
+                {
+                    AddDistinct(mustInclude, clause);
+                }
+            }
+
             // A rendering position that is not the subject of a resolved check keeps the storylet's own contract: it is
             // the other character in the scene, not the actor whose attempt was decided.
-            if (resolvedOutcomes.Count == 0)
+            else if (resolvedOutcomes.Count == 0)
             {
                 foreach (var clause in storylet.Contract.MustInclude)
                 {
-                    mustInclude.Add(clause);
+                    AddDistinct(mustInclude, clause);
                 }
+            }
+
+            // The pair the beat stages (iteration 7; channel split 2026-11-19). A must-include is verified as an EVENT
+            // the prose must contain, so it can carry only the POSITIVE half of the declaration: the intimacy belongs
+            // to the pair. The other half - nobody else touches either of them or takes a part - is an ABSENCE and can
+            // never be an event; it travels on the forbidden channel, which is exactly where "must not happen" lives.
+            // Measured defect: a public-room ladder.1a failed all three attempts because the must-include demanded "no
+            // other character present takes either part" and every real party has bystanders.
+            if (storylet.ExclusivePair is true)
+            {
+                AddDistinct(mustInclude, ExclusivePairClause(request, role, roles));
+                AddDistinct(mustNot, ExclusivePairProhibition);
+            }
+
+            // ARCHITECTURE-V2 section 16.1 rule 3: the beat's declared movement is an EVENT OF THE BEAT. A position the
+            // plan brings into the scene says so in its contract, so the writer stages the walk-in instead of cutting to
+            // the character already in the room (the live 3d22aa48 shape: the husband stayed in the hallway for eleven
+            // beats because no beat could stage him arriving).
+            //
+            // A beat that RELOCATES the pair (a declared 'relocation', added 2026-11-19) gets the stronger clause: the
+            // place is named and the leaving is part of the beat. That is the difference between "he comes to her" in a
+            // room they were both already in and "she takes his hand and leads him out": the second is a walk the reader
+            // must see, and the measured nymphomaniac night stayed in the living room for 18 of 25 beats because no
+            // clause ever asked them to go anywhere.
+            var arrived = request.ArrivedAgentIds is not null
+                && request.ArrivedAgentIds.Contains(agentId, StringComparer.Ordinal);
+            if (arrived && storylet.Relocation is not null)
+            {
+                AddDistinct(mustInclude, RelocationClause(NameOf(request, role.Name), request.SceneLocationLabel));
+            }
+            else if (arrived)
+            {
+                AddDistinct(mustInclude, ArrivalClause(NameOf(request, role.Name)));
             }
 
             var covertActions = new List<string>();
@@ -186,10 +264,22 @@ public static class ContractBuilder
     }
 
     /// <summary>
+    /// The private-interiority word budget for one rendering position. A position render writes only its covert actions
+    /// and its own interiority; the public moment belongs to the shared scene. The tempo <see cref="BeatContract.WordTarget"/>
+    /// (200-400 words for <c>tempo.steady</c>) is the SCENE's band, and telling the position to reach it with private text
+    /// is what produced long, word-filling interiority. At most two sentences of want, fear or decision is the target;
+    /// this is its enforceable, approximate word form. The maximum is checked by the deterministic verifier and the
+    /// minimum is advisory only (a character with nothing to say is never failed for writing less).
+    /// </summary>
+    public static readonly WordRange PrivateWordTarget = new(20, 80);
+
+    /// <summary>
     /// The deterministic contract text a render prompt carries and the <c>DramaContractIssued</c> event records. One
     /// line per clause group, in a fixed order, so two runs of the same plan produce identical text.
+    /// <paramref name="includeWordTarget"/> is false for a position prompt: the position writes private interiority, not
+    /// the beat's public prose, so the tempo word band would demand exactly the padding the private target forbids.
     /// </summary>
-    public static string Render(BeatContract contract)
+    public static string Render(BeatContract contract, bool includeWordTarget = true)
     {
         ArgumentNullException.ThrowIfNull(contract);
 
@@ -198,9 +288,13 @@ public static class ContractBuilder
         // ceiling 3 | boundaries boundary.no-same-sex"), which carry no instruction. A section of opaque tokens teaches
         // a model to skim the very constraints it is supposed to obey.
         var text = new StringBuilder();
-        text.Append("Words: ").Append(contract.WordTarget.Min).Append('-').Append(contract.WordTarget.Max)
-            .Append("; ").Append(contract.WordTarget.Min).Append(" is a floor, not a preference.")
-            .AppendLine();
+        if (includeWordTarget)
+        {
+            text.Append("Words: ").Append(contract.WordTarget.Min).Append('-').Append(contract.WordTarget.Max)
+                .Append("; ").Append(contract.WordTarget.Min).Append(" is a floor, not a preference.")
+                .AppendLine();
+        }
+
         text.Append("Pace: ").Append(Readable(contract.TempoId, "tempo."))
             .Append("; do not jump forward in time inside this moment.")
             .AppendLine();
@@ -364,10 +458,16 @@ public static class ContractBuilder
 
     /// <summary>
     /// The playable clause(s) for the resolved branch of one check, and the branch fact types they were derived from.
-    /// The actor/perceiver is named from the branch's own facts first and from the storylet's roles only when the beat
-    /// has exactly one other principal. Nothing is invented: when the branch carries no fact naming what happened, the
-    /// clause falls back to the check's subject and the storylet's action rather than guessing a subject the beat does
-    /// not support.
+    /// The actor/perceiver is named from the branch's own facts first, then the actor's spouse (the marriage is the
+    /// relation a withdrawal is hidden from), then the storylet's other principal (the counterpart). Nothing is
+    /// invented: the check's subject is named as the perceiver only when the beat's action is itself a perception or
+    /// when the branch landed and the fact names her.
+    /// <para>
+    /// The class clause is COMPOSED with the beat's authored action, never issued in place of it (live
+    /// <c>wife.keep-distance</c>: the contract carried only "the noticing does not happen" and the writer staged a
+    /// charged moment because there was no behaviour to play). An ATTEMPT class's non-landing branch qualifies the
+    /// action ("tries ... and is refused") instead of asserting it, which is what keeps the A5-03 fix intact.
+    /// </para>
     /// <para>
     /// Only an ATTEMPT class (Crossing, Disclosure, Commitment) is an attempt, and only its non-landing branch opens
     /// with the explicit "the attempt IS made and it does not land" instruction: the branch's own clause ("the attempt
@@ -391,19 +491,27 @@ public static class ContractBuilder
     {
         var subjectRole = declared.SubjectRole;
         var subject = NameOf(request, subjectRole);
+        // The role whose action the beat stages. For the generated agenda shape it is the check subject; an authored
+        // OBSERVER beat names a different role as the subject (the person who might notice), while the initiator still
+        // performs the action. See ActorRole.
+        var actorRole = ActorRole(request.Storylet.Payload, subjectRole);
+        var actor = NameOf(request, actorRole);
         var facts = ReadBranchFacts(branch);
         var successFacts = ReadBranchFacts(successBranch);
         var factTypes = new HashSet<string>(facts.Select(fact => fact.FactType), StringComparer.Ordinal);
         var otherRole = PartnerRole(request.Storylet.Payload, subjectRole, facts);
         var other = otherRole is null ? null : NameOf(request, otherRole);
-        var action = ActionClause(successBranch, request.Storylet.Payload);
+        // The action the beat authors: the storylet's own first clause, else the success branch's. It is separate from
+        // the attempt wording because a non-landing attempt may name a state rather than an action.
+        var action = BeatAction(request.Storylet.Payload, successBranch);
+        var attemptAction = ActionClause(successBranch, request.Storylet.Payload);
         var clauses = new List<string>(2);
 
         if (!lands && BranchWording.IsAttemptClass(check.Class))
         {
             // The headline every non-landing ATTEMPT branch carries: it names who attempts and what the attempt is, so
             // "the attempt lands on nobody" can no longer be satisfied by omitting the attempt.
-            clauses.Add($"The attempt IS made and it does not land: {AttemptInstruction(subject, action)}");
+            clauses.Add($"The attempt IS made and it does not land: {AttemptInstruction(subject, attemptAction)}");
         }
 
         switch (check.Class)
@@ -411,14 +519,19 @@ public static class ContractBuilder
             case OutcomeClass.Perception:
             {
                 // A Perception branch decides the perceiver's noticing, not an attempt. The perceiver comes from the
-                // branch facts (`noticed{a, b}`: a perceives; `hides-knows{a, b}`: a hides and b is kept unaware),
-                // else from the counterpart. The check's subject is the actor being observed when the fact says so -
-                // the live wife.conceal case, where Becky hides the evening and Ken is who might notice.
-                var perceiverRole = PerceiverRole(request.Storylet.Payload, subjectRole, facts, successFacts);
+                // branch facts (`noticed{a, b}`: a perceives; `hides-knows{a, b}`: a hides and b is kept unaware), else
+                // from the observed actor, else from the actor's spouse or the counterpart. The authored observer shape
+                // makes the check subject the perceiver outright (the subject is NOT the actor); the generated agenda
+                // shape names the actor as the subject and leaves the noticing to someone else.
+                var perceiverRole = PerceiverRole(request, subjectRole, actorRole, facts, successFacts, lands, action);
                 var perceiver = perceiverRole is null ? subject : NameOf(request, perceiverRole);
                 var subjectIsPerceiver = perceiverRole is null
                     || string.Equals(perceiverRole, subjectRole, StringComparison.Ordinal);
-                var observed = subjectIsPerceiver ? other : subject;
+                // When the subject is the perceiver and the actor is someone else, the thing observed is the actor; a
+                // watching beat observes its counterpart, and a concealment observes the subject.
+                var observed = subjectIsPerceiver
+                    ? (Same(subjectRole, actorRole) ? other : actor)
+                    : subject;
                 var concealment = HasFact(facts, "hides-knows") || HasFact(successFacts, "hides-knows");
 
                 if (!lands)
@@ -426,33 +539,36 @@ public static class ContractBuilder
                     // Non-landing Perception: the perceiver does NOT notice. When the subject is the one being observed
                     // (a concealment) the concealment holds; when the subject IS the perceiver (a watchful beat) the
                     // moment simply goes unremarked. Never "the attempt goes nowhere": that told the writer the
-                    // opposite of what the dice decided, and the verifier then rejected the correct scene.
+                    // opposite of what the dice decided, and the verifier then rejected the correct scene. The
+                    // clause COMPOSES the actor's behaviour with the non-event, so neither half can be dropped.
+                    string nonNoticing;
                     if (subjectIsPerceiver)
                     {
-                        clauses.Add(other is null
+                        nonNoticing = observed is null
                             ? $"{subject} does not notice; the moment passes unremarked and nothing about it registers."
-                            : $"{subject} does not notice anything about {other}; the moment passes unremarked.");
+                            : $"{subject} does not notice anything about {observed}; the moment passes unremarked.";
                     }
                     else if (concealment)
                     {
-                        clauses.Add(
+                        nonNoticing =
                             $"{perceiver} does not notice what {subject} is hiding; the concealment holds and the moment "
-                            + "passes unremarked.");
+                            + "passes unremarked.";
                     }
                     else
                     {
-                        clauses.Add(
+                        nonNoticing =
                             $"{perceiver} does not notice; the moment passes unremarked and nothing about {subject} "
-                            + "registers.");
+                            + "registers.";
                     }
 
+                    clauses.Add(ComposeAction(actor, action, nonNoticing));
                     break;
                 }
 
                 var knowledge = KnowledgeClause(facts, perceiver, observed);
                 if (knowledge is not null)
                 {
-                    clauses.Add(knowledge);
+                    clauses.Add(ComposeAction(actor, action, knowledge));
                 }
                 else
                 {
@@ -508,11 +624,13 @@ public static class ContractBuilder
                 }
                 else
                 {
+                    // A crossing that did not land is a line that was not crossed, and the branch's own authored
+                    // must-include names WHY: the other party refused the advance, or the actor's own resolve held
+                    // (the temptation shape, wife.keep-distance: she chooses to keep her distance). The generic clause
+                    // therefore states only the outcome and never asserts a refusal the beat did not author.
                     clauses.Add(other is not null
-                        ? $"{subject} tries to cross the line with {other} and is refused; the advance is made and "
-                          + "turned back, and the line is not crossed."
-                        : $"{subject} tries to cross the line the beat names and is refused; the advance is made and "
-                          + "turned back, and the line is not crossed.");
+                        ? $"{subject} does not cross the line with {other}: the step is not taken, and the line holds."
+                        : $"{subject} does not cross the line the beat names: the step is not taken, and the line holds.");
                 }
 
                 break;
@@ -557,45 +675,308 @@ public static class ContractBuilder
         var all = new List<string>(branch.Contract.MustInclude.Count + clauses.Count);
         all.AddRange(branch.Contract.MustInclude);
         all.AddRange(clauses);
-        return new BranchDecision(all, clauses, factTypes);
+
+        // The action half of the composed contract. An attempt that fell flat issues its QUALIFIED form (the headline
+        // "tries ... and is refused"), never the raw success action, which is the contradiction A5-03 removed. A branch
+        // that did not land and whose decided outcome NEGATES the action - a Presence branch (the character is absent,
+        // the move does not happen) or a Perception branch (the perceiver does NOT notice) - must not carry the raw
+        // action at all: "The husband notices something that does not fit and begins to watch" beside "the noticing does
+        // not happen" is a contract NO prose can satisfy, and it killed the 2026-11-19 session at step 7 with two
+        // mutually exclusive must-include misses on the same branch. The decision and the actor's behaviour travel as
+        // resolved-outcome clauses instead (they are render instructions, not verifier-checked requirements); every
+        // branch that does not negate its action carries the authored action unchanged.
+        string? contractAction;
+        if (!lands && BranchWording.IsAttemptClass(check.Class))
+        {
+            contractAction = clauses[0];
+        }
+        else if (!lands && check.Class is OutcomeClass.Presence or OutcomeClass.Perception)
+        {
+            contractAction = null;
+        }
+        else
+        {
+            contractAction = action;
+        }
+
+        return new BranchDecision(all, clauses, factTypes, contractAction);
     }
 
     /// <summary>
-    /// The Perception perceiver's role: the role the branch fact names as the one who perceives, or the counterpart
-    /// when no fact names one.
+    /// The Perception perceiver's role: who the noticing (or its absence) belongs to.
     /// <para>
     /// The perception facts are actor-first (<c>noticed{a, b}</c>: a perceives b; likewise <c>discovered</c>,
     /// <c>suspected</c>, <c>evidence-found</c>, <c>near-discovery</c>). <c>hides-knows{a, b}</c> is the mirror: a knows
     /// and hides it, b is kept unaware, so b is who might notice. The taken branch is read first, then the branch the
     /// beat was trying to reach, because a non-landing branch often records only the refusal (advance-refused) while
-    /// the success branch names the perception. When no fact names a perceiver, the counterpart is the one who might
-    /// have noticed and the check's subject is the actor being observed; null when the beat has no counterpart at all.
+    /// the success branch names the perception.
+    /// </para>
+    /// <para>
+    /// The check subject is NOT automatically the perceiver. Two generated shapes exist:
+    /// <list type="bullet">
+    /// <item>The ordinary agenda shape names the initiator as the subject and as the first argument of the success
+    /// branch's <c>noticed</c> fact. For a beat whose action is a BEHAVIOUR (a withdrawal, a social move) the subject is
+    /// the ACTOR and the person who might notice is someone else: the actor's spouse when the session records one (the
+    /// person the withdrawal is hidden from), else the storylet's other principal (the counterpart).</item>
+    /// <item>The authored OBSERVER shape names a different role as the subject: the subject IS the perceiver and the
+    /// initiator performs the action. That role is the answer on BOTH branches, so the two outcomes cannot name
+    /// different perceivers.</item>
+    /// </list>
+    /// A beat whose action is itself a perception ("Watch the room...", "Keep half an eye on her...") keeps the
+    /// subject: there the subject genuinely is the perceiver, and a non-landing branch means she saw nothing.
     /// </para>
     /// </summary>
     private static string? PerceiverRole(
-        Storylet storylet,
+        ContractRequest request,
         string subjectRole,
+        string actorRole,
         IReadOnlyList<BranchFact> takenFacts,
-        IReadOnlyList<BranchFact> successFacts)
+        IReadOnlyList<BranchFact> successFacts,
+        bool lands,
+        string? action)
     {
-        foreach (var facts in new[] { takenFacts, successFacts })
+        var takenPerceiver = FactPerceiver(takenFacts);
+        var successPerceiver = FactPerceiver(successFacts);
+        var storylet = request.Storylet.Payload;
+        var counterpart = PartnerRole(storylet, subjectRole, takenFacts);
+        if (counterpart is null)
         {
-            foreach (var fact in facts)
-            {
-                if (PerceiverFactTypes.Contains(fact.FactType) && fact.Subject is not null)
-                {
-                    return fact.Subject;
-                }
+            counterpart = PartnerRole(storylet, subjectRole, successFacts);
+        }
 
-                if (string.Equals(fact.FactType, "hides-knows", StringComparison.Ordinal) && fact.Other is not null)
-                {
-                    return fact.Other;
-                }
+        if (lands)
+        {
+            // The check landed: the fact names who actually noticed, and that may legitimately be the subject.
+            if (successPerceiver is not null)
+            {
+                return successPerceiver;
+            }
+
+            if (takenPerceiver is not null)
+            {
+                return takenPerceiver;
+            }
+
+            if (counterpart is not null)
+            {
+                return counterpart;
+            }
+
+            return subjectRole;
+        }
+
+        if (takenPerceiver is not null && !Same(takenPerceiver, subjectRole))
+        {
+            return takenPerceiver;
+        }
+
+        if (successPerceiver is not null && !Same(successPerceiver, subjectRole))
+        {
+            return successPerceiver;
+        }
+
+        // The authored observer shape: the subject is a role distinct from the actor, so the subject is the declared
+        // perceiver and the non-noticing belongs to the subject on this branch too. This is checked before the
+        // behaviour/spouse fallback, which only answers when the subject IS the actor being observed.
+        if (!Same(subjectRole, actorRole))
+        {
+            return subjectRole;
+        }
+
+        // The only named perceiver is the check subject. For a watching beat that is the answer; for a behavioural
+        // beat it is the actor, and the non-noticing belongs to someone else.
+        if (IsPerceptionAction(action))
+        {
+            return subjectRole;
+        }
+
+        var spouse = SpouseRole(request, subjectRole);
+        if (spouse is not null && !Same(spouse, subjectRole))
+        {
+            return spouse;
+        }
+
+        if (counterpart is not null)
+        {
+            return counterpart;
+        }
+
+        return subjectRole;
+    }
+
+    /// <summary>The first perceiver the branch's facts name, or null. Mirrors <see cref="PerceiverFactTypes"/>.</summary>
+    private static string? FactPerceiver(IReadOnlyList<BranchFact> facts)
+    {
+        foreach (var fact in facts)
+        {
+            if (PerceiverFactTypes.Contains(fact.FactType) && fact.Subject is not null)
+            {
+                return fact.Subject;
+            }
+
+            if (string.Equals(fact.FactType, "hides-knows", StringComparison.Ordinal) && fact.Other is not null)
+            {
+                return fact.Other;
             }
         }
 
-        var counterpart = PartnerRole(storylet, subjectRole, takenFacts);
-        return counterpart is not null ? counterpart : PartnerRole(storylet, subjectRole, successFacts);
+        return null;
+    }
+
+    /// <summary>
+    /// The role whose action the beat stages: the storylet's initiator when it names one of the storylet's roles, else
+    /// the check subject. Usually they are the same and nothing changes. The authored observer shape makes them differ:
+    /// the initiator performs the action and the check subject is the observer who might notice it. Reading the action's
+    /// owner from the initiator is what keeps the composed clause from attributing the actor's behaviour to the observer.
+    /// </summary>
+    private static string ActorRole(Storylet storylet, string subjectRole)
+    {
+        var initiator = storylet.Initiator?.Role;
+        if (string.IsNullOrWhiteSpace(initiator))
+        {
+            return subjectRole;
+        }
+
+        foreach (var role in storylet.Roles)
+        {
+            if (string.Equals(role.Name, initiator, StringComparison.Ordinal))
+            {
+                return initiator;
+            }
+        }
+
+        return subjectRole;
+    }
+
+    /// <summary>
+    /// The role of <paramref name="role"/>'s spouse, from the session's couples. Returns the spouse's agent id when that
+    /// agent has no role in this storylet (a behavioural perception beat whose subject is the actor: the husband is a
+    /// cast member of the marriage but not a rendering role of the beat), but only when the caller supplied a display
+    /// name for him; with no name the caller falls back to the counterpart rather than putting a GUID in the prose. Null
+    /// when the session records no spouse for the actor.
+    /// </summary>
+    private static string? SpouseRole(ContractRequest request, string role)
+    {
+        if (request.Spouses is null || request.Spouses.Count == 0)
+        {
+            return null;
+        }
+
+        if (!request.Bindings.TryGetValue(role, out var agentId)
+            || !request.Spouses.TryGetValue(agentId, out var spouseAgentId)
+            || string.IsNullOrWhiteSpace(spouseAgentId))
+        {
+            return null;
+        }
+
+        foreach (var binding in request.Bindings)
+        {
+            if (string.Equals(binding.Value, spouseAgentId, StringComparison.Ordinal))
+            {
+                return binding.Key;
+            }
+        }
+
+        // The spouse is a cast member but not a role of this storylet (the live wife.keep-distance: the husband is not
+        // one of the beat's rendering roles). Name the agent id only when the caller supplied its display name; an id
+        // in the prose would be worse than falling back to the counterpart.
+        if (request.AgentDisplayNames is not null
+            && request.AgentDisplayNames.TryGetValue(spouseAgentId, out var displayName)
+            && !string.IsNullOrWhiteSpace(displayName))
+        {
+            return spouseAgentId;
+        }
+
+        return null;
+    }
+
+    private static bool Same(string left, string right)
+        => string.Equals(left, right, StringComparison.Ordinal);
+
+    /// <summary>
+    /// Whether the authored action is itself an act of perceiving (watching, noticing, looking). That is the line
+    /// between a Perception check whose subject really is the perceiver and one whose subject is the actor being
+    /// observed. Deliberately a small, deterministic verb list: the alternative is a parser, and guessing wrong in the
+    /// other direction (treating a watcher as an actor) would name a character the beat never puts in the scene.
+    /// </summary>
+    private static bool IsPerceptionAction(string? action)
+    {
+        if (string.IsNullOrWhiteSpace(action))
+        {
+            return false;
+        }
+
+        var words = action.Trim().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length > 0 && PerceptionActionVerbs.Contains(WordOf(words[0])))
+        {
+            return true;
+        }
+
+        // "Keep half an eye on her..." / "keep an eye on him" is a looking action whose first word is not a perception
+        // verb, while "keep her distance" / "keep the conversation easy" is not.
+        return action.Contains("eye on", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// The beat's authored action: the storylet's own first must-include clause, else the success branch's. The
+    /// storylet's clause is preferred because it is the beat, while a branch's clause may name the outcome of the
+    /// checked act ("The fantasy is raised") rather than the act itself.
+    /// </summary>
+    private static string? BeatAction(Storylet storylet, StoryletOutcome successBranch)
+    {
+        foreach (var clause in storylet.Contract.MustInclude)
+        {
+            if (!string.IsNullOrWhiteSpace(clause))
+            {
+                // Keep the authored clause verbatim (its full stop is part of the sentence the pack authors).
+                return clause;
+            }
+        }
+
+        foreach (var clause in successBranch.Contract.MustInclude)
+        {
+            if (!string.IsNullOrWhiteSpace(clause))
+            {
+                return clause;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The actor's behaviour composed with the class clause. The action is quoted in the imperative the pack authors
+    /// ("Stay on the far side of the room...") after "What {subject} does:" rather than conjugated, so no grammar
+    /// heuristic can garble a clause whose later verbs or objects it does not know. The composed clause is the
+    /// Perception branch's BOTH HALVES: what the actor does and whose noticing did not happen.
+    /// </summary>
+    private static string ComposeAction(string subject, string? action, string outcome)
+    {
+        if (string.IsNullOrWhiteSpace(action))
+        {
+            return outcome;
+        }
+
+        var text = action.Trim();
+        if (text.EndsWith('.'))
+        {
+            text = text[..^1];
+        }
+
+        return $"What {subject} does: {text}. {outcome}";
+    }
+
+    private static void AddDistinct(List<string> target, string clause)
+    {
+        if (string.IsNullOrWhiteSpace(clause))
+        {
+            return;
+        }
+
+        if (!target.Contains(clause, StringComparer.Ordinal))
+        {
+            target.Add(clause);
+        }
     }
 
     /// <summary>
@@ -962,6 +1343,78 @@ public static class ContractBuilder
                 && clause.Contains("confession of the affair", StringComparison.OrdinalIgnoreCase));
     }
 
+    /// <summary>
+    /// The must-include instructions for the rung the beat renders at: the storylet's per-rung set when it declares one
+    /// for this rung, else the storylet's single set (iteration 7).
+    /// </summary>
+    private static IReadOnlyList<string> MustIncludeForRung(StoryletContract contract, int rung)
+    {
+        if (contract.MustIncludeByRung is { Count: > 0 } byRung
+            && byRung.TryGetValue(rung, out var clues)
+            && clues.Count > 0)
+        {
+            return clues;
+        }
+
+        return contract.MustInclude;
+    }
+
+    /// <summary>
+    /// The forbidden-content half of an <c>exclusivePair</c> beat: nobody else touches either of them or takes either
+    /// part. It lives on <see cref="BeatContract.MustNot"/> because it describes something that must NOT happen - the
+    /// writer's prose cannot "contain" an absence, which is why must-include could never verify it. The same clause
+    /// states, in the same breath, that bystanders are allowed: a low rung may happen in a public room, and a watching
+    /// husband is a witness, not a participant. The ladder converter authors this same string into each ladder
+    /// storylet's contract; <see cref="BeatContract"/> construction de-duplicates it when both carry it.
+    /// </summary>
+    public const string ExclusivePairProhibition =
+        "No other character touches either of them, joins in, or takes either part; others may be present and may watch "
+        + "or look away.";
+
+    /// <summary>
+    /// The positive half of an <c>exclusivePair</c> beat, for the must-include channel: who the pair are, named in the
+    /// display names the writer will use, so the intimacy cannot be handed to another character. It is a statement the
+    /// prose can satisfy WITH bystanders in the room ("the charged moment belongs to the two of them"), unlike the old
+    /// "no other character present takes either part", which required an absence.
+    /// </summary>
+    private static string ExclusivePairClause(
+        ContractRequest request,
+        StoryletRole role,
+        IReadOnlyList<StoryletRole> roles)
+    {
+        var partner = roles.FirstOrDefault(other => !string.Equals(other.Name, role.Name, StringComparison.Ordinal));
+        if (partner is null)
+        {
+            return "In this beat the intimacy belongs to the two characters it stages: the charged moment happens "
+                + "between them, and a witness may be present and may watch.";
+        }
+
+        return $"In this beat the intimacy is between {NameOf(request, role.Name)} and {NameOf(request, partner.Name)}: "
+            + "they are the pair the charged moment happens between, and a witness may be present and may watch.";
+    }
+
+    /// <summary>
+    /// The must-include clause for a character the beat's declared movement brings into the scene. It names the arrival
+    /// as staged action ("comes to her", "walks in") rather than a state ("is in the room"), because the movement is
+    /// committed with the beat and the reader must see it happen rather than infer a teleport.
+    /// </summary>
+    private static string ArrivalClause(string name)
+        => $"{name} arrives in this scene during the beat: show the approach and the moment of arriving, not {name} "
+            + "already in place.";
+
+    /// <summary>
+    /// The must-include clause for a character a RELOCATING beat takes somewhere else (a storylet that declares
+    /// <c>relocation</c>, added 2026-11-19). It names the destination and asks for the leaving as well as the arrival,
+    /// because the relocation is a decision and a walk: a scene that opens with the pair already alone in another room
+    /// has skipped the only part of the beat that shows the escalation choosing privacy.
+    /// </summary>
+    private static string RelocationClause(string name, string? place)
+    {
+        var where = string.IsNullOrWhiteSpace(place) ? "somewhere private" : place;
+        return $"{name} leaves where this beat started and goes to {where} during it: show the leaving, the walk and the "
+            + $"moment of arriving there, not a cut to a new place.";
+    }
+
     private static string NameOf(ContractRequest request, string roleOrAgentId)
     {
         if (request.Bindings.TryGetValue(roleOrAgentId, out var agentId))
@@ -991,7 +1444,8 @@ public static class ContractBuilder
     private sealed record BranchDecision(
         IReadOnlyList<string> Clauses,
         IReadOnlyList<string> PlayableClauses,
-        IReadOnlySet<string> FactTypes);
+        IReadOnlySet<string> FactTypes,
+        string? ContractAction);
 
     private static readonly Regex FactEffect = new(
         @"fact\(\s*'(?<fact>[^']+)'\s*,\s*\{(?<args>[^{}]*)\}",
@@ -1017,6 +1471,17 @@ public static class ContractBuilder
         "suspected",
         "evidence-found",
         "near-discovery",
+    };
+
+    /// <summary>
+    /// The verbs an authored action can open with when the action itself is perceiving. Used only to decide whether a
+    /// Perception check's subject is the perceiver (a watching beat) or the actor whose behaviour might be noticed (the
+    /// live <c>wife.keep-distance</c>). See <see cref="IsPerceptionAction"/>.
+    /// </summary>
+    private static readonly HashSet<string> PerceptionActionVerbs = new(StringComparer.Ordinal)
+    {
+        "watch", "notice", "observe", "see", "look", "listen", "hear",
+        "spot", "study", "scan", "survey", "monitor", "spy", "peek", "glimpse", "eye", "check", "search",
     };
 
     private static readonly string[] DisclosureFactTypes =

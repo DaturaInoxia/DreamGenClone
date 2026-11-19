@@ -452,6 +452,143 @@ public sealed class FactReconcilerTests
         Assert.Equal("DRAMA-CFG-001", ex.Code);
     }
 
+    /// <summary>
+    /// The PAIR RULE (iteration 6). A beat that writes a fact FOR a bound pair cannot have that fact read from prose
+    /// about ANOTHER pair. Measured defect: session <c>iter5b-nymph-42</c> beat 21 bound the ladder's <c>other</c> role to
+    /// Dean, the prose made Ken the lover, the extraction reported <c>intimacy-step(a=Ken, b=Becky)</c> as an ordinary
+    /// ADDITION, and the engine still committed the rung's <c>intimacy-step(a=Becky, b=Dean, code=1e)</c>. The prose fact
+    /// for the other pair is a CONTRADICTION of the pair the beat staged, so it is rejected and the step-blocking
+    /// violation is a repairable contradiction.
+    /// </summary>
+    [Fact]
+    public void ProseFactForAnotherPair_ContradictsThePairTheBeatStages()
+    {
+        var result = FactReconciler.Reconcile(new ReconciliationRequest(
+            Plan(),
+            [
+                DramaVerifyFixtures.Fact(
+                    "becky",
+                    "fact.pair",
+                    evidence: "Ken's hand closes over hers",
+                    args: PairArgs("becky", "ken")),
+            ],
+            [DramaVerifyFixtures.FactType("fact.pair", OutcomeClass.Crossing)],
+            DramaVerifyFixtures.Verified(),
+            DramaVerifyFixtures.Policy(),
+            PlannedFacts: [new PlannedFactPair("fact.pair", "becky", "dean")]));
+
+        var violation = Assert.Single(result.Violations);
+        Assert.Contains("another pair", violation.Evidence, StringComparison.Ordinal);
+        Assert.Single(result.Rejected);
+        Assert.Empty(result.Accepted);
+    }
+
+    /// <summary>The same fact for the STAGED pair is an ordinary prose fact: the rule must not reject honest prose.</summary>
+    [Fact]
+    public void ProseFactForTheStagedPair_IsAccepted()
+    {
+        var result = FactReconciler.Reconcile(new ReconciliationRequest(
+            Plan(),
+            [
+                DramaVerifyFixtures.Fact(
+                    "becky",
+                    "fact.pair",
+                    args: PairArgs("becky", "dean")),
+            ],
+            [DramaVerifyFixtures.FactType("fact.pair", OutcomeClass.Crossing)],
+            DramaVerifyFixtures.Verified(),
+            DramaVerifyFixtures.Policy(),
+            PlannedFacts: [new PlannedFactPair("fact.pair", "becky", "dean")]));
+
+        Assert.Empty(result.Violations);
+        Assert.Single(result.Accepted);
+    }
+
+    /// <summary>The staged pair, in the other argument order, is still the same pair.</summary>
+    [Fact]
+    public void ProseFactForTheStagedPairInReverseOrder_IsAccepted()
+    {
+        var result = FactReconciler.Reconcile(new ReconciliationRequest(
+            Plan(),
+            [
+                DramaVerifyFixtures.Fact(
+                    "becky",
+                    "fact.pair",
+                    args: PairArgs("dean", "becky")),
+            ],
+            [DramaVerifyFixtures.FactType("fact.pair", OutcomeClass.Crossing)],
+            DramaVerifyFixtures.Verified(),
+            DramaVerifyFixtures.Policy(),
+            PlannedFacts: [new PlannedFactPair("fact.pair", "becky", "dean")]));
+
+        Assert.Empty(result.Violations);
+        Assert.Single(result.Accepted);
+    }
+
+    /// <summary>A beat that stages no pair writes no pair fact: the rule is silent for every other storylet.</summary>
+    [Fact]
+    public void ProseFactForAnotherPair_IsAnAdditionWhenTheBeatStagesNoPair()
+    {
+        var result = FactReconciler.Reconcile(new ReconciliationRequest(
+            Plan(),
+            [
+                DramaVerifyFixtures.Fact(
+                    "becky",
+                    "fact.pair",
+                    args: PairArgs("becky", "ken")),
+            ],
+            [DramaVerifyFixtures.FactType("fact.pair", OutcomeClass.Crossing)],
+            DramaVerifyFixtures.Verified(),
+            DramaVerifyFixtures.Policy(),
+            PlannedFacts: []));
+
+        Assert.Empty(result.Violations);
+    }
+
+    /// <summary>
+    /// ITERATION 11, stage 2: the refused-outcome class the plan can absorb. Every rejecting violation must be one of
+    /// these, and the deviation names the code, the refused decision and the prose fragment. Measured driver: four
+    /// sessions in iteration 10 died on exactly this shape after three repair passes.
+    /// </summary>
+    [Fact]
+    public void CommittableDeviations_AreOnlyRefusedOutcomeContradictions()
+    {
+        var fact = DramaVerifyFixtures.Fact("becky", "fact.crossing", evidence: "her lips came to his");
+        var refused = new ProseContradiction(
+            new VerificationViolation("becky", VerificationClass.Crossing, "proseContradiction: refused"),
+            fact,
+            CheckId: "kiss",
+            RefusedOutcomeId: "falls-flat",
+            MustNotClause: null);
+        var forbidden = new ProseContradiction(
+            new VerificationViolation("becky", VerificationClass.Crossing, "proseContradiction: mustNot"),
+            fact,
+            CheckId: null,
+            RefusedOutcomeId: null,
+            MustNotClause: "no lips meet");
+
+        // The refused-outcome shape is absorbable and its evidence carries the code and the fragment.
+        Assert.True(ProseDeviations.IsRefusedOutcomeShown(refused));
+        Assert.False(ProseDeviations.IsRefusedOutcomeShown(forbidden));
+        var committable = ProseDeviations.Committable([refused], [refused.Violation]);
+        Assert.Single(committable);
+        var evidence = ProseDeviations.Evidence(refused);
+        Assert.Contains("DRAMA-EXT-010", evidence, StringComparison.Ordinal);
+        Assert.Contains("kiss", evidence, StringComparison.Ordinal);
+        Assert.Contains("her lips came to his", evidence, StringComparison.Ordinal);
+
+        // A pass that also carries an unabsorbable contradiction is NOT eligible: it keeps today's behaviour.
+        Assert.Empty(ProseDeviations.Committable([refused, forbidden], [refused.Violation, forbidden.Violation]));
+        Assert.Empty(ProseDeviations.Committable([forbidden], [forbidden.Violation]));
+    }
+
+    private static SortedDictionary<string, object> PairArgs(string a, string b)
+        => new(StringComparer.Ordinal)
+        {
+            ["a"] = a,
+            ["b"] = b,
+        };
+
     private static StepPlan Plan(params ResolvedCheck[] checks)
         => DramaVerifyFixtures.Plan(checks: checks);
 

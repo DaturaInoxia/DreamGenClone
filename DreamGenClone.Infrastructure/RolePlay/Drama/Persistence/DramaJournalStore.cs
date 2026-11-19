@@ -264,39 +264,51 @@ public sealed class DramaJournalStore : IDramaJournalStore
 
         await using var connection = await OpenConnectionAsync(cancellationToken);
         await using var command = connection.CreateCommand();
+        // Journal order is insertion order (rowid). Do NOT ask SQLite for `ORDER BY rowid` here: the plan uses
+        // IX_DramaLlmCalls_Session_Step and then a TEMP B-TREE, and these rows carry the full prompts and responses
+        // (~2.3MB by the twelfth beat). Once that sorter spills, it opens a temp file, and a process whose SQLite temp
+        // directory is unwritable (container/read-only tmp, full disk, confined runner) fails with
+        // `SQLite Error 14: unable to open database file` - the measured DRAMA-PRJ-001 at beat 12/13. The rowid is read
+        // as a column instead and the (small, session-scoped) result is ordered in memory: no SQL sort, no temp file.
         command.CommandText = """
-            SELECT CallId, SessionId, StepId, Role, Purpose, Attempt, ModelIdentifier, ProviderName,
+            SELECT rowid, CallId, SessionId, StepId, Role, Purpose, Attempt, ModelIdentifier, ProviderName,
                    RequestJson, ResponseText, ParsedJson, DurationMs, CreatedUtc, CompactedUtc
             FROM DramaLlmCalls
-            WHERE SessionId = $sessionId
-            ORDER BY rowid ASC;
+            WHERE SessionId = $sessionId;
             """;
         command.Parameters.AddWithValue("$sessionId", sessionId);
 
-        var results = new List<DramaLlmCallRecord>();
+        var results = new List<(long RowId, DramaLlmCallRecord Call)>();
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
         {
-            results.Add(new DramaLlmCallRecord(
-                reader.GetString(0),
+            results.Add((reader.GetInt64(0), new DramaLlmCallRecord(
                 reader.GetString(1),
                 reader.GetString(2),
                 reader.GetString(3),
                 reader.GetString(4),
-                reader.GetInt32(5),
-                reader.GetString(6),
+                reader.GetString(5),
+                reader.GetInt32(6),
                 reader.GetString(7),
-                reader.IsDBNull(8) ? null : reader.GetString(8),
-                reader.GetString(9),
-                reader.IsDBNull(10) ? null : reader.GetString(10),
-                reader.GetInt32(11),
-                DateTime.Parse(reader.GetString(12), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
-                reader.IsDBNull(13)
+                reader.GetString(8),
+                reader.IsDBNull(9) ? null : reader.GetString(9),
+                reader.GetString(10),
+                reader.IsDBNull(11) ? null : reader.GetString(11),
+                reader.GetInt32(12),
+                DateTime.Parse(reader.GetString(13), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
+                reader.IsDBNull(14)
                     ? null
-                    : DateTime.Parse(reader.GetString(13), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind)));
+                    : DateTime.Parse(reader.GetString(14), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind))));
         }
 
-        return results;
+        results.Sort(static (left, right) => left.RowId.CompareTo(right.RowId));
+        var calls = new List<DramaLlmCallRecord>(results.Count);
+        foreach (var (_, call) in results)
+        {
+            calls.Add(call);
+        }
+
+        return calls;
     }
 
     public async Task WriteSnapshotAsync(DramaState state, CancellationToken cancellationToken = default)
@@ -417,32 +429,49 @@ public sealed class DramaJournalStore : IDramaJournalStore
 
         await using var connection = await OpenConnectionAsync(cancellationToken);
         await using var command = connection.CreateCommand();
+        // Same rule as LoadLlmCallsAsync: keep the journal order (step, then insertion) in memory rather than asking
+        // SQLite for an ORDER BY that can build a TEMP B-TREE and spill to a temp file (SQLite Error 14 on a confined
+        // process). A fact row also carries its evidence span, so the sorter is not free.
         command.CommandText = """
-            SELECT FactId, SessionId, StepIndex, FactTypeId, ArgsJson, Provenance, Channel,
+            SELECT rowid, FactId, SessionId, StepIndex, FactTypeId, ArgsJson, Provenance, Channel,
                    Truth, ClockMinute, IsMilestone, PlannedCheckId, EvidenceSpan
             FROM DramaFacts
-            WHERE SessionId = $sessionId
-            ORDER BY StepIndex ASC, rowid ASC;
+            WHERE SessionId = $sessionId;
             """;
         command.Parameters.AddWithValue("$sessionId", sessionId);
 
-        var results = new List<DramaFactRecord>();
+        var rows = new List<(int StepIndex, long RowId, DramaFactRecord Fact)>();
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
         {
-            results.Add(new DramaFactRecord(
-                reader.GetString(0),
-                reader.GetString(1),
-                reader.GetInt32(2),
-                reader.GetString(3),
-                reader.GetString(4),
-                reader.GetString(5),
-                reader.GetString(6),
-                reader.GetInt32(7) != 0,
-                reader.GetInt32(8),
-                reader.GetInt32(9) != 0,
-                reader.IsDBNull(10) ? null : reader.GetString(10),
-                reader.IsDBNull(11) ? null : reader.GetString(11)));
+            rows.Add((
+                reader.GetInt32(3),
+                reader.GetInt64(0),
+                new DramaFactRecord(
+                    reader.GetString(1),
+                    reader.GetString(2),
+                    reader.GetInt32(3),
+                    reader.GetString(4),
+                    reader.GetString(5),
+                    reader.GetString(6),
+                    reader.GetString(7),
+                    reader.GetInt32(8) != 0,
+                    reader.GetInt32(9),
+                    reader.GetInt32(10) != 0,
+                    reader.IsDBNull(11) ? null : reader.GetString(11),
+                    reader.IsDBNull(12) ? null : reader.GetString(12))));
+        }
+
+        rows.Sort(static (left, right) =>
+        {
+            var byStep = left.StepIndex.CompareTo(right.StepIndex);
+            return byStep != 0 ? byStep : left.RowId.CompareTo(right.RowId);
+        });
+
+        var results = new List<DramaFactRecord>(rows.Count);
+        foreach (var (_, _, fact) in rows)
+        {
+            results.Add(fact);
         }
 
         return results;
@@ -551,6 +580,49 @@ public sealed class DramaJournalStore : IDramaJournalStore
 
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         return await reader.ReadAsync(cancellationToken) ? ReadSnapshot(reader) : null;
+    }
+
+    public async Task<IReadOnlyList<DramaSnapshotRecord>> LoadRecentSnapshotsAsync(
+        string sessionId,
+        int maxStepIndex,
+        int count,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(sessionId))
+            throw new ArgumentException("SessionId is required.", nameof(sessionId));
+        if (maxStepIndex < 0)
+            throw new ArgumentOutOfRangeException(nameof(maxStepIndex), maxStepIndex, "A step index is never negative.");
+        if (count < 0)
+            throw new ArgumentOutOfRangeException(nameof(count), count, "A snapshot count is never negative.");
+
+        if (count == 0)
+        {
+            return [];
+        }
+
+        await using var connection = await OpenConnectionAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT SessionId, StepIndex, StateHash, StateJson, CreatedUtc
+            FROM DramaStateSnapshots
+            WHERE SessionId = $sessionId AND StepIndex <= $maxStepIndex
+            ORDER BY StepIndex DESC
+            LIMIT $count;
+            """;
+        command.Parameters.AddWithValue("$sessionId", sessionId);
+        command.Parameters.AddWithValue("$maxStepIndex", maxStepIndex);
+        command.Parameters.AddWithValue("$count", count);
+
+        var snapshots = new List<DramaSnapshotRecord>(count);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            snapshots.Add(ReadSnapshot(reader));
+        }
+
+        // The query walks backwards so LIMIT keeps the NEWEST rows; the caller reads history oldest first.
+        snapshots.Reverse();
+        return snapshots;
     }
 
     public async Task TruncateAsync(string sessionId, int stepIndex, CancellationToken cancellationToken = default)

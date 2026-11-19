@@ -81,6 +81,13 @@ public sealed record ActorView(
 /// <para>
 /// <see cref="SceneLocationId"/> is the step's scene location, exactly as the state committer uses it: a public fact is
 /// attributed to that location because <see cref="Fact"/> does not persist a location of its own (DATA-MODEL 6.3).
+/// It is also the place every view is built for: the beat commits in this place after any declared movement, so a view
+/// must describe it even when the pre-commit state still holds an arriving character at the place he left.
+/// </para>
+/// <para>
+/// <see cref="ArrivedAgentIds"/> are the agents the plan's own declared movement brings into the scene. The movement
+/// commits with the beat, so they are present for the beat's views even though the pre-commit state still places them
+/// at their old location; the state updates when the step commits, after verification.
 /// </para>
 /// </summary>
 public sealed record ViewRequest(
@@ -95,7 +102,8 @@ public sealed record ViewRequest(
     HistoryWindow Window,
     IReadOnlyDictionary<string, string> Voices,
     IReadOnlyList<FactTypeEntry> FactTypes,
-    ScenarioSetup Setup);
+    ScenarioSetup Setup,
+    IReadOnlyList<string>? ArrivedAgentIds = null);
 
 /// <summary>
 /// B-170 T-S2-34 / ARCHITECTURE-V2 sections 12.1-12.2: builds one <see cref="ActorView"/> per rendering position from
@@ -214,20 +222,26 @@ public static class ViewBuilder
             lastStep = fact.StepIndex;
         }
 
+        // The view is built for the place the BEAT commits in, not the place the pre-commit state still has the agent
+        // at. A plan that moves/relocates characters records that movement as committed with the beat, and the state
+        // applies it after verification; reading only agent.LocationId here left an arrived character's prompt in the
+        // room he had left ("Location: guest-room / Present: no one else") while the scene he was rendered in was the
+        // living-room party. Measured live in session 0ebe1b6b, step 3.
         var present = new List<PresentAgent>();
-        if (agent.LocationId is not null)
+        foreach (var pair in request.State.Agents)
         {
-            foreach (var pair in request.State.Agents)
+            if (string.Equals(pair.Key, agent.AgentId, StringComparison.Ordinal))
             {
-                if (string.Equals(pair.Key, agent.AgentId, StringComparison.Ordinal))
-                {
-                    continue;
-                }
+                continue;
+            }
 
-                if (string.Equals(pair.Value.LocationId, agent.LocationId, StringComparison.Ordinal))
-                {
-                    present.Add(new PresentAgent(pair.Value.AgentId, pair.Value.DisplayName, pair.Value.Role));
-                }
+            var inScene = string.Equals(pair.Value.LocationId, request.SceneLocationId, StringComparison.Ordinal)
+                || IsRenderingPosition(request, pair.Key)
+                || (request.ArrivedAgentIds is not null
+                    && request.ArrivedAgentIds.Contains(pair.Key, StringComparer.Ordinal));
+            if (inScene)
+            {
+                present.Add(new PresentAgent(pair.Value.AgentId, pair.Value.DisplayName, pair.Value.Role));
             }
         }
 
@@ -278,7 +292,7 @@ public static class ViewBuilder
             agent.AgentId,
             position.Control,
             frame,
-            agent.LocationId,
+            request.SceneLocationId,
             present,
             history,
             beliefs,
@@ -393,6 +407,19 @@ public static class ViewBuilder
         }
 
         return null;
+    }
+
+    private static bool IsRenderingPosition(ViewRequest request, string agentId)
+    {
+        foreach (var position in request.Positions)
+        {
+            if (string.Equals(position.AgentId, agentId, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static bool Perceives(

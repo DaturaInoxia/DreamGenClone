@@ -195,6 +195,24 @@ public interface IImageIdentityEditService
         ImageEditSubject subject, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// The model that PRODUCED the subject image, as its own row records it, or <c>null</c> when the store has none.
+    ///
+    /// <para>
+    /// This is the pairing key for opening an identity pass on the checkpoint that rendered the frame instead of on
+    /// whatever the editor default happens to be. A face correction re-encodes and re-decodes the WHOLE frame, so a
+    /// different family (its own VAE, its own text encoder) re-textures every pixel the pass promises to preserve —
+    /// which is why the source's own checkpoint is the honest default and a different one is an explicit choice.
+    /// </para>
+    ///
+    /// <para>
+    /// Null is a real answer, not a gap: an uploaded photo was not rendered by any checkpoint. The surface then keeps
+    /// the editor model it already had, and says so.
+    /// </para>
+    /// </summary>
+    Task<string?> GetSourceModelIdAsync(
+        ImageEditSubject subject, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Runs the face-only identity correction. <paramref name="editorModelId"/> is the model the editor
     /// form selected — the same decision every other run of that form carries — so the identity run can
     /// never resolve an editor model the user did not choose.

@@ -1,0 +1,231 @@
+@using DreamGenClone.Application.RolePlay.Drama
+@using DreamGenClone.Domain.RolePlay.Drama
+@using DreamGenClone.Web.Application.RolePlay.Drama.Journal
+
+@* PART 1: what the Director decided, read from the step's own journal columns. Everything is compact and collapsible;
+   the raw JSON views below the panel stay the diagnostic fallback. *@
+<div class="border rounded p-2 my-2 small" data-testid="director-panel">
+    <div class="fw-semibold">Director</div>
+
+    <dl class="row mb-2 mt-1">
+        <dt class="col-sm-2">Storylet</dt>
+        <dd class="col-sm-10"><strong>@Dash(View.StoryletId)</strong></dd>
+        <dt class="col-sm-2">Place</dt>
+        <dd class="col-sm-10">@Dash(View.SceneLocationId)</dd>
+        <dt class="col-sm-2">Staged</dt>
+        <dd class="col-sm-10">@Names(View.Staged)</dd>
+    </dl>
+
+    <details class="mt-2">
+        <summary>Candidates (@View.Candidates.Count) — ranked by salience</summary>
+        @if (View.Candidates.Count == 0)
+        {
+            <div class="text-muted">-</div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-sm table-striped align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Storylet</th>
+                            <th>Status</th>
+                            <th>Intention strength</th>
+                            <th>Interest</th>
+                            <th>Envelope fit</th>
+                            <th>Tendency bias</th>
+                            <th>Salience</th>
+                            <th>Failed</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @for (var i = 0; i < View.Candidates.Count; i++)
+                        {
+                            var candidate = View.Candidates[i];
+                            <tr>
+                                <td>@(i + 1)</td>
+                                <td>
+                                    <strong>@candidate.StoryletId</strong>
+                                    @if (candidate.Bindings.Count > 0)
+                                    {
+                                        <div class="text-muted">@Bindings(candidate.Bindings)</div>
+                                    }
+                                </td>
+                                <td>
+                                    @if (candidate.Chosen)
+                                    {
+                                        <span class="badge text-bg-primary">chosen</span>
+                                    }
+                                    @if (candidate.Eligible)
+                                    {
+                                        <span class="badge text-bg-success">eligible</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge text-bg-secondary">ineligible</span>
+                                    }
+                                </td>
+                                <td>@Number(candidate.Terms.IntentionStrength)</td>
+                                <td>@Number(candidate.Terms.Interest)</td>
+                                <td>@Number(candidate.Terms.EnvelopeFit)</td>
+                                <td>@Number(candidate.Terms.TendencyBias)</td>
+                                <td><strong>@Number(candidate.Terms.Salience)</strong></td>
+                                <td>@TextList(candidate.Failed)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </details>
+
+    <details class="mt-2">
+        <summary>Contract and resolved outcome</summary>
+        @if (View.Contracts.Count == 0)
+        {
+            <div class="text-muted">-</div>
+        }
+        else
+        {
+            foreach (var contract in View.Contracts)
+            {
+                <div class="border-top pt-1 mt-1">
+                    <div><strong>@contract.DisplayName</strong> <span class="text-muted">(@contract.AgentId)</span></div>
+                    <div>Must include: @TextList(contract.MustInclude)</div>
+                    <div>Must not: @TextList(contract.MustNot)</div>
+                    @if (contract.Outcomes.Count == 0)
+                    {
+                        <div>Resolved outcome: -</div>
+                    }
+                    else
+                    {
+                        foreach (var outcome in contract.Outcomes)
+                        {
+                            <div>
+                                Resolved outcome: check '<strong>@outcome.CheckId</strong>'
+                                · class @outcome.Class
+                                · branch '<strong>@outcome.Branch</strong>'
+                                @if (outcome.AlternativeBranch is not null)
+                                {
+                                    <text>(not '@outcome.AlternativeBranch')</text>
+                                }
+                                · lands @(outcome.Lands ? "yes" : "no")
+                            </div>
+                        }
+                    }
+                </div>
+            }
+        }
+    </details>
+
+    <details class="mt-2">
+        <summary>Checks (@View.Checks.Count)</summary>
+        @if (View.Checks.Count == 0)
+        {
+            <div class="text-muted">-</div>
+        }
+        else
+        {
+            foreach (var check in View.Checks)
+            {
+                <div>
+                    Check '<strong>@check.CheckId</strong>'
+                    · class @check.Class
+                    · subject @check.SubjectDisplayName
+                    · propensity @check.Propensity
+                    · draw @Number(check.Draw)
+                    · branch '@check.Branch'
+                    @if (check.AlternativeBranch is not null)
+                    {
+                        <text>(not '@check.AlternativeBranch')</text>
+                    }
+                    · lands @(check.Lands ? "yes" : "no")
+                </div>
+            }
+        }
+    </details>
+
+    <details class="mt-2">
+        <summary>Facts committed (@View.Facts.Count)</summary>
+        @if (View.Facts.Count == 0)
+        {
+            <div class="text-muted">-</div>
+        }
+        else
+        {
+            <ul class="list-unstyled mb-0">
+                @foreach (var fact in View.Facts)
+                {
+                    <li>
+                        <strong>@fact.FactTypeId</strong>
+                        @if (fact.Arguments != "-")
+                        {
+                            <span>(@fact.Arguments)</span>
+                        }
+                        <span class="text-muted">@fact.Channel · @fact.Provenance</span>
+                    </li>
+                }
+            </ul>
+        }
+    </details>
+
+    <details class="mt-2">
+        <summary>Withheld effects and deviations</summary>
+        <div><strong>Withheld outcomes:</strong> @Notes(View.WithheldOutcomes)</div>
+        <div><strong>Deviations:</strong> @Notes(View.Deviations)</div>
+        <div><strong>Violations:</strong> @Notes(View.Violations)</div>
+        <div><strong>Presence rejections:</strong> @Notes(View.PresenceRejections)</div>
+        <div>
+            <strong>Extraction:</strong>
+            @if (View.ExtractionUnusableCode is null)
+            {
+                <text>-</text>
+            }
+            else
+            {
+                <code>@View.ExtractionUnusableCode</code> <span>@View.ExtractionUnusableReason</span>
+            }
+        </div>
+    </details>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public DramaStepRecord Step { get; set; } = default!;
+
+    /// <summary>The state's agent display names, so the panel says "Becky", not an agent GUID.</summary>
+    [Parameter] public IReadOnlyDictionary<string, string>? DisplayNames { get; set; }
+
+    private DirectorPanelView View { get; set; } = default!;
+
+    protected override void OnParametersSet()
+    {
+        try
+        {
+            View = DirectorPanelViewBuilder.Build(Step, DisplayNames);
+        }
+        catch (DramaConfigurationException)
+        {
+            // A journaled column that is present but unreadable is a named DRAMA-JRN-001 error. The inspector is read-only:
+            // it shows the panel as "-" rather than failing the page, exactly as it does for a step that predates a field.
+            View = DirectorPanelViewBuilder.Empty;
+        }
+    }
+
+    private static string Dash(string? value) => string.IsNullOrWhiteSpace(value) ? "-" : value;
+
+    private static string Number(decimal value) => DirectorPanelViewBuilder.Number(value);
+
+    private static string TextList(IReadOnlyList<string> values) => values.Count == 0 ? "-" : string.Join(" | ", values);
+
+    private static string Names(IReadOnlyList<DirectorStagedView> staged)
+        => staged.Count == 0 ? "-" : string.Join(", ", staged.Select(person => person.DisplayName));
+
+    private static string Bindings(IReadOnlyDictionary<string, string> bindings)
+        => string.Join(", ", bindings.Select(pair => pair.Key + "=" + pair.Value));
+
+    private static string Notes(IReadOnlyList<DirectorNoteView> notes)
+        => notes.Count == 0
+            ? "-"
+            : string.Join(" · ", notes.Select(note => "[" + note.Code + "] " + note.Detail));
+}

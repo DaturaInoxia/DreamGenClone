@@ -56,6 +56,9 @@ public static class VerifierPromptTemplate
             noticing has NOT rendered it. Never demand a failed attempt for a Perception outcome.
           * A Presence outcome decides whether the character is present or moved. When it did NOT land, the character
             is absent and the move does not happen; never demand a failed attempt for a Presence outcome either.
+          * The evidence for a missed contract CLAUSE must name the clause: write
+            "missed clause: <the exact must-include clause> - the prose instead: <short quote>". Never report only a
+            quote from the prose: the operator cannot tell which requirement was missed from a quote alone.
         - mustNotPresent: something the contract forbade appears in the scene (class = Commitment, or the planned
           outcome's class when the forbidden content is that outcome). Judge this on the SCENE only.
         - stopOverrun: the scene ran past the contract's stop condition into the next moment (class = Tempo).

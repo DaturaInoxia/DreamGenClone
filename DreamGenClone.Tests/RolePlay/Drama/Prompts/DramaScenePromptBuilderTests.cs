@@ -46,6 +46,53 @@ public sealed class DramaScenePromptBuilderTests
         Assert.Contains("This is an exchange, not a narrated tableau", prompt.Text, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// PART 2 acceptance (operator measurements on session a227cf3b): a reader could not tell who was in the scene or who
+    /// was speaking. The SCENE rules must require an opening clause that establishes who is present and where, and every
+    /// line of dialogue must name its speaker in the sentence itself.
+    /// </summary>
+    [Fact]
+    public void Build_RequiresSpeakerAttributionAndAPresenceEstablishingOpeningClause()
+    {
+        var prompt = DramaScenePromptBuilder.Build(Request(DramaFixtures.Setup()));
+        var scene = Section(prompt, "SCENE");
+
+        Assert.Contains(
+            "Every line of dialogue names its speaker in the sentence itself",
+            scene,
+            StringComparison.Ordinal);
+        Assert.Contains("never a bare quoted line", scene, StringComparison.Ordinal);
+        Assert.Contains("A reader must never have to infer who spoke", scene, StringComparison.Ordinal);
+        Assert.Contains(
+            "Open the scene by establishing, in one clause, who is present and where they are",
+            scene,
+            StringComparison.Ordinal);
+        Assert.Contains("One clause, not a paragraph of setting", scene, StringComparison.Ordinal);
+
+        // The requirement is restated in the STYLE lines where the voice and heat rules live, so the model does not have
+        // to remember the system block.
+        var style = Section(prompt, "STYLE");
+        Assert.Contains(
+            "every line of dialogue names its speaker in the sentence itself",
+            style,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "Open the scene by establishing, in one clause, who is present and where they are",
+            style,
+            StringComparison.Ordinal);
+
+        // And in the contract's format lines, beside what the beat must contain.
+        var contract = Section(prompt, "CONTRACT");
+        Assert.Contains(
+            "Format: every line of dialogue names its speaker in the sentence itself",
+            contract,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "the scene opens by establishing, in one clause, who is present and where they are",
+            contract,
+            StringComparison.Ordinal);
+    }
+
     private static readonly string[] Goals =
     [
         "Make something of a night that will not come again in the same shape.",
@@ -229,6 +276,56 @@ public sealed class DramaScenePromptBuilderTests
             [new ModelSeed("DramaRender", 0.7m, 0.9m, 2048, "none")],
             new AutoPlay(10),
             new SessionDefaults(0.5m, 1m, 1, 5, GenesisMode.Review));
+
+    /// <summary>
+    /// The operator's acceptance criterion: at a high rung the WRITER must be told to be explicit. The seeded
+    /// <c>rung.4</c> and <c>rung.5</c> payloads are the authored source of truth for that instruction, so this test loads
+    /// them from the real pack and asserts their directive text reaches the scene prompt - the label alone ("Erotic") is
+    /// not an instruction. This is the prompt path the A-41 rung feeds; the rung is the only thing that decides whether
+    /// the writer is asked for a suggestive scene or a hardcore one.
+    /// </summary>
+    [Theory]
+    [InlineData("rung.4", "Deliver direct erotic content with clear descriptions of physical intimacy and sexual acts")]
+    [InlineData("rung.5", "Pure explicit hardcore erotica")]
+    public void Build_CarriesTheSeededRungDirectiveTextForEveryHighRung(string rungId, string distinctive)
+    {
+        var rung = SeededRung(rungId);
+        Assert.Contains(distinctive, rung.Directives.Scene, StringComparison.Ordinal);
+
+        var prompt = DramaScenePromptBuilder.Build(new ScenePromptRequest(
+            Contract("becky"),
+            DramaFixtures.Setup(),
+            DramaFixtures.LivingRoom,
+            [new PresentAgent("becky", "Becky", "wife")],
+            new SortedDictionary<string, string>(StringComparer.Ordinal) { ["becky"] = "warm, guarded, dry" },
+            Engine(),
+            new WritingStyle(["keep the prose tactile"], "third", "past", ["purple prose"]),
+            rung,
+            null,
+            DramaFixtures.Timeframe(),
+            600));
+
+        // The directive text itself, not just the rung's label or number.
+        Assert.Contains(distinctive, prompt.Text, StringComparison.Ordinal);
+        Assert.Contains(rung.Directives.Heat, prompt.Text, StringComparison.Ordinal);
+        Assert.Contains($"Rung {rung.Rung}", prompt.Text, StringComparison.Ordinal);
+    }
+
+    /// <summary>Loads one <c>IntensityRung</c> payload from the shipped content pack.</summary>
+    private static IntensityRung SeededRung(string rungId)
+    {
+        var path = Path.Combine(
+            DreamGenClone.Tests.Architecture.TestRepositoryRoot.Find(),
+            "content",
+            "drama",
+            "IntensityRung",
+            rungId + ".md");
+        var entry = DreamGenClone.Infrastructure.RolePlay.Drama.Catalog.ContentPackFormat.ReadEntry(
+            File.ReadAllText(path));
+        return System.Text.Json.JsonSerializer.Deserialize<IntensityRung>(
+            entry.PayloadJson,
+            DreamGenClone.Domain.RolePlay.Drama.State.DramaJson.Options)!;
+    }
 
     private static IntensityRung Rung()
         => new(

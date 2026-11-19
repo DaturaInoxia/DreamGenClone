@@ -16,6 +16,25 @@ public static class StyleProfileConverter
     // The legacy style profiles carry no perspective / tense / avoid columns; these fields have no legacy source and are
     // set to the Drama defaults for third-person past-tense prose (the persona's first-person voice is a character
     // property, not a style property). See the CP-1 README for the decision record.
+    /// <summary>
+    /// True when a style directive tells the writer to hold the explicit moment back. That instruction is right at rung 1-3
+    /// and wrong at rung 4-5, where the moment IS the scene; the converter swaps it there (iteration 8).
+    /// </summary>
+    private static bool MentionsDeferringTheAct(string directive)
+        => directive.Contains("before anything explicit", StringComparison.OrdinalIgnoreCase)
+            || directive.Contains("let desire accumulate", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The directive that replaces a deferring rule at rung 4/5: the opposite instruction, in the same voice - the act is
+    /// the scene, plainly, and the sensory detail stays.
+    /// </summary>
+    private static string ExplicitDirectiveFor(int rung)
+        => rung >= 5
+            ? "Do not defer the act: rung 5 is the act itself, in the plainest words, sustained and unfaded - no cut away, "
+                + "no closing the door, and the sensory detail carried through it."
+            : "Do not defer the act: at rung 4 the explicit moment is the scene's purpose, so deliver it plainly - do not "
+                + "fade, do not cut away - and keep the sensory detail running through it.";
+
     private const string Perspective = "third";
     private const string Tense = "past";
 
@@ -88,7 +107,42 @@ public static class StyleProfileConverter
                 $"StyleProfileConverter: StyleProfiles#{row.Id} ('{row.Name}') has no prose directives (RuleOfThumb, ImmersionDirective, ActionDirective are all empty).");
         }
 
-        var payload = new WritingStyle(directives, Perspective, Tense, Avoid: []);
+        // --- Rung-aware style (iteration 8). ---
+        // A style rule written for the whole night can contradict a high rung: the sultry rule of thumb is "Favor
+        // atmosphere, tension, and sensory detail over speed. Let desire accumulate before anything explicit happens.",
+        // which is right at rung 1-3 and is the OPPOSITE of what a rung-4/5 scene is for. The prompt builders deliver the
+        // style per rung, so the sets are authored here: below rung 4 the style's own wording (unchanged), at rung 4/5
+        // the same directives with the "before anything explicit happens" rule REPLACED by the explicit one.
+        var directivesByRung = new SortedDictionary<int, IReadOnlyList<string>>();
+        var rung4 = new List<string>();
+        var rung5 = new List<string>();
+        var replaced = false;
+        foreach (var directive in directives)
+        {
+            if (MentionsDeferringTheAct(directive))
+            {
+                rung4.Add(ExplicitDirectiveFor(4));
+                rung5.Add(ExplicitDirectiveFor(5));
+                replaced = true;
+                continue;
+            }
+
+            rung4.Add(directive);
+            rung5.Add(directive);
+        }
+
+        if (replaced)
+        {
+            directivesByRung[4] = rung4;
+            directivesByRung[5] = rung5;
+        }
+
+        var payload = new WritingStyle(
+            directives,
+            Perspective,
+            Tense,
+            Avoid: [],
+            directivesByRung.Count > 0 ? directivesByRung : null);
 
         return new ContentPackEntry(
             CatalogKinds.WritingStyle,

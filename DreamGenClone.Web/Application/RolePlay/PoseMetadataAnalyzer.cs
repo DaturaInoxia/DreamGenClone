@@ -380,7 +380,10 @@ public static class PoseMetadataAnalyzer
             Rating: declared.Rating,
             Prompt: string.Empty,
             NeedsReview: notes.Count > 0,
-            ReviewNote: string.Join("; ", notes));
+            ReviewNote: string.Join("; ", notes),
+            // The face follows the body from birth: the measured (or declared) direction is the face angle, except
+            // that a Back pose shows no face and an Unknown direction declares nothing — both stay "not declared".
+            FaceAngle: PoseFaceAngles.FromDirection(direction));
 
         return metadata with { Prompt = PoseMetadataPrompt.Compose(metadata) };
     }
@@ -481,6 +484,18 @@ public static class PoseMetadataLabels
         PoseCameraAngle.EyeLevel => "eye level",
         PoseCameraAngle.FromAbove => "from above",
         PoseCameraAngle.FromBelow => "from below",
+        _ => "not declared"
+    };
+
+    /// <summary>The face angle in words — the same vocabulary the body direction uses, minus "back", which no face
+    /// angle can be.</summary>
+    public static string FaceAngle(PoseFaceAngle angle) => angle switch
+    {
+        PoseFaceAngle.Front => "front",
+        PoseFaceAngle.ThreeQuarterLeft => "3/4 left",
+        PoseFaceAngle.ThreeQuarterRight => "3/4 right",
+        PoseFaceAngle.ProfileLeft => "profile left",
+        PoseFaceAngle.ProfileRight => "profile right",
         _ => "not declared"
     };
 

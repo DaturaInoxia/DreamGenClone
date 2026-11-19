@@ -9,7 +9,7 @@ title: Take the opening
 Cross the house and join her where she is, instead of waiting for her to come to him.
 
 ## Source
-- generated: CONTENT-S2.md (section 3.3 om.opportunity)
+- generated: CONTENT-S2.md (section 3.3 om.opportunity; semantic-event (none: travel beat))
 
 ## Payload
 ```json

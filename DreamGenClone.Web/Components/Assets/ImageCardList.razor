@@ -1,0 +1,657 @@
+@using DreamGenClone.Domain.RolePlay
+@using DreamGenClone.Web.Application.RolePlay
+@using DreamGenClone.Web.Application.RolePlay.Evaluation
+@using DreamGenClone.Web.Application.RolePlay.ImageStep
+@inject ISceneAssetService AssetService
+@inject IPoseLibraryService PoseLibrary
+@inject NavigationManager Navigation
+
+@*
+    The ONE image list: the card grid, the status + tag filters, and the per-card actions, extracted from the asset
+    studio's Images section (B-197) so the asset studio and the character Poses tab host the same component instead
+    of two drifting copies.
+
+    The component owns the SERVICE-backed actions (decide, rename, delete, revoke — the same calls, the same
+    refusals-verbatim, the reject-unapproves-the-pose rule) and reports through MessageChanged + ImagesChanged; the
+    HOST owns what is genuinely its own — the generator round-trip (LoadIntoGenerator / UseAsReference) and any
+    per-item extras through BodyContent. The card model, the filter vocabulary and the edit/review/download/video
+    routes are image-derived and live here, so every host filters and navigates the same way.
+
+    The tag filter narrows the LOADED images by tag, with the same word rules the tag search's SQL applies
+    (ImageTagCatalog.ValueMatches) — one definition of "matches", two surfaces.
+*@
+
+<div class="d-flex justify-content-between align-items-center mb-2">
+    <div class="d-flex align-items-center gap-2">
+        @if (Images.Any(image => image.Status == SceneAssetStatus.Pending))
+        {
+            <span class="small text-muted">Processing...</span>
+        }
+        @* The tag filter narrows the LOADED images by a tag word — the same words the tag search matches. *@
+        <input type="search" class="form-control form-control-sm" style="max-width: 16rem;"
+               placeholder="filter by tag (kneeling, left, becky…)" title="Show only the images carrying a tag that matches this word"
+               value="@_tagFilter" @oninput="OnTagFilterChanged" />
+    </div>
+    <ImageCardStatusFilter Options="FilterOptions"
+                           Selected="_decisionFilter"
+                           SelectedChanged="OnDecisionFilterChanged"
+                           Total="Images.Count" />
+</div>
+@if (Images.Count > 0 && FilteredImages.Any())
+{
+    @* Batch commands over the list AS FILTERED (operator request 2026-11-17): every button here addresses exactly
+       the images the two filters leave shown, so the filters are the scope — the same pattern the pose library's
+       bulk bar uses over its filtered list. The delete is the one destructive command, so it confirms first — and
+       the confirm says what the store enforces anyway: an APPROVED image is never deleted, in the list or out of it. *@
+    <div class="card mb-3">
+        <div class="card-body py-2 d-flex flex-wrap align-items-center gap-2">
+            <span class="small text-nowrap">
+                Batch — apply to all <strong>@FilteredImages.Count()</strong> image(s) shown:
+            </span>
+            <button type="button" class="btn btn-sm btn-outline-success" disabled="@(_batchBusy || Busy)"
+                    title="Approve every complete image shown for production, with the container's recorded governance defaults"
+                    @onclick="ApproveShownAsync">
+                Approve for use
+            </button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@(_batchBusy || Busy)"
+                    title="Take every approved image shown back out of production"
+                    @onclick="RevokeShownAsync">
+                Take out of production
+            </button>
+            @if (_deleteConfirmOpen)
+            {
+                <span class="small text-danger">
+                    Delete the <strong>@DeletableShownCount</strong> deletable image(s) shown? Approved images are
+                    never deleted@(ApprovedShownCount > 0 ? $" — the {ApprovedShownCount} approved image(s) shown will be left." : ".").
+                </span>
+                <button type="button" class="btn btn-sm btn-danger" disabled="@(_batchBusy || Busy)"
+                        @onclick="DeleteShownAsync">
+                    Delete
+                </button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@_batchBusy"
+                        @onclick="() => _deleteConfirmOpen = false">
+                    Keep
+                </button>
+            }
+            else
+            {
+                <button type="button" class="btn btn-sm btn-outline-danger" disabled="@(_batchBusy || Busy)"
+                        title="Delete every image shown that is not approved for production — asks for confirmation first"
+                        @onclick="() => _deleteConfirmOpen = true">
+                    Delete all shown
+                </button>
+            }
+        </div>
+    </div>
+}
+@if (Images.Count == 0)
+{
+    <div class="border rounded p-4 text-center text-muted">@EmptyText</div>
+}
+else
+{
+    var visible = FilteredImages.ToList();
+    @if (visible.Count == 0)
+    {
+        <div class="border rounded p-4 text-center text-muted">No image carries a tag matching "@_tagFilter".</div>
+    }
+    else
+    {
+        <div class="row g-3">
+            @foreach (var image in visible)
+            {
+                <div class="col-sm-6 col-xl-4 col-xxl-3">
+                    <ImageCard Model="CardModel(image)"
+                               Busy="@Busy"
+                               ShowName="@ShowName"
+                               NameChanged="name => RenameAsync(image, name)"
+                               AcceptRequested="() => DecideAsync(image, SceneAssetCandidateDecision.Accepted)"
+                               ShortlistRequested="() => DecideAsync(image, SceneAssetCandidateDecision.Shortlisted)"
+                               RejectRequested="() => DecideAsync(image, SceneAssetCandidateDecision.Rejected)"
+                               EditRequested="() => NavigateTo(EditImageUrl(image))"
+                               ReviewRequested="() => NavigateTo(ReviewImageUrl(image))"
+                               DownloadRequested="() => NavigateTo(DownloadImageUrl(image))"
+                               VideoRequested="() => NavigateTo(VideoImageUrl(image))"
+                               LoadIntoGeneratorRequested="@(LoadIntoGeneratorRequested.HasDelegate
+                                   ? EventCallback.Factory.Create(this, () => LoadIntoGeneratorRequested.InvokeAsync(image))
+                                   : default(EventCallback))"
+                               UseAsReferenceRequested="@(UseAsReferenceRequested.HasDelegate && image.Status == SceneAssetStatus.Complete
+                                   ? EventCallback.Factory.Create(this, () => UseAsReferenceAsync(image))
+                                   : default(EventCallback))"
+                               UseAsReferenceTitle="@(CanUseAsReference?.Invoke(image) == false
+                                   ? UnapprovedUseAsReferenceTitle
+                                   : null)"
+                               RevokeRequested="() => RevokeAsync(image)"
+                               DeleteRequested="() => DeleteAsync(image)">
+                        <BodyContent>
+                            @if (image.Status == SceneAssetStatus.Complete)
+                            {
+                                <div class="mt-2">
+                                    <ImageTags ImageId="@image.Id" Target="ImageTagTarget.AssetLibrary"
+                                               TagsJson="@image.TagsJson" Editable="true"
+                                               TagsChanged="() => ImagesChanged.InvokeAsync()" />
+                                </div>
+                            }
+                            @* What this image IS and what made it, on demand — the same Metadata toggle the studio's
+                               cards carry, opening the ONE metadata rail every review surface renders. The rail's own
+                               tag section is left out here (TagTarget unset) because the tags are already editable
+                               inline right above — the card's primary tool — and the rail would print them twice. *@
+                            <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
+                                <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2"
+                                        @onclick="() => ToggleMetadata(image.Id)">
+                                    @(_metadataImageId == image.Id ? "Hide metadata" : "Metadata")
+                                </button>
+                            </div>
+                            @if (_metadataImageId == image.Id)
+                            {
+                                <div class="border rounded p-2 mt-2">
+                                    <ImageMetadataRail Item="ReviewDeckMapper.MapAsset(image)"
+                                                       TagsJson="@image.TagsJson"
+                                                       Details="ImageGenerationInputDetails.FromAssetImage(image)"
+                                                       TagsChanged="() => ImagesChanged.InvokeAsync()" />
+                                </div>
+                            }
+                            @if (BodyContent is not null)
+                            {
+                                @BodyContent(image)
+                            }
+                        </BodyContent>
+                    </ImageCard>
+                </div>
+            }
+        </div>
+    }
+}
+
+@code {
+    /// <summary>The images listed, newest first as the loader ordered them.</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<SceneAssetImage> Images { get; set; } = [];
+
+    /// <summary>The container the images belong to — the edit/review routes are addressed through it.</summary>
+    [Parameter, EditorRequired] public string AssetId { get; set; } = string.Empty;
+
+    [Parameter] public bool Busy { get; set; }
+
+    /// <summary>The editable name box; the host persists what the operator types.</summary>
+    [Parameter] public bool ShowName { get; set; } = true;
+
+    /// <summary>What an EMPTY list says. A container that has never held an image and a filter that excluded
+    /// everything need opposite sentences, and the second is the tag filter's own message.</summary>
+    [Parameter] public string EmptyText { get; set; } = "No images yet.";
+
+    /// <summary>Raised with the message an action produced (a confirmation, or a refusal verbatim) — the host
+    /// displays it where its other messages live.</summary>
+    [Parameter] public EventCallback<string?> MessageChanged { get; set; }
+
+    /// <summary>Raised after any action changed the stored images, so the host reloads them.</summary>
+    [Parameter] public EventCallback ImagesChanged { get; set; }
+
+    /// <summary>The generator round-trip: load this image's recorded settings into the host's generator.</summary>
+    [Parameter] public EventCallback<SceneAssetImage> LoadIntoGeneratorRequested { get; set; }
+
+    /// <summary>
+    /// Bind this image as the generator's reference AND reload what made it — the host's own round-trip, invoked for
+    /// an image that satisfies <see cref="CanUseAsReference"/>. The button itself is offered for every COMPLETE
+    /// image, so the ability is visible and the refusal (when the image is not approved yet) is stated rather than
+    /// the command being hidden.
+    /// </summary>
+    [Parameter] public EventCallback<SceneAssetImage> UseAsReferenceRequested { get; set; }
+
+    /// <summary>The reference channel's own contract — approved, versioned, checksummed. Decides whether a click can
+    /// BIND; it no longer decides whether the button is visible.</summary>
+    [Parameter] public Func<SceneAssetImage, bool>? CanUseAsReference { get; set; }
+
+    /// <summary>Per-item extras the host adds below the tags (the location analysis, for one).</summary>
+    [Parameter] public RenderFragment<SceneAssetImage>? BodyContent { get; set; }
+
+    private string? _decisionFilter;
+    private string _tagFilter = string.Empty;
+
+    /// <summary>The one image whose metadata rail is open, or null when none is. One at a time keeps a grid of
+    /// cards tidy — the same rule the studio's cards follow.</summary>
+    private string? _metadataImageId;
+
+    private void ToggleMetadata(string imageId)
+        => _metadataImageId = _metadataImageId == imageId ? null : imageId;
+
+    /// <summary>Whether the batch delete's confirmation is showing. Closed by the filter changes, because the scope
+    /// the operator was about to confirm is the SHOWN list — a filter change makes it a different list.</summary>
+    private bool _deleteConfirmOpen;
+
+    private void OnDecisionFilterChanged(string? key)
+    {
+        _decisionFilter = key;
+        _deleteConfirmOpen = false;
+    }
+
+    private void OnTagFilterChanged(ChangeEventArgs args)
+    {
+        _tagFilter = args.Value?.ToString() ?? string.Empty;
+        _deleteConfirmOpen = false;
+    }
+
+    /// <summary>The shown images the batch delete would actually remove: every image the filters leave visible that
+    /// is not approved for production. An approved image is never in this count, in the list or out of it — the
+    /// store refuses its delete, and the batch leaves it where it is.</summary>
+    private int DeletableShownCount
+        => FilteredImages.Count(image => image.ProductionApprovalStatus != SceneAssetProductionApprovalStatus.Approved);
+
+    /// <summary>The shown images the batch delete will leave: the approved ones.</summary>
+    private int ApprovedShownCount
+        => FilteredImages.Count(image => image.ProductionApprovalStatus == SceneAssetProductionApprovalStatus.Approved);
+
+    private IReadOnlyList<SceneImageCardModel> CardModels => Images.Select(CardModel).ToList();
+
+    private IReadOnlyList<ImageCardFilterOption> FilterOptions => ImageCardStatus.Build(CardModels);
+
+    /// <summary>The images the two filters leave visible: the status filter through the card model's own decision
+    /// vocabulary, the tag filter through the ONE tag-matching rule the search uses — every word the box holds must
+    /// match at least one of the image's tags, so "kneeling left" narrows to the images that are both.</summary>
+    private IEnumerable<SceneAssetImage> FilteredImages =>
+        Images
+            .Where(image => ImageCardStatus.Matches(CardModel(image), _decisionFilter))
+            .Where(image => ImageTagCatalog.TagsMatch(ImageTagCatalog.Parse(image.TagsJson), _tagFilter));
+
+    private SceneImageCardModel CardModel(SceneAssetImage image) => new()
+    {
+        Id = image.Id,
+        FileRelativePath = image.FileRelativePath,
+        StatusText = image.Status.ToString(),
+        StatusBadgeClass = image.Status switch
+        {
+            SceneAssetStatus.Complete => "text-bg-success",
+            SceneAssetStatus.Failed => "text-bg-danger",
+            _ => "text-bg-secondary"
+        },
+        IsComplete = image.Status == SceneAssetStatus.Complete,
+        ErrorMessage = image.ErrorMessage,
+        Subtitle = $"{image.Kind} · {image.CreatedUtc.ToLocalTime():g}",
+        DecisionBadgeText = image.CandidateDecision is null ? null : $"picked: {image.CandidateDecision}",
+        DecisionBadgeTitle = "This attempt was the batch's pick. It is NOT approved for production, so it cannot be used as a reference until it is approved on the review page.",
+        ApprovalBadgeText = image.ProductionApprovalStatus?.ToString(),
+        GateResults = ImageGateResults.Read(image.GateResultsJson),
+        CandidateBatchId = image.CandidateBatchId,
+        DisplayName = image.DisplayName,
+        IsProductionApproved = image.ProductionApprovalStatus == SceneAssetProductionApprovalStatus.Approved,
+        DecisionKey = DecideKey(image),
+        DecisionLabel = DecideLabel(image)
+    };
+
+    /// <summary>
+    /// The one decision this image is filed under, in the filter's shared vocabulary. Production approval wins over
+    /// the candidate verdict: an image approved for production is "Approved" whatever the batch picked, because that
+    /// is the state an operator is looking for when they filter.
+    /// </summary>
+    private static string? DecideKey(SceneAssetImage image) => image.Status switch
+    {
+        SceneAssetStatus.Pending => ImageCardStatus.Pending,
+        SceneAssetStatus.Failed => ImageCardStatus.Failed,
+        _ when image.ProductionApprovalStatus == SceneAssetProductionApprovalStatus.Approved => ImageCardStatus.Approved,
+        _ => image.CandidateDecision switch
+        {
+            SceneAssetCandidateDecision.Accepted => ImageCardStatus.Accepted,
+            SceneAssetCandidateDecision.Shortlisted => ImageCardStatus.Shortlisted,
+            SceneAssetCandidateDecision.Rejected => ImageCardStatus.Rejected,
+            SceneAssetCandidateDecision.Revoked => ImageCardStatus.Revoked,
+            _ => ImageCardStatus.Undecided
+        }
+    };
+
+    private static string? DecideLabel(SceneAssetImage image)
+        => DecideKey(image) == ImageCardStatus.Approved ? "Approved" : null;
+
+    private string? EditImageUrl(SceneAssetImage image)
+        => $"/assets/{AssetId}/images/{image.Id}/edit?return=/asset-studio/{AssetId}";
+
+    private string? ReviewImageUrl(SceneAssetImage image)
+        => $"/assets/{AssetId}/images/{image.Id}/review";
+
+    private string? DownloadImageUrl(SceneAssetImage image)
+        => $"/asset-studio/images/{image.Id}/download";
+
+    private string? VideoImageUrl(SceneAssetImage image)
+        => $"/roleplay/video-studio/asset/{image.Id}";
+
+    private void NavigateTo(string? url)
+    {
+        if (!string.IsNullOrWhiteSpace(url))
+            Navigation.NavigateTo(url);
+    }
+
+    private async Task SetMessageAsync(string? message)
+    {
+        await MessageChanged.InvokeAsync(message);
+    }
+
+    private async Task RenameAsync(SceneAssetImage image, string? name)
+    {
+        await MessageChanged.InvokeAsync(null);
+        try
+        {
+            var named = await AssetService.SetImageDisplayNameAsync(image.Id, name ?? string.Empty);
+            await SetMessageAsync($"This image is named '{named.DisplayName}'.");
+            await ImagesChanged.InvokeAsync();
+        }
+        catch (Exception ex)
+        {
+            await SetMessageAsync(ex.Message);
+            await ImagesChanged.InvokeAsync();
+        }
+    }
+
+    private async Task DeleteAsync(SceneAssetImage image)
+    {
+        await MessageChanged.InvokeAsync(null);
+        try
+        {
+            await AssetService.DeleteImageAsync(image.Id);
+            await SetMessageAsync($"Deleted image {image.Id[..Math.Min(8, image.Id.Length)]}…");
+            await ImagesChanged.InvokeAsync();
+        }
+        catch (Exception ex)
+        {
+            await SetMessageAsync(ex.Message);
+        }
+    }
+
+    /// <summary>The tooltip an UNAPPROVED image's Use-as-reference button carries: the reload half works, the
+    /// reference half names what it needs, so the path is discoverable instead of the button being hidden.</summary>
+    private const string UnapprovedUseAsReferenceTitle =
+        "Reload the prompt, model, size, seed and references that made this image. Binding it as a reference needs "
+        + "the image approved for production first — the batch bar's 'Approve for use' on this list, or its review page.";
+
+    /// <summary>
+    /// The card's "use as reference": the reload half works for every complete image; the reference half is the
+    /// approved-asset channel's own contract — approved, versioned, checksummed — so an unapproved image reloads the
+    /// recipe and is told exactly what the reference half needs, rather than the button being hidden and the
+    /// operator never learning the path.
+    /// </summary>
+    private async Task UseAsReferenceAsync(SceneAssetImage image)
+    {
+        if (CanUseAsReference?.Invoke(image) != false)
+        {
+            await UseAsReferenceRequested.InvokeAsync(image);
+            return;
+        }
+
+        await LoadIntoGeneratorRequested.InvokeAsync(image);
+        await SetMessageAsync(
+            $"{ImageLabel(image)} is not approved for production, so it cannot be bound as a reference yet. The "
+            + "prompt, model and references that made it ARE loaded above. Approve the image first — the batch bar's "
+            + "'Approve for use' on this list, or its review page — then press Use as reference again.");
+    }
+
+    private bool _batchBusy;
+
+    /// <summary>
+    /// The batch form of the per-card actions, over the list AS FILTERED: the same service calls, one id per image,
+    /// just over many ids at once. Each command reports what it actually CHANGED — the count named is never the
+    /// count visited — and one image's refusal never stops the batch: the store's own reason is carried into the
+    /// summary, so a half-done batch says exactly what happened and why.
+    /// </summary>
+    private async Task ApproveShownAsync()
+    {
+        var visible = FilteredImages.ToList();
+        if (visible.Count == 0)
+        {
+            return;
+        }
+
+        _batchBusy = true;
+        await MessageChanged.InvokeAsync(null);
+        try
+        {
+            // The governance record is the container's own: the use scope is settled by the container's TYPE (the
+            // same settlement the review form reads), and the rest are the domain's recorded defaults — typed by
+            // nobody. A type that settles no scope refuses the batch by name rather than inventing one.
+            var asset = await AssetService.GetAssetAsync(AssetId)
+                ?? throw new InvalidOperationException($"Scene asset '{AssetId}' was not found.");
+            if (asset.Type is not { } containerType)
+            {
+                throw new InvalidOperationException(
+                    $"Scene asset '{AssetId}' has no type, so its images cannot be batch-approved. Approve them on "
+                    + "the review page, where the scope is chosen.");
+            }
+
+            var scope = SceneAssetApprovalDefaults.UseScopeFor(containerType)
+                ?? throw new InvalidOperationException(
+                    $"A {containerType} container does not settle a use scope, so its images cannot be batch-approved. "
+                    + "Approve them on the review page, where the scope is chosen.");
+
+            var approved = 0;
+            var already = 0;
+            var notComplete = 0;
+            var failures = new List<string>();
+            foreach (var image in visible)
+            {
+                if (image.Status != SceneAssetStatus.Complete)
+                {
+                    notComplete++;
+                    continue;
+                }
+
+                if (image.ProductionApprovalStatus is not null and not SceneAssetProductionApprovalStatus.Draft)
+                {
+                    already++;
+                    continue;
+                }
+
+                try
+                {
+                    await AssetService.ApproveImageForProductionAsync(
+                        image.Id,
+                        SceneAssetApprovalDefaults.ProvenanceJson,
+                        SceneAssetConsentState.NotApplicable,
+                        SceneAssetLicenseState.NotApplicable,
+                        SceneAssetApprovalDefaults.LicenseLabel,
+                        scope,
+                        SceneAssetApprovalDefaults.ContentPolicyKey,
+                        SceneAssetApprovalDefaults.CompatibilityJson);
+                    approved++;
+                }
+                catch (Exception ex)
+                {
+                    failures.Add($"{ImageLabel(image)}: {ex.Message}");
+                }
+            }
+
+            await SetMessageAsync(BatchSummary("Approved", approved, visible.Count, already, "already approved", notComplete, failures));
+            await ImagesChanged.InvokeAsync();
+        }
+        catch (Exception ex)
+        {
+            await SetMessageAsync(ex.Message);
+        }
+        finally
+        {
+            _batchBusy = false;
+        }
+    }
+
+    private async Task RevokeShownAsync()
+    {
+        var visible = FilteredImages.ToList();
+        if (visible.Count == 0)
+        {
+            return;
+        }
+
+        _batchBusy = true;
+        await MessageChanged.InvokeAsync(null);
+        try
+        {
+            var revoked = 0;
+            var notApproved = 0;
+            var failures = new List<string>();
+            foreach (var image in visible)
+            {
+                if (image.ProductionApprovalStatus != SceneAssetProductionApprovalStatus.Approved)
+                {
+                    notApproved++;
+                    continue;
+                }
+
+                try
+                {
+                    await AssetService.RevokeImageApprovalAsync(image.Id);
+                    revoked++;
+                }
+                catch (Exception ex)
+                {
+                    failures.Add($"{ImageLabel(image)}: {ex.Message}");
+                }
+            }
+
+            await SetMessageAsync(BatchSummary("Took out of production", revoked, visible.Count, notApproved, "not approved", 0, failures));
+            await ImagesChanged.InvokeAsync();
+        }
+        catch (Exception ex)
+        {
+            await SetMessageAsync(ex.Message);
+        }
+        finally
+        {
+            _batchBusy = false;
+        }
+    }
+
+    private async Task DeleteShownAsync()
+    {
+        var visible = FilteredImages.ToList();
+        if (visible.Count == 0)
+        {
+            _deleteConfirmOpen = false;
+            return;
+        }
+
+        _batchBusy = true;
+        await MessageChanged.InvokeAsync(null);
+        try
+        {
+            var deleted = 0;
+            var pinned = 0;
+            var failures = new List<string>();
+            foreach (var image in visible)
+            {
+                // The store refuses an approved image's delete (the reference pickers read the approval), so the
+                // batch leaves those where they are and says how many — an approved image is never deleted, in the
+                // list or out of it. Taking them out of production first is the batch's own other button.
+                if (image.ProductionApprovalStatus == SceneAssetProductionApprovalStatus.Approved)
+                {
+                    pinned++;
+                    continue;
+                }
+
+                try
+                {
+                    await AssetService.DeleteImageAsync(image.Id);
+                    deleted++;
+                }
+                catch (Exception ex)
+                {
+                    failures.Add($"{ImageLabel(image)}: {ex.Message}");
+                }
+            }
+
+            var summary = BatchSummary(
+                "Deleted", deleted, visible.Count, pinned, "approved for production (take them out of production first)", 0, failures);
+            await SetMessageAsync(summary);
+            await ImagesChanged.InvokeAsync();
+        }
+        catch (Exception ex)
+        {
+            await SetMessageAsync(ex.Message);
+        }
+        finally
+        {
+            _batchBusy = false;
+            _deleteConfirmOpen = false;
+        }
+    }
+
+    /// <summary>What one batch command did, in one line: the changed count first, then every image it could not act on and why.</summary>
+    private static string BatchSummary(
+        string verb,
+        int changed,
+        int shown,
+        int skipped,
+        string skippedReason,
+        int notComplete,
+        IReadOnlyList<string> failures)
+    {
+        var summary = $"{verb} {changed} of {shown} image(s) shown.";
+        if (skipped > 0)
+        {
+            summary += $" {skipped} {skippedReason}.";
+        }
+
+        if (notComplete > 0)
+        {
+            summary += $" {notComplete} not complete.";
+        }
+
+        if (failures.Count > 0)
+        {
+            summary += $" {failures.Count} refused — {failures[0]}";
+        }
+
+        return summary;
+    }
+
+    /// <summary>How one image is named in a batch report: its own name when it has one, its short id when it does not.</summary>
+    private static string ImageLabel(SceneAssetImage image)
+        => string.IsNullOrWhiteSpace(image.DisplayName)
+            ? image.Id[..Math.Min(8, image.Id.Length)] + "…"
+            : $"'{image.DisplayName}'";
+
+    /// <summary>Records the review verdict (accept / shortlist / reject) against this image.</summary>
+    private async Task DecideAsync(SceneAssetImage image, SceneAssetCandidateDecision decision)
+    {
+        await MessageChanged.InvokeAsync(null);
+        try
+        {
+            await AssetService.SetImageCandidateDecisionAsync(image.Id, decision, null);
+
+            // A REJECTED pose render is the operator's verdict on the POSE itself: it did not hold under this run, so
+            // it must not stay marked approved for use. The pose is read from the image's own record, and only a
+            // pose-library render records one — every other image is decided without touching the library.
+            var unapprovedPose = decision == SceneAssetCandidateDecision.Rejected
+                ? ImageGenerationDraft.FromImage(image).PosePresetId
+                : null;
+            if (!string.IsNullOrWhiteSpace(unapprovedPose))
+            {
+                await PoseLibrary.SetApprovedForUseAsync([unapprovedPose], approved: false);
+            }
+
+            await SetMessageAsync($"Set {image.Id[..Math.Min(8, image.Id.Length)]}… to {decision}."
+                + (unapprovedPose is null ? string.Empty : " The pose it stands for is no longer approved for use."));
+            await ImagesChanged.InvokeAsync();
+        }
+        catch (Exception ex)
+        {
+            await SetMessageAsync(ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// Takes an approved image back out of production. Nothing is destroyed here — the approval is what is withdrawn,
+    /// and it can be given again from the review page.
+    /// </summary>
+    private async Task RevokeAsync(SceneAssetImage image)
+    {
+        await MessageChanged.InvokeAsync(null);
+        try
+        {
+            var revoked = await AssetService.RevokeImageApprovalAsync(image.Id);
+            var label = revoked.DisplayName is { Length: > 0 } name
+                ? name
+                : revoked.Id[..Math.Min(8, revoked.Id.Length)];
+            await SetMessageAsync($"Took '{label}' out of production. It is no longer offered as a reference, so it can be deleted now.");
+            await ImagesChanged.InvokeAsync();
+        }
+        catch (Exception ex)
+        {
+            await SetMessageAsync(ex.Message);
+        }
+    }
+}

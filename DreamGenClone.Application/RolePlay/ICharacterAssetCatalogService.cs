@@ -3,8 +3,7 @@ namespace DreamGenClone.Application.RolePlay;
 public enum CharacterAssetVersionKind
 {
     Identity = 1,
-    Body = 2,
-    Wardrobe = 3
+    Body = 2
 }
 
 public sealed record CharacterAssetPickerOption(

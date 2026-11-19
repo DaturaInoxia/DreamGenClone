@@ -52,10 +52,19 @@ public static class StepPromptElementPlan
     /// was finding the row locked with no way to say it. Both facts stay the operator's to state, and the caption rule
     /// was narrowed to match.
     /// </para>
+    /// <para>
+    /// <b>The location's NAME is deliberately NOT here either</b> (2026-11-19). A bound plate owns the room's STRUCTURE;
+    /// it does not own the fact that this room is "Husband and Wife Trailer - bedroom". Removing the name took the last
+    /// place fact out of the compiler's input while the request still ordered it to name the setting's "kind", so the
+    /// projection had to invent that kind by string-splitting the label — and it produced "Husband and Wife" (the
+    /// scenario name, cut at the three-word cap before "Trailer"). With no place fact and a requirement to state one,
+    /// the compiler filled the slot from the only place noun left in its instructions, the worked example's "shed"
+    /// (production group 626fae66, prompt record 5845f428). The caption is supposed to say which place it is and point
+    /// at the plate's tag; the operator's own PLACE row is what says it.
+    /// </para>
     /// </remarks>
     public static readonly IReadOnlyList<string> LocationScopes =
     [
-        "frozenState.location",
         "frozenState.objects",
         "moment.compositionRationale"
     ];
@@ -130,6 +139,28 @@ public static class StepPromptElementPlan
                 + "mapping it to nothing would leave the prompt describing an element an image already supplies.")
         };
     }
+
+    /// <summary>
+    /// What a filled slot takes over as STATED to a compiler that has no brief to strip — the User Intent path.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The brief path can stay silent about an element because it removes it. A User Intent draft has no brief: the
+    /// operator's own text is the content, so the image's ownership has to be SAID or the compiler writes the element
+    /// itself.
+    /// </para>
+    /// <para>
+    /// A LOCATION is the one slot where the two lists differ, and deliberately. A plate still owns the room's STRUCTURE
+    /// in an intent draft, and "the setting — its structure, surfaces and objects" is the sentence that stops the
+    /// compiler inventing walls — but the brief path no longer removes the place's NAME (the caption states it from the
+    /// PLACE fact). So the name is stated as an ownership element HERE, where it means "the room comes from the image",
+    /// and stays in the brief there, where it means "this is the place this picture shows".
+    /// </para>
+    /// </remarks>
+    public static IReadOnlyList<string> StatedOwnershipScopesFor(ImageStepSlotKind slotKind, string? actorKey)
+        => slotKind == ImageStepSlotKind.Location
+            ? ["frozenState.location", .. ScopesFor(slotKind, actorKey)]
+            : ScopesFor(slotKind, actorKey);
 
     /// <summary>
     /// How an element that an image supplies must be treated in prose — the ONE distinction the User Intent notice needs,

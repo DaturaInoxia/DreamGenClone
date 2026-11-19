@@ -22,9 +22,11 @@ namespace DreamGenClone.Web.Application.RolePlay.Drama.Projection;
 /// interactions instead of appending a second set, and reuses the turn instead of starting another (DATA-MODEL 9.4).
 /// </para>
 /// <para>
-/// A projection failure is a value (<see cref="DramaProjectionResult.Failure"/>) so the orchestrator can emit
-/// <c>DramaProjectionFailed</c> and block the next step without a recovery catch. The journal is never altered here; the
-/// step's <c>ProjectionStepIndex</c> stays behind its head until a catch-up succeeds.
+/// A projection failure is a value (<see cref="DramaProjectionResult.Failure"/>) so the orchestrator can retry it, emit
+/// <c>DramaProjectionFailed</c>, and drain the lag before the next step without a recovery catch. The journal is never
+/// altered here; the step's <c>ProjectionStepIndex</c> stays behind its head until a catch-up succeeds (DATA-MODEL 9.4,
+/// <c>DramaStepOrchestrator.Projection.cs</c>). The failure text names the phase that failed (loading the step, the
+/// legacy header, reading calls, saving the transcript, the turn) so the operator sees the cause, not just a code.
 /// </para>
 /// </summary>
 public sealed class CompatibilityProjector : IDramaStepProjector
@@ -55,9 +57,13 @@ public sealed class CompatibilityProjector : IDramaStepProjector
     {
         ArgumentNullException.ThrowIfNull(request);
 
+        // The stage is carried across the awaits so a failure names WHAT the projector was doing when it failed, not just
+        // an opaque driver message. DATA-MODEL 9.4: a failure is still a value; the orchestrator decides whether it is a
+        // transient lag it drains or a hard, legible error.
+        var stage = new ProjectionStage();
         try
         {
-            return await ProjectCoreAsync(request, cancellationToken);
+            return await ProjectCoreAsync(request, stage, cancellationToken);
         }
         catch (Exception ex)
         {
@@ -73,16 +79,20 @@ public sealed class CompatibilityProjector : IDramaStepProjector
 
             return DramaProjectionResult.Failure(
                 ProjectionFailureCode,
-                $"Session '{request.SessionId}' step '{request.StepId}': {ex.Message}");
+                $"Session '{request.SessionId}' step '{request.StepId}' {stage.Describe()}: {ex.GetType().Name}: "
+                + ex.Message);
         }
     }
 
     private async Task<DramaProjectionResult> ProjectCoreAsync(
         DramaProjectionRequest request,
+        ProjectionStage stage,
         CancellationToken cancellationToken)
     {
+        stage.Current = "while validating the projection request";
         ValidateRequest(request);
 
+        stage.Current = "while loading the committed step from the journal";
         var step = await _journal.LoadStepAsync(request.SessionId, request.StepId, cancellationToken);
         if (step is null)
         {
@@ -128,6 +138,7 @@ public sealed class CompatibilityProjector : IDramaStepProjector
                 $"Step '{request.StepId}' has an unreadable StepPlan.");
         }
 
+        stage.Current = "while loading the legacy role-play session header";
         var session = await _sessions.LoadRolePlaySessionAsync(request.SessionId, cancellationToken);
         if (session is null)
         {
@@ -137,6 +148,7 @@ public sealed class CompatibilityProjector : IDramaStepProjector
                 + "reader transcript.");
         }
 
+        stage.Current = "while reading the step's journaled LLM calls";
         var calls = await LoadCallsAsync(request.SessionId, cancellationToken);
         var positions = PositionsByAgent(plan, request.StepId);
         var interactions = BuildInteractions(request, positions, calls);
@@ -153,6 +165,7 @@ public sealed class CompatibilityProjector : IDramaStepProjector
         }
 
         session.ModifiedAt = DateTime.UtcNow;
+        stage.Current = "while saving the reader transcript";
         await _sessions.SaveRolePlaySessionAsync(session, cancellationToken);
 
         var outputIds = new List<string>(interactions.Count);
@@ -161,18 +174,20 @@ public sealed class CompatibilityProjector : IDramaStepProjector
             outputIds.Add(interaction.Id);
         }
 
-        var turnId = await ProjectTurnAsync(request, step, outputIds, cancellationToken);
+        var turnId = await ProjectTurnAsync(request, step, stage, outputIds, cancellationToken);
         return DramaProjectionResult.Projected(turnId);
     }
 
     private async Task<string> ProjectTurnAsync(
         DramaProjectionRequest request,
         DramaStepRecord step,
+        ProjectionStage stage,
         IReadOnlyList<string> outputIds,
         CancellationToken cancellationToken)
     {
         if (!string.IsNullOrWhiteSpace(step.TurnId))
         {
+            stage.Current = "while loading the turn this step already recorded";
             var turns = await _turns.LoadTurnsAsync(request.SessionId, take: 500, cancellationToken: cancellationToken);
             var existing = FindTurn(turns, step.TurnId);
             if (existing is null)
@@ -183,6 +198,7 @@ public sealed class CompatibilityProjector : IDramaStepProjector
                     + $"'{request.SessionId}'.");
             }
 
+            stage.Current = "while completing the turn this step already recorded";
             await _turns.CompleteTurnAsync(
                 request.SessionId,
                 existing.TurnId,
@@ -193,6 +209,7 @@ public sealed class CompatibilityProjector : IDramaStepProjector
             return existing.TurnId;
         }
 
+        stage.Current = "while starting the step's reader turn";
         var turn = await _turns.StartTurnAsync(
             request.SessionId,
             TurnKind,
@@ -201,6 +218,12 @@ public sealed class CompatibilityProjector : IDramaStepProjector
             inputInteractionId: null,
             cancellationToken: cancellationToken);
 
+        // DATA-MODEL 9.4: record the turn on the step BEFORE completing it. A projection retried after a failure between
+        // these two writes then reuses this turn instead of starting a second one for the same step.
+        stage.Current = "while recording the step's turn id on the journal row";
+        await _journal.SetStepTurnIdAsync(request.SessionId, request.StepId, turn.TurnId, cancellationToken);
+
+        stage.Current = "while completing the step's reader turn";
         await _turns.CompleteTurnAsync(
             request.SessionId,
             turn.TurnId,
@@ -209,7 +232,6 @@ public sealed class CompatibilityProjector : IDramaStepProjector
             failureReason: null,
             cancellationToken: cancellationToken);
 
-        await _journal.SetStepTurnIdAsync(request.SessionId, request.StepId, turn.TurnId, cancellationToken);
         return turn.TurnId;
     }
 
@@ -484,5 +506,17 @@ public sealed class CompatibilityProjector : IDramaStepProjector
                 ProjectionFailureCode,
                 $"Step '{request.StepId}' has no initiator display name; the legacy turn requires one.");
         }
+    }
+
+    /// <summary>
+    /// The phase of <see cref="ProjectCoreAsync"/> currently in flight. One projector call owns one instance, so the stage
+    /// is per-call state rather than a field (the projector is registered scoped, but a failure message must still name
+    /// the right call even if the same instance is reused).
+    /// </summary>
+    private sealed class ProjectionStage
+    {
+        internal string Current { get; set; } = "while projecting the committed step";
+
+        internal string Describe() => Current;
     }
 }

@@ -1,0 +1,110 @@
+{
+  "suite": "dean-lora-validation",
+  "purpose": "A single-character LoRA validation matrix for a male character. Prompts name no character: the run's character LoRA and its trigger token supply the identity, so this catalog is reusable. The cells hold the variable still at a plain room, a plain outfit, one soft daylight source and one declared seed per cell; they change only the framing (close, medium, full, far), the direction (front, three-quarter left/right, left/right profile, back), the pose (standing, walking, sitting) and the subject's placement on the left or right third of the frame. Run every cell with the SAME LoRA, strength and model, with no scene LoRAs, then compare identity against the character's approved front-face reference. The close cells measure whether the LoRA is good at all; the medium/full cells measure whether it survives body framing and pose; the far cells measure where identity stops binding. The krea2 variant is the only variant because this suite is for Krea 2 Turbo. The declared seed is what makes two runs comparable; change the strength (0.6-1.0 in the picker) and keep the seeds. Expected result: identity is strongest in the close/front cells and weakens as the face shrinks; a far cell that still looks like the character is a strong LoRA, and a close cell that does not is a training or trigger problem, not a prompt problem.",
+  "models": [
+    {
+      "key": "krea2",
+      "checkpoint": "krea2_turbo_fp8_scaled.safetensors",
+      "kind": "Generate",
+      "displayName": "Krea 2 Turbo (local ComfyUI)"
+    }
+  ],
+  "positions": [
+    {
+      "id": "face-close-front",
+      "path": "positions/face-close-front.json"
+    },
+    {
+      "id": "face-close-34-left",
+      "path": "positions/face-close-34-left.json"
+    },
+    {
+      "id": "face-close-34-right",
+      "path": "positions/face-close-34-right.json"
+    },
+    {
+      "id": "face-close-profile-left",
+      "path": "positions/face-close-profile-left.json"
+    },
+    {
+      "id": "face-close-profile-right",
+      "path": "positions/face-close-profile-right.json"
+    },
+    {
+      "id": "face-medium-front",
+      "path": "positions/face-medium-front.json"
+    },
+    {
+      "id": "body-medium-front",
+      "path": "positions/body-medium-front.json"
+    },
+    {
+      "id": "body-medium-34-left",
+      "path": "positions/body-medium-34-left.json"
+    },
+    {
+      "id": "body-medium-34-right",
+      "path": "positions/body-medium-34-right.json"
+    },
+    {
+      "id": "body-medium-profile-left",
+      "path": "positions/body-medium-profile-left.json"
+    },
+    {
+      "id": "body-medium-profile-right",
+      "path": "positions/body-medium-profile-right.json"
+    },
+    {
+      "id": "body-medium-walking-front",
+      "path": "positions/body-medium-walking-front.json"
+    },
+    {
+      "id": "body-medium-walking-profile",
+      "path": "positions/body-medium-walking-profile.json"
+    },
+    {
+      "id": "body-medium-sitting-front",
+      "path": "positions/body-medium-sitting-front.json"
+    },
+    {
+      "id": "body-medium-sitting-profile",
+      "path": "positions/body-medium-sitting-profile.json"
+    },
+    {
+      "id": "body-full-front",
+      "path": "positions/body-full-front.json"
+    },
+    {
+      "id": "body-full-walking",
+      "path": "positions/body-full-walking.json"
+    },
+    {
+      "id": "body-full-sitting",
+      "path": "positions/body-full-sitting.json"
+    },
+    {
+      "id": "body-medium-back",
+      "path": "positions/body-medium-back.json"
+    },
+    {
+      "id": "body-full-back",
+      "path": "positions/body-full-back.json"
+    },
+    {
+      "id": "body-far-front",
+      "path": "positions/body-far-front.json"
+    },
+    {
+      "id": "body-far-walking",
+      "path": "positions/body-far-walking.json"
+    },
+    {
+      "id": "subject-left-frame",
+      "path": "positions/subject-left-frame.json"
+    },
+    {
+      "id": "subject-right-frame",
+      "path": "positions/subject-right-frame.json"
+    }
+  ]
+}

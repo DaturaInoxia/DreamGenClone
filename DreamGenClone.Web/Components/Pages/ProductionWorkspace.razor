@@ -587,7 +587,7 @@
             binding.SemanticRole, binding.Strategy, binding.Strength, binding.ActorKey,
             binding.SceneAssetId, binding.SceneAssetVersion,
             binding.SceneAssetSha256, binding.IdentityVersionId, binding.BodyProfileVersionId,
-            binding.WardrobeLookVersionId, binding.BindingSnapshotJson)));
+            binding.BindingSnapshotJson)));
     }
 
     private void AddPrepareReference()
@@ -597,7 +597,7 @@
             _referenceRole, string.Empty, null,
             string.IsNullOrWhiteSpace(_referenceActorKey) ? null : _referenceActorKey,
             _referenceAssetId, _referenceAssetVersion, _referenceAssetSha256,
-            null, null, null, _referenceBindingJson));
+            null, null, _referenceBindingJson));
         _referenceRole = string.Empty;
         _referenceActorKey = string.Empty;
         _referenceAssetId = string.Empty;

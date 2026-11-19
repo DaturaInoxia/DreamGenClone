@@ -330,6 +330,31 @@ public static class PayloadSchemaValidator
         // id is checked against the scenario setup when the step resolves it (a named DRAMA-CFG-002 there). An empty
         // string is not a declaration and is rejected here rather than read as "no location".
         RequireOptionalString(kind, entryId, "location", p.Location);
+
+        // The scenario-relative form of the same declaration (added 2026-11-19): a destination POLICY the engine resolves
+        // against the scenario's authored locations. Unknown values are rejected by name rather than ignored, because an
+        // ignored relocation would silently stage the beat where the initiator is.
+        if (p.Relocation is not null)
+        {
+            if (!string.Equals(p.Relocation, StoryletRelocations.Private, StringComparison.Ordinal))
+            {
+                throw Invalid(
+                    kind,
+                    entryId,
+                    "relocation",
+                    $"'{p.Relocation}' is not a known relocation; expected '{StoryletRelocations.Private}'.");
+            }
+
+            if (p.Location is not null)
+            {
+                throw Invalid(
+                    kind,
+                    entryId,
+                    "relocation",
+                    "a storylet declares its scene one way: either 'location' (a place id) or 'relocation' "
+                    + "(a destination policy), not both.");
+            }
+        }
     }
 
     private static void ValidateInitiator(string kind, string entryId, StoryletInitiator? initiator)
@@ -372,6 +397,21 @@ public static class PayloadSchemaValidator
                 RequireString(kind, entryId, $"{field}.covertActions[{i}].noticing[{j}].propensity", noticing.Propensity);
             });
         });
+
+        // The per-rung instruction sets (iteration 7): a key is a rung on the 1..5 scale, and a set that is declared must
+        // say something - an empty list would silently fall back to the tender set, which is the defect it exists to fix.
+        if (contract.MustIncludeByRung is { } byRung)
+        {
+            foreach (var pair in byRung)
+            {
+                if (pair.Key < 1 || pair.Key > 5)
+                {
+                    throw Invalid(kind, entryId, $"{field}.mustIncludeByRung", $"rung {pair.Key} is outside 1..5.");
+                }
+
+                RequireStringList(kind, entryId, $"{field}.mustIncludeByRung.{pair.Key}", pair.Value);
+            }
+        }
     }
 
     private static void ValidateCooldown(string kind, string entryId, string field, StoryletCooldown? cooldown)
@@ -645,6 +685,21 @@ public static class PayloadSchemaValidator
         RequireString(kind, entryId, "perspective", p.Perspective);
         RequireString(kind, entryId, "tense", p.Tense);
         RequireStringList(kind, entryId, "avoid", p.Avoid);
+
+        // The per-rung directive sets (iteration 8): a rung on the 1..5 scale, and a declared set must say something -
+        // an empty list would silently fall back to the style's own text, which is the conflict the map exists to fix.
+        if (p.DirectivesByRung is { } byRung)
+        {
+            foreach (var pair in byRung)
+            {
+                if (pair.Key < 1 || pair.Key > 5)
+                {
+                    throw Invalid(kind, entryId, "directivesByRung", $"rung {pair.Key} is outside 1..5.");
+                }
+
+                RequireStringList(kind, entryId, $"directivesByRung.{pair.Key}", pair.Value);
+            }
+        }
     }
 
     private static void ValidateRoleDefinition(string kind, string entryId, RoleDefinition p)

@@ -67,7 +67,7 @@ public sealed class ConsequenceWiringTests
     public void EveryFallsFlatOutcome_RecordsAtLeastOneFact()
     {
         var storylets = LoadEntries().Where(entry => entry.Kind == CatalogKinds.Storylet).ToList();
-        Assert.Equal(144, storylets.Count);
+        Assert.Equal(145, storylets.Count);
 
         var empty = new List<string>();
         var fallsFlat = 0;
@@ -92,8 +92,9 @@ public sealed class ConsequenceWiringTests
             }
         }
 
-        // The audit counted 73 falls-flat branches (45 theme + 28 agenda), none of which wrote a fact.
-        Assert.Equal(73, fallsFlat);
+        // The audit counted 73 falls-flat branches (45 theme + 28 agenda), none of which wrote a fact. The witnessed
+        // keep-distance variant adds one agenda Perception branch (29 agenda), so the live pack now has 74.
+        Assert.Equal(74, fallsFlat);
         Assert.True(empty.Count == 0, "falls-flat outcomes with no fact: " + string.Join(", ", empty));
     }
 
@@ -233,9 +234,17 @@ public sealed class ConsequenceWiringTests
     {
         var audit = Audit();
         var misses = new List<string>();
-        if (audit.Consequential < 130)
+
+        // The bar was 130 while the agenda propensities read facts: the four background beats (bg.host, bg.notice,
+        // bg.retire, bg.gossip) were consequential because bg.games' old propensity read their `advance-refused` write,
+        // so the pack sat at 133. The propensities are now GENERATED from the legacy semantic stat mappings and read only
+        // agent dimensions (AgendaPropensityDerivation), so that one fact reader is gone and the background family is
+        // 0/5. That is the design: a beat predicts from the state its semantic event moves, not from sibling facts.
+        // The remaining 129 of 145 are the same storylets as before; the guard keeps its intent (almost every storylet
+        // writes a fact another expression reads) with the count the derived propensities actually produce.
+        if (audit.Consequential < 129)
         {
-            misses.Add($"consequential storylets {audit.Consequential}/{audit.StoryletCount} (bar 130)");
+            misses.Add($"consequential storylets {audit.Consequential}/{audit.StoryletCount} (bar 129)");
         }
 
         var husband = audit.ByFamily["husband"];

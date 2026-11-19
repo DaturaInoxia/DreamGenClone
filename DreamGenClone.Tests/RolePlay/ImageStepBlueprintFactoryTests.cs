@@ -129,31 +129,35 @@ public sealed class ImageStepBlueprintFactoryTests
     }
 
     /// <summary>
-    /// The cell's wardrobe is SUPPLIED BY ITS BODY REFERENCE (2026-09-27). The reference is state-matched, so a clothed
-    /// cell's is a clothed full-body image and the garment is in it: describing an outfit as well made the prompt
-    /// contradict the image it was conditioned on. Declared as blueprint DATA, and reported through the one omission
-    /// source, so the composer's badge, the strike-through and the prompt's slot removal all agree.
+    /// The cell's wardrobe is TEXT, not a reference (changed 2026-11-13). The plan names a specific outfit per cell
+    /// and the operator reported that those phrases never reached the prompt: the body reference was declared as
+    /// supplying the wardrobe, so every cell silently wore the reference's one garment and the five-outfit rotation
+    /// was inert. The slot now carries the plan's phrase and no cross-slot supply is declared.
     /// </summary>
     [Fact]
-    public void LoraCell_DeclaresItsWardrobeSuppliedByTheBodyReference()
+    public void LoraCell_DescribesItsWardrobeInThePrompt()
     {
-        var blueprint = ImageStepBlueprintFactory.ForLoraCell(Becky);
+        var blueprint = ImageStepBlueprintFactory.ForLoraCell(Becky, new Dictionary<ImageStepSlotKind, string>
+        {
+            [ImageStepSlotKind.Wardrobe] = "wearing a plain t-shirt and jeans"
+        });
 
         var wardrobe = blueprint.Slots.Single(slot => slot.SlotKind == ImageStepSlotKind.Wardrobe);
-        Assert.Equal(ImageStepSlotKind.Body, wardrobe.SuppliedBySlotKind);
+        Assert.Null(wardrobe.SuppliedBySlotKind);
+        Assert.Equal("wearing a plain t-shirt and jeans", wardrobe.ElementText);
+        Assert.False(wardrobe.Required);
 
-        // Nothing else claims to be carried by another element's reference.
-        Assert.All(
-            blueprint.Slots.Where(slot => slot.SlotKind != ImageStepSlotKind.Wardrobe),
-            slot => Assert.Null(slot.SuppliedBySlotKind));
+        // Nothing in the step claims to be carried by another element's reference.
+        Assert.All(blueprint.Slots, slot => Assert.Null(slot.SuppliedBySlotKind));
     }
 
     /// <summary>
-    /// A bound body reference reports the wardrobe as supplied as well, and NOT before: an unbound body supplies
-    /// nothing, so the outfit must still be described.
+    /// A bound BODY reference supplies the build — and nothing else. The outfit must survive it, because the body
+    /// reference is the only clothed image and treating it as the outfit is exactly how the plan's clothing vanished.
+    /// A wardrobe image the operator binds directly still supplies the slot, by its own binding.
     /// </summary>
     [Fact]
-    public void LoraCell_WardrobeIsSuppliedOnlyOnceTheBodyReferenceIsBound()
+    public void LoraCell_BodyReferenceDoesNotSupplyTheWardrobe()
     {
         var blueprint = ImageStepBlueprintFactory.ForLoraCell(Becky);
 
@@ -172,7 +176,20 @@ public sealed class ImageStepBlueprintFactoryTests
 
         var supplied = ImageStepPromptOmission.BoundSlotsFor(blueprint, [bodyBound]);
         Assert.Contains(supplied, entry => entry.SlotKind == ImageStepSlotKind.Body);
-        Assert.Contains(supplied, entry => entry.SlotKind == ImageStepSlotKind.Wardrobe);
+        Assert.DoesNotContain(supplied, entry => entry.SlotKind == ImageStepSlotKind.Wardrobe);
+
+        // A wardrobe image bound directly is still an override: the operator can pick an exact garment.
+        var wardrobeBound = new ReferenceApplicationSelection
+        {
+            Kind = ImageStepSlotKind.Wardrobe.ToString(),
+            ActorKey = Becky.ActorKey,
+            Source = ImageStepReferenceSourceKind.ApprovedSceneAsset.ToString(),
+            SceneAssetId = "wardrobe-asset",
+            SceneAssetImageId = "wardrobe-image"
+        };
+
+        var withWardrobeImage = ImageStepPromptOmission.BoundSlotsFor(blueprint, [bodyBound, wardrobeBound]);
+        Assert.Contains(withWardrobeImage, entry => entry.SlotKind == ImageStepSlotKind.Wardrobe);
     }
 
     public static TheoryData<ImageStepBlueprint> AllBlueprints()
@@ -323,6 +340,54 @@ public sealed class ImageStepBlueprintFactoryTests
         Assert.Contains(ImageStepReferenceSourceKind.IdentityPackAsset, slot.AllowedSources);
         Assert.Equal(Becky.ActorKey, slot.ActorKey);
     }
+
+    /// <summary>
+    /// The BODY tab offers the app-image search — the same search the Location tab offers — while the face does not
+    /// (operator request 2026-11-17). The search is what lets an image from the character's POSES container stand as
+    /// the body reference beside the pack builds, and it is also what makes the card's "use as reference" land in the
+    /// Body slot: the step's own first app-image slot is the body, so a character asset's image routes there while a
+    /// location container's (no per-character slots) still routes to the location.
+    /// </summary>
+    [Fact]
+    public void AssetCreate_BodySlotOffersTheAppImageSearch_AndTheFaceDoesNot()
+    {
+        var blueprint = ImageStepBlueprintFactory.ForAssetCreate(Becky);
+
+        var body = blueprint.Slots.Single(candidate => candidate.SlotKind == ImageStepSlotKind.Body);
+        Assert.Contains(ImageStepReferenceSourceKind.AppImage, body.AllowedSources);
+
+        var face = blueprint.Slots.Single(candidate => candidate.SlotKind == ImageStepSlotKind.Face);
+        Assert.DoesNotContain(ImageStepReferenceSourceKind.AppImage, face.AllowedSources);
+
+        // The body slot is the FIRST slot that offers the search, so the card's "use as reference" lands there.
+        Assert.Equal(ImageStepSlotKind.Body, blueprint.Slots.First(OffersAppImageSearch).SlotKind);
+    }
+
+    /// <summary>A location container's step has no per-character slots, so its "use as reference" still routes to the
+    /// location slot — the B-160 flow is unchanged by the body search.</summary>
+    [Fact]
+    public void AssetCreate_WithoutASubject_TheFirstAppImageSlotIsTheLocation()
+    {
+        var blueprint = ImageStepBlueprintFactory.ForAssetCreate();
+
+        Assert.Equal(ImageStepSlotKind.Location, blueprint.Slots.First(OffersAppImageSearch).SlotKind);
+    }
+
+    /// <summary>The pack-identity composition's Body tab offers the same search; its host states the Location target
+    /// for its own "use as reference", so the step's order cannot re-route that command.</summary>
+    [Fact]
+    public void PackIdentityComposition_BodySlotOffersTheAppImageSearch()
+    {
+        var blueprint = ImageStepBlueprintFactory.ForPackIdentityComposition(Cast);
+
+        // One Body slot per cast member, and every one of them offers the search.
+        var bodies = blueprint.Slots.Where(candidate => candidate.SlotKind == ImageStepSlotKind.Body).ToList();
+        Assert.NotEmpty(bodies);
+        Assert.All(bodies, body => Assert.Contains(ImageStepReferenceSourceKind.AppImage, body.AllowedSources));
+    }
+
+    private static bool OffersAppImageSearch(ImageStepSlotBlueprint slot) =>
+        slot.AllowedSources.Contains(ImageStepReferenceSourceKind.AppImage);
 
     /// <summary>
     /// A pack carries faces and bodies and nothing else, so the wardrobe and location slots must not offer it: an

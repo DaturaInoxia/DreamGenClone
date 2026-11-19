@@ -40,18 +40,22 @@ public sealed class ImageStepProfileTests
     }
 
     /// <summary>
-    /// The EDIT step is the only kind that declares scene LoRAs. Its workspace renders no picker of its own, while the
-    /// compose, asset-create, playground and body-view hosts already render one beside the composer — declaring the
-    /// feature there as well would put two pickers over one value.
+    /// The EDIT and LORA CELL steps declare scene LoRAs. Neither workspace has a picker of its own, so the composer
+    /// is the only place the stack can be chosen; the compose, asset-create, playground and body-view hosts render
+    /// their own picker beside the composer, and declaring the feature there as well would put two pickers over one
+    /// value. A training cell keeps the CHARACTER LoRA out (rendering with the LoRA being trained is circular), but
+    /// the non-identity scene stack is exactly what a cell may need.
     /// </summary>
     [Fact]
-    public void ForKind_GivesOnlyTheEditStepTheSceneLoraPicker()
+    public void ForKind_GivesTheSceneLoraPickerToTheStepsWhoseHostsHaveNone()
     {
         Assert.True(ImageStepProfile.ForKind(ImageStepKind.Edit).Allows(ImageStepFeature.SceneLoras));
+        Assert.True(ImageStepProfile.ForKind(ImageStepKind.LoraCell).Allows(ImageStepFeature.SceneLoras));
+        Assert.False(ImageStepProfile.ForKind(ImageStepKind.LoraCell).Allows(ImageStepFeature.CharacterLoras));
 
         foreach (var kind in Enum.GetValues<ImageStepKind>())
         {
-            if (kind == ImageStepKind.Edit)
+            if (kind is ImageStepKind.Edit or ImageStepKind.LoraCell)
             {
                 continue;
             }

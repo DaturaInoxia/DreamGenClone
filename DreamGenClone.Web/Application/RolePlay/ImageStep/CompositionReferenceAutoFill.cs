@@ -11,34 +11,39 @@ namespace DreamGenClone.Web.Application.RolePlay.ImageStep;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The angle comes from <see cref="SceneViewRecommender"/> — the same derivation the "Suggested view" hint already
-/// used, but here it BINDS the reference instead of only suggesting it. The reference comes from the character's
-/// NEWEST APPROVED identity pack through <see cref="IdentityPackReferenceResolver"/>, so the bound image is the exact
-/// view the moment shows.
+/// The angle comes from <see cref="SceneViewRecommender.Resolve(SceneViewFacts)"/> — the same derivation the
+/// "Suggested view" hint already used, but here it BINDS the reference instead of only suggesting it. The v4
+/// <c>facing.toward</c> fact and the frame's own blocking seat are part of that derivation, so two characters facing
+/// EACH OTHER get opposing side views rather than the front references their placement prose once suggested
+/// (production group 38609edb, 2026-11-13). The reference comes from the character's NEWEST APPROVED identity pack
+/// through <see cref="IdentityPackReferenceResolver"/>, so the bound image is the exact view the moment shows.
 /// </para>
 /// <para>
-/// Nothing is invented. A character whose stance records no angle, or whose pack has no approved reference at the
-/// recommended view, produces a NOTICE and no binding — the operator picks manually. A missing body reference falls
-/// back to the other wardrobe STATE within the same view only (a pack may hold only one state for an angle), never to
-/// another angle: substituting a front face for a turned-away body is the exact silent failure this exists to prevent.
+/// Nothing is invented. A character whose stance records no derivable angle, or whose pack has no approved reference
+/// at the recommended view, produces a NOTICE and no binding — the operator picks manually. A missing body reference
+/// falls back to the other wardrobe STATE within the same view only (a pack may hold only one state for an angle),
+/// never to another angle: substituting a front face for a turned-away body is the exact silent failure this exists
+/// to prevent.
 /// </para>
 /// </remarks>
 public static class CompositionReferenceAutoFill
 {
     /// <summary>One character the auto-fill addresses, with the facts it derives the view from.</summary>
     /// <param name="Actor">The profile key and display name the binding must address.</param>
-    /// <param name="Sightline">The character's recorded sightline, or null.</param>
-    /// <param name="Position">The character's recorded position/stance, or null.</param>
     /// <param name="Clothing">The character's recorded clothing prose, or null. Decides the body state when non-empty.</param>
     /// <param name="IdentityPackId">The character's newest approved identity pack.</param>
     /// <param name="PackAssets">That pack's approved reference assets, faces and bodies.</param>
+    /// <param name="Stance">
+    /// The character's recorded stance and its context — sightline, position, v4 facing fact, frame seat, the POV's
+    /// camera holder and the other people the moment records — exactly what
+    /// <see cref="SceneViewRecommender.Resolve(SceneViewFacts)"/> reads.
+    /// </param>
     public sealed record Input(
         ImageStepActor Actor,
-        string? Sightline,
-        string? Position,
         string? Clothing,
         string IdentityPackId,
-        IReadOnlyList<SceneImageReferenceAsset> PackAssets);
+        IReadOnlyList<SceneImageReferenceAsset> PackAssets,
+        SceneViewFacts Stance);
 
     /// <summary>
     /// The bindings the auto-fill produced (face first, then body, per character in cast order) and the notices that
@@ -65,10 +70,10 @@ public static class CompositionReferenceAutoFill
             }
 
             var name = input.Actor.DisplayName;
-            var recommendation = SceneViewRecommender.Resolve(input.Sightline, input.Position);
+            var recommendation = SceneViewRecommender.Resolve(input.Stance);
             if (recommendation.IsEmpty)
             {
-                notices.Add($"{name}: the moment records no angle, so no face or body reference was auto-picked.");
+                notices.Add($"{name}: {recommendation.Basis}, so no face or body reference was auto-picked.");
                 continue;
             }
 

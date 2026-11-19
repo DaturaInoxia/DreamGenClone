@@ -357,6 +357,8 @@ public sealed class CharacterLoraDatasetRegistrationTests
             string modelId,
             string aspect,
             IReadOnlyList<ReferenceApplicationSelection> referenceApplications,
+            IReadOnlyList<DreamGenClone.Web.Application.RolePlay.Models.SceneImageLoraSelection>? sceneLoras = null,
+            long? seed = null,
             CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public string CellBatchIdFor(string datasetId, string cellKey) => throw new NotSupportedException();
         public Task<IReadOnlyList<ReferenceApplicationSelection>> ResolveCellBindingsAsync(string datasetId, string cellKey, string characterKey, CancellationToken cancellationToken = default) => throw new NotSupportedException();

@@ -294,7 +294,7 @@ public sealed class FinalImagePromptPlanGuardTests
 
         Assert.False(string.IsNullOrWhiteSpace(method), "SeedLocationBackdropIfBoundAsync was not found in the page.");
 
-        var emptinessGuard = method.IndexOf("if (_referenceBindings.Count > 0)", StringComparison.Ordinal);
+        var emptinessGuard = method.IndexOf("if (_referenceBindings.Count > 0 && !reproveSeeded)", StringComparison.Ordinal);
         var latch = method.IndexOf("if (_locationSeedDone && !force)", StringComparison.Ordinal);
         var latchWrite = method.IndexOf("_locationSeedDone = true;", StringComparison.Ordinal);
         var assignment = method.IndexOf("_referenceBindings = [", StringComparison.Ordinal);
@@ -306,19 +306,24 @@ public sealed class FinalImagePromptPlanGuardTests
         Assert.True(latch < assignment, "The once-per-page latch must precede the assignment, or it protects nothing.");
         Assert.True(latchWrite >= 0, "The seed must record that it ran, or the latch never closes.");
 
-        // The only callers that may re-seed are the changes that move the RENDER MODEL — the composition model, the
+        // The only callers that may re-proof the seed are the changes that move the RENDER MODEL under it — the
         // identity model the render moves onto when identity-on-create is ticked, and the tick itself — and each must
         // say so explicitly: an unforced call there would be swallowed by the latch the moment the page has loaded
-        // once, leaving a binding the new model cannot carry to fail at render time (2026-10-13).
+        // once. The COMPOSITION model change is deliberately absent (operator decision 2026-11-16: a model change
+        // wipes nothing, so the seeded backdrop survives it like any other binding and the render refuses what the
+        // new model cannot carry).
         var forcedCallSites = System.Text.RegularExpressions.Regex.Matches(
             page, @"SeedLocationBackdropIfBoundAsync\(force: true\)").Count;
-        Assert.Equal(3, forcedCallSites);
+        Assert.Equal(2, forcedCallSites);
 
         var modelChange = System.Text.RegularExpressions.Regex.Match(
             page,
             @"private async Task OnCompositionModelSelectedAsync.*?\n    \}",
             System.Text.RegularExpressions.RegexOptions.Singleline).Value;
-        Assert.Contains("SeedLocationBackdropIfBoundAsync(force: true)", modelChange, StringComparison.Ordinal);
+        Assert.DoesNotContain("SeedLocationBackdropIfBoundAsync(", modelChange, StringComparison.Ordinal);
+        Assert.DoesNotContain("SeedIdentityReferencesAsync(", modelChange, StringComparison.Ordinal);
+        Assert.DoesNotContain("_referenceBindings = [];", modelChange, StringComparison.Ordinal);
+        Assert.DoesNotContain("_sceneLoras = [];", modelChange, StringComparison.Ordinal);
 
         // B-160: the seeded binding is the one the page can attach a location-image reading to, so the pre-fill has to
         // run on the seed itself. Miss it here and the analysis never reaches the direction fields — the operator sees

@@ -443,6 +443,54 @@ its own state and view (A-39).
 Influence (co-evolution) is a set of CEL effects attached to fact types. They apply only to agents that perceive the
 fact (belief update first, influence second). Stance oscillation is damped by hysteresis dimensions, not cooldown locks.
 
+### 10.1 Attraction (amended 2026-11-18)
+
+**Rationale (measured).** Genesis used to seed every directed dyad as
+`attraction = clamp(0 + GenesisClickSpread × (2u − 1))`, i.e. `max(0, ~45 × (2u − 1))` for the shipped spread, with no
+dependence on either character. Over 200 seeds of The Party: best checked-pair attraction max **44.62**, best
+all-dyad max **48.54**, click bands Low **127** / Mid **73** / High **0**, and GEN-W02 fired on **127/200 = 63.5%** of
+seeds. Half of all pairs were exactly 0 because negative values clamp, and the High band (>= 70) was unreachable
+because the spread was ~45. A high-libido, uninhibited wife could not click with a handsome, skilled man: the roll
+ignored both of them.
+
+**Normative.**
+
+(i) **`agent.appeal` is a scored agent dimension (0-100).** It is how attractive the character is to others -
+appearance, presence, and sexual confidence - and it is seeded at genesis from the character's personality preset,
+which authors an `appeal` range per preset (the same layer that already carries charm, dominance, awkwardness and
+inexperience). It is **fixed for the session**: no S2 drift rule writes it. Justification: appeal is a standing
+property of a person, not a per-beat mood; what changes is the *dyadic response* to it, which is what
+`dyad.attraction` drifts. A future makeover-style storylet may write it through an `Effect`; genesis never re-rolls it.
+It is readable from CEL as `agent(<id>).appeal` like any other registry dimension.
+
+(ii) **Dyad attraction is directional and derived, never rolled independently.**
+`attraction(a -> b) = f(a's appetite, b's appeal)`. Appetite is the source's sexual readiness:
+
+    appetite(a)     = 0.45 × sex.libido + 0.35 × disposition.receptivity + 0.20 × uninhibited(a)
+    uninhibited(a)  = mean(100 − impulseControl, 100 − guiltProneness, 100 − boundaryFirmness)
+
+The base gates b's appeal through a's appetite, so low appetite cannot be carried by a pretty face and high appetite
+can:
+
+    base(a -> b)    = appeal(b) × (0.15 + 0.85 × appetite(a) / 100)
+
+Compatibility rules (CEL, W10) add their attraction chemistry on top. For a spouse dyad the base is then scaled by
+the marriage dyad's own values:
+
+    m = clamp(0.60 + 0.20 × (closeness + trust) / 200 + 0.25 × commitment / 100 − 0.35 × resentment / 100, 0.35, 1.30)
+
+and one seeded spread of `± GenesisClickSpread` is added last. The reverse direction is computed separately with the
+two people swapped, so `attraction(a -> b)` and `attraction(b -> a)` are independent numbers derived from the two
+profiles and the seed, not two halves of one roll.
+
+(iii) **The seed must be able to be strong.** The intended shape is a broad mid range with a real high tail: the base
+comes from b's appeal gated by a's appetite, the compatibility chemistry and the seeded spread move it around that
+base, and a cast with at least one appetent source and one appealing target routinely holds Mid and High pairs. An
+all-low cast is a **diagnosable failure, not a valid basin**: GEN-W02 means nobody present is attractive to anyone,
+and it must be rare on a normal cast. The seed is deterministic from the draft seed and the two profiles - the same
+seed with the same profiles reproduces the same attraction, and changing one character's preset changes every
+direction that character participates in.
+
 ## 11. Director (W2)
 
 The director arranges situations; it does not plot (I-18). Characters propose situations through their intentions,
@@ -629,7 +677,14 @@ therefore states five rules, and they are normative:
    declaration the beat happens where the initiator is (for a `World` beat, where its first bound agent is); a beat whose
    own movements all gather to one bound role happens where THAT role is. A declared location the scenario does not
    define is a named configuration failure (`DRAMA-CFG-002` naming the storylet and the id), never a silent default and
-   never a silent ignore.
+   never a silent ignore. *(Added 2026-11-19.)* A storylet may instead declare a destination **policy**,
+   `Storylet.relocation` — today only `"private"`, the scenario's most private declared place (highest authored
+   `privacy`, a tie broken by the shortest declared walk from where the beat starts, then by ordinal id). It exists
+   because `Global` content cannot name a place id: the escalation ladder is shared by every scenario, and naming
+   `guest-room` there would be a `DRAMA-CFG-002` in a scenario that has no guest room. The two declarations are mutually
+   exclusive, and a relocation is a MOVEMENT under rule 3, not a shortcut past it: the plan records the bound roles it
+   takes there as arrived, the committer applies the move with the beat, and the contract stages the leaving and the
+   walk by name.
 3. **A beat's bound roles must be co-present at that location.** A role is co-present when it is already there, or when
    the beat ITSELF declares the movement that brings it there - a `move(role, location)` naming the recorded place, or a
    `move_to(role, target)` whose target is co-present - which the plan records and the committer applies with the beat

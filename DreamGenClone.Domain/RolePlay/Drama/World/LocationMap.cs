@@ -87,6 +87,70 @@ public sealed class LocationMap
         => Require(locationId, context).Adjacent;
 
     /// <summary>
+    /// The scenario's most private declared place (added 2026-11-19): the destination a storylet that declares
+    /// <c>relocation: "private"</c> stages.
+    /// <para>
+    /// The order is: <b>highest authored privacy</b>, then <b>shortest route from <paramref name="fromLocationId"/></b>
+    /// through the declared adjacency graph, then ordinal id. Privacy is the signal the engine already converts into heat
+    /// (ARCHITECTURE-V2 section 11 item 9 / A-41), so "somewhere private" is read from the same authored number instead of
+    /// a second flag that could disagree with it; the distance breaks a privacy tie in favour of the place the pair can
+    /// actually walk to (the alternative is an arbitrary id), and the ordinal id makes the pick deterministic.
+    /// </para>
+    /// <para>
+    /// The rule is scenario-relative by construction: the escalation ladder is <c>Global</c> content and cannot name a
+    /// place id, because a scenario that has no guest room would then fail with <c>DRAMA-CFG-002</c>.
+    /// </para>
+    /// </summary>
+    /// <param name="fromLocationId">
+    /// Where the beat starts, used only to break a privacy tie; null or an undeclared id simply skips that tie-break.
+    /// </param>
+    public LocationDefinition MostPrivate(string? fromLocationId, string context)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(context);
+
+        // Ordinal iteration: on a full tie the first place seen wins, which is the ordinal-first id.
+        LocationDefinition? best = null;
+        var bestDistance = int.MaxValue;
+        foreach (var location in _byId.Values)
+        {
+            var distance = Distance(fromLocationId, location.Id);
+            if (best is null
+                || location.Privacy > best.Privacy
+                || (location.Privacy == best.Privacy && distance < bestDistance))
+            {
+                best = location;
+                bestDistance = distance;
+            }
+        }
+
+        if (best is null)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"The scenario's setup declares no locations, so {context} cannot resolve a private place for its beat.");
+        }
+
+        return best;
+    }
+
+    /// <summary>How many declared steps separate two places; <see cref="int.MaxValue"/> when either is unusable.</summary>
+    private int Distance(string? fromLocationId, string toLocationId)
+    {
+        if (string.IsNullOrWhiteSpace(fromLocationId) || !_byId.ContainsKey(fromLocationId))
+        {
+            return int.MaxValue;
+        }
+
+        if (string.Equals(fromLocationId, toLocationId, StringComparison.Ordinal))
+        {
+            return 0;
+        }
+
+        var path = Path(fromLocationId, toLocationId, "relocation");
+        return path.Count == 0 ? int.MaxValue : path.Count - 1;
+    }
+
+    /// <summary>
     /// The route from <paramref name="from"/> to <paramref name="to"/> through declared adjacencies, both ends included,
     /// or an empty list when no route exists. The place itself is a one-step route; either id not being declared is a
     /// configuration failure naming it.
@@ -186,14 +250,18 @@ public static class ScenePlacement
 
     /// <summary>
     /// The same resolution over a cast list (selection holds the agents, the committer holds the state): the declared
-    /// location when the storylet names one, else the initiator's place, else the first bound agent's place.
+    /// location when the storylet names one, else the initiator's place, else the first bound agent's place. A place
+    /// derived from an agent but NOT declared by the scenario resolves to <c>null</c> (see
+    /// <see cref="DeclaredPlace(string?, LocationMap)"/>), which makes the candidate ineligible instead of staging it at
+    /// an address the world model does not know.
     /// </summary>
     public static string? TryResolve(
         Storylet storylet,
         IReadOnlyDictionary<string, string> bindings,
         IReadOnlyCollection<AgentRuntime> agents,
         LocationMap locations,
-        string storyletId)
+        string storyletId,
+        bool allowRelocation = true)
     {
         ArgumentNullException.ThrowIfNull(storylet);
         ArgumentNullException.ThrowIfNull(bindings);
@@ -210,19 +278,36 @@ public static class ScenePlacement
             return storylet.Location;
         }
 
+        // The scenario-relative declaration (added 2026-11-19): a relocation policy resolves to the scenario's most
+        // private place, reached from where the beat starts. It comes before the gather rule because a relocation IS the
+        // beat's destination: the gather would otherwise resolve to the place the pair are leaving.
+        //
+        // <paramref name="allowRelocation"/> is false when the step has already drawn a REFUSED crossing: the walk is the
+        // consequence of the escalation, so a refused first kiss keeps the couple where they are (iteration 6). The beat
+        // then resolves by the ordinary rules - the gather target's place, else the initiator's.
+        if (allowRelocation
+            && string.Equals(storylet.Relocation, StoryletRelocations.Private, StringComparison.Ordinal))
+        {
+            return locations
+                .MostPrivate(
+                    Origin(storylet, bindings, agents),
+                    $"Kind='Storylet', EntryId='{storyletId}' field 'relocation'")
+                .Id;
+        }
+
         // A beat that declares movements gathers where they gather: when every declared move_to targets the same bound
         // role (world.gather brings the other man and the husband to the wife), the scene is that role's place. Without
         // this the world's own gather beat would be ineligible at the room everyone is meant to meet in.
         var gatherTarget = DeclaredMovements.GatherTarget(DeclaredMovements.Of(storylet));
         if (gatherTarget is not null && bindings.TryGetValue(gatherTarget, out var hosting))
         {
-            return LocationOf(agents, hosting);
+            return DeclaredPlace(LocationOf(agents, hosting), locations);
         }
 
         var initiatorRole = storylet.Initiator?.Role;
         if (initiatorRole is not null && bindings.TryGetValue(initiatorRole, out var initiator))
         {
-            return LocationOf(agents, initiator);
+            return DeclaredPlace(LocationOf(agents, initiator), locations);
         }
 
         foreach (var pair in bindings)
@@ -230,11 +315,99 @@ public static class ScenePlacement
             var location = LocationOf(agents, pair.Value);
             if (location is not null)
             {
-                return location;
+                return DeclaredPlace(location, locations);
             }
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Where a beat starts for the purpose of a destination tie-break: the initiator's place, else the first bound
+    /// role's place, else null (an off-stage cast has no origin and the tie-break is simply skipped).
+    /// </summary>
+    private static string? Origin(
+        Storylet storylet,
+        IReadOnlyDictionary<string, string> bindings,
+        IReadOnlyCollection<AgentRuntime> agents)
+    {
+        var initiatorRole = storylet.Initiator?.Role;
+        if (initiatorRole is not null
+            && bindings.TryGetValue(initiatorRole, out var initiator)
+            && LocationOf(agents, initiator) is { } initiatorPlace)
+        {
+            return initiatorPlace;
+        }
+
+        foreach (var pair in bindings)
+        {
+            if (LocationOf(agents, pair.Value) is { } place)
+            {
+                return place;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// A resolved place is only usable when the scenario DECLARES it. An agent whose recorded location is off the map
+    /// (a stale or corrupt snapshot, an address a scenario edit retired) cannot host a beat: the candidate is ineligible
+    /// with <c>presence:scene</c> instead of being rendered in a room the prompt builders and the committer would reject.
+    /// </summary>
+    private static string? DeclaredPlace(string? locationId, LocationMap locations)
+    {
+        if (locationId is null)
+        {
+            return null;
+        }
+
+        return locations.Exists(locationId) ? locationId : null;
+    }
+
+    /// <summary>
+    /// Every movement the beat declares against its recorded scene: the storylet's own literal <c>move</c>/<c>move_to</c>
+    /// effects plus, for a storylet that declares a relocation, one movement of each of its roles to the recorded place
+    /// (added 2026-11-19).
+    /// <para>
+    /// The relocation is expressed as the SAME <see cref="DeclaredMovementKind.ToLocation"/> movement the world model
+    /// already understands, so <see cref="ArrivedRoles"/>, <see cref="MissingRoles"/>, the plan's
+    /// <c>ArrivedAgentIds</c> and the contract's arrival staging all see it through one code path: a role already at the
+    /// place is not "arrived", a role the beat takes there is, and the beat is never a silent teleport.
+    /// </para>
+    /// </summary>
+    public static IReadOnlyList<DeclaredMovement> Movements(Storylet storylet, string? sceneLocationId)
+    {
+        ArgumentNullException.ThrowIfNull(storylet);
+
+        var movements = new List<DeclaredMovement>(DeclaredMovements.Of(storylet));
+        if (!string.Equals(storylet.Relocation, StoryletRelocations.Private, StringComparison.Ordinal)
+            || string.IsNullOrWhiteSpace(sceneLocationId))
+        {
+            return movements;
+        }
+
+        foreach (var role in storylet.Roles)
+        {
+            var already = false;
+            foreach (var movement in movements)
+            {
+                if (string.Equals(movement.Role, role.Name, StringComparison.Ordinal)
+                    && movement.Kind == DeclaredMovementKind.ToLocation
+                    && string.Equals(movement.Target, sceneLocationId, StringComparison.Ordinal))
+                {
+                    already = true;
+                    break;
+                }
+            }
+
+            if (!already)
+            {
+                movements.Add(new DeclaredMovement(role.Name, DeclaredMovementKind.ToLocation, sceneLocationId));
+            }
+        }
+
+        return movements;
     }
 
     /// <summary>

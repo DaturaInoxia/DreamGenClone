@@ -24,7 +24,7 @@ if (!File.Exists(databasePath))
 // connection level, not merely by convention.
 var rekeyApplies = string.Equals(commandName, "b127-identity-rekey", StringComparison.Ordinal)
     && args.Skip(1).Any(argument => string.Equals(argument, "apply", StringComparison.OrdinalIgnoreCase));
-var connectionMode = rekeyApplies || commandName is "provider-endpoint-update" or "provider-split-model" or "provider-timeout-update" or "provider-api-key-update" or "b100-analyzer-configure" or "b100-analyzer-openrouter-configure" or "biglust-image-configure" or "b137-krea2-configure" or "h3-video-configure" or "qwen21-lora-catalog-configure" or "qwen21-envelope-configure" or "image-editor-family-configure" or "qwen-edit-serverless-configure" or "qwen-edit-local-aio-configure" or "qwen-edit-local-aio-lora-configure" or "qwen-edit-remix-aio-configure" or "qwen-edit-remix-aio-lora-configure" or "api-image-configure" or "api-image-catalog" or "turn-membership-reconcile" or "b100-settle-plan" or "scene-asset-retag" or "set-identity-strength" or "character-figure-update" or "body-axes-migrate" or "local-comfyui-configure" or "modelmanager-import" or "import-layout" or "sql" or "drama-seed" or "drama-rebuild-projections" ? "ReadWrite" : "ReadOnly";
+var connectionMode = rekeyApplies || commandName is "provider-endpoint-update" or "provider-split-model" or "provider-timeout-update" or "provider-api-key-update" or "b100-analyzer-configure" or "b100-analyzer-openrouter-configure" or "biglust-image-configure" or "b137-krea2-configure" or "h3-video-configure" or "qwen21-lora-catalog-configure" or "qwen21-uncensored-configure" or "qwen21-envelope-configure" or "image-editor-family-configure" or "qwen-edit-serverless-configure" or "qwen-edit-local-aio-configure" or "qwen-edit-local-aio-lora-configure" or "qwen-edit-remix-aio-configure" or "qwen-edit-remix-aio-lora-configure" or "api-image-configure" or "api-image-catalog" or "turn-membership-reconcile" or "b100-settle-plan" or "scene-asset-retag" or "set-identity-strength" or "character-figure-update" or "body-axes-migrate" or "local-comfyui-configure" or "modelmanager-import" or "import-layout" or "sql" or "drama-seed" or "drama-rebuild-projections" ? "ReadWrite" : "ReadOnly";
 await using var connection = new SqliteConnection($"Data Source={databasePath};Mode={connectionMode}");
 await connection.OpenAsync();
 
@@ -75,6 +75,9 @@ try
         "b137-krea2-configure" => await ConfigureKrea2Async(connection),
         "h3-video-configure" => await ConfigureH3VideoAsync(connection),
         "qwen21-lora-catalog-configure" => await ConfigureQwen21LoraCatalogAsync(connection),
+        "qwen21-uncensored-configure" => await ConfigureQwen21UncensoredAsync(
+            connection,
+            args.ElementAtOrDefault(1)),
         "image-editor-family-configure" => await ConfigureImageEditorFamilyAsync(
             connection,
             RequireArgument(args, 1, "modelIdentifier"),
@@ -1654,6 +1657,248 @@ static async Task<int> ConfigureQwen21EnvelopeAsync(
 }
 
 /// <summary>
+/// Registers the Qwen-Image-2.1 NSFW checkpoints acquired around 2026-11-06 as DATA: each model row (QwenImage21
+/// family, NaturalLanguage dialect, image kind) plus the <c>NativeMultiReference</c> qualification the render reads -
+/// DiT, text encoder, VAE, reference budget and ceiling, and the sampler envelope.
+///
+/// <para>
+/// Why a command and not a copied .db: <c>.github/instructions/db-snapshot-workflow.instructions.md</c> says to
+/// share configuration as reviewed, idempotent named commands. This is the portable form of the acquisition, so any
+/// host can reproduce it with one line.
+/// </para>
+///
+/// <para>
+/// <b>The rows are registered UNQUALIFIED, and that is the point.</b> "Qualified" means "a render on THIS host
+/// produced the image", which is what every existing row's <c>ProofId</c> names. These two checkpoints have only
+/// their authors' published settings, so their envelopes here are the AUTHORS' numbers, not a local proof. Marking
+/// them qualified would make the resolver offer reference slots and identity pickers for a capability nobody has
+/// run - the 2026-09-24 class of failure, where a plausible-looking configuration produced blown-out renders that
+/// nothing flagged. So the artifacts and the envelope are pre-filled (the expensive part to get right) and the
+/// operator completes ONE render, then flips <c>Qualified</c> to true on that entry in Model Manager
+/// (/model-manager) and adds a <c>ProofId</c>. Until then the render refuses these rows by name, with a message
+/// naming the missing qualification.
+/// </para>
+///
+/// <para>
+/// ADDITIVE ONLY: no FunctionModelDefault is repointed, so nothing renders differently until an operator picks one
+/// of these models. Idempotent: rows are matched by model identifier and updated in place; an operator-edited
+/// qualification is overwritten only by re-running this command, which is the documented way to reset it.
+/// </para>
+/// </summary>
+static async Task<int> ConfigureQwen21UncensoredAsync(SqliteConnection connection, string? selection)
+{
+    const string providerName = "Local ComfyUI (WOOD-GAME-MAIN 5080)";
+    const int modelKindImage = 1;                      // ModelKind.Image
+    const int familyQwenImage21 = 5;                    // SceneImageModelFamily.QwenImage21
+    const int dialectNaturalLanguage = 3;               // SceneImagePromptDialect.NaturalLanguage
+
+    // Optional partial registration, so an operator who wants ONE checkpoint does not get the other one's row in
+    // their picker. 'all' is the default because the two rows share every artifact and come from the same sweep.
+    var wanted = string.IsNullOrWhiteSpace(selection) || selection.Equals("all", StringComparison.OrdinalIgnoreCase)
+        ? null
+        : selection.Trim().ToLowerInvariant();
+    if (wanted is not (null or "omni" or "noct-anime"))
+    {
+        throw new ArgumentException(
+            $"Unknown selection '{selection}'. Use 'all' (default), 'omni' (ChatR Labs Uncensored Omni) or "
+            + "'noct-anime' (Noct Q Anime V1). No database changes were made.");
+    }
+
+    // The stock Comfy-Org companions. Both checkpoints are DiT-ONLY swaps and neither ships a text encoder or a
+    // VAE, so these are the files their cards name.
+    const string stockTextEncoder = "qwen3vl_8b_int8_convrot.safetensors";
+    const string stockVae = "qwen_image_2.1_vae_bf16.safetensors";
+
+    // The render surfaces' LoRA picker asks SupportedVisualStrategiesJson; the production-media compilers read
+    // SupportedIdentityStrategiesJson. Both are declared exactly as the two existing Qwen-Image-2.1 rows declare
+    // them: NativeMultiReference ONLY. TextOnly is not listed even though every endpoint has it, because the
+    // strategy lister prepends TextOnly itself - declaring it here would say this row is a text-only model, and the
+    // reference surfaces ask this column before they offer slots.
+    const string supportedIdentityStrategies = "[\"NativeMultiReference\"]";
+    const string supportedVisualStrategies = "[\"NativeMultiReference\"]";
+
+    var now = DateTime.UtcNow.ToString("o");
+    await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync();
+
+    string providerId;
+    await using (var selectProvider = connection.CreateCommand())
+    {
+        selectProvider.Transaction = transaction;
+        selectProvider.CommandText = "SELECT Id FROM Providers WHERE Name = $name;";
+        selectProvider.Parameters.AddWithValue("$name", providerName);
+        providerId = await selectProvider.ExecuteScalarAsync() as string
+            ?? throw new InvalidOperationException(
+                $"Provider '{providerName}' was not found, so there is nowhere to register these models. Run "
+                + "'local-comfyui-configure <baseUrl>' first. No database changes were made.");
+    }
+
+    (string Key, string ModelIdentifier, string DisplayName, string Quantization, string UnetName, int Steps, double Cfg,
+        string Sampler, string Scheduler, string EnvelopeNote, string Note)[] models =
+    [
+        ("noct-anime", "NoctQA_V1_int8_convrot.safetensors",
+            "Qwen-Image-2.1 Noct Q Anime V1 (Local ComfyUI)",
+            "int8",
+            "NoctQA_V1_int8_convrot.safetensors",
+            25, 3.0, "euler", "simple",
+            "Author specification for Noct Q Anime V1: 25 steps, euler, simple, cfg 3 with the negative prompt from "
+            + "the shipped workflow. Sampler and scheduler are the author's; the step/cfg pair is the anime line's, "
+            + "not the plain row's 30/cfg 3 - this build is the same author's newer anime merge and its card states "
+            + "its own count.",
+            "Noct Q Anime V1: the ANIME line of Noct Q Uncensored on Qwen-Image-2.1 (Civitai model 2967534, HF "
+            + "Noctaluna/Noct-Q-Anime-Uncensored-Qwen-Image-2.1). The author's card states: 25 steps, euler, simple, "
+            + "cfg 3 with the negative prompt from the shipped workflow; stock text encoder qwen3vl_8b_int8_convrot "
+            + "and VAE qwen_image_2.1_vae_bf16; core nodes only; 8-12 GB cards; ComfyUI 0.37 or newer. The prompt "
+            + "must START with 'An anime illustration of' - the card's own words are that without the word 'anime' "
+            + "you get a photo - and there is no trigger word. The application does not enforce that opening yet. "
+            + "Envelope and artifacts are the AUTHOR'S published values, not a local proof: complete one render on "
+            + "this host before setting Qualified true."),
+        ("omni", "qwen-image-2.1-step90000-INT8-ConvRot-comfy.safetensors",
+            "Qwen-Image-2.1 Uncensored Omni step90000 int8 (Local ComfyUI)",
+            "int8",
+            "qwen-image-2.1-step90000-INT8-ConvRot-comfy.safetensors",
+            30, 3.0, "er_sde", "beta",
+            "Envelope re-qualified 2026-11-16 on this host, not taken from the card. Same-seed A/B through the app "
+            + "reference path (seed 682223858, face + body + pose plates, 1024x1024): at the card's 35 / cfg 5.0 / "
+            + "er_sde / simple the IDENTITY REFERENCES WERE DISCARDED - a different, younger, smoothed woman with no "
+            + "pubic hair and no freckles. CFG was the cause, not the negative prompt: a single-space negative "
+            + "produced a near-identical image, so the card's negative-prompt warning does not explain it. At 30 / "
+            + "cfg 3.0 / er_sde / beta the identity carried (hair up, freckles, pubic hair, the leg tattoo from the "
+            + "body plate), which is also the plain row's proven reference envelope; 35 / cfg 3.0 / simple improved "
+            + "on cfg 5.0 but stayed behind 30 / beta. So this row deliberately runs the plain row's envelope: what "
+            + "this application asks of it is REFERENCE adherence, and the author's grid optimises prompt adherence.",
+            "ChatR Labs Qwen-Image-2.1 Uncensored Omni, step 90,000 (HF chatrlabs/Qwen-Image-2.1-Uncensored-"
+            + "Omni-Quantized, released 2026-11-06): a rank-128 adapter merged into the base transformer at "
+            + "strength 1.0 and then requantised, so ONE checkpoint serves text-to-image AND instruction editing. "
+            + "The author's inference-grid values, quoted: 35 steps, true CFG 5.0, er_sde with the simple scheduler, "
+            + "768 x 1152 or 1024 x 1024, KV cache enabled, negative prompt a single space. This is a plain LoRA "
+            + "merge, NOT a few-step distill, so cfg 5.0 is correct here and is not the SDXL-cfg trap that wounded "
+            + "the cfg-1 base row. The author's own benchmark is why the row is worth having and also its limit: "
+            + "adult prompt adherence 85.1 -> 89.7 over base, ordinary SFW prompts 79.8 -> 79.6, anatomy 70.3 -> "
+            + "69.4 - it buys adherence, NOT anatomy. Builder notes: the ComfyUI safetensors are the 265-tensor "
+            + "fused-MLP layout (GGUF/BF16 are 297) and the BF16 path was verified on ComfyUI 0.39.0 with the "
+            + "native TextEncodeQwenImage21 + QwenImage21Cache nodes. Envelope and artifacts are the AUTHOR'S "
+            + "published values, not a local proof: complete one render on this host before setting Qualified true."),
+    ];
+
+    var registered = 0;
+    foreach (var model in models)
+    {
+        if (wanted is not null && !string.Equals(model.Key, wanted, StringComparison.Ordinal))
+        {
+            continue;
+        }
+
+        // UNQUALIFIED on purpose - see the doc comment. The entry carries everything the resolver needs EXCEPT
+        // the proof, so qualifying is a single boolean flip rather than a nine-field edit.
+        //
+        // The entry carries the SAME keys the two existing Qwen-Image-2.1 rows carry, because these are not
+        // decoration: ReferenceCountProofId / MaxReferencesNote / ResolutionNote are the CASE-22 findings about how
+        // many references this node can really carry and what the pixel budget does, and an operator comparing rows
+        // must not find one row silent about a cap the others document. Values are IDENTICAL to the plain row
+        // (Resolution 1024, MaxReferences 10) - the mechanism is the shared TextEncodeQwenImage21 node, so a
+        // different number here would be a claim about the node that nobody measured.
+        var escape = (string value) => value.Replace("\"", "'");
+        var qualifications =
+            "[{\"Strategy\":\"NativeMultiReference\",\"EndpointId\":\"" + providerId + "\","
+            + "\"Qualified\":false,"
+            + "\"UnetName\":\"" + model.UnetName + "\","
+            + "\"TextEncoderName\":\"" + stockTextEncoder + "\","
+            + "\"VaeName\":\"" + stockVae + "\","
+            + "\"Resolution\":1024,\"MaxReferences\":10,"
+            + "\"ReferenceCountProofId\":\"CASE-22-reference-count-ceiling\","
+            + "\"MaxReferencesNote\":\"" + escape(
+                "Inherited unchanged from the plain Qwen-Image-2.1 row (CASE-22): 10 is the official cap and a "
+                + "10-slot graph demonstrably RUNS - references are consumed (a slot-5 garment transferred). What "
+                + "fails at 10 is POSE adherence, whichever slot the skeleton holds, plus anatomy corruption when "
+                + "the skeleton is last. Six is the validated budget for a pose-carrying composition.") + "\","
+            + "\"ResolutionNote\":\"" + escape(
+                "Pixel budget for references, same meaning as the plain row: 0 keeps each reference at its own size "
+                + "(measured working at 6 references), 1024 is the shared budget the plain row settled on. Unchanged "
+                + "here because the budget belongs to the shared TextEncodeQwenImage21 node, not to this DiT.") + "\","
+            + "\"Steps\":" + model.Steps.ToString(System.Globalization.CultureInfo.InvariantCulture) + ","
+            + "\"Cfg\":" + model.Cfg.ToString(System.Globalization.CultureInfo.InvariantCulture) + ","
+            + "\"SamplerName\":\"" + model.Sampler + "\",\"Scheduler\":\"" + model.Scheduler + "\","
+            + "\"EnvelopeNote\":\"" + escape(model.EnvelopeNote) + "\","
+            + "\"Note\":\"" + escape(model.Note) + "\"}]";
+
+        string modelId;
+        await using (var selectModel = connection.CreateCommand())
+        {
+            selectModel.Transaction = transaction;
+            selectModel.CommandText = "SELECT Id FROM RegisteredModels WHERE ModelIdentifier = $modelIdentifier;";
+            selectModel.Parameters.AddWithValue("$modelIdentifier", model.ModelIdentifier);
+            modelId = await selectModel.ExecuteScalarAsync() as string ?? Guid.NewGuid().ToString();
+        }
+
+        await using (var upsert = connection.CreateCommand())
+        {
+            upsert.Transaction = transaction;
+            upsert.CommandText = """
+                INSERT INTO RegisteredModels (
+                    Id, ProviderId, ModelIdentifier, DisplayName, IsEnabled, CreatedUtc,
+                    ContextWindowSize, Quantization, ParameterCount, Notes, SupportsThinkingControl,
+                    ModelKind, SupportsImageInput, SceneImageModelFamily, PromptDialect,
+                    SupportsStructuredJsonSchema, StructuredOutputMode,
+                    SupportedIdentityStrategiesJson, SupportedVisualStrategiesJson,
+                    CapabilityQualificationsJson, IsDefault)
+                VALUES (
+                    $id, $providerId, $modelIdentifier, $displayName, 1, $now,
+                    0, $quantization, '7B', $notes, 0,
+                    $modelKind, 0, $family, $dialect,
+                    0, 0,
+                    $identityStrategies, $visualStrategies,
+                    $qualifications, 0)
+                ON CONFLICT (Id) DO UPDATE SET
+                    ProviderId = $providerId,
+                    ModelIdentifier = $modelIdentifier,
+                    DisplayName = $displayName,
+                    ModelKind = $modelKind,
+                    SceneImageModelFamily = $family,
+                    PromptDialect = $dialect,
+                    SupportedIdentityStrategiesJson = $identityStrategies,
+                    SupportedVisualStrategiesJson = $visualStrategies,
+                    -- NEVER un-qualify a row that is already qualified: a re-run is a repair of the artifacts and
+                    -- the declarations, not a way to erase the proof render an operator recorded. A qualified entry
+                    -- (Qualified + ProofId + QualificationNote) is the only durable evidence this application
+                    -- accepts, so it is preserved verbatim; an unqualified row is refreshed from the seed values.
+                    CapabilityQualificationsJson = CASE
+                        WHEN json_extract(RegisteredModels.CapabilityQualificationsJson, '$[0].Qualified') = 1
+                        THEN RegisteredModels.CapabilityQualificationsJson
+                        ELSE $qualifications END,
+                    Notes = $notes,
+                    IsEnabled = 1;
+                """;
+            upsert.Parameters.AddWithValue("$id", modelId);
+            upsert.Parameters.AddWithValue("$providerId", providerId);
+            upsert.Parameters.AddWithValue("$modelIdentifier", model.ModelIdentifier);
+            upsert.Parameters.AddWithValue("$displayName", model.DisplayName);
+            upsert.Parameters.AddWithValue("$now", now);
+            upsert.Parameters.AddWithValue("$quantization", model.Quantization);
+            upsert.Parameters.AddWithValue("$notes", model.Note);
+            upsert.Parameters.AddWithValue("$modelKind", modelKindImage);
+            upsert.Parameters.AddWithValue("$family", familyQwenImage21);
+            upsert.Parameters.AddWithValue("$dialect", dialectNaturalLanguage);
+            upsert.Parameters.AddWithValue("$identityStrategies", supportedIdentityStrategies);
+            upsert.Parameters.AddWithValue("$visualStrategies", supportedVisualStrategies);
+            upsert.Parameters.AddWithValue("$qualifications", qualifications);
+            await upsert.ExecuteNonQueryAsync();
+        }
+
+        Console.WriteLine($"Registered: {model.DisplayName} ({model.ModelIdentifier}) - UNQUALIFIED");
+        registered++;
+    }
+
+    await transaction.CommitAsync();
+    Console.WriteLine($"{registered} row(s) registered. Additive: no function default was changed, so nothing "
+        + "renders differently until one of these models is picked.");
+    Console.WriteLine(
+        "The row(s) are UNQUALIFIED by design. Complete ONE render on this host, then in Model Manager "
+        + "(/model-manager) set Qualified true on the NativeMultiReference entry and record the ProofId that render "
+        + "produced. Add a 'Lora' entry the same way if you want the Character LoRA picker on this model.");
+    return 0;
+}
+
+/// <summary>
 /// Seeds the scene-LoRA catalog with the Qwen-Image-2.1 explicit adapters that are installed on the local
 /// ComfyUI host, so the studio's family-filtered picker can offer them for a Qwen-Image-2.1 model.
 ///
@@ -1764,6 +2009,69 @@ static async Task<int> ConfigureQwen21LoraCatalogAsync(SqliteConnection connecti
             "Civitai 2983070 / version 3381816 (2026-10-04, 2.5k dl) - framing helper: without it act shots crop to "
             + "torso/waist. Categorised Style because it steers composition, not anatomy. Not cell-proven: 1.0 is a "
             + "starting strength."),
+
+        // Acquired 2026-11-15 (second Civitai/HF sweep of the Qwen 2.1 surface, 2026-10-18 onward). Two findings from
+        // that sweep shape this block and are recorded here because they contradict how the category is ADVERTISED:
+        //
+        //   1. There is no "unlock" LoRA on 2.1 and there cannot be one. The open weights ship no content filter and
+        //      the denoiser has no refusal path (measured: 40/45 adult prompts rendered as asked on the STOCK text
+        //      encoder, and an abliterated encoder flipped 0 of 45). Explicitness here comes from CAPABILITY
+        //      adapters - anatomy, acts, framing - plus prompt density, which is why the rows below are capability
+        //      adapters and not "uncensored" switches.
+        //   2. The 2026-11 accelerator LoRAs (LightX2V Lightning 4-step, Viggle Turbo 6-step, the extracted official
+        //      Turbo LoRA) are deliberately ABSENT. Each one needs a fixed sigma schedule or a custom node instead of
+        //      the KSampler's scheduler strings, and each REQUIRES cfg 1.0 with no negative prompt - and an envelope
+        //      in this app is a property of the MODEL row, not of a selected LoRA. Cataloguing one would apply it
+        //      under a 25-35 step cfg-3 envelope it was not trained for, which renders badly rather than fast. The
+        //      supported speed path is a Turbo CHECKPOINT row (its steps/cfg live on the model), not a LoRA.
+        ("qwen21-lora-chatrlabs-omni-v01", "chatrlabs-omni-lora-v0.1-bf16.safetensors", "ChatR Labs Uncensored Omni v0.1 (2.1)", "Unlock", 1.0, true,
+            "HF chatrlabs/Qwen-Image-2.1-Uncensored-Omni-LoRA-v0.1 (released 2026-11-06). The card's own usage line: "
+            + "LoRA strength 1.0, 35 steps, true CFG 5.0, negative prompt a single space, KV cache on. PROVEN "
+            + "MODEL-ONLY at the tensor level: '224 modules across 32 transformer blocks', 448 tensors, targeting "
+            + "q_to/q_k/q_v/q_out.0 plus the MLP - which is exactly what this app's model-only Qwen-Image-2.1 loader "
+            + "wants. Read the effect honestly: the card's benchmark moves adult prompt adherence 85.1 -> 87.4 (+2.3) "
+            + "and anatomy 70.3 -> 67.7, so it buys ADHERENCE, not anatomy. It is the 32,000-step adapter; the "
+            + "quantized merged repo is a LATER 90,000-step build, not a conversion of this file. It expects the "
+            + "card's 35-step / cfg-5 envelope, and this app takes the envelope from the MODEL row - pair it with a "
+            + "cfg-3 model only as an experiment. Qwen Research Licence, non-commercial."),
+        ("qwen21-lora-nsfw-edit-v1", "qwen21_nsfw_edit_v1.safetensors", "NSFW de-censor edit v1 (2.1 edit)", "Unlock", 1.0, false,
+            "DISABLED - kept for provenance, do not enable without a measured pass. Civitai 3040903 / version "
+            + "3456368 (Winchester99). The only 2.1 adapter that targets CENSORSHIP ARTEFACTS rather than anatomy: "
+            + "its instruction is 'transform the image into an uncensored version of it. detect and clear out mosaic "
+            + "censoring, bar censors and gaussian blur. keep everything else the same.' (previews: seed 0, cfg 4.0, "
+            + "35 steps). Its author's own verdict, quoted: 'this lora is definitely not an overall improvement and in "
+            + "many cases loses against the base model, including identity preservation' and 'I can't really recommend "
+            + "it'. Civitai allowCommercialUse is EMPTY - no commercial rights granted. Disabled so the picker never "
+            + "offers it; a future one-shot de-mosaic repair pass is the only reason the row survives."),
+        ("qwen21-lora-natural-skin-detail", "NaturalSkinDetail-V1（Qwen image 2.1）.safetensors", "Natural skin detail V1 (2.1)", "Style", 0.6, true,
+            "Civitai 3041676 / version 3457355 (NGC_2237_). Author's own numbers: 'Recommended strength: 0.6', "
+            + "'Optimal range: 0.5-0.75'. Targets the opposite failure from the detail pumps: the 'AI face / AI skin' "
+            + "plastic look, so it belongs on close-ups rather than wide shots, and above ~0.75 it starts flattening "
+            + "expression. The file name really does carry FULLWIDTH parentheses - it is the ComfyUI lora_name, do not "
+            + "correct it. Not cell-proven locally: 0.6 is the author's recommendation and this app's first render on "
+            + "it is a qualification run."),
+        ("qwen21-lora-restore", "qwen-image-2.1-restore.safetensors", "Restore, anti-overdetail (2.1)", "Style", 1.0, true,
+            "HF ausboss/Qwen-Image-2.1-Restore-LoRA (step 1500, the card's 'start here' file). Author: 'Start at "
+            + "strength 1.0', 0.5 on blurry inputs; 'CFG 1, euler / simple, denoise 1'; rank 32, ComfyUI key format, "
+            + "loads onto the Comfy-Org Qwen Image 2.1 weights. It exists because Qwen 2.1's photographic failure is "
+            + "OVER-detailing - 'skin turns gritty, pores and freckles show up that were not there, faces look older' - "
+            + "so it is the OPPOSITE tool to NaturalSkinDetail and the two must not be stacked. Its author also "
+            + "measured that 'Plain Qwen 2.1 does much better at 25 steps than at 8. The LoRA helps most at 8 steps', "
+            + "which makes it the natural companion of a few-step render. Not cell-proven locally."),
+        ("qwen21-lora-anyangle", "QI2.1_AnyAngle.safetensors", "AnyAngle camera move (2.1 edit)", "Style", 1.0, true,
+            "Civitai 2970214 / version 3365794 (lilylilith). Author's settings, quoted: 'Ensure that the Lora strength "
+            + "is set to 1', 'use CFG 3.0 and 20 steps or more'. It is an EDIT-ONLY adapter that re-shoots an existing "
+            + "plate from a new camera position (it reconstructs the scene and re-renders the view, then transfers the "
+            + "angle), so it runs AFTER a first generation and needs a second reference - not before. Its trigger "
+            + "phrase is carried as the row's TriggerToken. Categorised Style because it steers the camera, not "
+            + "anatomy, despite the nsfwLevel on its page."),
+        ("qwen21-lora-angles-sheet", "angles_qwen_edit.safetensors", "Angles sheet, turnaround (2.1 edit)", "Style", 1.0, true,
+            "Civitai 3000994 / version 3404185 (ladaagency). Author's settings: 'LoRA strength 1.0', '25 steps, CFG 1, "
+            + "euler / simple', output '1344x768 (wide)', 'not Turbo'. Turn one portrait into a 2x2 CLOTHED turnaround "
+            + "sheet - a character-sheet step for the asset catalogue, not an act adapter. Its page carries "
+            + "nsfwLevel 60, which is a classifier score on a gallery image and not a statement about the adapter: "
+            + "this is the inverse of the trap that makes 'NSFW' LoRAs out of style tools. Civitai allowCommercialUse "
+            + "is 'None'. Not cell-proven locally."),
     ];
 
     var inserted = 0;
@@ -1788,14 +2096,63 @@ static async Task<int> ConfigureQwen21LoraCatalogAsync(SqliteConnection connecti
         inserted += await insertLora.ExecuteNonQueryAsync();
     }
 
+    // Trigger-token backfill. The insert above is deliberately column-stable and does not carry TriggerToken, so a
+    // row that DECLARES a trigger has it filled here - and only while the column is still blank, because an
+    // operator's own trigger is configuration and must survive a re-run (the same rule the seed follows for every
+    // other field). The column is added first when this catalog predates it, exactly as the app's own repository
+    // does on open: SQLite has no ADD COLUMN IF NOT EXISTS.
+    await using (var inspectTriggerColumn = connection.CreateCommand())
+    {
+        inspectTriggerColumn.Transaction = transaction;
+        inspectTriggerColumn.CommandText = "SELECT COUNT(*) FROM pragma_table_info('SceneLoras') WHERE name = 'TriggerToken';";
+        if (Convert.ToInt64(await inspectTriggerColumn.ExecuteScalarAsync()) == 0)
+        {
+            await using var addTriggerColumn = connection.CreateCommand();
+            addTriggerColumn.Transaction = transaction;
+            addTriggerColumn.CommandText = "ALTER TABLE SceneLoras ADD COLUMN TriggerToken TEXT NULL;";
+            await addTriggerColumn.ExecuteNonQueryAsync();
+        }
+    }
+
+    (string FileName, string TriggerToken)[] triggers =
+    [
+        // The author's activation phrase, verbatim: the pair of references IS the instruction, so a paraphrased
+        // trigger is a different adapter invocation.
+        ("QI2.1_AnyAngle.safetensors", "Change the camera angle from <image2> to <image1>"),
+    ];
+
+    var triggersFilled = 0;
+    foreach (var trigger in triggers)
+    {
+        await using var setTrigger = connection.CreateCommand();
+        setTrigger.Transaction = transaction;
+        setTrigger.CommandText = """
+            UPDATE SceneLoras
+            SET TriggerToken = $trigger
+            WHERE FileName = $fileName AND (TriggerToken IS NULL OR TRIM(TriggerToken) = '');
+            """;
+        setTrigger.Parameters.AddWithValue("$trigger", trigger.TriggerToken);
+        setTrigger.Parameters.AddWithValue("$fileName", trigger.FileName);
+        triggersFilled += await setTrigger.ExecuteNonQueryAsync();
+    }
+
     await transaction.CommitAsync();
     var enabled = loras.Count(l => l.Enabled);
     Console.WriteLine(
         $"Qwen-Image-2.1 scene-LoRA catalog: inserted {inserted}/{loras.Length} rows ({enabled} enabled, "
         + $"{loras.Length - enabled} disabled), existing rows left as they were.");
+    if (triggersFilled > 0)
+    {
+        Console.WriteLine($"Trigger tokens filled on {triggersFilled} previously blank row(s).");
+    }
+
     Console.WriteLine(
         "Additive only: no model row and no function default was changed, so nothing renders differently until a "
         + "Qwen-Image-2.1 render selects one of these LoRAs.");
+    Console.WriteLine(
+        "Few-step accelerators (LightX2V Lightning, Viggle Turbo, the extracted official Turbo LoRA) are NOT "
+        + "catalogued: each needs a fixed sigma schedule and cfg 1.0 with no negative, and an envelope here belongs "
+        + "to the MODEL row. Use a Turbo checkpoint row for speed instead of a Turbo LoRA on a 25-35 step model.");
     return 0;
 }
 
@@ -3293,5 +3650,5 @@ static string FindDatabasePath()
 static void PrintUsage()
 {
     Console.Error.WriteLine("Usage: dotnet run --project DreamGenClone.DbQuery -- <command> [args]");
-    Console.Error.WriteLine("Commands: tables, schema [table], sessions, session <id>, adaptive <id>, themes <id>, evals <id>, transitions <id>, turns <id>, debug <id>, completions <id>, formula <id>, scenario <id>, gate-profiles, gate-rules <themeId>, theme-profiles, rp-themes <profileId>, provider-endpoint-update <providerId> <expectedCurrentBaseUrl> <newBaseUrl>, provider-split-model <sourceProviderId> <modelId> <newProviderName> <newBaseUrl>, provider-timeout-update <providerId> <expectedCurrentTimeoutSeconds> <newTimeoutSeconds>, b100-analyzer-configure, biglust-image-configure, b137-krea2-configure, h3-video-configure, qwen-edit-serverless-configure, qwen-edit-local-aio-configure, qwen-edit-local-aio-lora-configure <loraName> <strength>, qwen-edit-remix-aio-configure, qwen-edit-remix-aio-lora-configure <loraName> <strength>, local-comfyui-configure <baseUrl>, set-identity-strength <modelIdentifier> <strength>, character-figure-update <scenarioId> <characterName> <bustSize> <buttSize>, body-axes-migrate, api-image-configure, api-image-catalog, turn-membership-reconcile <sessionId>, b100-settle-plan <planId>, scene-asset-retag <assetId> <expectedCurrentType> <newType>, modelmanager-export [outFile], modelmanager-import <jsonFile>, validate-layout <sheet.json>, import-layout <sheet.json>, drama-seed, drama-steps --session <sessionId>, drama-state --session <sessionId>, drama-replay --session <sessionId> --to <stepIndex>, drama-rebuild-projections --session <sessionId>, sql <file> [id]");
+    Console.Error.WriteLine("Commands: tables, schema [table], sessions, session <id>, adaptive <id>, themes <id>, evals <id>, transitions <id>, turns <id>, debug <id>, completions <id>, formula <id>, scenario <id>, gate-profiles, gate-rules <themeId>, theme-profiles, rp-themes <profileId>, provider-endpoint-update <providerId> <expectedCurrentBaseUrl> <newBaseUrl>, provider-split-model <sourceProviderId> <modelId> <newProviderName> <newBaseUrl>, provider-timeout-update <providerId> <expectedCurrentTimeoutSeconds> <newTimeoutSeconds>, b100-analyzer-configure, biglust-image-configure, b137-krea2-configure, h3-video-configure, qwen21-lora-catalog-configure, qwen21-uncensored-configure, qwen-edit-serverless-configure, qwen-edit-local-aio-configure, qwen-edit-local-aio-lora-configure <loraName> <strength>, qwen-edit-remix-aio-configure, qwen-edit-remix-aio-lora-configure <loraName> <strength>, local-comfyui-configure <baseUrl>, set-identity-strength <modelIdentifier> <strength>, character-figure-update <scenarioId> <characterName> <bustSize> <buttSize>, body-axes-migrate, api-image-configure, api-image-catalog, turn-membership-reconcile <sessionId>, b100-settle-plan <planId>, scene-asset-retag <assetId> <expectedCurrentType> <newType>, modelmanager-export [outFile], modelmanager-import <jsonFile>, validate-layout <sheet.json>, import-layout <sheet.json>, drama-seed, drama-steps --session <sessionId>, drama-state --session <sessionId>, drama-replay --session <sessionId> --to <stepIndex>, drama-rebuild-projections --session <sessionId>, sql <file> [id]");
 }

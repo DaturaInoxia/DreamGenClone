@@ -11,9 +11,10 @@ namespace DreamGenClone.Web.Application.RolePlay;
 /// face reference takes the first, and a cell whose face reference image is BOUND takes the second, because a model
 /// shown a face must not also be told in words what that face looks like.
 ///
-/// <paramref name="WardrobeText"/> is the outfit the body REFERENCE image carries. It is the wardrobe element's text
-/// because the clothed body reference is where the cell's garment actually comes from — so the step shows what the
-/// reference supplies rather than a phrase composed separately from it.
+/// <paramref name="WardrobeText"/> is the outfit the body REFERENCE image carries — the clothing a clothed reference
+/// actually shows. The LoRA cell no longer uses it as the wardrobe element's text (2026-11-13: the plan's specific
+/// outfit phrase is the cell's clothing and must reach the prompt), but surfaces that describe what the reference
+/// supplies still read it.
 ///
 /// <paramref name="SubjectNoun"/> is the subject noun alone — <c>a woman</c>, <c>a 40s man</c> — from the character's
 /// STATED gender and age band. It exists because a bound body reference supplies the BUILD and not the subject: a cell

@@ -187,16 +187,45 @@ public sealed class ContractBuilderTests
     }
 
     [Theory]
+    // Acceptance: a lands contract for every class states the action AND the success. The action is no longer dropped
+    // for any class (the live wife.keep-distance failure was a Perception contract with no behaviour at all).
+    [InlineData(OutcomeClass.Crossing)]
+    [InlineData(OutcomeClass.Disclosure)]
+    [InlineData(OutcomeClass.Perception)]
+    [InlineData(OutcomeClass.Commitment)]
+    [InlineData(OutcomeClass.Presence)]
+    public void Build_Lands_EveryClassCarriesTheActionAndTheSuccess(OutcomeClass outcomeClass)
+    {
+        const string action = "Say the thing that makes it allowed.";
+        var storylet = ClassStorylet(outcomeClass);
+
+        var position = Assert.Single(Build(
+            storylet,
+            checks: [ClassCheck(outcomeClass, "lands")],
+            agentNames: Names).Positions);
+        var rendered = ContractBuilder.Render(position.Contract);
+
+        Assert.Contains(action, position.Contract.MustInclude);
+        Assert.Contains(action, rendered, StringComparison.Ordinal);
+        var outcome = Assert.Single(position.Contract.ResolvedOutcomes!);
+        Assert.True(outcome.Lands);
+        Assert.NotEmpty(outcome.PlayableClauses!);
+        Assert.Contains("This branch lands", rendered, StringComparison.Ordinal);
+    }
+
+    [Theory]
     // Every load-bearing class, on both branches, must render a playable instruction that is specific to the decision.
     // The expected fragment must appear and the other branch's fragment must not. An ATTEMPT class's non-landing
-    // fragments say the attempt IS made and is refused / goes nowhere: the clause cannot be satisfied by writing no
-    // attempt at all. Perception and Presence are decided states, not attempts: their fragments never say "attempt".
-    [InlineData(OutcomeClass.Crossing, true, "crosses the line", "tries to cross the line")]
-    [InlineData(OutcomeClass.Crossing, false, "tries to cross the line with Ken and is refused", "the physical step the branch names is shown")]
+    // fragments say the attempt IS made and goes nowhere: the clause cannot be satisfied by writing no attempt at all.
+    // Perception and Presence are decided states, not attempts: their fragments never say "attempt". A Crossing that
+    // does not land says only that the line holds; the branch's own must-include names WHY (a refusal, or the actor's
+    // own resolve - the temptation shape), so the generic clause never asserts a refusal the beat did not author.
+    [InlineData(OutcomeClass.Crossing, true, "crosses the line", "does not cross the line")]
+    [InlineData(OutcomeClass.Crossing, false, "does not cross the line with Ken", "the physical step the branch names is shown")]
     [InlineData(OutcomeClass.Disclosure, true, "the disclosure is actually made", "tries to tell Ken")]
     [InlineData(OutcomeClass.Disclosure, false, "tries to tell Ken and is refused", "the disclosure is actually made")]
     [InlineData(OutcomeClass.Perception, true, "notices something about Ken", "does not notice")]
-    [InlineData(OutcomeClass.Perception, false, "does not notice anything about Ken", "notices something about Ken")]
+    [InlineData(OutcomeClass.Perception, false, "Ken does not notice", "notices something about Ken")]
     [InlineData(OutcomeClass.Commitment, true, "commits to Ken", "tries to commit to Ken")]
     [InlineData(OutcomeClass.Commitment, false, "tries to commit to Ken and is refused", "commits to Ken")]
     [InlineData(OutcomeClass.Presence, true, "is present in the moment", "is not present")]
@@ -227,9 +256,10 @@ public sealed class ContractBuilderTests
     }
 
     /// <summary>
-    /// The live DRAMA-VER-001 shape (step <c>12b950c7-71e9-4ccd-ae77-dc666afee88d:step:2:1</c>, <c>wife.conceal</c>):
-    /// a Perception check whose subject is the HIDER. A non-landing Perception branch is not a failed attempt - the
-    /// perceiver simply does not notice - so the clause states the non-event and the contract never says "attempt".
+    /// A Perception check whose subject is the ACTOR (this fixture's action is the behaviour "Say the thing that makes
+    /// it allowed.", so the subject is not a watcher). A non-landing Perception branch is not a failed attempt - the
+    /// perceiver simply does not notice - and the perceiver is the counterpart (Ken), never the actor the check's
+    /// subject names (Becky). The clause composes Becky's action with Ken's non-noticing: neither half is dropped.
     /// </summary>
     [Fact]
     public void Build_PerceptionFallsFlat_StatesTheNonEventAndKeepsItPlayable()
@@ -243,9 +273,16 @@ public sealed class ContractBuilderTests
         var rendered = ContractBuilder.Render(position.Contract);
 
         Assert.Contains(
-            "Becky does not notice anything about Ken; the moment passes unremarked.",
+            "What Becky does: Say the thing that makes it allowed. Ken does not notice; the moment passes unremarked "
+            + "and nothing about Becky registers.",
             rendered,
             StringComparison.Ordinal);
+        // A non-landing Perception NEGATES its action ("the perceiver does not notice"), so the action must not be a
+        // verifier-checked must-include: "Say the thing that makes it allowed" beside "Ken does not notice" is the
+        // contradiction that killed the 2026-11-19 session at step 7 with two mutually exclusive must-include misses on
+        // one branch. The action still travels as a rendered playable clause, where the writer sees it.
+        Assert.DoesNotContain("Say the thing that makes it allowed.", position.Contract.MustInclude);
+        Assert.DoesNotContain("Becky does not notice", rendered, StringComparison.Ordinal);
         Assert.DoesNotContain("attempt", rendered, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("goes nowhere", rendered, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain(position.Contract.MustNot, ForbidsNoticing);
@@ -255,12 +292,13 @@ public sealed class ContractBuilderTests
     /// The branch's must-include (written by the Agenda/Theme converters through <see cref="BranchWording"/>) and the
     /// contract builder's playable clause must state the SAME decision for every class and branch. The live
     /// DRAMA-VER-001 case disagreed: the must-include said "the attempt is made and it goes nowhere" while the
-    /// Perception clause said Becky did not notice - two opposite instructions to the writer.
+    /// Perception clause said Becky did not notice - two opposite instructions to the writer. Since iteration 10 an
+    /// attempt class's refusal is anchored on "does not land" and NAMES the act, so that is the agreement marker.
     /// </summary>
     [Theory]
-    [InlineData(OutcomeClass.Crossing, "tries")]
-    [InlineData(OutcomeClass.Disclosure, "tries")]
-    [InlineData(OutcomeClass.Commitment, "tries")]
+    [InlineData(OutcomeClass.Crossing, "does not land")]
+    [InlineData(OutcomeClass.Disclosure, "does not land")]
+    [InlineData(OutcomeClass.Commitment, "does not land")]
     [InlineData(OutcomeClass.Perception, "notic")]
     [InlineData(OutcomeClass.Presence, "not present")]
     public void Build_MustIncludeAndPlayableClause_AgreeForEveryClassAndBranch(OutcomeClass outcomeClass, string failureMarker)
@@ -292,15 +330,17 @@ public sealed class ContractBuilderTests
                 Assert.Contains(clauses, clause => clause.Contains(failureMarker, StringComparison.OrdinalIgnoreCase));
                 if (BranchWording.IsAttemptClass(outcomeClass))
                 {
-                    // Attempt classes keep the attempt wording on BOTH sides: the must-include and the headline.
+                    // Attempt classes keep the attempt wording on BOTH sides: the must-include and the headline, and since
+                    // iteration 10 both NAME the act the refusal forbids.
                     Assert.Contains(
                         position.Contract.MustInclude,
-                        must => must == "the attempt is made and it goes nowhere");
+                        must => must.StartsWith("The attempt IS made and it does not land:", StringComparison.Ordinal)
+                            && must.Contains("Do not write", StringComparison.Ordinal));
                     Assert.Contains(
                         clauses,
                         clause => clause.StartsWith("The attempt IS made and it does not land:", StringComparison.Ordinal));
                     Assert.Contains("The attempt IS made and it does not land:", rendered, StringComparison.Ordinal);
-                    Assert.Contains("goes nowhere", rendered, StringComparison.OrdinalIgnoreCase);
+                    Assert.Contains("Do not write", rendered, StringComparison.Ordinal);
                 }
                 else
                 {
@@ -497,7 +537,8 @@ public sealed class ContractBuilderTests
                             [
                                 BranchWording.FallsFlatMustInclude(
                                     outcomeClass,
-                                    LandsEffects(outcomeClass)),
+                                    LandsEffects(outcomeClass),
+                                    3),
                             ]),
                     ]),
             ],
@@ -559,13 +600,61 @@ public sealed class ContractBuilderTests
             0.9m,
             outcome);
 
+    /// <summary>
+    /// ARCHITECTURE-V2 section 16.1 rule 3: when the plan records that the beat's own declared movement brought a bound
+    /// agent into the scene, that agent's contract stages the arrival as an event of the beat. A silent teleport is
+    /// exactly what the live session <c>3d22aa48</c> never had a chance to show, because the beat was never eligible.
+    /// </summary>
+    [Fact]
+    public void Build_StagesTheArrivalOnlyForTheAgentTheBeatBroughtIn()
+    {
+        var storylet = DramaFixtures.MakeStorylet(
+            "husband.check-in",
+            roles: [DramaFixtures.Role("husband"), DramaFixtures.Role("wife", order: 1)]);
+
+        var positions = Build(
+            storylet,
+            agentNames: new SortedDictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["ken"] = "Ken",
+                ["becky"] = "Becky",
+            },
+            arrived: ["ken"]).Positions;
+
+        var ken = positions.Single(position => position.AgentId == "ken");
+        var becky = positions.Single(position => position.AgentId == "becky");
+        Assert.Contains(
+            ken.Contract.MustInclude,
+            clause => clause.Contains("arrives in this scene", StringComparison.Ordinal)
+                && clause.Contains("Ken", StringComparison.Ordinal));
+        Assert.DoesNotContain(
+            becky.Contract.MustInclude,
+            clause => clause.Contains("arrives in this scene", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Build_AddsNoArrivalClauseWhenTheBeatMovedNobody()
+    {
+        var storylet = DramaFixtures.MakeStorylet(
+            "husband.check-in",
+            roles: [DramaFixtures.Role("husband"), DramaFixtures.Role("wife", order: 1)]);
+
+        foreach (var position in Build(storylet, arrived: []).Positions)
+        {
+            Assert.DoesNotContain(
+                position.Contract.MustInclude,
+                clause => clause.Contains("arrives in this scene", StringComparison.Ordinal));
+        }
+    }
+
     private static ContractSet Build(
         StoryletEntry storylet,
         IReadOnlyList<ResolvedCheck>? checks = null,
         IReadOnlyList<ResolvedNoticing>? noticing = null,
         int rung = 2,
         IReadOnlyList<string>? boundaryRuleIds = null,
-        IReadOnlyDictionary<string, string>? agentNames = null)
+        IReadOnlyDictionary<string, string>? agentNames = null,
+        IReadOnlyList<string>? arrived = null)
         => ContractBuilder.Build(new ContractRequest(
             storylet,
             Bindings,
@@ -576,5 +665,7 @@ public sealed class ContractBuilderTests
             rung,
             boundaryRuleIds ?? [],
             DramaFixtures.Settings().AgentControl,
-            agentNames));
+            agentNames,
+            null,
+            arrived));
 }

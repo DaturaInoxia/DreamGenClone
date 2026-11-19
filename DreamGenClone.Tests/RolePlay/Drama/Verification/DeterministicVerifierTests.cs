@@ -206,6 +206,32 @@ public sealed class DeterministicVerifierTests
         Assert.Contains("confrontation", violation.Evidence, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// Live message defect: <c>mustIncludeMissing: Becky's eyes came up and met his…</c> quoted the prose and named
+    /// neither the clause that was missed nor what the prose did instead, so the operator could not tell what to fix.
+    /// The message must state the missed clause, and say what the prose did instead.
+    /// </summary>
+    [Fact]
+    public void MissingMustIncludeClause_NamesTheClauseAndWhatTheProseDidInstead()
+    {
+        const string clause = "a violet lantern hums above the doorway";
+        var contract = Contract(mustInclude: [clause]);
+        const string scene =
+            "<public>She leans in and holds his gaze across the table while the game goes on around them and nobody "
+            + "notices her hand resting on the green felt.</public>";
+
+        var violations = Verify(contract, scene);
+
+        var violation = Assert.Single(violations);
+        Assert.StartsWith("mustIncludeMissing: ", violation.Evidence, StringComparison.Ordinal);
+
+        // WHICH clause was missed, named in full.
+        Assert.Contains($"the must-include clause '{clause}' was missed", violation.Evidence, StringComparison.Ordinal);
+
+        // WHAT the prose did instead, as a short excerpt.
+        Assert.Contains("The prose instead: \"She leans in and holds his gaze", violation.Evidence, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void PresentMustNotClause_IsCommitmentViolation()
     {
@@ -300,6 +326,44 @@ public sealed class DeterministicVerifierTests
                 DramaVerifyFixtures.Format)));
 
         Assert.Equal("DRAMA-CFG-002", ex.Code);
+    }
+
+    /// <summary>
+    /// PART 2 acceptance: private text is capped at the private target even when a shared scene exists. The tempo word
+    /// band is the SCENE's and was only checked on the legacy no-scene path, which is why the live padding went
+    /// unmeasured; the private cap runs on both paths and its message names the private target.
+    /// </summary>
+    [Fact]
+    public void PrivateTextOverThePrivateTarget_IsAStyleViolationNamingThePrivateTarget()
+    {
+        var privateText = string.Join(' ', Enumerable.Repeat("word", ContractBuilder.PrivateWordTarget.Max + 20));
+        var raw =
+            "<public>She leans in and holds his gaze across the table while the game goes on around them.</public>"
+            + "<private>" + privateText + "</private>";
+
+        var plan = DramaVerifyFixtures.Position("becky", Contract("becky"));
+        var violations = DeterministicVerifier.Verify(new DeterministicVerifyRequest(
+            [plan],
+            [new PositionRender("becky", raw)],
+            DramaVerifyFixtures.Presence(),
+            [],
+            DramaVerifyFixtures.Policy(),
+            DramaVerifyFixtures.Format,
+            Scene: new PositionRender(
+                DeterministicVerifier.SceneAgentId,
+                "The room holds its breath while the moment finds its shape between them."),
+            ScenePositions: [plan],
+            SceneWordBand: new WordRange(1, 500)));
+
+        var violation = Assert.Single(violations);
+        Assert.Equal(VerificationClass.Style, violation.Class);
+        Assert.StartsWith("wordBandMissed: ", violation.Evidence, StringComparison.Ordinal);
+        Assert.Contains("private target", violation.Evidence, StringComparison.Ordinal);
+        Assert.Contains(
+            ContractBuilder.PrivateWordTarget.Max.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            violation.Evidence,
+            StringComparison.Ordinal);
+        Assert.Contains("at most two sentences", violation.Evidence, StringComparison.Ordinal);
     }
 
     private static BeatContract Contract(

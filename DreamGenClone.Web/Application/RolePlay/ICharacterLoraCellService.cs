@@ -41,6 +41,17 @@ public interface ICharacterLoraCellService
     /// Shoot the cell once, conditioned on the identity reference its plan names. Returns the queued attempt
     /// image; the render itself is performed by the ordinary generation worker.
     /// </summary>
+    /// <param name="seed">
+    /// The sampler seed for this attempt, or null to let the provider draw one. The workspace passes
+    /// <see cref="DreamGenClone.Domain.RolePlay.LoraCellSeeds.For"/> so a cell's attempts are variants of its own
+    /// plan seed and a good frame can be reproduced exactly.
+    /// </param>
+    /// <param name="sceneLoras">
+    /// The NON-identity scene LoRAs this cell renders with, or null/empty for none. They are the same
+    /// <c>SceneImageLoraSelection</c> rows the other composition surfaces send, so the ComfyUI client chains the
+    /// scene stack before the character stack exactly as it does elsewhere; a training cell has no character LoRA
+    /// (circular), but it may need the unlock / anatomy / style stack.
+    /// </param>
     Task<SceneAssetImage> RenderCellAsync(
         string datasetId,
         string cellKey,
@@ -48,6 +59,8 @@ public interface ICharacterLoraCellService
         string modelId,
         string aspect,
         IReadOnlyList<ReferenceApplicationSelection> referenceApplications,
+        IReadOnlyList<DreamGenClone.Web.Application.RolePlay.Models.SceneImageLoraSelection>? sceneLoras = null,
+        long? seed = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>

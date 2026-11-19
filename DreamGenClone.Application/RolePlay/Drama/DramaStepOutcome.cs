@@ -81,9 +81,9 @@ public sealed record DramaProjectionRequest(
     string? CloseCallId);
 
 /// <summary>
-/// The projector's answer. A failure is a value (never an exception) so the orchestrator can emit
+/// The projector's answer. A failure is a value (never an exception) so the orchestrator can retry it and emit
 /// <c>DramaProjectionFailed</c> without a recovery catch: the journal is already committed and
-/// <c>ProjectionStepIndex</c> stays behind <c>HeadStepIndex</c>, which blocks the next step (DATA-MODEL 9.4).
+/// <c>ProjectionStepIndex</c> stays behind <c>HeadStepIndex</c>, which the next step drains (DATA-MODEL 9.4).
 /// </summary>
 public sealed record DramaProjectionResult(string? TurnId, bool Failed, string? FailureCode, string? FailureMessage)
 {
@@ -101,4 +101,30 @@ public sealed record DramaProjectionResult(string? TurnId, bool Failed, string? 
 public interface IDramaStepProjector
 {
     Task<DramaProjectionResult> ProjectAsync(DramaProjectionRequest request, CancellationToken cancellationToken = default);
+}
+
+/// <summary>
+/// DATA-MODEL 9.4: how the orchestrator keeps the reader transcript caught up with the journal head. The invariant never
+/// changes — no step plays past an unprojected one — but a lagging projection is DRAINED (bounded, with a retry for a
+/// transient store fault) instead of being turned into an operator-facing dead end, and a projection that genuinely keeps
+/// failing surfaces a legible error naming the step and the cause.
+/// </summary>
+public sealed record DramaProjectionPolicy(
+    int MaxAttempts = 3,
+    int MaxPendingSteps = 100,
+    double AttemptTimeoutSeconds = 30,
+    double RetryDelayMilliseconds = 250,
+    double DrainTimeoutSeconds = 120)
+{
+    /// <summary>The production policy: three attempts per projected step, 30s each, 250ms/500ms backoff, 2min per drain.</summary>
+    public static DramaProjectionPolicy Default { get; } = new();
+
+    /// <summary>The wall-clock bound on one projection attempt (a local transcript write is normally milliseconds).</summary>
+    public TimeSpan AttemptTimeout => TimeSpan.FromSeconds(AttemptTimeoutSeconds);
+
+    /// <summary>The pause before the second and later attempts of one projection (attempt × delay).</summary>
+    public TimeSpan RetryDelay => TimeSpan.FromMilliseconds(RetryDelayMilliseconds);
+
+    /// <summary>The wall-clock bound on one whole catch-up drain (however many steps are pending).</summary>
+    public TimeSpan DrainTimeout => TimeSpan.FromSeconds(DrainTimeoutSeconds);
 }

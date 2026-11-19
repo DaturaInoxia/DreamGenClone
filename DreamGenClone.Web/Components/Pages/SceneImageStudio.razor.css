@@ -646,6 +646,7 @@
     }
 
     .scene-production-inspector {
+        grid-column: 1;
         padding-top: 14px;
         padding-left: 0;
         border-top: 1px solid #2b2b2b;

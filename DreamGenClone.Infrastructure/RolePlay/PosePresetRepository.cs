@@ -44,6 +44,7 @@ public sealed class PosePresetRepository : IPosePresetRepository
         string? keyword,
         string? category = null,
         string? libraryId = null,
+        bool? approvedForUse = null,
         CancellationToken cancellationToken = default)
     {
         await using var connection = await OpenAsync(cancellationToken);
@@ -66,6 +67,11 @@ public sealed class PosePresetRepository : IPosePresetRepository
         {
             clauses.Add("LibraryId = $libraryId");
             parameters["$libraryId"] = libraryId.Trim();
+        }
+        if (approvedForUse is { } approved)
+        {
+            clauses.Add("ApprovedForUse = $approvedForUse");
+            parameters["$approvedForUse"] = approved ? 1 : 0;
         }
 
         var where = clauses.Count == 0 ? "1 = 1" : string.Join(" AND ", clauses);
@@ -129,9 +135,9 @@ public sealed class PosePresetRepository : IPosePresetRepository
         await using var command = connection.CreateCommand();
         command.CommandText = """
             INSERT INTO PosePresets (Id, Name, Category, LibraryId, Keywords, KeypointsJson, SkeletonPngPath, ThumbnailPath, KnownGood, ProvenanceJson, CreatedUtc,
-                                     Stance, Direction, CameraAngle, ContentRating, MetadataPrompt, MetadataNeedsReview, MetadataReviewNote, MetadataOperatorEdited)
+                                     Stance, Direction, CameraAngle, ContentRating, MetadataPrompt, MetadataNeedsReview, MetadataReviewNote, MetadataOperatorEdited, ApprovedForUse, FaceAngle)
             VALUES ($id, $name, $category, $libraryId, $keywords, $keypoints, $skeleton, $thumbnail, $knownGood, $provenance, $createdUtc,
-                    $stance, $direction, $camera, $rating, $prompt, $needsReview, $reviewNote, $operatorEdited)
+                    $stance, $direction, $camera, $rating, $prompt, $needsReview, $reviewNote, $operatorEdited, $approvedForUse, $faceAngle)
             ON CONFLICT(Id) DO UPDATE SET
                 Name = excluded.Name,
                 Category = excluded.Category,
@@ -158,7 +164,9 @@ public sealed class PosePresetRepository : IPosePresetRepository
                 MetadataPrompt = excluded.MetadataPrompt,
                 MetadataNeedsReview = excluded.MetadataNeedsReview,
                 MetadataReviewNote = excluded.MetadataReviewNote,
-                MetadataOperatorEdited = excluded.MetadataOperatorEdited;
+                MetadataOperatorEdited = excluded.MetadataOperatorEdited,
+                ApprovedForUse = excluded.ApprovedForUse,
+                FaceAngle = excluded.FaceAngle;
             """;
         command.Parameters.AddWithValue("$id", preset.Id.Trim());
         command.Parameters.AddWithValue("$name", preset.Name.Trim());
@@ -171,6 +179,7 @@ public sealed class PosePresetRepository : IPosePresetRepository
         command.Parameters.AddWithValue("$knownGood", preset.KnownGood ? 1 : 0);
         command.Parameters.AddWithValue("$provenance", (object?)preset.ProvenanceJson ?? DBNull.Value);
         command.Parameters.AddWithValue("$createdUtc", preset.CreatedUtc.ToString("O"));
+        command.Parameters.AddWithValue("$approvedForUse", preset.ApprovedForUse ? 1 : 0);
         AddMetadataParameters(command, preset);
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
@@ -194,11 +203,36 @@ public sealed class PosePresetRepository : IPosePresetRepository
                 MetadataPrompt = $prompt,
                 MetadataNeedsReview = $needsReview,
                 MetadataReviewNote = $reviewNote,
-                MetadataOperatorEdited = $operatorEdited
+                MetadataOperatorEdited = $operatorEdited,
+                FaceAngle = $faceAngle
             WHERE Id = $id;
             """;
         command.Parameters.AddWithValue("$id", preset.Id.Trim());
         AddMetadataParameters(command, preset);
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task UpdateCurationAsync(PosePreset preset, CancellationToken cancellationToken = default)
+    {
+        Require(preset.Id, "Pose preset id");
+        await using var connection = await OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+
+        // Only the CURATION columns, and only on a row that is already there — the same UPDATE-not-upsert rule as
+        // UpdateMetadataAsync: a curation write that could INSERT would be a second creation path for pose rows, and
+        // the pose's own keypoints are what make it a pose. Keywords and the approved flag are the operator's own
+        // labelling of a pose; the pose itself (keypoints, skeleton, provenance) and the declared metadata are not
+        // this method's to touch, so an inline tag edit or an approval change can never disturb either.
+        command.CommandText = """
+            UPDATE PosePresets SET
+                Keywords = $keywords,
+                ApprovedForUse = $approvedForUse
+            WHERE Id = $id;
+            """;
+        command.Parameters.AddWithValue("$id", preset.Id.Trim());
+        command.Parameters.AddWithValue("$keywords", preset.Keywords);
+        command.Parameters.AddWithValue("$approvedForUse", preset.ApprovedForUse ? 1 : 0);
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
@@ -216,6 +250,7 @@ public sealed class PosePresetRepository : IPosePresetRepository
         command.Parameters.AddWithValue("$needsReview", preset.MetadataNeedsReview ? 1 : 0);
         command.Parameters.AddWithValue("$reviewNote", preset.MetadataReviewNote);
         command.Parameters.AddWithValue("$operatorEdited", preset.MetadataOperatorEdited ? 1 : 0);
+        command.Parameters.AddWithValue("$faceAngle", preset.FaceAngle.ToString());
     }
 
     public async Task DeleteAsync(string id, CancellationToken cancellationToken = default)
@@ -230,7 +265,7 @@ public sealed class PosePresetRepository : IPosePresetRepository
 
     private const string SelectSql = """
         SELECT Id, Name, Category, KeypointsJson, SkeletonPngPath, ThumbnailPath, KnownGood, ProvenanceJson, CreatedUtc, LibraryId, Keywords,
-               Stance, Direction, CameraAngle, ContentRating, MetadataPrompt, MetadataNeedsReview, MetadataReviewNote, MetadataOperatorEdited
+               Stance, Direction, CameraAngle, ContentRating, MetadataPrompt, MetadataNeedsReview, MetadataReviewNote, MetadataOperatorEdited, ApprovedForUse, FaceAngle
         FROM PosePresets
         """;
 
@@ -285,7 +320,9 @@ public sealed class PosePresetRepository : IPosePresetRepository
         MetadataPrompt = reader.GetString(15),
         MetadataNeedsReview = reader.GetInt32(16) != 0,
         MetadataReviewNote = reader.GetString(17),
-        MetadataOperatorEdited = reader.GetInt32(18) != 0
+        MetadataOperatorEdited = reader.GetInt32(18) != 0,
+        ApprovedForUse = reader.GetInt32(19) != 0,
+        FaceAngle = ParseMetadataEnum(reader.GetString(20), PoseFaceAngle.Unknown)
     };
 
     /// <summary>
@@ -355,7 +392,9 @@ public sealed class PosePresetRepository : IPosePresetRepository
                     MetadataPrompt TEXT NOT NULL DEFAULT '',
                     MetadataNeedsReview INTEGER NOT NULL DEFAULT 0,
                     MetadataReviewNote TEXT NOT NULL DEFAULT '',
-                    MetadataOperatorEdited INTEGER NOT NULL DEFAULT 0
+                    MetadataOperatorEdited INTEGER NOT NULL DEFAULT 0,
+                    ApprovedForUse INTEGER NOT NULL DEFAULT 0,
+                    FaceAngle TEXT NOT NULL DEFAULT ''
                 );
                 CREATE INDEX IF NOT EXISTS IX_PosePresets_Category ON PosePresets (Category, Name);
                 """;
@@ -382,6 +421,17 @@ public sealed class PosePresetRepository : IPosePresetRepository
         // thing that separates "no one has declared anything" from "an operator declared nothing", and it is what
         // keeps the backfill from overwriting an edit that set only the camera angle.
         await AddColumnIfMissingAsync(connection, "PosePresets", "MetadataOperatorEdited", "INTEGER NOT NULL DEFAULT 0", cancellationToken);
+
+        // The operator's curation, added 2026-11-14: the Approved-for-Use flag. Same additive shape — an existing dev
+        // DB upgrades in place, and every pre-existing row comes back as not approved until an operator marks it.
+        // The keywords column it is written beside already exists; curation writes go through UpdateCurationAsync.
+        await AddColumnIfMissingAsync(connection, "PosePresets", "ApprovedForUse", "INTEGER NOT NULL DEFAULT 0", cancellationToken);
+
+        // The declared FACE angle, added 2026-11-14: which way the face is turned, matched separately from the body's
+        // direction. Same additive shape — an existing dev DB upgrades in place, every pre-existing row comes back as
+        // "not declared", and the importer's backfill then sets it to the pose's own direction (the face follows the
+        // body until an operator says otherwise).
+        await AddColumnIfMissingAsync(connection, "PosePresets", "FaceAngle", "TEXT NOT NULL DEFAULT ''", cancellationToken);
 
         await using (var index = connection.CreateCommand())
         {

@@ -383,8 +383,8 @@ else
                                                             @if (candidate.Status == SceneAssetStatus.Complete)
                                                             {
                                                                 <div class="mt-2">
-                                                                    <ImageTags ImageId="candidate.Id" Target="ImageTagTarget.AssetLibrary"
-                                                                               TagsJson="candidate.TagsJson" Editable="true" TagsChanged="() => RefreshAsync()" />
+                                                                    <ImageTags ImageId="@candidate.Id" Target="ImageTagTarget.AssetLibrary"
+                                                                               TagsJson="@candidate.TagsJson" Editable="true" TagsChanged="() => RefreshAsync()" />
                                                                 </div>
                                                             }
                                                             @if (!string.IsNullOrWhiteSpace(candidate.CandidateNotes))
@@ -1322,11 +1322,11 @@ else
 
     private Task OnModelChanged(string? modelId)
     {
-        // Bindings and LoRA selections do not survive a model change: both bind to the model's family, and a stale
-        // selection would plan a render the new model refuses.
-        _viewBindings.Clear();
-        _viewLoras.Clear();
-        _viewSceneLoras.Clear();
+        // A model change wipes NOTHING (operator decision 2026-11-16): every view's bindings and LoRA selections
+        // survive, on every model change including a family change. What cannot carry over is refused where it always
+        // was — the scene-LoRA picker drops a row the new family does not catalogue (naming what it dropped), the
+        // character-LoRA picker drops an artifact the new checkpoint cannot load, and the render refuses a binding the
+        // new model cannot run — so nothing stale reaches a render silently.
         return ModelIdChanged.InvokeAsync(modelId);
     }
 

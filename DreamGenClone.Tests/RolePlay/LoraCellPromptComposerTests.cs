@@ -149,6 +149,25 @@ public sealed class LoraCellPromptComposerTests
         Assert.Contains("completely unclothed", prompt, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// A FAR cell states the one stance its templates actually shoot: standing a long way off. It must not inherit a
+    /// lying/all-fours label from a stored plan; the "far and lying down" card is the operator's report (2026-11-13).
+    /// </summary>
+    [Fact]
+    public void ComposeCaption_ForAFarCell_StatesTheStandingItIsShotIn()
+    {
+        var plan = Plan();
+        var far = plan.Records.Single(record => record.Distance == LoraCoverageDistance.Far);
+
+        var caption = LoraCellPromptComposer.ComposeCaption(plan, far, CaptionTemplate);
+
+        Assert.Contains("far", caption, StringComparison.Ordinal);
+        Assert.Contains("standing", caption, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("lying", caption, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("plain neutral wall", caption, StringComparison.Ordinal);
+        Assert.DoesNotContain(",,", caption, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void RenderTemplateKey_FollowsTheAngleAndTheDistance()
     {
@@ -192,6 +211,10 @@ public sealed class LoraCellPromptComposerTests
         Assert.Contains("a plain neutral wall", prompt, StringComparison.Ordinal);
         Assert.DoesNotContain("of .", prompt, StringComparison.Ordinal);
         Assert.DoesNotContain("  ", prompt, StringComparison.Ordinal);
+
+        // The BODY reference supplies the build, NOT the outfit. The plan's clothing phrase is the cell's garment and
+        // must be in the prompt; letting the state-matched reference carry it made every plan outfit disappear.
+        Assert.Contains("wearing a plain t-shirt and jeans", prompt, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -364,7 +387,8 @@ public sealed class LoraCellPromptComposerTests
                 [LoraCellWorkflowKeys.VocabularyAngleProfile] = "profile view",
                 [LoraCellWorkflowKeys.VocabularyDistanceClose] = "close-up",
                 [LoraCellWorkflowKeys.VocabularyDistanceHalf] = "half-body",
-                [LoraCellWorkflowKeys.VocabularyDistanceFull] = "full-body"
+                [LoraCellWorkflowKeys.VocabularyDistanceFull] = "full-body",
+                [LoraCellWorkflowKeys.VocabularyDistanceFar] = "far"
             }
         };
 
@@ -433,6 +457,29 @@ public sealed class LoraCellPromptComposerTests
             Aspect = "832x1216",
             Seed = 41002,
             Split = CharacterLoraDatasetSplit.Validation
+        });
+
+        plan.Records.Add(new CoverageRecord
+        {
+            Key = "core.pl.far.1",
+            Role = LoraCoverageCellRole.Core,
+            AngleFamily = LoraCoverageAngleFamily.Profile,
+            AngleYawDeg = -90,
+            FaceVisible = true,
+            FaceCanonicalSlot = SceneImageReferenceFaceView.ProfileLeft,
+            BodyCanonicalSlot = SceneImageReferenceBodyView.ProfileLeft,
+            BodyState = SceneImageReferenceBodyState.Clothed,
+            Distance = LoraCoverageDistance.Far,
+            WardrobeState = LoraCoverageWardrobeState.Clothed,
+            // The far templates state the subject standing a long way off, so that is the only truthful class.
+            PoseClass = LoraCoveragePoseClass.Standing,
+            ExpressionKey = LoraCellWorkflowKeys.VocabularyExpressionNeutral,
+            LightingKey = LoraCellWorkflowKeys.VocabularyLightingIndoorDim,
+            BackgroundKey = LoraCellWorkflowKeys.VocabularyBackgroundPlainWall,
+            OutfitKey = LoraCellWorkflowKeys.VocabularyOutfitCasual,
+            Aspect = "1536x1024",
+            Seed = 41003,
+            Split = CharacterLoraDatasetSplit.Train
         });
 
         plan.Validate();

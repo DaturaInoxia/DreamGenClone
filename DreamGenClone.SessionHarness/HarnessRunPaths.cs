@@ -13,7 +13,9 @@ internal sealed record HarnessRunPaths(
     internal static HarnessRunPaths Create(string repoRoot, string command, string? outDir)
     {
         var runId = $"{DateTime.Now:yyyyMMdd-HHmmss}-{command}";
-        var root = outDir ?? Path.Combine(repoRoot, "harness", runId);
+        // Absolute, always: the connection string is built from WorkingDir and a relative Data Source is resolved against
+        // whatever the process's current directory happens to be when a connection opens. A run owns its paths.
+        var root = Path.GetFullPath(outDir ?? Path.Combine(repoRoot, "harness", runId));
         return new HarnessRunPaths(
             RunId: runId,
             Root: root,
@@ -35,5 +37,20 @@ internal sealed record HarnessRunPaths(
 
         return directory?.FullName
             ?? throw new InvalidOperationException($"DreamGenClone.sln not found above {AppContext.BaseDirectory}");
+    }
+
+    /// <summary>
+    /// Points the process's TMP/TEMP at a workspace directory. A harness run must be self-contained: the host %TEMP% is
+    /// not guaranteed writable by a confined runner, and SQLite reports an unwritable temp directory as
+    /// <c>SQLite Error 14: unable to open database file</c> the first time a query needs a temp file. The product-side
+    /// sort removal means the harness no longer needs a temp file for the journal reads, but any library that does
+    /// (SQLite sorts, zip extraction, image temp files) must land inside the workspace.
+    /// </summary>
+    internal static void UseWorkspaceTemp(string repoRoot)
+    {
+        var temp = Path.Combine(repoRoot, "harness", "_tmp");
+        Directory.CreateDirectory(temp);
+        Environment.SetEnvironmentVariable("TMP", temp);
+        Environment.SetEnvironmentVariable("TEMP", temp);
     }
 }

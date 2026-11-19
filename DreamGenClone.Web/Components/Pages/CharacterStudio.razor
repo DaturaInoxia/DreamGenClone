@@ -1352,6 +1352,72 @@
                 </div>
             </div>
             break;
+        case "Poses":
+            @* B-197: the character's OWN pose-image studio — the asset studio's shared generator and image list
+               hosted against this character's pose container, with the character as the default subject. The
+               import brings COPIES of a Playground container's images in, so the source container can be deleted
+               without touching them, and re-importing the same container adds only what is new. *@
+            <div class="card mb-3">
+                <div class="card-header py-2"><span class="small fw-semibold">Import from a Playground container</span></div>
+                <div class="card-body py-2">
+                    @if (_playgroundContainers.Count == 0)
+                    {
+                        <p class="text-muted small mb-0">No Playground containers yet. Images rendered in the Image
+                            Playground land in one, and can be imported here afterwards.</p>
+                    }
+                    else
+                    {
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <select class="form-select form-select-sm" style="max-width: 24rem;" value="@_importSourceAssetId"
+                                    @onchange="e => _importSourceAssetId = e.Value?.ToString() ?? string.Empty">
+                                <option value="">Pick a Playground container…</option>
+                                @foreach (var container in _playgroundContainers)
+                                {
+                                    <option value="@container.Id">@container.Name</option>
+                                }
+                            </select>
+                            <button type="button" class="btn btn-sm btn-outline-primary"
+                                    disabled="@(_posesBusy || string.IsNullOrWhiteSpace(_importSourceAssetId))"
+                                    @onclick="ImportFromPlaygroundAsync">
+                                <i class="bi bi-box-arrow-in-down me-1"></i>Import copies
+                            </button>
+                            <span class="small text-muted">
+                                Copies are independent of the container — deleting it afterwards leaves them here.
+                            </span>
+                        </div>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(_importMessage))
+                    {
+                        <div class="alert alert-info py-1 small mt-2 mb-0">@_importMessage</div>
+                    }
+                </div>
+            </div>
+
+            @if (!string.IsNullOrWhiteSpace(_posesError))
+            {
+                <div class="alert alert-danger py-2">@_posesError</div>
+            }
+
+            @if (_posesContainer is null)
+            {
+                <div class="border rounded p-4 text-center text-muted">The pose container could not be opened — its reason is shown above.</div>
+            }
+            else
+            {
+                <div class="mb-4">
+                    <PromptAssetCreator AssetId="@_posesContainer.Id" SubjectActor="PosesSubjectActor()" ImagesChanged="ReloadPosesAsync"
+                                        Draft="_posesDraft"
+                                        RequestedLocationReference="_posesRequestedLocationReference" />
+                </div>
+
+                <ImageCardList Images="_posesImages" AssetId="@_posesContainer.Id" Busy="_posesBusy"
+                               ShowName="true" EmptyText="No pose images yet. Generate one above, or import from a Playground container."
+                               MessageChanged="msg => _posesMessage = msg" ImagesChanged="ReloadPosesAsync"
+                               LoadIntoGeneratorRequested="LoadPoseIntoGeneratorAsync"
+                               UseAsReferenceRequested="UsePoseAsReferenceAsync"
+                               CanUseAsReference="CanUsePoseAsReference" />
+            }
+            break;
         default:
             <CharacterIdentity CharacterId="@CharacterId" PackId="@PackId" />
             break;
@@ -1403,7 +1469,7 @@
 }
 
 @code {
-    private static readonly string[] _sections = ["Faces", "Body", "Wardrobe", "LoRA images", "LoRAs", "Packs"];
+    private static readonly string[] _sections = ["Faces", "Body", "Wardrobe", "LoRA images", "LoRAs", "Packs", "Poses"];
 
     /// <summary>
     /// The section to open on, and the LoRA cell to open inside it, as query data. A host that sent the operator away
@@ -1541,7 +1607,12 @@
         {
             var settings = await BodyService.ResolveViewSettingsAsync(IdentityKey);
             _bodyViewModelId = settings.ModelId;
-            _bodyViewImageSize = settings.ImageSize;
+            // A character whose body views were never configured has no size, and the panel refuses to render one
+            // (CanGenerate needs both). Opening on the BODY-REFERENCE default leaves only "save" as the next step,
+            // instead of an empty box the operator has to guess a value for.
+            _bodyViewImageSize = string.IsNullOrWhiteSpace(settings.ImageSize)
+                ? ImageSizeDefaults.BodyReference
+                : settings.ImageSize;
         }
         catch (Exception error)
         {
@@ -1800,12 +1871,144 @@
             // while another tab was open) is not shown as outstanding on the navigation.
             await RefreshBodyNavViewsAsync();
         }
+        if (string.Equals(section, "Poses", StringComparison.Ordinal))
+        {
+            await LoadPosesAsync();
+        }
     }
 
     /// <summary>The first eight characters of an artifact id, so a readiness card stays readable; an empty id stays empty.</summary>
     private static string ShortId(string? id) => string.IsNullOrWhiteSpace(id)
         ? "—"
         : id.Length <= 8 ? id : id[..8];
+
+    // ---- Poses tab (B-197) ---------------------------------------------------------------------------
+
+    private SceneAsset? _posesContainer;
+    private List<SceneAssetImage> _posesImages = [];
+    private bool _posesBusy;
+    private string? _posesError;
+    private string? _posesMessage;
+    private DreamGenClone.Web.Application.RolePlay.ImageStep.ImageGenerationDraft? _posesDraft;
+    private DreamGenClone.Web.Application.RolePlay.ImageStep.SceneImageLocationReferenceRequest? _posesRequestedLocationReference;
+    private List<SceneAsset> _playgroundContainers = [];
+    private string _importSourceAssetId = string.Empty;
+    private string? _importMessage;
+
+    /// <summary>The character this tab's generator addresses — the page's own character, as the blueprint's actor.</summary>
+    private ImageStepActor? PosesSubjectActor() => _owner is null
+        ? null
+        : new ImageStepActor(_owner.TemplateId, _owner.TemplateName);
+
+    /// <summary>
+    /// Opens the tab: the character's pose container is ensured (created on first use, always the same one
+    /// afterwards), its images loaded, and the Playground containers offered for import listed.
+    /// </summary>
+    private async Task LoadPosesAsync()
+    {
+        _posesBusy = true;
+        _posesError = null;
+        try
+        {
+            if (_owner is null)
+            {
+                throw new InvalidOperationException(_ownerMessage ?? "The character could not be resolved.");
+            }
+
+            _posesContainer = await AssetService.EnsureCharacterPosesContainerAsync(
+                _owner.TemplateId, _owner.TemplateName);
+            _posesImages = (await AssetService.ListImagesAsync(_posesContainer.Id)).ToList();
+            _playgroundContainers = (await AssetService.ListAssetsAsync())
+                .Where(asset => asset.Type == SceneAssetType.Playground)
+                .OrderBy(asset => asset.Name, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+        catch (Exception ex)
+        {
+            _posesError = ex.Message;
+        }
+        finally
+        {
+            _posesBusy = false;
+        }
+    }
+
+    private async Task ReloadPosesAsync()
+    {
+        if (_posesContainer is null)
+        {
+            return;
+        }
+
+        _posesImages = (await AssetService.ListImagesAsync(_posesContainer.Id)).ToList();
+    }
+
+    private async Task ImportFromPlaygroundAsync()
+    {
+        if (_posesContainer is null || string.IsNullOrWhiteSpace(_importSourceAssetId))
+        {
+            return;
+        }
+
+        _posesBusy = true;
+        _importMessage = null;
+        try
+        {
+            var report = await AssetService.ImportPlaygroundImagesAsync(_importSourceAssetId, _posesContainer.Id);
+            _importMessage = report.Imported == 0 && report.AlreadyImported == 0
+                ? $"Nothing to import — {report.NotComplete} image(s) in that container have not finished rendering."
+                : $"Imported {report.Imported} image(s); skipped {report.AlreadyImported} already here."
+                    + (report.NotComplete > 0 ? $" {report.NotComplete} not finished rendering yet." : string.Empty);
+            _posesImages = (await AssetService.ListImagesAsync(_posesContainer.Id)).ToList();
+        }
+        catch (Exception ex)
+        {
+            _importMessage = ex.Message;
+        }
+        finally
+        {
+            _posesBusy = false;
+        }
+    }
+
+    /// <summary>The card's "load this prompt": the image's own recorded settings, applied once per image id.</summary>
+    private void LoadPoseIntoGeneratorAsync(SceneAssetImage image)
+    {
+        _posesDraft = DreamGenClone.Web.Application.RolePlay.ImageStep.ImageGenerationDraft.FromImage(image);
+        _posesMessage = _posesDraft.HasAnythingToLoad
+            ? $"Loaded image {image.Id[..Math.Min(8, image.Id.Length)]}… into the generator."
+            : $"Image {image.Id[..Math.Min(8, image.Id.Length)]}… recorded nothing that can be loaded.";
+    }
+
+    /// <summary>
+    /// The card's "use as reference": the same load, plus the image bound as a BODY reference — a pose render IS a
+    /// body reference, so it lands in the Body slot beside the pack builds (operator request 2026-11-17), stated as
+    /// the request's target so the step's own slot order cannot re-route it. The reload DROPS the recipe's own body
+    /// reference — as a binding or as the identity build — so the selected image wins the slot instead of fighting
+    /// the reference the image was created with.
+    /// </summary>
+    private void UsePoseAsReferenceAsync(SceneAssetImage image)
+    {
+        _posesDraft = DreamGenClone.Web.Application.RolePlay.ImageStep.ImageGenerationDraft.FromImage(image)
+            .WithoutSlotReferences(DreamGenClone.Domain.RolePlay.ImageStepSlotKind.Body);
+        if (image.ProductionApprovalStatus == SceneAssetProductionApprovalStatus.Approved
+            && image.ProductionVersion is not null
+            && !string.IsNullOrWhiteSpace(image.Sha256))
+        {
+            _posesRequestedLocationReference =
+                DreamGenClone.Web.Application.RolePlay.ImageStep.SceneImageLocationReferenceRequest.ForApprovedAssetImage(
+                    image.AssetId, image.Id, image.ProductionVersion.Value, image.Sha256!, image.DisplayName,
+                    targetSlotKind: DreamGenClone.Domain.RolePlay.ImageStepSlotKind.Body);
+            _posesMessage = $"Loaded image {image.Id[..Math.Min(8, image.Id.Length)]}… and added it as the Body reference.";
+        }
+    }
+
+    /// <summary>The reference channel's own contract — approved, versioned, checksummed.</summary>
+    private static bool CanUsePoseAsReference(SceneAssetImage image)
+        => image.Status == SceneAssetStatus.Complete
+            && image.ProductionApprovalStatus == SceneAssetProductionApprovalStatus.Approved
+            && image.ProductionVersion is not null
+            && !string.IsNullOrWhiteSpace(image.Sha256);
 
     /// <summary>
     /// The last prefill/draft result for the body card (B-122). Proposals are shown, never applied silently, and
@@ -1874,7 +2077,7 @@
     /// <summary>Why the body view model list is empty, or empty when it is not — never an empty dropdown with no reason.</summary>
     private string _bodyViewModelsMessage = string.Empty;
     private string _bodyViewModelId = string.Empty;
-    private string _bodyViewImageSize = string.Empty;
+    private string _bodyViewImageSize = ImageSizeDefaults.BodyReference;
     private string? _bodyViewSettingsMessage;
     private bool _bodyViewSettingsBusy;
 
@@ -1894,7 +2097,7 @@
     private string _frontPrompt = string.Empty;
     private bool _frontPromptIsCharacterOverride;
     private string? _frontModelId;
-    private string _frontImageSize = "1024x1024";
+    private string _frontImageSize = ImageSizeDefaults.FaceReference;
     private List<SceneImageModelChoice> _frontModels = [];
     private List<SceneAssetImage> _frontAttempts = [];
 
