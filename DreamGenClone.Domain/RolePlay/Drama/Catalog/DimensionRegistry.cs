@@ -35,6 +35,20 @@ public static class DimensionRegistry
         "familiarity", "access", "friction", "stakes",
     };
 
+    /// <summary>
+    /// DATA-MODEL 4.2: the four symmetric dyad dimensions. They are stored under the ordinal-sorted pair key, so a
+    /// read must resolve them by that key rather than by the requested direction (<c>StateCelView.DyadDimension</c>).
+    /// This is the one list; <c>GenesisDimensions.SymmetricDyadDimensions</c> aliases it.
+    /// </summary>
+    public static readonly IReadOnlyList<string> SymmetricDyadDimensions = new[]
+    {
+        "familiarity", "access", "friction", "stakes",
+    };
+
+    /// <summary>True when <paramref name="dimension"/> is a symmetric dyad dimension (DATA-MODEL 4.2).</summary>
+    public static bool IsSymmetricDyadDimension(string dimension)
+        => SymmetricDyadDimensions.Contains(dimension, StringComparer.Ordinal);
+
     /// <summary>Roots whose paths are read-only (world.clock.*, session.*) — V-010.</summary>
     public static bool IsReadOnlyRoot(string root)
         => root is "world" or "session";

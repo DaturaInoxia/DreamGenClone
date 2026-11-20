@@ -1,3 +1,4 @@
+using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Cel;
 
 namespace DreamGenClone.Domain.RolePlay.Drama.State;
@@ -58,7 +59,7 @@ public sealed class StateCelView : ICelState
 
     public decimal DyadDimension(string a, string b, string dimension)
     {
-        var dyad = RequireDyad(a, b);
+        var dyad = RequireDyad(a, b, dimension);
         if (!dyad.Dims.TryGetValue(dimension, out var value))
         {
             throw RuntimeError($"dyad '{a}|{b}' has no dimension '{dimension}'.");
@@ -293,15 +294,27 @@ public sealed class StateCelView : ICelState
         return agent;
     }
 
-    private DyadRuntime RequireDyad(string a, string b)
+    private DyadRuntime RequireDyad(string a, string b, string dimension)
     {
+        // DATA-MODEL 4.2: a symmetric dimension has one value, stored under the ordinal-sorted pair key. Resolving the
+        // exact direction first would return the other direction's directed-only stub and throw "no dimension" for
+        // every caller whose first id sorts after the second (the defect recorded in FINISH-SYSTEM-DESIGN H.8.1).
+        if (DimensionRegistry.IsSymmetricDyadDimension(dimension))
+        {
+            var orderedKey = CoupleKey(a, b);
+            if (_state.Dyads.TryGetValue(orderedKey, out var ordered) && ordered.Dims.ContainsKey(dimension))
+            {
+                return ordered;
+            }
+        }
+
         if (_state.Dyads.TryGetValue($"{a}|{b}", out var directed))
         {
             return directed;
         }
 
-        // DATA-MODEL 4.2: symmetric dimensions are stored under the ordinal-sorted key. The exact direction wins when
-        // both entries exist.
+        // Directed dimensions keep the exact-first reading; the reverse is the fallback for a legacy single-direction
+        // entry (DATA-MODEL 4.2). The exact direction wins when both entries exist.
         if (_state.Dyads.TryGetValue($"{b}|{a}", out var reversed))
         {
             return reversed;

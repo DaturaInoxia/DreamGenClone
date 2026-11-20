@@ -15,59 +15,95 @@ implementation. It is the contract the four stages are written against.
 
 ---
 
-## 0. The eight operator decisions this design is built on
+## 0. The eleven settled decisions this design is built on
 
-Settled 2026-11-19; restated here only as constraints, not as questions.
+Settled 2026-11-19; restated here as constraints, not as questions. The previous draft listed eight; this is the
+operator's settled set. Decisions 1-10 sharpen or add to those eight, and decision 11 is explicit that everything they
+do not revise stands unchanged — a finish is an event and not a terminus, several may occur in one scene, hers is a
+separate event from his, the six descriptive attributes become numbers the engine reads, oversensitivity is hers, there
+is no rounds object, and her orgasm has both a quality and a degree.
 
 | # | Decision | Where this document lands it |
 |---|---|---|
-| 1 | Adopt the legacy vocabulary **wholesale** — 16 locations, 8 receptivity, 3 control, 7 transition, 6 facial, and the matrix rows **as authored**; the *engine's* boundary/pressure state decides whether a consent-flavoured cell can occur | §A.7 (the willing gate), §C.4 (rows as registers), §C.3 (locations per act family) |
-| 2 | A finish is an **event, not a terminus**; a scene may contain several; **hers is a separate event from his**; both are facts and both are countable; her first finish is the milestone that opens the door | §A.3, §B.2, §E.1–E.3 |
-| 3 | The six descriptive attributes become **numbers the engine reads** (one ordered mapping per scale, the string kept for the prompt); refractory duration derives from `Recovery`, `Stamina` is time-to-climax; **no duplicate refractory attribute** | §B.5, §A.4 |
-| 4 | **Oversensitivity is hers**, derived from `Sensitivity` × how many orgasms she has had, and is what makes her stop | §A.5, §B.1, §B.4 |
-| 5 | **No rounds object** — one scene, several finish events, continuing is acts after refractory clears | §A.1, §A.4, §G.6 |
-| 6 | **First shipped stage = vocabulary + the finish event with attributes wired**, not the matrix selector | §F S1 |
-| 7 | One band partition, one place; `WifeReceptivity` is a fact-arg vocabulary; `In Ass`/`On Feet` kept but unreachable; `In Mouth` resolved; facial set re-cut; the consent gate is the load-bearing decision; her vocabulary authored from nothing; verification must say how a finish is reached | §B.6, §C.1, §C.2, §C.3, §C.5, §A.7, §D.1, §F |
-| 8 | **Her orgasm has a quality and a degree.** `type` (what kind of orgasm it was) and `intensity` (0-100 stored, displayed 0-10 on the validated Orgasmometer-F) are separate axes; the degree is computed from state the engine has, is capped per term, and the partner's size is read **only** through her own responsiveness — never as a universal rule | §H, in full; §B.1's "not added, deliberately" list is amended in §H.8.2 |
+| 1 | **Matrix scope — SETTLED.** The live three rows are adopted as three registers; **all 40 vocabulary rows verbatim**; the 54 + 27 archived rows are recorded as **evidence, not content**. | §C.1, §C.4, §G.3 |
+| 2 | **Band partition — SETTLED.** `≤ 33 / 34–66 / ≥ 67`, one constant, generated into CEL; band identity by name/ordinal only; the generator refuses a fourth partition. | §B.6, §G.2 |
+| 3 | **Attribution — SETTLED.** A pack version bump per stage (`1.3.0` S1, `1.3.1` S2, `1.4.0` S3, `1.5.0` S4) and the hash recorded in **every evidence line**; **NO commit**. This supersedes the "the tree must be committed" line in the §F preamble. | §F preamble, §G.9 |
+| 4 | **Dyad fixes before S1 — SETTLED and DONE.** `dyad.familiarity` is written for every dyad; a symmetric dimension reads identically in both directions; a test pins the husband's novelty below 40 and a new man's above 60. | §H.8.1, §F (implementation order) |
+| 5 | **Her climax register — SETTLED.** **Eight new authored her-side levels** (Surprised, Fighting, Yielding, Welcoming, Demanding, Blind, Undone, Unable to Come Down), the same shape as the legacy eight and clearly hers. | §C.5, §G.8.1 |
+| 6 | **Group finishes — SETTLED.** Per-finisher `finish` facts **plus** one shared `climax-event` fact naming the participants, so arcs count the occasion **once**. | §B.2, §G.8.2 |
+| 7 | **`In Ass` / `On Feet` — SETTLED.** Kept and marked `unreachable: needs-act`; the anal act family and a foot act are **authored** in S3. | §G.4, §C.6, §F S3 |
+| 8 | **Duplicate legacy fact types — SETTLED.** The finish variants write **only** `finish`; `orgasm` / `cum-on-face` / `sexual-release` / `wife-orgasm` / `encounter-completed` remain in the pack as **aliases the extractor maps into the finish fact's args** (place/volume) instead of committing separately. | §G.4, §D.4, §F S1/S3 |
+| 9 | **Per-scene counting — SETTLED.** Counts are **per scene, not per session**. This **reverses** the earlier §G.6 rule. | §G.6, §A.1, §B.1 |
+| 10 | **Scene boundary — SETTLED (derived, non-temporal).** A scene **opens** on the first intimacy-step for a pair when no scene is open (idempotent: a retried step must not open a second one). It **closes** on any of: (a) the pair are no longer together, (b) **satiety** — a content-authored state predicate, (c) an **interruption** fact (discovery, someone entering, a refusal that ends it), or (d) a beat that explicitly declares it ends the encounter. The clock is **never** read to decide a boundary. Each scene gets an identity the content can read — `world.scene.number`, incremented on `scene-open` — and every `finish` fact carries it as `scene=<number>`, so per-scene counting is `count(fact('finish', {a: wife, scene: <n>}))`. This is a **new engine responsibility**: the design previously said there was no scene object, and this is the smallest object that makes counting correct. | §A.1, §B.1, §B.2, §G.6 |
+| 11 | **Everything else stands — SETTLED.** Anything not named in decisions 1-10 is unchanged. | all other sections |
 
-**Decision 8 is the one this document gained last**, and §H is written to it. It revises nothing in decisions 1-7;
-§H.8.2 lists the exact places where it amends what §B, §C, §D and §G already said, and each is an amendment rather than a
-contradiction.
+**Decision 4 is already implemented.** The two dyad defects in §H.8.1 are fixed in code before S1 and changed no
+payload, so the pack remains `drama-core@1.2.2` and the stage versions in decision 3 are untouched (see §H.8.1).
+Decisions 5-10 are design changes carried by the stages named in their rows; decision 3 is the attribution rule every
+one of those stages reports against.
+
 
 ---
 
 ## A. Model
 
-### A.1 The scene: a reading, not a record
+### A.1 The scene: a derived boundary, not a record
 
-The engine has **no `Scene`/`Encounter` object** (`FIT` §4.1): a step is a beat, continuity lives in facts and the
-clock, and the only terminus is the session's closing (`CompletionCheck.cs:37-48,99-140`). Adding a scene object
-would be the phase machine ARCHITECTURE-V2 deleted (A-38 "no state records a session's position on an arc";
-A-40 "what is forbidden is a counter, a phase, an arc position"; §22's risk table names "a script re-enters under
-new names (stages, beat chains, timers, phase prose in contracts)", `ARCHITECTURE-V2.md:126,128,907`).
+The engine still has **no `Scene`/`Encounter` record** and no phase machine: `FIT` §4.1 says a step is a beat, continuity
+lives in facts and the clock, and the only terminus is the session's closing (`CompletionCheck.cs:37-48,99-140`). Adding
+a scene record would be the phase machine ARCHITECTURE-V2 deleted (A-38 "no state records a session's position on an
+arc"; A-40 "what is forbidden is a counter, a phase, an arc position"; §22's risk table). **Decision 10 adds the smallest
+object that makes per-scene counting correct**: a derived open/close fact pair and one identity, written by the engine
+from the beats it already sees. It records no arc position, prescribes no beat, and no content authors it.
 
-So **a scene is an interval the content reads, never a value the state stores**: the maximal run of beats in which
-the pair is co-present and intimate, delimited by facts and the clock.
+**Definition.** A scene is the run of intimacy beats between two people, bounded by **what happens, not by how long it
+takes**:
 
-| Boundary | What opens / ends it | The state that says so | Read by content as |
+| Boundary | What opens / ends it | The state that says so | Written by |
 |---|---|---|---|
-| **Open** | the first intimacy-tagged beat the pair plays while `together(wife, other)` | `intimacy-step` committed (`ladder.*` effects) | `count(fact('intimacy-step', {a: wife, b: other})) >= 1` |
-| **End: satiety** | arousal and desire fall below the level at which any intimate beat can compete | `agent(wife).affect.arousal`, `agent(wife).need.sexual` (both already written) | the finish family's `interest` reads arousal, so it *self-collapses*; no gate, no fact, no counter |
-| **End: interruption** | someone leaves, someone arrives, a near-discovery, a refusal | `left`/`moved` (presence effect), `near-discovery`, `boundary-asserted`, `advance-refused` — all exist | `present(...)`/`together(...)` false, or those facts |
-| **End: clock** | the timeframe moves on (the party ends, morning comes) | `TimeframeProfile` span + `world.clock.*` + `CompletionCheck` | world beats, and the timeframe's `Close`/`OfferExtend` |
+| **Open** | the first intimacy-step for the pair when no scene is open; **idempotent**, so a retried step does not open a second | `intimacy-step` committed (`ladder.*` effects) | the **ENGINE**: `scene-open {a, b, scene}` at the commit stage |
+| **End: separation** | the pair are no longer together | `not together(a, b)` — a state fact from the world model | the **ENGINE**: `scene-close {a, b, scene, reason: 'separation'}` |
+| **End: satiety** | both below an authored arousal floor and/or her oversensitivity above an authored ceiling | the content-authored **satiety predicate** (state dimensions, never a timer) | the **ENGINE**: `scene-close {reason: 'satiety'}` |
+| **End: interruption** | a discovery, someone entering, a refusal that ends it | `near-discovery`, `boundary-asserted`, `advance-refused`, a presence change | the **ENGINE**: `scene-close {reason: 'interruption'}` |
+| **End: declared** | a beat explicitly declares it ends the encounter | `StoryletOutcome.EndsEncounter` (declared today and read by nothing, `Storylet.cs:23`) | the **ENGINE**: `scene-close {reason: 'declared'}` |
 
-Two consequences worth stating because they decide the whole counting model:
+**The clock is never read to decide a boundary.** No tick count, no story-minutes, no gap, no `since(...)` minutes in
+the boundary rule. A scene may span many beats or few; **the prose carries the sense of time, not the state machine**.
+(The earlier ~20-tick gap is overruled: a beat's duration is not a stable unit, and nothing may build dependencies on
+it.) Satiety is one authored state predicate (`SceneSatiety.Expr`, beside the engine's constants), defaulting to
+`agent(wife).affect.arousal <= 20 and agent(other).affect.arousal <= 20` or
+`agent(wife).affect.oversensitivity >= 75`; it reads dimensions the beats already write, not a timer.
 
-1. **Satiety needs no new state.** The intimacy family's interest is a product of arousal and privacy
-   (`ladder.4a` interest: `6 + 30·(arousal/100)·(privacy/100) + 25·min(count,3)`, `content/drama/Storylet/ladder.4a.md`).
-   When arousal collapses the family stops winning on its own — a satiety *fact* would be a second gate on a
-   quantity the draw already reads (the two-sources-of-truth defect, §G.5). An `encounter-sated` fact is therefore
-   **optional analytics**, never a gate (§B.2, S4).
-2. **`count(...)` horizons are session-scoped, not scene-scoped**, because there is no scene id to count within.
-   Design rule: the only scene-scoped *numbers* are the state dimensions (`affect.arousal`, `affect.oversensitivity`,
-   `affect.thrill`), which is exactly why oversensitivity is modelled as a decaying dimension (§A.5) rather than as
-   `orgasms × sensitivity`. `count(fact('finish', ...))` is used for the **first-vs-subsequent** distinction and for
-   the door milestone, where session scope is correct. This limitation is recorded in §G.6.
+**Identity, not a reset counter (normative).** `scene-open` carries the scene's identity `world.scene.number`, a global
+dimension incremented once per open. Every `finish` committed in that scene carries the same number as its `scene` arg
+(§B.2), which the **engine stamps** — the effect does not have to know it. Per-scene counting is then
+`count(fact('finish', {a: wife, scene: <n>}))`: **no counter to reset**. This is better than a reset counter because a
+reset is a hidden mutable that a replayed or retried step can desynchronise; the identity lives in the fact, so replay,
+extraction and the panel see the same scene the prose did.
+
+**Where the check runs (normative).** The boundary pass is a new engine responsibility in the **commit stage, after
+effects**: at the end of `StateCommitter.CommitCore`, after `CelEffects.Apply` has produced the step's effects and before
+the facts are journaled, one pass (i) reads the committed `intimacy-step`/`finish` facts, presence moves, interruption
+facts and `EndsEncounter`, and evaluates `SceneSatiety.Expr`; (ii) closes the open scene when a trigger above holds;
+(iii) when no scene is open and the step committed an intimacy-step for a pair that is together, increments
+`world.scene.number` and writes `scene-open`, **once** (a retried step sees the open scene and does not open a second);
+(iv) stamps the current `scene` number on every `finish` fact committed in the step; and (v) writes one `climax-event`
+when the step committed finishes (§B.2, decision 6). It is one pass over facts already committed — not a selector input
+and not a second source of truth for anything the beats wrote.
+
+**Two consequences worth stating because they decide the counting model:**
+
+1. **Satiety is a reading, not a timer and not a new fact.** It is one content-authored predicate over
+   `affect.arousal`/`affect.oversensitivity` (both already written), evaluated by the boundary pass. The close itself is
+   the `scene-close {reason: 'satiety'}` fact; an `encounter-sated` fact would be a second record of the same moment
+   and is not needed (§B.2, S4 can still add it as analytics if the operator wants it).
+2. **The scene-scoped count is `count(fact('finish', {a: wife, scene: <n>}))`** — the identity, not a reset counter.
+   The first-vs-subsequent writes (§A.5), the her-finish selection and the per-scene arc reading use it.
+   `count(fact('finish', …))` remains the **session** count and is correct only for the once-ever door milestone
+   (§E.2), which asks whether she has ever finished, not how many times tonight.
+
+For a group finish the scene remains the wife + primary-man run; the extra participant is named by the shared
+`climax-event` (decision 6), not by a second scene.
 
 ### A.2 The act vocabulary: 32 rungs stay the acts; the entry predicate becomes state-based
 
@@ -128,9 +164,14 @@ A finish is **an event recorded as a fact**, in the same sense the ladder record
 
 * **His**: `finish(a: other, b: wife, place: <one of the 16>, act: <family>, …)`
 * **Hers**: `finish(a: wife, b: other, place: <one of the 6 her-locations>, act: <family>, …)`
-* **Several**: nothing counts them; a second finish is simply a second fact. `count(fact('finish', {a: other}))`
-  is his count, `count(fact('finish', {a: wife}))` is hers — two lines, no shared counter.
-* **Not a terminus**: no finish fact closes anything. The scene ends by §A.1's three boundaries.
+* **Several**: a second finish is simply a second fact; there is no per-beat limit. `scene.finishCount` (§A.1) is the
+  **per-scene** count, and `count(fact('finish', {a: other}))` / `count(fact('finish', {a: wife}))` remain the
+  **session** counts — the first-vs-subsequent rules read the former, the once-ever door milestone (§E.2) reads the
+  latter.
+* **Group finishes**: each finisher gets their own `finish` fact, and the engine writes one shared `climax-event`
+  naming the participants for the occasion (§B.2, decision 6), so an arc counts the occasion once rather than once
+  per finisher.
+* **Not a terminus**: no finish fact closes anything. The scene ends by §A.1's boundaries.
 
 **The argument convention (decided):** on a `finish` fact **`a` is the character who finishes** and **`b` is the
 partner**. The alternative was a `who` argument (`finish(a: wife, b: other, who: 'other')`). Rejected because:
@@ -155,8 +196,17 @@ withdraws), so `place` + `b` is complete without a third arg.
 today — verified: zero hits for `fact('wife-orgasm'`, `fact('orgasm'`, `fact('sexual-release'`,
 `fact('cum-on-face'`, `fact('encounter-completed'` across the 145 storylets). The reason is effects: a fact type's
 `effects` apply to a prose-originated fact too, so writing two event facts for one release would double every stat
-delta. `finish`'s own `effects` are therefore **empty**, and the state moves live on the storylet variant
-(§B.2, risk §G.4).
+delta. `finish`'s own `effects` are therefore **empty**, and the state moves live on the storylet variant (§B.2, risk
+§G.4).
+
+**The five legacy event types stay in the pack as extractor aliases** (decision 8). They are not retired and no storylet
+writes them; when prose names one, the extractor **maps it into the `finish` fact's args** — `place` and `volume`, with
+`cum-on-face`'s recipient/agent direction swapped because its `a` is the recipient — and does **not** commit the alias
+(§D.4). That is why the double-count §G.4 used to warn about cannot happen: one release commits one fact.
+
+The shared `climax-event` is not a second release fact. It is the **occasion wrapper** for a group finish: the engine
+writes it once per step that committed one or more `finish` facts (§B.2, §A.1), and arcs count it instead of summing
+per-finisher facts.
 
 ### A.4 His side: refractory duration is derived from `Recovery`; `Stamina` is time-to-climax
 
@@ -215,12 +265,15 @@ the write is a constant).
 
 | her finish | gate | write |
 |---|---|---|
-| first (`count(fact('finish', {a: wife})) == 0`) | `agent(wife).sex.sensitivity >= 70` | `set(agent(wife).affect.oversensitivity, 60)` |
+| first (`scene.finishCount == 0`) | `agent(wife).sex.sensitivity >= 70` | `set(agent(wife).affect.oversensitivity, 60)` |
 | first | `45 <= sensitivity <= 69` | `set(…, 45)` |
 | first | `sensitivity <= 44` | `set(…, 30)` |
-| subsequent (`count(...) >= 1`) | `sensitivity >= 70` | `add(…, 30)` |
+| subsequent (`scene.finishCount >= 1`) | `sensitivity >= 70` | `add(…, 30)` |
 | subsequent | `45..69` | `add(…, 25)` |
 | subsequent | `<= 44` | `add(…, 18)` |
+
+The gate is the **scene** counter, not the session count (decision 9): a second night's first finish is a first finish.
+The counter is reset by the engine on `scene-open` (§A.1), so no content writer resets it and no "rounds" object exists.
 
 A first her-finish additionally requires `agent(wife).sex.orgasmicCapacity >= 20`, otherwise an *Anorgasmic*
 character (5) could be written to climax — a content lie the engine can prevent.
@@ -374,6 +427,23 @@ the string is authored, and **50 + provenance `attribute-default` + a journaled 
 `agent.sex.endowmentGirth`, `agent.sex.vaginalTightness` (prose-only in the finish model; listed in `FIT` §4.3 as
 optional and left out of S1-S4), a round object, and any "orgasms remaining" counter (forbidden by A-38/A-40).
 
+#### B.1.1 The one scene counter — `scene.finishCount` (decision 10)
+
+| Exact path | owner | range | writableBy | Seeded | Read by |
+|---|---|---|---|---|---|
+| `scene.finishCount` | Session | 0-100, precision 0 | **engine only** (`[]` for content) | 0 | first-vs-subsequent (§A.5), her-finish selection, the panel's finish line |
+
+This is the **one global counter dimension** the scene boundary needs, and it is not an agent dimension: it is reset on
+`scene-open`, incremented once per committed `finish`, and closed with the scene. Content may **read** it (it is a
+reading, like `world.clock.*`), and may never `set`/`add` it — the only writer is the commit-stage boundary pass
+(§A.1). A second counter per pair would be the rounds object A-38/A-40 forbid; the wife-centric model has one active
+scene, so one counter is enough, and a group finish still adds to it once per finisher because it is per finish, not
+per occasion (`climax-event` is what arcs count, §B.2).
+
+It needs a `DimensionDefinition` payload and a line in `DimensionRegistry.Resolve` under the `scene` root (a new root
+that is read-only to content, beside `world` and `session`); it does **not** go in `DimensionRegistry.AgentDims` because
+it is not owned by an agent.
+
 ### B.2 Fact types (exact)
 
 **`finish`** — the event. One type, both directions, several occurrences.
@@ -389,9 +459,10 @@ optional and left out of S1-S4), a round object, and any "orgasms remaining" cou
   {"name":"receptivity","type":"Text","required":false},
   {"name":"face","type":"Text","required":false},
   {"name":"swallow","type":"Text","required":false},
-  {"name":"volume","type":"Number","required":false}],
+  {"name":"volume","type":"Number","required":false},
+  {"name":"herRegister","type":"Text","required":false}],
  "effects":[],"influence":[],"milestoneCandidate":true,
- "extractionHint":"A character reaches orgasm and the prose shows it landing. a is the one who finishes, b is the partner. place is where it went (a finish-locations value). One finish per beat, not arousal without release, not a second time."}
+ "extractionHint":"A character reaches orgasm and the prose shows it landing. a is the one who finishes, b is the partner. place is where it went (a finish-locations value). One finish per beat, not arousal without release, not a second time. Do not invite herRegister: the plan decides it."}
 ```
 
 | Arg | Type | Req | Values | Meaning |
@@ -405,13 +476,15 @@ optional and left out of S1-S4), a round object, and any "orgasms remaining" cou
 | `face` | Text | — | `Open Mouth` \| `Eyes Closed` \| `Eyes Open` \| `Tongue Out` \| `Cringing Turn-away` \| `Smiling Acceptance` | the visible face (facial finishes) |
 | `swallow` | Text | — | `yes` \| `no` | oral finishes only; **Text, never a boolean** (`CelEffects.cs:175-178`, `ExtractedFact.cs:339-365`) |
 | `volume` | Number | — | `agent(other).sex.ejaculationIntensity` at commit | the body attribute recorded *on the event* |
+| `herRegister` | Text | — | the 8 §C.5 keys | **hers only** — how she met her own climax; his facts never carry it, and it is a register, not a band |
 
 Three reasons for the shape: (i) args are `string | decimal` only — a boolean is rejected by design at effect
 commit and at extraction, which is why `swallow` is `Text`; (ii) the location and the act are required because they
 are the two things aftermath, arcs and the analysers read; (iii) `volume` is a decimal expression evaluated at
 commit (`fact('finish', {…, volume: agent(other).sex.ejaculationIntensity})` — object-literal values are evaluated,
 `CelEffects.cs:159-192`), so the fact carries *what the body was* at that moment, which is exactly "attributes
-wired" in the smallest possible way.
+wired" in the smallest possible way. A fourth: `herRegister` is the decision-5 label, optional because one FactType
+serves both directions and his facts must not carry a her-side register.
 
 **Channel: `Public`.** A finish is an observable event; `Public` means the agents present perceive it and get a
 belief, which is what a watching husband or a discovery arc needs (`ARCHITECTURE-V2.md:549-555`). Note the
@@ -431,6 +504,32 @@ that need a position the act did not establish. `Presence` with no `presenceEffe
 **`encounter-sated`** (S4, optional). `LoadBearing`, `Interpretive`, `Commitment`, `{a, b}`, `effects: []`.
 **Analytics/aftermath only — never a gate** (§A.1).
 
+**`scene-open` / `scene-close`** (S1, decision 10). The derived scene boundary, written by the **engine only** — never by
+a storylet and never by extraction. Both are `Texture`, `Observable`, `outcomeClass: Presence`, `effects: []`, with
+`{a: Agent, b: Agent}` (the pair whose run it is). `scene-close` adds `reason: Text` ∈ `gap` | `separation` |
+`night-end`. `Presence` with no `presenceEffect` mirrors `scene-beat` (`content/drama/FactType/scene-beat.md`), so the
+boundary records presence continuity without moving anyone. Channel `Private`: the boundary is bookkeeping, not an event
+a character perceives. Arc predicates and content may read them; no content may write them.
+
+**`climax-event`** (S1, decision 6). The **occasion** fact for a group finish, written by the **engine** once per
+committed step that contains one or more `finish` facts. `LoadBearing`, `Observable`, `outcomeClass: Crossing`, args:
+
+```json
+{"category":"LoadBearing","observability":"Observable","outcomeClass":"Crossing",
+ "args":[
+  {"name":"a","type":"Agent","required":true},
+  {"name":"b","type":"Agent","required":true},
+  {"name":"c","type":"Agent","required":false},
+  {"name":"finishes","type":"Number","required":true}],
+ "effects":[],"influence":[],"milestoneCandidate":true,
+ "extractionHint":"Never extracted. The engine writes one climax-event for an occasion in which one or more finish facts commit."}
+```
+
+`a` is **the wife when she is a participant** (so `count(fact('climax-event', {a: wife}))` is her occasion count), `b`
+and optional `c` are the men; `finishes` is how many per-finisher `finish` facts the occasion contains. Three Agent args
+cover the MFM shape the design names; a fourth participant would be another optional Agent arg, not a second fact type.
+Arcs count `climax-event`, never the sum of `finish` facts (§E.1), which is what makes a group occasion count once.
+
 ### B.3 Reused state (nothing new is invented that already exists)
 
 | Need | Existing state | Evidence |
@@ -443,7 +542,8 @@ that need a position the act did not establish. `Presence` with no `presenceEffe
 | Willingness positive signal | `agent(wife).affect.thrill` | registry dim, `DimensionRegistry.cs:27` |
 | Refusal facts | `boundary-asserted`, `advance-refused`, `near-discovery` | fact type catalog |
 | His state | `agent(other).affect.arousal` (exists on every agent; **never written** — content gap, §A.4) | verified 0 storylet hits |
-| Multiplicity | `count(fact('finish', {a: …}))`, `since(fact('finish', {a: …}), none: 9999)` | `CelFunctions.Count/Since` |
+| Multiplicity | `scene.finishCount` (per scene, §A.1/§B.1.1), `count(fact('finish', {a: …}))` (per session), `since(fact('finish', {a: …}), none: 9999)` (time) | `CelFunctions.Count/Since`; the engine's boundary pass |
+| Group occasions | `count(fact('climax-event', {a: wife}))`, `{a, b}` for a pair (§B.2) | engine-written occasion fact |
 | Scene location + privacy | `StepPlan.SceneLocationId`, `location(x).privacy`, `relocation: "private"` | `ARCHITECTURE-V2.md:664-731`; 31 ladder entries |
 | Retry/repair surfaces | `DirectorPanelView`, journal, replay | §D.5 |
 
@@ -551,6 +651,10 @@ and are carried on `CharacterDefinition.cs:64-70`.)*
 
 ### B.6 The band partition — one definition, one place, one mapping rule
 
+**SETTLED (decision 2).** `≤ 33 / 34–66 / ≥ 67`, one constant, generated into CEL, band identity by name/ordinal only,
+and the generator refuses a fourth partition. The rest of this section is the argument for that shape and the contract
+the generator enforces.
+
 The finish registers need bands (the legacy matrix is a band table), and the engine has none: `DimensionDefinition`
 has no bands field (`DimensionDefinition.cs:7-20`), `DIMENSION-BANDS.md` is an explicit proposal whose §9.4 says
 "nothing in the engine may branch on a band index", and there is no CEL `band(...)` function. So the partition is
@@ -611,12 +715,13 @@ for exactly this (`sexual-tags`, `attraction-tags`, `agenda-tags`, `arc-directio
 `{listId, entries[{key,label,description}]}` (`:836-844`), and it is the natural home for prose assets the writer
 reads. **No new catalog kind, no engine-side finish selector** (`FIT` §2.7).
 
-**Seven lists:**
+**Eight lists:**
 
 | listId | entries | Source | What each entry carries |
 |---|---:|---|---|
 | `finish-locations` | **16** | legacy `RPFinishLocations`, verbatim names as `key` | `Category` (Internal/External/Facial/OnBody/Withdrawal), `EscalationTier`, the legacy eligibility bands **re-cut** (§B.6), reachable-by act family (§C.3), and for the two aliases `alias-of: On Face`, for the two unreachable a `reachability: needs-act` note |
 | `finish-her-locations` | **6** | **new authoring** (§C.5) | the act family that reaches it, the her-finish variant that writes it |
+| `finish-her-registers` | **8** | **new authoring** (§C.5, decision 5) | the eight her-side climax registers, each with physical cues, narrative cue and the gate that selects it; a register, not a band |
 | `finish-facial` | **6** | legacy `RPFinishFacialTypes` | the legacy physical cues, the narrative cue, the facial variant mapping |
 | `finish-receptivity` | **8** | legacy `RPFinishReceptivityLevels` | description, physical cues, narrative cue, the cell's gate (§A.7) |
 | `finish-control` | **3** | legacy `RPFinishHisControlLevels` | description + the example dialogue verbatim |
@@ -670,6 +775,12 @@ end without one, and its `interest` rises when the interruption facts are alread
 
 S1 ships the first three; S3 multiplies each by three registers (`finish.manual.him.asks`, `.leads`, `.commands`,
 …), for 18 register variants plus `finish.interrupted`.
+
+**Her register and group finishes.** Every her variant writes `herRegister` from §C.5 — S1's bases write `Welcoming` or
+`Yielding`, and S3 assigns the other six as the her families are split; no his variant ever carries it. A **group finish
+is not a separate family**: each finisher's own variant writes its own `finish` fact, and the engine writes one shared
+`climax-event` for the step (§B.2, decision 6), so a three-way beat commits two `finish` facts (one per man) and one
+`climax-event`, and nothing counts the occasion twice.
 
 **Shared family payload (every variant):**
 
@@ -736,7 +847,7 @@ location depends on acts reached" answer, one row per location; `∧` = and, `�
 | Location (16) | Act codes required by its variant | Extra gate |
 |---|---|---|
 | `Creampie` | `8b`∨`8c`∨`8d`∨`8e`∨`8f`∨`8g` | — |
-| `In Ass` | **none reachable** (no anal act exists) | — (kept, unreachable) |
+| `In Ass` | **S3: a new anal act family** (authored, not legacy) | kept; `unreachable: needs-act` until S3 |
 | `In Mouth Swallow` | `5b`∨`6b`∨`7b` | `swallow: 'yes'` |
 | `In Mouth No Swallow` | `5b`∨`6b`∨`7b` | `swallow: 'no'` |
 | `On Tits` | `3a`∨`4a`∨`4c`∨`5b`∨`6b`∨`7b`∨`8b`–`8g` | — |
@@ -750,8 +861,13 @@ location depends on acts reached" answer, one row per location; `∧` = and, `�
 | `On Face` | `3a`∨`4a`∨`4c`∨`5b`∨`6b`∨`7b` | `ejaculationIntensity >= 30` |
 | `In Mouth` *(live-matrix token, not a vocabulary row)* | maps to the swallow pair | resolved as (`In Mouth Swallow`∨`In Mouth No Swallow`) + `swallow` arg |
 | `On Thighs` | `1c`–`1g`∨`4a`∨`4c`∨`4d`∨`8b`–`8g` | — |
-| `On Feet` | **none reachable** (no foot act exists) | — (kept, unreachable) |
+| `On Feet` | **S3: a new foot act** (authored) | kept; `unreachable: needs-act` until S3 |
 | `Pull-out` | `4a`∨`4c`∨`5b`∨`6b`∨`7b`∨`8b`–`8g` | — |
+
+**`In Ass` and `On Feet` are authored in, not left dead** (decision 7). S3 adds an **anal act family** and a **foot act**
+to the ladder (content, generated like the other rungs), so the two rows stop being unreachable in the same stage that
+turns the register matrix on; until that ships they carry `reachability: needs-act` and no variant names them. The
+location rows were never dropped — the vocabulary stays whole.
 
 **The `In Mouth` resolution** (it appears in the **live** matrix rows and in no vocabulary row — `FIT` D3): `In Mouth`
 is **not added** as a 17th location. It is the *swallow pair*: selection maps it to `In Mouth Swallow`, and the
@@ -800,7 +916,11 @@ high:  agent(wife).<dim> >= 67
 
 All 16 legacy locations are **his** ejaculation targets; her orgasm appears in the legacy data only as hints inside
 the ladder (`7a` "pressing harder through her climax", `8g` "continuing through her orgasm — not stopping"). There
-is **no female-finish vocabulary at all** (`FIT` §6.1). Six entries are therefore authored from nothing:
+is **no female-finish vocabulary at all** (`FIT` §6.1). Fourteen entries are therefore authored from nothing: six
+**locations** and eight **registers** (decision 5). They are two different axes — *where it happened* and *how she met
+it* — and a her-finish fact carries one of each.
+
+**The six locations** (the existing list, unchanged):
 
 | `finish-her-locations` key | Act family that reaches it (CEL) | Written by | What the writer is told to show |
 |---|---|---|---|
@@ -817,10 +937,50 @@ family or it is not authored — this is the opposite of the legacy `In Ass`/`On
 (iii) her variants carry `place` from this list and **never** `receptivity` (that axis is "how she takes his
 finish"), which is why the arg is optional (§G.8).
 
+**The eight her registers** (decision 5, new authoring). `finish-her-registers` is a `Vocabulary` list, and every
+her-side `finish` fact carries `herRegister` (`Text`, optional on the shared type, written by every her variant and by
+no his variant, §B.2). The keys are verbatim:
+
+| `finish-her-registers` key | What it is — the moment she is in | Physical cues | Narrative cue |
+|---|---|---|---|
+| `Surprised` | it takes her before she has decided to let it | eyes fly wide, breath catches, hands grab at him; a laugh or a startled sound | it arrives early and she has no time to arrange her face |
+| `Fighting` | she fights the **crest**, not him — holding it back and losing | jaw set, hands braced, breath held, hips still, then the break | she tries to keep it and it takes her anyway |
+| `Yielding` | she stops holding and lets it through | breath out, body softens, eyes close, hands open | she gives up the last of the control and it is a relief |
+| `Welcoming` | she opens to it and meets it | hips rise, arms open, a free low sound | she is not just receiving it; she is in it |
+| `Demanding` | she takes what she wants and says so | hands pull, voice sharp, hips driving, eyes on his | she asks for more and means it |
+| `Blind` | there is no room left for the room | eyes unfocused or turned up, no name, no language, hands clawing | nothing exists but the crest |
+| `Undone` | it leaves her in pieces | shaking, tears, cannot speak, holding on, flinching at touch | afterwards she is not put back together yet |
+| `Unable to Come Down` | the aftershocks will not stop | waves through her, oversensitive, curling away then clinging | it keeps breaking over her after the first one |
+
+**Rules, and why this is the same shape as the legacy eight but not a copy of it.** The legacy table gives each level a
+name, an `EscalationTier`, an eligible (desire × self-respect) rectangle, physical cues and a narrative cue — a *label
+for a cell*, not a scalar (`CumDodging` is avoidance at high self-respect; `Enduring` is dissociation at low). The her
+registers keep the name/cues/narrative shape and replace the cell with the state reading that selects them (below). They
+are not a scalar either: `Surprised`/`Fighting`/`Yielding`/`Welcoming`/`Demanding` are stances, while `Blind`/`Undone`/
+`Unable to Come Down` are states, and there is no order between "she demanded it" and "it left her undone".
+
+* **They are hers.** Every key names her agency or her experience, never his delivery; none collides with the eight
+  legacy receptivity keys (`Begging`, `Enthusiastic`, `Eager`, `Accepting`, `Tolerating`, `Reluctant`, `CumDodging`,
+  `Enduring`), which stay him-side (how she took *his* finish).
+* **One per her event.** A her variant writes exactly one `herRegister`. S1's three base storylets write `Welcoming`
+  (the default) or `Yielding` (higher arousal); S3 assigns `Surprised`, `Fighting`, `Demanding`, `Blind`, `Undone` and
+  `Unable to Come Down` as the her families are split, each variant's selection reading below being the gate.
+* **It is not a band and not a second intensity.** It does not replace §H's `type`/`intensity`/`tier`; it is the fourth,
+  orthogonal description of the moment. A variant whose register test is an absolute number is a generator error in the
+  §B.6 sense.
+* **S3's selection readings** (authored, not a fixed partition; they are rectangles in the same state, and two may be
+  eligible — the draw chooses, exactly as registers do in §C.4): `Surprised` high novelty / no her-finish yet;
+  `Fighting` high `tension` and `thrill` with a second crest; `Yielding` mid arousal and high `oversensitivity`;
+  `Welcoming` the default above the her-finish arousal floor; `Demanding` high `libido`/`need.novelty` with a
+  self-regard floor; `Blind` high `arousal`/`thrill`; `Undone` high `oversensitivity` after the crest; `Unable to Come
+  Down` the highest `oversensitivity` and a repeat crest. The exact numbers are authored in S3 against the §H formula,
+  never hand-written into 24 contracts.
+
 ### C.6 Content that is *not* authored here
 
-* **No new act.** `In Ass` and `On Feet` stay unreachable until the ladder gains anal and foot acts; that is a
-  ladder content change, out of scope (`FIT` §2.5, option (i)).
+* **No new act is invented *here*** — but S3 *does* author the two the finish vocabulary needs: an **anal act family**
+  and a **foot act**, so `In Ass` and `On Feet` become reachable in S3 (decision 7). Until that stage they stay marked
+  `unreachable: needs-act` (§C.3). This is a ladder content change, generated like the other rungs, not part of S1.
 * **No `In Mouth` location row** (§C.3).
 * **No new tendency bundle.** `tendency.stag-vixen`, `tendency.threesome-exclusion`, `tendency.ntr-open-world`,
   `tendency.exhibitionism` already cover the door's content; a bundle can only weight tags, it cannot read a fact
@@ -907,7 +1067,8 @@ therefore checked **lexically and by the model**, not structurally.
 `place` outside the set cannot be refused today. It is moot in S1-S3 because the **storylet authors the place**;
 the moment an extracted `place` is trusted, the gap matters. Smallest addition (S3, content/code, small): an
 optional `enum: '<listId>'` on `FactArg`, validated by `PayloadSchemaValidator` and by the reconciler, so a `place`
-outside the vocabulary is a named deviation instead of a silent record.
+(or `herRegister`) outside the vocabulary is a named deviation instead of a silent record. S3 also uses the same guard
+to prove an alias was folded rather than committed (§D.4).
 
 ### D.4 What extraction must emit
 
@@ -921,10 +1082,19 @@ outside the vocabulary is a named deviation instead of a silent record.
   The extraction hint therefore says *one finish per beat* and *not arousal without release*, and the analyser
   counts what the journal says.
 * **What the hint must name**: `a` = who finishes, `b` = partner, `place` = where it went, `act` = family. It must
-  **not** invite `receptivity`/`control` from the model (those are decided by the plan; a prose guess would fight
-  the planned fact).
-* **Never**: `first-finish` (`Interpretive`, engine-authored only), and **never** a second event fact for the same
-  release (`orgasm`/`sexual-release`/`cum-on-face` — §A.3, risk §G.4).
+  **not** invite `receptivity`/`control`/`herRegister` from the model (those are decided by the plan; a prose guess
+  would fight the planned fact).
+* **Legacy aliases are mapped, never committed** (decision 8). `orgasm`, `cum-on-face`, `sexual-release`,
+  `wife-orgasm` and `encounter-completed` remain in the pack as aliases. When prose names one, the extractor folds it
+  into the `finish` fact's args and does **not** commit the alias:
+  `orgasm`/`sexual-release` → a `finish` with the beat's `place`/`act`; `wife-orgasm` → `finish(a: wife, b: other)`
+  with a her-location `place`; `cum-on-face` → `finish(a: other, b: wife, place: 'On Face')` (**direction swapped**:
+  the alias's `a` is the recipient, the finish convention's `a` is the finisher); `encounter-completed` → a `finish`
+  only when the prose also shows the release, otherwise it is not a finish. Two aliases for one release still produce
+  one `finish`. The map lives in **one place** in the extractor and is asserted by a test that a finish beat commits
+  exactly one event fact (§F S1; enum/validator guard in S3).
+* **Never**: `first-finish` (`Interpretive`, engine-authored only), `scene-open`/`scene-close`/`climax-event`
+  (engine-authored only, §B.2), and **never** a second event fact for the same release (§A.3, risk §G.4).
 
 ### D.5 What the Director panel shows
 
@@ -961,15 +1131,20 @@ recommitment night also satisfies would **shadow `recommits`** and rename the en
 Rule for S1-S3: **milestones only, no basin predicates.** S4 may add finish terms to basins, and only with a
 recomputation of all four predicates against the finish-inclusive state (an overlap table in the change note).
 
+**Count occasions, not finishers** (decision 6). An arc predicate that means "they did it again" reads
+`count(fact('climax-event', {a: wife, b: other}))`, because a group finish commits two `finish` facts but exactly one
+`climax-event` (§B.2). A per-finisher read (`count(fact('finish', {a: other}))`) answers a different question — "that man
+finished" — and is still available.
+
 Reasonable S4 basin/milestone vocabulary, if the operator wants it:
 
 ```
 # a "she wants him again" basin (new, needs ending.fling-ended-style closing tag)
-count(fact('finish', {a: wife, b: other})) >= 2
+count(fact('climax-event', {a: wife, b: other})) >= 2
 
 # a stronger hidden-ongoing (replacing, not extending, the step count)
 count(fact('intimacy-step', {a: wife, b: other})) >= 3
-or count(fact('finish', {a: wife, b: other})) >= 1
+or count(fact('climax-event', {a: wife, b: other})) >= 1
 ```
 
 ### E.2 The first-finish milestone

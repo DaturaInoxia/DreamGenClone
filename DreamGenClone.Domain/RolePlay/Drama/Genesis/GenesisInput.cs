@@ -1,3 +1,4 @@
+using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 
@@ -60,10 +61,7 @@ public static class GenesisDimensions
     };
 
     /// <summary>The four symmetric dyad dimensions of B-193 3.2 (stored under the ordinal-sorted pair key).</summary>
-    public static readonly IReadOnlyList<string> SymmetricDyadDimensions = new[]
-    {
-        "familiarity", "access", "friction", "stakes",
-    };
+    public static readonly IReadOnlyList<string> SymmetricDyadDimensions = DimensionRegistry.SymmetricDyadDimensions;
 
     public static bool IsAgentDimension(string path)
         => RequiredAgentDimensions.Contains(path, StringComparer.Ordinal);
@@ -72,7 +70,7 @@ public static class GenesisDimensions
         => DirectedDyadDimensions.Contains(dimension, StringComparer.Ordinal);
 
     public static bool IsSymmetricDyadDimension(string dimension)
-        => SymmetricDyadDimensions.Contains(dimension, StringComparer.Ordinal);
+        => DimensionRegistry.IsSymmetricDyadDimension(dimension);
 }
 
 /// <summary>B-193 6.1: the display bands of the click matrix. They are never read by selection.</summary>

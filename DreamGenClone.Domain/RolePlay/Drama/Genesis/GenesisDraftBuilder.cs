@@ -1264,6 +1264,17 @@ public static class GenesisDraftBuilder
         dyad.Vector["love"] = couple.Love[agentId];
         dyad.Vector["commitment"] = couple.Commitment[agentId];
         dyad.Vector["resentment"] = couple.Resentment[agentId];
+
+        // A marriage is the most familiar relationship in the story, and no origin type describes it: the wife's origin
+        // pair is a different dyad. Commitment is the authored couple value that says the marriage is a long-standing
+        // bond independent of how warm it is today, so familiarity is derived from the couple's mean commitment rather
+        // than left at the dyad default of 0 (which made the husband read as the most novel man alive: novelty =
+        // 1 - familiarity/100). The 85 floor puts every marriage above the highest origin familiarity (90), so the
+        // husband is more familiar than any origin man; the 0.2 slope keeps the top of the scale for the strongest
+        // commitments and the clamp keeps it in 0-100.
+        var meanCommitment = (couple.Commitment[couple.Seed.A] + couple.Commitment[couple.Seed.B]) / 2m;
+        dyad.Vector["familiarity"] = Clamp(85m + (0.2m * meanCommitment));
+
         var key = GenesisCollections.DirectedKey(dyad.A, dyad.B);
         provenance["dyad." + key + ".dimensions.love"] =
             new GenesisProvenance(GenesisSource.Preset, couple.Seed.MarriagePresetRef, null, null);
@@ -1271,6 +1282,12 @@ public static class GenesisDraftBuilder
             new GenesisProvenance(GenesisSource.Preset, couple.Seed.MarriagePresetRef, null, null);
         provenance["dyad." + key + ".dimensions.resentment"] =
             new GenesisProvenance(GenesisSource.Preset, couple.Seed.MarriagePresetRef, null, null);
+        provenance["dyad." + key + ".dimensions.familiarity"] =
+            new GenesisProvenance(
+                GenesisSource.Rule,
+                "relationshipFamiliarity:" + couple.Seed.MarriagePresetRef,
+                null,
+                null);
     }
 
     // --- step 5: reasons (GEN-W01 is computed by GenesisValidator.Warnings). ---

@@ -35,6 +35,12 @@ DreamGenClone.Web/data/*
 # Portable Model Manager config export (no API keys) — tracked so it can be cloned/pulled to another host
 !DreamGenClone.Web/data/model-manager.export.json
 
+# Generated roleplay working databases and test results
+/content/drama/working/
+/harness-test/working/
+/%TEMP%/harness-run/working/
+**/TestResults/
+
 # Python
 __pycache__/
 *.py[cod]
