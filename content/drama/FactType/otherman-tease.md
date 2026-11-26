@@ -18,5 +18,5 @@ The OtherMan creates playful tension, teasing, or accidental contact.
 
 ## Payload
 ```json
-{"category":"Texture","observability":"Interpretive","outcomeClass":"Crossing","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).disposition.impulseControl, -2)","add(agent(a).disposition.conscience, -2)"],"influence":[],"milestoneCandidate":false,"extractionHint":"The OtherMan creates playful tension, teasing, or accidental contact."}
+{"category":"Texture","observability":"Interpretive","outcomeClass":"Crossing","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).disposition.impulseControl, -2)","add(agent(a).disposition.conscience, -2)"],"influence":[],"milestoneCandidate":false,"extractionHint":"The OtherMan creates playful tension, teasing, or accidental contact.","genesisProposable":true}
 ```

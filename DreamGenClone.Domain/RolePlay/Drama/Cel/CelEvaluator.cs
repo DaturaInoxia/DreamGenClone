@@ -14,9 +14,23 @@ public interface ICelState
 {
     int ClockMinute { get; }
 
+    /// <summary>
+    /// The last committed step index. <c>beats_since</c> reads it (2026-11-21): a beat is one committed step, so the
+    /// refractory is expressed in beats without reading the clock.
+    /// </summary>
+    int StepIndex { get; }
+
     decimal AgentDimension(string agentId, string dimension);
 
     decimal DyadDimension(string a, string b, string dimension);
+
+    /// <summary>
+    /// MULTIPLE OTHER MEN (2026-11-23): a NON-THROWING dyad read for the selector's binding preference. A fixture or a
+    /// half-built state may not carry the dyad yet, and "the pair has no seeded reading" is a legitimate 0 in a
+    /// preference score (it must not abort the beat). The throwing <see cref="DyadDimension"/> stays the CEL path, where a
+    /// missing value is a configuration error.
+    /// </summary>
+    bool TryDyadDimension(string a, string b, string dimension, out decimal value);
 
     /// <summary>Couple item reads. <paramref name="item"/> is <c>type</c> (returns string), or a number item
     /// (<c>frequency</c>, <c>variety</c>, <c>initiativeBalance</c>, <c>satisfaction</c>; the latter uses <paramref name="partner"/>).</summary>
@@ -39,6 +53,12 @@ public interface ICelState
     bool ArcMilestoneAchieved(string binding, string milestoneId);
 
     IReadOnlyList<Fact> QueryFacts(FactPattern pattern);
+
+    /// <summary>
+    /// Every committed fact, in journal (append) order. Concealment and presence derivations read the fact list directly:
+    /// a sighting or a cover is a fact, so replay yields the same answer from the same journal.
+    /// </summary>
+    IReadOnlyList<Fact> AllFacts();
 
     bool IsPresent(string agentId);
 
@@ -301,6 +321,18 @@ public static class CelEvaluator
                 return CelFunctions.Since(state, pattern, AsDecimal(none, "since.none"));
             }
 
+            case "beats_since":
+            {
+                var pattern = AsPattern(EvalArg(arguments, 0, name, state, bindings));
+                var none = NamedArg(arguments, "none", state, bindings);
+                if (none is null)
+                {
+                    throw RuntimeError("beats_since(...) requires a named 'none:' argument.");
+                }
+
+                return CelFunctions.BeatsSince(state, pattern, AsDecimal(none, "beats_since.none"));
+            }
+
             case "together":
                 return CelFunctions.Together(
                     state,
@@ -313,11 +345,22 @@ public static class CelEvaluator
                     AsString(EvalArg(arguments, 0, name, state, bindings), name),
                     AsString(EvalArg(arguments, 1, name, state, bindings), name));
 
+            case "unobservable":
+                return CelFunctions.Unobservable(
+                    state,
+                    AsString(EvalArg(arguments, 0, name, state, bindings), name),
+                    AsString(EvalArg(arguments, 1, name, state, bindings), name));
+
             case "sees":
                 return CelFunctions.Sees(
                     state,
                     AsString(EvalArg(arguments, 0, name, state, bindings), name),
                     AsString(EvalArg(arguments, 1, name, state, bindings), name));
+
+            case "hidden":
+                return CelFunctions.Hidden(
+                    state,
+                    AsString(EvalArg(arguments, 0, name, state, bindings), name));
 
             case "present":
                 return CelFunctions.Present(state, AsString(EvalArg(arguments, 0, name, state, bindings), name));
@@ -438,6 +481,12 @@ public static class CelEvaluator
             "clock.minute" => (decimal)state.ClockMinute,
             "clock.hour" => (decimal)(state.ClockMinute / 60),
             "clock.day" => (decimal)(state.ClockMinute / 1440),
+            // FINISH-SYSTEM-DESIGN B.1.1 (decision 10): the scene identity is derived, not stored. A scene's number IS how
+            // many scenes have opened, so the fact store is the accumulator and there is no counter to reset, no
+            // DramaState field and no replay question. Per-scene counting is count(fact('finish', {scene: n})).
+            "scene.number" => CelFunctions.Count(
+                state,
+                new FactPattern("scene-open", new SortedDictionary<string, object>(StringComparer.Ordinal))),
             _ => throw RuntimeError($"unknown world path '{path.DottedPath}'."),
         };
     }

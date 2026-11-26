@@ -33,10 +33,40 @@ internal static class RoleBinder
         var sortedAgents = new List<AgentRuntime>(agents);
         sortedAgents.Sort((left, right) => string.CompareOrdinal(left.AgentId, right.AgentId));
 
+        // OPERATOR CORRECTION (2026-11-24): the other men are a POOL OF SCENARIO CHARACTERS, bound BY SLOT INDEX in
+        // cast order. `other` is OtherMan 1, `other2` is OtherMan 2, ...; the Nth slot binds the Nth scenario other-man
+        // character and nothing else. A one-other-man scenario therefore leaves `other2` unbound (the beat is
+        // ineligible), it does not fail the cast and it does not let the first man silently fill the second slot.
+        var poolMen = new List<AgentRuntime>(agents.Count);
+        foreach (var agent in agents)
+        {
+            if (DramaRoles.IsOtherMan(agent.Role))
+            {
+                poolMen.Add(agent);
+            }
+        }
+
         var blocked = new HashSet<string>(StringComparer.Ordinal);
         var current = new SortedDictionary<string, string>(StringComparer.Ordinal);
         foreach (var pair in seed)
         {
+            if (DramaRoles.IsOtherMan(pair.Key))
+            {
+                var seedIndex = DramaRoles.PoolOrder(pair.Key);
+                if (seedIndex > poolMen.Count
+                    || !string.Equals(poolMen[seedIndex - 1].AgentId, pair.Value, StringComparison.Ordinal))
+                {
+                    blocked.Add(pair.Key);
+                    return new BindingSearchResult([], Blocked(blocked));
+                }
+            }
+
+            if (current.ContainsValue(pair.Value))
+            {
+                blocked.Add(pair.Key);
+                return new BindingSearchResult([], Blocked(blocked));
+            }
+
             current[pair.Key] = pair.Value;
         }
 
@@ -58,7 +88,7 @@ internal static class RoleBinder
         }
 
         var results = new List<SortedDictionary<string, string>>();
-        Walk(remaining, 0, current, results, blocked, state, sortedAgents);
+        Walk(remaining, 0, current, results, blocked, state, sortedAgents, poolMen);
 
         return new BindingSearchResult(results, Blocked(blocked));
     }
@@ -70,7 +100,8 @@ internal static class RoleBinder
         List<SortedDictionary<string, string>> results,
         HashSet<string> blocked,
         ICelState state,
-        IReadOnlyList<AgentRuntime> agents)
+        IReadOnlyList<AgentRuntime> agents,
+        IReadOnlyList<AgentRuntime> poolMen)
     {
         if (index == slots.Count)
         {
@@ -80,9 +111,40 @@ internal static class RoleBinder
 
         var slot = slots[index];
         var any = false;
+        var poolIndex = DramaRoles.PoolOrder(slot.Name);
+        if (poolIndex != int.MaxValue)
+        {
+            // The slot is an index into the scenario's own other-man cast, not a role the first available man may fill.
+            if (poolIndex > poolMen.Count)
+            {
+                blocked.Add(slot.Name);
+                return;
+            }
+
+            var agent = poolMen[poolIndex - 1];
+            if (!current.ContainsValue(agent.AgentId))
+            {
+                current[slot.Name] = agent.AgentId;
+                if (Eligible(slot, current, state))
+                {
+                    any = true;
+                    Walk(slots, index + 1, current, results, blocked, state, agents, poolMen);
+                }
+
+                current.Remove(slot.Name);
+            }
+
+            if (!any)
+            {
+                blocked.Add(slot.Name);
+            }
+
+            return;
+        }
+
         foreach (var agent in agents)
         {
-            if (!string.Equals(agent.Role, slot.Name, StringComparison.Ordinal))
+            if (!DramaRoles.SlotMatches(slot.Name, agent.Role))
             {
                 continue;
             }
@@ -96,7 +158,7 @@ internal static class RoleBinder
             if (Eligible(slot, current, state))
             {
                 any = true;
-                Walk(slots, index + 1, current, results, blocked, state, agents);
+                Walk(slots, index + 1, current, results, blocked, state, agents, poolMen);
             }
 
             current.Remove(slot.Name);

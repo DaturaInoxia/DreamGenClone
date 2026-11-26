@@ -1,4 +1,5 @@
 using System.Globalization;
+using DreamGenClone.Domain.RolePlay.Drama.State;
 
 namespace DreamGenClone.SessionHarness;
 
@@ -31,6 +32,14 @@ internal sealed record DramaCommand(string SourceDb, string Session, int Runs, i
 internal sealed record DramaDimensionPin(string Path, decimal Value);
 
 /// <summary>
+/// S3 validation: force one storylet at one journal step (<c>--pin-storylet 5=frame.window.shrinks.phone</c>). The
+/// orchestrator's picked-storylet path evaluates ONLY that storylet and plays it when it is eligible, so a validation run
+/// can put a frame event at a chosen beat without changing the engine. It is a harness pin, not engine state; a pinned
+/// storylet that is not eligible is a named failure (<c>DRAMA-SEL-001</c>), never a silent fallback to another beat.
+/// </summary>
+internal sealed record DramaStoryletPin(int StepIndex, string StoryletId);
+
+/// <summary>
 /// The <c>drama-create</c> command: create a Drama session for a scenario and seed through the same creation and
 /// genesis-draft path the web app uses, apply the wife's preset overrides as draft edits, then auto-play it with the
 /// real completion client. <see cref="Seed"/> is the base seed; run <c>i</c> uses <c>Seed + i</c>.
@@ -44,7 +53,53 @@ internal sealed record DramaCreateCommand(
     string Scenario,
     string? WifePersonality,
     string? WifeSexualSelf,
-    IReadOnlyList<DramaDimensionPin> WifeDimensions)
+    IReadOnlyList<DramaDimensionPin> WifeDimensions,
+    /// <summary>
+    /// S4 acceptance: pin one of the HUSBAND's draft dimensions (repeatable). The watcher's response is chosen from those
+    /// dimensions, and the Party's husband personality is drawn, so a validation run that needs a specific response
+    /// (a confrontation, a join) pins the readings the choice consults rather than the choice itself. It is the same kind
+    /// of review-screen edit <c>--wife-dimension</c> makes.
+    /// </summary>
+    IReadOnlyList<DramaDimensionPin>? HusbandDimensions = null,
+    /// <summary>
+    /// S2 acceptance: pin the pacing every beat of the run plays at (Collapse / Normal / PlayOut). Without it every beat
+    /// uses the session's standing choice (Normal), which is what the app does; with it a validation run can prove the
+    /// SAME scenario produces different beat budgets at different pacing. It is a harness pin, not engine state.
+    /// </summary>
+    DramaGranularity? Granularity = null,
+    /// <summary>
+    /// S3 acceptance: force a storylet at a journal step (see <see cref="DramaStoryletPin"/>). Repeatable; empty means the
+    /// ordinary selection path. This is what lets the window-shrink and cover-failure renders happen at a chosen beat
+    /// instead of waiting for a random draw.
+    /// </summary>
+    IReadOnlyList<DramaStoryletPin>? StoryletPins = null,
+    /// <summary>
+    /// S3 validation control: do not apply prose-originated presence facts (moved / arrived / left) for any step. The
+    /// controlled frame runs need the pair held in the place the plan put them; the dropped facts are journaled as
+    /// deviations. Off by default, never used by the app.
+    /// </summary>
+    bool IgnoreProseMoves = false,
+    /// <summary>
+    /// THEMES-LIVE acceptance control (2026-11-21): create the session with an EMPTY tendency selection. That is the
+    /// engine's base mode — no tendency chosen, the scenario's arenas neutral — and it is how the removal of the NTR
+    /// tendency is proven not to be a removal of the no-tendency path. Off by default: the app pre-fills the scenario's
+    /// tendencies.
+    /// </summary>
+    bool NoTendencies = false,
+    /// <summary>
+    /// CUCKOLD COMPLETE validation (2026-11-23): the HUSBAND's personality preset, mirroring <see cref="WifePersonality"/>.
+    /// The Party DRAWS the husband's preset from twelve weighted options, so a validation sweep that needs a particular
+    /// husband (a proud/encouraging one, or a humiliating one) could not get one before this flag: the drawn preset was a
+    /// coin toss. Applying the preset through the same genesis draft edit also re-derives every dimension it declares, so
+    /// the <c>--husband-dimension</c> pins are checked against the CHOSEN preset's range (see the runner).
+    /// </summary>
+    string? HusbandPersonality = null,
+    /// <summary>
+    /// OPERATOR CORRECTION (2026-11-24): the other-man slots are filled by SCENARIO CHARACTERS, in order. Each repeat
+    /// names one scenario character for slot 1 (`other`), slot 2 (`other2`), ...; no pack-authored character and no
+    /// persona preset flag. A scenario with one other man simply passes one id.
+    /// </summary>
+    IReadOnlyList<string>? OtherCharacters = null)
     : HarnessCommand("drama-create");
 
 /// <summary>
@@ -97,8 +152,22 @@ internal static class HarnessCommandLine
                   [--seed <n>]                base session seed (default: a fresh random seed; run i uses seed + i)
                   [--wife-personality <id>]   wife's personality preset, e.g. wife.uninhibited
                   [--wife-sexual-self <id>]   wife's sexual-self preset, e.g. sexself.high-libido
+                  [--husband-personality <id>] husband's personality preset, e.g. husband.proud (the Party draws it
+                                              otherwise, so a sweep needs this to pin the husband)
+                  [--other-character <scenarioCharId>] one scenario character per other-man slot, in order (repeatable):
+                                              slot 1 = other, slot 2 = other2. No pack character; a one-other-man
+                                              scenario passes one id. The character must be in the scenario setup cast.
                   [--wife-dimension <p>=<v>]  pin one of the wife's draft dimensions (repeatable), e.g.
                                               disposition.conscience=95
+                  [--husband-dimension <p>=<v>] pin one of the husband's draft dimensions (repeatable): the readings the
+                                              watcher's response is chosen from and, for theme 7, humiliation vs compersion;
+                                              the value is validated against the CHOSEN personality preset's range
+                  [--granularity <mode>]      pin the pacing of every beat: collapse | normal | playout
+                  [--pin-storylet <step>=<id>] force a storylet at a journal step (repeatable), e.g.
+                                              8=frame.window.shrinks.phone
+                  [--ignore-prose-moves]      hold every agent where the plan put them (drop prose moved/arrived/left;
+                                              a validation control, journaled as deviations)
+                  [--no-tendencies]           create the session with no tendency selected (the engine's base mode)
         """;
 
     internal static HarnessCommand Parse(string[] args)
@@ -248,7 +317,14 @@ internal static class HarnessCommandLine
         long? seed = null;
         string? wifePersonality = null;
         string? wifeSexualSelf = null;
+        string? husbandPersonality = null;
+        var otherCharacters = new List<string>();
+        DramaGranularity? granularity = null;
         var wifeDimensions = new List<DramaDimensionPin>();
+        var husbandDimensions = new List<DramaDimensionPin>();
+        var storyletPins = new List<DramaStoryletPin>();
+        var ignoreProseMoves = false;
+        var noTendencies = false;
         var seen = new HashSet<string>(StringComparer.Ordinal);
 
         for (var i = 0; i < args.Length; i++)
@@ -257,6 +333,28 @@ internal static class HarnessCommandLine
             if (!arg.StartsWith("--", StringComparison.Ordinal))
             {
                 throw new HarnessUsageException($"Expected an option, got '{arg}'.");
+            }
+
+            if (string.Equals(arg, "--ignore-prose-moves", StringComparison.Ordinal))
+            {
+                if (ignoreProseMoves)
+                {
+                    throw new HarnessUsageException("Option '--ignore-prose-moves' was given twice.");
+                }
+
+                ignoreProseMoves = true;
+                continue;
+            }
+
+            if (string.Equals(arg, "--no-tendencies", StringComparison.Ordinal))
+            {
+                if (noTendencies)
+                {
+                    throw new HarnessUsageException("Option '--no-tendencies' was given twice.");
+                }
+
+                noTendencies = true;
+                continue;
             }
 
             var key = arg[2..];
@@ -302,8 +400,32 @@ internal static class HarnessCommandLine
                     RequireOnce(seen, key);
                     wifeSexualSelf = value;
                     break;
+                case "husband-personality":
+                    RequireOnce(seen, key);
+                    husbandPersonality = value;
+                    break;
+                case "other-character":
+                    // OPERATOR CORRECTION (2026-11-24): repeatable, ONE SCENARIO CHARACTER PER OTHER-MAN SLOT, in order.
+                    // No pack character and no personality flag: the slot index is the binding.
+                    if (string.IsNullOrWhiteSpace(value))
+                    {
+                        throw new HarnessUsageException("Option '--other-character' needs a scenario character id.");
+                    }
+
+                    otherCharacters.Add(value.Trim());
+                    break;
                 case "wife-dimension":
                     wifeDimensions.Add(ParseDimensionPin(value));
+                    break;
+                case "husband-dimension":
+                    husbandDimensions.Add(ParseDimensionPin(value));
+                    break;
+                case "granularity":
+                    RequireOnce(seen, key);
+                    granularity = ParseGranularity(value);
+                    break;
+                case "pin-storylet":
+                    storyletPins.Add(ParseStoryletPin(value));
                     break;
                 default:
                     throw new HarnessUsageException($"Unknown 'drama-create' option '--{key}'.");
@@ -334,8 +456,54 @@ internal static class HarnessCommandLine
             string.IsNullOrWhiteSpace(scenario) ? "The Party" : scenario.Trim(),
             string.IsNullOrWhiteSpace(wifePersonality) ? null : wifePersonality.Trim(),
             string.IsNullOrWhiteSpace(wifeSexualSelf) ? null : wifeSexualSelf.Trim(),
-            wifeDimensions);
+            wifeDimensions,
+            husbandDimensions,
+            granularity,
+            storyletPins,
+            ignoreProseMoves,
+            noTendencies,
+            string.IsNullOrWhiteSpace(husbandPersonality) ? null : husbandPersonality.Trim(),
+            otherCharacters);
     }
+
+    /// <summary>The storylet pin: <c>&lt;stepIndex&gt;=&lt;storyletId&gt;</c>. The step is the journal step index, the same
+    /// number the transcript and the analyser print; the id must be non-blank (a typo fails before any model call).</summary>
+    private static DramaStoryletPin ParseStoryletPin(string value)
+    {
+        var separator = value.IndexOf('=');
+        if (separator <= 0 || separator == value.Length - 1)
+        {
+            throw new HarnessUsageException(
+                $"Option '--pin-storylet' expects '<stepIndex>=<storyletId>', got '{value}'.");
+        }
+
+        var step = int.TryParse(value[..separator].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
+            ? parsed
+            : throw new HarnessUsageException("Option '--pin-storylet' step must be an integer.");
+        if (step < 1)
+        {
+            throw new HarnessUsageException("Option '--pin-storylet' step must be at least 1 (step 0 is the genesis).");
+        }
+
+        var storyletId = value[(separator + 1)..].Trim();
+        if (storyletId.Length == 0)
+        {
+            throw new HarnessUsageException("Option '--pin-storylet' requires a storylet id.");
+        }
+
+        return new DramaStoryletPin(step, storyletId);
+    }
+
+    /// <summary>The pacing pin: <c>collapse</c>, <c>normal</c> or <c>playout</c> (case-insensitive).</summary>
+    private static DramaGranularity ParseGranularity(string value)
+        => value.Trim().ToLowerInvariant() switch
+        {
+            "collapse" => DramaGranularity.Collapse,
+            "normal" => DramaGranularity.Normal,
+            "playout" => DramaGranularity.PlayOut,
+            _ => throw new HarnessUsageException(
+                $"Option '--granularity' expects 'collapse', 'normal' or 'playout', got '{value}'."),
+        };
 
     private static void RequireOnce(HashSet<string> seen, string key)
     {

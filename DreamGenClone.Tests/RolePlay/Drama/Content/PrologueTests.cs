@@ -7,6 +7,7 @@ using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
+using DreamGenClone.Domain.RolePlay.Drama.Genesis;
 using DreamGenClone.Domain.RolePlay.Drama.Rendering;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 using DreamGenClone.Infrastructure.RolePlay.Drama.Catalog;
@@ -120,8 +121,22 @@ public sealed class PrologueTests
 
         // Becky's authored metadata, straight from the CharacterDefinition catalog entry.
         Assert.Contains("Warm, careful, and more tired than she lets on.", scene, StringComparison.Ordinal);
-        Assert.Contains("Personality: wife.devoted (0.7), wife.reserved (0.3)", scene, StringComparison.Ordinal);
-        Assert.Contains("Sexual self: sexself.low-libido (0.5), sexself.balanced (0.5)", scene, StringComparison.Ordinal);
+
+        // B-193 section 8.2: the prologue states the genesis-selected preset and its own description, not the menu of
+        // candidates the session could have drawn. The expected text comes from the accepted seed and the real pack, so a
+        // re-seeded pack (different draw or description) updates the assertion with it.
+        var seed = await LoadSeedAsync(harness, sessionId);
+        var wife = seed.Agents.Single(agent => string.Equals(agent.AgentId, BeckyAgent, StringComparison.Ordinal));
+        var presets = PackPresets();
+        Assert.Contains(
+            "Personality (" + wife.PresetRefs.Personality + "): " + presets[wife.PresetRefs.Personality].Description,
+            scene,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "Sexual self (" + wife.PresetRefs.SexualSelf + "): " + presets[wife.PresetRefs.SexualSelf].Description,
+            scene,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("Personality: wife.devoted (0.7)", scene, StringComparison.Ordinal);
         Assert.Contains("Hard limits: none", scene, StringComparison.Ordinal);
 
         // The scenario-authored description, physical attributes, and base stats reach the prompt for BOTH people in
@@ -695,6 +710,28 @@ public sealed class PrologueTests
         }
 
         return prompts;
+    }
+
+    /// <summary>The accepted genesis seed of a session (the operator's preset selection lives there).</summary>
+    private static async Task<GenesisSeed> LoadSeedAsync(FirstRunHarness harness, string sessionId)
+    {
+        var record = await harness.Db.Sessions.GetSeedAsync(sessionId);
+        Assert.NotNull(record);
+        return JsonSerializer.Deserialize<GenesisSeed>(record!.SeedJson, DramaJson.Options)!;
+    }
+
+    /// <summary>The <c>CharacterPreset</c> entries of the committed pack, keyed by entry id.</summary>
+    private static IReadOnlyDictionary<string, ContentPackEntry> PackPresets()
+    {
+        var directory = Path.Combine(TestRepositoryRoot.Find(), "content", "drama", "CharacterPreset");
+        var presets = new Dictionary<string, ContentPackEntry>(StringComparer.Ordinal);
+        foreach (var file in Directory.EnumerateFiles(directory, "*.md", SearchOption.TopDirectoryOnly))
+        {
+            var entry = ContentPackFormat.ReadEntry(File.ReadAllText(file));
+            presets[entry.EntryId] = entry;
+        }
+
+        return presets;
     }
 
     /// <summary>The <c>CharacterDefinition</c> entries of the committed pack, keyed by entry id.</summary>

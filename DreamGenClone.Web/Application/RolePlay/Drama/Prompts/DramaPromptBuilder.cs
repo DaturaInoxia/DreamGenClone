@@ -19,6 +19,14 @@ public enum DramaPromptSection
 {
     System,
     Anchor,
+
+    /// <summary>
+    /// S2 (SCENE-FRAMING DESIGN E.5): the SCENE FRAME section — the brief, in the writer's language. It is emitted by the
+    /// SCENE render only: the position renders already get the place, the setting and their own beliefs, and giving a
+    /// character render the pair's frame would be the believed-vs-actual leak with extra steps. It sits between Anchor and
+    /// Self so the writer reads the window and the rules before the cast.
+    /// </summary>
+    Frame,
     Self,
     Location,
     History,
@@ -314,6 +322,7 @@ public static class DramaPromptBuilder
         {
             DramaPromptSection.System => "system",
             DramaPromptSection.Anchor => "anchor",
+            DramaPromptSection.Frame => "frame",
             DramaPromptSection.Self => "self",
             DramaPromptSection.Location => "location",
             DramaPromptSection.History => "history",
@@ -334,6 +343,7 @@ public static class DramaPromptBuilder
         {
             DramaPromptSection.System => budgets.System,
             DramaPromptSection.Anchor => budgets.Anchor,
+            DramaPromptSection.Frame => budgets.Frame,
             DramaPromptSection.Self => budgets.Self,
             DramaPromptSection.Location => budgets.Location,
             DramaPromptSection.History => budgets.History,
@@ -479,6 +489,21 @@ public static class DramaPromptBuilder
     private static string SelfBody(ActorFrame frame)
     {
         var body = new StringBuilder();
+
+        // B-193 section 8.2: the operator's genesis choice, not just the numbers it sampled. The preset name alone is an
+        // id the model cannot read; the lines carry the pinned preset's own description ("Personality (wife.uninhibited):
+        // Acts on desire; low restraint."), so the character is written as the person the review screen accepted.
+        if (frame.Preset.Count > 0)
+        {
+            body.AppendLine("Who this character is (the genesis selection this session runs on):");
+            foreach (var line in frame.Preset)
+            {
+                body.Append("- ").AppendLine(line);
+            }
+
+            body.AppendLine();
+        }
+
         if (frame.Dims.Count > 0)
         {
             body.Append("State: ").AppendLine(JoinPairs(frame.Dims));
@@ -595,6 +620,12 @@ public static class DramaPromptBuilder
                 }
             }
 
+            // What this character BELIEVES about everyone else. The truth is deliberately absent: a character who cannot
+            // see someone reads their last sighting, decayed by beats ("you believe Ken is in the living room; you have
+            // not seen him for four beats"), and a character who never saw them knows nothing. The old module leaked the
+            // true location here at confidence 35; this line can only ever say what the view holds.
+            AppendBelievedPresence(body, view);
+
             // Where else the house has, and that going there is a thing a character may do. Movement needs destinations the
             var elsewhere = view.Setup.Locations
                 .Where(location => !string.Equals(location.Id, view.LocationId, StringComparison.Ordinal))
@@ -609,6 +640,81 @@ public static class DramaPromptBuilder
         }
 
         return body.ToString().TrimEnd();
+    }
+
+    /// <summary>
+    /// The believed-presence lines of the LOCATION section: for every other character this one cannot see, where they
+    /// think that person is and how stale the belief is. A sighted character is already in the Present list, so nothing
+    /// is said twice; an unknown one is said plainly as unknown. The heading says it is a belief, never the truth.
+    /// </summary>
+    private static void AppendBelievedPresence(StringBuilder body, ActorView view)
+    {
+        if (view.BelievedPresence.Count == 0)
+        {
+            return;
+        }
+
+        var lines = new List<string>();
+        foreach (var belief in view.BelievedPresence)
+        {
+            if (string.Equals(belief.Source, PresenceSources.Sight, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (string.Equals(belief.Source, PresenceSources.Unknown, StringComparison.Ordinal))
+            {
+                lines.Add($"- You do not know where {belief.DisplayName} is.");
+                continue;
+            }
+
+            var place = PlaceLabel(view.Setup, belief.LocationId);
+            if (belief.BeatsSinceSighting is not { } beats)
+            {
+                // A last-known entry always carries the beats since its sighting; a view that says otherwise is a bug,
+                // not a value to default (there is no fallback in the believed-presence derivation).
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"believed presence for '{belief.TargetAgentId}' is source '{belief.Source}' with no beats since the "
+                    + "sighting; a last-known belief must say how stale it is.");
+            }
+
+            var unit = beats == 1 ? "beat" : "beats";
+            lines.Add(
+                $"- You believe {belief.DisplayName} is at {place}; you have not seen them for {beats} {unit} "
+                + $"(confidence {Decimal(belief.Confidence)}%).");
+        }
+
+        if (lines.Count == 0)
+        {
+            return;
+        }
+
+        body.AppendLine().AppendLine("Where you believe everyone else is (your belief, not the truth):");
+        foreach (var line in lines)
+        {
+            body.AppendLine(line);
+        }
+    }
+
+    /// <summary>The prose label of a place, or its id when the setup authored none.</summary>
+    private static string PlaceLabel(ScenarioSetup setup, string? locationId)
+    {
+        if (locationId is null)
+        {
+            return "an unknown place";
+        }
+
+        foreach (var location in setup.Locations)
+        {
+            if (string.Equals(location.Id, locationId, StringComparison.Ordinal)
+                && !string.IsNullOrWhiteSpace(location.Label))
+            {
+                return location.Label;
+            }
+        }
+
+        return locationId;
     }
 
     private static string HistoryBody(ActorView view, int budget)

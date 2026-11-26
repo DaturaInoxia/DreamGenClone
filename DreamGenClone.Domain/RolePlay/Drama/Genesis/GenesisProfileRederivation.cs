@@ -11,9 +11,12 @@ namespace DreamGenClone.Domain.RolePlay.Drama.Genesis;
 /// ranges, so the stale values can fall outside them and the blocking validator (<c>GEN-007</c>) rejects a value the
 /// operator never edited. This class is the repair the draft edit runs before validation.
 /// <para>
-/// Rule: every dimension the NEW selection declares is re-sampled from that selection, and every dimension it does not
-/// declare is kept. The rest of the preset-drawn profile follows the same selection: the tag sets come from the new
-/// presets, and the desire/fantasy pools and the soft limits are re-drawn on the same stream after the dimensions. The
+/// Rule: every dimension the NEW selection's effective range set declares is re-sampled from that selection, and every
+/// dimension it does not declare is kept. The effective set is <see cref="GenesisPresetRanges.Merge"/>'s: a path declared
+/// by more than one selected layer is sampled from the highest-precedence layer (Circumstance &gt; SexualSelf &gt;
+/// Personality), the same rule the first draft uses. The rest of the preset-drawn profile follows the same selection:
+/// the tag sets come from the new presets, and the desire/fantasy pools and the soft limits are re-drawn on the same
+/// stream after the dimensions. The
 /// sample is deterministic in the draft seed, the agent, the dimension, and the selected preset
 /// ids: the values come from a per-agent counter-based stream
 /// (<c>genesis.rederive.&lt;agent&gt;.&lt;personality&gt;.&lt;sexualSelf&gt;.&lt;circumstance&gt;</c>), not from the
@@ -184,14 +187,19 @@ public static class GenesisProfileRederivation
             }
         }
 
-        // The new selection's declared ranges, one source per value (the builder's own rule).
-        var declared = new SortedDictionary<string, (DimensionRange Range, string PresetId)>(StringComparer.Ordinal);
-        AddRanges(declared, personality.Ranges, agent.PresetRefs.Personality, agent.AgentId);
-        AddRanges(declared, sexualSelf.Ranges, agent.PresetRefs.SexualSelf, agent.AgentId);
+        // The new selection's effective ranges, one value per path: the same precedence rule the first draft uses, so a
+        // dimension the operator's new selection shares across layers is re-sampled exactly as genesis would sample it.
+        var selections = new List<(string PresetId, PresetLayer Layer, IReadOnlyList<DimensionRange> Ranges)>
+        {
+            (agent.PresetRefs.Personality, PresetLayer.Personality, personality.Ranges),
+            (agent.PresetRefs.SexualSelf, PresetLayer.SexualSelf, sexualSelf.Ranges),
+        };
         if (circumstance is not null && agent.PresetRefs.Circumstance is not null)
         {
-            AddRanges(declared, circumstance.Ranges, agent.PresetRefs.Circumstance, agent.AgentId);
+            selections.Add((agent.PresetRefs.Circumstance, PresetLayer.Circumstance, circumstance.Ranges));
         }
+
+        var declared = GenesisPresetRanges.Merge(selections);
 
         var narrow = new SortedDictionary<string, DimensionRange>(StringComparer.Ordinal);
         if (definition.Narrow is not null)
@@ -490,23 +498,5 @@ public static class GenesisProfileRederivation
         }
 
         return preset;
-    }
-
-    private static void AddRanges(
-        SortedDictionary<string, (DimensionRange Range, string PresetId)> ranges,
-        IReadOnlyList<DimensionRange> presetRanges,
-        string presetId,
-        string agentId)
-    {
-        foreach (var range in presetRanges)
-        {
-            if (!ranges.TryAdd(range.Path, (range, presetId)))
-            {
-                throw new DramaConfigurationException(
-                    "GEN-007",
-                    $"Agent '{agentId}' presets declare dimension '{range.Path}' more than once; one source per value. "
-                    + "Choose a different preset combination or re-roll the Cast section.");
-            }
-        }
     }
 }

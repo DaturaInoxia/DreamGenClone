@@ -46,7 +46,12 @@ public sealed class GenesisCelState : ICelState
 
     public IReadOnlyList<Fact> Facts => _facts;
 
+    public IReadOnlyList<Fact> AllFacts() => _facts;
+
     public int ClockMinute => 0;
+
+    /// <summary>Genesis runs before any step is committed; beats-since reads are not meaningful here and answer zero.</summary>
+    public int StepIndex => 0;
 
     public void AddFact(Fact fact) => _facts.Add(fact);
 
@@ -96,6 +101,22 @@ public sealed class GenesisCelState : ICelState
         throw new DramaConfigurationException(
             "GEN-007",
             $"Dyad '{a}' -> '{b}' has no seeded value for '{dimension}'.");
+    }
+
+    /// <summary>MULTIPLE OTHER MEN: the non-throwing dyad read for the selector's binding preference.</summary>
+    public bool TryDyadDimension(string a, string b, string dimension, out decimal value)
+    {
+        var key = GenesisDimensions.IsSymmetricDyadDimension(dimension)
+            ? GenesisCollections.OrderedKey(a, b)
+            : GenesisCollections.DirectedKey(a, b);
+
+        if (Dyads.TryGetValue(key, out var dyad) && dyad.Vector.TryGetValue(dimension, out value))
+        {
+            return true;
+        }
+
+        value = 0m;
+        return false;
     }
 
     public object CoupleItem(string a, string b, string item, string? partner)
@@ -347,12 +368,38 @@ public static class GenesisCelPredicate
             }
         }
 
+        // MULTIPLE OTHER MEN (2026-11-23): `cast.role('other')` names the other-man POOL. It binds a pool member — the
+        // exact `other` role when the cast has one, else the first `other<n>` — so a genesis rule about "the other man"
+        // still evaluates on a cast that numbers its suitors.
+        string? PoolAgent(string role)
+        {
+            if (roleToAgent.TryGetValue(role, out var exact))
+            {
+                return exact;
+            }
+
+            if (!DramaRoles.IsOtherMan(role))
+            {
+                return null;
+            }
+
+            foreach (var member in state.Setup.Cast)
+            {
+                if (DramaRoles.IsOtherMan(member.Role))
+                {
+                    return member.AgentId;
+                }
+            }
+
+            return null;
+        }
+
         var index = 0;
         var bindings = new SortedDictionary<string, object>(StringComparer.Ordinal);
         var rewritten = CastRoleRegex.Replace(expression, match =>
         {
             var role = match.Groups[1].Value;
-            if (!roleToAgent.TryGetValue(role, out var agentId))
+            if (PoolAgent(role) is not { } agentId)
             {
                 throw new DramaConfigurationException(
                     "GEN-008",

@@ -105,6 +105,32 @@ public sealed class DramaPromptBuilderTests
         Assert.Contains("A small party of friends and co-workers", prompt.SystemText, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// B-193 section 8.2: the SELF section states the genesis selection the session runs on, with the pinned preset's own
+    /// description. The preset id alone is opaque to the writer, and the sampled numbers are not a character.
+    /// </summary>
+    [Fact]
+    public void Build_SelfSection_StatesTheGenesisSelectionAndItsDescription()
+    {
+        var prompt = DramaPromptBuilder.Build(Request(
+            View(
+                "becky",
+                preset:
+                [
+                    "Personality (wife.devoted): Devoted; betrayal distresses her.",
+                    "Sexual self (sexself.balanced): Steady libido.",
+                ]),
+            Contract("becky")));
+
+        var self = prompt.Sections.Single(section => section.Section == DramaPromptSection.Self).Body;
+        Assert.Contains(
+            "Who this character is (the genesis selection this session runs on):",
+            self,
+            StringComparison.Ordinal);
+        Assert.Contains("Personality (wife.devoted): Devoted; betrayal distresses her.", self, StringComparison.Ordinal);
+        Assert.Contains("Sexual self (sexself.balanced): Steady libido.", self, StringComparison.Ordinal);
+    }
+
     private static readonly string[] Goals =
     [
         "Make something of a night that will not come again in the same shape.",
@@ -205,7 +231,7 @@ public sealed class DramaPromptBuilderTests
     [Fact]
     public void Build_ThrowsDramaBud001NamingTheSectionWhenASectionExceedsItsBudget()
     {
-        var budgets = new SectionBudgets(8000, 5, 8000, 8000, 8000, 8000, 8000, 8000, 8000);
+        var budgets = new SectionBudgets(8000, 5, 8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000);
         var request = Request(View("becky"), Contract("becky"), budgets: budgets);
 
         var exception = Assert.Throws<DramaConfigurationException>(() => DramaPromptBuilder.Build(request));
@@ -595,7 +621,7 @@ public sealed class DramaPromptBuilderTests
             new AutoPlay(10),
             new SessionDefaults(0.5m, 1m, 1, 5, GenesisMode.Review));
 
-    private static SectionBudgets BigBudgets() => new(8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000);
+    private static SectionBudgets BigBudgets() => new(8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000);
 
     private static IntensityRung Rung()
         => new(
@@ -612,7 +638,12 @@ public sealed class DramaPromptBuilderTests
             ["melodrama"],
             "Climax");
 
-    private static ActorView View(string agentId, int stepIndex = 8, int historyFacts = 0, ScenarioSetup? setup = null)
+    private static ActorView View(
+        string agentId,
+        int stepIndex = 8,
+        int historyFacts = 0,
+        ScenarioSetup? setup = null,
+        IReadOnlyList<string>? preset = null)
     {
         var frame = new ActorFrame(
             agentId,
@@ -634,7 +665,8 @@ public sealed class DramaPromptBuilderTests
             [new Limit("no violence", true)],
             ["kindness"],
             ["playful"],
-            []);
+            [],
+            preset ?? []);
 
         var history = new List<ViewSegment>
         {
@@ -661,7 +693,8 @@ public sealed class DramaPromptBuilderTests
             names,
             hints,
             setup ?? DramaFixtures.Setup(),
-            stepIndex);
+            stepIndex,
+            [new BelievedPresence("ken", "Ken", DramaFixtures.LivingRoom, 100m, PresenceSources.Sight, null, null)]);
     }
 
     private static BeatContract Contract(string agentId, IReadOnlyList<string>? covertActionIds = null)

@@ -217,12 +217,24 @@ public sealed class OtherManApproachTests
 
     private static string Move(string agentId, string locationId) => $"move('{agentId}', '{locationId}')";
 
+    /// <summary>
+    /// STEP 1 - THE PARTY AS CONCURRENT ARENAS (2026-11-23): the shape beat records that the party HAD begun in one room
+    /// before it scattered them. `scene-beat(world.join-the-party)` is the arrival beat's own no-repeat fact — the gate
+    /// its `content:arrival` reservation reads — and `gathered` is the state the movement beats read.
+    /// </summary>
+    private static IReadOnlyList<string> PartyBegan() =>
+    [
+        "fact('scene-beat', {code: 'world.join-the-party'}, channel: 'Public')",
+        "fact('gathered', {a: '" + BeckyAgent + "', b: '" + DeanAgent + "', c: '" + KenAgent + "'}, channel: 'Public')",
+    ];
+
     private static IReadOnlyList<string> StrandedShape()
         =>
         [
             Move(BeckyAgent, "kitchen"),
             Move(KenAgent, "kitchen"),
             Move(DeanAgent, "game-room"),
+            ..PartyBegan(),
         ];
 
     private static IReadOnlyList<string> OffStageShape()

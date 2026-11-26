@@ -85,14 +85,20 @@ internal static class DramaSeed
             }
         }
 
-        var reportJson = JsonSerializer.Serialize(new { inserted, upgraded, skippedOperatorEdited = skipped, unchanged });
+        // PRUNE (2026-11-24): mirrors DramaContentSeeder.PruneRemovedEntriesAsync. A pack entry DELETED from the
+        // content stays in a database seeded before the deletion — the seed only inserts and upgrades — and a stale
+        // engine row (the removed char.party-other2) then kills genesis with DRAMA-SEED-001. Any ContentPack-origin
+        // row of a kind the pack still emits whose EntryId is no longer in the pack is removed; operator rows stay.
+        var pruned = await PruneRemovedEntriesAsync(connection, transaction, entries);
+
+        var reportJson = JsonSerializer.Serialize(new { inserted, upgraded, skippedOperatorEdited = skipped, unchanged, pruned });
         await UpsertPackStateAsync(connection, transaction, packId, packVersion, packHash, reportJson);
 
         await transaction.CommitAsync();
 
         Console.WriteLine(
             $"Drama seed: inserted={inserted.Count} upgraded={upgraded.Count} skippedOperatorEdited={skipped.Count} "
-            + $"unchanged={unchanged} pack={packId}@{packVersion} hash={packHash}");
+            + $"unchanged={unchanged} pruned={pruned.Count} pack={packId}@{packVersion} hash={packHash}");
         return 0;
     }
 
@@ -154,6 +160,49 @@ internal static class DramaSeed
 
             Console.WriteLine($"Drama seed: Model Manager row created for {functionName} -> {modelId}");
         }
+    }
+
+    private static async Task<List<string>> PruneRemovedEntriesAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        IReadOnlyList<Entry> entries)
+    {
+        var pruned = new List<string>();
+        foreach (var group in entries.GroupBy(entry => entry.Kind))
+        {
+            var keep = group.Select(entry => entry.EntryId).ToHashSet(StringComparer.Ordinal);
+            var stale = new List<string>();
+            await using (var select = connection.CreateCommand())
+            {
+                select.Transaction = transaction;
+                select.CommandText =
+                    "SELECT DISTINCT EntryId FROM DramaCatalogEntries WHERE Kind = $kind AND Origin = 'ContentPack';";
+                select.Parameters.AddWithValue("$kind", group.Key);
+                await using var reader = await select.ExecuteReaderAsync();
+                while (await reader.ReadAsync())
+                {
+                    var entryId = reader.GetString(0);
+                    if (!keep.Contains(entryId))
+                    {
+                        stale.Add(entryId);
+                    }
+                }
+            }
+
+            foreach (var entryId in stale)
+            {
+                await using var delete = connection.CreateCommand();
+                delete.Transaction = transaction;
+                delete.CommandText = "DELETE FROM DramaCatalogEntries WHERE Kind = $kind AND EntryId = $entryId;";
+                delete.Parameters.AddWithValue("$kind", group.Key);
+                delete.Parameters.AddWithValue("$entryId", entryId);
+                await delete.ExecuteNonQueryAsync();
+                pruned.Add(group.Key + ":" + entryId);
+                Console.WriteLine($"Drama seed: pruned removed pack entry {group.Key}:{entryId}");
+            }
+        }
+
+        return pruned;
     }
 
     private static async Task<string> SeedEntryAsync(

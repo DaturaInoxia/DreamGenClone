@@ -46,6 +46,8 @@ public sealed class HusbandApproachTests
 
     private const string BeckyAgent = "4a3e7417-119a-4a86-a1b0-2284f9032d0b";
     private const string DeanAgent = "a9e0782a-137e-4016-8e9c-d99fdc16a94e";
+    // MULTIPLE OTHER MEN (2026-11-23): the Party casts a second other man. Every shaped state in this file moves him
+    // out of the room the shape empties, so the isolation strand the file measures is still Ken's alone.
     private const string KenAgent = "e5043e83-e414-4ced-9f79-239623df0ab3";
     private const string ScenarioId = "a3f6e87d-a6b0-4161-9888-efec7db35039";
 
@@ -80,6 +82,7 @@ public sealed class HusbandApproachTests
                 Move(BeckyAgent, "kitchen"),
                 Move(DeanAgent, "kitchen"),
                 Move(KenAgent, "hallway"),
+                ..PartyBegan(),
                 "fact('desire-spoken', {a: '4a3e7417-119a-4a86-a1b0-2284f9032d0b', b: 'a9e0782a-137e-4016-8e9c-d99fdc16a94e'}, channel: 'Private')",
             ]);
         var live = await CreateSessionAsync(db, seed: 2201);
@@ -111,6 +114,18 @@ public sealed class HusbandApproachTests
         foreach (var entryId in HusbandApproachBeats)
         {
             var row = report.Candidates.Single(candidate => string.Equals(candidate.StoryletId, entryId, StringComparison.Ordinal));
+
+            // COHESION STAGE 1, defect 4 (2026-11-22): husband.confront is one of the beats that PRESUME an affair and now
+            // requires a CROSSING (an intimacy-step at 1c or deeper) rather than a pre-touch rung. This shaped state has
+            // no intimacy at all, so confront is correctly ineligible here; its movement no longer makes it a free
+            // approach beat. The other three approach beats are still eligible on co-presence alone.
+            if (string.Equals(entryId, "husband.confront", StringComparison.Ordinal))
+            {
+                Assert.False(row.Eligible);
+                Assert.Contains("preconditions", row.Failed);
+                continue;
+            }
+
             Assert.True(
                 row.Eligible,
                 $"'{entryId}' must be eligible when the wife is in the kitchen and the husband is in the hallway; failed "
@@ -134,7 +149,7 @@ public sealed class HusbandApproachTests
     public async Task CheckIn_FromTheHallway_StagesTheArrivalInTheKitchen()
     {
         await using var db = await SeedRealPackAsync();
-        await SeedStoryletAsync(db, ShapeStorylet, [Move(BeckyAgent, "kitchen"), Move(DeanAgent, "kitchen"), Move(KenAgent, "hallway")]);
+        await SeedStoryletAsync(db, ShapeStorylet, [Move(BeckyAgent, "kitchen"), Move(DeanAgent, "kitchen"), Move(KenAgent, "hallway"), ..PartyBegan()]);
         var live = await CreateSessionAsync(db, seed: 2202);
         var harness = live.Harness;
 
@@ -248,7 +263,7 @@ public sealed class HusbandApproachTests
     public async Task PrincipalAloneForFourBeats_EmitsTheIsolationWarning_AndStillCommits()
     {
         await using var db = await SeedRealPackAsync();
-        await SeedStoryletAsync(db, ShapeStorylet, [Move(BeckyAgent, "kitchen"), Move(DeanAgent, "kitchen"), Move(KenAgent, "hallway")]);
+        await SeedStoryletAsync(db, ShapeStorylet, [Move(BeckyAgent, "kitchen"), Move(DeanAgent, "kitchen"), Move(KenAgent, "hallway"), ..PartyBegan()]);
         await SeedStoryletAsync(db, IdleStorylet, []);
         var live = await CreateSessionAsync(db, seed: 2205);
         var harness = live.Harness;
@@ -310,7 +325,7 @@ public sealed class HusbandApproachTests
     public async Task PrincipalWhoRejoinsThroughTheApproachBeat_DoesNotEmitTheWarning()
     {
         await using var db = await SeedRealPackAsync();
-        await SeedStoryletAsync(db, ShapeStorylet, [Move(BeckyAgent, "kitchen"), Move(DeanAgent, "kitchen"), Move(KenAgent, "hallway")]);
+        await SeedStoryletAsync(db, ShapeStorylet, [Move(BeckyAgent, "kitchen"), Move(DeanAgent, "kitchen"), Move(KenAgent, "hallway"), ..PartyBegan()]);
         await SeedStoryletAsync(db, IdleStorylet, []);
         var live = await CreateSessionAsync(db, seed: 2206);
         var harness = live.Harness;
@@ -336,6 +351,19 @@ public sealed class HusbandApproachTests
     // ── helpers ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
     private static string Move(string agentId, string locationId) => $"move('{agentId}', '{locationId}')";
+
+    /// <summary>
+    /// STEP 1 - THE PARTY AS CONCURRENT ARENAS (2026-11-23): the shape beat records that the party HAD begun in one room
+    /// before it scattered them. `scene-beat(world.join-the-party)` is the arrival beat's own no-repeat fact — the gate
+    /// its `content:arrival` reservation reads — and `gathered` is the state the movement beats read. Without them the
+    /// first ordinary draw would be the arrival, and the "stranded after the party began" shape this file measures could
+    /// not exist.
+    /// </summary>
+    private static IReadOnlyList<string> PartyBegan() =>
+    [
+        "fact('scene-beat', {code: 'world.join-the-party'}, channel: 'Public')",
+        "fact('gathered', {a: '" + BeckyAgent + "', b: '" + DeanAgent + "', c: '" + KenAgent + "'}, channel: 'Public')",
+    ];
 
     /// <summary>An engine-authored exit; PROSE may not take a principal off stage (ARCHITECTURE-V2 16.1 rule 4).</summary>
     private static string DepartOffStage(string agentId)

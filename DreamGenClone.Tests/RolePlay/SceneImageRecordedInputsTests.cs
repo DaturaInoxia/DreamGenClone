@@ -33,7 +33,8 @@ public sealed class SceneImageRecordedInputsTests
             [
                 new SceneImageLoraSelection { FileName = "krea2_nsfw_v4_v43exp.safetensors", Strength = 0.7 }
             ],
-            PoseReference = new SceneImagePoseReference { StoragePath = "skeletons/pose-7.png", Strength = 0.75 }
+            PoseReference = new SceneImagePoseReference { StoragePath = "skeletons/pose-7.png", Strength = 0.75 },
+            Seed = 90210
         };
 
         var recorded = SceneImageRecordedInputs.Read(JsonSerializer.Serialize(settings));
@@ -48,6 +49,7 @@ public sealed class SceneImageRecordedInputsTests
 
         Assert.Equal("skeletons/pose-7.png", recorded.PoseSkeletonRelativePath);
         Assert.Equal(0.75, recorded.PoseStrength);
+        Assert.Equal(90210, recorded.Seed);
     }
 
     /// <summary>
@@ -71,6 +73,7 @@ public sealed class SceneImageRecordedInputsTests
         Assert.Empty(recorded.SceneLoras);
         Assert.Null(recorded.PoseSkeletonRelativePath);
         Assert.Null(recorded.PoseStrength);
+        Assert.Null(recorded.Seed);
     }
 
     /// <summary>
@@ -87,6 +90,21 @@ public sealed class SceneImageRecordedInputsTests
         Assert.Null(recorded.PoseStrength);
     }
 
+    /// <summary>
+    /// A seed the row did not write as a whole number is not a seed the sampler could have used, so it reads as nothing
+    /// recorded rather than as zero or as a coerced value.
+    /// </summary>
+    [Theory]
+    [InlineData("""{ "Seed": "90210" }""")]
+    [InlineData("""{ "Seed": 1.5 }""")]
+    [InlineData("""{ "Seed": null }""")]
+    public void Read_ASeedThatIsNotAWholeNumber_ReadsNoSeed(string settingsJson)
+    {
+        var recorded = SceneImageRecordedInputs.Read(settingsJson);
+
+        Assert.Null(recorded.Seed);
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("")]
@@ -100,6 +118,7 @@ public sealed class SceneImageRecordedInputsTests
         Assert.Empty(recorded.SceneLoras);
         Assert.Null(recorded.PoseSkeletonRelativePath);
         Assert.Null(recorded.PoseStrength);
+        Assert.Null(recorded.Seed);
     }
 
     [Fact]

@@ -1,0 +1,42 @@
+/*
+ * Drama workspace (B-170 T-S2-58): the step button bar and the step details popup.
+ *
+ * Every transcript line carries the legacy roleplay workspace's right-hand button bar: it is revealed on hover or
+ * keyboard focus exactly like the legacy interaction toolbar, and its buttons reuse the rw-toolbar-btn / rw-modal /
+ * rw-info styles that roleplay-workspace.css defines globally. The popup is the page's one identifier surface
+ * (operator request 2026-11-24): the step's journal ids, kind, status, clock span, and the committed director view.
+ */
+
+.drama-transcript-line {
+    position: relative;
+}
+
+/* The marker line's row: clock text left, button bar right. */
+.drama-line-marker {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+/* An entry's header row: actor name left, button bar right. */
+.drama-entry-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.drama-step-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    flex: none;
+    opacity: 0;
+    transition: opacity 0.15s ease;
+}
+
+.drama-transcript-line:hover .drama-step-toolbar,
+.drama-transcript-line:focus-within .drama-step-toolbar {
+    opacity: 1;
+}

@@ -61,21 +61,23 @@ public sealed class KeepDistanceWitnessedTests
         var db = await DramaTestDb.CreateAsync();
         await using var _ = db;
         // Step 2 (genesis is step 0, the prologue step 1) is husband.socialize, a beat that renders Ken, and it carries
-        // the prose movement that takes him to the hallway. Only a beat with Ken as a rendering position can claim a
-        // movement for him (the extraction discards a fact whose agent is not a position of the step).
+        // the prose movement that takes him to the game room. Only a beat with Ken as a rendering position can claim a
+        // movement for him (the extraction discards a fact whose agent is not a position of the step). STEP 1 - THE
+        // PARTY AS CONCURRENT ARENAS (2026-11-23): the couple now starts in the HALL, so "away from her" is the game
+        // room, not the hallway (which is where they are).
         var (harness, sessionId) = await StartAsync(
             db,
             new CheckConfirmingExtractionClient(
                 FirstRunFixture.AspectExtraction(FirstRunFixture.PrologueAspectCodes),
-                extraFacts: step => step == 2 ? [MoveFact("hallway")] : []));
+                extraFacts: step => step == 2 ? [MoveFact("game-room")] : []));
 
         await PlayPrologueAsync(harness, sessionId);
 
         // Step 2: husband.socialize is eligible while he is still with Becky, and the prose movement leaves him in the
-        // hallway.
+        // game room.
         AssertCommitted(await ForceAsync(harness, sessionId, "husband.socialize"), "husband.socialize (Ken leaves)");
         var afterLeave = await ReplayAsync(db, harness, sessionId);
-        Assert.Equal("hallway", afterLeave.Agents[KenAgent].LocationId);
+        Assert.Equal("game-room", afterLeave.Agents[KenAgent].LocationId);
 
         // Step 3: the approach beat brings Dean to Becky. Wife and other are together; Ken is not.
         AssertCommitted(await ForceAsync(harness, sessionId, "om.opportunity"), "om.opportunity");

@@ -143,6 +143,13 @@ public static class WorldAdvancer
     /// <param name="sessionSeed">The session seed (the <c>world.jitter</c> stream is derived from it).</param>
     /// <param name="drawIndex">The next index of the <c>world.jitter</c> stream.</param>
     /// <param name="purpose">The journaled purpose of the draw.</param>
+    /// <param name="skipMinutes">
+    /// STEP 10 (TIME-AND-OCCASIONS §3.1/§3.6): a declared passage of time before the beat — the night's sleep after a
+    /// <c>world.*</c> bedtime beat ended the day. It is ADDED to the beat's own advance, so the plan's
+    /// <c>clockStart..clockEnd</c> carries it: drift is applied for the whole elapsed time (a night's sleep is a night of
+    /// drift, not a free jump), the day boundary is crossed inside the beat, and replay rebuilds the same clock from the
+    /// journaled ClockEnd. 0 for every ordinary beat.
+    /// </param>
     public static WorldAdvance Advance(
         WorldClock clock,
         string tempoId,
@@ -151,7 +158,8 @@ public static class WorldAdvancer
         TimeframeProfile timeframe,
         ulong sessionSeed,
         long drawIndex,
-        string purpose)
+        string purpose,
+        int skipMinutes = 0)
     {
         ArgumentNullException.ThrowIfNull(clock);
         ArgumentNullException.ThrowIfNull(scene);
@@ -161,6 +169,7 @@ public static class WorldAdvancer
         ArgumentException.ThrowIfNullOrWhiteSpace(purpose);
 
         Validate(scene, gap, timeframe);
+        ValidateSkip(tempoId, skipMinutes);
 
         var end = EndMinute(timeframe);
         if (clock.Minute < 0)
@@ -174,7 +183,7 @@ public static class WorldAdvancer
         }
 
         var draw = DrawJitter(sessionSeed, drawIndex, purpose);
-        var advanceMinutes = AdvanceMinutes(scene, gap, draw.Value);
+        var advanceMinutes = AdvanceMinutes(scene, gap, draw.Value) + skipMinutes;
 
         var clockEnd = clock.Minute + advanceMinutes;
         if (clockEnd > end)
@@ -239,8 +248,7 @@ public static class WorldAdvancer
     }
 
     private static void Validate(MinuteRange scene, MinuteRange gap, TimeframeProfile timeframe)
-    {
-        if (scene.Min < 0 || gap.Min < 0)
+    {        if (scene.Min < 0 || gap.Min < 0)
         {
             throw new DramaConfigurationException(
                 "DRAMA-CFG-002",
@@ -259,6 +267,14 @@ public static class WorldAdvancer
             throw ConfigError(CatalogKinds.TimeframeProfile, "timeframe", $"field 'spanMinutes': {timeframe.SpanMinutes} must be positive.");
         }
     }
+    private static void ValidateSkip(string tempoId, int skipMinutes)
+    {
+        if (skipMinutes < 0)
+        {
+            throw ConfigError(CatalogKinds.TempoBounds, tempoId, $"the declared time-skip is {skipMinutes} minutes; a skip cannot be negative.");
+        }
+    }
+
     private static bool ReadsWorldClock(CelExpression expression)
     {
         switch (expression)

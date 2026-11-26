@@ -330,6 +330,17 @@ public static class CelEffects
             {
                 var a = AsString(EvalRootArg(path, 0, state, bindings), "dyad");
                 var b = AsString(EvalRootArg(path, 1, state, bindings), "dyad");
+
+                // DATA-MODEL 4.2 / FINISH-SYSTEM-DESIGN B.1.2: a symmetric dimension is STORED under the ordinal-sorted
+                // pair key, and the read resolves that key first. A write that kept the requested direction would land
+                // on the direction-specific stub and the ordered-first read would never see it, so canonicalize here:
+                // this is the write-side counterpart of StateCelView.DyadDimension (H.8.1 bug 1). Directed dimensions keep
+                // their direction, because that is what they mean.
+                if (DimensionRegistry.IsSymmetricDyadDimension(path.DottedPath))
+                {
+                    (a, b) = string.CompareOrdinal(a, b) <= 0 ? (a, b) : (b, a);
+                }
+
                 return new NumericTarget($"dyad.{a}|{b}.{path.DottedPath}", state.DyadDimension(a, b, path.DottedPath));
             }
 

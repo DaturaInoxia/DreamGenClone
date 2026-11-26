@@ -160,10 +160,26 @@ public static class AgendaStoryletConverter
     /// the pair the action is directed at.
     /// </para>
     /// </summary>
+    /// <summary>The rung codes that count as a crossing: 1c or deeper.</summary>
+    internal static readonly IReadOnlyList<string> CrossingRungCodes =
+    [
+        "1c", "1d", "1e", "1f", "1g",
+        "2a", "2b", "2c", "2d", "2e",
+        "3a", "3b", "3c",
+        "4a", "4b", "4c", "4d",
+        "5a", "5b",
+        "6a", "6b",
+        "7a", "7b",
+        "8a", "8b", "8c", "8d", "8e", "8f", "8g",
+    ];
+
     /// <summary>
-    /// The evidence that something has HAPPENED between the wife and the other man: a coded rung of the escalation
-    /// ladder, or at least a voiced want. It is the bar the beats that presume an affair are held to (see
-    /// <see cref="PresumesAffair"/>).
+    /// COHESION STAGE 1, defect 4 (2026-11-22): the evidence that a CROSSING happened — not merely a rung. The ladder's
+    /// first two rungs are pre-touch (1a: the contactless charge; 1b: first contact through fabric), and the measured
+    /// confession fired after a single <c>ladder.1a</c>, so "she confesses to something that has not happened yet". The
+    /// bar is now an <c>intimacy-step</c> whose code is <b>1c or deeper</b> (1c-1g, and every rung of stages 2-8): the
+    /// first rung that is a crossing on the ladder's own table. The codes are enumerated because CEL has no ordered
+    /// string comparison; the list is the ladder's shipped rung set below 1c removed, in one place.
     /// <para>
     /// The patterns name only the WIFE. These three beats bind <c>wife</c> and <c>husband</c>; <c>other</c> is not a
     /// binding on them, and a CEL pattern that named it would throw <c>unknown binding 'other'</c> at selection (measured:
@@ -172,32 +188,69 @@ public static class AgendaStoryletConverter
     /// exactly the evidence intended.
     /// </para>
     /// </summary>
-    internal const string AffairEvidence =
-        "(count(fact('intimacy-step', {a: wife})) >= 1 or exists(fact('desire-spoken', {a: wife})))";
+    internal static readonly string AffairEvidence = CrossingEvidence();
+
+    /// <summary>The same crossing bar, named for the confession (kept as its own member so the intent is readable).</summary>
+    internal static string AffairBegun => AffairEvidence;
+
+    private static string CrossingEvidence()
+    {
+        var parts = new List<string>(CrossingRungCodes.Count);
+        foreach (var code in CrossingRungCodes)
+        {
+            parts.Add($"exists(fact('intimacy-step', {{a: wife, code: '{code}'}}))");
+        }
+
+        return "(" + string.Join(" or ", parts) + ")";
+    }
 
     /// <summary>
-    /// The evidence that an AFFAIR exists, not merely a flirtation: at least one coded rung. A woman cannot confess an
-    /// affair, or hide one, that has not happened.
+    /// What <c>bg.notice</c> is allowed to notice (2026-11-20): something the committed state already holds. The measured
+    /// defect was an empty-contract notice beat whose prose invented an injury on another character and whose extraction
+    /// then made the injury canon. A notice beat has no subject of its own, so it must read one: current tension, a room
+    /// change, or an existing observation. With none of those it is INELIGIBLE, which is the honest answer - there is
+    /// nothing to notice yet.
     /// </summary>
-    internal const string AffairBegun = "count(fact('intimacy-step', {a: wife})) >= 1";
+    internal const string NoticeSubject =
+        "(exists(fact('tension-spike', {}))"
+        + " or exists(fact('near-discovery', {}))"
+        + " or exists(fact('cover-change', {}))"
+        + " or exists(fact('moved', {}))"
+        + " or exists(fact('arrived', {}))"
+        + " or exists(fact('noticed', {}))"
+        + " or exists(fact('suspected', {})))";
+
+    /// <summary>The instruction half of the bg.notice state gate: notice what is already there, never invent the cue.</summary>
+    internal const string NoticeClause =
+        "Notice something that is already in the room: the tension that is already there, a thing someone is already "
+        + "carrying, or the change the last beat made. Do not invent a new injury, a mark, an object or an off-screen "
+        + "event to notice.";
+
+    /// <summary>The prohibition that keeps the notice beat from writing the thing it was supposed to observe.</summary>
+    internal const string NoticeProhibition =
+        "a new injury, a new physical condition, a new object, or an off-screen event that is not already in the room "
+        + "(unfounded detail; the resolved perception is exempt)";
 
     /// <summary>
     /// The beats that presume something happened, and the evidence each is held to.
     /// <para>
     /// Measured defect (session <c>3f322045</c>): <c>wife.confess</c> was drawn at beat 14, before any contact of any
     /// kind, and the night became "she confesses to something she never did"; <c>husband.confront</c> followed at 17.
+    /// Second measured defect (session <c>fab77aa8</c>, 2026-11-21): <c>wife.confess</c> fired at beat 12 after a single
+    /// <c>ladder.1a</c> — a PRE-TOUCH rung — because the old gate counted any <c>intimacy-step</c>. A coded rung is not a
+    /// crossing.
     /// </para>
     /// <para>
-    /// Thresholds, and the judgement per beat:
+    /// The bar is now one bar for all three: <see cref="AffairEvidence"/>, a crossing rung (1c or deeper). The judgement
+    /// per beat:
     /// <list type="bullet">
-    /// <item><b>wife.confess</b> - <see cref="AffairBegun"/>, one rung. A confession is about a thing done; one coded
-    /// rung is the smallest thing that can be confessed. A voiced want is not enough, or she would confess a
-    /// conversation.</item>
-    /// <item><b>wife.conceal</b> - <see cref="AffairEvidence"/>: a rung OR a voiced want. Concealing "the evening" is
-    /// plausible after a flirtation she does not want seen, but not before she has spoken to him at all (which is what
-    /// beat 4 of the measured night did: the only prior beat was his ask, and the lie was about nothing).</item>
-    /// <item><b>husband.confront</b> - <see cref="AffairEvidence"/>, the same bar. A confrontation needs something to
-    /// confront; a husband may confront a flirtation (it is what a watchful husband does), but not an empty room.</item>
+    /// <item><b>wife.confess</b> - a crossing. A confession is about a thing done to her body, not a charge in the
+    /// air.</item>
+    /// <item><b>wife.conceal</b> - the same crossing. Hiding "the evening" is only a lie once there is something to
+    /// hide; the old rung-OR-voiced-want bar admitted a concealment after a flirtation, which the 2026-11-21 session
+    /// would have produced before 1c.</item>
+    /// <item><b>husband.confront</b> - the same crossing. A confrontation needs something to confront, and "she felt the
+    /// pull" is not something a husband can confront her with.</item>
     /// </list>
     /// <b>Theme discovery chains are deliberately NOT gated.</b> They are triggered by evidence of their own
     /// (<c>desire-spoken</c>, a prior <c>theme-step</c>, a <c>stepped-out</c>, jealousy), they are about a public
@@ -232,6 +285,13 @@ public static class AgendaStoryletConverter
         if (string.Equals(spec.EntryId, ApproachEntryId, StringComparison.Ordinal))
         {
             return $"not together({spec.Role}, {spec.Partner})";
+        }
+
+        // bg.notice must have a real subject (2026-11-20): it reads state rather than the room's bare co-presence, so it
+        // cannot invent the thing it notices and does not fire when nothing has happened yet.
+        if (string.Equals(spec.EntryId, "bg.notice", StringComparison.Ordinal))
+        {
+            return $"together({spec.Role}, {spec.Partner}) and {NoticeSubject}";
         }
 
         // The temptation family: see TemptationGather. Both of these are wife beats whose partner is the other man.
@@ -611,7 +671,7 @@ public static class AgendaStoryletConverter
         // its own cause: it never names the line she has drawn or what crossing it costs her. The curated resistance
         // term is added here, on top of the generator's derived appetite term, as a documented mean - see
         // WillingnessAwareCrossingPropensity.
-        var crossingPropensity = WillingnessAwareCrossingPropensity(propensity, spec.Role);
+        var crossingPropensity = WillingnessAwareCrossingPropensity(propensity, spec.Role, spec.Partner);
         var landsClause = witnessed
             ? "She chooses to close the distance without letting Ken see it: she wants him, the reasons she keeps away "
               + "have gone quiet, and nothing shows."
@@ -642,7 +702,12 @@ public static class AgendaStoryletConverter
                         [
                             "fact('advance-refused', {a: wife, b: other, beat: 'agenda:keep-distance'}, "
                             + "channel: 'Private')",
-                            "add(agent(wife).affect.tension, 4)",
+                            // REFUSAL-WEAR (2026-11-22): the +4 tension a refusal costs is no longer written here.
+                            // The refusal's affect cost (+4 tension / +3 thrill / +2 arousal), its decay back to her
+                            // pre-refusal baseline and the pair's wear are ONE engine rule (BeatBookkeeping), so every
+                            // refused crossing — this beat, a ladder rung, a theme spark — raises her the same way and
+                            // is journaled by the same delta. Writing it here too would double the tension on this one
+                            // family and leave the others at zero.
                             "add(agent(wife).affect.confidence, -2)",
                         ],
                         // A non-landing ATTEMPT branch's contract carries the qualified attempt, not the situation
@@ -730,18 +795,32 @@ public static class AgendaStoryletConverter
     /// is 0.40-0.80 - below the devoted wife's 0.83-0.93 draw and above the middle profile's 0.575. See
     /// <c>LadderConverter.LadderWillingnessHighResistance</c> for the derivation. This converter's band is unchanged.
     /// </para>
+    /// <para>
+    /// <b>REFUSAL-WEAR &amp; NEGLECT-CRACK (2026-11-22): the gate is no longer only the resistance band.</b> The effective
+    /// gate is <see cref="ResistanceGate.Apply"/>: the band above PLUS <c>min(dyad(wife, other).refusalWear / 100 x 0.5,
+    /// 0.45)</c> and <c>min(agent(wife).need.attentionDeficit / 100 x 0.2, 0.20)</c>, clamped to 0.95. The measured devoted
+    /// wife (resistance 0.894) had a base gate of 0.03, which is why every temptation refused; the wear she accrues by
+    /// refusing and the deficit the oblivious husband builds are what can open it across a night (up to 0.65 with both
+    /// caps, 0.95 only when the base band is open as well). The appetite is still the multiplier and is unchanged, so
+    /// nothing about her character moved - only what the night has done to the pair.
+    /// </para>
     /// </summary>
-    private static string WillingnessAwareCrossingPropensity(string appetite, string role)
+    private static string WillingnessAwareCrossingPropensity(string appetite, string role, string partner)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(appetite);
         ArgumentException.ThrowIfNullOrWhiteSpace(role);
+        ArgumentException.ThrowIfNullOrWhiteSpace(partner);
 
         var boundary = $"agent({role}).disposition.boundaryFirmness / 100";
         var conscience = $"agent({role}).disposition.conscience / 100";
         var resistance = $"(({boundary} + {conscience}) / 2)";
         var gate = $"clamp(1 - ({resistance} - {CrossingGateLowResistance}) "
             + $"/ ({CrossingGateHighResistance} - {CrossingGateLowResistance}), 0, 1)";
-        return $"clamp(({appetite}) * {gate}, 0, 1)";
+        // REFUSAL-WEAR & NEGLECT-CRACK (2026-11-22): the effective gate adds the pair's wear (cap +0.45) and her
+        // attention deficit (cap +0.20) to the base band and clamps the sum to 0.95 — one shared expression, see
+        // ResistanceGate. The appetite is still multiplied by it, so a devoted wife whose base gate is shut by her own
+        // line can be worn down across a night of refusals and an inattentive husband, but never to a certainty.
+        return $"clamp(({appetite}) * {ResistanceGate.Apply(gate, role, partner)}, 0, 1)";
     }
 
     /// <summary>
@@ -779,7 +858,11 @@ public static class AgendaStoryletConverter
             return
             [
                 "fact('told', {a: wife, b: husband}, channel: 'Private')",
-                "fact('confessed', {a: wife, b: husband}, channel: 'Private')",
+                // THE CHEATING GRADIENT (2026-11-23): her confession carries HOW MUCH of a betrayal the night was, so a
+                // confession about a blowjob records the blowjob's weight (45) instead of the binary "cheated". The
+                // commit-stage BetrayalPass adds the band and the act in words; the dimension is the monotonic highest
+                // weight she has committed (0 when nothing happened, in which case the beat is not eligible anyway).
+                "fact('confessed', {a: wife, b: husband, gravity: agent(wife).betrayalGravity}, channel: 'Private')",
             ];
         }
 
@@ -888,7 +971,15 @@ public static class AgendaStoryletConverter
             // declare the same move in the other direction (ApproachEffects), so they can fire from another room and
             // commit the walk-in instead of teleporting him or leaving him stranded (session 3d22aa48).
             Effects: ApproachEffects(spec),
-            Contract: new StoryletContract([spec.Description], BeatProhibitions, "Stop when the moment has passed.", []),
+            Contract: new StoryletContract(
+                string.Equals(spec.EntryId, "bg.notice", StringComparison.Ordinal)
+                    ? [spec.Description, NoticeClause]
+                    : [spec.Description],
+                string.Equals(spec.EntryId, "bg.notice", StringComparison.Ordinal)
+                    ? [.. BeatProhibitions, NoticeProhibition]
+                    : BeatProhibitions,
+                "Stop when the moment has passed.",
+                []),
             Tempo: "tempo.steady",
             Duration: new MinuteRange(10, 25),
             Gap: new MinuteRange(0, 0),

@@ -220,6 +220,42 @@ public sealed class DriftApplierTests
         Assert.Empty(result.DimensionUpdates);
     }
 
+    [Fact]
+    public void NoiseDrift_DecaysAtTwentyFiveAnHour_AndTheWindowAndCoverDoNotDrift()
+    {
+        // S3 (SCENE-FRAMING DESIGN E.2): the pair's own noise is the one frame dimension that moves on its own. The
+        // shipped rule is -25/hour; half an elapsed hour is -12.5.
+        var rule = RealDriftRule("drift.dyad.noise");
+        var state = DramaFixtures.State(
+            dyads:
+            [
+                new DyadRuntime(
+                    "becky",
+                    "dean",
+                    null,
+                    new SortedDictionary<string, decimal>(StringComparer.Ordinal)
+                    {
+                        ["noise"] = 80m,
+                        ["concealment"] = 50m,
+                        ["opportunity"] = 60m,
+                    }),
+            ]);
+        var bindings = DriftApplier.BindingsFor([rule], [], [state.Dyads["becky|dean"]], []);
+
+        var result = DriftApplier.Apply(
+            0.5m, [rule], bindings, DramaFixtures.View(state), 6, state.Clock.Minute, DramaFixtures.FactIds());
+
+        var update = Assert.Single(result.DimensionUpdates);
+        Assert.Equal("dyad.becky|dean.noise", update.Path);
+        Assert.Equal(67.5m, update.After);
+
+        // There is deliberately no drift rule for the window or the cover.
+        Assert.False(File.Exists(Path.Combine(
+            TestRepositoryRoot.Find(), "content", "drama", "DriftRule", "drift.dyad.opportunity.md")));
+        Assert.False(File.Exists(Path.Combine(
+            TestRepositoryRoot.Find(), "content", "drama", "DriftRule", "drift.dyad.concealment.md")));
+    }
+
     private static DriftRuleEntry RealDriftRule(string id)
     {
         var entry = ContentPackFormat.ReadEntry(File.ReadAllText(Path.Combine(

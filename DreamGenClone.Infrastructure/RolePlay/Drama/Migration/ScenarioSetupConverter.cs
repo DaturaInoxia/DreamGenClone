@@ -34,10 +34,16 @@ public static class ScenarioSetupConverter
     /// A5-02: what is true of The Party's setting at EVERY beat, not only in the prologue. The authored opening is a
     /// prologue must-include only, so without this the "party has just begun" situation is gone by step 2 and the next
     /// scene writes the party as ending. Kept to one short sentence pair because it is rendered in every render prompt.
+    /// <para>
+    /// THE ARRIVAL PROLOGUE (2026-11-23): the anchor no longer says the couple are upstairs in the guest room — that one
+    /// sentence was the setting the measured night kept writing even after the prologue, and it is the room the three
+    /// were stranded in. The anchor now says what the night is: the couple have just arrived and the party is going on.
+    /// </para>
     /// </summary>
     internal const string PartySettingAnchor =
-        "The party has just begun; guests are arriving; Ken and Becky have just come up to the guest room with their "
-        + "bags and are staying the night.";
+        "The party has just begun; guests are arriving; Ken and Becky have just got there with their bags and are "
+        + "staying the night. The party is going on in the living room, and the garden, the kitchen, the game room and "
+        + "the hot tub are all part of it.";
 
     /// <summary>
     /// A5-02: The Campground's standing setting. Deliberately says nothing about how many days in: the timeframe starts
@@ -47,6 +53,28 @@ public static class ScenarioSetupConverter
     internal const string CampgroundSettingAnchor =
         "The campground in the midsummer heat: Ken and Becky have the trailer to themselves, the days are long and "
         + "unstructured, and the beach, the showers and the communal fire pit are a short walk through the trees.";
+
+    /// <summary>
+    /// FINISH-SYSTEM-DESIGN decision 12 / S1b: the scene END predicate, authored ONCE as pack data (no code constant, no
+    /// new content kind). It is HER terms only until S4 (decision 16): <c>agent(other).affect.arousal</c> has no writer
+    /// after genesis, so a male term would make the boundary depend on a draw that never moves.
+    /// <para>
+    /// The shipped numbers, which the boundary tests pin: wife arousal 25 / oversensitivity 0 does NOT close; wife arousal
+    /// 20 / oversensitivity 0 DOES.
+    /// </para>
+    /// </summary>
+    internal const string SceneSatiety =
+        "agent(wife).affect.oversensitivity >= 75 or agent(wife).affect.arousal <= 20"
+        // THE CHEATING GRADIENT (2026-11-23): a hand or mouth finish ENDS the encounter. The operator's model is that
+        // those acts stand as complete scenes, not as rungs on the way to intercourse - so the boundary closes the scene
+        // on the step that commits one, and the escalation reservation treats that finish as the scene's ceiling (see
+        // StoryletSelector.EscalationReservationCeilingReached). `beats_since(...) == 0` is "committed this step", the
+        // non-temporal read: a finish from an earlier beat leaves a later scene alone. Her own finish counts as well as
+        // his; grinding and penetrative deliberately do not (they were never the lesser acts).
+        + " or beats_since(fact('finish', {a: other, act: 'manual'}), none: 9999) == 0"
+        + " or beats_since(fact('finish', {a: other, act: 'oral'}), none: 9999) == 0"
+        + " or beats_since(fact('finish', {a: wife, act: 'manual'}), none: 9999) == 0"
+        + " or beats_since(fact('finish', {a: wife, act: 'oral'}), none: 9999) == 0";
 
     public static async Task<IReadOnlyList<ContentPackEntry>> ConvertAsync(
         SqliteConnection connection,
@@ -103,6 +131,13 @@ public static class ScenarioSetupConverter
         var presence = BuildPresence(spec, cast, locations);
         var premise = BuildPremise(spec, row);
 
+        // THE ARRIVAL PROLOGUE (2026-11-23): the authored opening text can be overridden by the spec, because the legacy
+        // row's opening (upstairs in the guest room) is exactly the situation the measured default night could not leave.
+        // The override is authored data, never a runtime special case: a scenario with no override keeps its row's
+        // opening verbatim, and the prologue's PLACE needs no override (the Party's row names none, so the prologue opens
+        // where the first principal starts).
+        var openingText = spec.OpeningTextOverride is { } overrideText ? overrideText : opening.Text;
+
         var payload = new ScenarioSetup(
             TimeframeId: spec.TimeframeId,
             WritingStyleId: spec.WritingStyleId,
@@ -127,10 +162,19 @@ public static class ScenarioSetupConverter
             SettingAnchor: SettingAnchorOf(spec),
             Premise: premise,
             OpeningTitle: opening.Title,
-            OpeningText: opening.Text,
+            OpeningText: openingText,
             OpeningLocationId: opening.LocationId,
             OpeningGuidanceText: opening.Guidance,
-            PrologueAspects: spec.PrologueAspects);
+            PrologueAspects: spec.PrologueAspects,
+            // S1b: the scene end predicate travels with the scenario, so a scenario can tune it; both registered
+            // scenarios currently author the shipped her-terms-only expression.
+            SceneSatiety: SceneSatiety,
+            // S2: the ambient environments and the always-matching default (declared last).
+            Environments: BuildEnvironments(spec),
+            DefaultEnvironmentId: spec.DefaultEnvironmentId,
+            // THE PARTY AS CONCURRENT ARENAS (2026-11-23): the evening's timetable. Absent (not empty) for a scenario that
+            // declares none, so that scenario's payload is byte-identical to the pre-arena shape.
+            Activities: BuildActivities(spec));
 
         return new ContentPackEntry(
             CatalogKinds.ScenarioSetup,
@@ -335,10 +379,155 @@ public static class ScenarioSetupConverter
                 location.LegacyLocationId,
                 location.Privacy,
                 location.Adjacent,
-                description));
+                description,
+                // S2 (SCENE-FRAMING DESIGN E.1(a)): the six place affordances are authored on every location spec. A spec
+                // that leaves one out is a named conversion failure - never a default, because a defaulted affordance is
+                // a place the scene brief silently mis-reads.
+                Surfaces: RequireAffordance(spec, location.Id, "surfaces", location.Surfaces),
+                UndressLimit: RequireAffordance(spec, location.Id, "undressLimit", location.UndressLimit),
+                Facilities: RequireAffordance(spec, location.Id, "facilities", location.Facilities),
+                Sound: RequireAffordance(spec, location.Id, "sound", location.Sound),
+                WalkIn: location.WalkIn
+                    ?? throw ConfigError(
+                        $"location '{location.Id}' of scenario '{spec.ScenarioId}' authors no walk-in reading; the place "
+                        + "affordances are required and never defaulted."),
+                Opportunity: RequireAffordance(spec, location.Id, "opportunity", location.Opportunity),
+                // 2026-11-21: whose room the place is. Required like the six affordances, because the escalation's
+                // private relocation ranks the place by suitability for the affair and an absent owner would be a guess.
+                OwnerRole: RequireAffordance(spec, location.Id, "ownerRole", location.OwnerRole)));
         }
 
         return locations;
+    }
+
+    /// <summary>
+    /// THE PARTY AS CONCURRENT ARENAS (2026-11-23): the authored activity schedule. A spec with none produces a null
+    /// list (the field is absent from the payload), and a spec that authors a place or a role the setup does not have is
+    /// a named failure: a schedule that names a room nobody can stand in is worse than no schedule.
+    /// </summary>
+    private static IReadOnlyList<ActivityArena>? BuildActivities(ScenarioConversionSpec spec)
+    {
+        if (spec.Activities is null || spec.Activities.Count == 0)
+        {
+            return null;
+        }
+
+        var activities = new List<ActivityArena>(spec.Activities.Count);
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        var castRoles = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var member in spec.Cast)
+        {
+            castRoles.Add(EngineRoleOf(member));
+        }
+
+        var places = new HashSet<string>(spec.Locations.Select(location => location.Id), StringComparer.Ordinal);
+        foreach (var activity in spec.Activities)
+        {
+            if (!ids.Add(activity.Id))
+            {
+                throw ConfigError(
+                    $"scenario '{spec.ScenarioId}' declares activity '{activity.Id}' more than once.");
+            }
+
+            if (!places.Contains(activity.LocationId))
+            {
+                throw ConfigError(
+                    $"scenario '{spec.ScenarioId}' schedules activity '{activity.Id}' in '{activity.LocationId}', which "
+                    + "the setup does not declare.");
+            }
+
+            foreach (var role in activity.ExpectedRoles)
+            {
+                if (string.Equals(role, "guests", StringComparison.Ordinal) || castRoles.Contains(role))
+                {
+                    continue;
+                }
+
+                throw ConfigError(
+                    $"scenario '{spec.ScenarioId}' schedules activity '{activity.Id}' expecting '{role}', which is "
+                    + "neither a cast role nor the ambient role 'guests'.");
+            }
+
+            activities.Add(new ActivityArena(
+                activity.Id,
+                activity.Label,
+                activity.LocationId,
+                activity.OpenMinute,
+                activity.CloseMinute,
+                activity.ExpectedRoles,
+                activity.Tags,
+                activity.Draw,
+                activity.PassProse));
+        }
+
+        return activities;
+    }
+
+    /// <summary>The engine role a cast spec binds (the same mapping the converted setup uses).</summary>
+    private static string EngineRoleOf(ScenarioCastSpec member)
+    {
+        if (string.Equals(member.ExpectedLegacyRole, CharacterRoleCatalog.Wife, StringComparison.Ordinal))
+        {
+            return "wife";
+        }
+
+        if (string.Equals(member.ExpectedLegacyRole, CharacterRoleCatalog.Husband, StringComparison.Ordinal))
+        {
+            return "husband";
+        }
+
+        if (string.Equals(member.ExpectedLegacyRole, CharacterRoleCatalog.TheOtherMan, StringComparison.Ordinal))
+        {
+            return "other";
+        }
+
+        return "background";
+    }
+
+    /// <summary>One authored affordance, or a named conversion failure when the spec leaves it out.</summary>
+    private static T RequireAffordance<T>(ScenarioConversionSpec spec, string locationId, string field, T? value)
+        where T : class
+        => value ?? throw ConfigError(
+            $"location '{locationId}' of scenario '{spec.ScenarioId}' authors no '{field}'; the place affordances are "
+            + "required and never defaulted (SCENE-FRAMING DESIGN E.1(a)).");
+
+    /// <summary>
+    /// S2 (SCENE-FRAMING DESIGN E.1(b)): the scenario's environment declarations. A scenario with none, or with a default
+    /// that is not the last declaration, is a named conversion failure: the frame never falls back to a silent default.
+    /// </summary>
+    private static IReadOnlyList<ScenarioEnvironment> BuildEnvironments(ScenarioConversionSpec spec)
+    {
+        var specs = spec.Environments;
+        if (specs is null || specs.Count == 0)
+        {
+            throw ConfigError(
+                $"scenario '{spec.ScenarioId}' declares no environments; every scene happens in one, and the frame does not "
+                + "invent an ambient state.");
+        }
+
+        var environments = new List<ScenarioEnvironment>(specs.Count);
+        foreach (var environment in specs)
+        {
+            environments.Add(new ScenarioEnvironment(
+                environment.Id,
+                environment.Label,
+                environment.Traffic,
+                environment.Discretion,
+                environment.Opportunity,
+                environment.When,
+                environment.Description));
+        }
+
+        var defaultId = spec.DefaultEnvironmentId;
+        if (string.IsNullOrWhiteSpace(defaultId)
+            || !string.Equals(environments[^1].Id, defaultId, StringComparison.Ordinal))
+        {
+            throw ConfigError(
+                $"scenario '{spec.ScenarioId}' declares default environment '{defaultId ?? "(none)"}', which is not its last "
+                + "declared environment; the always-matching default must come last because the first match wins.");
+        }
+
+        return environments;
     }
 
     /// <summary>

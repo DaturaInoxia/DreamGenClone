@@ -505,6 +505,7 @@ internal static class DramaRunner
                 HeadStateHash = null,
                 ProjectionStepIndex = -1,
                 CompletionJson = null,
+                CompletionCleared = false,
                 CreatedUtc = now,
                 UpdatedUtc = now,
             },

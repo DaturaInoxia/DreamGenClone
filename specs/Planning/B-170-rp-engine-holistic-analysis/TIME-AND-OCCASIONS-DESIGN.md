@@ -1,0 +1,332 @@
+# Time and occasions — design proposal
+
+**Status: proposed, not approved.** This records the time/timetable discussion as the *next potential change*.
+Nothing here is implemented; the engine today still advances a single absolute clock by each storylet's
+authored duration, sliced by `DramaGranularity`.
+
+---
+
+## 1. The problem
+
+The engine has a sense of time (clock, day-part, envelope, drift per hour). It is implemented rigidly:
+
+- **Every storylet declares its own duration** ("this beat is 3–8 minutes"), chosen by the content author
+  before the prose exists. A beat that turns out to be a glance costs the same as one that becomes a
+  conversation.
+- **Beats chain by duration**, so a session becomes minute-to-minute continuity. The operator does not want
+  every session to be a minute-to-minute continuation.
+- **Scale is fixed.** The Party's timeframe is 960 minutes; the Campground spans days. One clock at minute
+  resolution cannot serve both — drift per hour over a summer is meaningless, and the intensity envelope
+  assumes a single night.
+- **Scenario shape leaks into code.** Different spans risk meaning different engine behaviour, which is
+  exactly what must not happen: a one-night party, a weekend party, a 14-day campground and an open-ended
+  "their life over time" scenario should be *scenario declarations*, not engine modes.
+
+The operator's framing: *"one beat can be 10 seconds or 10 hours of time depending on how it is written, how
+it flows from the previous beats, and where the story is going"* — and *"the timetable gives the clock and
+the place, but the chooser decides which activities actually get played beats and which pass in a sentence"*.
+
+---
+
+## 2. Principles
+
+1. **Time is relative, but the clock is real.** The clock stays authoritative — drift, envelope, frame
+   windows and memory all read it. What becomes flexible is *how much* it advances per beat.
+2. **The timetable gives the clock and the place; the chooser decides what is played.** The scenario declares
+   what the social world is doing. The engine decides which of those get real beats and which pass in a
+   sentence.
+3. **No scenario redesigns the engine.** A night, a weekend, fourteen days and an open-ended life are the same
+   schema with different declarations.
+4. **Beats may jump.** A beat can consume its band (a kiss, a conversation) or carry an explicit
+   `time-skip` ("the next morning", "a week later"). Jumps are first-class, not exceptions.
+5. **Passing is cheap but not empty.** A passed slot advances the clock and writes one or two low-resolution
+   facts, so later beats can refer to it. A night where the meal happened and nobody remembers eating is a
+   bug.
+6. **No phases** (D-06). No runtime theme selection/lock (A-39). This design must not reintroduce either.
+
+---
+
+## 3. The model
+
+### 3.1 Three tiers of time
+
+| tier | resolution | advances by | read by |
+|---|---|---|---|
+| **Calendar** | day, day-part | slot transitions, scene spans, explicit skips | drift (per day/hour), envelope, frame, arcs' ageing, memory |
+| **Scene clock** | minutes | beats inside a scene | intensity/heat, frame urgency, refractory (beats), scene budget |
+| **Beat duration** | seconds to hours | authored band + the prose | the scene clock |
+
+Scene minutes never leak into the calendar. At scene close, the calendar advances by the scene's span or by a
+declared skip. This is what preserves the party's 8:17pm-to-3am texture *and* works over a summer.
+
+### 3.2 Chapters / occasions
+
+A **chapter** is the unit of play: a slot, a day, a weekend. Scenarios declare either fixed chapters
+("three nights") or a **schedule** that generates them indefinitely (`span = open`, a weekly rhythm:
+workdays, evenings, weekends, seasonal events).
+
+An **occasion** is the next thing happening: *"Tuesday evening, both home"*, *"Saturday afternoon, she is in
+the garden and he is at the golf club"*, *"the work Christmas party"*. The engine loops occasion → scenes →
+skip.
+
+### 3.3 The timetable entry
+
+Authored data, not code:
+
+```json
+{ "id": "hot-tub", "label": "The hot tub",
+  "start": 1360, "duration": { "min": 40, "max": 90 },
+  "locations": ["hot-tub"],
+  "expectedRoles": ["wife", "other"],
+  "tags": ["water", "privacy", "partial-undress"],
+  "spine": false, "weight": 0.9 }
+```
+
+- **durationRange** — the slot's natural span; also the frame's window.
+- **locations** — where it happens, so movement into the slot has a cause instead of a privacy sort.
+- **expectedRoles** — who the timetable expects; actual attendance is state's business.
+- **tags** — what beats make sense here, so the pool is contextual.
+- **spine** — slots the night needs to make sense (arrival, the meal, the last guests); may pass quickly but
+  must not vanish.
+- **weight** — how much story the slot can carry when nothing else decides.
+
+### 3.4 The chooser's verdicts
+
+For the current slot:
+
+| verdict | what happens | cost |
+|---|---|---|
+| **play** | the slot opens a scene and receives real beats | full render per beat |
+| **pass** | one sentence, clock advances, low-resolution facts recorded | a fragment, not a scene |
+| **skip** | it did not happen (the games never started) | a fact, if it matters |
+| **deviate** | play — but not where or with whom the timetable said (the buffet plays; she is in the garden) | normal play, rerouted |
+
+### 3.5 What decides play versus pass
+
+A small, journaled score of four terms — a threshold, not a second director:
+
+1. **storyFit** — does a live theme or the next arc milestone have something to do here? Exhibitionism wants a
+   display opportunity; public-facade wants both men present; discovery wants evidence.
+2. **opportunity** — are the expected roles actually present, with the window the slot implies?
+3. **novelty** — do not play the same slot twice unchanged.
+4. **pacing** — `Collapse` biases toward passing (montage the evening, play the turn); `PlayOut` biases toward
+   playing every slot.
+
+Verdicts: above X → play; below → pass; below Y → skip. Journaled with the reason so the Director panel can
+say *"passed the games — nothing had a stake in them"*.
+
+### 3.6 Time arithmetic
+
+- **Played slot**: the clock enters the slot and advances by the beats' cumulative durations; the scene may
+  outlive the slot (a hot-tub scene running past the dancing is correct). The timetable then has less to say.
+- **Passed slot**: the clock jumps to the slot's end.
+- **Skipped slot**: the clock still reaches the next slot; the gap is the passage of time.
+- **Between slots**: nothing — the timetable is contiguous, which prevents minute-to-minute continuity
+  without needing a separate skip mechanism.
+- **Explicit `time-skip`**: a beat may advance the calendar by a stated amount outside its band; it closes the
+  scene and applies drift for the elapsed time.
+
+---
+
+## 4. Example data
+
+### 4.1 The Party — one night, slot by slot
+
+```json
+{ "id": "programme.party-evening", "label": "The Party",
+  "span": "single-night", "chapterUnit": "slot",
+  "clock": { "start": 1140, "end": 1500 },
+  "slots": [
+    { "id": "arrival",     "start": 1140, "duration": { "min": 40, "max": 70 },
+      "locations": ["living-room", "garden", "kitchen"],
+      "expectedRoles": ["wife", "husband", "other", "guests"],
+      "tags": ["social", "drinks", "arrival"], "spine": true, "weight": 0.5 },
+    { "id": "buffet",      "start": 1215, "duration": { "min": 40, "max": 60 },
+      "locations": ["living-room", "kitchen"],
+      "expectedRoles": ["wife", "husband", "other", "guests"],
+      "tags": ["food", "social", "table"], "spine": true, "weight": 0.7 },
+    { "id": "games",       "start": 1270, "duration": { "min": 30, "max": 50 },
+      "locations": ["living-room"], "expectedRoles": ["guests", "wife", "other"],
+      "tags": ["games", "social", "audience"], "weight": 0.6 },
+    { "id": "cards",       "start": 1315, "duration": { "min": 30, "max": 60 },
+      "locations": ["game-room"], "expectedRoles": ["husband", "guests", "other"],
+      "tags": ["cards", "distraction", "male-bonding"], "weight": 0.5 },
+    { "id": "hot-tub",     "start": 1360, "duration": { "min": 40, "max": 90 },
+      "locations": ["hot-tub"], "expectedRoles": ["wife", "other"],
+      "tags": ["water", "privacy", "partial-undress"], "weight": 0.9 },
+    { "id": "dancing",     "start": 1420, "duration": { "min": 30, "max": 45 },
+      "locations": ["living-room"], "expectedRoles": ["guests", "wife", "husband", "other"],
+      "tags": ["dancing", "social", "proximity"], "weight": 0.7 },
+    { "id": "last-guests", "start": 1465, "duration": { "min": 25, "max": 40 },
+      "locations": ["living-room", "hallway"], "expectedRoles": ["wife", "husband"],
+      "tags": ["goodbyes", "social"], "spine": true, "weight": 0.4 }
+  ] }
+```
+
+What the slots do: `cards` puts the husband in the game room and leaves her free — the timetable creates the
+opportunity without scripting it. `hot-tub` is the only slot expecting the pair alone.
+
+### 4.1b The night and the morning — two slots the programme is missing
+
+**Operator's design (2026-11-25), recorded not yet built.** The Party programme above ends at 01:00 and has no
+late-night slot and no breakfast slot. Both are needed, and both are *occasions with possibilities*, never
+prescriptions:
+
+```json
+{ "id": "late-night", "start": 1560, "duration": { "min": 180, "max": 240 },
+  "locations": ["guest-room", "den", "hot-tub"],
+  "expectedRoles": ["wife", "other", "husband"],
+  "tags": ["private", "night", "unhurried", "full-ladder"],
+  "environment": "house-asleep",
+  "opportunity": "long", "spine": false, "weight": 0.9 },
+
+{ "id": "breakfast", "start": 1860, "duration": { "min": 60, "max": 90 },
+  "locations": ["kitchen", "living-room"],
+  "expectedRoles": ["wife", "husband", "other", "guests"],
+  "tags": ["morning", "reality", "consequence", "closing"],
+  "opportunity": "brief", "spine": true, "weight": 0.6 }
+```
+
+**`late-night` (02:00–06:00) is where the full ladder belongs.** The house is quiet, the guests are gone or
+sleeping off the drink, and nobody is coming down the hall. It is the one slot that admits an *unhurried*
+scene rather than a stolen one.
+
+What may happen there — **possibilities, not a script**:
+
+- a threesome in the guest room, or the cuck slant on it (he present, excluded, or directing);
+- Ken leaves because he cannot handle the two of them together;
+- she leaves the room to go and find Dean;
+- Ken waves it off — *"have fun"*, *"whatever, I don't care"*;
+- Ken pretends not to notice, or goes to listen at the door, or watches secretly.
+
+Each of those is a different night, and the choice must come from the characters (their dispositions, their
+state, and what the earlier beats earned) — not from the slot.
+
+**`breakfast` (07:00–09:00) is the reality slot.** Everyone is up, the party is over, the house is being
+cleaned, and what happened is now a thing in daylight. It is where the premise's own stake pays out — *"still
+true at breakfast"* — and it doubles as the night's **horizon**: the scenario should be able to end here, with
+or without a finish.
+
+**Implications for the engine:** `late-night` gives the ladder a legitimate place to run long, and `breakfast`
+gives the night an end (see D-052). Neither is a fix on its own: the loop is caused by selection and state,
+not by a missing slot — but with these two, a long intimate scene has a *designated* time and the night has
+somewhere to arrive.
+
+### 4.2 The Campground — a day template plus overrides
+
+
+```json
+{ "id": "programme.campground-days", "label": "Campground — fourteen days",
+  "span": "days", "days": 14, "chapterUnit": "day", "dayStart": 420,
+  "slots": [
+    { "id": "morning", "start": 420, "duration": { "min": 60, "max": 90 },
+      "locations": ["trailer-home", "activity-area"], "expectedRoles": ["wife", "husband"],
+      "tags": ["routine", "breakfast"], "spine": true, "weight": 0.4 },
+    { "id": "lake",    "start": 540, "duration": { "min": 120, "max": 180 },
+      "locations": ["beach"], "expectedRoles": ["wife", "other"],
+      "tags": ["water", "sun", "privacy"], "weight": 0.8 },
+    { "id": "chores",  "start": 780, "duration": { "min": 90, "max": 120 },
+      "locations": ["bathhouse", "showers", "shed"], "expectedRoles": ["wife"],
+      "tags": ["routine", "facilities"], "weight": 0.5 },
+    { "id": "campfire","start": 1140, "duration": { "min": 90, "max": 150 },
+      "locations": ["fire-pit"], "expectedRoles": ["wife", "husband", "other"],
+      "tags": ["social", "fire", "darkness"], "spine": true, "weight": 0.8 },
+    { "id": "night",   "start": 1320, "duration": { "min": 40, "max": 120 },
+      "locations": ["trailer-home", "trailer-other"], "expectedRoles": ["wife"],
+      "tags": ["night", "privacy"], "weight": 0.9 }
+  ],
+  "overrides": {
+    "1": [{ "id": "arrival", "start": 960, "duration": { "min": 60, "max": 90 },
+            "locations": ["activity-area", "trailer-home"],
+            "expectedRoles": ["wife", "husband", "other"],
+            "tags": ["arrival", "social"], "spine": true, "weight": 0.6 }],
+    "6": [{ "id": "summer-fair", "start": 900, "duration": { "min": 180, "max": 240 },
+            "locations": ["activity-area", "beach"],
+            "expectedRoles": ["wife", "husband", "other", "guests"],
+            "tags": ["event", "crowd", "social"], "spine": true, "weight": 1.0 }]
+  } }
+```
+
+The day is the same every day — the point is that the *affair* changes across the days while the timetable
+stays constant. On day 1 he is a stranger at the fire-pit; by day 9 the `night` slot means something else and
+nothing in the data changed.
+
+---
+
+## 5. Interaction with what exists
+
+| system | effect |
+|---|---|
+| **Pacing (`DramaGranularity`)** | Collapse → montage passes; Normal → play the spine and the turn; PlayOut → play most slots |
+| **Scene boundary** | a scene opens inside a slot; separation/satiety/interruption/declared end still close it |
+| **Satiety** | unchanged; ends the scene, not the slot |
+| **Drift** | per elapsed time; a passed slot or a skip applies it at scale (a week skipped is a week of drift) |
+| **Frame / window** | the slot's `durationRange` *is* the window; the frame's urgency comes from the slot's remaining time |
+| **Interruption** | unaffected — the husband can arrive in any slot |
+| **Themes** | the live theme's arc raises `storyFit` for slots that serve it (exhibitionism → social/audience slots; public-facade → both men present) |
+| **Arcs** | milestones progress across slots and days; a multi-day scenario needs the arc to persist and age between chapters |
+| **Memory** | encounters remember their slot; a passed slot leaves low-resolution facts |
+| **Replay** | every chooser verdict and clock advance must be journaled; the clock is never re-inferred at replay |
+
+---
+
+## 6. Open decisions
+
+1. **Chapter unit per scenario** (night / day / week / open) — declared, not assumed. Recommend: declared by
+   `TimeframeProfile`.
+2. **Does drift apply to skips?** Recommend yes — a six-hour skip drains arousal and eases tension; otherwise
+   time is free and the clock is decorative.
+3. **Can a scene cross slots?** Recommend yes: the scene lives by the story; the timetable simply has less to
+   say afterwards.
+4. **Who owns deviation?** Recommend: the prose proposes, the chooser accepts or refuses, and a refusal is
+   journaled rather than fought.
+5. **Can a passed slot be reopened as a flashback?** Recommend no — it stays a memory.
+6. **Minimum spine:** should the chooser be forced to play the first and last slot of a programme? Recommend
+   yes, and no other forcing.
+7. **Open-ended spans** (`span = open`): a weekly rhythm generating occasions indefinitely, with the chooser
+   preferring occasions that serve the live theme and the next milestone. Recommend yes — it is the same
+   mechanism with a different declaration.
+8. **Beat duration band**: authored per storylet as a *band*, with the actual elapsed time read from the prose
+   (or declared by the writer as a marker) and clamped to the band. Recommend reading from the prose, with the
+   band as guardrail and the reading journalled.
+
+---
+
+## 7. Staged plan
+
+| stage | delivers | verification |
+|---|---|---|
+| **T1** | `Programme` content kind + converter; the Party and Campground timetables; the chooser with play/pass/skip at slot granularity; slot facts + clock advance | default nights: the clock follows the slots, passed slots leave facts, two seeds produce different play/pass sets |
+| **T2** | beat duration as a band + elapsed reading + explicit `time-skip`; scene clock vs calendar separation | a night where one beat skips hours, with drift applied and continuity intact; replay identical |
+| **T3** | multi-day chapters: day loop, `span = days`, day-boundary ageing of arcs and memory | campground over three days: arc milestones persist and age, drift applies per day, no scene leaks across days |
+| **T4** | `span = open` with a weekly rhythm and an occasion chooser that prefers story-relevant occasions | a life-sim run of several in-game weeks with the affair progressing and the schedule respected |
+
+Each stage: default settings, no pins, multiple seeds; the proof is the clock and the prose, not the suite.
+
+---
+
+## 8. Risks
+
+- **The clock becomes decorative** if skips do not apply drift; then "three weeks later" costs nothing.
+- **The chooser becomes a second director** — keep it to four terms and a threshold, journaled, or the engine
+  gets two competing story minds.
+- **Passed slots erode coherence** unless they leave facts; the "nobody remembers dinner" failure.
+- **Multi-day arc ageing** is untested territory: milestones that never decay make a summer feel compressed.
+- **Duration reading from prose is nondeterministic** run to run; journalling solves replay, not consistency.
+- **Slot tags fragment the beat pool**, and a fragmented pool can make selection thin in short slots — measure
+  eligible counts per slot.
+
+---
+
+## 9. Why this is the next change
+
+It is the piece the last several changes kept circling:
+
+- The **frame** already computes a window; the timetable gives it real slots instead of a place-derived guess.
+- The **scene pacing** already varies the beat count; the chooser decides *which* scenes are worth playing.
+- The **themes** need occasions to act in; a live theme raising `storyFit` for its kind of slot is the
+  mechanism that makes themes visible in play.
+- The **scenarios** need to differ by declaration; a timetable is data, not engine code.
+
+And it fixes the operator's core complaint about time: a beat can be ten seconds or ten hours because the
+prose and the slot say so, while the clock stays authoritative for everything that reads it.

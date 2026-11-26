@@ -64,6 +64,9 @@ public static class DramaLocationsProjector
             .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
 
         var linkedIds = new HashSet<string>(StringComparer.Ordinal);
+        // The nodes the SCENARIO links directly, as opposed to descendant asset spaces discovered below them. Only a
+        // directly linked place must be authored in the setup; a descendant with no authored place is not a Drama place.
+        var directlyLinked = new HashSet<string>(StringComparer.Ordinal);
         foreach (var location in scenario.Locations)
         {
             if (string.IsNullOrWhiteSpace(location.LocationNodeId))
@@ -79,6 +82,7 @@ public static class DramaLocationsProjector
             }
 
             linkedIds.Add(node.Id);
+            directlyLinked.Add(node.Id);
         }
 
         // Include every descendant of a linked node: sub-spaces are part of the scenario's place even though they are
@@ -148,6 +152,27 @@ public static class DramaLocationsProjector
             }
 
             idByNodeId[node.Id] = id;
+            // S2 (SCENE-FRAMING DESIGN E.1(a)): the place's six affordances are AUTHORED on the setup's location payload,
+            // not on the asset tree; the projection carries them across. The setup is the scenario's authored list of
+            // places, so an asset node with no authored counterpart is not a Drama place at all and is not projected - a
+            // descendant asset space (a bunkie inside a linked camping area) has no privacy, no affordances and no start
+            // presence. An asset location the SCENARIO ITSELF links, however, must be authored: a linked place with no
+            // affordances is a named failure, because the brief must never read a defaulted surface or undress limit.
+            var authored = AuthoredLocation(baseSetup, id, node.ScenarioLocationId);
+            if (authored is null)
+            {
+                if (directlyLinked.Contains(node.Id))
+                {
+                    throw ConfigError(
+                        $"Asset location '{node.Id}' ('{node.Name}') is linked by the scenario and projects to Drama location "
+                        + $"'{id}', which the authored ScenarioSetup does not describe; its place affordances (surfaces, "
+                        + "undressLimit, facilities, sound, walkIn, opportunity) have no author. Add the location to the "
+                        + "scenario's setup with its affordances.");
+                }
+
+                continue;
+            }
+
             projected.Add(new LocationDefinition(
                 id,
                 LabelFor(node, byId, nameCounts),
@@ -157,14 +182,40 @@ public static class DramaLocationsProjector
                 description,
                 string.IsNullOrWhiteSpace(node.VoyeurNarrativeDescription)
                     ? null
-                    : node.VoyeurNarrativeDescription.Trim()));
+                    : node.VoyeurNarrativeDescription.Trim(),
+                Surfaces: authored.Surfaces,
+                UndressLimit: authored.UndressLimit,
+                Facilities: authored.Facilities,
+                Sound: authored.Sound,
+                WalkIn: authored.WalkIn,
+                Opportunity: authored.Opportunity,
+                // 2026-11-21: whose room the place is. It is authored on the setup like the six affordances, and the
+                // resolved setup snapshot (which is what a session runs against) must carry it: without the copy every
+                // projected place was "unowned" and the escalation's suitability ranking silently fell back to privacy.
+                OwnerRole: authored.OwnerRole));
         }
 
         // Explicit adjacency or the parent/children tree. The engine does not consume adjacency yet; carrying it keeps
         // the editor and future movement work aligned without making it a session requirement.
         for (var i = 0; i < projected.Count; i++)
         {
-            var node = nodes[i];
+            var projectedId = projected[i].Id;
+            SceneAsset? node = null;
+            foreach (var candidate in nodes)
+            {
+                if (idByNodeId.TryGetValue(candidate.Id, out var mapped)
+                    && string.Equals(mapped, projectedId, StringComparison.Ordinal))
+                {
+                    node = candidate;
+                    break;
+                }
+            }
+
+            if (node is null)
+            {
+                continue;
+            }
+
             var explicitAdjacent = ParseAdjacent(node.DramaAdjacentJson);
             var adjacent = explicitAdjacent is not null
                 ? explicitAdjacent
@@ -215,8 +266,41 @@ public static class DramaLocationsProjector
         return baseSetup with { Locations = projected };
     }
 
-    private static IReadOnlyList<string>? ParseAdjacent(string? json)
+    /// <summary>
+    /// The authored setup location a projected asset location maps onto: by Drama id first (the asset's
+    /// <c>DramaLocationId</c> is the authored id), then by the scenario location id it carries
+    /// (<see cref="LocationDefinition.LegacyLocationId"/>). Null means the setup does not describe this place at all.
+    /// </summary>
+    private static LocationDefinition? AuthoredLocation(
+        ScenarioSetup baseSetup,
+        string dramaId,
+        string? scenarioLocationId)
     {
+        foreach (var location in baseSetup.Locations)
+        {
+            if (string.Equals(location.Id, dramaId, StringComparison.Ordinal))
+            {
+                return location;
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(scenarioLocationId))
+        {
+            return null;
+        }
+
+        foreach (var location in baseSetup.Locations)
+        {
+            if (string.Equals(location.LegacyLocationId, scenarioLocationId, StringComparison.Ordinal))
+            {
+                return location;
+            }
+        }
+
+        return null;
+    }
+
+    private static IReadOnlyList<string>? ParseAdjacent(string? json)    {
         if (string.IsNullOrWhiteSpace(json))
         {
             return null;

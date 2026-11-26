@@ -372,6 +372,11 @@ internal static class FirstRunFixture
         await SeedAsync(db, CatalogKinds.TimeframeProfile, TimeframeId, DramaFixtures.Timeframe(spanMinutes: 30), "Global");
         await SeedAsync(db, CatalogKinds.WritingStyle, WritingStyleId, WritingStyle(), "Global");
         await SeedAsync(db, CatalogKinds.TempoBounds, TempoId, Tempo(), "Global");
+        // S2: the authored pacing table (a step cannot build the scene brief without it).
+        foreach (var (id, payload) in DramaFixtures.PacingBudgets())
+        {
+            await SeedAsync(db, CatalogKinds.PacingBudget, id, payload, "Global");
+        }
         await SeedAsync(db, CatalogKinds.VerifierPolicy, VerifierPolicyId, VerifierPolicy(), "Global");
 
         for (var rung = 1; rung <= 5; rung++)
@@ -420,11 +425,11 @@ internal static class FirstRunFixture
             TendencyInfluenceCap: 0.5m,
             GenesisClickSpread: 10m,
             MaxRepairsGenesis: 1,
-            SectionBudgets: new SectionBudgets(20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000),
+            SectionBudgets: new SectionBudgets(20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000),
             ChannelFormat: new ChannelFormat("public", "covert", "private"),
             ModelSeeds: [],
             AutoPlay: new AutoPlay(10),
-            SessionDefaults: new SessionDefaults(0m, 1m, 1, 5, GenesisMode.Review));
+            SessionDefaults: new SessionDefaults(0m, 1m, 1, 5, GenesisMode.Review), CloseExtraction: false);
 
     private static WritingStyle WritingStyle()
         => new(["keep the prose tactile"], "third", "past", ["purple prose"]);

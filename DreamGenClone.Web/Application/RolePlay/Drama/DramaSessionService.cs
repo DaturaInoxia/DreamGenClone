@@ -60,6 +60,12 @@ public sealed class DramaSessionService : IDramaSessionService
     public Task<DramaAutoPlayResult> PlayToEndAsync(string sessionId, CancellationToken cancellationToken = default)
         => _steps.PlayToEndAsync(sessionId, cancellationToken);
 
+    public Task<DramaStepResult> EndSessionAsync(string sessionId, CancellationToken cancellationToken = default)
+        => _steps.EndSessionAsync(sessionId, cancellationToken);
+
+    public Task<DramaSessionRecord> ResumeAsync(string sessionId, CancellationToken cancellationToken = default)
+        => _steps.ResumeAsync(sessionId, cancellationToken);
+
     public Task<DramaStepResult> RetryProseAsync(
         string sessionId,
         int stepIndex,

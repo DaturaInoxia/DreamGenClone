@@ -172,6 +172,34 @@ public static class EventTypeConverter
     private const OutcomeClass DefaultOutcome = OutcomeClass.Crossing;
 
     /// <summary>
+    /// GENESIS-PROPOSABLE (2026-11-24): the legacy semantic events that describe a character's HISTORY rather than a
+    /// moment of the scene. Genesis may propose only these (the rest of the 48 stay false). The list was taken from what
+    /// genesis actually proposed across the 112 recorded genesis calls in the dev database, keeping the standing facts and
+    /// dropping the in-scene events and readings:
+    /// <list type="bullet">
+    /// <item>the EIGHT seduction archetypes (<c>otherman-*</c>) — how the other man comes across, the largest part of what
+    /// genesis already proposes;</item>
+    /// <item>the marriage's standing temperature (<c>husband-neglect-felt</c>, <c>husband-attentive</c>);</item>
+    /// <item>her standing desire for another man (<c>wife-desire-other</c>, <c>wife-desire-others</c>);</item>
+    /// <item>the two social history details genesis proposed (<c>danced</c>, <c>drink-taken</c>).</item>
+    /// </list>
+    /// DELIBERATELY FALSE: <c>lovers-before</c> (the engine writes it from the dyad's history), <c>theme-window</c>,
+    /// <c>theme-ignited</c>, <c>prologue-aspect</c>, <c>arrived</c>, <c>noticed</c>, <c>suspected</c>,
+    /// <c>hides-knows</c>, <c>intimacy-attempt</c>, <c>tension-spike</c>, <c>secret-voyeur-watch</c>,
+    /// <c>loyalty-reaffirmed</c>, <c>guilt-recommitment</c>, <c>guilt-suppressed</c>, <c>boundary-asserted</c>,
+    /// <c>desire-spoken</c> and <c>lying-to-husband</c>: those are engine bookkeeping or in-scene acts the extraction model
+    /// or a storylet writes, never something a character asserts about the past.
+    /// </summary>
+    private static readonly HashSet<string> GenesisProposableEventIds = new(StringComparer.Ordinal)
+    {
+        "otherman-charmer", "otherman-competent", "otherman-confidante", "otherman-dominant",
+        "otherman-mysterious", "otherman-protector", "otherman-situational", "otherman-tease",
+        "husband-neglect-felt", "husband-attentive",
+        "wife-desire-other", "wife-desire-others",
+        "danced", "drink-taken",
+    };
+
+    /// <summary>
     /// Content a generated <c>FactType</c> carries BEYOND its legacy stat mapping. The crossover fix: a charged moment
     /// (<c>tension-spike</c>) must leave a mark on the two dimensions that actually gate willingness - the line she has
     /// drawn (<c>disposition.boundaryFirmness</c>) and the cost of crossing it (<c>disposition.conscience</c>) - not only
@@ -340,15 +368,44 @@ public static class EventTypeConverter
 
         var outcome = OutcomeById.TryGetValue(eventId, out var classified) ? classified : DefaultOutcome;
         var category = TextureEventIds.Contains(eventId) ? FactCategory.Texture : FactCategory.LoadBearing;
+        var args = new List<FactArg>
+        {
+            new("a", FactArgType.Agent, true),
+            new("b", FactArgType.Agent, true),
+        };
+
+        // S4 (SCENE-FRAMING DESIGN D.2): `near-discovery` gains the optional evidence argument. Before it, "he heard them
+        // and did not see them" and "he saw them and they did not notice" were the same fact, the extraction hint could not
+        // distinguish heard from seen, and the writer could not be told to write a sound risk rather than a sight risk.
+        // The evidence is also what decides whether the near miss CLOSES the scene: `saw` does, every other key (and no
+        // key) only raises the risk (SceneBoundary, S4's path (vi)/(vii) rule).
+        if (string.Equals(eventId, "near-discovery", StringComparison.Ordinal))
+        {
+            args.Add(new FactArg(DreamGenClone.Domain.RolePlay.Drama.Journal.EvidenceScale.HowArgument, FactArgType.Text, false));
+        }
+
+        // S4: a near miss forms a SUSPICION, not a discovery. Before this influence the fact moved self-regard and desire
+        // and formed no belief at all, so "he almost caught them" left the husband exactly as ignorant as before. The
+        // proposition is `suspected`, and its confidence is scored from this fact's own `how` evidence at commit
+        // (EvidenceScale), so a sound is weaker evidence than a sighting.
+        var influence = new List<FactInfluence>();
+        if (string.Equals(eventId, "near-discovery", StringComparison.Ordinal))
+        {
+            influence.Add(new FactInfluence(
+                "a",
+                ["believe(perceiver, fact('suspected', {a: a, b: b}), value: true, confidence: 0.55, level: 1, pretence: '')"]));
+        }
+
         var payload = new FactType(
             category,
             RequireObservability(eventId),
             outcome,
-            [new FactArg("a", FactArgType.Agent, true), new FactArg("b", FactArgType.Agent, true)],
+            args,
             effects,
-            [],
+            influence,
             false,
-            description);
+            description,
+            GenesisProposable: GenesisProposableEventIds.Contains(eventId));
 
         return new ContentPackEntry(
             CatalogKinds.FactType,

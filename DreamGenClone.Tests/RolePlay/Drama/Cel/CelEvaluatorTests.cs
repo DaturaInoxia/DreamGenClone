@@ -181,6 +181,31 @@ public sealed class CelEvaluatorTests
         Assert.False(EvalBool("alone(x, y)", state));
     }
 
+    /// <summary>
+    /// S4b (2026-11-20): <c>hidden(agent)</c> answers the IN-FORCE concealment, not the existence of any concealment
+    /// fact. The fact store is append-only, so <c>exists(fact('concealed', ...))</c> stays true after a
+    /// <c>cover: 'none'</c> release; only the newest fact wins. The follow beat's gate must read the same answer the
+    /// sighting writer and the watcher pass read.
+    /// </summary>
+    [Fact]
+    public void Hidden_ReadsTheInForceConcealment_NotTheFactExistence()
+    {
+        var state = new FakeCelState();
+        state.SetPresence("ken", "hallway");
+        Assert.False(EvalBool("hidden('ken')", state));
+
+        state.AddFact("concealed", Args(("agent", "ken"), ("cover", "dark")), 100);
+        Assert.True(EvalBool("hidden('ken')", state));
+
+        // The release is a NEWER fact, so the existence query would still be true while the concealment is not.
+        state.AddFact("concealed", Args(("agent", "ken"), ("cover", "none")), 120);
+        Assert.False(EvalBool("hidden('ken')", state));
+        Assert.True(EvalBool("exists(fact('concealed', {agent: 'ken'}))", state));
+
+        var unknown = Assert.Throws<DramaConfigurationException>(() => Eval("hidden('nobody')", state));
+        Assert.Equal("DRAMA-CEL-003", unknown.Code);
+    }
+
     [Fact]
     public void Together_TruthTable_SameRoomDifferentRoomsOffStageAndUnknown()
     {

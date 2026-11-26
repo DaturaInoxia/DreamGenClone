@@ -56,6 +56,12 @@ public sealed record ExtractionPosition(
 /// is only present in the room: session <c>840bd051</c> step 17 threw <c>DRAMA-CEL-003 agent 'Ken' does not exist</c>
 /// because a <c>ladder.1a</c> beat staged for Becky and Dean was narrated with Ken watching it.
 /// </para>
+/// <para>
+/// <see cref="EstablishedDetails"/> is the committed state's own textual record — the evidence spans of the facts already
+/// in state. The observation guard reads it to answer "is this physical detail already canon?" before a Perception fact
+/// can make an incidental injury into state (2026-11-20; see <c>ObservationGrounding</c>). A condition that no earlier
+/// fact names is new even if a character mentioned it in passing.
+/// </para>
 /// </summary>
 public sealed record ExtractionRequest(
     string SessionId,
@@ -69,7 +75,16 @@ public sealed record ExtractionRequest(
     string SceneText = "",
     IReadOnlyDictionary<string, IReadOnlyList<string>>? ResolvedClauses = null,
     IReadOnlyList<LocationDefinition>? Locations = null,
-    IReadOnlyList<ExtractionPosition>? Cast = null);
+    IReadOnlyList<ExtractionPosition>? Cast = null,
+    IReadOnlyList<string>? EstablishedDetails = null,
+    /// <summary>
+    /// D-039 (2026-11-26): the clause the beat's landed outcome owed, set ONLY on the one re-ask after a READABLE answer
+    /// that carried no facts (`{"facts": []}`) on a beat the page owed an event. The first ask carries null; the re-ask
+    /// names the clause so the model is told what it was supposed to have found. It is not a repair of an unreadable
+    /// answer (that is <see cref="ExtractionCallResult.Unusable"/>) and it never reaches the state: if the second answer
+    /// is empty too, the step commits with a named <c>extractionEmpty</c> deviation.
+    /// </summary>
+    string? EmptyRetryClause = null);
 
 /// <summary>
 /// B-170 DATA-MODEL 8 / SLICE-S2 section 3: the extracted load-bearing facts plus the journal-ready call records,

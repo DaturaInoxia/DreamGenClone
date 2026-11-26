@@ -22,6 +22,8 @@ public sealed class FakeCelState : ICelState
 
     public int ClockMinute { get; set; }
 
+    public int StepIndex { get; set; }
+
     public decimal RecentTensionValue { get; set; }
 
     public void SetAgentDimension(string agentId, string dimension, decimal value)
@@ -65,11 +67,32 @@ public sealed class FakeCelState : ICelState
     public void AddFact(string factTypeId, SortedDictionary<string, object> args, int clockMinute)
         => _facts.Add(new Fact($"f{_facts.Count + 1}", factTypeId, args, "Engine", "Public", true, clockMinute, 0, false, null, null));
 
+    /// <summary>Adds a fact committed at a specific step, for the beats-since / refractory tests.</summary>
+    public void AddFactAtStep(string factTypeId, SortedDictionary<string, object> args, int clockMinute, int stepIndex)
+        => _facts.Add(new Fact($"f{_facts.Count + 1}", factTypeId, args, "Engine", "Public", true, clockMinute, stepIndex, false, null, null));
+
     public decimal AgentDimension(string agentId, string dimension)
         => _agent[$"{agentId}|{dimension}"];
 
     public decimal DyadDimension(string a, string b, string dimension)
         => _dyad[$"{a}|{b}|{dimension}"];
+
+    /// <summary>MULTIPLE OTHER MEN: the non-throwing dyad read for the selector's binding preference.</summary>
+    public bool TryDyadDimension(string a, string b, string dimension, out decimal value)
+    {
+        if (_dyad.TryGetValue($"{a}|{b}|{dimension}", out value))
+        {
+            return true;
+        }
+
+        if (_dyad.TryGetValue($"{b}|{a}|{dimension}", out value))
+        {
+            return true;
+        }
+
+        value = 0m;
+        return false;
+    }
 
     public object CoupleItem(string a, string b, string item, string? partner)
         => _couple[$"{a}|{b}|{item}|{partner}"];
@@ -122,6 +145,8 @@ public sealed class FakeCelState : ICelState
     }
 
     public bool IsPresent(string agentId) => _presence.ContainsKey(agentId);
+
+    public IReadOnlyList<Fact> AllFacts() => _facts;
 
     public bool HasAgent(string agentId)
         => _knownAgents.Contains(agentId) || _presence.ContainsKey(agentId) || _spouse.ContainsKey(agentId);

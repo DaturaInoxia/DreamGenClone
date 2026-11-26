@@ -109,6 +109,16 @@ public sealed class SceneVideoRenderingJobHandler : IDurableBackgroundJobHandler
             }
 
             var sceneLoras = DeserializeLoras(record.LoraStackJson);
+            var prompt = SceneVideoPromptTriggers.Apply(record.PromptSnapshot, sceneLoras);
+            if (!string.Equals(prompt, record.PromptSnapshot, StringComparison.Ordinal))
+            {
+                _logger.LogInformation(
+                    "Video job {JobId}: placed LoRA trigger token(s) at the start of the compiled prompt: {Tokens}.",
+                    job.Id,
+                    string.Join(", ", sceneLoras
+                        .Select(lora => lora.TriggerToken)
+                        .Where(token => !string.IsNullOrWhiteSpace(token))));
+            }
 
             // B-156: a continuation materialises its guide from the record alone - the frame extracted when the
             // operator pressed Continue, plus (for a carried track) the audio beside it. A continuation that cannot
@@ -146,7 +156,7 @@ public sealed class SceneVideoRenderingJobHandler : IDurableBackgroundJobHandler
             }
 
             var request = new SceneVideoGenerationRequest(
-                Prompt: record.PromptSnapshot,
+                Prompt: prompt,
                 References: images,
                 Width: record.Width,
                 Height: record.Height,

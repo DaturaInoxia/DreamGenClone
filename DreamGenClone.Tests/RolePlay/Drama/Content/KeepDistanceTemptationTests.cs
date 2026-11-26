@@ -3,6 +3,7 @@ using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
 using DreamGenClone.Domain.RolePlay.Drama.Genesis;
+using DreamGenClone.Domain.RolePlay.Drama.Journal;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 using DreamGenClone.Infrastructure.RolePlay.Drama.Catalog;
 using DreamGenClone.Tests.Architecture;
@@ -77,8 +78,10 @@ public sealed class KeepDistanceTemptationTests
     {
         var willing = Resolve(TwoHanderId, TwoHanderBindings, State(willing: true));
 
-        // State saturated the propensity: the crossing lands whatever the draw is.
-        Assert.Equal(1m, willing.Propensity.Raw);
+        // State saturated the propensity: the crossing lands whatever the draw is. REFUSAL-WEAR & NEGLECT-CRACK
+        // (2026-11-22): the gate's effective maximum is 0.95 (its ceiling), so a maximally willing wife's raw propensity
+        // is 1.0 x 0.95 = 0.95 — saturated above every draw the checks stream can produce, deliberately not a certainty.
+        Assert.Equal(0.95m, willing.Propensity.Raw);
         Assert.Equal("lands", willing.OutcomeId);
 
         var unwilling = Resolve(TwoHanderId, TwoHanderBindings, State(willing: false));
@@ -101,7 +104,8 @@ public sealed class KeepDistanceTemptationTests
         var willing = Resolve(WitnessedId, WitnessedBindings, State(willing: true));
         var unwilling = Resolve(WitnessedId, WitnessedBindings, State(willing: false));
 
-        Assert.Equal(1m, willing.Propensity.Raw);
+        // The gate's effective maximum is 0.95 (REFUSAL-WEAR & NEGLECT-CRACK, 2026-11-22): saturated, but never certain.
+        Assert.Equal(0.95m, willing.Propensity.Raw);
         Assert.Equal("lands", willing.OutcomeId);
         Assert.Equal(0m, unwilling.Propensity.Raw);
         Assert.Equal("falls-flat", unwilling.OutcomeId);
@@ -212,6 +216,12 @@ public sealed class KeepDistanceTemptationTests
             values[dimension] = 50m;
         }
 
+        // REFUSAL-WEAR & NEGLECT-CRACK (2026-11-22): the two engine bookkeeping accumulators the crossing gate reads.
+        // They are not RequiredAgentDimensions (genesis seeds them to 0, not from a preset), so a fixture must state
+        // them; 0 keeps this test's gate exactly where it was before the mechanism existed.
+        values[BeatBookkeeping.DeficitDimension] = 0m;
+        values[BeatBookkeeping.BumpDimension] = 0m;
+
         if (dims is not null)
         {
             foreach (var pair in dims)
@@ -254,6 +264,10 @@ public sealed class KeepDistanceTemptationTests
         {
             dims[dimension] = 50m;
         }
+
+        // REFUSAL-WEAR (2026-11-22): the pair's wear exists on every dyad the gate reads; 0 keeps the fixture's gate at
+        // the resistance-only value it had before the mechanism existed.
+        dims[BeatBookkeeping.WearDimension] = 0m;
 
         dims["attraction"] = attraction;
         dims["commitment"] = commitment;

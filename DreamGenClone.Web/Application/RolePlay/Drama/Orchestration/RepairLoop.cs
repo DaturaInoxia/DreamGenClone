@@ -5,6 +5,7 @@ using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
+using DreamGenClone.Domain.RolePlay.Drama.Extraction;
 using DreamGenClone.Domain.RolePlay.Drama.Rendering;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 using DreamGenClone.Domain.RolePlay.Drama.Verification;
@@ -40,7 +41,15 @@ public sealed record RepairRequest(
     VerifierPolicy Policy,
     ChannelFormat Format,
     ScenePrompt Scene,
-    ProseGate? Gate = null);
+    ProseGate? Gate = null,
+    IReadOnlyList<ActorView>? Views = null,
+    IReadOnlyDictionary<string, string>? LocationLabels = null,
+    /// <summary>
+    /// BOUNDARY-PROSE (2026-11-22): the session's known-sex agents, forwarded to the deterministic verifier so a
+    /// pair-scoped boundary rule's lexicon ("no same-sex") can judge the participants of a contact term. Null keeps the
+    /// legacy behaviour: a pair-agnostic lexicon still flags, a pair-scoped rule cannot.
+    /// </summary>
+    IReadOnlyList<BoundaryAgent>? BoundaryAgents = null);
 
 /// <summary>
 /// One pass's prose as the <see cref="ProseGate"/> judges it: the shared scene, the accepted records, the raw render
@@ -67,6 +76,13 @@ public sealed record ProseRepairInstruction(VerificationViolation Violation, str
     /// the scene showed, a verifier violation names what the contract required and the scene did not deliver.
     /// </summary>
     public bool IsVerifierViolation { get; init; }
+
+    /// <summary>
+    /// Whether this correction is the verifier's <c>mustNotPresent</c> verdict. Such a correction asks for the forbidden
+    /// phrase to be REMOVED, not for more of the contract to be shown, so the heading and the closing instruction are
+    /// the surgical ones (SESSION SURVIVAL, 2026-11-22).
+    /// </summary>
+    public bool IsMustNotPresent { get; init; }
 }
 
 /// <summary>
@@ -156,14 +172,25 @@ public abstract record RepairOutcome
             IReadOnlyList<RenderRecord> renders,
             IReadOnlyList<PositionRender> renderTexts,
             IReadOnlyList<VerificationRecord> attempts,
-            IReadOnlyList<DramaLlmCallRecord> calls)
+            IReadOnlyList<DramaLlmCallRecord> calls,
+            IReadOnlyList<ProseDeviation>? deviations = null)
             : base(scene, renders, renderTexts, attempts, calls)
         {
             Violations = violations;
+            Deviations = deviations is null ? [] : deviations;
         }
 
         /// <summary>The remaining violations, each accepted under its configured deviation policy.</summary>
         public IReadOnlyList<VerificationViolation> Violations { get; }
+
+        /// <summary>
+        /// The NAMED deviations this pass commits with, when a class the policy rejects was absorbed by the
+        /// commit-with-deviation rule (the verifier's <c>mustNotPresent</c>, SESSION SURVIVAL 2026-11-22). The orchestrator
+        /// adds these to the committed step's <c>reconciliation.deviations</c>, which is where the transcript, the
+        /// analyser and the Director panel read them. Empty for the ordinary per-class <c>AcceptWithDeviation</c> outcome,
+        /// whose deviations the loop already journals as events and which the step does not commit facts for.
+        /// </summary>
+        public IReadOnlyList<ProseDeviation> Deviations { get; }
     }
 
     /// <summary>
@@ -313,7 +340,13 @@ public sealed class RepairLoop
                     .Where(position => position.Control != AgentControl.Operator)
                     .Select(position => position.AgentId)
                     .ToList(),
-                request.Plan.SceneLocationId)));
+                request.Plan.SceneLocationId,
+                request.LocationLabels,
+                // AWARENESS-PROFILES-FIT: each position's BELIEVED presence, so the verifier can refuse prose that acts
+                // on a location the character has no sighting of (the knowledgeOutsideView class).
+                request.Views?.Select(view => new PositionBeliefs(view.AgentId, view.BelievedPresence)).ToList(),
+                // BOUNDARY-PROSE: the pair-scoped boundary matcher's participants (the no-same-sex rule).
+                request.BoundaryAgents)));
 
             if (!CarriesFormatViolation(violations))
             {
@@ -321,7 +354,43 @@ public sealed class RepairLoop
                     BuildVerifierRequest(request, texts, sceneText),
                     cancellationToken);
                 calls.AddRange(verdict.Calls);
-                violations.AddRange(verdict.Violations);
+                foreach (var violation in verdict.Violations)
+                {
+                    // BOUNDARY-PROSE (2026-11-22): the deterministic lexicon is the boundary rule's source of truth, so a
+                    // MODEL boundary claim is kept only when that matcher confirms it in the text it is about. A measured
+                    // rendered run rejected a Ken/Becky reader close with a self-contradicting "no same-sex content
+                    // appears, so no boundary rule is violated" boundaryHit and killed the step after three repairs.
+                    if (violation.Class == VerificationClass.Boundary
+                        && !ModelBoundaryConfirmed(violation, request, texts, sceneText))
+                    {
+                        continue;
+                    }
+
+                    // MUST-NOT CORROBORATION (2026-11-27): the same rule, for the same reason. The model is a good reader
+                    // of meaning and a poor one of wording: real night 51000933 produced eleven committed must-nots whose
+                    // quoted prose did not carry the clause at all ("a kiss" against "He pulled out and stepped back…").
+                    // A model must-not is kept only when the deterministic matcher finds the clause on the page; when it
+                    // cannot, the claim is recorded as an event and the prose stands with no violation.
+                    if (MustNotDeviations.IsMustNotPresent(violation)
+                        && !MustNotDeviations.Corroborated(violation, request.Plan, TextFor(violation, texts, sceneText)))
+                    {
+                        await _debugEvents.WriteAsync(
+                            DramaDebugEvents.ProseDeviationEvent(
+                                request.SessionId,
+                                request.Plan.StepId,
+                                violation.AgentId,
+                                violation.Class,
+                                VerifierAction.AcceptWithDeviation,
+                                MustNotDeviations.UncorroboratedEvidence(
+                                    violation,
+                                    request.Plan,
+                                    TextFor(violation, texts, sceneText))),
+                            cancellationToken);
+                        continue;
+                    }
+
+                    violations.Add(violation);
+                }
             }
 
             var repairable = RepairAsyncCandidates(request, violations);
@@ -333,7 +402,7 @@ public sealed class RepairLoop
             // repair at all - measured on both 2026-11-18 sessions (nymphomaniac step 22, loyal step 23, "failed
             // verification after 1 attempt"). The prose gate's contradiction repair already re-renders this way; this is
             // the same mechanism for the verifier's own verdict, with the verdict's evidence as the instruction.
-            var sceneRepairs = SceneRepairInstructions(request, violations);
+            var sceneRepairs = SceneRepairInstructions(request, violations, sceneText);
             var canRepairScene = attempt < totalPasses && sceneRepairs.Count > 0;
             var canRepairPositions = attempt < totalPasses && repairable.Count > 0;
 
@@ -348,7 +417,12 @@ public sealed class RepairLoop
             if (request.Gate is not null
                 && (violations.Count == 0 || !canRepairPositions)
                 && !CarriesFormatViolation(violations)
-                && !WillReject(request.Policy, violations, request))
+                // SESSION SURVIVAL (2026-11-22): a pass whose ONLY rejecting class is the must-not verdict is going to
+                // commit with a deviation after the budget, so the gate must judge it before the commit: the orchestrator
+                // requires the last pass's reconciliation. Every other rejecting set still skips the gate (nothing is
+                // committed for it).
+                && (!WillReject(request.Policy, violations, request)
+                    || OnlyMustNotRejecting(request, violations)))
             {
                 var pass = new ProsePass(
                     attempt,
@@ -693,7 +767,14 @@ public sealed class RepairLoop
     /// what the contract required and the scene did not deliver).
     /// </summary>
     private static string SceneRepairHeading(IReadOnlyList<ProseRepairInstruction> repairs)
-        => repairs.Any(repair => repair.IsVerifierViolation) ? VerifierRepairHeading : ProseRepairHeading;
+    {
+        if (repairs.Count > 0 && repairs.All(repair => repair.IsMustNotPresent))
+        {
+            return MustNotRepairHeading;
+        }
+
+        return repairs.Any(repair => repair.IsVerifierViolation) ? VerifierRepairHeading : ProseRepairHeading;
+    }
 
     /// <summary>
     /// The heading the contradiction corrections sit under. The feedback is appended to the scene prompt the pass was
@@ -711,6 +792,15 @@ public sealed class RepairLoop
     public const string VerifierRepairHeading =
         "REVISE THIS SCENE. The verifier found that the scene did not deliver parts of the beat's contract. Rewrite the "
         + "whole scene so every correction below is shown on the page, and keep everything they do not mention:";
+
+    /// <summary>
+    /// The heading a must-not repair's corrections sit under (SESSION SURVIVAL, 2026-11-22). Opposite of the delivery
+    /// heading above: the scene states something the beat forbids, so the correction is a REMOVAL and the scene must not
+    /// be rewritten to show the contract more fully.
+    /// </summary>
+    public const string MustNotRepairHeading =
+        "REVISE THIS SCENE. The verifier found that the scene states something the beat forbids. Make exactly the "
+        + "removals below, keep every other line, and change nothing else:";
 
     /// <summary>
     /// Appends the contradiction corrections and the re-render instruction to the scene prompt. The corrections are the
@@ -739,10 +829,20 @@ public sealed class RepairLoop
         }
 
         text.AppendLine();
-        text.Append("Rewrite the whole scene from the top so every correction holds, and keep everything they do not "
-            + "mention. Return exactly one segment and nothing else: <").Append(format.PublicTag).Append(">…</")
-            .Append(format.PublicTag).Append(">. Do not change the decided outcome or the contract; the corrections are "
-            + "what the plan decided, and the scene must show it.");
+        if (string.Equals(heading, MustNotRepairHeading, StringComparison.Ordinal))
+        {
+            text.Append("Make exactly those removals and keep everything else. Return exactly one segment and nothing "
+                + "else: <").Append(format.PublicTag).Append(">…</").Append(format.PublicTag).Append(">. Do not add a "
+                + "different way of showing the forbidden material, and do not change the decided outcome or the "
+                + "contract.");
+        }
+        else
+        {
+            text.Append("Rewrite the whole scene from the top so every correction holds, and keep everything they do not "
+                + "mention. Return exactly one segment and nothing else: <").Append(format.PublicTag).Append(">…</")
+                .Append(format.PublicTag).Append(">. Do not change the decided outcome or the contract; the corrections "
+                + "are what the plan decided, and the scene must show it.");
+        }
 
         return scene with { Text = text.ToString() };
     }
@@ -757,7 +857,8 @@ public sealed class RepairLoop
     /// </summary>
     private static IReadOnlyList<ProseRepairInstruction> SceneRepairInstructions(
         RepairRequest request,
-        IReadOnlyList<VerificationViolation> violations)
+        IReadOnlyList<VerificationViolation> violations,
+        string sceneText)
     {
         var repairs = new List<ProseRepairInstruction>();
         foreach (var violation in violations)
@@ -769,11 +870,20 @@ public sealed class RepairLoop
                 continue;
             }
 
+            // SESSION SURVIVAL (2026-11-22): a must-not verdict is a REMOVAL, not a delivery. The old instruction was the
+            // raw evidence under a heading that asks the writer to show every correction "on the page", so a repair of a
+            // forbidden phrase asked for the forbidden thing to be shown better. The must-not instruction quotes the
+            // clause and the matched words and asks for exactly those to be deleted (the refused-outcome surgical
+            // pattern).
+            var isMustNot = MustNotDeviations.IsMustNotPresent(violation);
             repairs.Add(new ProseRepairInstruction(
                 violation,
-                $"[{VerificationClasses.Name(violation.Class)}] {violation.Evidence}")
+                isMustNot
+                    ? MustNotDeviations.RepairInstruction(violation, request.Plan, sceneText)
+                    : $"[{VerificationClasses.Name(violation.Class)}] {violation.Evidence}")
             {
                 IsVerifierViolation = true,
+                IsMustNotPresent = isMustNot,
             });
         }
 
@@ -796,6 +906,94 @@ public sealed class RepairLoop
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// SESSION SURVIVAL (2026-11-22): whether the pass's ONLY rejecting violations are eligible <c>mustNotPresent</c>
+    /// verdicts. The mixed-set rule: one other RejectStep violation (a missed must-include, a leak, a perception breach,
+    /// a format or boundary violation) makes this false and the step keeps its hard failure. Violations whose class the
+    /// policy already accepts are not rejecting and do not block the commit.
+    /// </summary>
+    private static bool OnlyMustNotRejecting(RepairRequest request, IReadOnlyList<VerificationViolation> violations)
+    {
+        var sawMustNot = false;
+        var rejecting = new List<VerificationViolation>(violations.Count);
+        foreach (var violation in violations)
+        {
+            if (MustNotDeviations.IsMustNotPresent(violation))
+            {
+                sawMustNot = true;
+            }
+
+            if (EffectiveAction(request.Policy, violation, request) == VerifierAction.RejectStep)
+            {
+                rejecting.Add(violation);
+            }
+        }
+
+        if (!sawMustNot)
+        {
+            return false;
+        }
+
+        // Every REJECTING member must be an eligible must-not; a must-not whose class the policy already accepts is
+        // covered by the named path too, so the deviation always carries its code. A set with any other RejectStep
+        // violation is mixed and stays hard.
+        return rejecting.Count == 0 || MustNotDeviations.CoversEveryRejecting(rejecting);
+    }
+
+    /// <summary>
+    /// Commits a pass whose only rejecting class is the must-not verdict, journaling one named
+    /// <c>DRAMA-VER-002 mustNotDeviatedCommitted</c> deviation per must-not violation. The remaining non-rejecting
+    /// violations keep the ordinary deviation event. The provenance handed to the orchestrator is the names list, which
+    /// it writes into the committed step's <c>reconciliation.deviations</c>.
+    /// </summary>
+    private async Task<RepairOutcome> AcceptMustNotWithDeviationAsync(
+        RepairRequest request,
+        IReadOnlyList<VerificationViolation> remaining,
+        List<VerificationRecord> attempts,
+        SortedDictionary<string, RenderRecord> records,
+        SortedDictionary<string, string> texts,
+        List<DramaLlmCallRecord> calls,
+        string scene,
+        CancellationToken cancellationToken)
+    {
+        var deviations = new List<ProseDeviation>();
+        foreach (var violation in remaining)
+        {
+            if (MustNotDeviations.IsMustNotPresent(violation))
+            {
+                var evidence = MustNotDeviations.Evidence(violation, request.Plan, scene);
+                var deviation = new ProseDeviation(
+                    violation.AgentId,
+                    violation.Class,
+                    VerifierAction.AcceptWithDeviation,
+                    evidence);
+                deviations.Add(deviation);
+                await EmitDeviationAsync(
+                    request,
+                    violation,
+                    VerifierAction.AcceptWithDeviation,
+                    cancellationToken,
+                    evidence);
+                continue;
+            }
+
+            await EmitDeviationAsync(
+                request,
+                violation,
+                EffectiveAction(request.Policy, violation, request),
+                cancellationToken);
+        }
+
+        return new RepairOutcome.AcceptedWithDeviation(
+            remaining,
+            scene,
+            OrderedRenders(request, records),
+            Renders(texts, request),
+            attempts,
+            calls,
+            deviations);
     }
 
     /// <summary>
@@ -890,6 +1088,24 @@ public sealed class RepairLoop
                 Renders(texts, request),
                 attempts,
                 calls);
+        }
+
+        // SESSION SURVIVAL (2026-11-22): once the repair budget is spent, a pass whose ONLY rejecting class is the
+        // must-not verdict commits the plan's step with the named DRAMA-VER-002 deviation. The prose stands (it is the
+        // committed scene), the plan's facts and effects apply, and the forbidden claim is not committed - the reconciler
+        // rejects any prose fact that carries it. This check runs BEFORE the per-class decision so a must-not verdict is
+        // never mistaken for the ordinary AcceptWithDeviation path (which journals no code).
+        if (OnlyMustNotRejecting(request, remaining))
+        {
+            return await AcceptMustNotWithDeviationAsync(
+                request,
+                remaining,
+                attempts,
+                records,
+                texts,
+                calls,
+                scene,
+                cancellationToken);
         }
 
         var anyReject = false;
@@ -1260,8 +1476,10 @@ public sealed class RepairLoop
         RepairRequest request,
         VerificationViolation violation,
         VerifierAction action,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? evidence = null)
     {
+        var detail = evidence is null ? violation.Evidence : evidence;
         await _debugEvents.WriteAsync(
             DramaDebugEvents.ProseDeviationEvent(
                 request.SessionId,
@@ -1269,7 +1487,7 @@ public sealed class RepairLoop
                 violation.AgentId,
                 violation.Class,
                 action,
-                violation.Evidence),
+                detail),
             cancellationToken);
     }
 
@@ -1294,6 +1512,43 @@ public sealed class RepairLoop
         }
 
         return evidence[from..end];
+    }
+
+    /// <summary>
+    /// BOUNDARY-PROSE (2026-11-22): a model verifier's <c>Boundary</c> claim must be confirmed by the deterministic
+    /// lexicon matcher for the text it is about (the shared scene for the "scene" agent, else that position's render).
+    /// See <see cref="BoundaryProseMatcher.ConfirmsModelClaim"/> for the rule; a claim naming a rule with no lexicon
+    /// stays with the model, because it cannot be checked deterministically.
+    /// </summary>
+    private static bool ModelBoundaryConfirmed(
+        VerificationViolation violation,
+        RepairRequest request,
+        SortedDictionary<string, string> texts,
+        string sceneText)
+    {
+        return BoundaryProseMatcher.ConfirmsModelClaim(
+            BoundaryRuleId(violation.Evidence),
+            TextFor(violation, texts, sceneText),
+            request.Boundaries,
+            request.BoundaryAgents);
+    }
+
+    /// <summary>
+    /// The render a verifier verdict is about: the shared scene for a scene verdict, the position's own text for a
+    /// position verdict, and the empty string for a verdict that names neither. One reader, so the boundary and must-not
+    /// corroborations can never disagree about which prose they judged.
+    /// </summary>
+    private static string TextFor(
+        VerificationViolation violation,
+        SortedDictionary<string, string> texts,
+        string sceneText)
+    {
+        if (string.Equals(violation.AgentId, DeterministicVerifier.SceneAgentId, StringComparison.Ordinal))
+        {
+            return sceneText;
+        }
+
+        return texts.TryGetValue(violation.AgentId, out var positionText) ? positionText : string.Empty;
     }
 
     private sealed record RepairCandidate(RepairPosition.Engine Position, IReadOnlyList<VerificationViolation> Violations);

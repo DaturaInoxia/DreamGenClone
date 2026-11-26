@@ -9,6 +9,185 @@ using DreamGenClone.Web.Application.RolePlay.Drama.Prompts;
 namespace DreamGenClone.Tests.RolePlay.Drama.Llm;
 
 /// <summary>
+/// A CONTRACT-AWARE SCRIPTED ANSWER (2026-11-28). The double used to return one fixed string regardless of what the prompt
+/// asked for, so any beat whose contract wanted more words or a hidden action could never pass a sweep: three times a
+/// measurement failed on the FIXTURE rather than the engine (`publicfacade.*` in rounds 1 and 6, `display.pretends` in
+/// round 16), each time as `wordBandMissed: 250 words is below the tolerated band 510-1472` plus `covertActionMissing`.
+/// <para>
+/// These helpers make the scripted answer obey the contract it is answering, and only where it would otherwise be rejected:
+/// the scene is padded up to the printed band's floor, and the planned covert action ids are emitted when the prompt names
+/// them. A scripted answer that already satisfies its prompt is returned untouched, so no existing fixture changes shape.
+/// </para>
+/// </summary>
+internal static class ContractAware
+{
+    /// <summary>Neutral filler, used only to reach a band the scripted text is under. It names nobody and forbids nothing.</summary>
+    private static readonly string[] Filler =
+    [
+        "The room takes its time and nobody hurries it.",
+        "Outside, the party goes on without them for another minute.",
+        "Nothing is said for a while, and then something is.",
+        "The light does not change, and the moment does not either.",
+        "Someone shifts their weight and the floor answers quietly.",
+        "It goes on a little longer than either of them expected.",
+    ];
+
+    /// <summary>Pads a scene to the floor of the band its prompt prints (<c>Words: min-max</c>).</summary>
+    internal static string PadToBand(string text, string prompt)
+    {
+        var (min, max) = Band(prompt, "Words: ");
+        return min <= 0 ? text : PadPublic(text, min, max);
+    }
+
+    /// <summary>Pads a position's <c>&lt;private&gt;</c> segment to the private target its prompt prints.</summary>
+    internal static string PadPrivate(string text, string prompt)
+    {
+        var (min, max) = Band(prompt, "Private words: ");
+        if (min <= 0)
+        {
+            return text;
+        }
+
+        var open = text.IndexOf("<private>", StringComparison.Ordinal);
+        var close = text.IndexOf("</private>", StringComparison.Ordinal);
+        if (open < 0 || close < open)
+        {
+            return text;
+        }
+
+        var start = open + "<private>".Length;
+        var body = text[start..close];
+        if (Words(body) >= min)
+        {
+            return text;
+        }
+
+        var padded = new System.Text.StringBuilder(body);
+        foreach (var line in Chorus(min, max, Words(body)))
+        {
+            padded.Append(' ').Append(line);
+        }
+
+        return text[..start] + padded + text[close..];
+    }
+
+    /// <summary>
+    /// Emits one <c>&lt;covert id="…"&gt;</c> segment per PLANNED covert action id the prompt lists, when the scripted text
+    /// carries none. A prompt that says "NO hidden action" lists no id, so nothing is added — which is what keeps a covert
+    /// segment from becoming an `unknownCovertAction`.
+    /// </summary>
+    internal static string EmitPlannedCovert(string text, string prompt)
+    {
+        const string marker = "Allowed covert action ids: ";
+        var at = prompt.IndexOf(marker, StringComparison.Ordinal);
+        if (at < 0 || text.Contains("<covert", StringComparison.Ordinal))
+        {
+            return text;
+        }
+
+        var lineEnd = prompt.IndexOf('\n', at);
+        var ids = prompt[(at + marker.Length)..(lineEnd < 0 ? prompt.Length : lineEnd)];
+        var segments = new System.Text.StringBuilder();
+        foreach (var raw in ids.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var id = raw.Trim(' ', '.', '\r');
+            if (id.Length == 0)
+            {
+                continue;
+            }
+
+            segments.Append("<covert id=\"").Append(id).Append("\">a hidden thing they do not name</covert>");
+        }
+
+        return segments.Length == 0 ? text : text + segments;
+    }
+
+    private static string PadPublic(string text, int min, int max)
+    {
+        var open = text.IndexOf("<public>", StringComparison.Ordinal);
+        var close = text.IndexOf("</public>", StringComparison.Ordinal);
+        if (open < 0 || close < open)
+        {
+            return text;
+        }
+
+        var start = open + "<public>".Length;
+        var body = text[start..close];
+        if (Words(body) >= min)
+        {
+            return text;
+        }
+
+        var padded = new System.Text.StringBuilder(body);
+        foreach (var line in Chorus(min, max, Words(body)))
+        {
+            padded.Append(' ').Append(line);
+        }
+
+        return text[..start] + padded + text[close..];
+    }
+
+    private static IEnumerable<string> Chorus(int min, int max, int current)
+    {
+        var index = 0;
+        var words = current;
+        while (words < min && index < 400)
+        {
+            var line = Filler[index % Filler.Length];
+            var lineWords = Words(line);
+            if (max > 0 && words + lineWords > max)
+            {
+                yield break;
+            }
+
+            words += lineWords;
+            index++;
+            yield return line;
+        }
+    }
+
+    private static (int Min, int Max) Band(string prompt, string label)
+    {
+        var at = prompt.IndexOf(label, StringComparison.Ordinal);
+        if (at < 0)
+        {
+            return (0, 0);
+        }
+
+        var start = at + label.Length;
+        var end = prompt.IndexOf('\n', start);
+        // The prompt prints "<label> min-max - explanation", so the numbers are the FIRST two digit runs; parsing the
+        // rest of the line as the maximum would silently read 0 on every real prompt.
+        var spec = prompt[start..(end < 0 ? prompt.Length : end)];
+        var numbers = new List<int>(2);
+        var scan = 0;
+        while (scan < spec.Length && numbers.Count < 2)
+        {
+            if (!char.IsDigit(spec[scan]))
+            {
+                scan++;
+                continue;
+            }
+
+            var from = scan;
+            while (scan < spec.Length && char.IsDigit(spec[scan]))
+            {
+                scan++;
+            }
+
+            if (int.TryParse(spec[from..scan], out var value))
+            {
+                numbers.Add(value);
+            }
+        }
+
+        return numbers.Count == 2 ? (numbers[0], numbers[1]) : (0, 0);
+    }
+
+    private static int Words(string text)
+        => text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
+}
+/// <summary>
 /// A completion client that replays recorded responses in order and records the prompts it received. The fixtures are
 /// recorded-model answers in the shape the V1 fixtures use (<c>tools/drama-v1/fixtures</c>) and that the role prompt
 /// templates require; no S2 live recording exists yet, so the fixture provenance is the template contract itself.
@@ -25,6 +204,20 @@ internal sealed class ScriptedCompletionClient : ICompletionClient
     private readonly Queue<string> _responses;
     private readonly bool _repeatLast;
     private readonly string? _last;
+    private readonly Dictionary<string, string> _lastByPurpose = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// THE EXTRACTION DOUBLE ANSWERS AGAIN (D-034/D-045, 2026-11-28, operator-approved). A beat runs the prose gate twice -
+    /// once for the scene inside the repair loop, once for scene + close after the close renders - so every fixture would
+    /// otherwise need one more scripted extraction answer per beat: nine construction sites and forty hand-counted queues
+    /// that say nothing about behaviour. When the script has no response left for an EXTRACTION call, the last extraction
+    /// answer is repeated, which in these fixtures reads as "the close adds no fact the scene did not already state".
+    /// <para>
+    /// This is the fixture only. The COST of the second pass is measured where it belongs - on a real night, in the call
+    /// count - and is exactly what the operator accepted.
+    /// </para>
+    /// </summary>
+    internal bool RepeatLastExtractionAnswer { get; set; }
 
     internal ScriptedCompletionClient(params string[] responses)
         : this(repeatLast: false, responses)
@@ -101,6 +294,25 @@ internal sealed class ScriptedCompletionClient : ICompletionClient
         }
     }
 
+    /// <summary>
+    /// The extraction prompt's own opening line, the double's only way to tell an extraction call from a render, a verifier or
+    /// a close: <see cref="ResolvedModel"/> carries no function, so the fixtures distinguish by what was asked.
+    /// </summary>
+    private static string? ExtractionPurposeOf(string systemMessage)
+    {
+        if (systemMessage.Contains("You extract load-bearing facts from one rendered step", StringComparison.Ordinal))
+        {
+            return "extraction";
+        }
+
+        // The adjudication prompt is the extraction model's SECOND call for the same beat (a prose-originated claim it
+        // reports), and a fixture's script answers it too. It is a different answer, so it gets its own slot: repeating the
+        // adjudication answer for an extraction call would hand the parser the wrong JSON.
+        return systemMessage.Contains("You judge one claim about a passage of role-play prose", StringComparison.Ordinal)
+            ? "adjudication"
+            : null;
+    }
+
     internal int Calls { get; private set; }
 
     internal List<(string System, string User)> Requests { get; } = [];
@@ -116,12 +328,8 @@ internal sealed class ScriptedCompletionClient : ICompletionClient
 
         if (systemMessage.StartsWith(DramaScenePromptBuilder.SceneTemplate, StringComparison.Ordinal))
         {
-            if (_scenes.Count > 0)
-            {
-                return Task.FromResult(_scenes.Dequeue());
-            }
-
-            return Task.FromResult(SceneText ?? SceneRender);
+            var scene = _scenes.Count > 0 ? _scenes.Dequeue() : SceneText ?? SceneRender;
+            return Task.FromResult(ContractAware.PadToBand(scene, userMessage));
         }
 
         if (PrologueByCharacter is not null
@@ -141,6 +349,14 @@ internal sealed class ScriptedCompletionClient : ICompletionClient
             return Task.FromResult(Prologue);
         }
 
+        if (_responses.Count == 0
+            && RepeatLastExtractionAnswer
+            && ExtractionPurposeOf(systemMessage) is { } purpose
+            && _lastByPurpose.TryGetValue(purpose, out var lastExtraction))
+        {
+            return Task.FromResult(lastExtraction);
+        }
+
         if (_responses.Count == 0)
         {
             if (!_repeatLast || _last is null)
@@ -148,10 +364,25 @@ internal sealed class ScriptedCompletionClient : ICompletionClient
                     throw new InvalidOperationException("The fixture script has no response left.");
                 }
 
-                return Task.FromResult(_last);
+                // A repeatable script is the same answer, and it still has to obey the contract it is answering: a
+                // 40-beat sweep serves `_last` for every beat after the script runs out, which is exactly where the
+                // band and the covert segment matter (2026-11-28).
+                if (ExtractionPurposeOf(systemMessage) is { } lastPurpose)
+                {
+                    _lastByPurpose[lastPurpose] = _last;
+                }
+
+                return Task.FromResult(
+                    ContractAware.EmitPlannedCovert(ContractAware.PadPrivate(_last, userMessage), userMessage));
         }
 
-        return Task.FromResult(_responses.Dequeue());
+        var scripted = _responses.Dequeue();
+        if (ExtractionPurposeOf(systemMessage) is { } scriptedPurpose)
+        {
+            _lastByPurpose[scriptedPurpose] = scripted;
+        }
+
+        return Task.FromResult(ContractAware.EmitPlannedCovert(ContractAware.PadPrivate(scripted, userMessage), userMessage));
     }
 
     public Task<string> GenerateAsync(string prompt, ResolvedModel resolved, CancellationToken cancellationToken = default)

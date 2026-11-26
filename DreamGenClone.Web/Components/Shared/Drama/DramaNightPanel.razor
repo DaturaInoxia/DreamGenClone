@@ -1,0 +1,27 @@
+@using DreamGenClone.Web.Application.RolePlay.Drama.Journal
+
+@* THE NIGHT'S OWN COUNTERS (session header card). One small card, not a dashboard: what the night's themes did and what
+   the timetable decided, read from the committed journal by DramaNightViewBuilder. The per-beat blocks carry the detail. *@
+<div class="border rounded p-2 my-2 small drama-night-card" data-drama-night>
+    <div class="fw-semibold">Themes and timetable</div>
+
+    <div class="mt-1" data-theme-summary>
+        <span class="fw-semibold">Themes</span>
+        <span class="ms-1">@Night.ThemeSummaryLine</span>
+    </div>
+
+    <div class="mt-1" data-activity-summary>
+        <span class="fw-semibold">Activities</span>
+        <span class="ms-1">@Night.ActivitySummaryLine</span>
+    </div>
+
+    <div class="text-muted mt-1">
+        Each beat's block under its clock marker shows the theme that ignited, acted or was released there, the arenas that
+        were live and the chooser's verdict or its explicit no-decision record.
+    </div>
+</div>
+
+@code {
+    /// <summary>The session's night board, built once per load from the committed journal.</summary>
+    [Parameter] public DramaNightView Night { get; set; } = default!;
+}

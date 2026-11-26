@@ -13,5 +13,5 @@ She wants attention she is not getting.
 
 ## Payload
 ```json
-{"subjectRole":"wife","entry":"agent(self).need.attention \u003E= 6","exit":"agent(self).need.attention \u003C= 2","progress":[{"factTypeId":"husband-neglect-felt","condition":null,"amount":"10"},{"factTypeId":"exclusion-felt","condition":null,"amount":"5"},{"factTypeId":"shared-pleasure","condition":null,"amount":"-8"}],"driftPerHour":"2","crossingSupport":"agent(self).disposition.receptivity \u003E= 50"}
+{"subjectRole":"wife","entry":"agent(self).need.attention \u003E= 6","exit":"agent(self).need.attention \u003C= 2","progress":[{"factTypeId":"husband-neglect-felt","condition":null,"amount":"10"},{"factTypeId":"exclusion-felt","condition":null,"amount":"5"},{"factTypeId":"shared-pleasure","condition":null,"amount":"-8"}],"driftPerHour":"2"}
 ```

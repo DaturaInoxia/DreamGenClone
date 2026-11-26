@@ -6,30 +6,44 @@ using DreamGenClone.Tests.Architecture;
 namespace DreamGenClone.Tests.RolePlay.Drama.Content;
 
 /// <summary>
-/// S4 theme coverage: the legacy library is deduplicated to nine families, each family has one tendency bundle and five
-/// state-driven situations carrying the concepts of BuildUp, Committed, Approaching, Climax and Reset (the phase names
-/// themselves are not carried), and the two scenarios offer all nine tendencies. This is the check that stops a version
-/// sibling or a duplicate family from being carried twice.
+/// THEME-MODEL MIGRATION (2026-11-24, <c>THEME-MODEL.md</c> §6): the pack carries the model's NINE themes as tendency
+/// bundles, and the five families that still have legacy phase guidance carry five state-driven situations each. The
+/// three families that were never themes are gone (<c>public-facade-exhibition</c>, <c>public-discovery</c>,
+/// <c>brief-disappearance</c>); the four themes the pack never had as bundles are present (<c>affair</c>, <c>fling</c>,
+/// <c>competition</c>, <c>collection</c>). The Party declares NO tendencies (the engine chooses from the cast); the
+/// Campground offers the nine at equal weight. This is the check that stops a version sibling, a duplicate family or a
+/// deleted family from being carried.
 /// </summary>
 public sealed class ThemeConversionTests
 {
+    /// <summary>The model's nine themes, in THEME-MODEL §2 order.</summary>
     private static readonly string[] Families =
     [
         "exhibitionism",
-        "brief-disappearance",
-        "public-discovery",
         "public-facade",
-        "public-facade-exhibition",
-        "ntr-open-world",
-        "threesome-exclusion",
-        "stag-vixen",
+        "affair",
+        "fling",
         "wife-reawakening",
+        "stag-vixen",
+        "threesome-exclusion",
+        "competition",
+        "collection",
+    ];
+
+    /// <summary>The five families that still have converted legacy phase guidance (the other four are newer than it).</summary>
+    private static readonly string[] ChainFamilies =
+    [
+        "exhibitionism",
+        "public-facade",
+        "wife-reawakening",
+        "stag-vixen",
+        "threesome-exclusion",
     ];
 
     private static readonly string[] StageCodes = ["spark", "pattern", "risk", "peak", "after"];
 
     [Fact]
-    public void ThemePack_HasOneBundlePerDeduplicatedFamily()
+    public void ThemePack_HasExactlyTheNineThemeBundles()
     {
         var entries = LoadPack();
         var bundles = entries
@@ -47,13 +61,17 @@ public sealed class ThemeConversionTests
             Assert.False(string.IsNullOrWhiteSpace(payload.ScenarioDistinction));
         }
 
+        // The three deleted families have no bundle at all.
+        Assert.DoesNotContain(bundles, entry => entry.EntryId == "tendency.public-facade-exhibition");
+        Assert.DoesNotContain(bundles, entry => entry.EntryId == "tendency.public-discovery");
+        Assert.DoesNotContain(bundles, entry => entry.EntryId == "tendency.brief-disappearance");
         Assert.DoesNotContain(bundles, entry => entry.EntryId.Contains("-v2", StringComparison.Ordinal)
             || entry.EntryId.Contains("-v3", StringComparison.Ordinal)
             || entry.EntryId.Contains("-v4", StringComparison.Ordinal));
     }
 
     [Fact]
-    public void ThemePack_HasFiveStateDrivenSituationsPerFamily_WithoutLegacyVersionIds()
+    public void ThemePack_HasFiveStateDrivenSituationsForTheFiveConvertedFamilies()
     {
         var entries = LoadPack();
         var storylets = entries
@@ -61,8 +79,20 @@ public sealed class ThemeConversionTests
                 && entry.EntryId.StartsWith("theme.", StringComparison.Ordinal))
             .ToList();
 
-        Assert.Equal(45, storylets.Count);
-        foreach (var family in Families)
+        // 25 chain situations (five converted families x five stages) + the four single sparks of the themes that are
+        // newer than the legacy library = 29. The three deleted families' fifteen chain entries are gone.
+        Assert.Equal(29, storylets.Count);
+        Assert.Single(storylets, entry => entry.EntryId == "theme.affair.spark");
+        Assert.Single(storylets, entry => entry.EntryId == "theme.fling.spark");
+        Assert.Single(storylets, entry => entry.EntryId == "theme.competition.spark");
+        Assert.Single(storylets, entry => entry.EntryId == "theme.collection.spark");
+        Assert.DoesNotContain(storylets, entry => entry.EntryId.StartsWith("theme.brief-disappearance.", StringComparison.Ordinal));
+        Assert.DoesNotContain(storylets, entry => entry.EntryId.StartsWith("theme.public-discovery.", StringComparison.Ordinal));
+        Assert.DoesNotContain(
+            storylets,
+            entry => entry.EntryId.StartsWith("theme.public-facade-exhibition.", StringComparison.Ordinal));
+
+        foreach (var family in ChainFamilies)
         {
             foreach (var code in StageCodes)
             {
@@ -96,10 +126,14 @@ public sealed class ThemeConversionTests
     }
 
     [Fact]
-    public void EveryScenarioOffersAllNineDeduplicatedTendencies()
+    public void TheCampgroundOffersTheNineThemes_AndThePartyDeclaresNone()
     {
+        // THEME-MODEL MIGRATION (2026-11-24, changed expectation): the Party's four-family lean is gone. The model's
+        // principle 2 is that the engine picks the theme emergently from the cast, so the Party's payload is the empty
+        // list and the create screen offers nothing to choose. The Campground keeps an equal-weight list of the nine
+        // (a many-day span can produce all nine) as the optional nudge.
         var entries = LoadPack();
-        var expected = Families
+        var allNine = Families
             .Select(BundleId)
             .Order(StringComparer.Ordinal)
             .ToList();
@@ -112,12 +146,20 @@ public sealed class ThemeConversionTests
                 .Order(StringComparer.Ordinal)
                 .ToList();
 
-            Assert.Equal(expected, actual);
+            if (string.Equals(setup.EntryId, "135a9237-bcc1-45ee-afa1-ff2f14c49e50", StringComparison.Ordinal))
+            {
+                Assert.Equal(allNine, actual);
+                Assert.All(payload.Tendencies, tendency => Assert.Equal(1m, tendency.Weight));
+            }
+            else
+            {
+                Assert.Empty(actual);
+            }
         }
     }
 
     [Fact]
-    public void ThemePack_ContainsTheThemeStepFactType()
+    public void ThemePack_ContainsTheThemeStepFactType_AndNoDeletedThemeId()
     {
         var entries = LoadPack();
         var fact = Assert.Single(entries, entry =>
@@ -128,14 +170,7 @@ public sealed class ThemeConversionTests
         Assert.Contains(payload.Args, arg => arg.Name == "code");
     }
 
-    private static string BundleId(string family)
-        => family switch
-        {
-            "brief-disappearance" => "tendency.brief-disappearance",
-            "public-facade" => "tendency.public-facade",
-            "ntr-open-world" => "tendency.ntr-open-world",
-            _ => "tendency." + family,
-        };
+    private static string BundleId(string family) => "tendency." + family;
 
     private static IReadOnlyList<CatalogEntryPayload> LoadPack()
     {

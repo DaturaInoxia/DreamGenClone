@@ -33,7 +33,10 @@ public static class GenesisPromptTemplate
         - Use only origin type ids from the allowed list. Never invent an agent: every a/b must be in the cast.
         - couples may be empty; when provided, use only the allowed sex-life types for that couple.
         - arrangement is optional; when provided, its id must equal the allowed arrangement.
-        - backstory may be empty; every factTypeId must be in the known fact type list. It carries no truth flag.
+        - backstory may be empty; every factTypeId must be in the genesis-proposable fact type list. It carries no truth
+          flag. Propose only a character's history (how a man comes across, what the marriage has been like, what she has
+          wanted): never an engine record (theme windows, ignitions, lovers-before, group/activity/betrayal records) and
+          never an event of the night itself (a notice, a suspicion, a lie, an arrival).
         - Every item needs a short rationale. climate is required.
         - Do not sample numbers, do not restate the draft's numeric values, do not mention hard limits.
         """;
@@ -74,7 +77,10 @@ public static class GenesisPromptTemplate
                 types = c.AllowedTypes,
             }),
             allowedArrangement = request.Context.AllowedArrangements,
-            knownFactTypes = request.Context.KnownFactTypeIds,
+            // GENESIS-PROPOSABLE (2026-11-24): the model is offered ONLY the fact types flagged genesisProposable. The
+            // catalog's engine bookkeeping and in-scene events are not in this list, so a compliant proposal cannot name
+            // them (and the assembler drops one with GEN-W04 if a model names one anyway).
+            genesisProposableFactTypes = request.Context.ProposableFactTypeIds,
         };
 
         return "Complete this genesis draft. The scenario, cast, open pairs, and allowed sets are:\n"

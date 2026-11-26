@@ -108,6 +108,10 @@ public sealed class FallsFlatConfirmationTests
             DramaStepHarness.RenderText,
             DramaStepHarness.VerifierPass,
             DramaStepHarness.ExtractionEmpty,
+            // D-039 (2026-11-26): a LANDED outcome makes an empty extraction a re-ask (once), so the script carries the
+            // second empty answer. What the commit does with the miss — withhold the branch's effects, journal why — is
+            // unchanged and is what this test proves.
+            DramaStepHarness.ExtractionEmpty,
             DramaStepHarness.CloseText);
         harness.Completion.UseScene("<public>" + sceneBody + "</public>");
 
@@ -128,7 +132,21 @@ public sealed class FallsFlatConfirmationTests
             Assert.Equal(0, reconciliation.GetProperty("violations").GetArrayLength());
             var withheld = Assert.Single(reconciliation.GetProperty("withheldOutcomes").EnumerateArray());
             Assert.Equal("beat", withheld.GetString());
-            var deviation = Assert.Single(reconciliation.GetProperty("deviations").EnumerateArray());
+            // TWO deviations, deliberately (D-039, 2026-11-26). One is the reconciler's: the plan's landed branch was
+            // never confirmed, so its effects were withheld. The other is the extraction's: it answered NOTHING — twice,
+            // the second time with the clause the beat owed named in the prompt — which is a different fact about the
+            // night and is what stops "the extractor found nothing" from being indistinguishable from "nothing happened".
+            // The old single-deviation assertion was a statement about how many ways the engine could say this; the guard
+            // gives it a second, named way on purpose (WS-1.3: "record an extraction-empty deviation instead of committing
+            // silently").
+            var deviations = reconciliation.GetProperty("deviations").EnumerateArray().ToList();
+            Assert.Equal(2, deviations.Count);
+            var empty = Assert.Single(deviations, deviation => deviation.GetProperty("evidence").GetString()!
+                .StartsWith(ProseDeviationCodes.ExtractionEmpty, StringComparison.Ordinal));
+            Assert.Contains("extractionEmpty", empty.GetProperty("evidence").GetString()!, StringComparison.Ordinal);
+            Assert.Contains("She decides to tell him", empty.GetProperty("evidence").GetString()!, StringComparison.Ordinal);
+            var deviation = Assert.Single(deviations, deviation => deviation.GetProperty("evidence").GetString()!
+                .StartsWith(VerificationKinds.UnconfirmedWithheld + ": ", StringComparison.Ordinal));
             var evidence = deviation.GetProperty("evidence").GetString()!;
             Assert.StartsWith(VerificationKinds.UnconfirmedWithheld + ": ", evidence, StringComparison.Ordinal);
             Assert.Contains("WITHHELD", evidence, StringComparison.Ordinal);

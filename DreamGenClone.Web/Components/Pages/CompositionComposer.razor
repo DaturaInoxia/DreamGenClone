@@ -1,6 +1,7 @@
 @page "/roleplay/studio/{sessionId}/{interactionId}/production/{productionGroupId}/composition"
 @rendermode InteractiveServer
 
+@using System.Globalization
 @using System.Text.Json
 @using System.Text.Json.Nodes
 @using DreamGenClone.Application.Abstractions
@@ -332,6 +333,20 @@
                                 <label class="form-label small mb-0 ms-2" for="compose-image-count">Images</label>
                                 <input id="compose-image-count" type="number" class="form-control form-control-sm" style="width: 80px;"
                                        min="1" max="8" step="1" @bind="_imageCount" disabled="@_busy" />
+                                @* The seed is request data, exactly like the image count: blank asks for a fresh draw, a
+                                   number makes the render reproducible. It sits beside the count because the two are the
+                                   same kind of thing - how many, and from which starting point - and an image card's
+                                   reload puts the number this image recorded straight back into it. *@
+                                <label class="form-label small mb-0 ms-2" for="compose-seed">Seed</label>
+                                <CommittedTextInput id="compose-seed" type="text" inputmode="numeric"
+                                                    class="form-control form-control-sm" style="width: 140px;"
+                                                    placeholder="blank = random"
+                                                    title="The sampler seed this render uses. Leave it blank to draw a new one; an image card's reload puts the seed that image recorded back here."
+                                                    Live="@_seedText" LiveChanged="OnSeedTextChanged" disabled="@_busy" />
+                                @if (_seedError is not null)
+                                {
+                                    <span class="small text-danger">@_seedError</span>
+                                }
                             </div>
                         </div>
 
@@ -600,7 +615,7 @@
                                                DownloadRequested="() => OpenCompositionDownload(attempt)"
                                                VideoRequested="() => OpenCompositionInVideoStudio(attempt)"
                                                LoadIntoGeneratorRequested="() => RestoreCompositionInputsAsync(attempt)"
-                                               LoadIntoGeneratorTitle="Reload the prompt, model, references, LoRAs and pose that made this Composition"
+                                               LoadIntoGeneratorTitle="Reload the prompt, model, seed, references, LoRAs and pose that made this Composition"
                                                UseAsReferenceRequested="() => UseCompositionImageAsReferenceAsync(attempt)"
                                                UseAsReferenceTitle="Use as reference: reload what made this Composition, and bind this image itself as the composition's Location reference"
                                                DeleteRequested="() => RequestDeleteCompositionAsync(attempt)">
@@ -774,6 +789,57 @@
 
     /// <summary>How many renders one Generate Image click submits. Request data: the operator's number, default 1.</summary>
     private int _imageCount = 1;
+
+    /// <summary>
+    /// The seed the operator pinned for this render, as typed. Blank asks for a fresh draw, which the renderer then
+    /// records on the image so it can be reproduced.
+    /// </summary>
+    private string _seedText = string.Empty;
+
+    /// <summary>Why <see cref="_seedText"/> cannot be rendered at, or null when it can (or is blank).</summary>
+    private string? _seedError;
+
+    /// <summary>
+    /// A keystroke in the Seed box. The host value moves on every keystroke, while the box draws only what the
+    /// operator committed — the same rule every text box on this page follows, so the 2-second poll cannot write an
+    /// older value back into it.
+    /// </summary>
+    private void OnSeedTextChanged(string? text)
+    {
+        _seedText = text ?? string.Empty;
+        _seedError = SeedRefusal();
+    }
+
+    /// <summary>
+    /// Why the Seed box cannot be rendered at, or null when it can. A non-numeric or negative entry is refused rather
+    /// than ignored: rendering a random image when a specific seed was asked for is the exact failure the field exists
+    /// to prevent. Negative numbers are refused because the sampler's seed is non-negative.
+    /// </summary>
+    private string? SeedRefusal()
+    {
+        if (string.IsNullOrWhiteSpace(_seedText))
+        {
+            return null;
+        }
+
+        return long.TryParse(_seedText.Trim(), out var seed) && seed >= 0
+            ? null
+            : $"Seed '{_seedText.Trim()}' is not a whole number. Leave it blank to draw a new one.";
+    }
+
+    /// <summary>
+    /// The seed this Composition will render at, or null for a fresh one. Refused loudly when the box holds something
+    /// that is not a seed, so a typo cannot quietly become a random render.
+    /// </summary>
+    private long? ResolveCompositionSeed()
+    {
+        if (SeedRefusal() is { } refusal)
+        {
+            throw new InvalidOperationException(refusal);
+        }
+
+        return string.IsNullOrWhiteSpace(_seedText) ? null : long.Parse(_seedText.Trim());
+    }
 
     /// <summary>Which prompt input the operator is LOOKING at. Independent of what is sent: inspecting the scene brief
     /// while compiling the intent is legitimate, and the two must not be one control.</summary>
@@ -2442,6 +2508,11 @@
             && !string.IsNullOrWhiteSpace(_finalPromptText);
         var promptToSend = finalPromptOverride ? _finalPromptText.Trim() : prompt.Trim();
 
+        // The operator's seed is request data, resolved ONCE for this click: with a number the render is reproducible,
+        // with a blank the renderer draws and records one. It travels on the settings snapshot because that is what
+        // the render reads its pinned seed from.
+        var seed = ResolveCompositionSeed();
+
         _activeStyle = style;
 
         await RunAsync(async () =>
@@ -2531,6 +2602,12 @@
             // The canvas the operator picked on the composer's size control. Both the request and the settings snapshot
             // carry it: the record reads the request, and the render reads the settings, so the two can never disagree.
             renderSettings.ImageSize = _compositionImageSize;
+            // A seed the operator pinned makes this render reproducible; blank leaves it out, and the renderer draws one
+            // and records it on the image. Absent stays absent rather than being written as a number nobody chose.
+            if (seed is { } pinnedSeed)
+            {
+                renderSettings.Seed = pinnedSeed;
+            }
             // The final-text flag travels WITH the prompt it describes: the render reads it to decide whether to
             // assemble the reference and camera blocks or to send the operator's text exactly as written.
             renderSettings.PromptIsFinal = finalPromptOverride;
@@ -2678,6 +2755,10 @@
         get
         {
             if (_busy || _productionGroup is null || _compiledMediaBrief is null || string.IsNullOrWhiteSpace(_selectedModelId))
+                return false;
+            // A seed that is not a whole number is not renderable: refuse to submit rather than quietly draw a random
+            // image when a specific one was asked for.
+            if (SeedRefusal() is not null)
                 return false;
             if (_applyIdentityOnCreate && !CanApplyIdentityOnCreate)
                 return false;
@@ -3759,8 +3840,8 @@
         => Nav.NavigateTo($"/roleplay/video-studio/session/{sessionId}/{interactionId}/{attempt.Id}");
 
     /// <summary>
-    /// Re-applies what made this image to this page: the prompt that reached the sampler, the model, the reference set,
-    /// and the LoRAs and pose the render carried.
+    /// Re-applies what made this image to this page: the prompt that reached the sampler, the model, the seed, the
+    /// reference set, and the LoRAs and pose the render carried.
     ///
     /// <para>
     /// The bindings are RESTORED rather than re-derived: they are the record of what the model actually received, and
@@ -3810,6 +3891,12 @@
         parts.Add(_referenceBindings.Count == 0
             ? "no reference set"
             : $"{_referenceBindings.Count} reference(s)");
+        // A recorded seed is reported positively; an unrecorded one is named by the notRecorded line below, so the
+        // status never claims a number came back when the box was cleared.
+        if (!string.IsNullOrWhiteSpace(_seedText))
+        {
+            parts.Add($"seed {_seedText}");
+        }
         if (notRecorded.Count > 0)
         {
             parts.Add($"nothing for {string.Join(", ", notRecorded)} (not recorded on this image)");
@@ -3863,8 +3950,8 @@
     }
 
     /// <summary>
-    /// Re-applies the LoRAs and the pose the render carried, out of the settings snapshot the image recorded, and
-    /// reports which of them the image did not record at all.
+    /// Re-applies the LoRAs, the pose and the seed the render carried, out of the image's own row and settings snapshot,
+    /// and reports which of them the image did not record at all.
     /// </summary>
     /// <returns>The names of the inputs this image recorded nothing for.</returns>
     private List<string> RestoreRecordedSettings(SceneImageRecord attempt)
@@ -3907,6 +3994,27 @@
             }
         }
 
+        // The seed the image actually rendered at. The row's own column is the renderer's resolved number (pinned by
+        // the operator, or drawn once when they left it blank); the settings snapshot is the fallback for a row written
+        // before that column existed, where only a pinned seed was ever recorded.
+        //
+        // No recorded seed CLEARS the box rather than leaving the previous render's number in it: a stale seed would
+        // silently reproduce the wrong image, and a blank box is the honest "this image recorded none".
+        if (attempt.Seed is { } rowSeed)
+        {
+            _seedText = rowSeed.ToString(CultureInfo.InvariantCulture);
+        }
+        else if (recorded.Seed is { } pinnedSeed)
+        {
+            _seedText = pinnedSeed.ToString(CultureInfo.InvariantCulture);
+        }
+        else
+        {
+            _seedText = string.Empty;
+            notRecorded.Add("the seed");
+        }
+
+        _seedError = null;
         return notRecorded;
     }
 

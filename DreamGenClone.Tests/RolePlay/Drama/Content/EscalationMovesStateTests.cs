@@ -259,7 +259,10 @@ public sealed class EscalationMovesStateTests
             var payload = RealStorylet(id).Payload;
             if (payload.Relocation is not null)
             {
-                Assert.Equal(StoryletRelocations.Private, payload.Relocation);
+                // S4b: the ladder's policy is conditional (private-if-needed); the mechanism is still the same declared
+                // movement - the plan records the arrivals and the committer applies them when the place is not already
+                // private enough (see RelocationTests for both sides of the condition).
+                Assert.Equal(StoryletRelocations.PrivateIfNeeded, payload.Relocation);
                 Assert.DoesNotContain("move_to('other', 'wife')", payload.Effects);
                 relocating.Add(id);
             }
@@ -322,8 +325,18 @@ public sealed class EscalationMovesStateTests
 
             foreach (var step in run.Steps)
             {
-                Assert.InRange(step.ArousalAfter, 0.01m, 99.99m);
-                Assert.InRange(step.NeedAfter, 0.01m, 99.99m);
+                // 2026-11-21 night, changed expectation: THEMES-LIVE makes a live theme's stage beat eligible inside an
+                // open scene, so this 30-beat night now contains theme.stag-vixen.spark and its arousal adds carry the
+                // state to the dimension's declared ceiling (100) at beat 29. 100 is the authored max (overflow Clamp),
+                // not the W1 defect, which was a NEGATIVE delta swallowed at the 0 edge. The no-clamp claim therefore
+                // keeps the lower bound on both dimensions and both bounds on need.intimacy (the dimension the W1 defect
+                // was measured on); arousal is allowed its declared ceiling.
+                Assert.True(
+                    step.ArousalAfter > 0m && step.ArousalAfter <= 100m,
+                    $"seed {seed}: a step pinned arousal at {step.ArousalAfter:0.##} (the clamp defect): {detail}");
+                Assert.True(
+                    step.NeedAfter > 0m && step.NeedAfter < 100m,
+                    $"seed {seed}: a step pinned need.intimacy at {step.NeedAfter:0.##} (the clamp defect): {detail}");
             }
 
             return;

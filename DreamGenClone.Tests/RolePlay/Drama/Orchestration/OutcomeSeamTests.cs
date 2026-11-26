@@ -103,6 +103,10 @@ public sealed class OutcomeSeamTests
             DramaStepHarness.RenderText,
             DramaStepHarness.VerifierPass,
             DramaStepHarness.ExtractionEmpty,
+            // D-039 (2026-11-26): the outcome LANDED, so the prose gate re-asks an empty extraction exactly once. This
+            // test is about what the commit does with the unconfirmed branch, not about the call budget, so the script
+            // carries the second (still empty) answer the guard is entitled to.
+            DramaStepHarness.ExtractionEmpty,
             DramaStepHarness.CloseText);
 
         var result = await harness.Orchestrator.PlayStepAsync(DramaStepHarness.SessionId);

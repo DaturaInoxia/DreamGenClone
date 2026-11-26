@@ -110,8 +110,16 @@ public sealed class FirstRunTests
             var positions = plan.RootElement.GetProperty("positions").GetArrayLength();
             if (positions > 0)
             {
-                renderedSteps++;
                 renderedPositions += positions;
+
+                // D-021 (2026-11-28): the close runs when there is something to close, so an OPENING step spends no
+                // DramaNarrativeClose any more. The Narrative interaction count is therefore one per rendered step that is
+                // not an opening - the deliberate change, measured in session 12caf9d3 beat 1 where the prologue spent a
+                // close call on the scene it had just opened.
+                if (committed[i].Kind != DramaStepKind.Opening)
+                {
+                    renderedSteps++;
+                }
             }
         }
 
@@ -137,5 +145,44 @@ public sealed class FirstRunTests
         // --- The genesis-completed event and every step-committed event were emitted. ---
         Assert.Contains(harness.Sink.Events, record => record.EventKind == "DramaGenesisCompleted");
         Assert.Equal(3, harness.Sink.Events.Count(record => record.EventKind == "DramaStepCommitted"));
+    }
+
+    /// <summary>
+    /// B-193 section 8.2: every render prompt of a real step states the genesis-selected preset and its description. The
+    /// fixture seeds one preset per layer, so the selection is fixed; the description is the fixture's catalog
+    /// description. Before this change the prologue showed the candidate menu and the SELF section showed only numbers.
+    /// </summary>
+    [Fact]
+    public async Task EveryRenderPrompt_StatesTheGenesisSelection_FromTheAcceptedSeed()
+    {
+        await using var harness = await FirstRunFixture.CreateAsync();
+
+        var step = await harness.Service.PlayStepAsync(FirstRunFixture.SessionId);
+        Assert.True(step.Status != DramaStepStatus.Failed, step.FailureCode + ": " + step.FailureMessage);
+
+        var prompts = harness.Completion.Requests;
+        Assert.NotEmpty(prompts);
+
+        // The shared scene (prologue) and the position renders both carry the wife's selected lines.
+        Assert.Contains(
+            prompts,
+            request => request.User.Contains(
+                "Personality (wife.devoted): First-run fixture content.",
+                StringComparison.Ordinal));
+        Assert.Contains(
+            prompts,
+            request => request.User.Contains(
+                "Sexual self (sexself.balanced): First-run fixture content.",
+                StringComparison.Ordinal));
+
+        // The SELF section names it as the session's selection, and the candidate menu is gone.
+        Assert.Contains(
+            prompts,
+            request => request.User.Contains(
+                "Who this character is (the genesis selection this session runs on):",
+                StringComparison.Ordinal));
+        Assert.DoesNotContain(
+            prompts,
+            request => request.User.Contains("wife.devoted (1)", StringComparison.Ordinal));
     }
 }

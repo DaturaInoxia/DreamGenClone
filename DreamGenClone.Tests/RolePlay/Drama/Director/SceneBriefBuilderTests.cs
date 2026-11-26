@@ -1,0 +1,404 @@
+using DreamGenClone.Domain.RolePlay.Drama;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+using DreamGenClone.Domain.RolePlay.Drama.Director;
+using DreamGenClone.Domain.RolePlay.Drama.State;
+using DreamGenClone.Infrastructure.RolePlay.Drama.Catalog;
+using DreamGenClone.Tests.Architecture;
+
+namespace DreamGenClone.Tests.RolePlay.Drama.Director;
+
+/// <summary>
+/// S2 unit coverage for the scene brief (SCENE-FRAMING DESIGN A.3-A.6, §C, E.1). These are the properties the rendered
+/// acceptance depends on: the budget is pacing intersected with the place's window (never a cap), the four enforceable
+/// clauses are driven by the place and the admitted set, the belief header names nobody outside PRESENT, and the section
+/// carries no clock time.
+/// </summary>
+public sealed class SceneBriefBuilderTests
+{
+    // ── The budget: pacing ∩ the window band ────────────────────────────────────────────────────────────────
+
+    [Fact]
+    public void Budget_TheHallwayAtNormalIsBrief_BecauseThePlaceWindowIsBrief()
+    {
+        // SCENE-FRAMING §C.2: the corridor is 1-2 beats at any pacing - the place, not the pacing, is the ceiling.
+        var brief = Build(Hallway, Party(), Pacing(DramaGranularity.Normal));
+
+        Assert.Equal(1, brief.BudgetMin);
+        Assert.Equal(2, brief.BudgetMax);
+        Assert.Equal("brief", brief.Opportunity);
+        Assert.Equal("Normal", brief.Pacing);
+    }
+
+    [Fact]
+    public void Budget_TheGuestRoomAtNormalIsFourToEight_PacingIsTheBudget()
+    {
+        var brief = Build(GuestRoom, Party(), Pacing(DramaGranularity.Normal));
+
+        Assert.Equal(4, brief.BudgetMin);
+        Assert.Equal(8, brief.BudgetMax);
+        Assert.Equal("long", brief.Opportunity);
+    }
+
+    [Fact]
+    public void Budget_PlayOutUpToThirtyTwo_IsReachableInTheGuestRoom_AndNeverInTheHallway()
+    {
+        // The "32 beats is not eight hours" claim: PlayOut's authored ceiling survives in a room the night has given them
+        // (guest room: 8-32) and is narrowed by the corridor (2-2), with no duration anywhere in the reading.
+        var guest = Build(GuestRoom, Party(), Pacing(DramaGranularity.PlayOut));
+        var hall = Build(Hallway, Party(), Pacing(DramaGranularity.PlayOut));
+
+        Assert.Equal(8, guest.BudgetMin);
+        Assert.Equal(32, guest.BudgetMax);
+        Assert.Equal(2, hall.BudgetMax);
+        Assert.True(hall.BudgetMax < guest.BudgetMax);
+    }
+
+    [Fact]
+    public void Budget_CollapseIsOneToTwo_AndTheWindowCanOnlyNarrowIt()
+    {
+        var guest = Build(GuestRoom, Party(), Pacing(DramaGranularity.Collapse));
+        var hall = Build(Hallway, Party(), Pacing(DramaGranularity.Collapse));
+
+        Assert.Equal(new[] { 1, 2 }, new[] { guest.BudgetMin, guest.BudgetMax });
+        Assert.Equal(new[] { 1, 2 }, new[] { hall.BudgetMin, hall.BudgetMax });
+    }
+
+    [Fact]
+    public void Budget_BeatsRemainingNeverGoesNegative_AndTheBriefReportsTheOverrunInsteadOfClosing()
+    {
+        // SCENE-FRAMING §D.13: the budget is a report. Beat 9 of up to 8 is legal and printed as 0 beats left.
+        var brief = Build(GuestRoom, Party(), Pacing(DramaGranularity.Normal), beatsCommittedInScene: 8);
+
+        Assert.Equal(8, brief.BudgetMax);
+        Assert.Equal(0, brief.BeatsRemaining);
+        Assert.Equal(9, brief.BeatNumber);
+        Assert.Contains("already spent", brief.Render());
+    }
+
+    // ── The four enforceable clauses ────────────────────────────────────────────────────────────────────────
+
+    [Fact]
+    public void Clauses_TheHallwayAtAPartyCarriesAllFour()
+    {
+        // undress none + sound carries + critical discretion + a public place with no cover + an inside finish the
+        // willingness model admits and the place forbids. Four independent clauses, each a forbidden phrase the
+        // deterministic verifier's content-word match can fire on.
+        var brief = Build(Hallway, Party(), Pacing(DramaGranularity.Normal), AdmittedFinishStorylets());
+
+        Assert.Equal(
+            new[]
+            {
+                SceneBriefBuilder.NakedClause,
+                SceneBriefBuilder.OverheardClause,
+                SceneBriefBuilder.PlainSightClause,
+                SceneBriefBuilder.InsideFinishClause,
+            },
+            brief.MustNotClauses);
+    }
+
+    [Fact]
+    public void Clauses_TheGuestRoomCarriesNone_NoNudityLimitNoCarryingSoundNoSightlineNoForbiddenFinish()
+    {
+        var brief = Build(GuestRoom, Party(), Pacing(DramaGranularity.Normal), AdmittedFinishStorylets());
+
+        Assert.Empty(brief.MustNotClauses);
+    }
+
+    [Fact]
+    public void Clauses_TheHotTubForbidsFullNudity_ButAllowsTheInsideFinish()
+    {
+        // The operator's hot tub: "they could have sex but not get fully naked". The water facility is why the inside
+        // finish is permitted there and the undress clause is the one that survives.
+        var brief = Build(HotTub, Party(), Pacing(DramaGranularity.Normal), AdmittedFinishStorylets());
+
+        Assert.Contains(SceneBriefBuilder.FullyNakedClause, brief.MustNotClauses);
+        Assert.DoesNotContain(SceneBriefBuilder.InsideFinishClause, brief.MustNotClauses);
+        Assert.Equal("partial", brief.UndressLimit);
+    }
+
+    [Fact]
+    public void Clauses_ACoverLiftsTheUndressLimit_AndTheNakedClauseGoesAway()
+    {
+        // SCENE-FRAMING A.3/decision 28: cover lifts the limit. A dark corner in the same hallway lifts none all the way
+        // to full, which is the whole point of a cover being chosen.
+        var brief = Build(
+            Hallway,
+            Party(),
+            Pacing(DramaGranularity.Normal),
+            AdmittedFinishStorylets(),
+            coverKind: "dark",
+            concealed: true);
+
+        Assert.Equal("full", brief.UndressLimit);
+        Assert.DoesNotContain(SceneBriefBuilder.NakedClause, brief.MustNotClauses);
+        Assert.Equal("safe", brief.ExposureOdds);
+    }
+
+    // ── The allowed set is read, not re-evaluated ───────────────────────────────────────────────────────────
+
+    [Fact]
+    public void AllowedFinishes_AreTheAdmittedSetIntersectedWithThePlace()
+    {
+        var hallway = Build(Hallway, Party(), Pacing(DramaGranularity.Normal), AdmittedFinishStorylets());
+        var hotTub = Build(HotTub, Party(), Pacing(DramaGranularity.Normal), AdmittedFinishStorylets());
+
+        // Grinding (On Thighs) needs bare thighs, so the hallway's undress limit none excludes it; the hot tub's partial
+        // permits it. The inside finish is excluded in the hallway and permitted in the tub.
+        Assert.DoesNotContain("On Thighs", hallway.AllowedFinishes);
+        Assert.Contains("On Thighs", hotTub.AllowedFinishes);
+        Assert.DoesNotContain("Creampie", hallway.AllowedFinishes);
+        Assert.Contains("Creampie", hotTub.AllowedFinishes);
+        Assert.Equal("none", hallway.UndressLimit);
+    }
+
+    [Fact]
+    public void AllowedActs_ExcludePenetrativeInAPlaceWithNoUndressAndNoSurface()
+    {
+        var hallway = Build(Hallway, Party(), Pacing(DramaGranularity.Normal), AdmittedFinishStorylets());
+
+        Assert.DoesNotContain("penetrative", hallway.AllowedActs);
+        Assert.Contains("manual", hallway.AllowedActs);
+        Assert.Contains("grinding", hallway.AllowedActs);
+        Assert.Contains(hallway.ExcludedActs, entry => entry.StartsWith("penetrative", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AdmittedSet_WithNoFinishAdmitted_IsEmpty_AndThePlaceCeilingIsStillPrinted()
+    {
+        // A prologue or an ambient beat admits no finish. The brief says so instead of inventing an allowed set, and the
+        // place's own ceiling is still on the page (the "what this place could host" half).
+        var brief = Build(GuestRoom, Party(), Pacing(DramaGranularity.Normal), admitted: []);
+
+        Assert.Empty(brief.AllowedActs);
+        Assert.Empty(brief.AllowedFinishes);
+        Assert.NotEmpty(brief.PlaceActs);
+        Assert.Contains("Nothing yet", brief.Render());
+    }
+
+    // ── The belief header may not contradict PRESENT ───────────────────────────────────────────────────────
+
+    /// <summary>
+    /// D-016 (2026-11-28): with only the pair present, the header must NOT say the character is "alone" — the PRESENT
+    /// section on the same frame lists two people, so the audit's frame contradicted itself. The claim that survives is
+    /// the one the list supports.
+    /// </summary>
+    [Fact]
+    public void BeliefHeader_WithNobodyButThePair_ClaimsNoOneElse_NotAlone()
+    {
+        var brief = Build(GuestRoom, Party(), Pacing(DramaGranularity.Normal));
+
+        Assert.Equal("You believe no one else is in this room.", brief.BeliefHeader);
+        Assert.DoesNotContain("alone", brief.BeliefHeader, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void BeliefHeader_NamesExactlyTheVisiblePresentOthers_AndNobodyElse()
+    {
+        var brief = Build(GuestRoom, Party(), Pacing(DramaGranularity.Normal), presentNames: ["Graham"]);
+
+        Assert.Equal("You believe you are not alone: Graham is here with you.", brief.BeliefHeader);
+        Assert.DoesNotContain("Ken", brief.BeliefHeader, StringComparison.Ordinal);
+    }
+
+    // ── The rendered section ───────────────────────────────────────────────────────────────────────────────
+
+    [Fact]
+    public void Render_CarriesTheBudgetAsBeatsAndNeverAsAClockTimeOrADuration()
+    {
+        var brief = Build(GuestRoom, Party(), Pacing(DramaGranularity.PlayOut));
+        var text = brief.Render();
+
+        Assert.Contains("beat 1 of up to 32", text, StringComparison.Ordinal);
+        Assert.Contains("The beat budget is narrative, not a stopwatch", text, StringComparison.Ordinal);
+        Assert.DoesNotMatch(@"\b\d{1,2}:\d{2}\b", text);
+        Assert.DoesNotMatch(@"\b\d+\s*(minutes?|hours?)\b", text);
+        Assert.DoesNotContain("clock", text, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Render_IsDeterministic()
+    {
+        var first = Build(Hallway, Party(), Pacing(DramaGranularity.Normal), AdmittedFinishStorylets());
+        var second = Build(Hallway, Party(), Pacing(DramaGranularity.Normal), AdmittedFinishStorylets());
+
+        Assert.Equal(first.Render(), second.Render());
+        Assert.Equal(first.SummaryLine(), second.SummaryLine());
+        Assert.Equal(first.MustNotClauses, second.MustNotClauses);
+        Assert.Equal(first.AllowedFinishes, second.AllowedFinishes);
+    }
+
+    [Fact]
+    public void Environment_SelectionIsFirstMatch_AndTheDefaultIsTheLastDeclaration()
+    {
+        var setup = Setup(Hallway, [
+            new ScenarioEnvironment("asleep", "Asleep", "none", "critical", "open", "world.clock.hour >= 2"),
+            new ScenarioEnvironment("party", "The party", "high", "critical", "long", "true"),
+        ]);
+
+        var early = SceneBriefBuilder.SelectEnvironment(
+            setup,
+            new DreamGenClone.Tests.RolePlay.Drama.Cel.FakeCelState { ClockMinute = 0 });
+        var late = SceneBriefBuilder.SelectEnvironment(
+            setup,
+            new DreamGenClone.Tests.RolePlay.Drama.Cel.FakeCelState { ClockMinute = 180 });
+
+        Assert.Equal("party", early.Id);
+        Assert.Equal("asleep", late.Id);
+    }
+
+    [Fact]
+    public void Environment_WithNoMatchAndNoTrueDefault_IsANamedFailure_NeverASilentDefault()
+    {
+        var setup = Setup(Hallway, [
+            new ScenarioEnvironment("asleep", "Asleep", "none", "critical", "open", "world.clock.hour >= 2"),
+        ]);
+
+        var ex = Assert.Throws<DramaConfigurationException>(() => SceneBriefBuilder.SelectEnvironment(
+            setup,
+            new DreamGenClone.Tests.RolePlay.Drama.Cel.FakeCelState { ClockMinute = 0 }));
+
+        Assert.Equal("DRAMA-CFG-002", ex.Code);
+        Assert.Contains("no environment", ex.Message, StringComparison.Ordinal);
+    }
+
+    // ── Fixtures ────────────────────────────────────────────────────────────────────────────────────────────
+
+
+    /// <summary>
+    /// NO ENCOUNTER FRAME OUTSIDE AN OPEN SCENE (D-015, 2026-11-28). The audit prologue carried "beat 1 of up to 2
+    /// (Normal). 2 beats left to reach the finish", "Possible here: ... the place could host: clothed, grinding, manual,
+    /// oral" and "Undress limit: nothing comes off below the waist in this place" — on two people arriving at a party with
+    /// their coats on. It invited escalation into an opening, and real night 51000933 still showed the shape on a beat with
+    /// sceneNumber 0.
+    /// </summary>
+    [Fact]
+    public void AnOrdinaryBeat_CarriesNoEncounterFrame()
+    {
+        var frame = Build(GuestRoom, Party(), Pacing(DramaGranularity.Normal), sceneNumber: 0).Render();
+
+        Assert.DoesNotContain("beats left", frame, StringComparison.Ordinal);
+        Assert.DoesNotContain("Possible here:", frame, StringComparison.Ordinal);
+        Assert.DoesNotContain("Undress limit:", frame, StringComparison.Ordinal);
+        Assert.DoesNotContain("Finishes this place permits:", frame, StringComparison.Ordinal);
+        Assert.DoesNotContain("Cover here:", frame, StringComparison.Ordinal);
+        Assert.Contains("not an encounter", frame, StringComparison.Ordinal);
+    }
+
+    /// <summary>The other half: an OPEN scene keeps the whole frame — the budget, the acts, the limits of the place.</summary>
+    [Fact]
+    public void AnOpenScene_StillCarriesTheEncounterFrame()
+    {
+        var frame = Build(GuestRoom, Party(), Pacing(DramaGranularity.Normal), sceneNumber: 2).Render();
+
+        Assert.Contains("beats left", frame, StringComparison.Ordinal);
+        Assert.Contains("Possible here:", frame, StringComparison.Ordinal);
+        Assert.Contains("Undress limit:", frame, StringComparison.Ordinal);
+        Assert.Contains("Cover here:", frame, StringComparison.Ordinal);
+        Assert.DoesNotContain("not an encounter", frame, StringComparison.Ordinal);
+    }
+
+    private static SceneBrief Build(
+        LocationDefinition place,
+        ScenarioEnvironment environment,
+        PacingBudget pacing,
+        IReadOnlyList<StoryletEntry>? admitted = null,
+        IReadOnlyList<string>? presentNames = null,
+        string? coverKind = null,
+        bool concealed = false,
+        int beatsCommittedInScene = 0,
+        int rung = 3,
+        int sceneNumber = 1)
+    {
+        var setup = Setup(place, [environment]);
+        return SceneBriefBuilder.Build(new SceneFrame(
+            setup,
+            place,
+            environment,
+            pacing,
+            admitted ?? [],
+            ["becky", "dean"],
+            presentNames ?? [],
+            HasOpenScene: beatsCommittedInScene > 0,
+            SceneNumber: sceneNumber,
+            BeatsCommittedInScene: beatsCommittedInScene,
+            Rung: rung,
+            CoverKind: coverKind,
+            PairConcealed: concealed));
+    }
+
+    private static ScenarioSetup Setup(LocationDefinition place, IReadOnlyList<ScenarioEnvironment> environments)
+        => new(
+            "timeframe.test",
+            "style.test",
+            [],
+            [],
+            [],
+            null,
+            [place],
+            [],
+            [],
+            [],
+            [],
+            null,
+            "A party in a house, on the night it begins.",
+            Environments: environments,
+            DefaultEnvironmentId: environments[^1].Id);
+
+    private static ScenarioEnvironment Party() => new("party", "The party", "high", "critical", "long", "true");
+
+    private static PacingBudget Pacing(DramaGranularity granularity) => granularity switch
+    {
+        DramaGranularity.Collapse => new PacingBudget(
+            DramaGranularity.Collapse, new BeatRange(1, 2), new BeatRange(4, 8), PacingDensity.Summary, 0.5m),
+        DramaGranularity.PlayOut => new PacingBudget(
+            DramaGranularity.PlayOut, new BeatRange(8, 32), new BeatRange(1, 1), PacingDensity.Scene, 0.75m),
+        _ => new PacingBudget(
+            DramaGranularity.Normal, new BeatRange(4, 8), new BeatRange(2, 3), PacingDensity.Scene, 1.0m),
+    };
+
+    private static readonly LocationDefinition Hallway = new(
+        "hallway", "Hallway", "hallway", 10m, ["living-room"], "The spine of the house.",
+        Surfaces: ["wall", "floor"],
+        UndressLimit: "none",
+        Facilities: [],
+        Sound: "carries",
+        WalkIn: true,
+        Opportunity: "brief");
+
+    private static readonly LocationDefinition GuestRoom = new(
+        "guest-room", "Guest room", "guest-room", 75m, ["hallway"], "A low double bed, a sticking window.",
+        Surfaces: ["bed", "wall", "floor", "seat"],
+        UndressLimit: "full",
+        Facilities: ["mirror", "lock"],
+        Sound: "muffled",
+        WalkIn: true,
+        Opportunity: "long");
+
+    private static readonly LocationDefinition HotTub = new(
+        "hot-tub", "Hot tub", "hot-tub", 85m, ["garden"], "Steam off the water at the far end of the garden.",
+        Surfaces: ["water", "ledge", "floor"],
+        UndressLimit: "partial",
+        Facilities: ["water"],
+        Sound: "carries",
+        WalkIn: false,
+        Opportunity: "some");
+
+    /// <summary>
+    /// The finish storylets the pack generates for the admitted set: grinding (On Thighs), manual (His Fingers) and
+    /// penetrative (Creampie). Loaded from the real pack so the test reads the same effects the selector admits.
+    /// </summary>
+    private static IReadOnlyList<StoryletEntry> AdmittedFinishStorylets()
+    {
+        var directory = Path.Combine(TestRepositoryRoot.Find(), "content", "drama", "Storylet");
+        var result = new List<StoryletEntry>(3);
+        foreach (var id in new[] { "finish.grinding", "finish.manual.her", "finish.penetrative" })
+        {
+            var entry = ContentPackFormat.ReadEntry(File.ReadAllText(Path.Combine(directory, id + ".md")));
+            var payload = (Storylet)PayloadSchemaValidator.Validate(entry.Kind, entry.EntryId, entry.PayloadJson);
+            result.Add(new StoryletEntry(entry.EntryId, 1, payload));
+        }
+
+        return result;
+    }
+}

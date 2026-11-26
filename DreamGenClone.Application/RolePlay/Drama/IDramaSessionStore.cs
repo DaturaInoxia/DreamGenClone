@@ -26,6 +26,12 @@ public enum GenesisSeedMode
 }
 
 /// <summary>B-170 DATA-MODEL section 2.3: the persisted Drama session header.</summary>
+/// <param name="CompletionCleared">
+/// ENDINGS ARE OFFERED, NOT FORCED (2026-11-22): a resumed <c>Completed</c> session has had its completion record
+/// cleared. The journal keeps the committed closing step (history); this flag tells the next step to IGNORE the head
+/// state's stale <c>Completion</c> and clear it in its own delta, and it is reset once that step commits. Without it,
+/// a fixture/journal whose header record is null beside a head completion could not be told apart from a resume.
+/// </param>
 public sealed record DramaSessionRecord(
     string SessionId,
     string ScenarioId,
@@ -39,7 +45,8 @@ public sealed record DramaSessionRecord(
     string? CompletionJson,
     DateTime CreatedUtc,
     DateTime UpdatedUtc,
-    string ResolvedSetupJson = "");
+    string ResolvedSetupJson = "",
+    bool CompletionCleared = false);
 
 /// <summary>B-170 DATA-MODEL section 2.4: the persisted genesis seed.</summary>
 public sealed record DramaGenesisSeedRecord(

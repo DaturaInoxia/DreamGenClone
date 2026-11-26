@@ -164,6 +164,57 @@ public sealed class RepairLoopTests
     }
 
     [Fact]
+    public async Task Run_ModelBoundaryClaimOnAHeterosexualScene_IsDroppedAndTheStepPasses()
+    {
+        // BOUNDARY-PROSE (2026-11-22), measured regression: a rendered run rejected a Ken/Becky reader close after three
+        // repairs on a self-contradicting model boundaryHit ("no same-sex content appears, so no boundary rule is
+        // violated"). The deterministic lexicon is the boundary rule's source of truth, so the claim is dropped.
+        var contract = DramaVerifyFixtures.Contract("becky");
+        var render = new ScriptedRenderClient("<public>Ken kissed Becky and the room went quiet.</public>");
+        var modelClaim = new VerificationViolation(
+            DeterministicVerifier.SceneAgentId,
+            VerificationClass.Boundary,
+            VerificationKinds.Evidence(
+                VerificationKinds.BoundaryHit,
+                "boundary.no-same-sex / boundary.deal-breaker.gay: the scene renders Ken and Becky (husband and wife) "
+                + "kissing; no same-sex content appears, so no boundary rule is violated."));
+        var verifier = new ScriptedVerifierClient([modelClaim]);
+        var sink = new RecordingDebugSink();
+        var loop = new RepairLoop(render, verifier, sink);
+
+        var rule = DramaFixtures.Boundary(
+            "boundary.no-same-sex",
+            BoundaryKind.Tag,
+            tags: ["same-sex"],
+            lexicon: ["kiss", "kissed", "mouth on"],
+            clause: "any contact or kiss between two men; a man's mouth on another man's mouth or body",
+            sex: BoundaryRule.SameSex);
+        var plan = DramaVerifyFixtures.Plan(positions: [DramaVerifyFixtures.Position("becky", contract)]);
+        var request = new RepairRequest(
+            "session-1",
+            plan,
+            [new RepairPosition.Engine(plan.Positions[0], Prompt())],
+            DramaVerifyFixtures.Presence(),
+            [rule],
+            DramaVerifyFixtures.Policy(maxRepairs: 0, boundary: VerifierAction.RejectStep),
+            DramaVerifyFixtures.Format,
+            DramaVerifyFixtures.Scene(),
+            BoundaryAgents:
+            [
+                new BoundaryAgent("becky", "Becky", Male: false),
+                new BoundaryAgent("dean", "Dean", Male: true),
+                new BoundaryAgent("ken", "Ken", Male: true),
+            ]);
+
+        var outcome = await loop.RunAsync(request);
+
+        var passed = Assert.IsType<RepairOutcome.Passed>(outcome);
+        Assert.DoesNotContain(
+            passed.Attempts.SelectMany(attempt => attempt.Violations),
+            violation => violation.Class == VerificationClass.Boundary);
+    }
+
+    [Fact]
     public async Task Run_OperatorPositionViolation_IsNeverRerendered()
     {
         var contract = DramaVerifyFixtures.Contract("becky");

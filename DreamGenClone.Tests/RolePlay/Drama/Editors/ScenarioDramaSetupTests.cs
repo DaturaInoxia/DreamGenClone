@@ -217,11 +217,22 @@ public sealed class ScenarioDramaSetupTests
             model.SetText($"cast[{index}].role", "wife");
             model.SetText($"cast[{index}].characterDefinitionId", "char.becky");
         }
+
+        // S2 (SCENE-FRAMING DESIGN E.1(b)): a scenario must declare the ambient states its scenes happen in, and the
+        // always-matching default is an explicit declaration. The editor adds the row; the test fills it.
+        model.AddRow("environments");
+        model.SetText("environments[0].id", "party");
+        model.SetText("environments[0].label", "The party");
+        model.SetText("environments[0].traffic", "High");
+        model.SetText("environments[0].discretion", "Critical");
+        model.SetText("environments[0].opportunity", "Long");
+        model.SetText("environments[0].when", "true");
+        model.SetText("defaultEnvironmentId", "party");
     }
 
     private static string InitialSetupPayload()
         => """
-            {"timeframeId":"timeframe.the-party","writingStyleId":"style.sultry","settingAnchor":"The party has just begun; guests are arriving; they are staying the night.","cast":[{"agentId":"becky","characterDefinitionId":"char.becky","role":"wife","control":"Engine","principal":true,"statedFacts":[]}],"pairs":[],"couples":[],"locations":[],"startPresence":[],"openingStoryletIds":[],"tendencies":[],"boundaryRuleIds":[]}
+            {"timeframeId":"timeframe.the-party","writingStyleId":"style.sultry","settingAnchor":"The party has just begun; guests are arriving; they are staying the night.","cast":[{"agentId":"becky","characterDefinitionId":"char.becky","role":"wife","control":"Engine","principal":true,"statedFacts":[]}],"pairs":[],"couples":[],"locations":[],"startPresence":[],"openingStoryletIds":[],"tendencies":[],"boundaryRuleIds":[],"environments":[{"id":"party","label":"The party","traffic":"high","discretion":"critical","opportunity":"long","when":"true"}],"defaultEnvironmentId":"party"}
             """;
 
     private static Scenario BuildScenario()

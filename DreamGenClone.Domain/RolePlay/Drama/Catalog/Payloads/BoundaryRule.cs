@@ -21,13 +21,40 @@ public sealed record CharacterBoundaryScope(string Character) : BoundaryScope;
 /// <summary>
 /// B-170 DATA-MODEL 3.2 <c>BoundaryRule</c>: a hard content boundary (always a filter, never a weight — I-06).
 /// Exactly the field matching <see cref="BoundaryRule.Kind"/> is present.
+/// <para>
+/// <b>BOUNDARY-PROSE (2026-11-22).</b> A rule's <see cref="Tags"/> filter storylets at selection, but they say nothing
+/// about the prose a writer renders. The two optional fields below are the rule's PROSE half, and every surface reads
+/// them from this one payload: <see cref="Clause"/> is the must-not clause the contract states in words, and
+/// <see cref="Lexicon"/> is the concrete term/phrase list the deterministic verifier and the extraction gate match.
+/// A lexicon is no longer tied to <see cref="BoundaryKind.Lexicon"/>: a Tag rule may carry one too, so the tag filter and
+/// the prose filter are the same rule instead of two unrelated mechanisms.
+/// </para>
 /// </summary>
+/// <param name="Clause">
+/// The prohibition in concrete words a writer and a verifier can act on, e.g. "any contact or kiss between two men; a
+/// man's mouth on another man's mouth or body". Null for a rule that has no prose half (a pure tag/predicate filter).
+/// </param>
+/// <param name="Sex">
+/// The PAIR constraint the rule's lexicon terms are judged under: <c>"same"</c> means a term only violates the rule when
+/// it joins two participants of the same sex (the no-same-sex rule); <c>"opposite"</c> is its mirror; null means the term
+/// is forbidden wherever it occurs (the pre-existing lexicon behaviour). The matcher is
+/// <c>BoundaryProseMatcher</c>; the participants' sexes come from the session's cast roles (<c>BoundarySexes</c>).
+/// </param>
 public sealed record BoundaryRule(
     BoundaryScope Scope,
     BoundaryKind Kind,
     IReadOnlyList<string>? Tags,
     string? Predicate,
-    IReadOnlyList<string>? Lexicon);
+    IReadOnlyList<string>? Lexicon,
+    string? Clause = null,
+    string? Sex = null)
+{
+    /// <summary>The <see cref="Sex"/> value for a same-sex pair constraint.</summary>
+    public const string SameSex = "same";
+
+    /// <summary>The <see cref="Sex"/> value for an opposite-sex pair constraint.</summary>
+    public const string OppositeSex = "opposite";
+}
 
 /// <summary>Shape-based JSON converter for the <see cref="BoundaryScope"/> union.</summary>
 public sealed class BoundaryScopeJsonConverter : JsonConverter<BoundaryScope>

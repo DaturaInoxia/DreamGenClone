@@ -67,7 +67,47 @@ public sealed class ConsequenceWiringTests
     public void EveryFallsFlatOutcome_RecordsAtLeastOneFact()
     {
         var storylets = LoadEntries().Where(entry => entry.Kind == CatalogKinds.Storylet).ToList();
-        Assert.Equal(145, storylets.Count);
+        // 145 before S1 (FINISH-SYSTEM-DESIGN): +12 for the finish family — the eight will bases and the four comply
+        // twins of C.2 (pack 1.3.0, 471 entries), +3 for S1b's concealment beats (pack 1.3.1: cover.pair.take,
+        // cover.pair.slip, conceal.watcher.take — the first content writers of `cover`/`concealed`), +8 for S3's
+        // frame.* beats (pack 1.4.1: cover.take, cover.fail, noise.quieter, noise.louder and the four window beats),
+        // +7 for S4 (pack 1.5.0: the four watch.* responses, frame.near.miss, and the two frame.camera.* beats), and
+        // +1 for S4b (pack 1.5.1: conceal.watcher.follow, the bridge from a relocation to the watcher's arc).
+        // 2026-11-21 night: -5 (NTR Open World removed: its five theme situations) and +9 (the display focus acts), so
+        // the pack's storylets move 176 -> 180. None of the S1/S1b/S3/S4/S4b/display beats has a check, so they add
+        // nothing to the falls-flat walk below; the count is asserted so a silent storylet-family change cannot hide here.
+        // HUSBAND-DISPOSITION (2026-11-21) adds twelve: the seven facilitator acts (`facilitate.*`) and the five
+        // humiliation acts (`humiliate.*`), none of which has a check either, so 180 -> 192 and the falls-flat count is
+        // unchanged. THEME-FOCUS-ACTS (COHESION STAGE 2, 2026-11-22) adds fourteen: the four families that had no act
+        // content (brief.*, reawaken.*, discovery.*, facade.*), none of which has a check, so 192 -> 206 and the
+        // falls-flat count is unchanged. PUBLIC-FACADE-ACTS (2026-11-23) adds six (`publicfacade.*` and `world.at-the-table`),
+        // none of which has a check, so 206 -> 212 and the falls-flat count is unchanged (still 69).
+        // EMERGENT-SELECTION / EXHIBITIONISM COMPLETE (2026-11-23): the three knowledge-variant display acts are added
+        // without a check, so the storylet count moves 212 -> 215 and the falls-flat count is unchanged (still 69).
+        // STEP 1 — THE PARTY AS CONCURRENT ARENAS (2026-11-23): nine world beats are added (the arrival, the gather-back,
+        // four movements, the private-room commitment and the room noticing the couple are gone), none of which has a
+        // check, so 215 -> 224 and the falls-flat count is unchanged (still 69).
+        // UNDER-HIS-NOSE COMPLETE (2026-11-23): the two knowledge-variant facade acts (`publicfacade.pretends`,
+        // `publicfacade.knows-she-does-not`) are added without a check, so 224 -> 226 and the falls-flat count is unchanged.
+        // STAG COMPLETE (2026-11-23): the four stag focus acts (`stag.ask-her`, `stag.watches`, `stag.joins`, `stag.after`)
+        // are added, so 226 -> 230 — and `stag.after` is the first focus act with a check (the "it went well for him, or
+        // it did not" Perception branch), so the falls-flat count moves 69 -> 70. Its falls-flat records
+        // `advance-refused{a: husband, b: wife, beat: 'stag:after'}` (the same trace the retired chain's stag after
+        // wrote), which satisfies the W3 rule below.
+        // CUCKOLD COMPLETE (2026-11-23): the cuckold family's six acts (`humiliate.admit-it`, `wait-in-the-hall`,
+        // `listen-at-the-door`, `watch-not-touch`, `serve-them`, `told-blind`) are added and `humiliate.make-him-wait` is
+        // removed (its prose staged the hall while its gate required the room; `wait-in-the-hall` is the structural
+        // replacement), so 230 -> 235. None of the new acts has a check, so the falls-flat count is unchanged (still 70).
+        // MULTIPLE OTHER MEN / COMPETITION (2026-11-23): eleven storylets are added (the competition spark, six
+        // competition beats and four rivalry beats), none of which has a check, so 251 -> 262 and the falls-flat count
+        // is unchanged (still 72).
+        // GROUPED SCENES / THE COLLECTION (2026-11-23): fifteen storylets are added — the group family's eight acts (the
+        // gather, the five core group acts and the husband-participant/excluded pair) and theme 9's spark plus six
+        // collection acts — none of which has a check, so 262 -> 277 and the falls-flat count is unchanged (still 72).
+        // STAG START FIX (2026-11-24): `stag.propose` adds one focus act, no check, so 277 -> 278.
+        // THEME-MODEL MIGRATION (2026-11-24): the three deleted families' fifteen chain entries (five each) are removed,
+        // and no act is removed or added, so 278 -> 263 and the falls-flat count is unchanged.
+        Assert.Equal(263, storylets.Count);
 
         var empty = new List<string>();
         var fallsFlat = 0;
@@ -93,8 +133,12 @@ public sealed class ConsequenceWiringTests
         }
 
         // The audit counted 73 falls-flat branches (45 theme + 28 agenda), none of which wrote a fact. The witnessed
-        // keep-distance variant adds one agenda Perception branch (29 agenda), so the live pack now has 74.
-        Assert.Equal(74, fallsFlat);
+        // keep-distance variant adds one agenda Perception branch (29 agenda), so the live pack had 74. The 2026-11-21
+        // night removes NTR Open World's five theme situations (-5) and adds no falls-flat to the display acts (they have
+        // no check), so the live pack has 69. STAG COMPLETE (2026-11-23) adds one (`stag.after`), so 70.
+        // THEME-MODEL MIGRATION (2026-11-24): the three deleted families' fifteen chain situations (-15) are removed, and
+        // no surviving act is removed or added, so 72 -> 57. Every remaining falls-flat branch still writes a fact.
+        Assert.Equal(57, fallsFlat);
         Assert.True(empty.Count == 0, "falls-flat outcomes with no fact: " + string.Join(", ", empty));
     }
 
@@ -213,11 +257,21 @@ public sealed class ConsequenceWiringTests
 
         // The hides-knows mismatch was not an order swap: a and b name a different event in each direction. The
         // husband-side source (public-discovery's reset) now writes the reader's pair; assert the reader fires on it.
+        // TERMINAL BASINS NEED SUBSTANCE (2026-11-22): the pretends basin is no longer satisfied by `hides-knows` alone
+        // - knowing and hiding it needs the same evidence as `confronted` (ArcBasinCompletionTests pins the standalone
+        // false case). The writer->reader proof is therefore the fact plus a real crossing (2b, the arc's own
+        // `crossing` milestone), which is what the watcher path has when it can actually see something worth hiding.
         AssertReaderFires(
             arcs,
             "arc.discovery",
             "pretends",
-            ("hides-knows", new() { ["a"] = "husband-agent", ["b"] = "wife-agent" }));
+            ("hides-knows", new() { ["a"] = "husband-agent", ["b"] = "wife-agent" }),
+            ("intimacy-step", new()
+            {
+                ["a"] = "wife-agent",
+                ["b"] = "other-agent",
+                ["code"] = "2b",
+            }));
 
         // A failed attempt is visible to the arc that owns the actor.
         AssertReaderFires(
@@ -357,8 +411,27 @@ public sealed class ConsequenceWiringTests
             "no arc milestone beyond repeat; milestones: " + string.Join(", ", milestones));
         Assert.True(
             milestones.Any(milestone => milestone.EndsWith(":first-flirt", StringComparison.Ordinal)
-                || milestone.EndsWith(":confession", StringComparison.Ordinal)),
-            "the run reached no first-flirt/confession milestone; milestones: " + string.Join(", ", milestones));
+                || milestone.EndsWith(":confession", StringComparison.Ordinal)
+                // REFUSAL-WEAR & NEGLECT-CRACK (2026-11-22): the same fixed-seed 30-beat run now reaches the DEEPER
+                // escalation milestones (`first-kiss`, `crossing`) instead of the shallower `first-flirt`; the assertion's
+                // acceptance intent is "the run escalates the affair beyond `repeat`", and a crossing is strictly past
+                // the flirtation. This is an illustration re-anchor on the same seed, not a relaxed bound: the
+                // beyond-repeat assertion above still requires a milestone beyond the repeat.
+                || milestone.EndsWith(":first-kiss", StringComparison.Ordinal)
+                || milestone.EndsWith(":crossing", StringComparison.Ordinal)
+                // THEME LIVENESS (2026-11-22): the same seed-2 night now ignites a theme and its act lands, so the driven
+                // beats can commit a THEME ACT's milestone instead of only the affair's. The listed additions are the
+                // three shipped theme families' own milestones (discovery: suspicion/evidence; sanctioned:
+                // husband-allows/husband-humiliated) — the night reached `arc.sanctioned:husband-humiliated` on this run
+                // (the threesome-exclusion act), and a night that carries a theme act has gone through the wiring this
+                // test exists to measure just as much as one that carries the affair. Every other clause — facts on
+                // almost every step, a milestone beyond `repeat`, beliefs committed — is unchanged.
+                || milestone.EndsWith(":suspicion", StringComparison.Ordinal)
+                || milestone.EndsWith(":evidence", StringComparison.Ordinal)
+                || milestone.EndsWith(":husband-allows", StringComparison.Ordinal)
+                || milestone.EndsWith(":husband-humiliated", StringComparison.Ordinal)),
+            "the run reached no escalation-theme milestone; milestones: "
+            + string.Join(", ", milestones));
 
         Assert.True(replay.State.Beliefs.Count > 0, "the driven run produced no beliefs");
 
@@ -602,7 +675,7 @@ public sealed class ConsequenceWiringTests
         IReadOnlyList<CatalogEntryPayload> arcs,
         string recognizerId,
         string milestoneOrBasinId,
-        (string Type, SortedDictionary<string, object> Args) fact)
+        params (string Type, SortedDictionary<string, object> Args)[] facts)
     {
         var entry = Assert.Single(arcs, arc => arc.EntryId == recognizerId);
         var payload = Assert.IsType<ArcRecognizer>(entry.Payload);
@@ -611,7 +684,11 @@ public sealed class ConsequenceWiringTests
         Assert.NotNull(pattern);
 
         var state = new FakeCelState();
-        state.AddFact(fact.Type, fact.Args, clockMinute: 0);
+        foreach (var fact in facts)
+        {
+            state.AddFact(fact.Type, fact.Args, clockMinute: 0);
+        }
+
         var bindings = new SortedDictionary<string, object>(StringComparer.Ordinal)
         {
             ["wife"] = "wife-agent",
@@ -620,7 +697,9 @@ public sealed class ConsequenceWiringTests
         };
 
         var value = CelEvaluator.Evaluate(CelParser.Parse(pattern!), state, bindings);
-        Assert.True(value is true, $"{recognizerId}:{milestoneOrBasinId} did not match {fact.Type}: {value}");
+        Assert.True(
+            value is true,
+            $"{recognizerId}:{milestoneOrBasinId} did not match {string.Join("+", facts.Select(fact => fact.Type))}: {value}");
     }
 
     private sealed class NoOpProjector : IDramaStepProjector

@@ -1,6 +1,13 @@
 using System.Text.Json;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.State;
+using DreamGenClone.Domain.RolePlay.Drama.World;
+using FrameBands = DreamGenClone.Domain.RolePlay.Drama.Director.FrameBands;
+using UndressLimit = DreamGenClone.Domain.RolePlay.Drama.Director.UndressLimit;
+using SoundBand = DreamGenClone.Domain.RolePlay.Drama.Director.SoundBand;
+using OpportunityBand = DreamGenClone.Domain.RolePlay.Drama.Director.OpportunityBand;
+using TrafficBand = DreamGenClone.Domain.RolePlay.Drama.Director.TrafficBand;
+using DiscretionLevel = DreamGenClone.Domain.RolePlay.Drama.Director.DiscretionLevel;
 using Range = DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads.Range;
 
 namespace DreamGenClone.Domain.RolePlay.Drama.Catalog;
@@ -30,6 +37,9 @@ public static class CatalogKinds
     public const string GenesisRule = "GenesisRule";
     public const string Vocabulary = "Vocabulary";
     public const string ScenarioSetup = "ScenarioSetup";
+
+    /// <summary>S2 (SCENE-FRAMING DESIGN E.1(c)): the pacing table, as a Global content kind beside <c>TempoBounds</c>.</summary>
+    public const string PacingBudget = "PacingBudget";
 }
 
 /// <summary>
@@ -82,6 +92,7 @@ public static class PayloadSchemaValidator
                 CatalogKinds.GenesisRule => Deserialize<GenesisRule>(payloadJson),
                 CatalogKinds.Vocabulary => Deserialize<Vocabulary>(payloadJson),
                 CatalogKinds.ScenarioSetup => Deserialize<ScenarioSetup>(payloadJson),
+                CatalogKinds.PacingBudget => Deserialize<PacingBudget>(payloadJson),
                 _ => throw Invalid(kind, entryId, null, $"unknown catalog kind '{kind}'."),
             };
         }
@@ -170,6 +181,9 @@ public static class PayloadSchemaValidator
             case ScenarioSetup p:
                 ValidateScenarioSetup(kind, entryId, p);
                 break;
+            case PacingBudget p:
+                ValidatePacingBudget(kind, entryId, p);
+                break;
             default:
                 throw Invalid(kind, entryId, null, "payload deserialized to an unexpected type.");
         }
@@ -251,6 +265,33 @@ public static class PayloadSchemaValidator
                 throw Invalid(kind, entryId, "presenceEffect", "Move requires a Location argument named 'loc': that is the destination.");
         }
 
+        // GENESIS-PROPOSABLE (2026-11-24): genesis may only propose a fact about a character's history, so a proposable
+        // type must name a character and must not move one. The flag itself is a boolean (a non-boolean JSON value fails
+        // deserialization before this check); these two clauses are the semantic half the type can enforce. The engine
+        // types and the in-scene events leave the flag false, which is what removes them from the proposal surface.
+        if (p.GenesisProposable)
+        {
+            if (!p.Args.Any(arg => arg.Type == FactArgType.Agent
+                    && (string.Equals(arg.Name, "a", StringComparison.Ordinal)
+                        || string.Equals(arg.Name, "b", StringComparison.Ordinal))))
+            {
+                throw Invalid(
+                    kind,
+                    entryId,
+                    "genesisProposable",
+                    "requires an Agent argument named 'a' or 'b': a genesis backstory fact is about a character.");
+            }
+
+            if (p.PresenceEffect is not null)
+            {
+                throw Invalid(
+                    kind,
+                    entryId,
+                    "genesisProposable",
+                    "is not valid on a fact type that declares a presence effect: genesis proposes history, it does not move or arrive a character.");
+            }
+        }
+
         RequireItems(kind, entryId, "args", p.Args, (i, arg) =>
         {
             RequireString(kind, entryId, $"args[{i}].name", arg.Name);
@@ -287,6 +328,13 @@ public static class PayloadSchemaValidator
         });
 
         RequireString(kind, entryId, "preconditions", p.Preconditions);
+
+        // STEP 10 (TIME-AND-OCCASIONS §3.1): only the WORLD ends a day. A character's action does not close the calendar,
+        // so a beat that declares `dayEnd` must be world-initiated; the check is at load, not at play.
+        if (p.DayEnd is true && p.Initiator.World is not true)
+        {
+            throw Invalid(kind, entryId, "dayEnd", "a day-ending beat must be world-initiated (initiator.world = true); a character's action cannot end the day.");
+        }
         // Storylet.interest accepts a number or a CEL string at the JSON layer; StoryletInterestJsonConverter normalises
         // both to the non-empty CEL source text checked here and type-checked by CatalogValidator (V-002/V-003).
         RequireString(kind, entryId, "interest", p.Interest);
@@ -331,18 +379,67 @@ public static class PayloadSchemaValidator
         // string is not a declaration and is rejected here rather than read as "no location".
         RequireOptionalString(kind, entryId, "location", p.Location);
 
+        // THEMES-IGNITE (2026-11-21): a theme entry declares its class, its stage and (for a transforming theme) the
+        // condition a mid-scene ignition adds. An ordinary storylet declares none of them, so a class can never be
+        // silently ignored on a beat the ignition engine does not read.
+        var isTheme = p.Tags.Contains("content:theme", StringComparer.Ordinal);
+        if (!isTheme)
+        {
+            if (p.ThemeClass is not null || p.ThemeStage is not null || p.ThemeCondition is not null)
+            {
+                throw Invalid(
+                    kind,
+                    entryId,
+                    "themeClass",
+                    "is only allowed on a content:theme entry; this storylet is not one.");
+            }
+        }
+        else
+        {
+            RequireString(kind, entryId, "themeClass", p.ThemeClass);
+            if (p.ThemeClass is not ("scene-opening" or "scene-transforming" or "ambient"))
+            {
+                throw Invalid(
+                    kind,
+                    entryId,
+                    "themeClass",
+                    $"'{p.ThemeClass}' is not one of scene-opening, scene-transforming, ambient.");
+            }
+
+            RequireString(kind, entryId, "themeStage", p.ThemeStage);
+            if (p.ThemeStage is not ("spark" or "pattern" or "risk" or "peak" or "after"))
+            {
+                throw Invalid(
+                    kind,
+                    entryId,
+                    "themeStage",
+                    $"'{p.ThemeStage}' is not one of spark, pattern, risk, peak, after.");
+            }
+
+            if (string.Equals(p.ThemeClass, "scene-transforming", StringComparison.Ordinal))
+            {
+                RequireString(kind, entryId, "themeCondition", p.ThemeCondition);
+            }
+            else
+            {
+                RequireOptionalString(kind, entryId, "themeCondition", p.ThemeCondition);
+            }
+        }
+
         // The scenario-relative form of the same declaration (added 2026-11-19): a destination POLICY the engine resolves
         // against the scenario's authored locations. Unknown values are rejected by name rather than ignored, because an
         // ignored relocation would silently stage the beat where the initiator is.
         if (p.Relocation is not null)
         {
-            if (!string.Equals(p.Relocation, StoryletRelocations.Private, StringComparison.Ordinal))
+            if (!StoryletRelocations.IsPrivatePolicy(p.Relocation))
             {
                 throw Invalid(
                     kind,
                     entryId,
                     "relocation",
-                    $"'{p.Relocation}' is not a known relocation; expected '{StoryletRelocations.Private}'.");
+                    $"'{p.Relocation}' is not a known relocation; expected "
+                    + $"'{StoryletRelocations.Private}', '{StoryletRelocations.PrivateIfNeeded}' or "
+                    + $"'{StoryletRelocations.PrivateRoom}'.");
             }
 
             if (p.Location is not null)
@@ -354,6 +451,79 @@ public static class PayloadSchemaValidator
                     "a storylet declares its scene one way: either 'location' (a place id) or 'relocation' "
                     + "(a destination policy), not both.");
             }
+        }
+
+        // THE PARTY AS CONCURRENT ARENAS (2026-11-23): the arena is the scenario-relative SCENE declaration for content
+        // shared by every scenario. It names an activity arena, not a place, so the cross-check is "some scenario's
+        // schedule declares this arena" (CatalogValidator, which sees both). A beat has one destination: arena, location
+        // and relocation are mutually exclusive.
+        if (p.Arena is not null)
+        {
+            RequireString(kind, entryId, "arena", p.Arena);
+            if (p.Location is not null || p.Relocation is not null)
+            {
+                throw Invalid(
+                    kind,
+                    entryId,
+                    "arena",
+                    "a storylet declares its scene one way: 'arena' (an activity of the scenario's schedule), 'location' "
+                    + "(a place id) or 'relocation' (a destination policy), never more than one.");
+            }
+        }
+
+        // TABLEAU-REACH (2026-11-23): a declared place affordance is checked against the one surface vocabulary the
+        // locations declare, so "table" cannot be misspelt into a gate that silently never passes.
+        if (p.RequiresSurface is not null)
+        {
+            RequireString(kind, entryId, "requiresSurface", p.RequiresSurface);
+            if (!FrameBands.KnownSurfaces.Contains(p.RequiresSurface, StringComparer.Ordinal))
+            {
+                throw Invalid(
+                    kind,
+                    entryId,
+                    "requiresSurface",
+                    $"'{p.RequiresSurface}' is not a known surface ({string.Join(", ", FrameBands.KnownSurfaces)}).");
+            }
+        }
+
+        // GROUP SCENES (2026-11-23): three or more principals in one room. The declaration is all-or-nothing: a beat
+        // that is a group beat must name its participants (at least three role names, wife first), and a beat that is
+        // not one may not carry the declaration. The role-level checks (they must be rendering roles and one of them the
+        // wife) need the payload's roles, so they live in GroupSceneRules' caller — CatalogValidator — where a named
+        // failure can cite the offending role.
+        if (p.GroupScene is true)
+        {
+            if (p.GroupParticipants is not { Count: >= 3 } participants)
+            {
+                throw Invalid(
+                    kind,
+                    entryId,
+                    "groupParticipants",
+                    "a group scene names at least three participants (the wife and two men at minimum).");
+            }
+
+            RequireStringList(kind, entryId, "groupParticipants", participants);
+        }
+        else if (p.GroupParticipants is not null)
+        {
+            throw Invalid(kind, entryId, "groupParticipants", "is only allowed with groupScene: true.");
+        }
+
+        // THE CHEATING GRADIENT (2026-11-23): the authored betrayal weight and the act words are one record. An act-bearing
+        // beat declares both; an ordinary beat declares neither. A weight outside 1-100, or words without a weight, is a
+        // content error by name rather than a silent zero (a zero would make the act unrecorded and unjustifiable).
+        if (p.BetrayalGravity is { } gravity)
+        {
+            if (gravity is < 1 or > 100)
+            {
+                throw Invalid(kind, entryId, "betrayalGravity", $"is {gravity}; the scale is 1-100 (intercourse is 80).");
+            }
+
+            RequireString(kind, entryId, "betrayalWhat", p.BetrayalWhat);
+        }
+        else if (p.BetrayalWhat is not null)
+        {
+            throw Invalid(kind, entryId, "betrayalWhat", "is only allowed with betrayalGravity.");
         }
     }
 
@@ -484,7 +654,6 @@ public static class PayloadSchemaValidator
         });
 
         RequireOptionalString(kind, entryId, "driftPerHour", p.DriftPerHour);
-        RequireString(kind, entryId, "crossingSupport", p.CrossingSupport);
     }
 
     private static void ValidateDriftRule(string kind, string entryId, DriftRule p)
@@ -513,6 +682,26 @@ public static class PayloadSchemaValidator
             case BoundaryKind.Lexicon:
                 RequireStringList(kind, entryId, "lexicon", p.Lexicon);
                 break;
+        }
+
+        // BOUNDARY-PROSE (2026-11-22): the rule's prose half. A Tag rule may carry a lexicon too (the tag filter and the
+        // prose filter are one rule), so a present lexicon is validated for any kind. An absent one is the pre-existing
+        // tag/predicate-only rule and stays valid.
+        if (p.Lexicon is not null)
+            RequireStringList(kind, entryId, "lexicon", p.Lexicon);
+
+        if (p.Clause is not null)
+            RequireString(kind, entryId, "clause", p.Clause);
+
+        if (p.Sex is not null
+            && !string.Equals(p.Sex, BoundaryRule.SameSex, StringComparison.Ordinal)
+            && !string.Equals(p.Sex, BoundaryRule.OppositeSex, StringComparison.Ordinal))
+        {
+            throw Invalid(
+                kind,
+                entryId,
+                "sex",
+                $"must be '{BoundaryRule.SameSex}', '{BoundaryRule.OppositeSex}', or absent; got '{p.Sex}'.");
         }
     }
 
@@ -547,6 +736,22 @@ public static class PayloadSchemaValidator
 
         if (p.SpanMinutes <= 0)
             throw Invalid(kind, entryId, "spanMinutes", "must be positive.");
+
+        // STEP 10 (TIME-AND-OCCASIONS §3.2): a span declares what one chapter of play is, and how many the span holds.
+        // Required, never defaulted: the chapter unit is the scenario's SHAPE (one night versus a fourteen-day stay), and
+        // a code default would be the engine guessing the shape the design says the content must declare.
+        if (string.IsNullOrWhiteSpace(p.ChapterUnit))
+            throw Invalid(kind, entryId, "chapterUnit", "is required ('night' or 'day'): the span must declare what one chapter of play is.");
+        if (!TimeframeProfile.ChapterUnits.Contains(p.ChapterUnit, StringComparer.Ordinal))
+            throw Invalid(kind, entryId, "chapterUnit", $"'{p.ChapterUnit}' is not a chapter unit (expected one of {string.Join(", ", TimeframeProfile.ChapterUnits)}).");
+
+        var declaredDays = TimeframeProfile.DaysFor(p.SpanMinutes);
+        if (p.Days is null)
+            throw Invalid(kind, entryId, "days", "is required: the span must declare how many chapters (days) it holds.");
+        if (p.Days.Value != declaredDays)
+            throw Invalid(kind, entryId, "days", $"{p.Days.Value} does not match the span: {p.SpanMinutes} minutes is {declaredDays} day(s).");
+        if (string.Equals(p.ChapterUnit, TimeframeProfile.ChapterUnitNight, StringComparison.Ordinal) && p.Days.Value != 1)
+            throw Invalid(kind, entryId, "days", $"a 'night' chapter unit is a single chapter, but the span declares {p.Days.Value} day(s); a multi-day span declares chapterUnit 'day'.");
 
         RequireItems(kind, entryId, "intensityEnvelope", p.IntensityEnvelope, (i, point) =>
         {
@@ -620,6 +825,15 @@ public static class PayloadSchemaValidator
 
     private static void ValidateEngineSettings(string kind, string entryId, EngineSettings p)
     {
+        // D-034/D-045 (2026-11-28): the pack must SAY whether the close goes through the extractor. A missing field is a
+        // configuration error with a named message, never a silent default.
+        if (p.CloseExtraction is null)
+            throw Invalid(
+                kind,
+                entryId,
+                "closeExtraction",
+                "is required: the engine must state whether the close's prose goes through the same extractor as the "
+                + "scene (true) or is prose only (false).");
         if (p.SnapshotEveryK <= 0)
             throw Invalid(kind, entryId, "snapshotEveryK", "must be positive.");
         if (p.PromptRetentionSteps < 0)
@@ -643,6 +857,7 @@ public static class PayloadSchemaValidator
         RequireNonNegative(kind, entryId, "sectionBudgets.style", p.SectionBudgets.Style);
         RequireNonNegative(kind, entryId, "sectionBudgets.format", p.SectionBudgets.Format);
         RequireNonNegative(kind, entryId, "sectionBudgets.anchor", p.SectionBudgets.Anchor);
+        RequireNonNegative(kind, entryId, "sectionBudgets.frame", p.SectionBudgets.Frame);
 
         if (p.ChannelFormat is null)
             throw Invalid(kind, entryId, "channelFormat", "is required.");
@@ -854,6 +1069,11 @@ public static class PayloadSchemaValidator
         // writer has to invent.
         RequireString(kind, entryId, "settingAnchor", p.SettingAnchor);
 
+        // FINISH-SYSTEM-DESIGN decision 12 / S1b: the scene END predicate is pack data and optional. It is validated
+        // here for SHAPE (a non-blank expression when present) and type-checked against the dimension registry by
+        // CatalogValidator, so a thesaurus of misspelled dimensions fails at load, not mid-session.
+        RequireOptionalString(kind, entryId, "sceneSatiety", p.SceneSatiety);
+
         RequireItems(kind, entryId, "cast", p.Cast, (i, member) =>
         {
             RequireString(kind, entryId, $"cast[{i}].agentId", member.AgentId);
@@ -898,6 +1118,7 @@ public static class PayloadSchemaValidator
                 throw Invalid(kind, entryId, $"locations[{i}].privacy", "must be between 0 and 100.");
             RequireStringList(kind, entryId, $"locations[{i}].adjacent", location.Adjacent);
             RequireOptionalString(kind, entryId, $"locations[{i}].voyeurDescription", location.VoyeurDescription);
+            ValidatePlaceAffordances(kind, entryId, i, location);
         });
 
         RequireItems(kind, entryId, "startPresence", p.StartPresence, (i, presence) =>
@@ -951,7 +1172,313 @@ public static class PayloadSchemaValidator
                 RequireString(kind, entryId, $"prologueAspects[{i}].description", aspect.Description);
             });
         }
+
+        // S2 (SCENE-FRAMING DESIGN E.1(a)): every place declares all six affordances. A missing one is a load error, not a
+        // default: a defaulted surface or undress limit is a place the brief silently mis-reads.
+        ValidateEnvironments(kind, entryId, p);
+
+        // THE PARTY AS CONCURRENT ARENAS (2026-11-23): the activity schedule is OPTIONAL (a scenario may declare no
+        // timetable, and then nothing about arenas exists), but a declared one is fully checked — an arena with a blank
+        // id, an equal open/close pair or a draw outside 0..1 would make "is this live?" ambiguous at play time.
+        ValidateActivities(kind, entryId, p);
     }
+
+    /// <summary>
+    /// THE PARTY AS CONCURRENT ARENAS: the authored activity schedule. Minutes are wall-clock minutes of the day the
+    /// timeframe starts at (0..1439), a window whose close is before its open wraps midnight, and an EQUAL pair is
+    /// rejected (a zero-length window is a typo, and "always available" is what the private rooms are — they are not
+    /// arenas). Expected roles and tags are non-blank strings; the draw is a 0..1 pull. Location existence and the
+    /// role vocabulary are cross-references, checked by <see cref="CatalogValidator"/>.
+    /// </summary>
+    private static void ValidateActivities(string kind, string entryId, ScenarioSetup p)
+    {
+        if (p.Activities is null)
+        {
+            return;
+        }
+
+        if (p.Activities.Count == 0)
+        {
+            throw Invalid(
+                kind,
+                entryId,
+                "activities",
+                "must name at least one arena when declared; omit the field for a scenario with no schedule.");
+        }
+
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        RequireItems(kind, entryId, "activities", p.Activities, (i, arena) =>
+        {
+            RequireString(kind, entryId, $"activities[{i}].id", arena.Id);
+            RequireString(kind, entryId, $"activities[{i}].label", arena.Label);
+            RequireString(kind, entryId, $"activities[{i}].locationId", arena.LocationId);
+            if (!ids.Add(arena.Id))
+            {
+                throw Invalid(kind, entryId, $"activities[{i}].id", $"'{arena.Id}' is declared twice.");
+            }
+
+            if (arena.OpenMinute < 0 || arena.OpenMinute > 1439)
+            {
+                throw Invalid(kind, entryId, $"activities[{i}].openMinute", "must be a minute of the day (0..1439).");
+            }
+
+            if (arena.CloseMinute < 0 || arena.CloseMinute > 1439)
+            {
+                throw Invalid(kind, entryId, $"activities[{i}].closeMinute", "must be a minute of the day (0..1439).");
+            }
+
+            if (arena.OpenMinute == arena.CloseMinute)
+            {
+                throw Invalid(
+                    kind,
+                    entryId,
+                    $"activities[{i}].closeMinute",
+                    "equals openMinute: a zero-length window is a typo, and a place that is always available (the private "
+                    + "rooms) is not an arena.");
+            }
+
+            RequireStringList(kind, entryId, $"activities[{i}].expectedRoles", arena.ExpectedRoles);
+            RequireStringList(kind, entryId, $"activities[{i}].tags", arena.Tags);
+            if (arena.Draw < 0m || arena.Draw > 1m)
+            {
+                throw Invalid(kind, entryId, $"activities[{i}].draw", "must be between 0 and 1.");
+            }
+
+            // STEP 11 (TIME-AND-OCCASIONS §3.4): the ONE SENTENCE a PASS writes for this activity. It is REQUIRED: a
+            // montage is prose the content authored, and an activity with no fragment can only ever be skipped, which
+            // would silently remove the chooser's middle verdict from half a schedule.
+            RequireString(kind, entryId, $"activities[{i}].passProse", arena.PassProse);
+        });
+    }
+
+    /// <summary>
+    /// S2: the six place affordances. Every one is REQUIRED, each band must be one of the authored values, each surface and
+    /// facility must be a known tag, and a place that cannot be entered declares no facilities it does not have.
+    /// </summary>
+    private static void ValidatePlaceAffordances(string kind, string entryId, int index, LocationDefinition location)
+    {
+        var prefix = $"locations[{index}]";
+        if (location.Surfaces is null)
+        {
+            throw Invalid(kind, entryId, $"{prefix}.surfaces", "is required: a place with no surfaces cannot host a body.");
+        }
+
+        if (location.Surfaces.Count == 0)
+        {
+            throw Invalid(kind, entryId, $"{prefix}.surfaces", "must name at least one surface.");
+        }
+
+        RequireStringList(kind, entryId, $"{prefix}.surfaces", location.Surfaces);
+        for (var i = 0; i < location.Surfaces.Count; i++)
+        {
+            if (!FrameBands.KnownSurfaces.Contains(location.Surfaces[i], StringComparer.Ordinal))
+            {
+                throw Invalid(
+                    kind,
+                    entryId,
+                    $"{prefix}.surfaces[{i}]",
+                    $"'{location.Surfaces[i]}' is not a known surface ({string.Join(", ", FrameBands.KnownSurfaces)}).");
+            }
+        }
+
+        if (location.Facilities is null)
+        {
+            throw Invalid(
+                kind,
+                entryId,
+                $"{prefix}.facilities",
+                "is required: declare an empty list when the place offers nothing (a corridor offers nothing).");
+        }
+
+        for (var i = 0; i < location.Facilities.Count; i++)
+        {
+            if (!FrameBands.KnownFacilities.Contains(location.Facilities[i], StringComparer.Ordinal))
+            {
+                throw Invalid(
+                    kind,
+                    entryId,
+                    $"{prefix}.facilities[{i}]",
+                    $"'{location.Facilities[i]}' is not a known facility ({string.Join(", ", FrameBands.KnownFacilities)}).");
+            }
+        }
+
+        RequireBand<UndressLimit>(kind, entryId, $"{prefix}.undressLimit", location.UndressLimit, FrameBands.TryParseUndress);
+        RequireBand<SoundBand>(kind, entryId, $"{prefix}.sound", location.Sound, FrameBands.TryParseSound);
+        RequireBand<OpportunityBand>(kind, entryId, $"{prefix}.opportunity", location.Opportunity, FrameBands.TryParseOpportunity);
+
+        if (location.WalkIn is null)
+        {
+            throw Invalid(
+                kind,
+                entryId,
+                $"{prefix}.walkIn",
+                "is required: whether someone can come in unannounced is a place affordance, not a default.");
+        }
+
+        // 2026-11-21: whose room the place is. Required and a known owner, because the escalation's private relocation
+        // ranks a place by suitability for the affair (his own room, a neutral private place, the marriage bed) and an
+        // absent owner would make the ranking guess.
+        if (!AffairPlacement.TryParseOwner(location.OwnerRole, out _))
+        {
+            throw Invalid(
+                kind,
+                entryId,
+                $"{prefix}.ownerRole",
+                $"is required and must be one of husband-wife, other, shared, none (found "
+                + $"'{location.OwnerRole ?? "(absent)"}').");
+        }
+    }
+
+    /// <summary>
+    /// S2: the environment declarations. At least one, unique ids, each band authored, each <c>when</c> non-blank (its CEL
+    /// is type-checked by the catalog validator), and a <c>defaultEnvironmentId</c> that names the LAST declared entry whose
+    /// predicate is a literal <c>true</c> — which is what makes "no environment matched" impossible by construction rather
+    /// than by a runtime fallback.
+    /// </summary>
+    private static void ValidateEnvironments(string kind, string entryId, ScenarioSetup p)
+    {
+        if (p.Environments is null || p.Environments.Count == 0)
+        {
+            throw Invalid(
+                kind,
+                entryId,
+                "environments",
+                "is required: a scenario must declare the ambient states its scenes happen in (SCENE-FRAMING DESIGN E.1(b)).");
+        }
+
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        RequireItems(kind, entryId, "environments", p.Environments, (i, environment) =>
+        {
+            RequireString(kind, entryId, $"environments[{i}].id", environment.Id);
+            RequireString(kind, entryId, $"environments[{i}].label", environment.Label);
+            RequireString(kind, entryId, $"environments[{i}].when", environment.When);
+            RequireBand<TrafficBand>(kind, entryId, $"environments[{i}].traffic", environment.Traffic, FrameBands.TryParseTraffic);
+            RequireBand<DiscretionLevel>(kind, entryId, $"environments[{i}].discretion", environment.Discretion, FrameBands.TryParseDiscretion);
+            RequireBand<OpportunityBand>(kind, entryId, $"environments[{i}].opportunity", environment.Opportunity, FrameBands.TryParseOpportunity);
+            if (!ids.Add(environment.Id))
+            {
+                throw Invalid(kind, entryId, $"environments[{i}].id", $"'{environment.Id}' is declared twice.");
+            }
+        });
+
+        if (string.IsNullOrWhiteSpace(p.DefaultEnvironmentId))
+        {
+            throw Invalid(
+                kind,
+                entryId,
+                "defaultEnvironmentId",
+                "is required: the default environment is an explicit declaration, never a silent fallback.");
+        }
+
+        var defaultIndex = -1;
+        for (var i = 0; i < p.Environments.Count; i++)
+        {
+            if (string.Equals(p.Environments[i].Id, p.DefaultEnvironmentId, StringComparison.Ordinal))
+            {
+                defaultIndex = i;
+                break;
+            }
+        }
+
+        if (defaultIndex < 0)
+        {
+            throw Invalid(
+                kind,
+                entryId,
+                "defaultEnvironmentId",
+                $"'{p.DefaultEnvironmentId}' is not a declared environment.");
+        }
+
+        if (defaultIndex != p.Environments.Count - 1)
+        {
+            throw Invalid(
+                kind,
+                entryId,
+                "defaultEnvironmentId",
+                $"'{p.DefaultEnvironmentId}' must be the LAST declared environment: the engine picks the first matching "
+                + "environment in declaration order, so the always-matching default has to come last.");
+        }
+
+        if (!string.Equals(p.Environments[defaultIndex].When.Trim(), "true", StringComparison.OrdinalIgnoreCase))
+        {
+            throw Invalid(
+                kind,
+                entryId,
+                "defaultEnvironmentId",
+                $"'{p.DefaultEnvironmentId}' must declare 'when' = true, so a match always exists and no beat can find "
+                + "itself in no environment at all.");
+        }
+    }
+
+    /// <summary>S2: the pacing table. Three entries, one per granularity role, all bounds coherent.</summary>
+    private static void ValidatePacingBudget(string kind, string entryId, PacingBudget p)
+    {
+        if (!Enum.IsDefined(p.Mode))
+        {
+            throw Invalid(kind, entryId, "mode", $"'{p.Mode}' is not a drama granularity.");
+        }
+
+        if (p.TargetBeats is null)
+        {
+            throw Invalid(kind, entryId, "targetBeats", "is required.");
+        }
+
+        if (p.TargetBeats.Min < 1)
+        {
+            throw Invalid(kind, entryId, "targetBeats.min", "must be at least 1: a scene with no beat is not a scene.");
+        }
+
+        if (p.TargetBeats.Min > p.TargetBeats.Max)
+        {
+            throw Invalid(kind, entryId, "targetBeats.min", $"min {p.TargetBeats.Min} exceeds max {p.TargetBeats.Max}.");
+        }
+
+        if (p.StagesPerBeat is null)
+        {
+            throw Invalid(kind, entryId, "stagesPerBeat", "is required.");
+        }
+
+        if (p.StagesPerBeat.Min < 1 || p.StagesPerBeat.Min > p.StagesPerBeat.Max)
+        {
+            throw Invalid(
+                kind,
+                entryId,
+                "stagesPerBeat",
+                $"min {p.StagesPerBeat.Min} / max {p.StagesPerBeat.Max} must satisfy 1 <= min <= max.");
+        }
+
+        if (!Enum.IsDefined(p.Density))
+        {
+            throw Invalid(kind, entryId, "density", $"'{p.Density}' is not a pacing density.");
+        }
+
+        if (p.WordScale <= 0m)
+        {
+            throw Invalid(kind, entryId, "wordScale", "must be positive.");
+        }
+    }
+
+    private delegate bool BandParser<T>(string? value, out T parsed)
+        where T : struct, Enum;
+
+    private static void RequireBand<T>(string kind, string entryId, string field, string? value, BandParser<T> parse)
+        where T : struct, Enum
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            throw Invalid(kind, entryId, field, "is required: a missing band is a load error, not a default.");
+        }
+
+        if (!parse(value, out _))
+        {
+            throw Invalid(
+                kind,
+                entryId,
+                field,
+                $"'{value}' is not one of the authored values ({string.Join(", ", Enum.GetNames<T>().Select(n => n.ToLowerInvariant()))}).");
+        }
+    }
+
 
     private static void ValidatePresetOptions(string kind, string entryId, string field, PresetOptions? options)
     {

@@ -34,10 +34,49 @@ public sealed class DramaGenesisPresetChangeTests
     private const string HighLibido = "sexself.high-libido";
     private const string Reserved = "wife.reserved";
     private const string LowLibido = "sexself.low-libido";
+    private const string Exhibitionist = "sexself.exhibitionist";
 
     private readonly ITestOutputHelper _output;
 
     public DramaGenesisPresetChangeTests(ITestOutputHelper output) => _output = output;
+
+    /// <summary>
+    /// B-193 section 2 / operator decision 2026-11-21: a sexual-self preset that shares a dimension with the wife's
+    /// personality preset is a legal operator choice. The sexual-self layer owns the value, the save succeeds, and the
+    /// seed records that preset as the value's source. Before this rule the four overlapping sexual-self entries could
+    /// not be saved with any wife personality (GEN-007, "one source per value").
+    /// </summary>
+    [Fact]
+    public async Task OperatorPath_OverlappingSexualityPreset_SavesWithTheSexualSelfValue()
+    {
+        await using var db = await DramaTestDb.CreateAsync();
+        var session = await CreatePartySessionAsync(db, seed: 20261121L);
+        var service = FirstRunFixture.BuildService(db, PackSeedingTests.RealGenesisProposal).Service;
+
+        var draft = await service.CreateGenesisDraftAsync(session.SessionId);
+        var saved = await service.EditGenesisDraftAsync(
+            session.SessionId,
+            WithWifePresets(draft, Reserved, Exhibitionist));
+        var wife = RequireAgent(saved, BeckyAgent);
+
+        Assert.Equal(Reserved, wife.PresetRefs.Personality);
+        Assert.Equal(Exhibitionist, wife.PresetRefs.SexualSelf);
+
+        // sexself.exhibitionist is 70-90; wife.reserved puts the same disposition at 0-10. The sexual-self layer wins.
+        Assert.InRange(wife.Dimensions["disposition.exhibitionism"], 70m, 90m);
+        Assert.InRange(wife.Dimensions["sex.libido"], 70m, 90m);
+        Assert.Equal(
+            Exhibitionist,
+            saved.Provenance["agent." + BeckyAgent + ".dimensions.disposition.exhibitionism"].Ref);
+
+        // The accepted step 0 carries the re-derived value, not just the draft.
+        await service.AcceptGenesisAsync(session.SessionId);
+        var snapshot = await db.Journal.LoadLatestSnapshotAsync(session.SessionId);
+        Assert.NotNull(snapshot);
+        var state = JsonSerializer.Deserialize<DramaState>(snapshot!.StateJson, DramaJson.Options);
+        Assert.NotNull(state);
+        Assert.InRange(state!.Agents[BeckyAgent].Dims["disposition.exhibitionism"], 70m, 90m);
+    }
 
     /// <summary>
     /// The reported operator path: the wife moves to <c>wife.uninhibited</c> + <c>sexself.high-libido</c>, the draft is
@@ -199,7 +238,10 @@ public sealed class DramaGenesisPresetChangeTests
         Assert.InRange(conscience, 10m, 85m); // wife.uninhibited
     }
 
-    private static async Task<CreatedPartySession> CreatePartySessionAsync(DramaTestDb db, long seed)
+    private static async Task<CreatedPartySession> CreatePartySessionAsync(
+        DramaTestDb db,
+        long seed,
+        IReadOnlyDictionary<string, SessionPresetOverride>? presetOverrides = null)
     {
         var packDirectory = Path.Combine(TestRepositoryRoot.Find(), "content", "drama");
         var seeder = new DramaContentSeeder(
@@ -229,12 +271,43 @@ public sealed class DramaGenesisPresetChangeTests
             KenAgent,
             arrangement: "none",
             GenesisMode.Review,
-            autoPlay: false);
+            autoPlay: false,
+            presetOverrides: presetOverrides);
 
         var sessions = new SessionService(db.PersistenceOptions, NullLogger<SessionService>.Instance);
         var created = await DramaSessionCreation.CreateAsync(
             sessions, db.Sessions, ScenarioId, "The Party", KenAgent, "Ken", settings, seed);
         return new CreatedPartySession(created.SessionId, settings);
+    }
+
+    /// <summary>
+    /// B-193 8.2: a preset chosen on the session-creation step is the session's configuration. The genesis draft opens
+    /// with that preset already selected and its values re-derived, and step 0 carries them.
+    /// </summary>
+    [Fact]
+    public async Task CreationStepPresets_ReachTheDraftAndStepZero()
+    {
+        await using var db = await DramaTestDb.CreateAsync();
+        var overrides = new SortedDictionary<string, SessionPresetOverride>(StringComparer.Ordinal)
+        {
+            [BeckyAgent] = new SessionPresetOverride("wife.uninhibited", "sexself.high-libido"),
+        };
+        var session = await CreatePartySessionAsync(db, seed: 20261122L, presetOverrides: overrides);
+        var service = FirstRunFixture.BuildService(db, PackSeedingTests.RealGenesisProposal).Service;
+
+        var draft = await service.CreateGenesisDraftAsync(session.SessionId);
+        var wife = RequireAgent(draft, BeckyAgent);
+        Assert.Equal("wife.uninhibited", wife.PresetRefs.Personality);
+        Assert.Equal("sexself.high-libido", wife.PresetRefs.SexualSelf);
+        Assert.InRange(wife.Dimensions["sex.libido"], 70m, 90m);
+
+        // The accepted step 0 carries the same re-derived value.
+        await service.AcceptGenesisAsync(session.SessionId);
+        var snapshot = await db.Journal.LoadLatestSnapshotAsync(session.SessionId);
+        Assert.NotNull(snapshot);
+        var state = JsonSerializer.Deserialize<DramaState>(snapshot!.StateJson, DramaJson.Options);
+        Assert.NotNull(state);
+        Assert.InRange(state!.Agents[BeckyAgent].Dims["sex.libido"], 70m, 90m);
     }
 
     private static GenesisSeed WithWifePresets(GenesisSeed seed, string personality, string sexualSelf)

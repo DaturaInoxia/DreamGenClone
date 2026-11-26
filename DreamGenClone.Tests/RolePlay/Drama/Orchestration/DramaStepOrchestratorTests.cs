@@ -7,8 +7,10 @@ using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
+using DreamGenClone.Domain.RolePlay.Drama.Genesis;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 using DreamGenClone.Infrastructure.RolePlay.Drama.Llm;
+using DreamGenClone.Tests.RolePlay.Drama.Genesis;
 using DreamGenClone.Tests.RolePlay.Drama.Llm;
 using DreamGenClone.Tests.RolePlay.Drama.Persistence;
 using DreamGenClone.Web.Application.RolePlay.Drama.Journal;
@@ -650,6 +652,20 @@ public sealed class DramaStepOrchestratorTests
                 now);
             await db.Sessions.UpsertSessionAsync(session);
 
+            // B-193 section 8.2 / I-19: the step prompt states the genesis-selected preset, so the fixture carries an
+            // accepted seed for the head state it fabricates (the preset descriptions live in BuildCatalog).
+            await db.Sessions.UpsertSeedAsync(new DramaGenesisSeedRecord(
+                SessionId,
+                GenesisSeedStatus.Accepted,
+                DreamGenClone.Application.RolePlay.Drama.GenesisSeedMode.AutoAccept,
+                JsonSerializer.Serialize(GenesisDraftBuilder.Build(GenesisTestData.Input()).Seed, DramaJson.Options),
+                "[]",
+                "Harness",
+                now,
+                null,
+                now,
+                now));
+
             var orchestrator = new DramaStepOrchestrator(
                 db.Sessions,
                 db.Journal,
@@ -685,6 +701,12 @@ public sealed class DramaStepOrchestratorTests
         catalog.AddPayload(CatalogKinds.WritingStyle, "style.sultry", "Global", BuildWritingStyle());
         catalog.AddPayload(CatalogKinds.TempoBounds, "tempo.steady", "Global", new TempoBounds(TempoMode.Scene, new WordRange(1, 500)));
 
+        // S2: the authored pacing table.
+        foreach (var (id, payload) in DramaFixtures.PacingBudgets())
+        {
+            catalog.AddPayload(CatalogKinds.PacingBudget, id, "Global", payload);
+        }
+
         for (var rung = 1; rung <= 5; rung++)
         {
             catalog.AddPayload(
@@ -717,6 +739,22 @@ public sealed class DramaStepOrchestratorTests
             catalog.AddPayload(CatalogKinds.CharacterDefinition, id, "Global", BuildCharacterDefinition(id, voice));
         }
 
+        // B-193 section 8.2: the preset entries the accepted fixture seed references (see CreateCoreAsync).
+        foreach (var id in new[] { "wife.devoted", "husband.caring", "om.charmer", "bg.host" })
+        {
+            catalog.AddPayload(
+                CatalogKinds.CharacterPreset,
+                id,
+                "Global",
+                new CharacterPreset(PresetLayer.Personality, [], [], null, null, null, null, null, null, null));
+        }
+
+        catalog.AddPayload(
+            CatalogKinds.CharacterPreset,
+            "sexself.balanced",
+            "Global",
+            new CharacterPreset(PresetLayer.SexualSelf, [], [], null, null, null, null, null, null, null));
+
         return catalog;
     }
 
@@ -728,11 +766,11 @@ public sealed class DramaStepOrchestratorTests
             TendencyInfluenceCap: 0.5m,
             GenesisClickSpread: 5m,
             MaxRepairsGenesis: 1,
-            SectionBudgets: new SectionBudgets(20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000),
+            SectionBudgets: new SectionBudgets(20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000),
             ChannelFormat: new DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads.ChannelFormat("public", "covert", "private"),
             ModelSeeds: [],
             AutoPlay: new AutoPlay(5),
-            SessionDefaults: new SessionDefaults(0m, 1m, 1, 5, GenesisMode.Review));
+            SessionDefaults: new SessionDefaults(0m, 1m, 1, 5, GenesisMode.Review), CloseExtraction: false);
 
     private static VerifierPolicy BuildVerifierPolicy(int maxRepairs)
         => new(
@@ -770,8 +808,24 @@ public sealed class DramaStepOrchestratorTests
             Arrangement: "monogamous",
             Locations:
             [
-                new LocationDefinition("living-room", "Living room", null, 30m, [], "A room used by the tests."),
-                new LocationDefinition("kitchen", "Kitchen", null, 60m, [], "A room used by the tests."),
+                new LocationDefinition(
+                    "living-room", "Living room", null, 30m, [], "A room used by the tests.",
+                    Surfaces: ["floor", "seat", "wall"],
+                    UndressLimit: "partial",
+                    Facilities: [],
+                    Sound: "muffled",
+                    WalkIn: true,
+                    Opportunity: "some",
+                    OwnerRole: "shared"),
+                new LocationDefinition(
+                    "kitchen", "Kitchen", null, 60m, [], "A room used by the tests.",
+                    Surfaces: ["counter", "floor", "wall"],
+                    UndressLimit: "none",
+                    Facilities: ["water"],
+                    Sound: "carries",
+                    WalkIn: true,
+                    Opportunity: "brief",
+                    OwnerRole: "shared"),
             ],
             StartPresence:
             [
@@ -791,7 +845,12 @@ public sealed class DramaStepOrchestratorTests
                 "A house with a garden and a hot tub.",
                 "An evening, a night, and a morning."),
             OpeningTitle: "Arrival",
-            OpeningText: "The couple has just arrived at the party house, and the party has not started yet.");
+            OpeningText: "The couple has just arrived at the party house, and the party has not started yet.",
+            Environments:
+            [
+                new ScenarioEnvironment("party", "The party", "high", "critical", "long", "true"),
+            ],
+            DefaultEnvironmentId: "party");
 
     private static CharacterDefinition BuildCharacterDefinition(string id, string voice)
         => new(

@@ -375,6 +375,26 @@ public sealed class ImageGenerationInputDetailsTests
     }
 
     /// <summary>
+    /// The row's own Seed column is the number the sampler ACTUALLY received — pinned or drawn by the renderer — and it
+    /// wins over the settings snapshot, which for an unpinned render never held one at all.
+    /// </summary>
+    [Fact]
+    public void FromSceneImage_PrefersTheSeedTheRowActuallyRenderedAt()
+    {
+        var image = new SceneImageRecord
+        {
+            Id = "scene-image-seed",
+            PromptSnapshot = "a woman",
+            Seed = 777,
+            SettingsJson = """{ "Seed": 12 }"""
+        };
+
+        var details = ImageGenerationInputDetails.FromSceneImage(image);
+
+        Assert.Equal(777, details.Seed);
+    }
+
+    /// <summary>
     /// A rendered row's prompt IS the compiled prompt: there is no separately typed description, and reporting one
     /// would invent a distinction the row does not make.
     /// </summary>

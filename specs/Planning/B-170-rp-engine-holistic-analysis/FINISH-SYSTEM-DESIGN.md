@@ -15,13 +15,15 @@ implementation. It is the contract the four stages are written against.
 
 ---
 
-## 0. The eleven settled decisions this design is built on
+## 0. The twenty-four settled decisions this design is built on
 
 Settled 2026-11-19; restated here as constraints, not as questions. The previous draft listed eight; this is the
-operator's settled set. Decisions 1-10 sharpen or add to those eight, and decision 11 is explicit that everything they
-do not revise stands unchanged — a finish is an event and not a terminus, several may occur in one scene, hers is a
-separate event from his, the six descriptive attributes become numbers the engine reads, oversensitivity is hers, there
-is no rounds object, and her orgasm has both a quality and a degree.
+operator's settled set. Decisions 1-10 sharpen or add to those eight, decisions 11-21 settle the scene-boundary and
+character-memory consequences found in `ENCOUNTER-LESSONS.md`, and decisions 22-24 settle the **one willingness model**
+the operator ruled on after `POSITION-MATRIX-FIT.md` and `FINISH-VOCABULARY-FIT.md` were read together. Decision 11 is
+explicit that everything they do not revise stands unchanged — a finish is an event and not a terminus, several may
+occur in one scene, hers is a separate event from his, the six descriptive attributes become numbers the engine reads,
+oversensitivity is hers, there is no rounds object, and her orgasm has both a quality and a degree.
 
 | # | Decision | Where this document lands it |
 |---|---|---|
@@ -34,13 +36,79 @@ is no rounds object, and her orgasm has both a quality and a degree.
 | 7 | **`In Ass` / `On Feet` — SETTLED.** Kept and marked `unreachable: needs-act`; the anal act family and a foot act are **authored** in S3. | §G.4, §C.6, §F S3 |
 | 8 | **Duplicate legacy fact types — SETTLED.** The finish variants write **only** `finish`; `orgasm` / `cum-on-face` / `sexual-release` / `wife-orgasm` / `encounter-completed` remain in the pack as **aliases the extractor maps into the finish fact's args** (place/volume) instead of committing separately. | §G.4, §D.4, §F S1/S3 |
 | 9 | **Per-scene counting — SETTLED.** Counts are **per scene, not per session**. This **reverses** the earlier §G.6 rule. | §G.6, §A.1, §B.1 |
-| 10 | **Scene boundary — SETTLED (derived, non-temporal).** A scene **opens** on the first intimacy-step for a pair when no scene is open (idempotent: a retried step must not open a second one). It **closes** on any of: (a) the pair are no longer together, (b) **satiety** — a content-authored state predicate, (c) an **interruption** fact (discovery, someone entering, a refusal that ends it), or (d) a beat that explicitly declares it ends the encounter. The clock is **never** read to decide a boundary. Each scene gets an identity the content can read — `world.scene.number`, incremented on `scene-open` — and every `finish` fact carries it as `scene=<number>`, so per-scene counting is `count(fact('finish', {a: wife, scene: <n>}))`. This is a **new engine responsibility**: the design previously said there was no scene object, and this is the smallest object that makes counting correct. | §A.1, §B.1, §B.2, §G.6 |
-| 11 | **Everything else stands — SETTLED.** Anything not named in decisions 1-10 is unchanged. | all other sections |
+| 10 | **Scene boundary — SETTLED (derived, non-temporal).** A scene **opens** on the first intimacy-step for a pair when no scene is open (idempotent: a retried step must not open a second one). It **closes** on any of: (a) the pair are no longer together, (b) **satiety** — a pack-authored state predicate (decision 12), (c) an **interruption** fact (discovery, someone entering, a refusal that ends it), or (d) a beat that explicitly declares it ends the encounter. The clock is **never** read to decide a boundary. Each scene gets an identity the content can read — `world.scene.number`, **derived as `count(fact('scene-open'))`** — and every `finish` fact carries it as `scene=<number>`, so per-scene counting is `count(fact('finish', {a: wife, scene: <n>}))`. This is a **new engine responsibility**: the design previously said there was no scene object, and this is the smallest object that makes counting correct. | §A.1, §B.1, §B.2, §G.6 |
+| 11 | **Everything else stands — SETTLED.** Anything not named in decisions 1-21 is unchanged. | all other sections |
+| 12 | **Satiety lives in the pack — SETTLED.** Authored once as pack data (not a code constant), validated at load, evaluated by the engine and never hard-coded; per-scenario tunable. Kind chosen: the **existing `ScenarioSetup` payload** gains an optional `sceneSatiety` CEL expression — no new kind, and the scenario is where tuning already lives. | §A.1, §B.5, §F S1 |
+| 13 | **A closed scene leaves facts only — SETTLED.** No summary job, no prose memory, no memory tier at the boundary. The facts (`finish`, `scene-open`/`scene-close`, position changes) plus the transcript are the record. Legacy evidence: a job-driven summary was where its worst failures came from (a 35K reasoning dump ballooned a 35K slot to 81K, prompt to 149K, `ENCOUNTER-LESSONS` §B.6). A journaled scene record can exist later as a debugging artefact without a model call. | §G.6, §F S1/S4 |
+| 14 | **The boundary records, it does not gate — SETTLED.** Opening/closing a scene never changes what the selector may pick; it only records identity and lets counting work. Legacy never gated either, and its length stayed uncontrolled — we are not repeating that. | §A.1, §G.6, §F S4 |
+| 15 | **Separation-and-return is two scenes — SETTLED.** Being apart ends the scene; reuniting and resuming opens a new one with a new `scene` number. Her next finish in the new scene takes the **first**-finish branch — correct, it is a new encounter — and this is the deliberate reading, not an oversight. Two people moving rooms **together** stay in the same scene. | §A.1, §G.6, §F S1 |
+| 16 | **Until S4, satiety is her-terms-only — SETTLED.** Male arousal is inert today (nothing writes `agent(other).affect.arousal` after genesis), so including it would make the predicate depend on a genesis draw that never moves. Use her terms (`oversensitivity`, `arousal`) only; the male term is added in S4 when his arousal gains a writer, plus a writer-reachability assertion for every dimension the predicate reads. | §A.1, §B.5, §F S1/S4 |
+| 17 | **Character memory of encounters — SETTLED.** A finish writes two derived dimensions (`agent.memory.lastFinishIntensity`, `dyad.peakFinishIntensity`) and the scene prompt gains a **RECENT INTIMACY** section built only from facts the character knows. This is **not** a summary job and **not** a prose memory: facts + two numbers + one prompt line (decision 13's facts-only rule). S4 uses `peakFinishIntensity` in willingness/interest. **Extended by decisions 18-21**: positions, the richer per-scene line, and the day/week counters. | §B.1.2, §D.7, §F S1/S4 |
+| 18 | **Positions are modelled — SETTLED.** A ~10-12 entry `finish-positions` vocabulary, each mapped to the acts that can occur in it; `position-change` facts record the sequence inside a scene; the `finish` fact carries the `position` at the finish. This is **new authoring on the scale of the finish-location list**. The vocabulary lands in **S1** (content); the `position-change` fact and its beats land in **S2**. | §B.2, §C.1, §C.5, §D.7, §F S1/S2 |
+| 19 | **Memory of an encounter — SETTLED.** Memory = place(s), positions, her orgasm count with each type+tier, his orgasm count, where he finished, and a quality judgement composed from those (the finishing move's quality). **Recall is exact for the first 10 encounters with that person**; beyond that the older ones collapse into one aggregate ("too many to count, mostly good") and only the recent few stay detailed. **The count itself stays exact in state** — the degradation is a **rendering rule**, not a counting rule. The quality judgement is composed at render; **no extra dimension**. | §D.7, §B.1.2 |
+| 20 | **Time windows: day and week — SETTLED.** `dyad.finishesToday` and `dyad.finishesThisWeek` are incremented on each finish and reset on a **calendar** day change / week rollover — a discrete `world.clock.day` comparison, never elapsed-beat time (so it does not reintroduce the rejected time-based boundary). Counters are required because **fact-pattern arguments must be object literals** (`CelEvaluator.cs:347`), so `fact('finish', {day: world.clock.day})` cannot be written; the count is a number, not a query. | §B.1.3, §D.7, §F S1/S4 |
+| 21 | **The prompt line is per scene — SETTLED.** `scene 2 — garden; against the wall, then on the bench; she came twice (strong, eyes-rolled); he once, on her stomach; very good`. Past the 10-encounter threshold the older scenes render as one aggregate line; the recent few stay detailed. It respects knowledge (only what the character perceives or knows of). | §D.7, §B.1.2 |
+| 22 | **One willingness model, two projections — SETTLED.** Finish locations and positions are **one** willingness surface: the same state, the same three-tier evaluation, the same metadata schema. They are two *projections* of it — the positions she will go to, and where his finish may land. There are no two matrices sharing or not sharing thresholds; there is one. | §A.7.1, §C.1, §C.5.1 |
+| 23 | **Re-defined to the new system, not fitted to the legacy matrices — SETTLED.** We do not have to use the legacy matrices and make them fit; the model is re-cut to the engine's own state. The 54 live position rows, the 108 archived rows and the 81 finish-matrix rows are **evidence for the rule's shape, not content**: no legacy band strings, no `Any` wildcard, no position GUIDs, no 54-row contradictions. What is adopted is the *concept* (a state-driven admission over her state and his) and the *vocabulary* (25 positions, 16 locations, 6 her-locations verbatim). | §C.1, §C.4, §G.3 |
+| 24 | **The three tiers, and submission without destruction — SETTLED.** Every option is evaluated **will / comply / refuse**: she would choose it; she would not choose it but allows it when he leads (his assertiveness over hers by a stated margin, arousal and thrill above floors, `selfRegard` intact, no `boundary-asserted` this scene); or neither, in which case the option is not offered and an attempt writes a refused advance — **never a fade**. Submission-flavoured options live in the **comply** tier and are reached through the margin, **never** by destroying her self-regard: §A.7's `selfRegard >= 40` gate stands, and destroyed self-regard refuses. | §A.7.1-§A.7.4, §C.2, §C.4 |
+| 25 | **WITHDRAWN (2026-11-19)** — scene-aware ladder cooldown + between-scene gap + scene-length bound. Written against the ladder-as-selection-chain reading, which the operator corrected: rungs and stages are guidance vocabulary and the pacing setting sets the beat budget. Reverted before pack `1.3.0`; the 32 ladder payloads are byte-identical to `1.2.2`. | §0.1 (correction), C-1/C-3 |
+| 26 | **WITHDRAWN (2026-11-19)** — first-class interruption *as a balance measure against ladder chaining* (risk-scaled interest competing with the chain). Interruptions stay first-class as decision 10's close trigger; the balance argument died with the chain. | §0.1 (correction), C-5 |
+
+**Decisions 22-24 supersede the "two-matrix" reading of decisions 1 and 18.** Decision 1's "three registers" survive only
+as a **descriptive register** (the three live finish rows are evidence for what a commanding, a leading and an asking
+finish read like); decision 18's positions are no longer "new authoring on the scale of the location list" — they are the
+25 `RPPositions` rows converted, with the *willingness* metadata authored. §§C.4, C.5.1 and F S3 are rewritten
+accordingly, and §G.3 records why.
+
+---
+
+## 0.1 Architecture correction (2026-11-19) — rungs and stages are GUIDANCE, not a selection chain
+
+**The operator's correction, verbatim:** *"I don't think the Rungs and Stages were ever meant to this engrained into
+specific beats and ladders, I think it was added as guidelines for the model to know what different variations can occur
+so that sex scenes are not repetitive to allow for variation, but also depending on the Pacing the user picks all A, B, C
+should be possible; in the legacy system this was mapped into a keyword in the phase guidance and this would start the
+Full 32 Beat Sex Scene — how many beats it actually took was dependent on the Pacing Settings."*
+
+**What this settles.**
+
+| # | Correction | Consequence for this design |
+|---|---|---|
+| C-1 | The 32 `ladder.*` entries are a **variation vocabulary** for the writer (what can happen in a sex scene, so it does not repeat), **not a state machine the selector walks**. | No stage/rung chain, no rung cooldown, no "previous rung + N minutes" entry condition. §A.2's "state-based act entry for the 32 rungs" is **superseded before it ships**: it re-cut the terms of a chain that is not supposed to exist. |
+| C-2 | A scene is **started by a `scene-open` beat** whose **contract carries the guidance** (the phase-guidance keyword of the legacy system). | The `scene-open` fact type S1 ships is the right seam; what it needs is a beat and a contract, not a boundary pass driven by intimacy-step counting. |
+| C-3 | **The pacing setting decides the beat budget and the density** of the encounter. | Length is a *setting*, not an engine bound. Nothing in the engine may close a scene because it ran "too long". |
+| C-4 | **All three granularities are legitimate**: A (one beat), B (several beats), C (up to the full 32-rung scene), depending on pacing. | The old "31-beat ladder is a failure" reading is wrong. Variety is measured across nights and placements, not by forbidding a long scene. |
+
+**What the correction invalidates, listed so the next task is specified against a clean statement.**
+
+1. **The ladder as selection machinery**: the chain term, the 10-story-minute wait, `{steps:1, tag:'ladder'}`, and the
+   per-rung cooldown debate. Decisions 25.1/25.2 (scene-aware ladder cooldown + between-scene gap) were written against
+   the chain and are **WITHDRAWN** (rows 25 and 26 in §0 are marked withdrawn); their code was reverted before pack
+   `1.3.0` was cut, so the 32 `ladder.*` payloads in `1.3.0` are **byte-identical to `1.2.2`**.
+2. **The scene-length bound as the anti-runaway guard** (decision 25.3). If pacing sets the budget, a beat-count cap in
+   the engine is a second, silent budget. Withdrawn with 25; it becomes a *pacing* input when the pacing design lands.
+3. **§A.2's stage→state gate table and the "no cold penetration" arousal floors as *entry* rules.** They were written to
+   replace a chain. As guidance they are still useful prose for a scene-open contract, which is where they belong.
+4. **The stage/rung debate itself** (does rung 4 need rung 3, is 8b "penetrative" enough). It is a writer's ordering
+   hint, not an eligibility question.
+5. **Decision 26's premise** (interruptions must be able to pre-empt a chaining ladder, with a risk-scaled interest to
+   compete against it). It is **withdrawn as a *balance* measure**; interruptions remain first-class as decision 10's
+   close trigger, and their interest can be re-tuned against the pacing model rather than against a chain.
+6. **Not invalidated:** the finish family (a finish is a terminal event, not a rung), the option metadata and the three
+   tiers, the attribute dimensions and projection, the fact types, and the analyser. **Those are what S1 ships.**
+
+**Status of the pack at this correction.** `drama-core@1.3.0`, **471 entries**, hash
+`2cdad6787e6f68c0980f12d82afd239c46e975dce6cd8e09c4774f93a8146205`: 39 new entries (9 vocabularies, 4 fact types,
+14 dimension definitions, 12 finish storylets) and **no modified legacy entry** — the ladder, its cooldown and the agenda
+interests are untouched. The scene boundary pass is **not** in this pack: it moves to the stage that ships the
+`scene-open` beat and the pacing budget (see §F, S1b).
 
 **Decision 4 is already implemented.** The two dyad defects in §H.8.1 are fixed in code before S1 and changed no
 payload, so the pack remains `drama-core@1.2.2` and the stage versions in decision 3 are untouched (see §H.8.1).
-Decisions 5-10 are design changes carried by the stages named in their rows; decision 3 is the attribution rule every
-one of those stages reports against.
+Decisions 5-16 are design changes carried by the stages named in their rows; decision 3 is the attribution rule every
+one of those stages reports against. The three pre-S1 boundary changes in `ENCOUNTER-LESSONS` §D (derived identity,
+fact-store guard + the two undefined edges, length-as-reporting and the live satiety test) are folded into S1 below,
+not given a separate version.
 
 
 ---
@@ -63,37 +131,89 @@ takes**:
 |---|---|---|---|
 | **Open** | the first intimacy-step for the pair when no scene is open; **idempotent**, so a retried step does not open a second | `intimacy-step` committed (`ladder.*` effects) | the **ENGINE**: `scene-open {a, b, scene}` at the commit stage |
 | **End: separation** | the pair are no longer together | `not together(a, b)` — a state fact from the world model | the **ENGINE**: `scene-close {a, b, scene, reason: 'separation'}` |
-| **End: satiety** | both below an authored arousal floor and/or her oversensitivity above an authored ceiling | the content-authored **satiety predicate** (state dimensions, never a timer) | the **ENGINE**: `scene-close {reason: 'satiety'}` |
+| **End: satiety** | she is satiated by the pack-authored predicate (her terms only until S4) | `ScenarioSetup.sceneSatiety`, validated at load | the **ENGINE**: `scene-close {reason: 'satiety'}` |
 | **End: interruption** | a discovery, someone entering, a refusal that ends it | `near-discovery`, `boundary-asserted`, `advance-refused`, a presence change | the **ENGINE**: `scene-close {reason: 'interruption'}` |
 | **End: declared** | a beat explicitly declares it ends the encounter | `StoryletOutcome.EndsEncounter` (declared today and read by nothing, `Storylet.cs:23`) | the **ENGINE**: `scene-close {reason: 'declared'}` |
 
-**The clock is never read to decide a boundary.** No tick count, no story-minutes, no gap, no `since(...)` minutes in
-the boundary rule. A scene may span many beats or few; **the prose carries the sense of time, not the state machine**.
-(The earlier ~20-tick gap is overruled: a beat's duration is not a stable unit, and nothing may build dependencies on
-it.) Satiety is one authored state predicate (`SceneSatiety.Expr`, beside the engine's constants), defaulting to
-`agent(wife).affect.arousal <= 20 and agent(other).affect.arousal <= 20` or
-`agent(wife).affect.oversensitivity >= 75`; it reads dimensions the beats already write, not a timer.
+**The clock is never read to decide a boundary.** A scene may span many beats or few; **the prose carries the sense of
+time, not the state machine**. **Satiety is pack data (decision 12):** the existing `ScenarioSetup` payload gains an
+optional `sceneSatiety` CEL expression — no new content kind, and the scenario is where per-scenario tuning already
+lives. It is validated at load (`PayloadSchemaValidator`: parse, and every dimension it names must resolve) and
+evaluated by the engine; it is never hard-coded. **Until S4 it is her-terms-only (decision 16):**
 
-**Identity, not a reset counter (normative).** `scene-open` carries the scene's identity `world.scene.number`, a global
-dimension incremented once per open. Every `finish` committed in that scene carries the same number as its `scene` arg
-(§B.2), which the **engine stamps** — the effect does not have to know it. Per-scene counting is then
-`count(fact('finish', {a: wife, scene: <n>}))`: **no counter to reset**. This is better than a reset counter because a
-reset is a hidden mutable that a replayed or retried step can desynchronise; the identity lives in the fact, so replay,
-extraction and the panel see the same scene the prose did.
+```
+# S1-S3, shipped predicate (her terms only; male arousal has no writer until S4)
+agent(wife).affect.oversensitivity >= 75 or agent(wife).affect.arousal <= 20
 
-**Where the check runs (normative).** The boundary pass is a new engine responsibility in the **commit stage, after
-effects**: at the end of `StateCommitter.CommitCore`, after `CelEffects.Apply` has produced the step's effects and before
-the facts are journaled, one pass (i) reads the committed `intimacy-step`/`finish` facts, presence moves, interruption
-facts and `EndsEncounter`, and evaluates `SceneSatiety.Expr`; (ii) closes the open scene when a trigger above holds;
-(iii) when no scene is open and the step committed an intimacy-step for a pair that is together, increments
-`world.scene.number` and writes `scene-open`, **once** (a retried step sees the open scene and does not open a second);
-(iv) stamps the current `scene` number on every `finish` fact committed in the step; and (v) writes one `climax-event`
-when the step committed finishes (§B.2, decision 6). It is one pass over facts already committed — not a selector input
-and not a second source of truth for anything the beats wrote.
+# S4, once his arousal gains a writer (the male term is the conjunction; oversensitivity stays an alternative)
+(agent(wife).affect.arousal <= 20 and agent(other).affect.arousal <= 20)
+or agent(wife).affect.oversensitivity >= 75
+```
+
+The shipped test cases are explicit numbers from that predicate: **(wife arousal 25, oversensitivity 0) does not
+close; (20, 0) does.** A writer-reachability assertion covers every dimension the predicate reads, so the inert-male-term
+class cannot come back silently.
+
+**Identity, not a reset counter (normative).** `world.scene.number` is **derived**, not stored:
+`count(fact('scene-open'))` evaluated at read time. That needs **two code sites** — `DimensionRegistry.Resolve` (the path
+is legal) and `CelEvaluator.EvaluateWorld` (evaluate it), plus `StateCelView` only if the view must expose it — and it
+has no `DramaState` field, no delta case and no replay question. Every `finish` committed in a scene carries the scene's
+number as its `scene` arg (§B.2), which the **engine stamps**; the effect does not have to know it. Per-scene counting is
+then `count(fact('finish', {a: wife, scene: <n>}))`: **no counter to reset**, because the fact store is the accumulator.
+The identity is an **ordinal**, not a count of completed scenes (`ENCOUNTER-LESSONS` §C.2): `count(fact('scene-open'))`
+is both the ordinal and, via open-vs-close, the open state — one source, no invariant to maintain.
+
+**The guard predicate, written out (normative).** Because the identity is global while the close is per pair, "no scene
+is open" is a **pair-scoped fact count**, not a flag:
+
+```
+sceneOpenFor(a,b) := count(fact('scene-open',  {a,b})) >  count(fact('scene-close', {a,b}))
+open  only if        count(fact('scene-open',  {a,b})) == count(fact('scene-close', {a,b}))
+close only if        count(fact('scene-open',  {a,b})) == count(fact('scene-close', {a,b})) + 1
+```
+
+A session-wide flag would let pair A's open suppress pair B's, and a close would be unattributable. The test is a
+two-pair session: pair A closes, pair B's scene stays open and keeps counting; the alternation invariant
+`count(open) - count(close) ∈ {0, 1}` holds per pair at every step.
+
+**Where the check runs (normative).** The boundary pass is **one idempotent writer** in the **commit stage, after
+effects**: at the end of `StateCommitter.CommitCore`, after `CelEffects.Apply` and before the facts are journaled, it
+reads the committed facts and the presence moves, closes the open scene when a trigger above holds, opens one when the
+guard says none is open and the step committed an intimacy-step for a pair that is together, and stamps the scene
+number on every `finish` committed in the step. **The fact store is the guard**: no open exists for the pair before an
+open, and a close requires an open; a failed attempt commits nothing, so a retry opens exactly once, and the step's fact
+ids (`f{step}:{n}`) make a re-commit of the same step collide rather than duplicate. Two edges are defined rather than
+left open:
+
+1. **A finish with no open scene** (extraction-reachable) stamps `scene: 0`; the analyser reports it as a
+   `finish-outside-scene` deviation and it is never silently counted into a scene.
+2. **A step that both opens and finishes** increments and writes `scene-open` **before** stamping, so the finish carries
+   the **new** number. That order is normative.
+
+Test: fail an attempt after planning, retry, then drain the projection — exactly one `scene-open`; and a step that both
+opens and finishes carries the new number. **Length is reporting only** (pre-S1 change c): no engine decision and no CEL
+predicate reads a scene's length or beat count; the analyser reports beats (`ΔStepIndex` at close) and acts per scene
+from the journal.
+
+**The boundary records, it does not gate (decision 14).** Opening or closing a scene never changes what the selector may
+pick; it records identity and lets counting work. Suppressing a storylet family on a close would make a wrong close end
+the scene mechanically — legacy never gated either, and its length stayed uncontrolled, so this design does not add the
+gate.
+
+**Separation-and-return is two scenes (decision 15).** Being apart ends the scene; reuniting and resuming opens a new
+one with a new `scene` number. Her next finish in the new scene therefore takes the **first**-finish branch — correct,
+because it is a new encounter — and that is the deliberate reading, not an oversight. Two people moving rooms
+**together** stay in the same scene.
+
+**A closed scene leaves facts only (decision 13).** No summary job, no prose memory, no memory tier at the boundary: the
+`scene-open`/`scene-close` facts, the `scene` stamp on every finish and the transcript are the record. The legacy
+evidence is the reason: a job-driven summary was where its worst failures came from — a 35K reasoning dump ballooned a
+35K slot to 81K and the prompt to 149K (`ENCOUNTER-LESSONS` §B.6). A journaled scene record can exist later as a
+debugging artefact without a model call; it is never on the step path and never a gate.
 
 **Two consequences worth stating because they decide the counting model:**
 
-1. **Satiety is a reading, not a timer and not a new fact.** It is one content-authored predicate over
+1. **Satiety is a reading, not a timer and not a new fact.** It is one pack-authored predicate over
    `affect.arousal`/`affect.oversensitivity` (both already written), evaluated by the boundary pass. The close itself is
    the `scene-close {reason: 'satiety'}` fact; an `encounter-sated` fact would be a second record of the same moment
    and is not needed (§B.2, S4 can still add it as analytics if the operator wants it).
@@ -106,6 +226,12 @@ For a group finish the scene remains the wife + primary-man run; the extra parti
 `climax-event` (decision 6), not by a second scene.
 
 ### A.2 The act vocabulary: 32 rungs stay the acts; the entry predicate becomes state-based
+
+> **SUPERSEDED IN PART (2026-11-19, §0.1).** The rungs and stages are **guidance vocabulary for the writer**, not a
+> selection chain, and the pacing setting decides the beat budget. Everything in this section about *ENTRY* — replacing the
+> chain with a state gate, the arousal floors as eligibility, "a scene may open mid-ladder" — is withdrawn with the chain.
+> What survives is the **content-level table** (which rungs belong to which register), which is exactly what a
+> `scene-open` beat's contract should carry as guidance.
 
 The 32 `ladder.*` storylets remain the entire act vocabulary (converted 1:1 from `ClimaxBeatEntries`; the ladder is
 a causal partial order, A-41). What changes is **entry**, per the operator's model: a scene may open mid-ladder and
@@ -164,10 +290,10 @@ A finish is **an event recorded as a fact**, in the same sense the ladder record
 
 * **His**: `finish(a: other, b: wife, place: <one of the 16>, act: <family>, …)`
 * **Hers**: `finish(a: wife, b: other, place: <one of the 6 her-locations>, act: <family>, …)`
-* **Several**: a second finish is simply a second fact; there is no per-beat limit. `scene.finishCount` (§A.1) is the
-  **per-scene** count, and `count(fact('finish', {a: other}))` / `count(fact('finish', {a: wife}))` remain the
-  **session** counts — the first-vs-subsequent rules read the former, the once-ever door milestone (§E.2) reads the
-  latter.
+* **Several**: a second finish is simply a second fact; there is no per-beat limit. `count(fact('finish', {a: wife,
+  scene: <n>}))` is the **per-scene** count (`scene` is the engine-stamped identity, §A.1), and
+  `count(fact('finish', {a: other}))` / `count(fact('finish', {a: wife}))` remain the **session** counts — the
+  first-vs-subsequent rules read the former, the once-ever door milestone (§E.2) reads the latter.
 * **Group finishes**: each finisher gets their own `finish` fact, and the engine writes one shared `climax-event`
   naming the participants for the occasion (§B.2, decision 6), so an arc counts the occasion once rather than once
   per finisher.
@@ -265,15 +391,16 @@ the write is a constant).
 
 | her finish | gate | write |
 |---|---|---|
-| first (`scene.finishCount == 0`) | `agent(wife).sex.sensitivity >= 70` | `set(agent(wife).affect.oversensitivity, 60)` |
+| first (`count(fact('finish', {a: wife, scene: world.scene.number})) == 0`) | `agent(wife).sex.sensitivity >= 70` | `set(agent(wife).affect.oversensitivity, 60)` |
 | first | `45 <= sensitivity <= 69` | `set(…, 45)` |
 | first | `sensitivity <= 44` | `set(…, 30)` |
-| subsequent (`scene.finishCount >= 1`) | `sensitivity >= 70` | `add(…, 30)` |
+| subsequent (`count(fact('finish', {a: wife, scene: world.scene.number})) >= 1`) | `sensitivity >= 70` | `add(…, 30)` |
 | subsequent | `45..69` | `add(…, 25)` |
 | subsequent | `<= 44` | `add(…, 18)` |
 
-The gate is the **scene** counter, not the session count (decision 9): a second night's first finish is a first finish.
-The counter is reset by the engine on `scene-open` (§A.1), so no content writer resets it and no "rounds" object exists.
+The gate is the **scene** identity, not the session count (decision 9/10): a second night's first finish is a first
+finish, and `world.scene.number` is the scene currently open. There is no counter to reset — the identity is in the
+fact, so a replayed or retried step reads the same number.
 
 A first her-finish additionally requires `agent(wife).sex.orgasmicCapacity >= 20`, otherwise an *Anorgasmic*
 character (5) could be written to climax — a content lie the engine can prevent.
@@ -390,6 +517,145 @@ construction, chose. Some readers will read the page as a violation no matter wh
 product decision the operator made (adopt verbatim); this design makes it *coherent* and *auditable* (the panel
 shows which gate failed) but it cannot make it *unambiguous*. Recorded in §G.1.
 
+### A.8 The one willingness surface (decisions 22-24)
+
+`POSITION-MATRIX-FIT.md` §D.6 asked the question — *one willingness model or two matrices?* — and answered "one model,
+two projections". The operator has since **ruled** it (decisions 22-24), with one extra instruction the fit document did
+not assume: the re-cut is to the **new** system, not a fit of the legacy matrices into it. This section is the model.
+§A.7 above is its finish-side gate and stays normative; everything here generalises it.
+
+#### A.8.1 The options, and the metadata every one of them carries
+
+An **option** is one intimacy choice the state can offer. There are exactly three classes of option:
+
+| Class | Count | Source | Key domain |
+|---|---:|---|---|
+| **Positions** | **25** | converted from `RPPositions` (names + both descriptions + the legacy tier), **not** authored | the `finish-positions` vocabulary |
+| **His finish locations** | **16** | converted from `RPFinishLocations` | the `finish-locations` vocabulary |
+| **Her finish locations** | **6** | new authoring (hers never existed in the legacy system) | the `finish-her-locations` vocabulary |
+
+**47 options, one metadata schema.** Every one of the 47 carries the same six fields, and the schema is the model — a
+position and a finish location are not different kinds of thing, they are two projections of the same admission
+question:
+
+| Field | Values | What it is | Read by |
+|---|---|---|---|
+| `hostsActs` | non-empty subset of `clothed` \| `grinding` \| `manual` \| `oral` \| `penetrative` | **which acts can host the option**; the projection's compatibility set | the generator: only a family whose act is in the set may name the option; `finish.act` must be a member |
+| `control` | `him` \| `her` \| `either` | **who controls it** — the axis the legacy `WifeDominanceBand`/`OtherManDominanceBand` columns encoded as two axes | the contract clause and the `control` arg on his facts; `her`/`either` raise interest under her assertiveness |
+| `submissionFlavoured` | `true` \| `false` | whether the option reads as *done to her* rather than *chosen by her* | **the tier it is offered in**: `true` → comply only; `false` → will (and comply, if the margin holds) |
+| `tier` | `1`–`5` (the `IntensityRung` scale) | a **content intensity tier**, descriptive only, never a state gate | the render band and the contract register; §B.6's band partition is *not* this |
+| `requirement` | `null` \| a named hard requirement (`penetration`, `oral`, `ejaculationIntensity>=30`, `needs-act:anal`, `needs-act:foot`) | a **hard requirement** the option cannot be offered without | the generator: expands into a CEL term, or marks the option `unreachable: needs-act` |
+| `acts` evidence | — | *not* metadata: the ladder codes that establish the hosting act | §C.3's per-family enumeration |
+
+**Why this is a re-cut and not a migration (decision 23).** The legacy matrices state their admission as band *labels* on
+four axes (`DesireBand`, `SelfRespectBand`, `WifeDominanceBand`, `OtherManDominanceBand`) plus a wildcard; both
+`POSITION-MATRIX-FIT` §B.3 and §G.2 show that 48 of 54 position rows straddle any numeric reading, that every one of the
+81 concrete states matches **two** disagreeing rows, and that the finish matrix's three generations put the same content
+at opposite corners of the same axis. A model that keeps band strings inherits all three defects. So the metadata above
+carries **no band string at all**: it states what the option *is* (`submissionFlavoured`, `requirement`, `hostsActs`) and
+the **three-tier evaluation states when it is offered** (§A.8.2), over numbers. The two matrices are recorded as
+*evidence for the rule's shape* — "her dominance decides whether she is on top", "his dominance decides whether he is
+behind", "the 'used' repertoire appears where self-regard is lowest" — and the rule is re-derived from the engine's own
+state with the axis **reversed** where §A.7 requires it.
+
+#### A.8.2 One evaluation, three tiers
+
+Every option is evaluated by the **same** expression group, in this order. It is evaluated at selection for each
+candidate option and each candidate storylet; there is no second evaluator, no register table and no per-matrix rule.
+
+```
+# ---- tier 0: the willing BASE, shared with the ladder (A.7, unchanged) ----
+base := present(wife) and present(other) and together(wife, other)
+        and clamp(1 - (((agent(wife).disposition.boundaryFirmness / 100
+                         + agent(wife).disposition.conscience / 100) / 2) - 0.40) / (0.80 - 0.40), 0, 1) > 0
+        and not exists(fact('boundary-asserted', {a: wife, b: other}))
+        and not exists(fact('advance-refused',    {a: wife, b: other}))
+
+# ---- WILL: she would choose it ----
+will := base
+        and agent(wife).affect.arousal >= 50
+        and agent(wife).affect.thrill  >= 25
+        and <option is not submission-flavoured>          # a generator-time substitution, not a runtime read
+
+# ---- COMPLY: she would not choose it, and allows it when he leads ----
+comply := base
+        and agent(other).disposition.assertiveness >= agent(wife).disposition.assertiveness + 15   # the stated margin
+        and agent(wife).affect.arousal >= 40
+        and agent(wife).affect.thrill  >= 35
+        and agent(wife).disposition.selfRegard >= 40                                              # NOT destroyed
+
+# ---- REFUSE: neither tier holds ----
+refuse := not (will or comply)
+```
+
+**`<option …>` is a generator substitution, not a CEL term.** The engine has no conditional and no "current option" read
+(the same structural fact §H.3's `ROUTE` constant exists for): the generator expands the option's authored metadata into
+concrete comparisons when it writes a storylet, and a *storylet* is already one option set. A runtime CEL
+`option.submissionFlavoured` would be a second state model; there is none. The notation above is the *specification* the
+generator implements, and the only thing a storylet carries at run time is the expanded CEL.
+
+Three properties of that shape, each load-bearing:
+
+1. **Comply is a margin, not a mood.** "She would not choose it but allows it when he leads" is exactly *his
+   assertiveness over hers by a stated margin* (`ComplyAssertivenessMargin = 15`), plus her arousal and thrill floors,
+   plus `selfRegard >= 40`. The margin is a **constant beside the gate** (the `LadderConverter` willingness-constant
+   pattern), so the panel, the generator and the tests cannot drift apart.
+2. **It reverses the legacy axis, and that is the point (§A.7).** The legacy position table puts `Face-Sitting`,
+   `Piledriver` and `Doggy Style` at self-respect `0-29`, i.e. it reaches for the "used" repertoire exactly when she is
+   least self-possessed. The engine **refuses** that reading: destroyed self-regard (`< 40`) fails `comply`, so a woman
+   with no self-regard left is offered **neither** the submission-flavoured option nor a coaxed one. Submission is
+   something she allows from a position of intact self-regard, not something extracted from its absence.
+3. **Refuse is silent at selection and loud at the attempt.** A refused option is **not a candidate** (the panel names
+   the failed term), and if he attempts it anyway the beat writes `advance-refused` — a **refused advance**, never a
+   fade, never a narrated success. `advance-refused` then makes the option and the family ineligible for the rest of the
+   session through `base`, so the same refusal cannot be asked twice.
+
+**The flavour × tier matrix, stated as a table** (it is the whole model in six cells):
+
+| option | `will` | `comply` | `refuse` |
+|---|---|---|---|
+| `submissionFlavoured = false` (Missionary, On Stomach, His Fingers, …) | **offered** (arousal/thrill floors) | offered too — a leading man may deliver it; the fact records the tier | not offered; an attempt writes `advance-refused` |
+| `submissionFlavoured = true` (Piledriver, Prone Bone, On Face, In Mouth No Swallow, …) | **never** — she does not choose it | **offered** when the margin + floors + `selfRegard >= 40` hold | not offered; an attempt writes `advance-refused` |
+
+#### A.8.3 The two projections
+
+The surface is one; what content reads is two projections of it:
+
+* **Positions** — `admitted(position)` = the position's own metadata requirements hold under `will` or `comply`. This is
+  the set of positions a beat may put her in (`§C.5.1`), and a `position-change` beat may only move to an admitted one.
+* **Finish locations** — `admitted(location)` = the location's acts meet the act the scene actually reached (§C.3), its
+  hard requirement holds (e.g. `penetration` for `Creampie`, `ejaculationIntensity >= 30` for a facial), and the tier
+  holding is a tier in which the location is offered (§A.8.2). This is the set the finish contract names and the finish
+  fact's `place` is a member of.
+
+**The coupling is now derived, not prose.** `POSITION-MATRIX-FIT` §C.5 measured the legacy coupling: of the 16 finish
+locations only 2 (`Creampie`, `Pull-out`) are reachable from a PIV position without a repositioning beat, and the only
+thing reconciling the two tables today is one sentence per table handed to the model. Under the one surface the
+reconciliation is a **projection**: a location whose `hostsActs` do not meet the act in play, or whose required position
+class the current position cannot reach, is not in the admitted set — and the repositioning instruction (S2's
+`position-change` beat, S1's contract clause) is what widens it. One surface, two readings, no second table.
+
+#### A.8.4 The consequences, stated explicitly (they change the content count)
+
+1. **The register matrix collapses.** The old plan multiplied each family by three registers
+   (`Asks`/`Leads`/`Commands` × 6 families = 18 finish storylets) and the register *was* the willingness table. Under
+   decisions 22-24 the register is a **descriptive** label (`control` metadata) and the willingness is the **tier**:
+   **one base storylet per act family**, plus **one comply twin per family that can host a submission-flavoured option**
+   (§C.2). S1 ships **12** finish storylets (8 will + 4 comply), not 18 multiplied variants and not 16 per-location
+   variants per family.
+2. **The location is chosen at render from the available set.** One storylet per family writes **one** primary `place`
+   (the family's authored primary option) and its contract names the **allowed set** (primary first, secondary second,
+   one `mustNot` clause per forbidden option). There are no per-location variants: 16 locations × 6 families would be 96
+   storylets, and the location is a *render* decision inside an admitted set, not a selection dimension.
+3. **Positions and finish locations share the gate.** One tier evaluation, one `base`, one margin constant, one
+   `selfRegard` floor. A position she will not be put in and a location he will not finish in are the same refusal with
+   the same evidence (`advance-refused`), which is the property the two-matrix design could not state.
+4. **The pack's option entries carry the metadata.** The option vocabularies are the metadata's home: the 47 entries
+   each carry `Acts: … | Control: … | Submission: … | Tier: … | Requires: …` in the `description` field, written by the
+   **one** authored metadata table (`FinishOptionMetadata`) that also drives the storylet generator. There is no second
+   copy of a location's acts in a storylet, and no hand-written per-location table (§C.3).
+
+
 ---
 
 ## B. State additions
@@ -427,22 +693,96 @@ the string is authored, and **50 + provenance `attribute-default` + a journaled 
 `agent.sex.endowmentGirth`, `agent.sex.vaginalTightness` (prose-only in the finish model; listed in `FIT` §4.3 as
 optional and left out of S1-S4), a round object, and any "orgasms remaining" counter (forbidden by A-38/A-40).
 
-#### B.1.1 The one scene counter — `scene.finishCount` (decision 10)
+#### B.1.1 The scene identity — `world.scene.number` (derived, decisions 10/15)
+
+| Path | Form | Stored? | Read by |
+|---|---|---|---|
+| `world.scene.number` | `count(fact('scene-open'))` — evaluated at read time | **no** | `count(fact('finish', {scene: world.scene.number}))`, the panel, the analyser |
+
+This is the scene's **identity**, not a counter that is reset, and it is **derived** (the cheaper form recommended in
+`ENCOUNTER-LESSONS` §B.8): the number of a scene *is* how many scenes have opened. It needs **two code sites** —
+`DimensionRegistry.Resolve` (so V-001 accepts the path under the read-only `world` root) and
+`CelEvaluator.EvaluateWorld` (count the `scene-open` facts through `ICelState.QueryFacts`), plus `StateCelView` only if
+the view must expose it. It needs **no** `DimensionDefinition` payload, no `DramaState` field, no delta case and no
+replay question: nothing is stored, so nothing can desynchronise.
+
+The identity is an **ordinal**, not a count of completed scenes (`ENCOUNTER-LESSONS` §C.2): `count(fact('scene-open'))`
+is both the ordinal and, via open-vs-close, the open state — one source, no invariant to maintain. There is no
+`session.finishCount`, no `scene` root and no reset counter; the earlier draft's stored global is replaced by this
+derived value.
+
+#### B.1.2 Character memory of encounters — two written numbers (decision 17)
 
 | Exact path | owner | range | writableBy | Seeded | Read by |
 |---|---|---|---|---|---|
-| `scene.finishCount` | Session | 0-100, precision 0 | **engine only** (`[]` for content) | 0 | first-vs-subsequent (§A.5), her-finish selection, the panel's finish line |
+| `agent.memory.lastFinishIntensity` | Agent | 0-100 | `["Effect"]` | 0 (genesis) | the RECENT INTIMACY prompt line (§D.7); S4 preconditions/interest |
+| `dyad.peakFinishIntensity` | Dyad (symmetric) | 0-100 | `["Effect"]` | 0 (genesis) | S4 willingness/interest; the prompt line's "best so far" reading |
 
-This is the **one global counter dimension** the scene boundary needs, and it is not an agent dimension: it is reset on
-`scene-open`, incremented once per committed `finish`, and closed with the scene. Content may **read** it (it is a
-reading, like `world.clock.*`), and may never `set`/`add` it — the only writer is the commit-stage boundary pass
-(§A.1). A second counter per pair would be the rounds object A-38/A-40 forbid; the wife-centric model has one active
-scene, so one counter is enough, and a group finish still adds to it once per finisher because it is per finish, not
-per occasion (`climax-event` is what arcs count, §B.2).
+Both are **derived from the finish event**, written by the finish variant itself — no drift, no model call, no summary
+job (decision 13). `agent.memory.lastFinishIntensity` joins `GenesisDimensions.RequiredAgentDimensions` and is seeded 0
+for every agent; `dyad.peakFinishIntensity` joins `DimensionRegistry.SymmetricDyadDimensions` and is seeded 0 in every
+genesis dyad vector, so the first read cannot throw. A finish variant carries a constant `bandValue` (for her variants
+the §H.4 tier's floor; for his variants the §C.4 register's value: low 20, mid 50, high 85), and its effect writes:
 
-It needs a `DimensionDefinition` payload and a line in `DimensionRegistry.Resolve` under the `scene` root (a new root
-that is read-only to content, beside `world` and `session`); it does **not** go in `DimensionRegistry.AgentDims` because
-it is not owned by an agent.
+```
+set(agent(a).memory.lastFinishIntensity, <bandValue>)
+set(dyad(a,b).peakFinishIntensity, max(dyad(a,b).peakFinishIntensity, <bandValue>))
+```
+
+`peakFinishIntensity` is **monotonic**: `max(existing, bandValue)` can only rise, so "this was better than anything
+before" is expressible as a precondition (`bandValue > dyad.peakFinishIntensity` before the write) and as an interest
+term in S4, without reading a past fact. The reason each variant writes its own constant instead of reading the last
+finish's numeric arg is CEL's own limit: **there is no aggregate over facts** — `count`/`exists`/`since` are the whole
+fact vocabulary (`CelFunctions`), so "the maximum intensity of a previous finish" cannot be computed from the journal at
+evaluation time. A stored peak is the only engine-readable form, and it is one number, not a memory tier.
+
+For a group finish each finisher's variant writes that finisher's `lastFinishIntensity` and the shared dyad peak; the
+occasion fact (§B.2) already carries the count. The pair's peak is symmetric, stored under the ordinal-sorted dyad key
+like every other symmetric dimension (`DimensionRegistry.SymmetricDyadDimensions`), and every genesis dyad seeds it 0 so
+the first read cannot throw.
+
+**Symmetric write rule (S1).** An effect that writes a symmetric dyad dimension (`peakFinishIntensity`, either counter)
+must canonicalize `a|b` to the ordinal-sorted key before the update; the read already resolves that key (§H.8.1 bug 1).
+Without the write-side rule, a finish with `a` sorting after `b` would write a direction-specific value the ordered-first
+read never sees. S1 includes this canonicalization for the three symmetric dyad dimensions, with a test that a write
+from either direction is read back identically.
+
+**The rest of the memory is the facts, not a dimension (decision 19).** Place, the position sequence, her orgasm count
+with each `type`+`tier`, his orgasm count, where he finished and the quality judgement are **composed at render** from
+the `finish` / `position-change` / `scene-open` facts. No extra dimension carries them: `count(fact('finish', {a: wife,
+b: other}))` is the exact total with that person, and the day/week counters (§B.1.3) are the only other numbers. The
+**first 10 encounters with that person render exactly**; beyond that the older encounters collapse into one aggregate
+line ("too many to count, mostly good") and only the recent few stay detailed. That is a **rendering rule**, not a
+counting rule: the state keeps the exact count and every fact, so a later reader can always recover the detail. The
+quality judgement ("very good") is composed from her tiers and his finish at render — no stored quality dimension.
+
+#### B.1.3 Time windows: the two counters (decision 20)
+
+| Exact path | owner | range | writableBy | Seeded | Read by |
+|---|---|---|---|---|---|
+| `dyad.finishesToday` | Dyad (symmetric) | 0-10000, precision 0 | `["Effect"]` (engine reset) | 0 (genesis) | the prompt line (§D.7); S4 interest |
+| `dyad.finishesThisWeek` | Dyad (symmetric) | 0-10000, precision 0 | `["Effect"]` (engine reset) | 0 (genesis) | the prompt line (§D.7); S4 interest |
+
+**Why counters and not a fact query.** CEL fact patterns take **object literals only** — `fact('finish', {day:
+world.clock.day})` cannot be written, because the pattern arguments are literals, not evaluated expressions
+(`CelEvaluator.cs:347`). A per-day count is therefore a number in state, not a query over the journal.
+
+**Increment.** Every `finish` effect adds one to the finisher's dyad with the partner:
+`add(dyad(a,b).finishesToday, 1)` and `add(dyad(a,b).finishesThisWeek, 1)`. A group occasion increments each finisher's
+dyad with the wife. Both dimensions join `DimensionRegistry.SymmetricDyadDimensions` and are seeded 0 in every genesis
+dyad vector.
+
+**Reset is calendar, not elapsed time.** The engine runs a **calendar reset pass at the start of the commit stage,
+before effects** (a separate pass from the after-effects scene boundary): it compares `world.clock.day` with the `day`
+arg of the most recent `finish` fact (the engine stamps `day` on every finish, like `scene`), and when the day differs
+it sets every dyad's `finishesToday` to 0; when `day / 7` (integer division) differs it also sets `finishesThisWeek` to
+0. This is a **discrete day change**, not a duration: it does not read elapsed beats, gaps or timers, and it does not
+reintroduce the time-based boundary the operator rejected. The last finish's `day` arg is the marker; no extra counter
+is needed.
+
+**Shape check.** `count(fact('finish', {a: wife, b: other}))` is the exact total with that person today; the two
+day/week counters are the only new numbers, and no other counters are required. The ten-encounter degradation
+(decision 19) is a rendering rule over the same facts, not a third counter.
 
 ### B.2 Fact types (exact)
 
@@ -460,9 +800,12 @@ it is not owned by an agent.
   {"name":"face","type":"Text","required":false},
   {"name":"swallow","type":"Text","required":false},
   {"name":"volume","type":"Number","required":false},
-  {"name":"herRegister","type":"Text","required":false}],
+  {"name":"herRegister","type":"Text","required":false},
+  {"name":"scene","type":"Number","required":false},
+  {"name":"position","type":"Text","required":false},
+  {"name":"day","type":"Number","required":false}],
  "effects":[],"influence":[],"milestoneCandidate":true,
- "extractionHint":"A character reaches orgasm and the prose shows it landing. a is the one who finishes, b is the partner. place is where it went (a finish-locations value). One finish per beat, not arousal without release, not a second time. Do not invite herRegister: the plan decides it."}
+ "extractionHint":"A character reaches orgasm and the prose shows it landing. a is the one who finishes, b is the partner. place is where it went (a finish-locations value). One finish per beat, not arousal without release, not a second time. Do not invite herRegister, scene, position or day: the plan decides the register and position, the engine stamps the scene and day."}
 ```
 
 | Arg | Type | Req | Values | Meaning |
@@ -477,6 +820,9 @@ it is not owned by an agent.
 | `swallow` | Text | — | `yes` \| `no` | oral finishes only; **Text, never a boolean** (`CelEffects.cs:175-178`, `ExtractedFact.cs:339-365`) |
 | `volume` | Number | — | `agent(other).sex.ejaculationIntensity` at commit | the body attribute recorded *on the event* |
 | `herRegister` | Text | — | the 8 §C.5 keys | **hers only** — how she met her own climax; his facts never carry it, and it is a register, not a band |
+| `scene` | Number | — | `world.scene.number` at commit, or `0` when no scene is open | **engine-stamped** scene identity (§A.1); `0` is a `finish-outside-scene` analyser deviation, never silently counted into a scene |
+| `position` | Text | — | the `finish-positions` keys (§C.1) | the position at the finish (decision 18); the sequence in the scene is the ordered `position-change` facts |
+| `day` | Number | — | `world.clock.day` at commit | **engine-stamped** calendar day; the marker the day/week reset compares (§B.1.3), not a counter |
 
 Three reasons for the shape: (i) args are `string | decimal` only — a boolean is rejected by design at effect
 commit and at extraction, which is why `swallow` is `Text`; (ii) the location and the act are required because they
@@ -496,20 +842,29 @@ Public is deliberate and is recorded as a difference, not an oversight.
 `effects: []`. `Interpretive` is deliberate: the milestone is engine-authored by a follow-up beat, and a prose guess
 must not open the escalation door or reject a step (`ARCHITECTURE-V2.md:614-621`).
 
-**`position-change`** (S2). `Texture`, `Observable`, `outcomeClass: Presence`, args `a`(Agent), `b`(Agent),
-`to`(Text ∈ the 7 transition actions' target positions). Written by a `reposition.*` beat; read by finish variants
-that need a position the act did not establish. `Presence` with no `presenceEffect` mirrors `scene-beat`
-(`content/drama/FactType/scene-beat.md`).
+**`position-change`** (S2, decision 18). `Texture`, `Observable`, `outcomeClass: Presence`, args `a`(Agent), `b`(Agent),
+`from`(Text, optional), `to`(Text ∈ the `finish-positions` keys), `scene`(Number). Written by a `reposition.*` beat; the
+ordered `position-change` facts inside one `scene` are the **position sequence** the prompt line renders. Read by finish
+variants that need a position the act did not establish. `Presence` with no `presenceEffect` mirrors `scene-beat`
+(`content/drama/FactType/scene-beat.md`). The vocabulary itself is authored in S1 (§C.1); the fact and its beats are S2.
 
 **`encounter-sated`** (S4, optional). `LoadBearing`, `Interpretive`, `Commitment`, `{a, b}`, `effects: []`.
-**Analytics/aftermath only — never a gate** (§A.1).
+**Analytics only — the satiety close is `scene-close {reason: 'satiety'}`, not this fact** (§A.1).
 
 **`scene-open` / `scene-close`** (S1, decision 10). The derived scene boundary, written by the **engine only** — never by
 a storylet and never by extraction. Both are `Texture`, `Observable`, `outcomeClass: Presence`, `effects: []`, with
-`{a: Agent, b: Agent}` (the pair whose run it is). `scene-close` adds `reason: Text` ∈ `gap` | `separation` |
-`night-end`. `Presence` with no `presenceEffect` mirrors `scene-beat` (`content/drama/FactType/scene-beat.md`), so the
-boundary records presence continuity without moving anyone. Channel `Private`: the boundary is bookkeeping, not an event
-a character perceives. Arc predicates and content may read them; no content may write them.
+`{a: Agent, b: Agent, scene: Number}` (the pair whose run it is and the derived identity from `world.scene.number`).
+`scene-close` adds `reason: Text` ∈ `separation` | `satiety` | `interruption` | `declared` — the four **event/state**
+triggers of §A.1. There is deliberately **no time-based reason**: the clock does not decide a boundary.
+`Presence` with no `presenceEffect` mirrors `scene-beat` (`content/drama/FactType/scene-beat.md`), so the boundary
+records presence continuity without moving anyone. Channel `Private`: the boundary is bookkeeping, not an event a
+character perceives. Content may read the facts and `world.scene.number`; no content may write them. The pair-scoped
+guard (`count(open) == count(close)` before an open, `count(open) == count(close) + 1` before a close) is §A.1's, not a
+content predicate.
+
+**Not a fact: satiety.** The satiety predicate is **pack data**, not a fact type (decision 12): the existing
+`ScenarioSetup` payload's `sceneSatiety` expression, validated at load and evaluated by the boundary pass. There is no
+`SceneSatiety` content kind and no `encounter-sated` record at the boundary; the close is `scene-close{reason:'satiety'}`.
 
 **`climax-event`** (S1, decision 6). The **occasion** fact for a group finish, written by the **engine** once per
 committed step that contains one or more `finish` facts. `LoadBearing`, `Observable`, `outcomeClass: Crossing`, args:
@@ -542,7 +897,7 @@ Arcs count `climax-event`, never the sum of `finish` facts (§E.1), which is wha
 | Willingness positive signal | `agent(wife).affect.thrill` | registry dim, `DimensionRegistry.cs:27` |
 | Refusal facts | `boundary-asserted`, `advance-refused`, `near-discovery` | fact type catalog |
 | His state | `agent(other).affect.arousal` (exists on every agent; **never written** — content gap, §A.4) | verified 0 storylet hits |
-| Multiplicity | `scene.finishCount` (per scene, §A.1/§B.1.1), `count(fact('finish', {a: …}))` (per session), `since(fact('finish', {a: …}), none: 9999)` (time) | `CelFunctions.Count/Since`; the engine's boundary pass |
+| Multiplicity | `count(fact('finish', {a: …}))` (per session), `count(fact('finish', {scene: world.scene.number}))` (per scene, §A.1/§B.1.1), `since(fact('finish', {a: …}), none: 9999)` (time) | `CelFunctions.Count/Since`; the engine's boundary pass |
 | Group occasions | `count(fact('climax-event', {a: wife}))`, `{a, b}` for a pair (§B.2) | engine-written occasion fact |
 | Scene location + privacy | `StepPlan.SceneLocationId`, `location(x).privacy`, `relocation: "private"` | `ARCHITECTURE-V2.md:664-731`; 31 ladder entries |
 | Retry/repair surfaces | `DirectorPanelView`, journal, replay | §D.5 |
@@ -637,7 +992,10 @@ and are carried on `CharacterDefinition.cs:64-70`.)*
 
 #### B.5.7 Where the mapping lives, and its contract
 
-* One type, `PhysicalAttributesMapping`, in `DreamGenClone.Domain/Templates/` (next to the catalog it maps): one
+* One type, `PhysicalAttributesMapping`, in `DreamGenClone.Domain/RolePlay/Drama/Catalog/` (the design first put it in
+  `Domain/Templates/` beside the catalog it maps; the B-170 isolation guard forbids non-Drama code from referencing the
+  Drama namespaces, and the mapping has to read `CharacterPhysicalAttributes`, so it lives on the Drama side of that line
+  and still reads the `PhysicalAttributesCatalog` it maps): one
   `IReadOnlyList<(string Level, decimal Value)>` per scale, plus `decimal Map(scale, string? level)`.
 * `Map` returns the table value for an authored level, and **50 + a flag** for blank/unknown; the caller
   (`GenesisDraftBuilder`) writes provenance `GenesisSource.Genesis` with a `attribute-default` source reference and
@@ -648,6 +1006,15 @@ and are carried on `CharacterDefinition.cs:64-70`.)*
   desynchronising the prompt from the state.
 * Re-authoring a character after genesis does **not** move the session's seeded numbers (state is immutable
   history); the editor must warn (§G.5).
+
+#### B.5.8 Satiety does not read these six scales (decisions 12/16)
+
+The satiety predicate reads `agent(wife).affect.arousal` and `agent(wife).affect.oversensitivity` — neither is one of the
+six body attributes mapped above (all six are `writableBy: ["Genesis"]` body properties; arousal and oversensitivity are
+mood/state dimensions written by effects and drift). The male term `agent(other).affect.arousal` is not a mapped
+attribute either, and it has **no writer after genesis** (0 storylet hits, §A.4), which is why S1-S3's predicate is
+her-terms-only and S4 adds the male conjunction only when his-state writes land. No mapping table is involved in
+satiety, and a pressure to add one is pressure to duplicate a dimension.
 
 ### B.6 The band partition — one definition, one place, one mapping rule
 
@@ -715,18 +1082,28 @@ for exactly this (`sexual-tags`, `attraction-tags`, `agenda-tags`, `arc-directio
 `{listId, entries[{key,label,description}]}` (`:836-844`), and it is the natural home for prose assets the writer
 reads. **No new catalog kind, no engine-side finish selector** (`FIT` §2.7).
 
-**Eight lists:**
+**Nine lists** (five converted, three authored, one authored-and-generated: the positions are converted *and* the
+option metadata is authored into their descriptions):
 
 | listId | entries | Source | What each entry carries |
 |---|---:|---|---|
-| `finish-locations` | **16** | legacy `RPFinishLocations`, verbatim names as `key` | `Category` (Internal/External/Facial/OnBody/Withdrawal), `EscalationTier`, the legacy eligibility bands **re-cut** (§B.6), reachable-by act family (§C.3), and for the two aliases `alias-of: On Face`, for the two unreachable a `reachability: needs-act` note |
-| `finish-her-locations` | **6** | **new authoring** (§C.5) | the act family that reaches it, the her-finish variant that writes it |
-| `finish-her-registers` | **8** | **new authoring** (§C.5, decision 5) | the eight her-side climax registers, each with physical cues, narrative cue and the gate that selects it; a register, not a band |
-| `finish-facial` | **6** | legacy `RPFinishFacialTypes` | the legacy physical cues, the narrative cue, the facial variant mapping |
-| `finish-receptivity` | **8** | legacy `RPFinishReceptivityLevels` | description, physical cues, narrative cue, the cell's gate (§A.7) |
-| `finish-control` | **3** | legacy `RPFinishHisControlLevels` | description + the example dialogue verbatim |
-| `finish-transitions` | **7** | legacy `RPFinishTransitionActions` | `TransitionText` verbatim; the coercive-adjacent flag for `Holds in Place`/`Pushes Down` |
+| `finish-locations` | **16** | legacy `RPFinishLocations` — **converted**, never hand-transcribed | `label` = the row's `Category`; `description` = the row's own description **+ the option metadata** (§A.8.1): `Acts`, `Control`, `Submission`, `Tier`, `Requires`; the two aliases carry `alias-of: On Face`; the two unreachable carry `Requires: needs-act` |
+| `finish-her-locations` | **6** | **authored** (hers never existed) | the act family that reaches it, the her-finish variant that writes it, and the same metadata block |
+| `finish-her-registers` | **8** | **authored** (§C.5, decision 5) | the eight her-side climax registers, each with physical cues, narrative cue and the gate that selects it; a register, not a band |
+| `finish-positions` | **25** | **converted** from `RPPositions` (name + short + detailed description + the legacy `EscalationTier`) | the option metadata block (§A.8.1): `Acts`, `Control`, `Submission`, `Tier`, `Requires` — the *willingness* metadata is authored, the *vocabulary* is migrated |
+| `finish-facial` | **6** | legacy `RPFinishFacialTypes` — converted | the legacy physical cues, the narrative cue, the facial variant mapping |
+| `finish-receptivity` | **8** | legacy `RPFinishReceptivityLevels` — converted | description, physical cues, narrative cue, the tier each level is offered in (§A.8.2) |
+| `finish-control` | **3** | legacy `RPFinishHisControlLevels` — converted | description + the example dialogue verbatim |
+| `finish-transitions` | **7** | legacy `RPFinishTransitionActions` — converted | `TransitionText` verbatim; the coercive-adjacent flag for `Holds in Place`/`Pushes Down` |
 | `finish-bands` | **3** | this document, §B.6 | the one partition, as prose for the editors (a *reading*, never a rule) |
+
+**65 legacy rows, one converter, zero hand transcription.** The five legacy lists (40 rows) and the 25 positions are read
+from the database by **one** deterministic converter (`FinishVocabularyConverter`, same pattern as `VocabularyConverter`)
+which refuses a row whose name it does not know and resolves the two archived aliases (`Doggy` → `Doggy Style`,
+`Face-to-face sitting` → `Side-by-Side (Face to Face)`). It never carries an `RPPositions.Id` into the pack: keys are
+**names**, which is what stops the live GUID leak `POSITION-MATRIX-FIT` §A.4 measured. The one authored input is the
+option metadata table, and it is the same table the storylet generator reads (§A.8.4.4) — there is no second copy.
+
 
 **Keys are the legacy names verbatim** (`"In Mouth Swallow"`, `"Facial Open Mouth"`, `"CumDodging"`), not
 kebab-cased: the operator's decision is wholesale adoption, and a `finish.place` value that reads exactly like the
@@ -745,7 +1122,9 @@ plane the matrix already enumerates, so a level dimension would be a second sour
 engine's precedent for an enumerated event label is a **Text arg** (`intimacy-step.code`, `scene-beat.code`), and a
 fact survives the event so aftermath beats can read `exists(fact('finish', {receptivity: 'CumDodging'}))`. If a
 continuous read is ever needed, the honest addition is a *differently named* dimension
-(`agent.affect.finishReceptivity`), never a reuse of `disposition.receptivity`.
+(`agent.affect.finishReceptivity`), never a reuse of `disposition.receptivity`. **The eight her registers are a
+different axis and a different arg** (`herRegister`, §C.5) and never reuse this name: `receptivity` is how she took
+*his* finish, `herRegister` is how she met *hers*.
 
 The prose assets (`PhysicalCues`, `NarrativeCue`, `ExampleDialogue`, `TransitionText`) have no home on
 `VocabularyEntry` (`{key,label,description}`, `Vocabulary.cs:3-9`). Decision for S1: **fold them into
@@ -753,31 +1132,44 @@ The prose assets (`PhysicalCues`, `NarrativeCue`, `ExampleDialogue`, `Transition
 than extend the schema — cheapest, no editor change, and the writer reads one field. The structured alternative
 (`cues`/`example` optional strings) is listed as a follow-up, not a S1 dependency.
 
-### C.2 The finish family as storylets (one terminal edge per act family)
+### C.2 The finish family as storylets (one terminal edge per act family, two tiers)
 
-A storylet per **act family × register**, generated (never hand-authored past S1) exactly as the ladder is. The
-four edges the brief requires, plus hers, plus the interrupted edge:
+A storylet per **act family**, generated (never hand-authored) exactly as the ladder is; plus a **comply twin** for each
+family that can host a submission-flavoured option (decision 24). The register matrix is gone (§C.4): the register is
+the `control` metadata, the willingness is the tier. **S1 ships 12 storylets**, not 18 multiplied variants and not 16
+locations per family:
 
-| Storylet (S1 bases) | act family | deepest act evidence (§C.3) | his/her | locations |
-|---|---|---|---|---|
-| `finish.grinding` | clothed/grinding (`1c`–`1g`, `4c`) | any of those codes | his | `On Stomach`, `On Thighs`, `On Pussy`, `Pull-out` |
-| `finish.manual.him` | manual on him (`3a`, `3c`, `4a`, `4d`) | any of those | his | `On Tits`, `On Stomach`, `On Back`, `On Ass`, `On Pussy`, `On Thighs`, `On Face`, `Pearl Necklace`, `Pull-out` |
-| `finish.manual.her` | manual on her (`3b`, `3c`, `4b`, `4c`, `4d`) | any of those | **hers** | `His Fingers`, `His Thigh`, `Her Own Hand` |
-| `finish.oral.him` (S3) | oral on him (`5b`, `6b`, `7b`) | any of those | his | `In Mouth Swallow`, `In Mouth No Swallow`, `On Face`, `On Tits` |
-| `finish.oral.her` (S3) | oral on her (`5a`, `6a`, `7a`) | any of those | **hers** | `His Mouth`, `On His Face` |
-| `finish.penetrative` (S3) | penetrative (`8b`–`8g`) | any of those | his | `Creampie`, `Pull-out`, `On Pussy`, `On Back` |
-| `finish.penetrative.her` (S3) | penetrative | any of `8b`–`8g` | **hers** | `Inside Her` |
-| `finish.interrupted` (S2) | any family | the family's codes | — | **writes no `finish` fact**; writes `near-discovery`/`boundary-asserted`/`advance-refused` and hands the scene to the interruption |
+| Storylet (S1 ships all 12) | act family | act evidence (§C.3) | finisher | tier | primary `place` | admitted set (from metadata) |
+|---|---|---|---|---|---|---|
+| `finish.grinding` | clothed/grinding (`1c`–`1g`, `4c`) | any of those | his | will | `On Thighs` | `On Thighs`, `On Stomach`, `On Pussy`, `Pull-out` |
+| `finish.grinding.comply` | clothed/grinding | any of those | his | comply | `On Ass` | `On Ass`, `On Stomach`, `On Pussy` |
+| `finish.grinding.her` | clothed/grinding (`4c` bare grinding) | `4c` | **hers** | will | `His Thigh` | `His Thigh` |
+| `finish.manual.him` | manual on him (`3a`, `3c`, `4a`, `4d`) | any of those | his | will | `On Stomach` | `On Tits`, `On Stomach`, `On Back`, `On Pussy`, `On Thighs`, `Pull-out` |
+| `finish.manual.him.comply` | manual on him | any of those | his | comply | `On Face` | `On Face`, `In Mouth No Swallow`, `Pearl Necklace`, `On Ass` |
+| `finish.manual.her` | manual on her (`3b`, `3c`, `4b`, `4c`, `4d`) | any of those | **hers** | will | `His Fingers` | `His Fingers`, `Her Own Hand` |
+| `finish.oral.him` | oral on him (`5b`, `6b`, `7b`) | any of those | his | will | `In Mouth Swallow` | `In Mouth Swallow`, `On Tits`, `Pull-out` |
+| `finish.oral.him.comply` | oral on him | any of those | his | comply | `On Face` | `On Face`, `In Mouth No Swallow`, `Pearl Necklace` |
+| `finish.oral.her` | oral on her (`5a`, `6a`, `7a`) | any of those | **hers** | will | `His Mouth` | `His Mouth`, `On His Face` |
+| `finish.penetrative` | penetrative (`8b`–`8g`) | any of those | his | will | `Creampie` | `Creampie`, `Pull-out`, `On Pussy`, `On Back`, `On Stomach` |
+| `finish.penetrative.comply` | penetrative | any of those | his | comply | `On Face` | `On Face`, `On Ass`, `Pearl Necklace` |
+| `finish.penetrative.her` | penetrative | any of `8b`–`8g` | **hers** | will | `Inside Her` | `Inside Her` |
 
-`finish.interrupted` is the "plus interrupted" edge and it is deliberately **not** a finish: if it wrote a `finish`
+**Why the comply twin exists only for the his-direction families.** `submissionFlavoured` means *done to her* — an option
+she would not choose and allows when he leads. Her own climax is not something done to her by permission, so no her-side
+option carries the flag and no her family needs a comply twin. This is the decision-24 rule applied, not an omission:
+the her-side tier is always `will` (she comes, or she does not), and the option vocabulary says so.
+
+**`In Ass` and `On Feet` are in no S1 admitted set** (decision 7): the anal and foot acts do not exist yet, they are
+authored in S3, and their metadata carries `Requires: needs-act` so a generator run before S3 refuses to name them. The
+two her-locations the S1 families cannot reach are **none** — `His Thigh` is reached by `4c` and `Inside Her` by
+`8b`–`8g`, which is why both her penetrative and her grinding families ship in S1 rather than S3.
+
+`finish.interrupted` (S2) is the "plus interrupted" edge and it is deliberately **not** a finish: if it wrote a `finish`
 fact, every count and every refractory would treat a non-event as an event. It exists so the family has a way to
 end without one, and its `interest` rises when the interruption facts are already piling up.
 
-S1 ships the first three; S3 multiplies each by three registers (`finish.manual.him.asks`, `.leads`, `.commands`,
-…), for 18 register variants plus `finish.interrupted`.
-
-**Her register and group finishes.** Every her variant writes `herRegister` from §C.5 — S1's bases write `Welcoming` or
-`Yielding`, and S3 assigns the other six as the her families are split; no his variant ever carries it. A **group finish
+**Her register and group finishes.** Every her variant writes `herRegister` from §C.5 — S1's bases write `Welcoming`
+and S3 assigns the other seven as the her families are split; no his variant ever carries it. A **group finish
 is not a separate family**: each finisher's own variant writes its own `finish` fact, and the engine writes one shared
 `climax-event` for the step (§B.2, decision 6), so a three-way beat commits two `finish` facts (one per man) and one
 `climax-event`, and nothing counts the occasion twice.
@@ -786,7 +1178,7 @@ is not a separate family**: each finisher's own variant writes its own `finish` 
 
 ```
 tags:               ["finish", "agenda:intimacy"]
-intensityBand:      low [1,2] | mid [3,4] | high [4,5]        # the register, from the live matrix rows
+intensityBand:      [3,4]                                       # a finish needs heat; at rung 2 the envelope fit is 0
 duration:           10-25                                       # shorter than a ladder beat: the edge, not the act
 gap:                0-0
 tempo:              tempo.steady
@@ -794,6 +1186,8 @@ cooldown:           { "steps": 1, "scope": { "tag": "finish" } }  # a second fin
 exclusivePair:      true                                        # the pair is the pair (added 2026-11-19)
 location:           absent — the finish happens where the act is; the family does NOT relocate
 roles:              wife + other, both render
+effects:            fact('finish', {...}) + set(agent(a).memory.lastFinishIntensity, N)
+                    + set(dyad(a,b).peakFinishIntensity, max(existing, N))
 ```
 
 The `cooldown` is a **tag scope** on `finish`, so after one finish every finish variant waits one step: that is
@@ -814,10 +1208,12 @@ clamp(8
 
 The `since` term is 0 immediately after a finish and 12 once 45 minutes have passed (or if there was none), so the
 family is *quiet* right after a finish and *loud* again when the refractory window has elapsed. The stamina term
-makes a premature man's finish permanently near the edge.
+makes a premature man's finish permanently near the edge. A **comply** twin replaces the stamina term with
+`8 * (1 - agent(wife).sex.sexualConfidence / 100)` — it is louder for a woman who does not feel in charge — and its
+precondition adds the two tier terms instead of the will floor.
 
 **Her variants** replace `{a: other}` with `{a: wife}`, drop the stamina term, and carry the oversensitivity
-precondition (§A.5).
+precondition (§A.5) plus `agent(wife).sex.orgasmicCapacity >= 20`.
 
 ### C.3 "Available location depends on acts reached", expressed in CEL
 
@@ -841,33 +1237,42 @@ or exists(fact('intimacy-step', {a: wife, b: other, code: '4a'}))
 or exists(fact('intimacy-step', {a: wife, b: other, code: '4d'}))
 ```
 
-**The per-location requirement table** — the CEL each location's variant must carry (this is the "available
-location depends on acts reached" answer, one row per location; `∧` = and, `∨` = or):
+**The per-location requirement table** — the *authored metadata* (`hostsActs` + `requirement`) each location carries,
+and therefore the CEL the generator expands when it names the location in a family's admitted set (§A.8.1; `∧` = and,
+`∨` = or). One table, read by the vocabulary converter, the storylet generator and the tests — the "available location
+depends on acts reached" answer:
 
-| Location (16) | Act codes required by its variant | Extra gate |
+| Location (16) | Act codes required by its variant (`hostsActs` → CEL) | `requirement` |
 |---|---|---|
-| `Creampie` | `8b`∨`8c`∨`8d`∨`8e`∨`8f`∨`8g` | — |
-| `In Ass` | **S3: a new anal act family** (authored, not legacy) | kept; `unreachable: needs-act` until S3 |
-| `In Mouth Swallow` | `5b`∨`6b`∨`7b` | `swallow: 'yes'` |
-| `In Mouth No Swallow` | `5b`∨`6b`∨`7b` | `swallow: 'no'` |
+| `Creampie` | `8b`∨`8c`∨`8d`∨`8e`∨`8f`∨`8g` | `penetration` |
+| `In Ass` | **S3: a new anal act family** (authored, not legacy) | `needs-act:anal`, `unreachable` until S3 |
+| `In Mouth Swallow` | `5b`∨`6b`∨`7b` | `oral`; `swallow: 'yes'` |
+| `In Mouth No Swallow` | `5b`∨`6b`∨`7b` | `oral`; `swallow: 'no'`; submission-flavoured |
 | `On Tits` | `3a`∨`4a`∨`4c`∨`5b`∨`6b`∨`7b`∨`8b`–`8g` | — |
 | `On Stomach` | `4a`∨`4c`∨`4d`∨`8b`–`8g` | — |
 | `On Back` | `4a`∨`4c`∨`8b`–`8g` | — |
-| `On Ass` | `4a`∨`4c`∨`8b`–`8g` | — |
+| `On Ass` | `4a`∨`4c`∨`8b`–`8g` | submission-flavoured |
 | `On Pussy` | `4a`∨`4c`∨`8b`–`8g` | — |
-| `Pearl Necklace` | `3a`∨`4a`∨`4c`∨`5b`∨`6b`∨`7b` | `agent(other).sex.ejaculationIntensity >= 30` |
-| `Facial Open Mouth` | `3a`∨`4a`∨`4c`∨`5b`∨`6b`∨`7b` | **alias** → (`On Face`, `face: 'Open Mouth'`); `ejaculationIntensity >= 30` |
-| `Facial Eyes Closed` | `3a`∨`4a`∨`4c`∨`5b`∨`6b`∨`7b` | **alias** → (`On Face`, `face: 'Eyes Closed'`); `ejaculationIntensity >= 30` |
-| `On Face` | `3a`∨`4a`∨`4c`∨`5b`∨`6b`∨`7b` | `ejaculationIntensity >= 30` |
+| `Pearl Necklace` | `3a`∨`4a`∨`4c`∨`5b`∨`6b`∨`7b` | `agent(other).sex.ejaculationIntensity >= 30`; submission-flavoured |
+| `Facial Open Mouth` | `3a`∨`4a`∨`4c`∨`5b`∨`6b`∨`7b` | **alias** → (`On Face`, `face: 'Open Mouth'`); `ejaculationIntensity >= 30`; submission-flavoured |
+| `Facial Eyes Closed` | `3a`∨`4a`∨`4c`∨`5b`∨`6b`∨`7b` | **alias** → (`On Face`, `face: 'Eyes Closed'`); `ejaculationIntensity >= 30`; submission-flavoured |
+| `On Face` | `3a`∨`4a`∨`4c`∨`5b`∨`6b`∨`7b` | `ejaculationIntensity >= 30`; submission-flavoured |
 | `In Mouth` *(live-matrix token, not a vocabulary row)* | maps to the swallow pair | resolved as (`In Mouth Swallow`∨`In Mouth No Swallow`) + `swallow` arg |
 | `On Thighs` | `1c`–`1g`∨`4a`∨`4c`∨`4d`∨`8b`–`8g` | — |
-| `On Feet` | **S3: a new foot act** (authored) | kept; `unreachable: needs-act` until S3 |
+| `On Feet` | **S3: a new foot act** (authored) | `needs-act:foot`, `unreachable` until S3 |
 | `Pull-out` | `4a`∨`4c`∨`5b`∨`6b`∨`7b`∨`8b`–`8g` | — |
 
+**The metadata table is the only place these facts live.** A storylet names its admitted set; the generator looks each
+name up here, expands `hostsActs` into the act-code enumeration and `requirement` into its CEL term (or refuses the
+option because it is `unreachable`), and writes the `mustInclude`/`mustNot` clauses from the same entry. There is no
+hand-written per-location predicate anywhere, and `POSITION-MATRIX-FIT` §E.8's "the vocabulary entry schema cannot carry
+the act mapping" is answered by keeping the mapping in the **generator's authored table** and folding its *reading* into
+each vocabulary entry's `description` — the schema is untouched (§A.8.4.4).
+
 **`In Ass` and `On Feet` are authored in, not left dead** (decision 7). S3 adds an **anal act family** and a **foot act**
-to the ladder (content, generated like the other rungs), so the two rows stop being unreachable in the same stage that
-turns the register matrix on; until that ships they carry `reachability: needs-act` and no variant names them. The
-location rows were never dropped — the vocabulary stays whole.
+to the ladder (content, generated like the other rungs), so the two options stop being unreachable in the stage that
+adds the acts; until that ships they carry `requirement: needs-act` and no storylet names them. The location rows were
+never dropped — the vocabulary stays whole.
 
 **The `In Mouth` resolution** (it appears in the **live** matrix rows and in no vocabulary row — `FIT` D3): `In Mouth`
 is **not added** as a 17th location. It is the *swallow pair*: selection maps it to `In Mouth Swallow`, and the
@@ -881,36 +1286,47 @@ referring to a non-existent 18th thing.
 dropped; the *canonical* count is 14 locations + 2 aliases, and the legacy rows mean exactly what they said:
 "facial, mouth open" = "on her face, mouth open".
 
-### C.4 The matrix rows as content entries with band predicates
+### C.4 The matrix rows are evidence, not content (decision 23)
 
-**Three registers, from the three live rows** (generation 3, where all three band columns equal `EscalationTier` —
-`FIT` §1.6). Each register is a storylet variant, and the whole row is its payload:
+The earlier draft made the three live rows three **registers**, each a storylet variant with band predicates, and
+multiplied every family by them (18 variants). **Decisions 22-24 delete that design.** The three rows are kept as
+**evidence for the register's shape and for the vocabulary of a commanding/leading/asking finish**, and nothing else:
+there is no register variant, no band predicate, no `Commands`/`Leads`/`Asks` storylet, and no `[1,2]`/`[3,4]`/`[4,5]`
+`intensityBand` laddering by register.
 
-| Register (live row) | `intensityBand` | Band predicates (all three axes) | Receptivity | Control | Transition | Locations (primary → secondary) |
-|---|---|---|---|---|---|---|
-| **Low** ("Enthusiastic, she welcomes the finish.") | `[1,2]` | `libido` low, `selfRegard` low, `assertiveness` low | `Enthusiastic` / `Eager` | `Asks` | `Guides with Hands` | `Creampie, On Pussy, On Stomach` → `On Tits, On Back` |
-| **Medium** ("Willing and cooperative.") | `[3,4]` | `libido` mid, `selfRegard` mid, `assertiveness` mid | `Accepting` / `Tolerating` | `Leads` | `Pulls Close` / `Verbal Command` | `In Mouth, Facial Open Mouth, On Tits, On Face` → `Creampie, On Ass, On Back` |
-| **High** ("He commands, she has no say.") | `[4,5]` | `libido` high, `selfRegard` **≥ 40 (the gate, not a band)**, `assertiveness` high | `Enduring` *(unreachable, §A.7)* / `CumDodging` *(withdrawal only)* | `Commands` | `Holds in Place` / `Pushes Down` | `Facial Open Mouth, In Mouth, In Ass, On Face` → `Creampie, On Ass` |
+**What each row contributes now:**
 
-**What "the rows as authored" means after the adoption:** the row's *content* (locations, receptivity, control,
-transition, behaviour clause) is preserved verbatim; the row's *three band columns* are re-expressed as thresholds
-(§B.6) because the engine has no bands (`DimensionDefinition` has no bands field; "nothing in the engine may branch
-on a band index", `DIMENSION-BANDS.md:3,142-238,782-799`); and its `SelfRespectBand: High + Enduring` pairing is
-**replaced** by the willing cell's `selfRegard >= 40` gate — the one place the adoption deliberately does not
-follow the data, for the reason §A.7 states.
+| Live row (evidence) | Contributes | Where it lands |
+|---|---|---|
+| **Low** "Enthusiastic, she welcomes the finish." | the *asking* register: one `control` value and one receptivity vocabulary | `finish-control` (`Asks`), `finish-receptivity` (`Enthusiastic`/`Eager`), the will-tier contract's lead clause |
+| **Medium** "Willing and cooperative." | the *leading* register | `finish-control` (`Leads`), `finish-receptivity` (`Accepting`/`Tolerating`), the will-tier contract |
+| **High** "He commands, she has no say." | the *commanding* register **and** the coercion warning §A.7 already resolves | `finish-control` (`Commands`), `finish-receptivity` (`Enduring` — **never selectable**, `CumDodging` — withdrawal only), the comply-tier contract; the `submissionFlavoured` flag on `On Face`/`In Mouth No Swallow`/`On Ass`/`Pearl Necklace`/`In Ass` |
 
-**Register selection is not a second selector.** Three variants of one family are three eligible candidates; the
-draw picks one, exactly as it picks one ladder rung. The bands only decide *which can be candidates*. If two are
-eligible at rung 4 (mid `[3,4]` and high `[4,5]`), the band predicates usually disambiguate; if they do not, the
-draw does — which is the same behaviour as two adjacent ladder rungs both being eligible.
+**Why the register cannot be a state gate any more.** The register *was* the willingness table: three rows whose band
+columns said which wife-state received which finish. The operator's ruling replaces the state gate with the three-tier
+evaluation (§A.8.2), which reads her state **directly** and in the same way for positions and locations. Two gates over
+the same dimensions is the "same agent is Low for one rule and Mid for another" failure `§B.6`/`G.2` names as the most
+likely silent mismatch; one surface has one gate.
 
-**The band edges, one place (§B.6), expanded by the generator, never hand-written:**
+**The one survivor of the old §C.4, and why it is a reading.** The three live rows' **band columns** (`libido`,
+`selfRegard`, `assertiveness` at low/mid/high) are still useful *as prose for the editor*: they are what the register
+entries in `finish-receptivity`/`finish-control` were written to match. They are documented in `finish-bands` (§B.6) as
+a reading and are read by **no** predicate. The `selfRegard >= 40` floor that used to be the High row's gate is now the
+comply tier's floor (§A.8.2) — the same number, one place, both projections.
+
+**The band edges, one place (§B.6) — a reading, expanded by the generator only where a *reading* is rendered, never in
+a gate:**
 
 ```
 low:   agent(wife).<dim> <= 33
 mid:   agent(wife).<dim> >= 34 and agent(wife).<dim> <= 66
 high:  agent(wife).<dim> >= 67
 ```
+
+Under decisions 22-24 the finish family carries **no** band predicate at all (§C.4), so these three expansions survive
+only in `finish-bands`' documentation and in the *panel's* reading of a number (DIMENSION-BANDS' "nothing in the engine
+may branch on a band index" is now literally true of the finish system). The tier in §A.8.1 is the `IntensityRung`
+tier (1-5), which is *content intensity*, not a state band — the same distinction `DIMENSION-BANDS` §9.4 draws.
 
 ### C.5 Her finish vocabulary — new authoring, stated as such
 
@@ -976,6 +1392,62 @@ are not a scalar either: `Surprised`/`Fighting`/`Yielding`/`Welcoming`/`Demandin
   Down` the highest `oversensitivity` and a repeat crest. The exact numbers are authored in S3 against the §H formula,
   never hand-written into 24 contracts.
 
+### C.5.1 The position vocabulary (decisions 18, 22, 23)
+
+**Converted, not authored.** The legacy catalog already has the positions (`POSITION-MATRIX-FIT` §A.1): **25 rows** with
+a name, a short description, a detailed description and an `EscalationTier`, and the descriptions are the best content in
+the whole subsystem. S1 therefore **migrates** the 25 into the `finish-positions` `Vocabulary` (one converter call, the
+same one that migrates the five legacy finish lists) and **authors only the willingness metadata** (§A.8.1: `Acts`,
+`Control`, `Submission`, `Tier`, `Requires`) — which answers `POSITION-MATRIX-FIT` §C.1/§E.8's gap with no schema change
+and no second copy.
+
+| What comes from `RPPositions` | What is authored |
+|---|---|
+| the 25 **keys** (names verbatim: `Missionary`, `Doggy Style`, …), both descriptions, the legacy `EscalationTier` as the content tier | the six metadata fields per position: hosting acts, control, submission flavour, requirement |
+
+**The 25 keys, with the authored act reading** (23 penetrative, 2 oral — `POSITION-MATRIX-FIT` §C.4; a position with no
+act the ladder has is marked `needs-act` exactly like `In Ass`/`On Feet`):
+
+| `finish-positions` key | Hosting acts (authored) | Submission | Control |
+|---|---|---|---|
+| `Missionary` | `penetrative`, `manual`, `grinding` | no | either |
+| `Doggy Style` | `penetrative`, `manual` | no | him |
+| `Cowgirl` | `penetrative`, `grinding` | no | her |
+| `Reverse Cowgirl` | `penetrative` | no | her |
+| `Spooning` | `penetrative`, `manual`, `grinding` | no | either |
+| `Lotus` | `penetrative`, `grinding` | no | either |
+| `Standing` | `penetrative`, `grinding`, `manual` | no | him |
+| `Scissors` | `penetrative`, `grinding`, `manual` | no | either |
+| `Piledriver` | `penetrative` | **yes** | him |
+| `Face-Sitting` | `oral` | no | **her** |
+| `Side-by-Side (Face to Face)` | `penetrative`, `manual`, `grinding` | no | either |
+| `Seated Lap` | `penetrative`, `grinding`, `manual` | no | her |
+| `Against the Wall` | `penetrative`, `grinding`, `manual` | no | him |
+| `Over the Edge` | `penetrative`, `manual` | no | him |
+| `Butterfly (Legs Raised)` | `penetrative` | **yes** | him |
+| `Bridge` | `penetrative` | **yes** | him |
+| `Prone Bone` | `penetrative` | **yes** | him |
+| `Wheelbarrow` | `penetrative` | **yes** | him |
+| `Amazon` | `penetrative`, `grinding` | no | **her** |
+| `Chair Straddle` | `penetrative`, `grinding`, `manual` | no | her |
+| `Kneeling Behind` | `penetrative`, `manual` | no | him |
+| `Standing Rear Entry` | `penetrative`, `manual` | no | him |
+| `Cradle` | `penetrative`, `manual` | no | him |
+| `69 (Mutual Oral)` | `oral` | no | either |
+| `Suspended (Lifted)` | `penetrative` | **yes** | him |
+
+**Why this is the same shape as the finish-location metadata and not a second model.** Both are `Act × Control ×
+Submission × Tier × Requirement`; both are admitted by §A.8.2's three-tier evaluation; both write a fact arg from the
+same key domain. A position's `Control` is the axis `POSITION-MATRIX-FIT` §C.3 found in the legacy behaviour text ("her
+dominance decides whether she is on top; his decides whether he is behind") — read as **metadata**, gated by
+`assertiveness` in the tier evaluation rather than by a band column.
+
+**The acts a position hosts are a metadata field, not a band and not a new selector.** S2's `reposition.*` beats carry
+the transition and write `position-change`, and a finish variant whose `position` is not legal for its act is a
+generator error (`hostsActs` is checked at generation, not at run time). S1's variants write one default position each,
+chosen from the family's `hostsActs` (the manual-him base writes `Missionary`, the oral-her base writes `Face-Sitting`,
+the manual-her base writes `Spooning`, the penetrative base writes `Missionary`); S2 makes the position a real choice.
+
 ### C.6 Content that is *not* authored here
 
 * **No new act is invented *here*** — but S3 *does* author the two the finish vocabulary needs: an **anal act family**
@@ -1034,7 +1506,8 @@ For every finish variant, in the four parts the operator named:
 2. **The location is one of the allowed set** — `mustInclude` names the primary location first and the secondary
    second ("inside her — or across her stomach if he pulls away"), and `mustNot` carries **one short clause per
    forbidden location** (never one long list: the deterministic check fires only when *every* content word of a
-   clause is present, §D.3).
+   clause is present, §D.3). The set is not hand-written: it is the family's **admitted set** from the option metadata
+   (§C.3), expanded by the generator, and the fact's `place` is a member of it by construction.
 3. **Bystanders may watch** — the ladder's existing clause is the precedent and is reused verbatim: *"No other
    character touches either of them, joins in, or takes either part; others may be present and may watch or look
    away."* (`ladder.4a` contract). The finish family adds, for variants eligible at `privacy <= 40`, the positive
@@ -1082,8 +1555,8 @@ to prove an alias was folded rather than committed (§D.4).
   The extraction hint therefore says *one finish per beat* and *not arousal without release*, and the analyser
   counts what the journal says.
 * **What the hint must name**: `a` = who finishes, `b` = partner, `place` = where it went, `act` = family. It must
-  **not** invite `receptivity`/`control`/`herRegister` from the model (those are decided by the plan; a prose guess
-  would fight the planned fact).
+  **not** invite `receptivity`/`control`/`herRegister`/`position`/`scene`/`day` from the model (those are decided by
+  the plan or stamped by the engine; a prose guess would fight the planned fact).
 * **Legacy aliases are mapped, never committed** (decision 8). `orgasm`, `cum-on-face`, `sexual-release`,
   `wife-orgasm` and `encounter-completed` remain in the pack as aliases. When prose names one, the extractor folds it
   into the `finish` fact's args and does **not** commit the alias:
@@ -1100,21 +1573,65 @@ to prove an alias was folded rather than committed (§D.4).
 
 | What the operator needs | Today | Change |
 |---|---|---|
-| which finish, where, with what register | **already visible**: committed facts are listed with their args (`DirectorPanelView.cs:244-252,297-311`) → `finish(a=other, b=wife, act=manual, place=On Tits, control=Leads, receptivity=Eager, volume=65)` | none |
+| which finish, where, with what register | **already visible**: committed facts are listed with their args (`DirectorPanelView.cs:244-252,297-311`) → `finish(a=other, b=wife, act=manual, place=On Tits, control=Leads, receptivity=Eager, volume=65, scene=3)` | none |
 | why no finish was eligible | **already visible**: every candidate with its `failed` reasons (`:138-170`) — this is what makes the willing gate auditable ("`failed: preconditions`" on the commands variant) | none |
 | the resolved intensity **rung** | **missing** (`DirectorPanelView` has no rung field, `:78-91`) | small: add the rung to the view (the register is rung-driven) |
 | the allowed location set vs the chosen one | **missing** | S3: render the variant's allowed set beside the committed `place` |
-| the finish chain of a scene | only by reading facts | S1: the analyser's finish section (§D.6) |
+| the scene identity and its per-scene count | **missing** | S1b: show `scene` and `count(fact('finish', {scene: n}))` beside the finish line |
+| the finish chain of a scene | only by reading facts | S1: the analyser's finish section (§D.6), grouped by `scene` when the engine stamps one |
 
 ### D.6 Analysers
 
 Both are additive (they read the transcript, so a fact committed by a beat is already on the page):
 
-* `tools/analyse-drama-session.ps1` gains `--- finishes ---`: count of `finish` facts, `place`, `act`, `a`, the
-  beat numbers, the gap between consecutive finishes, and an `F` marker in the sequence column (the `*`/`+` columns
-  today, `:127-130`).
+* `tools/analyse-drama-session.ps1` gains `--- finishes ---` (**shipped in S1**): per finish — the beat, the `scene`
+  identity when the engine has stamped one, `place`, `position`, `type`, `tier`, `intensity` (with the computed 0-10
+  display), and the her/his counts, plus an `F` marker in the sequence column (the `*`/`+` columns today, `:127-130`).
+  It groups the section by `scene` when a scene is present so two occasions are never read as one, and reports a
+  `finish-outside-scene` line when a finish carries no `scene` (S1b's edge case: `scene: 0`).
 * `tools/analyse-drama-prose.ps1` gains, per finish beat, the explicit-term count at that rung **and** whether the
-  recorded `place`'s own words appear in the prose — the cheap check that the fact and the page agree.
+  recorded `place`'s own words appear in the prose — the cheap check that the fact and the page agree. (S1's analyser
+  ships the session half; the prose half is S3's, with the tier markers of §H.10.)
+
+### D.7 The RECENT INTIMACY prompt section (decisions 17, 19, 21)
+
+The scene prompt gains **one bounded section**, for each rendering character, listing the last few **scenes** that
+character knows about — their own and any they witnessed or learned of through the knowledge model. One line per scene:
+
+```
+RECENT INTIMACY
+scene 2 — garden; against the wall, then on the bench; she came twice (strong, eyes-rolled); he once, on her stomach; very good
+scene 1 — guest room; missionary; she came once (normal); he once, inside her; good
+```
+
+A line names **place(s), the position sequence, her orgasm count with each `type`+`tier`, his orgasm count, where he
+finished, and a composed quality judgement** ("very good", "good", "awkward", …). The quality is composed at render from
+her tiers and his finish (place/act/position) — **no extra dimension** — and the "best so far" reading comes from
+`dyad.peakFinishIntensity` (§B.1.2).
+
+Rules, each because it is the cheap version and not the memory pipeline:
+
+* **Exact for the first 10 encounters with that person** (decision 19). `count(fact('finish', {a: wife, b: other}))` is
+  the exact total; when it exceeds 10 the older scenes collapse into **one aggregate line** ("too many to count, mostly
+  good") and only the recent few stay detailed. This is a **rendering rule**, not a counting rule: the state keeps the
+  exact count and every fact, so the detail is recoverable later. No extra counter and no stored quality.
+* **No clock.** No elapsed time, no timestamps, no "minutes ago"; scene order only (`scene` ascending), and the
+  day/week counts come from the two counters (§B.1.3), not from durations. Time is prose's job, not the state machine's
+  (§G.6).
+* **Knowledge-gated.** Only facts the character perceives: `finish` is `Public`, so present characters perceive it; an
+  off-screen finish is visible only if the character learned of it through the existing belief/knowledge model. A
+  character who was not present and did not learn of it sees **nothing** — the section is absent, not empty.
+* **Facts only.** Not a summary: no model call, no prose memory, no new job (decision 13). It reads the `finish` /
+  `position-change` / `scene-open` facts and their args through the same `StateCelView.QueryFacts`/perception path the
+  prompt already uses, plus the two memory dimensions (§B.1.2) and the two time-window counters (§B.1.3).
+* **Bounded.** N lines (3-5 detailed scenes + at most one aggregate) and one section; it does not grow with session
+  length. One place in `DramaScenePromptBuilder`, beside the physical-attributes section; no per-character special case.
+
+**Tests**: a finish writes both dimensions and increments both counters; the peak never decreases; the section appears
+only when the character knows of a finish and lists them in scene order; a character not present and not informed sees
+nothing; a character's own finish and a witnessed one both appear, with their tier/type; at 11 encounters the older
+scenes render as one aggregate line while `count(fact('finish', …))` is still the exact 11; the position sequence and
+the place both appear; no clock value appears.
 
 ---
 
@@ -1171,6 +1688,10 @@ she takes a man to his finish", the trigger becomes `exists(fact('finish', {a: o
 should be renamed `first-his-finish`; the two are different milestones (hers is about her appetite, his about her
 effect) and the design picks hers, because decision 2 names *her* first finish as the door.
 
+**This is the one count that stays session-scoped.** The door asks whether she has *ever* finished, so
+`exists(fact('first-finish', {a: wife}))` is right; the per-scene counts of decisions 9-10 answer "how many this scene",
+which is a different question. Do not swap the identity into the milestone.
+
 **Arc expression:** add one milestone to the closest recognizer, `arc.sanctioned`:
 
 ```json
@@ -1208,79 +1729,191 @@ Three properties worth stating because they are what makes this "already existin
 3. **`arc.sanctioned` is descriptive only** — it never selects (I-18, `ArcRecognizer.cs:20-32`); the milestone is
    for the inspector and the closing, the *gate* is the fact.
 
+### E.4 What decisions 22-24 do **not** change in the arc model
+
+Nothing. The occasion unit is still one `climax-event` per finishing step (§E.1), the milestone is still
+`first-finish {a: wife, b: other}` written by a follow-up beat (§E.2), and the door gates are still fact-and-state
+conditions inside theme storylets (§E.3). The unified willingness surface changes **which** intimacy beats are eligible
+and what their options are; it does not add a basin predicate and does not touch a recognizer. The one wording change is
+that §E.3's third property now has a second example: like the theme family, the finish family's *willingness* is content
+state, and neither can be expressed by a tendency bundle — a bundle weights tags and cannot read a fact
+(`TendencyBundle` payload is `{tagWeights, recognizers}`).
+
 ---
 
 ## F. Staged plan
 
-Each stage is independently shippable and reversible. **The pack version must be bumped in every stage that
-changes content** — `content/drama/pack.json` says `drama-core@1.2.2`, hash `6b3e0a70…`, `entryCount 432`, while
-`ESCALATION-EVIDENCE-2026-11-19.md:4` quotes the *same* version `1.2.2` with hash `b52496a3…`: one version string
-already covers two packs, so a finish change without a bump makes the existing session evidence unattributable.
-Proposed: **1.3.0 (S1), 1.3.1 (S2), 1.4.0 (S3), 1.5.0 (S4)**.
+Each stage is independently shippable and reversible. **Attribution is settled (decision 3):** the pack version is
+bumped in every stage that changes content — **`1.3.0` S1, `1.3.1` S2, `1.4.0` S3, `1.5.0` S4** — and **every evidence
+line records `packId@version` and the pack hash**. **No commit is made.** The earlier "the tree must be committed"
+precondition is withdrawn: a dirty tree is fine, and a transcript is attributed by the hash recorded beside it, not by
+a git SHA. (`ESCALATION-EVIDENCE-2026-11-19.md:4` quotes `drama-core@1.2.2` with hash `b52496a3…` while the current pack
+is `drama-core@1.2.2` with hash `6b3e0a70…`; that is the exact "one version, two packs" problem the per-stage bump
+ends.) **Baseline:** `drama-core@1.2.2`, 432 entries, hash
+`6b3e0a70369b3fd3e983e2b7cdb3094ec782a08bee64d230c63d134ee07a492c`; the working tree is the baseline.
 
-**Baseline:** the current working tree — `git status --porcelain` reports 533 modified/new paths at the time of
-writing, none of which this plan touches. The plan's files are **additive** (new content entries, new payloads, a
-handful of lines in `DimensionRegistry` and a projection call in `GenesisDraftBuilder`). *Precondition for S1's
-evidence*: the tree must be committed (or the finish files staged separately) so a transcript can be attributed to
-a pack hash; otherwise S1 inherits the same "two packs, one version" problem.
+### Implementation order
 
-### S1 — vocabulary + the finish event + the attributes wired
+| # | Step | Pack version | Verification |
+|---|---|---|---|
+| (i) | **Dyad fixes** (§H.8.1 bugs 1-2): marriage familiarity written, symmetric read direction-independent, tests | **none** — code only, pack stays `1.2.2` | rebuild; `DyadSymmetricReadTests`; `GenesisDyadFamiliarityTests` (husband novelty < 40, new man > 60, both id orders); `GenesisDeterminismTests` still green |
+| (ii) | **S1** — nine vocabularies (65 rows converted, 17 + 47 metadata authored) + four fact types + fourteen dimensions and the one mapping + the projection + twelve finish storylets + the analyser section | **`1.3.0`** | converter byte-identical; V-001..V-016; mapping tables (blank → 50, vcr → 40); the 22 `place` keys disjoint; 25 position keys no GUID; every option carries the metadata; every comply storylet carries the `selfRegard >= 40` term; memory writes + monotonic peak + symmetric-write read-back; 60-step rendered finish; loyal-profile negative control |
+| (ii-b) | **S1b** — scene boundary pass (`scene-open`/`scene-close`, stamp, `climax-event`) + `sceneSatiety` + day/week counters + extractor alias map + RECENT INTIMACY prompt | **`1.3.0`** (same line, content unchanged) | scene-identity tests (two scenes count separately; retried step idempotent; derived identity; `scene: 0` orphan; open-before-stamp); satiety pack data + (25,0)/(20,0); counters + calendar reset; alias-fold test; knowledge-gated prompt |
+| (iii) | **S2** — state-based act entry + `position-change` + reposition beats + `finish.interrupted` + first-finish | **`1.3.1`** | 25-beat run reaches stage 3+; mid-ladder open; reposition beat only when needed; public-location finish with named witness |
+| (iv) | **S3** — **the submission-flavoured options go live** (the four comply twins' admitted sets already carry them; S3 adds the anal/foot acts and the her-register assignment) + `enum` validation | **`1.4.0`** | `In Ass`/`On Feet` reachable; a comply finish lands on a submission-flavoured option and a **degraded** control (`selfRegard=20`) cannot produce one; `Enduring` in no candidate list; her registers selectable |
+| (v) | **S4** — multi-finish + refractory + oversensitivity + group finishes + memory-driven willingness + arcs | **`1.5.0`** | two-vs-one finish recovery runs; oversensitivity stop; group run commits per-finisher `finish` facts + one `climax-event`; arc counts the occasion once; theme gate only after `first-finish` |
 
-**Changes.**
-1. Seven `Vocabulary` entries (§C.1): `finish-locations` (16), `finish-her-locations` (6), `finish-facial` (6),
-   `finish-receptivity` (8), `finish-control` (3), `finish-transitions` (7), `finish-bands` (3). The five legacy
-   lists are produced by **one deterministic converter** (pattern: `VocabularyConverter.cs`,
-   `Infrastructure/RolePlay/Drama/Migration/`) so 40 rows are not hand-transcribed; the two new lists are authored.
-2. One `FactType` `finish` (§B.2) via the same converter path (`FactTypeConverter` pattern).
-3. Six `DimensionDefinition` payloads + six lines in `DimensionRegistry.AgentDims` + the single
-   `PhysicalAttributesMapping` + one projection call in `GenesisDraftBuilder.SampleDimensions` (`:393-457`, which
-   already holds the `CharacterDefinition`) writing all six for every cast member with provenance.
-4. Three finish storylets: `finish.grinding`, `finish.manual.him`, `finish.manual.her` — the base willing gate
-   (§A.7), the act enumeration (§C.3), **one** variant per family carrying the low/mid register's content
-   (`Asks`/`Leads`, `Enthusiastic`/`Eager`/`Accepting`, the external location sets), the family contract (§D.2),
-   `intensityBand [3,4]` (a finish needs heat; at rung 2 the envelope fit is 0 and it is not drawn), tag-scoped
-   cooldown. The register split (3 variants each) is S3; no coercive cell exists until then.
-5. `tools/analyse-drama-session.ps1` finish section (§D.6).
+Every verification run writes its pack id, version and hash beside the transcript. The dyad step is first because
+§H.10's deterministic fixture and the novelty term read `dyad.familiarity`; S1 cannot be accepted on a pack where the
+husband reads as the most novel man alive.
 
-**Files.** `content/drama/Vocabulary/*`, `content/drama/FactType/finish.md`, `content/drama/DimensionDefinition/*`,
-`content/drama/Storylet/finish.*.md`, `content/drama/pack.json`, `DreamGenClone.Domain/RolePlay/Drama/Catalog/DimensionRegistry.cs`,
-`DreamGenClone.Domain/Templates/PhysicalAttributesMapping.cs`, `DreamGenClone.Domain/RolePlay/Drama/Genesis/GenesisDraftBuilder.cs`,
-`DreamGenClone.Infrastructure/RolePlay/Drama/Migration/*`, `tools/analyse-drama-session.ps1`, tests.
+### S1 — the vocabulary, the event, the attributes and the finish family (shipped, pack `1.3.0`)
+
+S1 is split into **S1 (shipped with `drama-core@1.3.0`)** and **S1b (the scene boundary and its dependants)**, because
+decisions 22-24 changed what S1 must contain: the storylet family is now the unified-tier 12 rather than 3 bases, the
+positions are converted rather than authored, and the boundary pass no longer blocks the content from being exercised
+(it is additive on the commit path and its two dependants — the engine's `scene`/`day` stamp and the two time-window
+counters — can only be written once it exists).
+
+**S1 changes (shipped).**
+1. Nine `Vocabulary` entries (§C.1, 111 rows across them): `finish-locations` (16), `finish-her-locations` (6),
+   `finish-her-registers` (8), `finish-positions` (**25**), `finish-facial` (6), `finish-receptivity` (8),
+   `finish-control` (3), `finish-transitions` (7), `finish-bands` (3). **65 legacy rows come from ONE deterministic
+   converter** (`FinishVocabularyConverter`, pattern: `VocabularyConverter.cs`) reading `RPFinishLocations`,
+   `RPFinishFacialTypes`, `RPFinishReceptivityLevels`, `RPFinishHisControlLevels`, `RPFinishTransitionActions` and
+   `RPPositions`; it resolves the two archived aliases (`Doggy`, `Face-to-face sitting`) and never carries a GUID. The
+   17 rows of the three authored lists and the **option metadata** (§A.8.1) are authored in the one
+   `FinishOptionMetadata` table, which also drives the storylet generator.
+2. Four `FactType`s (§B.2): `finish` (the event), `scene-open` / `scene-close` (the derived boundary, engine-only), and
+   `climax-event` (the group occasion, engine-only). **`position-change` stays S2**: its fact is only writable by a
+   `reposition.*` beat, and S1 ships neither the beats nor the sequence; shipping an unwritable fact type would be a
+   third copy of a vocabulary nothing reads (decision 18 already puts it in S2).
+3. **The dimensions, and the one mapping.** `DimensionRegistry.AgentDims` gains **13** paths — the 11 body/technique
+   attributes (`sex.stamina`, `sex.recovery`, `sex.ejaculationIntensity`, `sex.sensitivity`, `sex.lubrication`,
+   `sex.orgasmicCapacity`, `sex.endowmentLength`, `sex.endowmentGirth`, `sex.oralSkill`, `sex.sexualConfidence`,
+   `sex.vaginocervicalResponsiveness`) and `affect.oversensitivity` (deliberately **not** genesis-only), plus
+   `memory.lastFinishIntensity`; `DimensionRegistry.DyadDims` and `SymmetricDyadDimensions` gain
+   `peakFinishIntensity`. **Fourteen new `DimensionDefinition` payloads.** One `PhysicalAttributesMapping` holds the ten
+   descriptive→numeric tables of §B.5 and §H.2.1 (the one place), and `GenesisDraftBuilder.SampleDimensions` projects
+   every one of the 13 agent dimensions for **every cast member** — mapped when the attribute is authored, **50 +
+   `attribute-default` provenance** when it is blank (`vaginocervicalResponsiveness` defaults **40**, §H.2.2), and
+   `0` for `oversensitivity` and `memory.lastFinishIntensity` — with the dyad's `peakFinishIntensity` seeded 0 in every
+   dyad vector. `world.scene.number` is **derived**, not a dimension: `DimensionRegistry.Resolve` and
+   `CelEvaluator.EvaluateWorld` read `count(fact('scene-open'))`, so it needs no payload and no state field.
+   **The two time-window counters (§B.1.3) move to S1b** with the boundary pass: their reset is a comparison against
+   the `day` arg that pass stamps.
+4. **Twelve finish storylets** (§C.2): the eight `will` bases and the four `comply` twins, each with the willing-base
+   gate prefix (§A.7) and its tier's own terms (§A.8.2), the family's act-code enumeration (§C.3), the admitted location
+   set expanded from the option metadata (§C.3/§A.8.4), the four contract parts (§D.2), `intensityBand [3,4]`, the
+   tag-scoped cooldown, and effects that write `finish` + the two memory dimensions. Her variants write `herRegister`
+   (`Welcoming`/`Yielding`) and `herRegister`-only args; his variants carry `control`/`receptivity`/`volume`.
+5. `tools/analyse-drama-session.ps1` gains the `--- finishes ---` section (§D.6): per finish — beat, scene (when the
+   engine has stamped one), place, position, type, tier, intensity, and the her/his counts.
+
+**S1b (re-specified after the 2026-11-19 architecture correction, §0.1):** the `scene-open` **beat** whose contract
+carries the phase guidance (C-2), the scene-boundary writer at the end of `StateCommitter.CommitCore` that opens/closes on
+that beat and on decision 10's triggers, the **pacing budget** as pack/session data that decides the beat count and density
+(C-3/C-4) instead of a length cap, the `scene`/`day` stamp and the one `climax-event` per occasion, the `sceneSatiety`
+expression, `dyad.finishesToday`/`finishesThisWeek` with the calendar reset, the extractor alias map (§D.4), and the
+RECENT INTIMACY prompt section (decision 17). **Deleted from the old S1b by the correction:** the beat-count scene-length
+cap (withdrawn with decision 25) and any ladder cooldown/scene-gap rule (withdrawn with 25.1/25.2). Nothing in S1's
+content reads any of S1b: no finish storylet reads `world.scene.number`, and the first/subsequent her-finish variants
+(§A.5) are S1b content for the same reason.
+
+**Files (S1).** `content/drama/Vocabulary/*`, `content/drama/FactType/finish.md`,
+`content/drama/FactType/scene-open.md`, `content/drama/FactType/scene-close.md`,
+`content/drama/FactType/climax-event.md`, `content/drama/DimensionDefinition/*`,
+`content/drama/Storylet/finish.*.md`, `content/drama/pack.json`,
+`DreamGenClone.Domain/RolePlay/Drama/Catalog/DimensionRegistry.cs`,
+`DreamGenClone.Domain/RolePlay/Drama/Cel/CelEvaluator.cs`,
+`DreamGenClone.Domain/RolePlay/Drama/Cel/CelEffects.cs` (symmetric-write canonicalization),
+`DreamGenClone.Domain/Templates/PhysicalAttributesMapping.cs`,
+`DreamGenClone.Domain/RolePlay/Drama/Genesis/GenesisDraftBuilder.cs`,
+`DreamGenClone.Domain/RolePlay/Drama/Genesis/GenesisInput.cs`,
+`DreamGenClone.Infrastructure/RolePlay/Drama/Migration/FinishVocabularyConverter.cs`,
+`DreamGenClone.Infrastructure/RolePlay/Drama/Migration/FinishOptionMetadata.cs`,
+`DreamGenClone.Infrastructure/RolePlay/Drama/Migration/FinishFactTypeConverter.cs`,
+`DreamGenClone.Infrastructure/RolePlay/Drama/Migration/FinishStoryletConverter.cs`,
+`DreamGenClone.Infrastructure/RolePlay/Drama/Migration/DimensionDefinitionConverter.cs`,
+`DreamGenClone.SessionHarness/Convert/ConvertRunner.cs`, `tools/analyse-drama-session.ps1`, tests.
 
 **Risk: medium.** (a) The attribute projection is the first time a *descriptive* field acquires a numeric twin — the
 mapping must exist once and never be re-derived (§B.5.7). (b) A finish storylet with a broad gate can crowd the
 pool; the interest is tuned for it (§C.2) but only a rendered run proves it. (c) The `volume` arg reads
 `agent(other).sex.ejaculationIntensity`; if the projection misses one agent the effect throws `DRAMA-CEL-003`
-mid-step, which is why the projection writes all six for everyone (§B.1).
+mid-step, which is why the projection writes all thirteen for everyone (§B.1). (d) The comply tier is the first content
+that makes an option *unavailable* because she is not self-possessed enough to allow it — the panel must be able to show
+the failed term (§A.8.2).
 
-**Verification.**
-* **Unit**: mapping table (every catalog level → the table value, one test per scale; blank → 50 + `attribute-default`);
-  the 22 `place` keys are the union of the two lists and disjoint; every finish payload validates (V-001..V-016);
-  converter re-run is byte-identical; no storylet tests an attribute string.
+**Verification (S1).**
+* **Unit**: mapping table (every catalog level → the table value, one test per scale; blank → 50 + `attribute-default`;
+  `vaginocervicalResponsiveness` → 40); every cast member of a shipped scenario has all 13 dimensions after genesis; the
+  22 `place` keys are the union of the two lists and disjoint; every finish payload validates (V-001..V-016);
+  converter re-run is byte-identical; no storylet tests an attribute string; no storylet writes a genesis-only
+  dimension (the `writableBy` guard as a test, because the payload field is not enforced by the runtime).
+* **The 25 positions**: converted keys equal the 25 `RPPositions` names, no GUID, no duplicate, no mojibake; the two
+  aliases resolve; every position's `hostsActs` is a subset of the ladder's act families; a finish variant's `position`
+  is legal for its `act` (a generator error otherwise).
+* **The one surface**: every option in the three vocabularies carries the six metadata fields; no option is in two
+  vocabularies; every `place` a storylet writes is in its family's admitted set; every submission-flavoured option is
+  reachable **only** from a comply storylet; no comply storylet omits the `selfRegard >= 40` term.
+* **Character memory**: a finish writes `agent.memory.lastFinishIntensity` and raises `dyad.peakFinishIntensity`
+  (monotonic); a write with `a` sorting after `b` lands under the ordinal-sorted key and reads back from either
+  direction (§B.1.2's symmetric write rule).
 * **Rendered (operator machine)**: `drama-create` with the pinned recipe of §D.1 (`--max-steps 60`, `arousal=70`,
-  `boundaryFirmness=25`), then
-  `tools/analyse-drama-session.ps1 -Path …/run-0/transcript.md` and
-  `tools/analyse-drama-prose.ps1 -Path …/run-0/transcript.md`.
+  `boundaryFirmness=25`), then `tools/analyse-drama-session.ps1 -Path …/run-0/transcript.md`.
 * **Negative control**: the same seed with the **loyal profile** (`--wife-personality wife.devoted
   --wife-sexual-self sexself.low-libido`, no pins — resistance 0.83-0.93, the band the ladder's own documentation
   measures) must show **no** finish and the finish candidate failing on `preconditions` in the Director panel — the
-  willing gate, proven. (A dimension pin must move *both* axes to reach the band: `boundaryFirmness=95` **and**
-  `conscience=85` give resistance 0.90; `boundaryFirmness=85` alone gives 0.575 and is still eligible.)
+  willing gate, proven.
 * **Minimum (25 beats)**: the finish candidate is *eligible* in the panel at 25 steps even when not drawn. This is
   the honest 25-beat claim (§D.1); "a finish occurs" is the 60-step claim.
 
-**Done, observably:** a transcript whose finish beat's `facts:` line contains
-`finish(a=…, b=…, act=…, place=…, volume=…)`; the analyser's `--- finishes ---` section counts it; the prose at
-that beat names the same place; and the resistant control produces none.
+**S1 evidence, measured 2026-11-19 (two rendered runs, pack `2cdad678…`).** The pinned recipe works with one correction:
+`wife.uninhibited` declares `disposition.boundaryFirmness` in `[0, 15]`, so the design's `boundaryFirmness=25` pin is
+refused by `GEN-007`; the in-range pin is **10** (resistance `(0.10+0.30)/2 = 0.20`). With that, two 60-step runs
+(seeds 33 and 7) played 53 and 52 beats, reached rung 4-7, and committed **5 and 10 `finish` facts** respectively — but
+**zero** of them came from a `finish.*` storylet. Two findings, both actionable and both pre-S1b:
+
+1. **The base gate starves the family.** Both runs committed `boundary-asserted(a=wife, b=other)` (3 in each) within the
+   first ~15 beats, and the gate's session-scoped `not exists(fact('boundary-asserted', …))` then makes every finish
+   storylet ineligible for the rest of the night. Decision 24 says "no `boundary-asserted` **in this scene**" and §A.7
+   says session-scoped; the render proves which one is survivable. **The scene-scoped read is the fix, and it needs S1b's
+   `scene` stamp on facts** (or a `beat`-arg match on the refusal). `FinishWillingGateTests` pins both behaviours: the
+   same precondition is eligible until a refusal commits, and then ineligible.
+2. **Extraction writes the event the storylet did not.** With the `finish` fact type in the pack, the extractor emitted
+   finishes on its own, with invented arg values (`place=inside her`/`on hand`/`belly`, `act=intercourse`/`vaginal`/
+   `handjob`) and the legacy aliases (`wife-orgasm`, `encounter-completed`) still committing beside them. That is exactly
+   the double-record decision 8 and §D.4 predicted; the alias fold and a `place`/`act` enum are S1b/S3, and until they
+   land the analyser's `--- finishes ---` section is the only place the two records can be seen side by side.
+   **The loyal control proved the opposite end:** the same 60 steps on `wife.devoted` + `sexself.low-libido` produced
+   **0** finish facts of any kind, resistance 0.927-0.966, and one rung (`1a`) at beat 31 — the gate closed.
+
+**Done, observably (S1, as shipped):** a transcript whose finish beat's `facts:` line contains
+`finish(a=…, b=…, act=…, place=…, position=…, control=…, volume=…)`; the analyser's `--- finishes ---` section counts
+it; and the loyal-profile control produces none. The `scene` arg is absent until S1b ships the boundary writer, and the
+analyser prints `-` for it rather than inventing a number. Pack `drama-core@1.3.0`, **471 entries**, hash
+`2cdad6787e6f68c0980f12d82afd239c46e975dce6cd8e09c4774f93a8146205`, with the 32 ladder payloads **byte-identical to
+`1.2.2`** (the freeze of §0.1). **In the two measured runs the storylet path did not fire** (the base gate's
+session-scoped refusal term, above); the event still occurred through extraction. S1's *own* claim is therefore
+"the vocabulary, the dimensions, the fact types and the family are in the pack and in the transcript format", not
+"the family drew a finish" — that is S1b's, after the scene stamp.
 
 ### S2 — destination / position rules and the repositioning beat
 
+**Superseded in part by the architecture correction (§0.1).** Change 1 below ("state-based act entry" for the 32 rungs) is
+**withdrawn**: it re-cut the entry terms of a selection chain that is not supposed to exist. The rungs are guidance and the
+pacing setting decides the beat budget, so there is no per-rung gate to convert. What survives in S2 is the
+**position machinery** (changes 2-3, 5) and `first-finish`, which are about the encounter's content rather than about
+selecting rungs.
+
 **Changes.**
-1. **State-based act entry** for the 32 rungs (§A.2) — `LadderConverter` emits the state gate; the chain term and
-   its 10-minute wait are removed; the once-only and willingness terms stay.
-2. `position-change` FactType + seven `reposition.*` beats, one per legacy `TransitionAction`, each carrying the
-   `TransitionText` as its whole contract; a finish variant whose location needs a position the act did not
-   establish requires `exists(fact('position-change', {to: '…'}))`.
+1. ~~**State-based act entry** for the 32 rungs (§A.2)~~ — **WITHDRAWN (§0.1 C-1)**.
+2. `position-change` FactType (args `a`, `b`, `from?`, `to`, `scene`) + seven `reposition.*` beats, one per legacy
+   `TransitionAction`, each carrying the `TransitionText` as its whole contract; a finish variant whose position needs
+   a transition the act did not establish requires `exists(fact('position-change', {to: '<position>'}))`. The ordered
+   `position-change` facts inside one `scene` are the **position sequence** (decision 18), and the finish's `position`
+   arg is the position at the end.
 3. `finish.interrupted` (+ the interruption hand-off, §C.2).
 4. `first-finish` FactType + `finish.first-time` (§E.2) — cheap, and it is what makes the door testable.
 5. The finish family stops requiring a prior `intimacy-step` when the scene opens privately: a scene may open at
@@ -1288,7 +1921,7 @@ that beat names the same place; and the resistant control produces none.
 
 **Files.** `LadderConverter.cs` (regenerates 32 storylets), `content/drama/Storylet/ladder.*`,
 `content/drama/FactType/position-change.md`, `content/drama/FactType/first-finish.md`,
-`content/drama/Storylet/reposition.*`, `content/drama/Storylet/finish.first-time.md`, pack bump, analyser (gap
+`content/drama/Storylet/reposition.*`, `content/drama/Storylet/finish.first-time.md`, pack bump, analyser (interval
 between finishes).
 
 **Risk: high.** Rewriting 32 entry predicates changes the escalation itself, not just the finish: every pinned
@@ -1301,73 +1934,100 @@ is the proof the state gate works; (b) a run that opens the scene at `4a`/`8b` w
 the enumerations (§C.3) still make the family eligible; (c) a `privacy` test: a finish at `privacy 20` (living
 room) is possible only after this stage, and its contract names the watchers — the "bystanders may watch" case;
 (d) the repositioning beat is drawn exactly when needed and never otherwise (panel: `failed: preconditions`
-`position-change` on the variant).
+`position-change` on the variant); (e) a scene with two position changes renders them in order, and the finish carries
+the final position.
 
 **Done, observably:** a transcript in which a scene opens mid-ladder (the first intimacy beat is not `1a`), a
-reposition beat appears before a finish that needed it, and one finish occurs at a public location with a named
-witness.
+reposition beat appears before a finish that needed it, one finish occurs at a public location with a named witness,
+and the scene's `position-change` sequence is visible in the journal.
 
-### S3 — the matrix selector
+### S3 — the option vocabulary goes live (registers retired by decisions 22-24)
 
-**Changes.** The full register × family expansion: 18 variants (6 families × 3 registers) from the three live rows
-(§C.4), each with the band thresholds (§B.6), the register's location sets (primary → first clause, secondary →
-second), its receptivity/control in the fact args, its transition action, its facial cues, and
-`mustIncludeByRung` for rungs 3/4/5. The two coercive-cell gates (§A.7) go live here — `Commands`/`Holds in
-Place`/`Pushes Down` require `selfRegard >= 40 and arousal >= 60 and thrill >= 45`; `CumDodging` is the withdrawal
-cell; `Enduring` is not selectable. Also: the optional `enum` on `FactArg` for `place`, and the Director panel's
-allowed-set line.
+**Changes.** The design's old S3 was "the matrix selector": 18 register variants from the three live rows. **Decisions
+22-24 retire that stage** — there is no register multiplier to ship, because the register is descriptive metadata
+(§C.4) and the willingness is the tier S1 already ships. What remains, and is genuinely S3's:
 
-**Files.** Generated `content/drama/Storylet/finish.*` (18), `content/drama/Vocabulary/finish-*` (register
-annotations), `PayloadSchemaValidator.cs` (optional `enum`), `DirectorPanelView.cs`/panel razor (allowed set),
-pack bump.
+1. **The anal and foot acts** (decision 7): an act family and a foot act generated like the other rungs, which makes
+   `In Ass` and `On Feet` reachable for the first time and lets the two comply sets name them.
+2. **The submission-flavoured options reachable in content**: S1's comply twins already declare their admitted sets
+   (`On Face`, `In Mouth No Swallow`, `On Ass`, `Pearl Necklace`); S3 adds the anal/foot members, the `facial` arg pairing
+   for the two facial aliases, and the `swallow` arg values.
+3. **The seven her registers assigned** as the her families split by state reading (`Surprised`, `Fighting`, `Yielding`,
+   `Demanding`, `Blind`, `Undone`, `Unable to Come Down`; `Welcoming` stays the default) — one per her variant, no new
+   mechanism.
+4. **The optional `enum: '<listId>'` on `FactArg`** (§D.3) so a committed `place`, `position` or `herRegister` outside its
+   vocabulary is a named deviation instead of a silent record; and the alias-fold guard (§D.4) that proves an alias was
+   folded rather than committed.
+5. **The Director panel's allowed-set line** (§D.5): the admitted set beside the committed `place`, and the **failed tier
+   term** named for a refused submission-flavoured option (§A.8.2) — the audit surface the consent decision needs.
 
-**Risk: high.** (a) **The band edges are a one-way decision** — the partition (§B.6) must be ratified before 18
-variants are generated; changing an edge later silently changes which content fires (a validator warning is the
-only mitigation). (b) **This is the stage where the consent decision becomes content**, and it is the first content
-in the pack that can make an act ineligible because she is *in a particular state* — it must be auditable in the
-panel, not just in the prose. (c) The matrix's own contradictions (D6/D7) mean the generated content is a
-*re-expression*, not a copy; the register table in §C.4 is the specification and must be reviewed as such.
+**Files.** Generated `content/drama/Storylet/finish.*` (the comply sets extended, plus the anal/foot ladder rungs),
+`content/drama/Vocabulary/finish-*` (register annotations), `PayloadSchemaValidator.cs` (optional `enum`),
+`DirectorPanelView.cs`/panel razor (allowed set + failed tier term), pack bump.
 
-**Verification.** Three runs pinned to hit each register (`selfRegard`, `libido` and `assertiveness` moved to the
-band middles), each showing the finish's `place` inside that register's allowed set (read from `run.json` facts,
-not the prose); the **resistant control** (the loyal profile, resistance ≥ 0.83) produces no finish and no coercive
-candidate is eligible; the **degraded control** (`selfRegard=20` with the gate's other terms satisfied) produces a
-*gentle* finish but never a `Commands` one — the engine reversal of the legacy axis, demonstrated; the `Enduring`
-level appears in no candidate list; the panel shows the coercive variant failing with `preconditions`.
+**Risk: high.** (a) **This is the stage where the consent decision becomes maximally visible**, because the
+submission-flavoured options become reachable: the fail-closed property (`selfRegard < 40` → neither tier) must be
+auditable in the panel, not only in the prose. (b) The two new acts are the first ladder additions since the conversion;
+they must use the same state entry and willingness gate as the other 32 rungs. (c) The `enum` is the first structural
+guard on a fact arg, and it must not reject a legacy-extracted value the aliases legitimately fold.
 
-**Done, observably:** three transcripts, one per register, each with a different `control`/`receptivity`/`place`
-set matching §C.4; and two controls (resistant, degraded) that cannot produce the coercive cell.
+**Verification.** The **resistant control** (the loyal profile, resistance ≥ 0.83) produces no finish and no
+submission-flavoured candidate is eligible; the **degraded control** (`selfRegard=20` with the gate's other terms
+satisfied) produces a finish at a **non-submission** option and the comply twin failing on
+`agent(wife).disposition.selfRegard` in the panel — the engine reversal of the legacy axis, demonstrated; the `Enduring`
+level appears in no candidate list; two runs show `In Ass` / `On Feet` **eligible** through the new acts (and ineligible
+in a build without them); a `place` outside the vocabulary is a named deviation.
 
-### S4 — multi-finish, refractory and oversensitivity tuning
+**Done, observably:** two controls (resistant, degraded) that cannot produce a submission-flavoured finish; a transcript
+with an anal or foot finish whose `place` is `In Ass` / `On Feet`; and a running her-register vocabulary in the her
+variants.
+
+### S4 — multi-finish, refractory, oversensitivity and group finishes
 
 **Changes.** The refractory predicate (§A.4) and the first "his state" writes (`add(agent(other).affect.arousal, n)`
 on the ladder rungs and/or a `his-state` beat) so her acts can shorten the wait; `agent.affect.oversensitivity` +
 `drift.affect.oversensitivity` + the six her-finish write variants (§A.5); the three stop/change/aftermath beats;
-the theme-storylet `first-finish` gates and state-driven interest (§E.3); optionally `encounter-sated` and the
-scene-end wiring (`StoryletOutcome.EndsEncounter` is declared and read by nothing — one hit, the declaration —
-`Storylet.cs:23`); the arc milestones/basins of §E.1-E.2; the prose analyser's finish-beat check.
+**group-finish content** — the variants in which two men finish in the same occasion, each writing its own `finish` and
+letting the S1 engine write the one `climax-event` (§B.2, decision 6); the **memory-driven willingness/interest** — S4
+reads `dyad.peakFinishIntensity` (and her `agent.memory.lastFinishIntensity`) in the her-finish / theme interest, so a
+woman's willingness toward a man rises because of how good it actually was, not only because of his appeal; the
+`dyad.finishesToday` / `dyad.finishesThisWeek` counters as interest terms (how many times already today/this week); the
+**male term in the scenario's `sceneSatiety` expression** (the S1 predicate is her-terms-only, decision 16; S4 makes it
+live when his arousal gains a writer) and the storylets that declare `EndsEncounter` (S1's boundary pass already reads
+both; this is the content that exercises them); the theme-storylet `first-finish` gates and state-driven interest
+(§E.3); optionally `encounter-sated` as analytics; the arc milestones/basins of §E.1-E.2; the prose analyser's
+finish-beat check.
 
-**Files.** Content (5-8 storylets, 1 drift rule, ladder arousal lines or a his-state beat, 8-12 theme preconditions),
-`DramaState`/orchestrator if `EndsEncounter` is wired, Director panel (scene line), both analysers, pack bump.
+**Files.** Content (5-8 storylets, 1 drift rule, ladder arousal lines or a his-state beat, 8-12 theme preconditions,
+group-finish variants), the `sceneSatiety` expression values, Director panel (scene line), both analysers, pack bump.
 
-**Risk: high — the only stage that changes engine behaviour.** Refractory eligibility is time-dependent and must
-replay identically (it will: the finish fact is journaled, `since()` is clock-driven, the recovery dimension is in
-state). A scene-end touches selection (suppressing a family), which is exactly where "no counters" bites: the
-suppression must be fact/state-driven, never a step count. And the oversensitivity gate is the first content that
-can make an act ineligible *because she is overwhelmed* — it must read as her pleasure, not as the boundary model
-refusing her agency (the `boundary-asserted`/`self-reclamation` facts stay the voice of her agency).
+**Risk: high — the stage that changes selection the most, without the boundary gating it.** Refractory eligibility is
+time-dependent and must replay identically (it will: the finish fact is journaled, `since()` is clock-driven, the
+recovery dimension is in state). **The scene boundary records only; it does not gate (decision 14)** — no close may
+suppress a family or change the candidate set, and a future operator who wants that is making a new decision, not
+tuning this one. The suppression that does exist is the oversensitivity gate, and it must be fact/state-driven, never a
+step count. The oversensitivity gate is the first content that can make an act ineligible *because she is overwhelmed* —
+it must read as her pleasure, not as the boundary model refusing her agency (the `boundary-asserted`/`self-reclamation`
+facts stay the voice of her agency).
 
 **Verification.** A run with **two** his finishes (60+ steps, arousal high, `Recovery` "Rapid") and a run with the
-same profile but `Recovery` "Very slow" where the second never happens — the negative control; the gap between the
-two finishes matches the table (§A.4) from the transcript's beat times; a run where her second finish is gated out
+same profile but `Recovery` "Very slow" where the second never happens — the negative control; the interval between
+the two finishes matches the table (§A.4) from the transcript's beat times; a run where her second finish is gated out
 by oversensitivity and `scene.stop`/`aftermath.hold` is drawn instead (panel: the her-finish candidate
-`failed: preconditions`); a run that ends by satiety (the intimacy family simply stops winning) rather than by the
-clock; the state-hash replay chain still passes; and the theme gates demonstrably fire only after `first-finish`
-(two runs differing only in that fact).
+`failed: preconditions`); a run that closes by satiety — the boundary pass writes `scene-close {reason: 'satiety'}` when
+the authored predicate holds (her terms before S4, the male conjunction after the his-state writes) — and a run that
+closes by the interruption or declared-end trigger; the same eligible-family list with and without the close fact (the
+boundary does not gate); the state-hash replay chain still passes; a **group run** in which two men finish in one
+occasion commits two `finish` facts and exactly one `climax-event`, and an arc reads one occasion (not two); the
+writer-reachability assertion still passes for every dimension the S4 predicate reads; a **memory-driven run** in which
+the same state with a low vs high `dyad.peakFinishIntensity` changes the her-finish/theme interest (the peak is read,
+not just stored); and the theme gates demonstrably fire only after `first-finish` (two runs differing only in that
+fact).
 
 **Done, observably:** two transcripts with different `Recovery` strings, one containing two finishes and one
-containing one; a third in which her stop is selected and the next her-finish is ineligible in the panel; and a
-fourth in which a `theme.*` group storylet appears only after `first-finish`.
+containing one; a third in which her stop is selected and the next her-finish is ineligible in the panel; a fourth in
+which a `theme.*` group storylet appears only after `first-finish`; and a fifth in which two men finish in one
+occasion and the journal shows two `finish` facts plus one `climax-event` with `finishes=2`.
 
 ---
 
@@ -1387,15 +2047,15 @@ finish change.
 
 ### G.2 Band semantics vs the engine's band definitions
 
-Three legacy partitions coexist (matrix `0-49/50-74/75-100`; vocabulary columns `0-29/30-59/60-100`; the code
-matcher `<34/34-66/≥67`, `FinishingMoveBandMatcher.cs:92-110`) and none of them is the engine's, because the engine
-has **no bands at all** (`DimensionDefinition` has no bands field; `DIMENSION-BANDS.md` is a proposal and says
-"nothing in the engine may branch on a band index"). **Decision (§B.6):** one partition — `low ≤ 33`, `mid 34-66`,
-`high ≥ 67` — because it is the only one that tiles 0-100 with no gaps, and it is the legacy matcher's own
-definition; it lives in **one place** (a `FinishBands` constant set beside the generator), is **expanded into
-CEL by the generator** so no author hand-writes 24 comparisons, and is documented once in the `finish-bands`
-vocabulary with a unit test binding the two. **Mapping rule: band identity is the band's ordinal in its own
-generation (Low/Mid/High), never an absolute number** — each legacy scheme is the same three names in a different
+**SETTLED (decision 2).** Three legacy partitions coexist (matrix `0-49/50-74/75-100`; vocabulary columns
+`0-29/30-59/60-100`; the code matcher `<34/34-66/≥67`, `FinishingMoveBandMatcher.cs:92-110`) and none of them is the
+engine's, because the engine has **no bands at all** (`DimensionDefinition` has no bands field; `DIMENSION-BANDS.md` is
+a proposal and says "nothing in the engine may branch on a band index"). **The settled partition (§B.6):** one
+partition — `low ≤ 33`, `mid 34-66`, `high ≥ 67` — because it is the only one that tiles 0-100 with no gaps, and it is
+the legacy matcher's own definition; it lives in **one place** (a `FinishBands` constant set beside the generator), is
+**expanded into CEL by the generator** so no author hand-writes 24 comparisons, and is documented once in the
+`finish-bands` vocabulary with a unit test binding the two. **Mapping rule: band identity is the band's ordinal in its
+own generation (Low/Mid/High), never an absolute number** — each legacy scheme is the same three names in a different
 encoding, so no row straddles, and the generator refuses (error, not warning) any *new* absolute-number band that
 would introduce a fourth partition. The one genuinely straddling artifact is the **operator frame**
 (10-30/35-65/70-90), which leaves 30-35 and 65-70 undefined: it is a five-band *reading* (cold/low/mid/high/
@@ -1404,31 +2064,43 @@ Low for one rule and Mid for another, which is the "single most likely source of
 
 ### G.3 The archived rows contradict the live ones, and the design does not preserve either
 
-The evidence is in `FIT` §1.6-1.7: generation 1 (54 rows, `3×3×3` bands, `0-49/50-74/75-100`, free-text behaviour)
-and generation 2 (27 rows, same keys, quantized bands, receptivity column) were **deleted** by generation 3's own
-seeder when it collapsed to three tier rows (`FinishingMoveMatrixSeedService.cs:71-107`). The contradictions are
-not cosmetic: generation 2 rows 9/25/27 pair "No agency"/"Broken, no resistance"/"Fully controlled" with **low**
-self-respect, while the live High row pairs "He commands, she has no say" with **High** self-respect — the same
-content at opposite corners of the same axis, and 7 of 27 generation-2 rows contradict the receptivity table's own
-eligibility (D6). Adopting "the matrix wholesale" therefore cannot mean adopting three generations; this design
-adopts the **live three rows as three registers** (the generation-3 collapse, i.e. the operator's own last
-decision) and the **vocabulary verbatim** (the 40 rows), and records the archives as evidence, not as content. If
-the operator wants the 27-cell cube preserved, S3 becomes "27 storylets whose only difference is a location list"
-and the verdict changes from clean to needs-new-kind (`FIT` §6.6) — a different design, not a later stage.
+**SETTLED (decision 1).** The evidence is in `FIT` §1.6-1.7: generation 1 (54 rows, `3×3×3` bands,
+`0-49/50-74/75-100`, free-text behaviour) and generation 2 (27 rows, same keys, quantized bands, receptivity column)
+were **deleted** by generation 3's own seeder when it collapsed to three tier rows
+(`FinishingMoveMatrixSeedService.cs:71-107`). The contradictions are not cosmetic: generation 2 rows 9/25/27 pair
+"No agency"/"Broken, no resistance"/"Fully controlled" with **low** self-respect, while the live High row pairs "He
+commands, she has no say" with **High** self-respect — the same content at opposite corners of the same axis, and 7 of
+27 generation-2 rows contradict the receptivity table's own eligibility (D6). Adopting "the matrix wholesale" therefore
+cannot mean adopting three generations. **The settled scope (decision 23 sharpens it):** the **live three rows as
+evidence for the register's shape** (§C.4 — they are no longer three storylet registers, decisions 22-24), the **40
+vocabulary rows verbatim**, the **25 positions verbatim**, and the **54 + 27 archived finish rows and the 54 + 108
+position rows recorded as evidence, not content**. If the operator ever wants the 27-cell cube preserved, S3 becomes
+"27 storylets whose only difference is a location list" and the verdict changes from clean to needs-new-kind
+(`FIT` §6.6) — a different design, not a later stage.
 
-### G.4 Two locations and two facial tokens cannot be reached, and one event can be double-recorded
+**The position matrix gets the same treatment, and for a stronger reason.** `POSITION-MATRIX-FIT` §B.2 measured that
+every one of the 81 concrete states matches **two** rows that disagree on the primary pair in 69 of 81, and §A.2 that the
+54 rows are a *rotation of four slots over eleven candidates* rather than a permission map. Keeping them as 54 selectors
+would make the willingness model a coin flip between two authored opinions; keeping their band strings would inherit
+four incompatible partitions. So the 54 live + 108 archived position rows are evidence for the **rule's shape**
+(`POSITION-MATRIX-FIT` §B.4's three clean thresholds), and the model that ships is the one surface of §A.8.
 
-`In Ass` and `On Feet` have **no act** in the ladder (no anal, no foot act — `FIT` §2.5) and stay in the
-vocabulary as `unreachable: needs-act` rows; a content author cannot reach them until the ladder gains the acts.
-`Facial Open Mouth`/`Facial Eyes Closed` are locations **and** facial states: they stay as alias rows emitting
-`(On Face, face)` (§C.3), so the 16 are all present and the canonical set is 14 + 2. `In Mouth` (in the live rows,
-in no vocabulary row) is resolved as the swallow pair + the `swallow` arg, not as a 17th row.
-**Double-record risk:** `orgasm`, `sexual-release`, `wife-orgasm`, `cum-on-face`, `encounter-completed` exist and no
-storylet writes them; if a finish storylet wrote one *and* extraction emitted another, the stat deltas would apply
-twice. Rule: the finish family writes only `finish` (§A.3); the reconciler's "addition is a deviation, effects
-apply" rule (`ARCHITECTURE-V2.md:622-628`) means an extracted `cum-on-face` on a finish beat still applies its
-`selfRegard −2` — a known, bounded double-count that S3's enum/validator work should close (either retire those
-legacy types for finish beats or make the finish variant the only carrier).
+### G.4 Two locations are delayed by one stage, and the duplicate event types become extractor aliases
+
+`In Ass` and `On Feet` have **no act** in the ladder today (no anal, no foot act — `FIT` §2.5) and stay in the
+vocabulary as `unreachable: needs-act` rows. They are **not dropped**: **S3 authors an anal act family and a foot act**
+(decision 7), which makes both reachable in the same stage the comply sets go live; until then no variant names
+them. `Facial Open Mouth`/`Facial Eyes Closed` are locations **and** facial states: they stay as alias rows emitting
+`(On Face, face)` (§C.3), so the 16 are all present and the canonical set is 14 + 2. `In Mouth` (in the live rows, in no
+vocabulary row) is resolved as the swallow pair + the `swallow` arg, not as a 17th row.
+
+**The duplicate event types are aliases, not a double-record** (decision 8). `orgasm`, `sexual-release`, `wife-orgasm`,
+`cum-on-face` and `encounter-completed` exist in the pack and no storylet writes them. The finish family writes **only**
+`finish` (§A.3), and when prose names an alias the **extractor folds it into the `finish` fact's args** (`place`,
+`volume`, with `cum-on-face`'s direction corrected) and does not commit the alias. There is no double-count to bound —
+one release commits one fact — and S1 ships the alias map (§D.4) while S3's `enum`/validator guard proves an alias was
+folded rather than recorded. The reconciler's "addition is a deviation, effects apply" rule no longer has a legacy event
+fact to apply.
 
 ### G.5 The descriptive-string → number mapping is lossy, and it is a second source of truth
 
@@ -1443,15 +2115,62 @@ selector does not catch it (`StoryletSelector.cs:312-326`). Cost: the prose says
 engine says 50 — visible in the panel, and the honest fix is for the operator to author the attribute, not for the
 engine to guess silently.
 
-### G.6 There is no scene object, so count horizons are session-scoped
+### G.6 Counts are per scene, carried by the scene identity (decision 9 — it reverses the earlier rule)
 
-`count(fact('finish', {a: wife}))` counts the session. In a one-night scenario that *is* the scene; in a 14-day
-`timeframe.campground` session it is not, and a second night's first finish would be "subsequent". The design
-compensates by making the only scene-scoped quantities **state** (arousal, oversensitivity, thrill — all decaying),
-and by using the count only where session scope is right (first-vs-subsequent writes, the door). The alternative —
-a scene id or a scene-start fact that counts reset on — is a rounds object with extra steps (A-38/A-40) and is
-rejected. If the operator later wants true per-scene counts, the cheapest form is a `scene-close` fact *plus* a
-per-scene counter dimension reset by content, which is new state and must be its own decision.
+The earlier draft said counts were session-scoped because there was no scene object. **That rule is reversed.** A scene
+is derived rather than recorded as a context object (§A.1), and it has an **identity** that is itself derived:
+`world.scene.number := count(fact('scene-open'))`, evaluated at read time. Every `finish` is stamped with it as
+`scene=<n>`; per-scene counting is therefore `count(fact('finish', {a: wife, scene: world.scene.number}))`, and the plain
+`count(fact('finish', {a: wife}))` is the **session** count, correct only for the once-ever door milestone (§E.2), which
+asks whether she has ever finished, not how many times tonight.
+
+**Why an identity in the fact instead of a reset counter.** A reset counter is a hidden mutable: a replayed or retried
+step can increment it twice or skip the reset, and the count silently attributes a finish to the wrong scene. The
+identity lives in the fact, so replay, extraction and the panel reconstruct the same count from the same evidence — and
+the derived value (`count(scene-open)`) needs no `DramaState` field, no delta case and no replay path at all. The
+identity is an **ordinal**, not a count of completed scenes: one source, no invariant to maintain.
+
+**The boundary is non-temporal, and the guard is the fact store.** It opens on the first intimacy-step for a pair when
+no scene is open, and closes on: the pair no longer being together; the **satiety** predicate; an **interruption** fact
+(discovery, someone entering, a refusal that ends it); or a beat that explicitly declares it ends the encounter
+(`EndsEncounter`). "No scene is open" is a **pair-scoped** fact count
+(`count(fact('scene-open', {a,b})) == count(fact('scene-close', {a,b}))` before an open, `+1` before a close), not a
+session flag; a two-pair alternation test proves the scope. One **idempotent** writer at the commit stage, after
+effects, is guarded by that count, so a failed attempt + retry opens exactly once and a re-commit of the same step
+collides on the fact id rather than duplicating. Two edges are defined: a finish with no open scene stamps `scene: 0` and
+the analyser reports a `finish-outside-scene` deviation (it is never counted into a scene), and a step that both opens
+and finishes opens **before** stamping so the finish carries the new number.
+
+**The clock is never read to decide a boundary.** Scenes are bounded by **what happens, not by how long it takes**. A
+scene may span many beats or few; the prose carries the sense of time, not the state machine. **Length is reporting
+only**: no engine decision and no CEL predicate reads a scene's length or beat count; the analyser reports beats and
+acts per scene from the journal.
+
+**Satiety is pack data (decision 12), her-terms-only until S4 (decision 16).** The existing `ScenarioSetup` payload
+carries an optional `sceneSatiety` CEL expression, validated at load and evaluated by the engine — no code constant, no
+new content kind. Until S4 it reads her terms only (`oversensitivity >= 75 or arousal <= 20`), because
+`agent(other).affect.arousal` has no writer after genesis and would make the predicate depend on a genesis draw that
+never moves; S4 adds the male conjunction. The shipped test numbers: (wife arousal 25, oversensitivity 0) does not
+close; (20, 0) does. A writer-reachability assertion covers every dimension the predicate reads.
+
+**A closed scene leaves facts only (decision 13).** No summary job, no prose memory, no memory tier at the boundary: the
+open/close facts, the scene stamp on every finish and the transcript are the record. The legacy evidence is the reason:
+a job-driven summary was where its worst failures came from (a 35K reasoning dump ballooned a 35K slot to 81K and the
+prompt to 149K, `ENCOUNTER-LESSONS` §B.6). A journaled scene record can be a debugging artefact later, without a model
+call, and is never on the step path.
+
+**The boundary records, it does not gate (decision 14).** A close never suppresses a storylet family or changes what the
+selector may pick; it records identity and enables counting. Legacy never gated and its length stayed uncontrolled, so
+this design does not add a mechanical end.
+
+**Separation-and-return is two scenes (decision 15).** Being apart ends the scene; reuniting and resuming opens a new one
+with a new number, and her next finish there takes the **first**-finish branch — correct, because it is a new encounter.
+Two people moving rooms together stay in the same scene.
+
+**Cost.** One engine responsibility at the commit stage, after effects (§A.1). It is the smallest object that makes
+counting correct: no scene record, no phase, no arc position, and no content-authored `scene-open`/`scene-close` beat.
+This is not the rounds object A-38/A-40 forbid — there is no per-round state and no record of position on an arc, only a
+boundary fact and an identity a fact can carry.
 
 ### G.7 The finish may never fire in a measured run; verification must pin
 
@@ -1463,11 +2182,16 @@ proof runs on the operator's machine (`drama-create` needs real provider keys).
 
 ### G.8 Smaller open questions, listed honestly
 
-1. **`receptivity` is him-side only.** The 8 levels describe how she takes *his* finish; her own finish has no
-   receptivity and no legacy vocabulary. §C.5 authors her locations but not a receptivity axis — if the operator
-   wants "her register" (how she takes her own climax), that is new authoring, not migration.
-2. **Group finishes don't fit one fact.** `b` is one partner. A MFM finish with two men would need either two facts
-   (double-counting her one event) or a new arg convention. v1 is dyadic; S4 decides.
+1. **`receptivity` is him-side only; her register is new authored content (decision 5).** The eight legacy levels
+   describe how she takes *his* finish and stay on his facts. Her own climax now has **eight authored her-side
+   registers** (Surprised, Fighting, Yielding, Welcoming, Demanding, Blind, Undone, Unable to Come Down), recorded as
+   `herRegister` on her facts. They are not a migration of the legacy eight and not a receptivity axis; they are a
+   register, not a band (§C.5).
+2. **Group finishes now fit: per-finisher facts plus one occasion fact (decision 6).** `b` is one partner, so a group
+   occasion writes **one `finish` per finisher** — `a` is the one who finishes — plus **one shared `climax-event`**
+   (`a` = the wife, `b`/`c` the men, `finishes` = the count) that the engine writes once per step. Arcs count
+   `climax-event`, so her one occasion is counted once; a per-finisher read still answers "that man finished". S1
+   ships the fact type and the engine write; S4 ships the content (§B.2).
 3. **`swallow` as text.** `'yes'`/`'no'` rather than a boolean because fact args are string|decimal by design
    (`CelEffects.cs:175-178`). It reads slightly odd in the journal.
 4. **The transition action is a clause in S1 and a beat in S2** — two stages, one concept; the S2 beat must not
@@ -1480,12 +2204,25 @@ proof runs on the operator's machine (`drama-create` needs real provider keys).
 
 ### G.9 Pack version, baseline, and what this document did not touch
 
-* Version bump mandatory (§F preamble); baseline is the current tree with 533 modified paths, none touched here.
-* The `finish` fact is a **new type**, so the pack's `entryCount` moves **432 → 449 in S1** (7 `Vocabulary` + 1
-  `FactType` + 6 `DimensionDefinition` + 3 `Storylet` = 17 new entries) — the exact count is asserted by the
-  converter test, not by hand.
-* Nothing in this document was executed against the DB or the engine: every claim is from code, payloads, or the
-  fit analysis, and every line cited exists in the tree at the time of writing.
+* **Attribution is settled (decision 3):** a pack version bump per stage (`1.3.0` S1, `1.3.1` S2, `1.4.0` S3, `1.5.0`
+  S4) and the **hash in every evidence line**. **No commit is required or made** — the "the tree must be committed"
+  line in the earlier §F preamble is withdrawn. Baseline: `drama-core@1.2.2`, 432 entries, hash
+  `6b3e0a70369b3fd3e983e2b7cdb3094ec782a08bee64d230c63d134ee07a492c`; the working tree is the baseline, and the
+  hash is what attributes a transcript, not a git SHA.
+* The `finish` fact is a **new type**, and S1 also adds the scene facts, the ten vocabularies (nine lists: the five
+  converted legacy lists + the 25 positions, the six her-locations, the eight her registers, the three bands) and
+  **fourteen dimensions**, so the pack's `entryCount` moves **432 → 471 in S1**: 9 `Vocabulary` + 4 `FactType`
+  (`finish`, `scene-open`, `scene-close`, `climax-event`) + 14 `DimensionDefinition` (the eleven body/technique
+  attributes + `affect.oversensitivity` + `agent.memory.lastFinishIntensity` + `dyad.peakFinishIntensity`;
+  `world.scene.number` is derived, not a dimension, §B.1.1, and the two time-window counters are S1b) + **12 `Storylet`**
+  (the eight will bases and the four comply twins, §C.2) = 39 new entries. The exact count is asserted by the converter
+  test, not by hand. S1b adds the `sceneSatiety` expression to the two `ScenarioSetup` payloads and the two counters,
+  without adding a storylet.
+* **What was actually executed (S1, 2026-11-19).** The two dyad fixes of decision 4 (marriage familiarity and the
+  direction-independent symmetric read, §H.8.1) shipped as code with their tests and changed **no payload**. S1 shipped
+  as **pack `drama-core@1.3.0`, 471 entries**, with the new hash recorded in the report beside the two rendered
+  transcripts (the pinned finish run and the loyal-profile control). Everything above S1 — the scene boundary pass,
+  satiety, the counters, the extractor alias map, the prompt section, and S2-S4 — remains design.
 
 ---
 
@@ -1650,7 +2387,7 @@ clamp(
   + 12 * clamp(                                             # B  the build
             0.60 * min(count(fact('intimacy-step', {a: wife, b: other})) / 8, 1)
           + 0.40 * min(since(fact('finish', {a: wife}), none: 9999) / 40, 1)
-                   * min(count(fact('finish', {a: wife})), 1), 0, 1)
+                   * min(count(fact('finish', {a: wife, scene: world.scene.number})), 1), 0, 1)
   + 12 * ROUTE                                               # C  the route constant (H.5)
   +  6 * (agent(wife).sex.orgasmicCapacity / 100)            # D  her threshold
   +  4 * (agent(wife).sex.sensitivity / 100)                 # E  her gain
@@ -1667,11 +2404,16 @@ clamp(
           + 0.25 * dyad(wife, other).closeness / 100
           + 0.20 * agent(wife).affect.thrill / 100
           + 0.15 * (1 - dyad(wife, other).familiarity / 100), 0, 1)
-  +  4 * clamp(count(fact('finish', {a: wife})) / 2, 0, 1)    # I  escalating early
+  +  4 * clamp(count(fact('finish', {a: wife, scene: world.scene.number})) / 2, 0, 1)    # I  escalating early
   -  8 * (agent(wife).affect.oversensitivity / 100)           # J  diminishing late (the gate's own number)
-  -  6 * clamp((count(fact('finish', {a: wife})) - 2) / 3, 0, 1)   # K  diminishing late (the count)
+  -  6 * clamp((count(fact('finish', {a: wife, scene: world.scene.number})) - 2) / 3, 0, 1)   # K  diminishing late
 , 0, 100)
 ```
+
+**Counting scope.** I and K (and B's clock half) read the **scene-scoped** count, `scene: world.scene.number`, so a
+second night's first finish gets the first-finish bonus rather than being "subsequent". B's rung half still counts the
+session's `intimacy-step` facts, because those facts carry no scene identity; a `scene.intimacyCount` would be a second
+scene counter and is a separate decision, not part of the one identity decision 10 settles.
 
 **Two structural facts about it, both deliberate:**
 
@@ -1858,9 +2600,9 @@ from the preset bands; the arithmetic here is the claim):
 | rungs played (session) | 5 | 9 | pinned |
 | `type` / `ROUTE` | `vaginal` / 0.85 | `blended` / 1.00 | §H.5's gates |
 | `dyad.attraction` | 13 | 44 | derived, below |
-| `dyad.closeness` | 60 | 0 | §H.8.1's fix, and a stranger |
+| `dyad.closeness` | 60 | 0 | **pinned target**: still 0 in a marriage until §H.8.1 bug 3 lands |
 | `affect.thrill` | 30 | 45 | genesis seed `seed.affect.thrill` = 30; the party raises his |
-| `dyad.familiarity` | 80 | 50 | §H.8.1's fix; `origin.club-acquaintance` 35-65 |
+| `dyad.familiarity` | 95 | 50 | **post-fix** (the marriage derives 93-100, §H.8.1 bug 2); `origin.club-acquaintance` 35-65 |
 | `vaginocervicalResponsiveness` | 70 | 70 | **pinned: she is one of the minority who come from penetration** |
 | `orgasmicCapacity` / `sensitivity` | 100 / 85 | 100 / 85 | same wife |
 
@@ -1883,22 +2625,22 @@ attracted to him because he is *more appealing*, and the marriage's own numbers 
 | E sensitivity | 3.40 | 3.40 |
 | F technique (14 × ·) | 3.44 (0.246) | 13.37 (0.955) |
 | G size fit (10 × ·) | 2.41 (0.241) | 5.15 (0.515) |
-| H bond (4 × ·) | 1.17 (0.292) | 1.36 (0.341) |
+| H bond (4 × ·) | 1.08 (0.270) | 1.36 (0.341) |
 | I early | 0 | 0 |
 | J oversensitivity | 0 (she arrived at 0) | 0 |
 | K late | 0 | 0 |
-| **intensity** | **50.6** | **79.1** |
+| **intensity** | **50.5** | **79.1** |
 | **tier** | **`normal`** (36-55) | **`eyes-rolled`** (76-90) |
 | **type** | `vaginal` | `blended` |
 
-So the operator's contrast exists, it is computed, and it is a **28.5-point gap across two tier boundaries**: her husband's
+So the operator's contrast exists, it is computed, and it is a **28.6-point gap across two tier boundaries**: her husband's
 finish
 is a genuine, warm, five-to-eight-contraction `normal` — the prose says her thighs tighten, her breath goes ragged, she
 makes a low sound, she comes and she can talk afterwards. Dean's is the table's `eyes-rolled` row: twelve to fifteen
 contractions he can feel, her back arching, her hands clawing, breath stopping, a sound torn out of her, eyes up and
 unfocused, and a beat afterwards where she cannot speak. **The same wife, the same night, the same words for her body.**
 
-Note what did *not* drive it: the size term is 2.4 vs 5.2 — **under three points of the 28.5**. Arousal (11),
+Note what did *not* drive it: the size term is 2.4 vs 5.2 — **under three points of the 28.6**. Arousal (11),
 technique (10), build (3), route (2) and the bond (0.2) make up the rest. That is the design's central claim in one
 line: **a bad lover is bad because of what he does and what he brings to her state, and his size is a smaller part of it
 than the operator's framing assumes.** §H.9.2 is where that is pushed back on.
@@ -1912,10 +2654,10 @@ requires ≥60) fails, so Dean's type falls back to `vaginal`:
 |---|---:|---:|
 | C route | 10.20 | 10.20 (**was 12.00** — `blended` is now ineligible) |
 | G size fit | 0.52 (**was 2.41**) | 1.10 (**was 5.15**) |
-| **intensity** | **48.7** | **73.3** |
+| **intensity** | **48.6** | **73.3** |
 | **tier** | `normal` | **`strong`** (56-75) — **was `eyes-rolled`** |
 
-**The gap shrinks from 28.5 to 24.6 and one of the two men drops a tier.** The size contribution collapses by ~79% for
+**The gap shrinks from 28.6 to 24.7 and one of the two men drops a tier.** The size contribution collapses by ~79% for
 both men (2.41 → 0.52; 5.15 → 1.10), and the type loses its "both at once" quality because her anatomy does not provide
 it. The gap does not *vanish*, and it should not: Dean is still the more skilled, longer-lasting, more novel and more
 attractive man, and none of that depends on her being depth-responsive. **A design where the gap vanished would be
@@ -1929,7 +2671,7 @@ and it is smaller. `weak` needs her body to be the limiting factor too. The same
 authored "Rarely orgasms" (15), "Below average sensitivity" (30), responsiveness 20, arousal 30, three rungs:
 
 ```
-6 + 8.40 + 2.70 + 10.20 + 0.90 + 1.20 + 3.44 + 0.69 + 1.17 = 34.7  → tier `weak` (16-35)
+6 + 8.40 + 2.70 + 10.20 + 0.90 + 1.20 + 3.44 + 0.69 + 1.08 = 34.6  → tier `weak` (16-35)
 ```
 
 and with Dean against her, the same night: **66.3 (`strong`)**. **The partner gap for a woman who rarely orgasms is
@@ -1956,8 +2698,9 @@ decision for the operator rather than taken here.
 
 ### H.7 The fact shape
 
-`finish` gains three optional args. Optional, because one FactType serves both directions and his facts must not carry
-them; **every her variant writes all three, and one test asserts it**.
+**H adds three optional args** to `finish`. Optional, because one FactType serves both directions and his facts must not
+carry them; **every her variant writes all three, and one test asserts it**. (The decision-5 `herRegister` and the
+decision-10 engine-stamped `scene` are in §B.2's shared arg table; they are not H's.)
 
 ```json
 {"name":"intensity","type":"Number","required":false},
@@ -2011,28 +2754,40 @@ extraction contradicts the plan rejects the step.
   and H adds nothing to it.
 * **One line in `GenesisDimensions.RequiredAgentDimensions`** so a preset range for `sex.vaginocervicalResponsiveness`
   validates (`GenesisInput.cs:39-53`).
-* **Three engine bugs are prerequisites, not part of the design**; each is a one-place fix and each blocks H otherwise:
+* **Three engine defects are prerequisites, not part of the design.** Two are **fixed in code before S1** (decision 4),
+  one remains open; each is a one-place fix and each blocks H otherwise:
 
-| # | defect | evidence | fix |
+| # | defect | evidence | status / fix |
 |---|---|---|---|
-| 1 | **`dyad.familiarity` is unreadable in one direction.** Symmetric dyad dimensions are merged only into the ordinal-sorted key; `RequireDyad` returns the *exact* direction first, so `dyad(a, b).familiarity` throws `DRAMA-CEL-003` whenever `a` sorts after `b` | `GenesisStateBuilder.cs:140-172`; `StateCelView.cs:296-311`; `GenesisProposal.cs:663-666` (both directions exist) | in `StateCelView.DyadDimension`, when the exact dyad lacks a dimension that `GenesisDimensions.IsSymmetricDyadDimension` names, read the ordered key. One conditional, using a predicate that already exists |
-| 2 | **the husband's `familiarity` is 0**, so novelty reads 100 for the *most* familiar man — the exact inversion of the intent | `GenesisDraftBuilder.cs:1240` (initialised 0), `:1075-1077` (the only writer is an origin type, and a marriage has none) | seed it from the marriage preset in `ApplyCoupleVector` (`:1258-1274`): `familiarity = 0.9 × (love + commitment) / 2`, `closeness = 0.8 × love`, `trust = 0.8 × love`, provenance `Preset`. Derived once at genesis from values already there — no schema change |
-| 3 | **the husband's `closeness` and `trust` are 0**, so `bond`'s closeness term is dead in a marriage and `SpouseModifier` loses its closeness/trust weight (`GenesisAttraction.cs:93-106`), depressing the husband's attraction for a missing input rather than for a real one | same two lines as #2 | same fix as #2 |
+| 1 | **`dyad.familiarity` is unreadable in one direction.** Symmetric dyad dimensions are merged only into the ordinal-sorted key; `RequireDyad` returned the *exact* direction first, so `dyad(a, b).familiarity` threw `DRAMA-CEL-003` whenever `a` sorts after `b` | `GenesisStateBuilder.cs:140-172`; `StateCelView.cs:296-311`; `GenesisProposal.cs:663-666` (both directions exist) | **FIXED.** `StateCelView.DyadDimension` now resolves a symmetric dimension by the ordinal-sorted key first, then falls back to the exact/reverse directed entry. `DimensionRegistry.SymmetricDyadDimensions` is the one symmetric-dimension list (`GenesisDimensions` aliases it). Tests: `DyadSymmetricReadTests.Familiarity_ReadsTheSameInBothDirections_WhenTheExactDirectionIsADirectedOnlyStub`, `DirectedDimensions_StayDirectional`, and the both-orders assertions in `GenesisDyadFamiliarityTests` |
+| 2 | **the husband's `familiarity` is 0**, so novelty reads the maximum for the *most* familiar man — the exact inversion of the intent | `GenesisDraftBuilder.cs` `GetOrCreateDyad` initialises 0; the only writer was an origin type, and a marriage has none | **FIXED.** `ApplyCoupleVector` writes `familiarity = clamp(85 + 0.2 × mean(wifeCommitment, husbandCommitment))`, provenance `Rule` ref `relationshipFamiliarity:<marriagePreset>`. All six marriage presets have commitment 40-90, so a shipped marriage reads **93-100** and the husband's novelty is 0-7 while a `origin.random-man` other man reads 100. **No payload changed.** Test: `GenesisDyadFamiliarityTests.TheParty_MarriageIsMoreFamiliarThanANewMan_AndNoveltyInvertsCorrectly` |
+| 3 | **the husband's `closeness` and `trust` are 0**, so `bond`'s closeness term is dead in a marriage and `SpouseModifier` loses its closeness/trust weight (`GenesisAttraction.cs:93-106`), depressing the husband's attraction for a missing input rather than for a real one | same two lines as #2 | **OPEN — still a prerequisite for H.** The fix belongs with H's bond term, not with the pre-S1 dyad pass: seed `closeness`/`trust` from the couple's authored love (the `0.8 × love` reading) and decide whether `SpouseModifier` should read love directly instead. H must not ship before it is resolved |
 
-Bug 1 is the one that bites hardest: the novelty term reads `dyad(wife, other).familiarity`, and on a cast where the
-other man's id sorts before the wife's (`aaron` < `becky`) the whole expression throws inside a precondition — a
-`DRAMA-CEL-003` the selector does not catch (§B.1). The fix is one conditional; **H must not ship before it.**
+**Why the familiarity source is commitment and not love.** The earlier sketch proposed `0.9 × (love + commitment) / 2`,
+but that fails decision 4's invariant on the shipped presets: `marriage.cold-war` has love 25-45 and a husband at
+~0.9 × 45 = 40 familiarity, so a `origin.her-ex` new man (70-90) would read as *more* familiar than the husband. The
+commitment floor of 85 is what makes every marriage — warm, routine, neglected, cold war, status, recovering — strictly
+more familiar than every origin type's maximum (90). It is still a sampled, authored value (commitment's range is the
+preset's), and it is written for both marriage directions, so the symmetric read and the state builder agree.
+
+Bug 1 was the one that bit hardest: the novelty term reads `dyad(wife, other).familiarity`, and on a cast where the
+other man's id sorts before the wife's (`aaron` < `becky`) the whole expression threw inside a precondition — a
+`DRAMA-CEL-003` the selector does not catch (§B.1). It is fixed now; **H must not ship before it.**
 
 #### H.8.2 Amendments this section makes to §A-G
 
-| § | says today | H amends it to | why |
+| § | says today | this document (decisions 5-10) amends it to | why |
 |---|---|---|---|
-| §B.1 | "Not added, deliberately: `agent.sex.endowmentLength`, `agent.sex.endowmentGirth`" | both are added, plus `oralSkill`, `sexualConfidence`, `vaginocervicalResponsiveness` | decision 8: size is unreadable without them, and the conditional trait is what answers §B.1's own objection (a universal rule) |
+| §B.2 | one `finish` fact type | also `scene-open` / `scene-close` / `climax-event`, and `finish` gains `herRegister` and the engine-stamped `scene` | decisions 5, 6, 10 |
+| §B.1 | "Not added, deliberately: `agent.sex.endowmentLength`, `agent.sex.endowmentGirth`" | both are added, plus `oralSkill`, `sexualConfidence`, `vaginocervicalResponsiveness`; plus `world.scene.number` (derived, not a dimension) | decision 8: size is unreadable without them, and the conditional trait is what answers §B.1's own objection; decision 10 adds the scene identity |
 | §B.5.7 | six scales | ten | the same mechanism, four more rows |
-| §C.2 | S3 multiplies "each" family by three registers (18 variants, hers included) | **her four families are not register-split**; they are tier- and type-split in S5. The register is how *his* finish is delivered (§G.8.1: hers has no receptivity axis) | a Commands/Leads/Asks register on her orgasm would be a category error: the register names *his* control |
-| §D.4 | extraction confirms `place`/`act`; must not invite `receptivity`/`control` | also must not invite `intensity`/`tier`/`type` | the plan decides the number |
-| §D.6 | the finish section prints `place`/`act`/`a`/gaps | also `type`/`intensity`/`tier` and the tier's markers | §H.10 |
-| §G.9 | pack `432 → 449` at S1 | `+44` at S5 | 5 `DimensionDefinition` + 2 `Vocabulary` + 37 `Storylet` |
+| §C.2 | S3 multiplies "each" family by three registers (18 variants, hers included); S1 ships 3 bases | **decisions 22-24 retire the register multiplier**: S1 ships the 8 will families + 4 comply twins, and no family is split by register. Her families each carry one of the **eight her registers** (decision 5), and in S5 they are split by tier/type (37 variants, §H.8.3); the register is a label on the variant, not a fourth multiplier | a Commands/Leads/Asks register on her orgasm would be a category error: the register names *his* control — and the same argument now applies to the his-side families, where the register is descriptive metadata, not a gate |
+| §C.5 / §G.8.1 | her finish has no receptivity and no legacy vocabulary | **eight her registers** (decision 5) and the `herRegister` arg | hers is new authoring, not a migration of the eight legacy him-side levels |
+| §D.4 | extraction confirms `place`/`act`; must not invite `receptivity`/`control` | also must not invite `intensity`/`tier`/`type`/`herRegister`/`scene`; legacy aliases are folded, not committed | the plan decides the labels; the engine stamps the scene |
+| §D.6 | the finish section prints `place`/`act`/`a`/gaps | also `type`/`intensity`/`tier`/`herRegister`/`scene` and the tier's markers | §H.10 |
+| §G.4 | the two locations are unreachable and one event can be double-recorded | `In Ass`/`On Feet` become reachable when S3 authors the anal/foot acts; the legacy event types are extractor aliases (one `finish` per release) | decisions 7, 8 |
+| §G.6 | counts are session-scoped | counts are per scene, via the derived `world.scene.number` stamped on the fact | decisions 9, 10 |
+| §G.9 | pack `432 → 449` at S1 | `432 → 471` at S1; `+44` at S5 | 9 `Vocabulary` + 4 `FactType` + 14 `DimensionDefinition` + 12 `Storylet` at S1 |
 
 #### H.8.3 The variant count, and why it multiplies content rather than candidates
 
@@ -2087,7 +2842,7 @@ making it worth 20 would be pretending the formula measures the thing the ORS sa
 (i) The research supports "larger **can** help women who are vaginocervically responsive", not "larger is better": the
 term is multiplied by her trait and structurally absent from clitoral variants, so a large man with a woman at 15
 responsiveness is worth 1.5 points. (ii) Technique, angling and rocking are cited alongside size, so the skill block (14)
-out-weighs the size term (10) — and in the worked example the size term is under 3 of the 28.5-point gap. (iii) Most
+out-weighs the size term (10) — and in the worked example the size term is under 3 of the 28.6-point gap. (iii) Most
 women do not orgasm from penetration alone, which is why the penetrative family is one of four and why the clitoral
 routes carry their own tiers rather than being a lesser version of the "real" one. **What the design deliberately does
 not do:** let size dominate, even though the operator's framing would justify it. If the operator wants that, §H.6's
@@ -2111,13 +2866,13 @@ dimensions and the dyad's acquaintance values, evaluating the tier band tests:
 
 | assertion | expected |
 |---|---|
-| Ken, `vaginocervicalResponsiveness` 70 | intensity **50.6**, tier `normal`, type `vaginal` |
+| Ken, `vaginocervicalResponsiveness` 70 | intensity **50.5**, tier `normal`, type `vaginal` |
 | Dean, same wife, same night | intensity **79.1**, tier `eyes-rolled`, type `blended` |
-| the gap | **28.5**, and it crosses two tier boundaries |
-| Ken, responsiveness **15** | **48.7**, `normal` |
+| the intensity gap | **28.6**, and it crosses two tier boundaries |
+| Ken, responsiveness **15** | **48.6**, `normal` |
 | Dean, responsiveness **15** | **73.3**, `strong`, and the `blended` variant is **ineligible** (§H.5's gate) |
 | the size term's contribution | falls from 2.41/5.15 to 0.52/1.10 (≈ −79%) in both directions |
-| the wrong tier can never be selected | at 79.1 no `normal`/`strong` variant's band test passes; at 50.6 no `eyes-rolled` one does |
+| the wrong tier can never be selected | at 79.1 no `normal`/`strong` variant's band test passes; at 50.5 no `eyes-rolled` one does |
 
 The fixture binds `other` to the husband, which the engine permits — the finish family's `other` role is not restricted
 to a named character (§C.2 gives it "wife + other, both render"), so only the *scenario's cast* keeps him out of that
@@ -2129,12 +2884,12 @@ have. Recorded as the honest boundary of the session-level claim.
 dimensions of §D.1, then both analysers. What each must show:
 
 1. **A her-finish fact with the three args**: `finish(a=wife, b=other, act=penetrative, place=Inside Her, intensity=…,
-   tier=…, type=…)`.
+   tier=…, type=…, herRegister=…, scene=…)`.
 2. **The prose matches the tier**: the `eyes-rolled` markers present (twelve to fifteen contractions *as felt*, arching,
    clawing, breath stopping, eyes unfocused, the beat before speech) and the `normal` disqualifiers absent.
 3. **The tier is not a free choice**: a beat where the band test puts her at 60 selects a `strong` variant and its
    contract, and the panel shows the `overwhelm` variant failing on `preconditions` (§D.5's existing visibility).
-4. **The low band is reachable**, or `faint`/`weak` are dead content: the "Rarely orgasms" control of §H.6 computes 34.7
+4. **The low band is reachable**, or `faint`/`weak` are dead content: the "Rarely orgasms" control of §H.6 computes 34.6
    and must select `weak`; if it selects `normal`, the formula is bottom-heavy and `base`/`D`/`E` need reducing.
 5. **The conditional trait is load-bearing in a run too**: two runs differing only in `vaginocervicalResponsiveness`
    (pinned 70 vs 15) must show the `blended` variant disappearing from the candidate list in the second.
@@ -2143,7 +2898,7 @@ dimensions of §D.1, then both analysers. What each must show:
 
 | tool | addition |
 |---|---|
-| `tools/analyse-drama-session.ps1` | a `--- her finishes ---` section after `--- escalation ---` (`:99-104`): per `finish` fact with `a=wife`, the beat, `type`, `intensity`, the derived 0-10, `tier`, and the gap to her previous finish. Plus a `T` marker in the sequence block (`:127-130`) for a beat that committed one |
+| `tools/analyse-drama-session.ps1` | a `--- her finishes ---` section after `--- escalation ---` (`:99-104`): per `finish` fact with `a=wife`, the beat, `scene`, `type`, `intensity`, the derived 0-10, `tier`, `herRegister`, and the interval to her previous finish. Plus a `T` marker in the sequence block (`:127-130`) for a beat that committed one |
 | `tools/analyse-drama-prose.ps1` | per her-finish beat: the tier's required markers found/missing, and the neighbouring tier's disqualifiers absent. It already holds the beat text and the `facts` line (`:56-70`), so no new parsing; the marker table is generated from `Vocabulary finish-tiers` and a test asserts the two are equal, the §B.6 pattern |
 | both | a `tier == band(intensity)` assertion (§H.7) — the one check that keeps the redundancy honest |
 
@@ -2171,7 +2926,12 @@ Read before the design, and cited so the next reviewer can re-check the claims r
 
 | Claim | Evidence |
 |---|---|
-| no `Scene`/`Encounter` object; the only terminus is the session closing | `FIT` §4.1; `CompletionCheck.cs:37-48,99-140` |
+| no `Scene`/`Encounter` record; the only terminus is the session closing; the scene boundary is a derived fact pair + identity (§A.1, design) | `FIT` §4.1; `CompletionCheck.cs:37-48,99-140` |
+| symmetric dyad dimensions are stored under the ordinal-sorted key; the exact direction must not win a symmetric read (fixed) | `GenesisStateBuilder.cs:140-172`; `StateCelView.DyadDimension`; `DimensionRegistry.SymmetricDyadDimensions` |
+| the marriage dyad's familiarity is derived from the couple's mean commitment, 93-100 (fixed) | `GenesisDraftBuilder.ApplyCoupleVector`; `GenesisDyadFamiliarityTests` |
+| the scene boundary is non-temporal: opens on the first intimacy-step, closes on separation/satiety/interruption/declared end (design) | this document §A.1, §G.6 |
+| the scene identity is `world.scene.number`, stamped on every `finish`; per-scene count is `count(fact('finish', {scene: n}))` (design) | this document §B.1.1, §B.2, §G.6 |
+| the dyad fixes changed no payload; the pack stays `drama-core@1.2.2` (432 entries, `6b3e0a70…`) | `content/drama/pack.json` |
 | a fact's args are a string or a decimal; booleans rejected at effect commit and extraction | `CelEffects.cs:175-178`; `ExtractedFact.cs:339-365` |
 | partial fact patterns match (every named arg, rest ignored) | `AgendaStoryletConverter.cs:170`; `StateCelView.QueryFacts` |
 | `count`/`exists`/`since(none:)`/`clamp`/`min` exist | `CelFunctions.cs:51-92` |
@@ -2202,4 +2962,10 @@ Read before the design, and cited so the next reviewer can re-check the claims r
 | no `band()` function; bands are a reading | `FIT` §2.1; `DIMENSION-BANDS.md:3,782-799` |
 | no storylet moves the other man's arousal | verified: 0 hits for `agent(other).affect.arousal` in `content/drama/Storylet` |
 | no storylet writes a finish/orgasm fact | verified: 0 hits for `fact('wife-orgasm'`, `fact('orgasm'`, `fact('sexual-release'`, `fact('cum-on-face'`, `fact('encounter-completed'` |
+| the two character-memory dimensions are written by the finish effect; the peak is monotonic; CEL has no aggregate over facts (design) | §B.1.2; `CelFunctions` (count/exists/since only) |
+| the position vocabulary and the `position-change` sequence are new authoring (design) | §C.5.1, §B.2 |
+| day/week counters are required because fact-pattern args are object literals | `CelEvaluator.cs:347`; §B.1.3 |
+| recall is exact for the first 10 encounters; beyond is a rendering aggregate, not a count (design) | §D.7, §B.1.2 |
+| the RECENT INTIMACY section is facts-only, knowledge-gated, clock-free, and bounded (design) | §D.7; decision 13 |
+| legacy summary failures (35K dump → 81K slot → 149K prompt) are why no summary job is built | `ENCOUNTER-LESSONS` §B.6; `RolePlayMemoryOptions.cs:44-53` |
 | attribute→dimension precedent (Desire/SelfRespect/Dominance) | `EventTypeConverter.cs:24-32` |

@@ -44,16 +44,27 @@ public sealed class PrivateFactBeliefTests
         Assert.Equal("becky", fact.Args["b"].ToString());
 
         // told{a: husband, b: wife} names b as the influence's perceiver: the wife learns it, the husband who told it
-        // does not need a new belief of his own disclosure.
-        var belief = Assert.Single(state.Beliefs.Values);
+        // does not need a new belief of his own disclosure. The belief now carries its EVIDENCE (the fact it came from
+        // and the person it is about), and its confidence/level come from that fact's observability - an Observable
+        // disclosure is believed at 0.9/level 2, not the flat 0.7/level 2 the converter used to declare.
+        var belief = Assert.Single(
+            state.Beliefs.Values,
+            candidate => candidate.PropositionKey.StartsWith("told(", StringComparison.Ordinal));
         Assert.Equal("becky", belief.HolderId);
         Assert.Equal("told(a=ken,b=becky)", belief.PropositionKey);
         Assert.True(belief.BelievedValue);
-        Assert.Equal(0.7m, belief.Confidence);
+        Assert.Equal(0.9m, belief.Confidence);
         Assert.Equal(2, belief.Level);
         Assert.Equal(string.Empty, belief.Pretence);
-        Assert.Null(belief.AboutAgentId);
-        Assert.Null(belief.SourceFactId);
+        Assert.Equal("ken", belief.AboutAgentId);
+        Assert.Equal(fact.FactId, belief.SourceFactId);
+
+        // The engine's own sightings of the co-located cast are the other beliefs: one per visible ordered pair.
+        Assert.Contains(
+            state.Beliefs.Values,
+            candidate => candidate.PropositionKey.StartsWith("seen(", StringComparison.Ordinal)
+                && candidate.AboutAgentId is not null
+                && candidate.SourceFactId is not null);
     }
 
     private static StoryletEntry TellStorylet()

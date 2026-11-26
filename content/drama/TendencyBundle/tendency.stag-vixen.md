@@ -2,17 +2,17 @@
 kind: TendencyBundle
 entryId: tendency.stag-vixen
 scope: Global
-title: Stag & Vixen Threesome
+title: Stag
 ---
 
 ## Description
-A fully shared, consensual MFM threesome in which both men stay active and the wife is the centre of attention; no one is excluded and nothing is hidden.
+She is with another man with his blessing, and it pleases him — he joins, or watches and enjoys it.
 
 ## Source
-- legacy: RPThemes#threesome-stag-vixen (family stag-vixen; used from threesome-stag-vixen)
-- generated: theme-conversion (B-170 A-39 tendency bundle)
+- legacy: RPThemes#theme-model-2026-11-24 (theme stag-vixen (THEME-MODEL.md §1-§2 and §6))
+- generated: theme-conversion (B-170 THEME-MODEL migration: nine themes)
 
 ## Payload
 ```json
-{"tagWeights":[{"tag":"theme:stag-vixen","weight":0.5},{"tag":"theme:threesome-exclusion","weight":-0.3}],"recognizers":["arc.sanctioned"],"scenarioDistinction":"Everyone is in it together: both men participate throughout, and the wife is the shared centre rather than the prize."}
+{"tagWeights":[{"tag":"theme:stag-vixen","weight":0.5},{"tag":"theme:threesome-exclusion","weight":-0.3}],"recognizers":["arc.sanctioned"],"scenarioDistinction":"She is with another man with her husband\u0027s blessing, and it pleases him: her openness, trust and appetite meet his compersion and encouragement. He knows and wants it; his voyeurism decides whether he watches or joins."}
 ```

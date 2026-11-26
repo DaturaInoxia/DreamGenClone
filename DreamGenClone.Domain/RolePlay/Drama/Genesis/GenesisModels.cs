@@ -230,6 +230,44 @@ public static class GenesisValues
         return result;
     }
 
+    /// <summary>
+    /// The tolerant twin of <see cref="NormalizeArgs"/>, for the OPTIONAL proposed-backstory path (GENESIS-TOLERANT,
+    /// 2026-11-22): a proposed fact that fails the per-argument data-model check is reported as a reason instead of
+    /// throwing the whole genesis away. Returns false with a reason that names the fact type and the offending argument;
+    /// the caller drops the fact and records a warning. A <c>null</c> argument map is also a failed fact here, because a
+    /// proposal item with no args object is malformed rather than optional.
+    /// </summary>
+    public static bool TryNormalizeArgs(
+        IReadOnlyDictionary<string, object>? args,
+        string owner,
+        out SortedDictionary<string, object> normalized,
+        out string reason)
+    {
+        normalized = new SortedDictionary<string, object>(StringComparer.Ordinal);
+        if (args is null)
+        {
+            reason = $"{owner} has no fact arguments.";
+            return false;
+        }
+
+        foreach (var pair in args)
+        {
+            if (FactArgs.TryNormalise(pair.Value, out var value, out var observed))
+            {
+                normalized[pair.Key] = value;
+                continue;
+            }
+
+            reason = $"{owner}.{pair.Key} is {observed}; {FactArgs.DataModelSection} allows a string or decimal fact "
+                + "argument only (source: genesis).";
+            normalized.Clear();
+            return false;
+        }
+
+        reason = string.Empty;
+        return true;
+    }
+
     public static object Normalize(object value, string owner, string field)
     {
         if (FactArgs.TryNormalise(value, out var normalised, out var observed))

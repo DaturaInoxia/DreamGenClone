@@ -65,6 +65,7 @@ public static class CatalogValidator
         private readonly SortedDictionary<string, IntensityRung> _rungs = new(StringComparer.Ordinal);
         private readonly SortedDictionary<string, TimeframeProfile> _timeframes = new(StringComparer.Ordinal);
         private readonly SortedDictionary<string, TempoBounds> _tempos = new(StringComparer.Ordinal);
+        private readonly SortedDictionary<string, PacingBudget> _pacingBudgets = new(StringComparer.Ordinal);
         private readonly SortedDictionary<string, TendencyBundle> _tendencies = new(StringComparer.Ordinal);
         private readonly SortedDictionary<string, WritingStyle> _writingStyles = new(StringComparer.Ordinal);
         private readonly SortedDictionary<string, RoleDefinition> _roles = new(StringComparer.Ordinal);
@@ -114,6 +115,9 @@ public static class CatalogValidator
                         break;
                     case CatalogKinds.TempoBounds:
                         Add(_tempos, entry);
+                        break;
+                    case CatalogKinds.PacingBudget:
+                        Add(_pacingBudgets, entry);
                         break;
                     case CatalogKinds.TendencyBundle:
                         Add(_tendencies, entry);
@@ -273,7 +277,6 @@ public static class CatalogValidator
 
             if (r.DriftPerHour is not null)
                 CheckCel(CatalogKinds.ReasonDefinition, id, "driftPerHour", r.DriftPerHour, context);
-            CheckCel(CatalogKinds.ReasonDefinition, id, "crossingSupport", r.CrossingSupport, context);
         }
 
         private static void ValidateDriftCel(string id, DriftRule d)
@@ -695,6 +698,50 @@ public static class CatalogValidator
 
             foreach (var pair in _scenarios)
                 ValidateScenarioReferences(pair.Key, pair.Value);
+
+            ValidateStoryletArenas();
+        }
+
+        /// <summary>
+        /// THE PARTY AS CONCURRENT ARENAS (2026-11-23): every storylet that declares <c>arena</c> must name an arena that
+        /// at least one scenario's schedule declares. The cross-check is pack-level because an arena id lives in a
+        /// ScenarioSetup and the storylet is Global: a beat "in the cards" is correct in a scenario that declares the
+        /// cards and ineligible in one that does not, but a beat naming an arena NO scenario declares can never fire
+        /// anywhere — the silent dead entry this check exists to prevent.
+        /// </summary>
+        private void ValidateStoryletArenas()
+        {
+            var declared = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var setup in _scenarios.Values)
+            {
+                if (setup.Activities is null)
+                {
+                    continue;
+                }
+
+                foreach (var arena in setup.Activities)
+                {
+                    declared.Add(arena.Id);
+                }
+            }
+
+            foreach (var pair in _storylets)
+            {
+                if (pair.Value.Arena is null)
+                {
+                    continue;
+                }
+
+                if (!declared.Contains(pair.Value.Arena))
+                {
+                    throw ConfigError(
+                        "V-007",
+                        CatalogKinds.Storylet,
+                        pair.Key,
+                        "arena",
+                        $"'{pair.Value.Arena}' is not an activity any scenario declares.");
+                }
+            }
         }
 
         private void ValidateStoryletReferences(string id, Storylet s)
@@ -725,6 +772,117 @@ public static class CatalogValidator
 
             for (var i = 0; i < s.Milestones.Count; i++)
                 RequireEntry(_recognizers, CatalogKinds.Storylet, id, $"milestones[{i}].recognizerId", s.Milestones[i].RecognizerId, "arc recognizer");
+
+            ValidateGroupScene(id, s);
+        }
+
+        /// <summary>
+        /// GROUP SCENES (2026-11-23): the participant declaration is checked against the beat's own roles.
+        /// <list type="bullet">
+        /// <item>every participant must be one of the beat's roles AND a rendering role — a group participant the writer
+        /// never writes a position for would be named in the contract and absent from the beat;</item>
+        /// <item>the wife must be a participant: the model's group shape is her at the centre (wife + two men, or wife +
+        /// other + husband), and a "group" without her is a different scene this capability does not claim;</item>
+        /// <item><c>exclusivePair</c> is refused: the pair clause says the intimacy is between two people, which is
+        /// exactly what three participants falsify.</item>
+        /// </list>
+        /// </summary>
+        private void ValidateGroupScene(string id, Storylet s)
+        {
+            if (!GroupSceneRules.IsDeclared(s))
+            {
+                return;
+            }
+
+            var roles = new SortedDictionary<string, StoryletRole>(StringComparer.Ordinal);
+            foreach (var role in s.Roles)
+            {
+                roles[role.Name] = role;
+            }
+
+            var participants = GroupSceneRules.Participants(s);
+            for (var i = 0; i < participants.Count; i++)
+            {
+                if (!roles.TryGetValue(participants[i], out var role))
+                {
+                    throw ConfigError(
+                        "V-004",
+                        CatalogKinds.Storylet,
+                        id,
+                        $"groupParticipants[{i}]",
+                        $"'{participants[i]}' is not a role of this beat.");
+                }
+
+                if (!role.Renders)
+                {
+                    throw ConfigError(
+                        "V-004",
+                        CatalogKinds.Storylet,
+                        id,
+                        $"groupParticipants[{i}]",
+                        $"'{participants[i]}' is a group participant but the beat does not render it; a participant the "
+                        + "writer never stages cannot be in the room.");
+                }
+            }
+
+            if (participants.Distinct(StringComparer.Ordinal).Count() != participants.Count)
+            {
+                throw ConfigError(
+                    "V-004",
+                    CatalogKinds.Storylet,
+                    id,
+                    "groupParticipants",
+                    "names a role more than once.");
+            }
+
+            if (!participants.Contains("wife", StringComparer.Ordinal))
+            {
+                throw ConfigError(
+                    "V-004",
+                    CatalogKinds.Storylet,
+                    id,
+                    "groupParticipants",
+                    "must include the wife: the group shape is her at the centre.");
+            }
+
+            if (s.ExclusivePair is true)
+            {
+                throw ConfigError(
+                    "V-004",
+                    CatalogKinds.Storylet,
+                    id,
+                    "exclusivePair",
+                    "a group scene cannot be an exclusivePair beat: the pair clause contradicts three participants in "
+                    + "the room.");
+            }
+
+            // The scene's contract is the FIRST rendering position's contract (the orchestrator's one-writer rule), so
+            // the first rendering role must be a participant. Otherwise the group clause would live on a witness's
+            // position and the scene render — the only writer of the public channel — would never carry it.
+            StoryletRole? first = null;
+            foreach (var role in s.Roles)
+            {
+                if (!role.Renders)
+                {
+                    continue;
+                }
+
+                if (first is null || role.Order < first.Order)
+                {
+                    first = role;
+                }
+            }
+
+            if (first is not null && !participants.Contains(first.Name, StringComparer.Ordinal))
+            {
+                throw ConfigError(
+                    "V-004",
+                    CatalogKinds.Storylet,
+                    id,
+                    "groupParticipants",
+                    $"the first rendering role '{first.Name}' is not a participant; the scene's contract is built from it, "
+                    + "so the group clause would never reach the scene render.");
+            }
         }
 
         private void ValidateCharacterReferences(string id, CharacterDefinition c)
@@ -774,6 +932,36 @@ public static class CatalogValidator
             RequireEntry(_timeframes, CatalogKinds.ScenarioSetup, id, "timeframeId", s.TimeframeId, "timeframe profile");
             RequireEntry(_writingStyles, CatalogKinds.ScenarioSetup, id, "writingStyleId", s.WritingStyleId, "writing style");
 
+            // FINISH-SYSTEM-DESIGN decision 12 (S1b): the scene satiety predicate is pack data. It must parse, its
+            // operators and types must check (V-001/V-002), and every dimension it names must resolve - so a predicate
+            // that reads a dimension no beat writes is a LOAD failure, not a scene that silently never closes. The role
+            // bindings are the pair's, because the expression is authored in roles (`agent(wife)...`).
+            if (s.SceneSatiety is not null)
+            {
+                CheckCel(
+                    CatalogKinds.ScenarioSetup,
+                    id,
+                    "sceneSatiety",
+                    s.SceneSatiety,
+                    new CelContext(CelContextKind.Storylet, Bind("wife", "other")));
+            }
+
+            // S2 (SCENE-FRAMING DESIGN E.1(b)): each environment predicate is CEL over committed state, so it must parse,
+            // type-check and resolve every dimension/fact type it names — a `when` that reads a path no beat writes is a
+            // LOAD failure, not an environment that silently never applies.
+            if (s.Environments is not null)
+            {
+                for (var i = 0; i < s.Environments.Count; i++)
+                {
+                    CheckCel(
+                        CatalogKinds.ScenarioSetup,
+                        id,
+                        $"environments[{i}].when",
+                        s.Environments[i].When,
+                        new CelContext(CelContextKind.Storylet, Bind()));
+                }
+            }
+
             for (var i = 0; i < s.Cast.Count; i++)
             {
                 var member = s.Cast[i];
@@ -803,6 +991,56 @@ public static class CatalogValidator
 
             for (var i = 0; i < s.BoundaryRuleIds.Count; i++)
                 RequireEntry(_boundaryRules, CatalogKinds.ScenarioSetup, id, $"boundaryRuleIds[{i}]", s.BoundaryRuleIds[i], "boundary rule");
+
+            // THE PARTY AS CONCURRENT ARENAS (2026-11-23): every arena names a declared place, and every expected role is
+            // either a cast role or the one ambient role the engine resolves (`guests` -> the background cast). An arena
+            // in a place the scenario does not have, or one expecting a role nobody can fill, would silently never be
+            // populated — a schedule that cannot happen.
+            if (s.Activities is not null)
+            {
+                var places = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var location in s.Locations)
+                {
+                    places.Add(location.Id);
+                }
+
+                var castRoles = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var member in s.Cast)
+                {
+                    castRoles.Add(member.Role);
+                }
+
+                for (var i = 0; i < s.Activities.Count; i++)
+                {
+                    var arena = s.Activities[i];
+                    if (!places.Contains(arena.LocationId))
+                    {
+                        throw ConfigError(
+                            "V-013",
+                            CatalogKinds.ScenarioSetup,
+                            id,
+                            $"activities[{i}].locationId",
+                            $"'{arena.LocationId}' is not a location the scenario declares.");
+                    }
+
+                    for (var j = 0; j < arena.ExpectedRoles.Count; j++)
+                    {
+                        var role = arena.ExpectedRoles[j];
+                        if (string.Equals(role, "guests", StringComparison.Ordinal)
+                            || castRoles.Contains(role))
+                        {
+                            continue;
+                        }
+
+                        throw ConfigError(
+                            "V-013",
+                            CatalogKinds.ScenarioSetup,
+                            id,
+                            $"activities[{i}].expectedRoles[{j}]",
+                            $"'{role}' is neither a cast role nor the ambient role 'guests'.");
+                    }
+                }
+            }
         }
 
         // --- V-012, V-013: scenario coverage. ---
@@ -842,7 +1080,10 @@ public static class CatalogValidator
 
             foreach (var role in boundRoles)
             {
-                if (!castRoles.Contains(role))
+                // MULTIPLE OTHER MEN (2026-11-23): a bound role is filled when the cast has that role OR a member of the
+                // other-man pool. `other` and `other2` are the same pool, so a storylet slot of either name is satisfied
+                // by any other man the scenario casts.
+                if (!castRoles.Any(castRole => DramaRoles.CastFills(castRole, role)))
                     throw ConfigError("V-013", CatalogKinds.ScenarioSetup, id, "cast", $"bound role '{role}' is not filled by any cast member.");
             }
         }
@@ -857,7 +1098,9 @@ public static class CatalogValidator
                 var agendas = new HashSet<string>(StringComparer.Ordinal);
                 foreach (var storylet in _storylets.Values)
                 {
-                    if (storylet.Initiator.Role != member.Role)
+                    // MULTIPLE OTHER MEN (2026-11-23): an `other`-initiated storylet is an agenda a second other man can
+                    // also initiate, so the pool is matched as one role here.
+                    if (!DramaRoles.SlotMatches(storylet.Initiator.Role, member.Role))
                         continue;
                     foreach (var tag in storylet.Tags)
                     {
@@ -869,7 +1112,9 @@ public static class CatalogValidator
                 if (agendas.Count < 2)
                     throw ConfigError("V-012", CatalogKinds.ScenarioSetup, id, "cast", $"principal agent '{member.AgentId}' (role '{member.Role}') can initiate only {agendas.Count} agenda(s); at least two are required.");
 
-                var roleDefinition = _roles[member.Role];
+                // The role definition lives under the pool's base role: a second suitor uses role.other-man's agendas.
+                var roleKey = DramaRoles.IsOtherMan(member.Role) ? DramaRoles.Other : member.Role;
+                var roleDefinition = _roles[roleKey];
                 var transgression = new HashSet<string>(roleDefinition.TransgressionAgendaTags, StringComparer.Ordinal);
 
                 var nonTransgression = 0;
@@ -938,7 +1183,10 @@ public static class CatalogValidator
 
         private void RequireRole(string kind, string id, string field, string roleId)
         {
-            if (!_roles.ContainsKey(roleId))
+            // MULTIPLE OTHER MEN (2026-11-23): `other2`/`other3` are pool SLOTS over the one `role.other-man`
+            // definition; a scenario casting or a storylet declaring one resolves through the base role.
+            var key = DramaRoles.IsOtherMan(roleId) ? DramaRoles.Other : roleId;
+            if (!_roles.ContainsKey(key))
                 throw ConfigError("V-007", kind, id, field, $"references unknown role '{roleId}'.");
         }
 

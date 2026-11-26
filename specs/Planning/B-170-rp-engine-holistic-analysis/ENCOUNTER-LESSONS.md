@@ -1,40 +1,47 @@
-# ENCOUNTER LESSONS — what the legacy encounter mechanism solved, what it cost, and what the Drama scene boundary must take from it
+# ENCOUNTER LESSONS — the legacy encounter mechanism as a reference for the Drama scene boundary
 
-**Status:** read-only analysis, 2026-11-19. No product code, content, pack file or `FINISH-SYSTEM-DESIGN.md` was
-changed; this file is the only write.
+**Status:** read-only analysis, 2026-11-19 (rev 3). No product code, content, pack file or `FINISH-SYSTEM-DESIGN.md`
+was changed; this file is the only write.
 **Question (operator, verbatim intent):** the legacy code already implements encounter start and end. It is not
 directed to be used or copied — it is a reference: *what not to do, and what problems it has solved that the current
 design has not accounted for yet.*
+**The boundary this document audits against.** The design now states it as **decision 10** (`FINISH-SYSTEM-DESIGN.md:37`,
+§A.1 `:50-104`, §B.2 `:506-513`, S1 `:1258-1261`): a scene **opens** on the first `intimacy-step` for a pair when no
+scene is open; **closes** on separation, a satiety predicate, an interruption fact, or a beat that declares the end;
+**the clock is never read**; the engine writes `scene-open {a,b,scene}` / `scene-close {a,b,scene,reason}` at the commit
+stage and owns the identity `world.scene.number`, which every `finish` carries as `scene=<n>` so counting is per scene
+(decision 9). An earlier framing derived the boundary from a story-tick gap; the operator rejected time-based
+boundaries outright — "the concept of each beat taking a set amount of time is not a good design, and i do not want to
+build on it further with dependencies" — and no part of this document recommends, evaluates or depends on a temporal
+rule. The clock appears once, in §B.7, only as a note that it is *not* an anchor.
 **Method:** every file named in the brief was read in full, and `EncounterStart|EncounterEnd|IsEncounterActive|
 CurrentEncounterNumber|GlobalEncounterCount|EncounterDetectionResult|CharacterEncounterState` was grepped across the
-solution (331 matches / 40 files). Every `file:line` below exists in the tree on 2026-11-19. Where a line number is
-approximate the source says so.
-**Notation:** *legacy* = `DreamGenClone.Web/Domain/RolePlay` RP engine; *ours* / *the design* =
-`FINISH-SYSTEM-DESIGN.md`; *the decision* = the operator's stated boundary decision (derived boundary by ~20-tick
-gap, separation or night's end; engine writes `scene-open`/`scene-close`; one global counter reset on open). See §B.0
-— the decision is **ahead of the document**, and that gap is itself a finding.
+solution (331 matches / 40 files). Every `file:line` below exists in the tree on 2026-11-19.
+**Notation:** *legacy* = the RP engine (`DreamGenClone.Web/Domain/RolePlay`); *the design* = `FINISH-SYSTEM-DESIGN.md`
+as amended by decisions 8-10; *the decision* = the evented boundary above.
 
 ---
 
 ## 0. Verdict
 
-| # | Lesson | Legacy answer | Our design today | Call |
+| # | Lesson | Legacy answer | The design today | Call |
 |---|---|---|---|---|
-| 1 | A retried step must not open/close a scene twice | derived `isNewEncounterStart` predicate + re-entry guard | nothing (we now retry steps) | **adopt the discipline, not the mechanism** (§B.1) |
-| 2 | A second start while active must not count | `IsEncounterActive` guard, `BlockedByGuard` log | nothing — and the design's open predicate is monotone | **adopt** (§B.2) |
-| 3 | Length must be measured from the *open*, not the last boundary | reset `TurnsInCurrentEncounter` at start; one test pins it | nothing — three `since()` anchors and no rule | **adopt** (§B.3) |
-| 4 | Pure derivation splits real scenes and merges separate ones | LLM detector + threshold + keyword gate + minimum length | pure derivation | **avoid the detector; adopt a minimum length and a recorded reason** (§B.4) |
-| 5 | The encounter is the unit of memory | summary record + job + prompt block + knowledge gate | nothing (facts only) | **measure later; do not copy** (§B.5) |
-| 6 | A time skip must not lose or invent scene state | a four-leg time-skip machine (and four bugs) | no skip mechanism at all | **avoid; state the traversal rule** (§B.6) |
-| 7 | Clock vs index anchor | interaction index (no clock existed) | story clock (which advances *with* each beat) | **anchor on the fact, not on either** (§B.7) |
-| 8 | Two formulas for one number | `CurrentEncounterNumber` is both an id and a count | nothing yet | **avoid** (§C.2) |
-| 9 | An index into a mutable list is a bug waiting | two readers, two conventions, one off-by-N | facts carry their own step/clock | **adopt the fact, avoid the index** (§B.9) |
+| 1 | A retried step must not open/close twice | derived predicate + re-entry guard | **stated** ("idempotent", §A.1 `:64`) but no test bound to the commit path | **adopt the property; pin it** (§B.1) |
+| 2 | A second start while open must not count | `IsEncounterActive` guard, `BlockedByGuard` | rule stated; **the guard predicate and its scope are not written** | **adopt: pair-scoped fact count** (§B.2) |
+| 3 | A scene-scoped number must be anchored at the open | reset the length counter at start | **solved by decision 9** (`scene: world.scene.number`); no length notion remains, and none is needed | **adopt; the anchor lesson is why decision 9 is right** (§B.3) |
+| 4 | An **inferred** boundary needs a threshold, a fallback and false-positive suppressors; an **evented** one does not | LLM detector + 0.70 + keyword gate + minimum length + reactivation | **evented** (four triggers, engine-written) | **right choice; the legacy machinery is the receipt** (§B.4) |
+| 5 | The scene identity must survive replay | interaction range, persisted and reset (four columns) | `world.scene.number`; **the plumbing is 6 sites, 2 named** | **adopt the identity; make it derived or list all six** (§B.8) |
+| 6 | Satiety is a state, not an event | collapsed into an inferred "completed" | `SceneSatiety.Expr` — but its default reads a dimension no beat writes | **fix the predicate before S1** (§B.5) |
+| 7 | The encounter is the unit of memory | summary record + job + prompt + knowledge gate | nothing: a closed scene keeps its facts and nothing else | **measure later; do not copy** (§B.6) |
+| 8 | The time-skip machine exists to serve the inferred detector | four legs + interlude | no skip mechanism | **avoid: it has no purpose without the detector** (§B.7) |
+| 9 | Two formulas for one number | `CurrentEncounterNumber` is both an id and a count | one identity, one writer | **avoid: do not let the identity become a count** (§C.2) |
+| 10 | An index into a mutable list is a bug waiting | two conventions, one off-by-N, in the tree today | facts carry their own identity | **adopt the fact, avoid the index** (§C.4) |
 
-The three sentences that matter: **the legacy mechanism is a 6-column, 11-field, 5-enum, 2-service, 3-call-site
-machine built to answer one question ("is a scene open?") that a fact store answers with two `count()` calls** — and it
-still needed six bug-fix tickets (B-057, B-058, B-059, B-082, B-171, debug-088). **Everything it solved that we have
-not is a guard or an anchor, not a data model** (§B). **What it did that we must not do is put the boundary in a
-detector, a counter and an async job** (§C).
+The three sentences that matter. **The legacy mechanism is a 6-column, 11-field, 5-enum, 2-service machine built to
+answer "is a scene open?" — and nearly all of it exists because the answer was *inferred from prose*.** **The design has
+already made the correct structural choice: an evented boundary, written by the engine at commit, with the identity in
+the fact rather than a reset counter.** **What is left is plumbing and guards — and the two places where the design's
+own prose and its own code facts disagree (the satiety predicate, the identity's read path).**
 
 ---
 
@@ -66,41 +73,39 @@ Interaction-level stamps (`DreamGenClone.Web/Domain/RolePlay/RolePlayInteraction
 ### A.2 Lifecycle
 
 ```
-                    ┌──────────────────────────────────────────────────────────────┐
-                    │ INACTIVE   IsEncounterActive=false, CurrentEncounterNumber=0 │
-                    └───────┬──────────────────────────────────────────────────────┘
-   (1) first sexual content │ keyword gate HasSexualActivityContent (RolePlayEngineService.cs:3632)
-       + LLM says "started" │ then TryDetectEncounterStartAsync (5678)
-       + conf ≥ 0.70        │      guard: not active && timeSkip==None (5688)
+              ┌──────────────────────────────────────────────────────────────┐
+              │ INACTIVE   IsEncounterActive=false, CurrentEncounterNumber=0 │
+              └───────┬──────────────────────────────────────────────────────┘
+   (1) a LEXICAL gate says this interaction has sexual content (RolePlayEngineService.cs:3632)
+       + an LLM says "started" + conf ≥ 0.70
                             ▼
-                    ┌──────────────────────────────────────────────────────────────┐
-                    │ ACTIVE     Number = Global+1, StartIdx = Interactions.Count, │
-                    │            TurnsInCurrentEncounter = 0 (§ 5832-5845)         │
-                    └───────┬──────────────────────────────────────────────────────┘
+              ┌──────────────────────────────────────────────────────────────┐
+              │ ACTIVE     Number = Global+1, StartIdx = Interactions.Count, │
+              │            TurnsInCurrentEncounter = 0 (§ 5832-5845)         │
+              └───────┬──────────────────────────────────────────────────────┘
    (2) each interaction while active: TurnsInCurrentEncounter++ only for User turns (3651-3662)
-       each interaction while active: boundary inference (5872) →
-         guards: phase≠Reset, timeSkip==None, actor IsHavingSex (5887-5899)
-         then: conf ≥ 0.70 (5947) → min length (5985-6003) → evidence keyword gate (6005-6015)
+       each interaction while active: an LLM is asked "is it over?" (5872)
+         guards: phase≠Reset, no skip pending, actor keyworded as having sex (5874-5899)
+         then: conf ≥ 0.70 → minimum turn length → the quoted evidence must contain a keyword (5947-6015)
                             │
-   (3) LLM says "completed" ▼   + evidence span contains an orgasm/interruption keyword
-                    ┌──────────────────────────────────────────────────────────────┐
-                    │ CLOSING    CurEncounter++, Global++, Active=false, Turns=0,  │
-                    │            timeSkip=CloseScene|ScenarioInterlude, states.Clear│
-                    │            (§ 6026-6042)  save (§ 6044)                      │
-                    │            write EncounterCompletion records (6046-6062)     │
-                    │            StartIdx = 0 (§ 6064-6067)                         │
-                    └───────┬──────────────────────────────────────────────────────┘
+   (3) the LLM says "completed" ▼
+              ┌──────────────────────────────────────────────────────────────┐
+              │ CLOSING    CurEncounter++, Global++, Active=false, Turns=0,  │
+              │            timeSkip=CloseScene|ScenarioInterlude, states.Clear│
+              │            (§ 6026-6042)  save (§ 6044)                      │
+              │            write EncounterCompletion records (6046-6062)     │
+              │            StartIdx = 0 (§ 6064-6067)                         │
+              └───────┬──────────────────────────────────────────────────────┘
    (4) next overflow turn: injects a directive and advances the leg (1590-1765)
        CloseScene → [AftermathCoupleInteraction] → AdvanceTime → ScenarioInterlude → None
-       the interlude leg is cleared only *after* the turn's interactions exist (1802-1820)
                             │
    (5) AdvanceTime → None in a non-Climax phase re-arms:
        StartIdx = Interactions.Count, IsEncounterActive = true (1706-1712)
                             │
                             ▼
-                    ┌──────────────────────────────────────────────────────────────┐
-                    │ ACTIVE again (no start inference was consulted)              │
-                    └──────────────────────────────────────────────────────────────┘
+              ┌──────────────────────────────────────────────────────────────┐
+              │ ACTIVE again — no inference, no evidence, no threshold        │
+              └──────────────────────────────────────────────────────────────┘
 
    side exits: Climax entry forces ACTIVE with Number = Global+1 (§ 5402-5407)
                leaving Climax forces INACTIVE and Number = 0 (§ 5414-5419)
@@ -112,9 +117,9 @@ Interaction-level stamps (`DreamGenClone.Web/Domain/RolePlay/RolePlayInteraction
 | # | Site | `RolePlayEngineService.cs` | Writes |
 |---|---|---|---|
 | 1 | start detection (semantic) | 5678-5870 | Number = Global+1 (5832-5835), StartIdx = `Interactions.Count` (5837), Turns = 0 (5843), Active = true (5844), `WasEncounterStart` (5845) |
-| 2 | start **fallback** (explicit keywords after a boundary) | 5790-5829 | StartIdx, Turns = 0, Active = true — **no re-detection, no confidence** (5799-5811) |
+| 2 | start **fallback** (explicit keywords after a boundary) | 5790-5829 | StartIdx, Turns = 0, Active = true — **no detection, no confidence** (5799-5811) |
 | 3 | Climax entry | 4754-4775, 5402-5407 | StartIdx only if 0 (`BlockedByGuard` otherwise, 4772), Number = Global+1, Turns = 0, Active = true |
-| 4 | boundary detection | 6020-6067 | Number++, Global++, Active = false, Turns = 0, timeSkip leg, states cleared, save, summaries, **StartIdx = 0** |
+| 4 | boundary detection | 6020-6067 | Number++, Global++, Active = false, Turns = 0, skip leg, states cleared, save, summaries, **StartIdx = 0** |
 | 5 | time-skip AdvanceTime → None | 1706-1712 | StartIdx = `Interactions.Count`, Active = true |
 | 6 | leaving Climax | 5414-5419 | Number = 0, Active = false, Turns = 0 |
 
@@ -123,32 +128,32 @@ loop "returns new state objects that lose … encounter tracking fields" (`3588-
 
 ### A.4 The start detector
 
-* **Called from** `UpdateStateAndDetectEncounterAsync` (`3639`), *after* a keyword gate (`3632`) and only for
+* **Called from** `UpdateStateAndDetectEncounterAsync` (`3639`), *after* a **lexical** gate (`3632`) and only for
   non-`System` interactions.
 * **Guards:** no inference service (`5684`), no committed theme (`5685`), already active **or** a time-skip leg
   pending (`5687-5689`).
 * **Input:** a context window of up to `max(12, ContextWindowSize)` interactions *before* the current one
   (`5696-5705`), and the current text as `InteractionText`.
-* **Ask:** one `SemanticEventInferenceService.InferAsync` call with `AllowedEventIds = ["encounter-started"]` and an
+* **Ask:** one `SemanticEventInferenceService.InferAsync` call, `AllowedEventIds = ["encounter-started"]`, with an
   EventDescription that explicitly excludes flirtation and non-erogenous touch (`5720-5723`).
 * **Threshold:** `RolePlayMemory:EncounterStartConfidenceThreshold`, required, `(0,1]`, fail-fast
   (`RolePlayMemoryOptions.cs:60`, `RolePlayMemoryOptionsRegistration.cs:17-21`; value `0.70` in
   `appsettings.json:158`). Until B-171 this was `?? 0.70m` in code (backlog.md:261).
-* **Failure modes:** inference throws → warn + debug event + return (`5727-5753`); inference non-success → warn +
-  return (`5755-5769`); no event above threshold → **the keyword fallback** (`5790-5829`).
+* **Failure modes:** inference throws → warn + debug event + return (`5727-5753`); non-success → warn + return
+  (`5755-5769`); no event above threshold → **the keyword fallback** (`5790-5829`).
 * **The fallback's condition is a bug shape worth naming:** `CurrentEncounterNumber > 0 && HasExplicitSexualActivityContent`
   (`5799-5800`). `CurrentEncounterNumber` is still non-zero after a boundary (it was `++`d and only reset by leaving
   Climax), so this path is "after a boundary, if the prose is explicit, re-activate the *same* number and move the
-  start index forward" — silently, with no confidence and no detection record. It was added as the B-082
-  stuck-encounter fix (`5792-5798`).
+  start index forward" — silently, with no confidence and no detection record. It is the B-082 stuck-encounter fix
+  (`5792-5798`).
 
 ### A.5 The end detector
 
 * **Called** at the end of every turn (deferred to the end of a multi-actor batch so all POVs land in the range,
   `3674-3680`, `1796-1800`).
-* **Guards:** not `Reset` (`5874`), service + theme present (`5875-5876`), no time-skip pending (`5879`),
+* **Guards:** not `Reset` (`5874`), service + theme present (`5875-5876`), no skip pending (`5879`),
   `IsEncounterActive` (`5887`), and — only when the adaptive flag is on — the acting character is `IsHavingSex`
-  (`5896`, a keyword heuristic).
+  (`5896`, a lexical heuristic).
 * **Ask:** one inference call, `AllowedEventIds = ["encounter-completed"]`, description = climax (male orgasm
   required) **or** interruption (`5914`).
 * **Gate 1 — confidence** ≥ `EncounterEndConfidenceThreshold` (0.70).
@@ -164,7 +169,7 @@ loop "returns new state objects that lose … encounter tracking fields" (`3588-
 
 ### A.6 Participation tracking, two tiers
 
-`CharacterEncounterState` (`AdaptiveScenarioState.cs:360-381`) carries `IsHavingSex` (sync keyword heuristic, set at
+`CharacterEncounterState` (`AdaptiveScenarioState.cs:360-381`) carries `IsHavingSex` (sync lexical heuristic, set at
 `3646`) and `IsHavingSexConfirmed` (async LLM, set by the semantic job at
 `SemanticInteractionAnalysisJobHandler.cs:299-320`). It gates the end detector (`5896`), the scene-image participant
 resolver (`SceneImageParticipantResolver.cs:163-165`), and the knowledge gate (`IntimateBehavioralTextBuilder`). The
@@ -238,188 +243,239 @@ behavioural constraint about what she knows. There is no "encounter number" or "
 
 **This is the most transferable single lesson in the file:** six of the tests that "encode the hard-won lessons"
 re-implement the logic they guard. The anchor bug and the retry bug are documented in prose by tests that would not
-fail if the production code regressed. The design must pin its guards against the real commit path (§D.2).
+fail if the production code regressed. The design's boundary pass must be pinned against `DramaStepOrchestrator`
+(§D.2).
 
 ---
 
-## B. Problems it solved that our design has not accounted for
+## B. Problems the legacy mechanism exposes that the design has not yet accounted for
 
-### B.0 First: the design as written and the decision as stated are not the same design
+### B.1 Idempotency — "idempotent" is stated as an adjective, not as a mechanism
 
-The design says a scene is *not* stored:
-
-> "**a scene is an interval the content reads, never a value the state stores** … delimited by facts and the clock"
-> — `FINISH-SYSTEM-DESIGN.md:49-50`
-
-and it rejects a scene id/counter explicitly:
-
-> "The alternative — a scene id or a scene-start fact that counts reset on — is a rounds object with extra steps
-> (A-38/A-40) and is rejected. If the operator later wants true per-scene counts, the cheapest form is a `scene-close`
-> fact *plus* a per-scene counter dimension reset by content, which is new state and must be its own decision."
-> — `:1276-1279`
-
-The stated decision (engine writes `scene-open`/`scene-close`, **one global counter reset on open**) is the second
-half of that sentence, taken. So the document needs an amendment before S1, and the amendment is not cosmetic: §A.1
-and §G.6 currently *forbid* the counter, and §A.1's three end boundaries (satiety, interruption, clock, `:52-57`) are a
-different rule set from "20-tick gap / separation / night's end".
-
-This document therefore treats **facts as fixed and the counter as the thing to argue about** (§D), because every
-legacy bug in §C.2 flows from the counter, and *none* of the ten problems below requires one.
-
-### B.1 Idempotency — a retried step must not open or close a scene twice
-
-**Problem.** If the boundary writer runs more than once for one story moment, the scene open/close sequence is
-corrupt: two opens (the second scene has no close), or a close for a scene that a retry reopened.
+**Problem.** If the boundary writer runs more than once for one story moment, the open/close sequence corrupts: two
+opens (the second scene has no close), or a close for a scene a retry reopened.
 
 **Legacy.** It has this problem because its detector is *not* a committed step: it runs per interaction, on every
-turn, and can re-run after a failure. The answer is a derived predicate plus a guard, not a key:
-`IsEncounterActive || CurrentTimeSkipPhase != None → return` (`RolePlayEngineService.cs:5687-5689`), and the
-`isNewEncounterStart` shape (`CurrentEncounterNumber > 0 && TurnsInCurrentEncounter == 0 && phase == None`) that the
-time-skip path consults before treating a turn as a fresh start.
+turn, and can re-run after a failure. Its answer is a derived predicate plus a guard, not a key:
+`IsEncounterActive || CurrentTimeSkipPhase != None → return` (`:5687-5689`), and the `isNewEncounterStart` shape
+(`CurrentEncounterNumber > 0 && TurnsInCurrentEncounter == 0 && phase == None`).
 
-**Pinned by.** `MultiEncounterTimeSkipTests.cs:304-337`, and only as a mirror (see §A.10).
+**Pinned by.** `MultiEncounterTimeSkipTests.cs:304-337`, and only as a mirror.
 
-**Ours today.** Nothing. The design never mentions retry. Both retry surfaces are real:
-`DramaStepOrchestrator` re-attempts a failed step under the **same** step index with a new attempt and a new step id
-(`:154-156`, `NextAttemptAsync` `:2720-2732`), and the projection drain re-projects a committed step
-(`:144-152`). The contradiction-repair loop re-renders and commits once, inside the same attempt (`:671-714`).
+**The design today.** It says the open is "**idempotent**, so a retried step does not open a second" (§A.1 `:64`) and
+the S1 pass "writes `scene-open`, **once** (a retried step sees the open scene and does not open a second)" (`:86-87`).
+That is a *property*, not a mechanism: nothing in the text says how the pass knows it is a retry, and the step does
+not carry that knowledge — **the retry is a new attempt of the same `StepIndex`** (`DramaStepOrchestrator.cs:154-156`,
+`NextAttemptAsync:2720-2732`), so "sees the open scene" is only true *if* the previous attempt committed, which it did
+not (a failed attempt is journaled as failed and never applied, `:2561-2574`). The two cases are different and the text
+conflates them:
 
-**Why our engine is already most of the way there.** Facts are authored in the commit and their ids come from the step:
-`CreateFactIdSequence(stepIndex)` returns `f{stepIndex}:{n}` (`:2551-2559`), and the commit is a single pure call at the
-end of the attempt (`StateCommitter.Commit`, `:889-890`, appended at `:1168`). A failed attempt is journaled as failed
-and its deltas are never applied (`JournalFailureAsync`, `:2561-2574`). So **a scene-open written as a commit-authored
-fact is idempotent by construction in a way no legacy guard could be**: a retry of the same step would produce the same
-fact id, and the previous attempt produced no fact at all.
+| Case | What actually happens | What the pass must do |
+|---|---|---|
+| attempt 1 **failed** before commit | no `scene-open` exists; attempt 2 re-runs the plan | open **once**, in attempt 2 — the idempotency comes from "there is no open scene", not from memory |
+| the commit succeeded but the **projection** lagged | the step is re-projected, not re-committed (`:144-152`) | write **nothing**; the boundary facts came with the commit |
+| **contradiction repair** re-renders | same attempt, one commit at the end (`:671-714`) | write once |
 
-**Smallest fix.** Write the boundary as a fact derived *at commit* (precedent: the engine already authors the milestone
-fact with `input.NextFactId()` at `StateCommitter.cs:407-430`), never from a detector outside the commit. Then the
-retry property is free. Pin it with one test that fails an attempt after planning, retries it, and asserts exactly one
-`scene-open` in the committed journal (§D.2, change 2).
+**Why the engine is already most of the way there.** Facts are authored in the commit and their ids come from the
+step: `CreateFactIdSequence(stepIndex)` returns `f{stepIndex}:{n}` (`:2551-2559`), the commit is a single pure call
+(`StateCommitter.Commit`, `:889-890`, appended at `:1168`). So a boundary written at commit **cannot** double-write
+for the same step: the second write would reuse the same fact id.
 
-### B.2 Double start — a start while a scene is open must be blocked, not counted
+**Smallest fix.** Keep the writer inside `StateCommitter.CommitCore` (the design says so), and add the one thing the
+text lacks: **a guard on the fact store** — before writing an open, assert no scene is open *for the pair* (§B.2), and
+before writing a close, assert one is. Then add the test that the design does not have: fail an attempt after
+planning, retry, and assert exactly one `scene-open` in the committed journal; then drain the projection and assert
+still one. This is the direct descendant of `isNewEncounterStart_False_During_AdvanceTime_Retry`, bound to the real
+commit path instead of a copy of the predicate.
 
-**Problem.** A start predicate that remains true after the start fires again on the next beat. Legacy's start
-predicate ("this interaction contains sexual content") is true on every sexual beat, so without a guard every beat
-would be encounter 1, 2, 3…
+### B.2 Double start — the rule is stated, the guard predicate is not
+
+**Problem.** The open condition must not fire again while a scene is open. Legacy's start predicate ("this
+interaction contains sexual content") is true on every sexual beat, so without a guard every beat is a new encounter.
 
 **Legacy.** `IsEncounterActive` is the guard (`:5687-5689`), and the Climax-entry path has a *second* guard for the
 same thing — "only capture when no encounter has started yet (guard prevents clobbering the index)" — with a
-`BlockedByGuard` log line (`:4757-4774`).
+`BlockedByGuard` log (`:4757-4774`). Two guards for one invariant is the shape of a bug that was hit twice.
 
-**Pinned by.** No production test. The guard exists, the log line exists, and `B059 … BlockedByGuard` in the source is
-the evidence that it was patched in after a real clobber (`:4772`).
+**Pinned by.** No production test; the `B059 … BlockedByGuard` source line is the scar (`:4772`).
 
-**Ours today.** Nothing — and the risk is worse than legacy's, because the design's own open condition is **monotone**:
+**The design today.** "the first intimacy-step for the pair **when no scene is open**" (`:64`) — correct as a rule, but
+**the predicate for "no scene is open" is never written**, and it is not free, because the identity is **global** while
+the close is **per pair**:
 
-> "**Open** | the first intimacy-tagged beat the pair plays while `together(wife, other)` | … |
-> `count(fact('intimacy-step', {a: wife, b: other})) >= 1`" — `FINISH-SYSTEM-DESIGN.md:54`
+```
+# what the pass must evaluate, from the facts it is already reading
+sceneOpenFor(a,b) := count(fact('scene-open',  {a,b})) > count(fact('scene-close', {a,b}))
+openGuard          := count(fact('scene-open',  {a,b})) == count(fact('scene-close', {a,b}))
+closeGuard         := count(fact('scene-open',  {a,b})) == count(fact('scene-close', {a,b})) + 1
+```
 
-`count(...) >= 1` is true for the rest of the session after the first intimate beat. A `scene-open` writer keyed on
-that expression would open a scene on **every subsequent step**.
+Two `count()` calls over facts already in state (`CelFunctions.cs:68-72`). Without the pair in the pattern, a
+`world.scene.number`-style global check ("is a scene open?") would let pair A's open suppress pair B's, and would make
+a close unattributable — which is exactly what `scene-open {a,b,...}` exists to prevent. The design's *facts* are
+pair-scoped (`:506-513`); only the *identity* is global (decision 10), and that is a deliberate, documented trade for
+the one-pair-per-scene case (`:103-104`).
 
-**Smallest fix.** Two conditions, both cheap, neither a counter field:
-1. the open is derived from *this step's* commit (the step committed an `intimacy-step` fact — not "the session has
-   one"), which is naturally once-per-beat and once-per-step;
-2. the invariant `count(fact('scene-open')) == count(fact('scene-close'))` is checked before writing an open (and the
-   mirror `count(open) == count(close) + 1` before writing a close), so a double open is impossible even if (1) is
-   mis-wired.
+**Smallest fix.** Write the predicate into §A.1 next to the rule, and use it in the pass instead of an
+"is a scene open?" flag. A test: two pairs in one session (a group scene's aftermath), pair A closes and pair B's
+scene stays open. Cheap, and it is the only thing that proves the scope is right.
 
-Both are two `count()` calls over facts already in state; no new state, no config. Pin with the alternation test
-(§D.2, change 1).
+### B.3 Anchor — the design's per-scene count is the correct fix for the legacy bug, and the lesson is why
 
-### B.3 Anchor confusion — length must be measured from the *open*, not the last boundary
+**Problem (legacy).** "How much has happened in this scene?" measured from the last boundary inherits the idle stretch
+before the scene, so a scene that begins later can close on its first beat.
 
-**Problem.** "How long has this scene run?" has two plausible anchors. Measured from the last boundary, a scene that
-begins several beats *after* the previous close inherits that idle time and immediately satisfies a minimum length,
-so it closes on its first beat. Legacy shipped that bug and fixed it.
-
-**Legacy.** `TurnsInCurrentEncounter` is zeroed at the **start** (both the detected and the reactivated path), with a
-comment that states the bug verbatim:
+**Legacy.** `TurnsInCurrentEncounter` is zeroed at the **start** (both start paths), with a comment that states the bug
+verbatim:
 
 > "Reset the encounter-length counter at the START of the encounter, not only at the boundary that ends one … if it
 > were only reset on a boundary it would instead measure 'turns since the previous boundary', so an encounter
 > beginning several turns after the last one would immediately satisfy the minimum and close in a single turn."
 > — `RolePlayEngineService.cs:5803-5809`, repeated at `:5838-5843`
 
-A second, independent anchor bug is recorded in the same block: the counter used to count *generated interactions*, and
-"a single multi-actor turn satisfies" four of them, "so encounters could never be held across turns"; it now counts
-**user turns** only (`:5890-5903`, `:3651-3662`).
+A second, independent bug in the same block: the counter counted *generated interactions*, and "a single multi-actor
+turn satisfies" four of them, "so encounters could never be held across turns"; it now counts **user turns** only
+(`:5890-5903`, `:3651-3662`). Two definitions of "length" in one field.
 
 **Pinned by.** `MultiEncounterTimeSkipTests.cs:380-402` (mirror).
 
-**Ours today.** **Nothing.** The design has three `since()` anchors already and never says which is which:
+**The design today — solved, and for the right reason.** Decision 9 replaces every scene-scoped count with
+`count(fact('finish', {scene: world.scene.number}))`, which is anchored by construction: the `scene` arg is stamped
+from the scene's own open, so there is no "reset" to get wrong and no "last boundary" to inherit from. The her-finish
+first/subsequent ladder (`:266-269`), the intensity formula's escalating/diminishing terms (`:1730-1749`), and the
+analyser all read it. **The legacy anchor lesson is the argument for decision 9, not against it.**
 
-| Anchor in the design | Expression | Used for |
-|---|---|---|
-| the refractory clock | `since(fact('finish', {a: other}), none: 9999)` (`:170-171`) | his readiness |
-| the ladder's step wait | `since(fact('intimacy-step', …code…), none: 9999) >= 10` (`:85`) | gate between rungs |
-| the build to a finish | `since(fact('finish', {a: wife}), none: 9999)` (`:1477-1478`) | the intensity formula |
+Two things the lesson still asks for, and the design does not say:
 
-There is no scene-length expression anywhere (verified: zero hits for "length", "minimum", "hysteresis" in the scene
-sense), so whichever guard someone writes in S4 will pick an anchor by accident.
+1. **What "length" means now, and that it is reporting only.** With an evented boundary there is no length *input* —
+   which is the correct answer, and it should be written down so nobody reintroduces one: a scene's size is **beats**
+   (`ΔStepIndex` between open and close) and **acts** (`intimacy-step`/`finish` facts inside it), derived by the
+   analyser, never a CEL input and never a stored counter.
+2. **The one anchor that is deliberately *not* scene-scoped, and must stay that way:** the refractory predicate
+   `since(fact('finish', {a: other}), none: 9999)` (`:170-171`) is per-pair across scenes — a cooldown does not reset
+   because a scene closed. If someone "fixes" that to `scene: world.scene.number`, refractory would reset every scene
+   and the two-finishes-in-a-night claim dies. One sentence in the design prevents it.
 
-**Smallest fix.** Name one derived expression — `sceneAge = since(fact('scene-open'), none: 9999)` — and state in the
-design that **no other `since()` may be used as scene age**. Any minimum-length guard uses `sceneAge`; the refractory
-and ladder waits keep their own anchors. Pin with the anchor test plus the negative control (§D.2, change 3).
+**Test (the design has no equivalent today):** a two-scene run whose **second** scene's first her-finish takes the
+*first*-finish branch (`set`, not `add`) — the exact case the legacy bug produced, expressed in scenes rather than
+turns.
 
-### B.4 Boundary detection quality — pure derivation splits real scenes and merges separate ones
+### B.4 Boundary quality — an inferred boundary needs a detector; an evented one needs reliable events
 
-**Problem.** A scene is not a time interval. A long pause mid-scene (one beat with a 40-minute duration, or a
-conversation that stops and restarts) and a move to another room together are *one* scene; a quick separation and
-return is *two*. A purely derived rule gets both wrong, and the errors are silent.
+**Problem.** If "the scene is over" is inferred from prose, the engine needs a probabilistic detector and its whole
+support geometry. If it is declared by an event, the question changes: *are the events real, and is the close
+idempotent?*
 
-**Legacy.** It went to a semantic detector with a confidence threshold — and the inference prompt is the best evidence
-of how ambiguous the surface features are:
+**Legacy.** It inferred. The inference prompt is the best evidence of how ambiguous the surface is:
 
 > "The mere mention of sex, a sexy comment, building tension, or a brief non-erogenous touch (shoulder, arm, hand, hip,
 > waist) is NOT enough — actual sexual contact must have occurred" — `RolePlayEngineService.cs:5722`
 
-On top of that it needed: a second threshold for the end, a keyword hard-gate on the evidence span (`6008`), a
-minimum length in resolved turn budget (`5996`), an explicit-keyword fallback for re-activation (`5799`), and an
-eight-dimension prose definition of "the encounter is over" (`5914`). **And it still did not control scene length:**
-"encounter spans varied 2–10 turns uncontrolled" (backlog.md:136, B-085).
+**Which of its guards exist only because the boundary was inferred, and whether an evented boundary needs them:**
 
-**Pinned by.** No test can pin "the boundary is right"; the evidence is the ticket history (B-059, B-082, B-085) and
-the operational reports in `specs/028-encounter-start-detection/debug-findings*.md`.
+| Legacy guard / part | Why it exists | Needed now? |
+|---|---|---|
+| semantic start detector + 0.70 threshold (`:5678-5773`) | decide whether prose crossed from flirtation into sex | **no** — the `intimacy-step` fact is the crossing |
+| lexical pre-gate before the LLM call (`:3632`) | don't pay for inference on every interaction | **no** |
+| end detector + 0.70 threshold (`:5872-5947`) | decide whether prose says it is over | **no** — the four triggers are facts/state |
+| evidence-span keyword hard-gate (`:6005-6015`) | keep the model from asserting an event the text does not show | **no** — a fact is its own evidence |
+| `IsCharacterHavingSex(actor)` gate (`:5896`) | don't ask about a character outside the encounter | **no** — the fact names the pair |
+| minimum-length turn guard (`:5985-6003`) | an inferred boundary fires early and on vibes | **no** — and with no length input there is nothing to suppress (§B.3) |
+| reactivation keyword fallback (`:5790-5829`) | a missed transition would freeze the machine | **no** — if nothing is open, the next intimacy beat opens |
+| four-leg time-skip + interlude (`:1576-1765`) | manufacture the non-sexual gap the **start** detector needs to see | **no** — §B.7 |
+| `DetectionEvidence` / `LastEncounterEvidenceSpan` (`EncounterSummaryRecord.cs:42-48`) | the boundary left no typed trace, only a quotation | **no** — `scene-close.reason` is typed; the prose is in the journal |
+| per-character summary as the only memory (`:6106-6214`) | nothing else recorded that a scene had happened | **no** — the facts are the record |
 
-**Ours today.** Pure derivation, with no fallback and no measured threshold:
+Read the right column top to bottom: **the entire legacy mechanism except one guard is a cost of inference.** Six
+bug-fix tickets, eleven state members, six columns and two services collapse to "write a fact when an event is
+committed" once the boundary is evented — which is what decision 10 does.
 
-> "**End: satiety** … "the finish family's `interest` reads arousal, so it *self-collapses*; no gate, no fact, no
-> counter"; "**End: interruption** … `present(...)`/`together(...)` false, or those facts"; "**End: clock** …"
-> — `FINISH-SYSTEM-DESIGN.md:55-57`
+**The design today.** Evented, with the four triggers at `:64-68` and `:509`. Three of the four are already facts in
+the pack (`left`/`moved` ⇒ `not together`; `near-discovery`/`boundary-asserted`/`advance-refused`;
+`EndsEncounter` at `Storylet.cs:23`). The fourth — **satiety — is a state, not an event**, and it is where legacy
+inference had genuine value: it could end a scene when nothing happened. The design's answer is an authored predicate
+(`SceneSatiety.Expr`), which is the right shape; §B.5 is about its contents.
 
-**The 20-tick rule does not survive contact with the pack.** Every one of the 145 storylets declares `gap: 0-0`, and
-their durations are `5-10 (8), 10-20 (39), 10-25 (30), 15-30 (36), 15-40 (32)` — a mean of **19.7 story minutes,
-with no gap between beats at all** (`content/drama/Storylet/*.md`; `WorldAdvancer.AdvanceMinutes` draws
-`duration + gap`, `WorldAdvancer.cs:198-228`). Consequences, in order of severity:
+**Where inference was needed for something events cannot give us — the honest list:**
 
-1. A "20-minute gap" is **one average beat**. Since the clock only advances by playing a beat, "20 minutes without
-   intimacy" *is* "one non-intimate beat". The rule is a beat counter wearing a clock's clothes — and A-40 forbids
-   counters as causes ("No step count, turn count, or threshold gate makes a storylet eligible", `ARCHITECTURE-V2.md:128`).
-2. A scene whose beats pause the world (tempo `Pause`) still advances the clock, because `WorldAdvancer` does not read
-   tempo at all — the comment in `TempoBounds.cs:19-28` says duration+gap replaced tempo precisely because tempo
-   "carries NO minutes". So there is no "held" clock for a gap rule to notice.
-3. A large single-beat jump is not representable today: no storylet has a duration above 40 minutes, and there is no
-   "advance the clock without a beat" operation. A time skip is either many beats or the timeline's end.
+| What inference could do | Why events do not | Our answer |
+|---|---|---|
+| end a scene when the tension dies with no incident | "spent" is a state; there is nothing to observe | `SceneSatiety.Expr` — **but see §B.5: its default has a dead term** |
+| quote the moment it ended, for the aftermath beat | it had no typed trace | the prose is journaled per step; `scene-close.reason` carries the typed why |
+| recognise an emotional ending ("she pulls away inside herself") | that is a fact in our model | `boundary-asserted` / `self-reclamation` / `advance-refused` exist; content must commit them (coverage, not mechanism) |
 
-**Smallest fix.** Do not add a timer. Use the three boundaries the design already has (satiety, interruption, clock)
-and add only the two things legacy proved are necessary: a **minimum scene length** so a scene cannot be born and
-closed in one beat (`sceneAge >= N` on the close, not a maximum on the open), and a **reason argument on the close**
-so the rule that fired is durable and auditable. If a backstop is still wanted, express it as a storylet precondition
-over the clock (`sceneAge >= N` on a close beat), never as an engine `if`: the threshold then lives in the pack, a
-change is a pack bump, and it stays attributable — whereas a code constant would be a new literal in a Drama path
-(the F1-F6 no-fallback scanner at `DreamGenClone.Tests/Architecture/FallbackScanner.cs` would not catch it, but
-B-176's rule is stricter than its scanner).
+So the residual is **content coverage**, not engine capability: a scene that nothing ends stays open, and that is a
+diagnostic (an analyser warning) rather than a reason to reintroduce a detector.
 
-### B.5 Per-encounter memory — is the scene the unit of memory, or only of counting?
+### B.5 Satiety — the predicate is authored as "content", placed in code, and half of it is dead
 
-**Problem.** A scene boundary that keeps nothing means the engine can tell you a scene ended but not what happened in
-it. Legacy treats the encounter as the unit of memory, in four linked places.
+Three separate defects in one predicate, all visible from the design's own text and the design's own evidence.
+
+**1. It is called content-authored and placed in code.** Decision 10 says "**satiety** — a content-authored state
+predicate" (`:37`); §A.1 says "one authored state predicate (`SceneSatiety.Expr`, **beside the engine's constants**)"
+(`:71-72`); S1 says "One `SceneSatiety.Expr` **constant** beside `FinishBands`" (`:1261`). Those are three different
+provenances. The design has a precedent for exactly this shape — `FinishBands`: one constant set, a vocabulary that
+documents it, and a unit test binding the two (§B.6 of the design). Either satiety is that, or it is pack data; it
+cannot be "content-authored" and a code constant at once.
+
+**2. Its second conjunct is always true, because his arousal is never written.** The default is
+
+```
+agent(wife).affect.arousal <= 20 and agent(other).affect.arousal <= 20
+```
+
+and the design's own §A.4 says of the same dimension: *"`agent(other).affect.arousal` is written by **zero**
+storylets (verified: 0 hits for `agent(other).affect.arousal` across 145 storylets; the wife's appears in 63)"*
+(`:190-192`). So the term is **inert for the whole session**: genesis samples `affect.arousal` once
+(`GenesisDraftBuilder.SampleDimensions`, `:423-450`; the dimension is writable by `Genesis` in the pack), and after
+that no beat moves it. The predicate is therefore a constant in the second conjunct, and which way it fails depends on
+the seed the operator never chose:
+
+| his seeded arousal | what the predicate actually does |
+|---|---|
+| ≤ 20 | reduces to **her arousal alone** — `and` is transparent, "both spent" is not implemented |
+| > 20 | the conjunct is permanently false, so the **arousal clause can never fire** — the scene closes only on oversensitivity or another trigger |
+
+Either way, the design's own argument applies unchanged: *"A gate on a never-written dimension is a guaranteed
+ineligibility"* (`:193-194`) — here it is a guaranteed ineligibility *or* a guaranteed transparency, decided by a genesis
+draw. S4 plans the first "his state" writes (`:1180-1182`), which is the earliest the term can mean what it says.
+
+**3. "and" vs "and/or".** Decision 10 says the predicate is a *content-authored* thing; §A.1's default joins the two
+arousal terms with `and`, and decision 10's prose says "both below an authored arousal floor and/or her oversensitivity
+above an authored ceiling". The `and` is the safe reading (spent is conjunctive); the `and/or` is not, and with an
+inert male term an `or` is worse still: `agent(other).affect.arousal <= 20 or <her term>` is **true on the first step
+of every scene** whenever his seed is ≤ 20, so the scene would close as soon as it opened.
+
+**Legacy comparison.** Legacy's end description required the **male** to orgasm ("the female orgasming alone does NOT
+end the encounter; the male must reach ejaculation", `:5914`) — it was careful about exactly the asymmetry the default
+currently gets wrong.
+
+**Smallest fix, before S1.** Write the predicate once, in the pack, and state which terms are live at which stage:
+
+```
+# SceneSatiety — authored (pack), evaluated by the engine boundary pass
+# S1-S3: the her-side predicate alone, because agent(other).affect.arousal has no writer until S4
+agent(wife).affect.arousal <= 20 or agent(wife).affect.oversensitivity >= 75
+
+# S4, once his-state writes land: the intended "both spent" clause, scoped to the arousal term only
+(agent(wife).affect.arousal <= 20 and agent(other).affect.arousal <= 20)
+or agent(wife).affect.oversensitivity >= 75
+```
+
+and pin it with the test pattern the design already uses for `FinishBands`: the documented value equals the
+evaluated constant, and a step at (wife arousal 25, oversensitivity 0) does not close while a step at (20, 0) does.
+One test also kills the dead-term class: assert that every dimension the predicate reads has at least one writer in
+the pack (the design already computes such reachability for the finish family).
+
+### B.6 The closed scene keeps nothing — decide that, do not default into it
+
+**Problem.** A scene boundary that keeps nothing means the engine can say a scene ended but not what happened in it.
+Legacy treats the encounter as the unit of memory in four linked places.
 
 **Legacy.** `EncounterSummaryRecord` per character per boundary → template + async LLM enrichment → injected as
-"Recent Encounter Memories" → and used as a **knowledge gate** (pre-encounter she cannot describe his body; post-
-encounter she compares him to her husband: `IntimateBehavioralTextBuilder.cs:174-201, 254-269`). The memory is a real
-behavioural input, not decoration.
+"Recent Encounter Memories" → and used as a **knowledge gate** (pre-encounter she cannot describe his body;
+post-encounter she compares him to her husband: `IntimateBehavioralTextBuilder.cs:174-201, 254-269`). The memory is a
+real behavioural input, not decoration.
 
 **Cost, measured in the legacy's own tickets.** One enrichment call per character per boundary, asynchronous, so
 timing decides whether the next prompt sees it:
@@ -428,193 +484,145 @@ timing decides whether the next prompt sees it:
 > design**" — `specs/028-encounter-start-detection/fix-plan.md:101-109`
 
 plus the 4000-char cap that exists because a 35K reasoning dump "ballooned the Recent Encounter Memories slot to 81K
-chars" and the prompt to 149K (`RolePlayMemoryOptions.cs:44-53`), plus four separate contamination findings
-(reasoning leaks, POV confusion, fabricated memories of an absent character, index ranges spanning the whole session:
-`debug-findings-5902dc74.md:60-107, 169-186`).
+chars" and the prompt to 149K (`RolePlayMemoryOptions.cs:44-53`), plus four contamination findings in one session
+(`debug-findings-5902dc74.md:60-107, 169-186`).
 
-**Ours today.** Facts *are* the memory, and prose memory is thin by construction: the writer sees the previous step's
-scene + close (`DramaStepOrchestrator.cs:1499-1527`) and a history window of `{steps: 12, hours: 6}`
-(`timeframe.campground.md` payload; `ViewBuilder.cs:306-340`). There is no summary mechanism and the design proposes
-none — `encounter-sated` is "analytics/aftermath only — never a gate" (`:431-432`).
+**The design today.** Facts are the memory, and prose memory is thin by construction: the writer sees the previous
+step's scene + close (`DramaStepOrchestrator.cs:1499-1527`) and a history window of `{steps: 12, hours: 6}`
+(`timeframe.campground.md`; `ViewBuilder.cs:306-340`). There is no summary mechanism and the design proposes none —
+correctly, for this sub-system: everything it must remember is a fact (`first-finish`, the per-scene finish count,
+`arc.affair`'s `count(intimacy-step) >= 3`).
 
-**Is it a gap for the Drama engine? Not for the finish design.** Everything the finish sub-system needs to remember is
-a fact it already reads: `first-finish` (the door), `count(fact('finish'))` (second-vs-subsequent), `arc.affair`
-(`count(intimacy-step) >= 3`). Those survive reloads, are queryable and are journaled — none of which a summary text
-is. The one thing facts cannot do is prose recall ("she remembers how it felt"), and the design's honest position
-(§A.1.2, §G.6) is that prose recall is not this sub-system's job.
+**Is it a gap?** Not for the finish sub-system, and the answer does not depend on time. What the scene boundary now
+leaves behind is: **two facts, a reason, and the `scene` stamp on every finish inside it** — and that is *more* than
+legacy's identity (which left an index range that needed resetting). The one thing it does not leave is prose recall,
+and the design's honest position is that prose recall is not this sub-system's job.
 
-**Smallest version, if the operator wants it later.** A `scene-close` fact with `reason` is already the unit; add a
-`scene-summary` **as a Director-panel artifact generated on request** — never in the step path, never a gate, never a
-prompt slot until a measured session shows role inconsistency that facts cannot explain. The trigger to revisit is
-stated in §D.3.
+**Smallest fix.** Say it in the design as a decision (three lines, §D.2 change 3), so the next reviewer does not
+"complete" it by adding a summary job. If a prose memory is ever wanted, it is an artifact generated on request or in
+a maintenance pass — never on the step path, never a gate.
 
-### B.6 Interludes and time skips — what happens to scene state across a skip
+### B.7 The time-skip machine exists to serve the inferred detector
 
-**Problem.** The campground timeframe is fourteen days (`spanMinutes: 20160`, `timeframe.campground.md`). A scene
-that ends on day 2 and a scene that begins on day 9 must not be one scene, and the engine must not *invent* a scene
-in between.
+**Problem.** Legacy's time-skip machine has four legs. Why? Because its start detector only fires on a **non-sexual →
+sexual transition** — the state machine's own comment says it outright:
 
-**Legacy.** A four-leg machine (`CloseScene → AftermathCoupleInteraction → AdvanceTime → ScenarioInterlude → None`,
-`RolePlayEngineService.cs:1576-1765`) with the interlude deliberately slowed so it clears only after the turn's
-interactions exist (`1802-1820`). It produced four recorded bugs: both directives fired in one turn
-(`debug-findings-5902dc74.md:9-22`), the aftermath fired three interactions late (`:25-39`), the interlude was skipped
-when the user was steering (`1616-1634`), and the state had to be persisted synchronously to survive between the legs
-(B-057, backlog.md:208).
+> "the semantic 'encounter-started' detector only fires on a non-sexual→sexual TRANSITION. After an encounter boundary
+> … if the model continues with explicit sexual content instead of a non-sexual gap, the detector correctly reports
+> 'no transition' — but the state machine would then freeze (no new start → no boundary → no aftermath). Re-activate
+> the encounter via the explicit keyword heuristic in that specific post-boundary case." — `RolePlayEngineService.cs:5792-5798`
 
-**Pinned by.** `ScenarioInterludeTests.cs` (real for `ResolvePromptPhase`, mirror for the branch), and the B-057 plan.
+So the interlude is not a narrative feature; it is **a manufactured non-sexual gap so the detector can see a
+transition.** Four bugs came with it: both directives firing in one turn (`debug-findings-5902dc74.md:9-22`), the
+aftermath firing three interactions late (`:25-39`), the interlude skipped when the user was steering
+(`RolePlayEngineService.cs:1616-1634`), and the state needing synchronous persistence between legs (B-057).
 
-**Ours today.** **Nothing — and the problem is different.** There is no "advance time" verb in the Drama engine: the
-clock moves only inside `WorldAdvancer` while playing a beat. So a 14-day timeframe cannot be *skipped*; it can only
-be walked at ~19.7 minutes per beat (≈1,022 beats), and the shipped `autoPlay.maxSteps` is **12**
-(`content/drama/EngineSettings/engine.md`), i.e. ~4 hours of story per session and ~85 sessions for the campground
-span. Two consequences the design has not stated:
+**The design today.** There is no transition to detect: a `scene-open` fires on the first intimacy-step after a close,
+because "no scene is open" is a fact, not a transition. **The interlude therefore has no purpose** — there is no gap to
+manufacture and nothing to re-arm. What remains is not temporal but structural: *what closes a scene when nobody
+leaves and no interruption lands?* Content satiety (§B.5) or an explicit end. If neither fires, the scene stays open,
+and that is a coverage problem with a diagnostic — not a reason to bring the machine back.
 
-* a scene boundary at "night's end" needs a definition of night — `world.clock.day` changes at midnight
-  (`WorldAdvancer.DayOf`, `:70-73`), so "the same night" is a clock fact and can key a boundary without new state;
-* a scene must not survive a **day** boundary, and nothing in the design says that today.
+### B.8 The identity is the right shape, but its plumbing is six sites, not two
 
-**Smallest fix.** One sentence in the design plus one predicate: a scene closes when the committed step's clock crosses
-a day boundary (`world.clock.day` differs from the open's day — read via `since`, or by closing at the last step of a
-timeline whose `endBehavior` is `OfferExtend`), with `reason: clock`. No interlude turn, no second state machine. Pin
-with a two-day headless run: two opens, one close at the midnight beat, no scene spanning midnight.
+**Problem.** A scene identity that content reads must be *readable* and must *survive replay*. Legacy's identity was an
+index into a mutable list; it needed four columns and two restore paths (§C.3). The design replaces it with
+`world.scene.number` — the right idea — but the design names two of the six places it must exist.
 
-### B.7 Interaction index vs tick anchor — and why our clock is not the anchor either
+**What the design names** (§B.1.1 `:429-442`): a `DimensionDefinition` payload, and "one line in
+`DimensionRegistry.Resolve` under the existing `world` root (`path is "scene.number"`)".
 
-**Problem.** A boundary needs an ordering anchor and a duration anchor. Legacy had only the interaction index (its
-"turns"); the index is monotone, cheap, and wrong as soon as the list is filtered.
+**What the code actually requires** (verified in the tree):
 
-**Legacy.** The interaction range `[StartInteractionIndex, EndInteractionIndex]` is the encounter's identity
-(`EncounterSummaryRecord.cs:50-62`), chosen because "interactions are stored as a `List<RolePlayInteraction>` inline in
-`Sessions.PayloadJson` — **no sequential index column**" (`B-058-encounter-memory-knowledge-gating.md:116`). The index
-then had to be persisted (B-059 Issue 1), reset after every boundary (`:6064-6067`), and restored around replay
-(`:3548-3571`).
+| # | Site | Why it is required | Named in the design? |
+|---|---|---|---|
+| 1 | `content/drama/DimensionDefinition/*` | the payload; `DimensionOwner.World` exists (`PayloadEnums.cs:10`) and `writableBy: []` is legal (the validator requires the field, not a non-empty list, `PayloadSchemaValidator.cs:208-209`) | **yes** |
+| 2 | `DimensionRegistry.Resolve` | otherwise V-001 rejects the path: `"world" => path is "clock.minute" or "clock.hour" or "clock.day"` (`DimensionRegistry.cs:74`) | **yes** |
+| 3 | `DramaState` | there is no field to hold it: the state has `WorldClock Clock` only (`DramaState.cs:35`), and `WorldClock` is `{ Minute }` (`:4`) | no |
+| 4 | `ICelState` + `StateCelView` | the evaluator reads through the view; `StateCelView` exposes `ClockMinute` only (`:47`) | no |
+| 5 | `CelEvaluator.EvaluateWorld` | **it is a separate hardcoded switch** that throws for any path but the clock: `_ => throw RuntimeError($"unknown world path '{path.DottedPath}'.")` (`CelEvaluator.cs:434-443`) | no |
+| 6 | `StateCommitter.Compose` | the delta applier's `switch (path.Root)` has cases for agent/dyad/couple/reason and `default: throw RuntimeError($"delta path '{update.Path}' has no committer for root '{path.Root}'.")` (`StateCommitter.cs:606-676`) | no |
 
-**Ours today.** Every fact already carries `StepIndex` and `ClockMinute` (`DramaState.cs:19-25`), so no index argument
-is needed at all. But the clock is **not independent of beats**: it advances by `duration + gap` per beat
-(`WorldAdvancer.cs:198-228`), and every gap in the pack is 0-0. So:
+Sites 3-6 are the difference between "the content has a number" and "the content reads a number that replay
+reproduces". Site 5 is the one that bites first: the registry change makes the path *valid*, and the evaluator then
+throws at evaluation — a runtime error inside a precondition, which the design itself notes the selector does not
+catch (`:367-370`).
 
-* **ordering** → use `StepIndex` (monotone, unique per step, survives replay);
-* **duration** → use `ClockMinute` (real story minutes, drives `since`);
-* **do not** treat the clock as "wall time that passes while nothing happens" — nothing passes between beats in the
-  current pack.
+**Smallest fix — the cheaper identity is a derived one.** The number does not have to be stored:
+`world.scene.number := count(fact('scene-open'))` at evaluation time. That needs sites 2 and 5 only (and site 4 if the
+count is not readable from the view), has no state, no delta, no replay question, and is exactly as much an identity as
+the stored version — a scene's number *is* how many scenes have opened. It also cannot desynchronise, which is the
+design's own stated reason for preferring an identity over a reset counter (`:78-80`). If the stored form is kept
+instead, sites 3-6 must be in S1's file list, and the S1 "Scene identity" test must include a **replay** of a session
+with two scenes (the current test says "replaying a step does not open a second scene", which is a different
+assertion).
 
-**Smallest fix.** The facts stay argument-free on this axis: `scene-open`/`scene-close` get no index/number argument,
-and the analyser reports length as **both** `ΔStepIndex` (beats) and `ΔClockMinute` (minutes) so a divergence is
-visible. If the two ever disagree (a montage storylet with a long duration), the panel shows both rather than picking
-one silently. This is the direct answer to legacy's one-anchor problem: we have two anchors, so we must say which one
-answers which question.
+### B.9 A finish committed with no open scene is undefined
 
-### B.8 One number, two formulas (the guard-patch history B058/B059 hints at)
+**Problem.** `finish` is `Observable` and extraction-reachable; the design's extraction rules stop it from guessing
+`place`/`act`/`register`/`scene` (`:460-463`), but nothing stops an extracted `finish` in a step with **no open
+scene** (a prose finish after the pair separated, or a first beat that the ladder did not open). The boundary pass
+stamps "the current `scene` number" (`:87-88`) — and there is none.
 
-**Problem.** `CurrentEncounterNumber` is written by three different formulas for three different meanings:
-`GlobalEncounterCount + 1` at start (`:5834`), `GlobalEncounterCount + 1` at Climax entry (`:5404`), `++` at a
-boundary (`:6027`), `0` when leaving Climax (`:5416`). After a boundary the field holds "completed + 1" while
-`IsEncounterActive` is false; `AdvanceTime → None` then re-arms active **without touching the number** (`:1710-1711`),
-so the next encounter's number is whatever the boundary left behind. The invariant "number = completed + 1 iff active"
-holds only because two independent paths happen to agree.
+**Legacy.** It had the same shape: the reactivation fallback (`:5799-5811`) could re-enter an encounter without a
+start detection, so the "start" and the first sexual content were not the same moment, and the start index had to be
+corrected twice (B-059 Issue 1, `BlockedByGuard`).
 
-**Legacy evidence.** Six tickets in one mechanism: B-057 (state race), B-058 (memory + range indices), B-059
-(semantic start, start-index persistence, start-index reset after boundary), B-082 (stuck encounter / reactivation
-fallback), B-171 (two hardcoded 0.70 thresholds), debug-088 (counter counted interactions, so the minimum length never
-held) — `backlog.md:208-210, 222, 261`; `RolePlayEngineService.cs:5989-6003`. The source comments name the patches:
-`B058 EncounterStartIndex_ClimaxEntry` (`:4766`), `B059 … BlockedByGuard` (`:4772`), `B059 EncounterStartIndex_
-ResetAfterBoundary` (`:6065`), `B057Trace` at four points (`:6021-6072`).
+**Two concrete holes, both cheap to close:**
+1. **stamp value when no scene is open** — `0` (and the analyser reports "finish outside a scene" as a deviation), or
+   the pass opens a scene for a finish too. Pick one; a **null/0 stamp read by `count(fact('finish', {scene: 0}))`
+   would silently count every orphan finish as scene zero.**
+2. **a step that both opens and finishes** — the pass's internal order is load-bearing: increment `world.scene.number`
+   and write `scene-open` **before** stamping `scene` on the step's finishes (`:86-88` says (iii) then (iv); make it
+   normative and test it). A step that commits an `intimacy-step` and a `finish` together is legal content (a finish
+   on the opening rung), and the stamp must be the new number, not the previous one.
 
-**Ours today.** Nothing (one counter is proposed, not three fields — but the design does not say what the counter
-*means*, and the moment it is used for both "which scene is this" and "how many scenes have there been" it becomes the
-legacy field).
+**Smallest fix.** One sentence for the stamp, one ordering sentence, and two assertions in the S1 identity test.
 
-**Smallest fix.** The fact store makes the field unnecessary: `count(fact('scene-open'))` **is** the number, derived
-at read time; `count(open) > count(close)` **is** "a scene is open". One fact type, one accumulator, no invariant to
-maintain and no second writer to disagree. If a stored number is still wanted for the panel, it must be computed from
-the counts, never stored alongside them (§C.2).
+### B.10 Visible failure — credited, with one addition
 
-### B.9 An index into a mutable list is a bug waiting for a filter
+Legacy's decline paths are logs (`:5727-5769, 5999-6014`), and its two explanatory fields are `[JsonIgnore]` (`:191,
+:195`), so after a reload the panel cannot explain yesterday's session. **The design is already better:** it puts a
+typed `reason` on the close (`:509`) and the commit journals every fact with provenance, step and clock
+(`StateCommitter.cs:36-56`). The one addition worth making: the analyser must print a scene section for **every** run,
+not just runs with finishes, and it must name the reason — otherwise a scene that ends by separation and a scene that
+never ended look the same in a transcript.
 
-**Problem.** Legacy's encounter range is an index into `session.Interactions`, and that list has excluded entries
-inserted and removed at runtime (the time-skip instruction is `IsExcluded = true` after its turn, `:1822-1827`). Any
-reader that filters before skipping disagrees with a reader that skips before filtering.
+### B.11 Legacy problems the design already avoids (recorded so they are not re-imported)
 
-**Legacy — and the bug is in the tree today.** The engine builds the per-character template text by filtering *first*:
-
-```csharp
-session.Interactions.Where(x => !x.IsExcluded).Skip(startInteractionIndex).Take(rangeCount)   // :6143-6148
-```
-
-while `startInteractionIndex` was recorded against the **unfiltered** list (`startInteractionIndex =
-session.Interactions.Count`, `:5837`). The job handler does the opposite and is correct:
-
-```csharp
-session.Interactions.Skip(record.StartInteractionIndex).Take(rangeCount).Where(x => !x.IsExcluded)  // :323-328
-```
-
-The same off-by-N was diagnosed once already — "`BuildEncounterCompletionPrompt` selects interactions from the full
-session list" and the fix was to filter by character (`debug-findings-5902dc74.md:169-186`); the indexing convention
-was never reconciled, and the test that "pins" it (`EncounterEnrichmentPromptTests.cs:69-96`) pins only the handler.
-
-**Ours today.** Not applicable by construction: a fact carries its own step and clock, and a check against the journal
-is a range query on `StepIndex`, not a position in a filtered view. **The lesson is to keep it that way**: no boundary
-state may be an index into a list that the engine filters.
-
-**Smallest fix.** Record it as a non-goal: "no scene field is an index; scene identity is the `FactId`, scene order is
-`StepIndex`, scene age is `since`." That sentence in the design prevents the class.
-
-### B.10 Detection failure must be visible, not logged
-
-**Problem.** When a detector silently declines, the session looks fine and the state is wrong. Legacy's failure modes:
-inference throws → one `LogWarning` and a debug event (`:5727-5753`); non-success → another (`:5755-5769`); below
-threshold → `LogDebug` "no detection" (`:5827`); boundary rejected by the keyword gate → `LogWarning` and state
-unchanged (`:6010-6014`); below minimum length → `LogDebug` (`:5999`).
-
-**Legacy's mitigation is partial and instructive.** It keeps the *last* detection's prompt and raw response in memory
-for the panel (`EncounterDetectionResult`, `:383-400`; `RolePlayWorkspace.razor:11413-11449` "View Prompt / Response"),
-and writes `EncounterDetectionFailed` / `EncounterBoundaryDetectionFailed` debug events to a durable table
-(`SqlitePersistence.cs:845-864`). But the fields are `[JsonIgnore]` (`:191, :195`), so **after a reload the panel shows
-nothing** — the explanation of "why did it think that" survives only as debug events, not as state.
-
-**Ours today.** Better, if we use it: every committed fact is journaled with provenance, step and clock, and the
-commit reports a `CommitStep` list (`StateCommitter.cs:36-56`). A `scene-close` with a `reason` argument is
-self-documenting in the panel and the analyser; a declined close needs the same treatment (the panel already shows
-failed candidate preconditions, so a "close candidate rejected: `sceneAge < 20`" line is free).
-
-**Smallest fix.** Put the reason **in the fact**, not in a log: `scene-close.reason ∈ {satiety, separation, clock,
-completed, operator}`. Then "why did the scene end" is answerable from the journal forever, and the analyser's scene
-section is a `group by reason`.
-
-### B.11 Legacy problems our design already avoids (recorded so they are not re-imported)
-
-| Legacy problem | Why we do not have it | Evidence |
+| Legacy problem | Why the design does not have it | Evidence |
 |---|---|---|
-| An encounter is "active" before any sexual content (AdvanceTime → None re-arms at the instruction turn, so the encounter includes the non-sexual opening; the end detector cannot fire until a sexual keyword appears) | our open is derived from the intimacy fact committed by the step itself | `RolePlayEngineService.cs:1710-1712`, `:5896` |
-| A threshold in code with a hidden default (`?? 0.70m`) | no threshold at all — the boundary is deterministic | backlog.md:261 (B-171) |
-| A boundary that only *suggests* closure via a prose directive, so length is not controlled (2–10 turns) | our boundary suppresses eligibility, which is a mechanical effect, not a sentence | backlog.md:136 (B-085); `RolePlayEngineService.cs:1645-1719` |
+| An encounter is "active" before any sexual content (AdvanceTime → None re-arms at the instruction turn, so the encounter includes the non-sexual opening; the end detector cannot fire until a sexual keyword appears) | the open is the intimacy fact committed by the step itself | `RolePlayEngineService.cs:1710-1712`, `:5896` |
+| A threshold in code with a hidden default (`?? 0.70m`) | no threshold at all — the boundary is evented | backlog.md:261 (B-171) |
+| A boundary that only *suggests* closure via a prose directive, so length is not controlled (2–10 turns) | the close is a committed fact; the engine can suppress eligibility on it | backlog.md:136 (B-085); `RolePlayEngineService.cs:1645-1719` |
 | Two memory renderers with different filters (`LlmSummary != null` vs `ActiveSummary`) | one fact store | `SessionMemorySlot.cs:47-50` vs `RolePlayContinuationService.cs:1467-1490` |
 | A counter that gates an outcome (the 0.70 single-event gate) | facts and state only | backlog.md:265 (B-175: "the baseline NOT to repeat") |
+| A session-wide scene-ness (`CharacterEncounterStates.Clear()` at every boundary) | the facts are pair-scoped (only the identity is global) | `RolePlayEngineService.cs:6042`; design `:506-513` |
 
 ### B.12 The table the operator asked for
 
-| # | Problem | Legacy solution (file:line) | Test that pins it | Our design today | Smallest fix for us |
+| # | Problem | Legacy solution (file:line) | Test that pins it | The design today | Smallest fix |
 |---|---|---|---|---|---|
-| 1 | Retried step double-fires the boundary | re-entry guard `RolePlayEngineService.cs:5687-5689`; `isNewEncounterStart` predicate | `MultiEncounterTimeSkipTests.cs:304-337` (mirror) | nothing | boundary is a commit-authored fact; fact id `f{step}:{n}` makes a retry a no-op; test attempt-2 |
-| 2 | Second start while active | `IsEncounterActive` guard; `BlockedByGuard` at Climax entry `:5687-5689, 4772` | none (log line only) | nothing; the design's open predicate `count(intimacy-step) >= 1` is **monotone** (`:54`) | open only from this step's commit + `count(open) == count(close)` invariant; alternation test |
-| 3 | Length anchor | reset at start `:5803-5809, 5838-5843`; user-turn counting `:3651-3662` | `MultiEncounterTimeSkipTests.cs:380-402` (mirror) | nothing; three `since()` anchors, no rule | one `sceneAge = since(fact('scene-open'))`, forbidden as any other `since`; anchor test + negative control |
-| 4 | Boundary quality | semantic detector + 0.70 + keyword gate + minimum length `:5914, 5947, 5996, 6008` | none possible (ticket history B-059/B-082/B-085) | pure derivation; **the 20-minute rule is one average beat because all 145 gaps are 0-0** | no timer; minimum length on the close + `reason` arg; threshold in the pack if wanted |
-| 5 | Scene as memory unit | summary record + job + prompt + knowledge gate `EncounterSummaryRecord.cs`, `EncounterSummaryJobHandler.cs:319-409` | `EncounterSummaryServiceTests`, `EncounterSummaryJobHandlerReasoningTests` | nothing; facts only, prose window 12 steps/6 h | nothing now; if wanted, a panel artifact, never a gate (trigger in §D.3) |
-| 6 | Time skips | four-leg machine + interlude `:1576-1765, 1802-1820` | `ScenarioInterludeTests.cs` | no skip mechanism; 12-step autoplay vs a 14-day timeframe | close at a `world.clock.day` change; no interlude turn; two-day headless test |
-| 7 | Anchor: index vs clock | interaction range, persisted and reset `:5837, 6067`; `EncounterSummaryRecord.cs:50-62` | `EncounterEnrichmentPromptTests.cs:69-96` (handler only) | facts carry step+clock; unused by the boundary | no index args; report both Δstep and Δminute; state the clock is beat-driven |
-| 8 | Two formulas, one number | `Global+1` ×2, `++`, `0` `:5834, 5404, 6027, 5416` | mirrors only | one counter proposed, meaning unstated | no counter: `count(open)` is the number, `count(open) > count(close)` is the state |
-| 9 | Index into a filtered list | two conventions in the tree `:6143-6148` vs `:323-328` | handler only | not applicable | record as a non-goal in the design |
-| 10 | Silent failure | log-only paths `:5727-5769, 5999, 6010`; in-memory detection results lost on reload | panel only (`RolePlayWorkspace.razor:11413-11449`) | n/a | `reason` on the close fact; analyser groups by it |
+| 1 | Retried step opens/closes twice | re-entry guard `RolePlayEngineService.cs:5687-5689`; `isNewEncounterStart` predicate | `MultiEncounterTimeSkipTests.cs:304-337` (mirror) | "idempotent" stated as a property (`:64`) | guard on the fact store + a test that fails an attempt, retries, drains, and counts one `scene-open` (§D.2 change 2) |
+| 2 | Second start while open | `IsEncounterActive`; `BlockedByGuard` at Climax entry `:5687-5689, 4772` | none (log line only) | rule stated; **guard predicate unstated**; close is per pair, identity global | `count(open) == count(close)` for the pair before an open; two-pair test (§D.2 change 1) |
+| 3 | Anchor / scene-scoped numbers | reset at start `:5803-5809, 5838-5843`; user-turn redefinition `:3651-3662` | `MultiEncounterTimeSkipTests.cs:380-402` (mirror) | **solved by decision 9**; no length input remains | write down that length is reporting only, and that refractory stays per-pair across scenes; two-scene first-finish test |
+| 4 | Boundary quality | semantic detector + 0.70 + keyword gate + minimum length + reactivation `:5678-6003` | none possible (B-059/B-082/B-085) | evented, four triggers, engine-written | no detector; content coverage for a scene nothing ends; analyser warning (§D.2 change 3) |
+| 5 | Satiety | collapsed into the inferred "completed"; required the **male** to orgasm (`:5914`) | none | `SceneSatiety.Expr` — code constant called content-authored, male term inert (no writer after genesis), `and`/`and/or` | author it in the pack, drop the male term until S4 writes his arousal, one dimension-writer reachability test (§D.2 change 3) |
+| 6 | Scene identity plumbing | index persisted, reset, restored in two places `:5837, 6067, 3548-3599` | handler-only | 6 code sites needed, 2 named | derive `world.scene.number` from `count(fact('scene-open'))` (2 sites) or list all 6 (§D.2 change 1) |
+| 7 | Finish with no open scene | reactivation path + start-index correction `:5799-5811, 4761-4774` | none | undefined | stamp `0` and report the orphan; state the open-before-stamp order (§D.2 change 2) |
+| 8 | Scene as memory unit | summary + job + prompt + knowledge gate `EncounterSummaryRecord.cs`, `EncounterSummaryJobHandler.cs:319-409` | `EncounterSummaryServiceTests`, `…ReasoningTests` | nothing: a closed scene keeps its facts | decide it (three lines), then a panel artifact at most (trigger §D.3) |
+| 9 | Interludes | four legs built to manufacture a non-sexual gap for the start detector `:1576-1765, 5792-5798` | `ScenarioInterludeTests.cs` | no skip mechanism, no transition to detect | nothing — the machine has no purpose |
+| 10 | Two formulas, one number | `Global+1` ×2, `++`, `0` `:5834, 5404, 6027, 5416` | mirrors only | one identity, one writer | do not let the identity double as a count (§C.2) |
+| 11 | Index into a filtered list | two conventions in the tree `:6143-6148` vs `:323-328` | handler only | not applicable | record as a non-goal (§C.4) |
+| 12 | Silent failure | log-only paths; results lost on reload | panel only | `reason` on the close | analyser prints a scene section every run (§B.10) |
 
 ---
 
 ## C. What not to do
 
-### C.1 Do not detect the boundary with a model (the strongest evidence is the project's own verdict)
+### C.1 Do not infer the boundary — and the one place inference had real value
 
-Every structural fact about a scene that matters is deterministic: who is present, whether they are together, what
-the clock says, what has been committed. Spending an inference call per turn to guess it buys non-determinism, cost,
-and a config surface. The legacy's own record:
+The decision removes the inference rather than out-arguing it, which is the strongest form. The legacy record:
 
 * **One inference call per turn while active, plus one per turn with sexual keywords** (`:3639`, `:3679`).
 * **Two required thresholds**, no code default, validated at startup with `.ValidateOnStart()` and a message naming
@@ -624,13 +632,16 @@ and a config surface. The legacy's own record:
 * **A recorded decision not to repeat it:** "The current `encounter-completed` 0.70 single-event gate is the baseline
   NOT to repeat" (backlog.md:265, B-175), written before this design existed.
 * **It did not achieve control anyway:** 2–10 turns per encounter, uncontrolled (backlog.md:136).
+* **Determinism forbids it outright:** "Domain code is pure: no I/O, no wall clock, no ambient randomness … Replay =
+  deterministic layers re-run over the journal" (`ARCHITECTURE-V2.md:170`).
 
-The first cost of the alternative is already paid in the design: `FINISH-SYSTEM-DESIGN.md` §A.2–§A.7 is a
-deterministic predicate system, and I-04 requires replay determinism — "Domain code is pure: no I/O, no wall clock, no
-ambient randomness … Replay = deterministic layers re-run over the journal" (`ARCHITECTURE-V2.md:170`). A model
-decides the boundary and replay stops being a function of the journal.
+**The one place inference had real value, reported honestly:** *ending a scene when the tension dies with no
+incident.* "Spent" is a state, not an event, and a purely evented boundary has nothing to observe. The design's answer
+is `SceneSatiety.Expr` — the right shape — but the predicate must actually be alive (§B.5) or the design has replaced an
+inference with a constant that fires on the wrong thing. Everything else the inference bought is either a fact the
+pack already commits or a quotation already in the journal.
 
-### C.2 Do not keep two counters and four indices — the patch history is the argument
+### C.2 Do not let one number be two things
 
 The `B058`/`B059` guard logs in the source are scar tissue:
 
@@ -643,35 +654,15 @@ The `B058`/`B059` guard logs in the source are scar tissue:
 | debug-088 | the length counter counted interactions, not user turns, so the minimum never held | `:5989-6003` |
 | B-171 | two thresholds with hidden `?? 0.70m` defaults | backlog.md:261 |
 
-That is six releases of maintenance for one boolean. The mechanism that generated them: four index fields
-(`CurrentEncounterStartInteractionIndex`, `LastEncounterEndInteractionIndex`, `InteractionIndexInEncounter`,
-`SessionInteractionIndex`), two numbers (`GlobalEncounterCount`, `CurrentEncounterNumber`), one turn counter, one
-boolean, one phase enum — eleven members whose only job is to answer "is a scene open and how old is it". In a fact
-store the same two answers are `count(fact('scene-open')) > count(fact('scene-close'))` and
-`since(fact('scene-open'))`.
+Six releases of maintenance for one boolean. The mechanism that generated them: four index fields, two numbers, one
+turn counter, one boolean, one phase enum — eleven members whose only job is "is a scene open and whose is it".
 
-**The rule to write down:** *one accumulator, and it is the fact store.* A stored number may be **rendered** from
-counts; it may never be **stored** beside them.
+**The rule to write down:** the fact store is the only accumulator. A number may be **rendered** from it; it must not
+be **stored** beside it. `count(fact('scene-open', {a,b}))` is both the ordinal and (via open vs close) the state —
+one source, no invariant to maintain. If `world.scene.number` is stored, it is the *second* source and inherits the
+legacy class (two writers, a replay path, a migration) — which is why §B.8 recommends deriving it.
 
-### C.3 Do not couple the boundary to a background summary job
-
-Legacy's summary is written *inside* the boundary mutation block (`:6046-6062`) and enriched asynchronously
-(`:6171-6191`). Consequences, all recorded:
-
-* **Timing decides whether the next prompt sees the memory:** "may complete AFTER the next turn's prompt is built …
-  Won't fix — by design" (`fix-plan.md:101-109`).
-* **The failure is silent:** the job's own catch returns after a warning (`EncounterSummaryJobHandler.cs:111-117`);
-  a missing Model Manager row makes every job fail until configured (`fix-plan.md:39-51`).
-* **Prompt bloat and contamination:** the 4000-char cap exists because a 35K reasoning dump ballooned the slot to 81K
-  and the prompt to 149K (`RolePlayMemoryOptions.cs:44-53`); four separate quality findings in one session
-  (`debug-findings-5902dc74.md:60-107`).
-* **A model call per character per boundary**, which in the Drama clock would be a call per character per ~1 beat if
-  the 20-minute rule fired as written (§B.4) — more summary calls than beats.
-
-**The rule to write down:** if a scene summary is ever added, it is an **artifact**, produced on request or in a
-maintenance pass, and no engine decision reads it. A boundary must never wait on a job.
-
-### C.4 Do not add a migration to fix bookkeeping
+### C.3 Do not add a migration to fix bookkeeping
 
 The B-059 migration exists because a runtime-only field was `[JsonIgnore]`d and then had to survive a reload:
 
@@ -681,44 +672,59 @@ The B-059 migration exists because a runtime-only field was `[JsonIgnore]`d and 
 
 and B-058's plan had explicitly made it runtime-only: "A runtime-only field … (with `[JsonIgnore]` to avoid DB
 persistence)" (`B-058-encounter-memory-knowledge-gating.md:116`). Two decisions, one field, four columns of debt
-(plus a deprecated `TimeSkipPending` that is still written as `0` on every save, `:537`). And the summary table needed
-five more columns for the same reason (`SqlitePersistence.cs:1822-1842`).
+(plus a deprecated `TimeSkipPending` still written as `0` on every save, `:537`). The summary table needed five more
+columns for the same reason (`SqlitePersistence.cs:1822-1842`).
 
-**The rule to write down:** no scene field is ever persisted, because none exists — the facts are already durable,
-and `FactId`/`StepIndex`/`ClockMinute` come with them. If a field would need a column, it is the wrong field.
+**The rule to write down:** the scene's identity is a fact (or is derived from facts), so it needs no column and no
+restore path. The moment it is a stored field, it needs a delta case, a replay path and a snapshot invariant — the
+legacy class of debt in a new file.
 
-### C.5 Do not let a missed boundary be silent
+### C.4 An index into a mutable list is a bug waiting for a filter
 
-Every legacy decline path is a log (`:5727-5769, 5999-6014`), and the two fields that explain a decision are excluded
-from persistence (`:191, :195`) so the panel cannot explain yesterday's session. The durable trail is debug events
-only. A boundary that does not fire is indistinguishable from a boundary that should not have fired.
+**Legacy — and the bug is in the tree today.** The engine builds the per-character template text by filtering *first*:
 
-**The rule to write down:** a boundary fact carries its `reason`; a *declined* close is visible in the panel as a
-failed precondition (the mechanism exists: failed candidates are already shown). The analyser must print a scene
-section for every run, not just runs with finishes.
+```csharp
+session.Interactions.Where(x => !x.IsExcluded).Skip(startInteractionIndex).Take(rangeCount)   // :6143-6148
+```
 
-### C.6 Do not test a mirror of the logic
+while `startInteractionIndex` was recorded against the **unfiltered** list (`:5837`). The job handler does the opposite
+and is correct:
+
+```csharp
+session.Interactions.Skip(record.StartInteractionIndex).Take(rangeCount).Where(x => !x.IsExcluded)  // :323-328
+```
+
+The off-by-N was diagnosed once — "`BuildEncounterCompletionPrompt` selects interactions from the full session list"
+(`debug-findings-5902dc74.md:169-186`) — the convention was never reconciled, and the test that "pins" it
+(`EncounterEnrichmentPromptTests.cs:69-96`) pins only the handler.
+
+**The design today.** Not applicable by construction: a fact carries its own identity and `StepIndex`, and a check
+against the journal is a range query, not a position in a filtered view. **The lesson is to keep it that way:** no
+boundary state is an index into a list the engine filters. Write the non-goal sentence.
+
+### C.5 Do not test a mirror of the logic
 
 Six of the legacy tests that "encode the hard-won lessons" re-implement the code under test and assert the
 re-implementation (§A.10). The anchor lesson, the retry lesson and the minimum-length lesson have no production-bound
 test at all, which is how the same class of bug survived four tickets. A test that says "must stay in sync with the
 implementation" (`MultiEncounterTimeSkipTests.cs:887-889`) is a comment, not a guard.
 
-**The rule to write down:** every boundary guard is pinned by a test that drives `DramaStepOrchestrator` (the existing
-harness: `DramaStepHarness`, `DramaStepOrchestratorTests.cs`) and reads the committed facts — not a test that constructs
-two variables and asserts arithmetic.
+**The rule to write down:** every boundary assertion drives `DramaStepOrchestrator` through `DramaStepHarness` and
+reads the committed facts — never two local variables and arithmetic. The design's S1 verification (`:1285-1287`) is
+close ("a session with two scenes commits `scene-open` twice…"); it needs the *retry* and *replay* halves to be a
+guard rather than a sentence.
 
-### C.7 Do not write bookkeeping nobody reads
+### C.6 Do not write bookkeeping nobody reads
 
-Three interaction stamps and one state field are write-only in the legacy tree: `WasEncounterStart`
-(`:5811, 5845`; no reader), `EncounterNumberAtCreation` (`:3666`; no reader outside tests),
-`InteractionIndexInEncounter` (`:3669`; no reader outside tests), `LastEncounterEndInteractionIndex` (written `:6046`,
-read once at `:6053`, then never cleared), `EncounterDetectionResult.PromptSystem/PromptUser/RawResponse` (read only
-by the panel) and `LastEncounterEvidenceSpan` (field removed, column kept). Each was added for a reason that did not
-survive contact with the next ticket.
+Three interaction stamps and one state field are write-only in the legacy tree: `WasEncounterStart` (`:5811, 5845`; no
+reader), `EncounterNumberAtCreation` (`:3666`; no reader outside tests), `InteractionIndexInEncounter` (`:3669`; no
+reader outside tests), `LastEncounterEndInteractionIndex` (written `:6046`, read once `:6053`, never cleared),
+`EncounterDetectionResult.PromptSystem/PromptUser/RawResponse` (panel only) and `LastEncounterEvidenceSpan` (field
+removed, column kept).
 
 **The rule to write down:** a new fact/field is added with its reader named in the same commit; "the panel might want
-it" is not a reader.
+it" is not a reader. The design's `scene` arg passes this test (the ladder, the intensity formula and the analyser
+read it); `world.scene.number` currently has only the panel and the analyser until the ladder uses it.
 
 ---
 
@@ -728,117 +734,117 @@ it" is not a reader.
 
 | # | Lesson | Call |
 |---|---|---|
-| 1 | Idempotency | **adopt the property**, not the mechanism: commit-authored fact, no detector (§D.2 change 2) |
-| 2 | Double-start guard | **adopt**: the count invariant, because the design's open predicate is monotone (§D.2 change 1) |
-| 3 | Anchor from the open | **adopt**: one `sceneAge` expression, forbidden as any other `since` (§D.2 change 3) |
-| 4 | Boundary quality | **avoid the detector; adopt a minimum length and a recorded `reason`** — and drop the tick rule as written (§D.3) |
-| 5 | Per-scene memory | **measure later**; trigger and shape in §D.3 |
-| 6 | Interludes | **avoid the machine**; state that a day change closes a scene and there is no interlude turn |
-| 7 | Clock vs index | **measure later** but state now: step = order, clock = duration, and the clock is beat-driven |
-| 8 | One accumulator | **avoid the counter**; `count(open)` is the number (§D.2 change 1) |
-| 9 | Index into a filtered list | **avoid**: write the non-goal sentence |
-| 10 | Visible failure | **adopt**: `reason` in the fact, and the analyser prints scenes every run |
+| 1 | Idempotency | **adopt the property; pin it** with a failed-attempt → retry → drain test bound to the commit (§D.2 change 2) |
+| 2 | Double-start guard | **adopt**, pair-scoped, as a fact-count predicate written next to the rule (§D.2 change 1) |
+| 3 | Anchor | **adopt decision 9 as the answer**; write down that length is reporting only and refractory stays per-pair (§B.3) |
+| 4 | Boundary quality | **evented is right**; no detector, no threshold, no fallback; content coverage for a scene nothing ends (§C.1) |
+| 5 | Satiety | **fix before S1**: pack-authored, no dead male term until S4, one value, one test (§D.2 change 3) |
+| 6 | Identity plumbing | **derive it** (`count(fact('scene-open'))`) — 2 sites instead of 6, replay-free (§D.2 change 1) |
+| 7 | Finish with no open scene | **define the stamp** (0 + analyser deviation) and the open-before-stamp order (§D.2 change 2) |
+| 8 | Memory unit | **decide "nothing"**, in writing (§D.2 change 3); a prose memory is an artifact, never a gate (§D.3) |
+| 9 | Interludes | **avoid**: the machine has no purpose without the detector (§B.7) |
+| 10 | One accumulator | **avoid a stored counter**; the fact store is the accumulator (§C.2) |
+| 11 | Index into a filtered list | **avoid**: write the non-goal sentence (§C.4) |
+| 12 | Visible failure | **adopt**: the `reason` is already there; the analyser prints a scene section every run (§B.10) |
 
 ### D.2 The three changes before S1
 
-**Change 1 — the field: two fact types and a reason, and no counter field.**
+**Change 1 — scene identity: derive it, and write the guard predicate.**
 
-Add `scene-open {a: Agent, b: Agent}` and `scene-close {a, b, reason: Text ∈ satiety|separation|clock|completed|operator}`
-as `FactType` entries with `effects: []`. Do **not** add `sceneNumber`, `sceneCount`, `globalSceneCount`,
-`sceneStartIndex` or `isSceneActive` to `DramaState` or anywhere else. The derived reads, stated in the design:
+Decision 10's identity is the right idea and the design is one decision away from the cheaper implementation. **Field:**
+`world.scene.number` as a *derived* world value — `count(fact('scene-open'))` evaluated at read time — not a stored
+state field. That keeps `DimensionRegistry.Resolve` and `CelEvaluator.EvaluateWorld` as the only two sites (plus
+`StateCelView` if the view must expose it), removes the `DramaState` field, the delta case and the replay question, and
+is exactly as much an identity (a scene's number *is* how many scenes have opened). If the operator prefers the stored
+form, the S1 file list must name all six sites in §B.8 and the identity test must include a **replay**.
+
+**Guard (the predicate the design does not write):** with the facts already pair-scoped, the pass evaluates
 
 ```
-sceneOpen   := count(fact('scene-open')) > count(fact('scene-close'))
-sceneNumber := count(fact('scene-open'))                       # the number, rendered, never stored
-sceneAge    := since(fact('scene-open', {a: wife, b: other}), none: 9999)   # minutes
-sceneLength := ΔStepIndex between the open and the close                     # beats, for the analyser
+sceneOpenFor(a,b) := count(fact('scene-open', {a,b})) >  count(fact('scene-close', {a,b}))
+open  only if      count(fact('scene-open', {a,b})) == count(fact('scene-close', {a,b}))
+close only if      count(fact('scene-open', {a,b})) == count(fact('scene-close', {a,b})) + 1
 ```
 
-**Guard (which guard, exactly):** before writing an open, `count(fact('scene-open')) == count(fact('scene-close'))`;
-before writing a close, `count(fact('scene-open')) == count(fact('scene-close')) + 1`. Both are two `count()` calls
-over facts already in state (`CelFunctions.cs:68-72`) — no field, no config, and the second one makes a close without
-an open impossible.
+**Test:** a two-pair session — pair A closes, pair B's scene stays open and keeps counting; plus the alternation
+invariant `count(open) - count(close) ∈ {0,1}` per pair at every step. This is the anti-legacy test: a session-wide
+flag or counter fails it, and a double open fails it.
 
-**Test:** a 40-step headless run (`HeadlessSimulator`, no LLM) in which opens and closes alternate: at every step
-`count(open) - count(close) ∈ {0,1}`, `sceneNumber` increments by exactly one per open, and a full replay
-(`JournalReplay`) reproduces the same sequence. This is the anti-legacy test: it would fail on any double open.
+**Change 2 — one writer, one guard, two edge cases, one test.**
 
-**Change 2 — the writer: one derivation at commit, never a detector.**
+The writer stays where the design puts it (`StateCommitter.CommitCore`, after effects, `:82-90`). What the text lacks is
+the *mechanism* of "once" and the two cases it creates:
 
-Write both facts in the commit stage, where the engine already authors derived facts (precedent: the milestone fact,
-`StateCommitter.cs:407-430`), from four deterministic rules over facts this step is about to commit:
+* **the guard is the fact store**, not a memory: no open exists for the pair (§change 1), and a close requires an open;
+* **retry is a new attempt of the same `StepIndex`** (`DramaStepOrchestrator.cs:154-156`) whose failed predecessor
+  committed nothing (`:2561-2574`), so "once" comes from the guard, and the fact id `f{step}:{n}` (`:2551-2559`) makes
+  a re-commit of the same step collide rather than duplicate;
+* **edge case 1 — a finish with no open scene** (extraction-reachable): stamp `scene: 0` and have the analyser report it
+  as a deviation; do not silently count it into a scene;
+* **edge case 2 — a step that both opens and finishes**: increment and write `scene-open` **before** stamping, and make
+  that order normative.
 
-| rule | fires when | reason |
-|---|---|---|
-| open | no scene open **and** this step commits an `intimacy-step` fact | — |
-| close | `encounter-sated` or `boundary-asserted`/`advance-refused` committed this step, or `present()` becomes false / `left`/`moved` committed | `satiety` / `separation` |
-| close | the step's clock crosses `world.clock.day` | `clock` |
-| close | `CompletionCheck` closes the session this step | `completed` |
+**Test:** fail an attempt after planning, retry → exactly one `scene-open`; drain the projection → still one; then the
+same for a step that opens and finishes, asserting the finish carries the **new** number. This is
+`isNewEncounterStart_False_During_AdvanceTime_Retry` and the B-082 reactivation, bound to the real commit path.
 
-**Guard:** the write path is the commit only — not the projection drain (`DramaStepOrchestrator.cs:144-152`) and not
-the repair loop (`:671-714`), both of which must remain fact-neutral. Because fact ids are `f{StepIndex}:{n}`
-(`:2551-2559`) and a failed attempt never applies its deltas (`:2561-2574`), a retried attempt cannot write a second
-`scene-open` for the same step.
+**Change 3 — decide what a closed scene leaves behind, and make the satiety predicate real.**
 
-**Test:** fail attempt 1 after planning (the harness already supports this), retry → exactly one `scene-open` in the
-committed facts; and a projection drain re-run adds zero facts. This is the direct descendant of
-`isNewEncounterStart_False_During_AdvanceTime_Retry`, but bound to the real commit path.
+Three decisions, each one line in the design plus one assertion:
 
-**Change 3 — the anchor guard: minimum length from the open, and a recorded reason the panel can read.**
+1. **Nothing but its facts.** A closed scene leaves `scene-open`/`scene-close` with `reason` and the `scene` stamp on
+   every finish inside it. No summary, no reset, no counter. If that is the decision, say it — the current silence
+   will be "completed" by a future summary job (§B.6).
+2. **Satiety is one authored predicate with live terms only.** Put it in the pack (the `FinishBands` pattern: one
+   value, one vocabulary line, one test binding them), drop `agent(other).affect.arousal` until S4 writes it (it is 0
+   on every agent today, so the term is vacuously true — §B.5), and resolve `and` vs `and/or` in favour of the
+   conjunctive reading.
+3. **Length is reporting, not an input.** State that no engine decision and no CEL predicate reads a scene's length or
+   beat count; the analyser reports beats and acts per scene from the journal.
 
-Add to the close derivation (or to a content `scene.close` storylet, which is the cheaper S1 form): the scene must be
-at least `N` story minutes old, measured with `sceneAge` — **not** with `since(fact('intimacy-step'))`, **not** with
-`since(fact('finish'))`, and **not** from the previous close. State in the design, in one sentence, that `sceneAge` is
-the only scene-length anchor. `N` lives in the pack (a storylet precondition or a payload value), never as a literal in
-a Drama code path; if it is a payload value, changing it is a pack bump.
-
-**Test (two halves, both bound to the orchestrator):**
-1. *the anchor*: a scene opens at step 5, a non-intimate beat at step 6 is too soon to close (`sceneAge < N`), and the
-   same scene closes once `sceneAge >= N` — proving the measure is from the open, not from the previous close
-   (the legacy bug this pins: `EncounterLengthGuard_MeasuresFromEncounterStart_NotFromLastBoundary`);
-2. *the second scene*: after the first closes, the second opens and closes only after **its own** open — the case the
-   legacy reset-after-boundary path exists for (`:6064-6067`).
+**Test (the anchor test, no clock involved):** a two-scene run whose **second** scene's first her-finish takes the
+*first*-finish branch (`set`, not `add`) — the legacy anchor bug expressed in scenes; and a step at (wife arousal 25,
+oversensitivity 0) does not close while (20, 0) does, plus a reachability assertion that every dimension the satiety
+predicate reads has at least one writer in the pack.
 
 ### D.3 Later, with triggers
 
-* **Minimum length in beats vs minutes:** measure both in the first headless run; if `ΔStepIndex` and `ΔClockMinute`
-  ever disagree by more than the longest duration (40 min), the pack has a long-duration storylet and the analyser
-  must say so. Trigger: the first run with a duration > 60.
 * **Per-scene memory:** adopt only if a measured session shows role/state inconsistency that facts cannot explain
-  *after* the 12-step history window — i.e. a scene whose consequences vanish from prose while the facts still hold.
-  Shape: a panel artifact, or a `scene-summary` fact written by a maintenance pass, never a job on the step path.
-* **A clock backstop for a scene that will not end:** if a scene can outlive its usefulness (a whole night of no
-  satiety and no separation), the close condition is a **clock fact** (the night ends), not a 20-tick timer. Trigger:
-  the first headless run where the intimacy family stops winning and no boundary fires.
-* **`encounter-completed`:** the pack already has this fact type, with an effect and an extraction hint
-  (`content/drama/FactType/encounter-completed.md`: `add(agent(a).sex.libido, 1)`, `Observable`,
-  `outcomeClass: Crossing`), and no storylet writes it. Decide whether it is retired in favour of `scene-close` or
-  becomes its alias; two boundary vocabularies in one pack is exactly the two-counters defect at the content layer
-  (see §E.4).
+  *after* the 12-step history window. Shape: a panel artifact, or a `scene-summary` fact written by a maintenance
+  pass — never a job on the step path, never a gate.
+* **A scene that will not end:** the diagnostic (an analyser warning when a scene exceeds N beats) is the first
+  response; the second is content coverage (a satiety/aftermath beat family). A timer is not the response, and neither
+  is a detector.
+* **`encounter-completed`:** decision 8 folds it (and `orgasm`, `cum-on-face`, `sexual-release`, `wife-orgasm`) into the
+  `finish` fact's args and "never commits them" (`:35`, `:1262-1264`). That fact type carries an effect —
+  `add(agent(a).sex.libido, 1)` (`content/drama/FactType/encounter-completed.md`) — so folding it must carry the effect
+  onto the finish (or the alias mapping must apply it), otherwise a stat delta silently disappears. This is the
+  two-sources-of-truth defect at the content layer.
+* **Pair scope in the panel and analyser:** the facts are pair-scoped, so the Director panel's scene line must name
+  the pair, not the session.
 
 ---
 
 ## E. Open questions for the operator (five, and only where the reference does not settle it)
 
-1. **What is a "tick"?** The pack's only time unit is story minutes: all 145 storylets declare `gap: 0-0` and
-   durations of 5–40 minutes (mean 19.7). So "~20 tick" is either *about one beat* (a beat counter in disguise) or
-   something the clock does not currently represent. Which did you mean — 20 minutes of story time, 20 beats, or a
-   notion of "ticks" that has to be added?
-2. **Does the boundary gate selection, or only record and annotate?** Legacy never gated the intimacy content on the
-   encounter state; it injected a prose directive and let the model close the scene (and length was uncontrolled,
-   B-085). If our `scene-open`/`scene-close` gate the intimacy family, the boundary becomes load-bearing in a way the
-   reference has no experience of — and a wrong close ends the scene mechanically, not narratively.
-3. **Is a per-scene prose summary wanted as memory, or is the fact store enough?** Facts already remember everything
-   the finish sub-system reads; prose memory is 12 steps / 6 hours. If you want her to *recall* the previous night in
-   prose, that is a new mechanism with a model call per character per scene — and legacy's version of it is the
-   cautionary tale (§C.3).
-4. **What happens to `encounter-completed`?** It is already in the pack with an effect and an extraction hint, and it
-   is the legacy semantic-event name. Retire it in favour of `scene-close`, or keep both? Keeping both means a
-   prose-emitted `encounter-completed` and an engine-written `scene-close` can count the same boundary twice.
-5. **Does a separation-and-return end the scene, or pause it?** Legacy had no pause: a boundary plus a minimum length
-   plus an interlude were its answer. If a couple steps into the next room and comes back, is that one scene (needs a
-   pause/merge rule) or two (`scene-close reason: separation` then a new open)? The reference does not decide this —
-   it only proves that the decision must be explicit, because its detector tried to make it semantically per turn.
+1. **Is `SceneSatiety.Expr` pack data or a code constant?** Decision 10 says "content-authored", §A.1 puts it "beside
+   the engine's constants", S1 says "one constant beside `FinishBands`". The `FinishBands` precedent (one value + a
+   vocabulary + a test binding them) settles the shape; the question is only whether an operator can change satiety
+   without a code release.
+2. **Until S4 writes `agent(other).affect.arousal`, is satiety her-terms-only?** As written the male term is inert (his
+   arousal is sampled once at genesis and no beat moves it, 0 storylet hits), so the predicate either reduces to her
+   arousal (seed ≤ 20) or can never fire on the arousal clause (seed > 20). Read as intended (both spent), the term
+   must wait for S4; read as written, the operator's result depends on a genesis draw. Which?
+3. **Does the boundary gate selection, or only record?** Legacy never gated the intimacy content on the encounter
+   state; it injected a prose directive and let the model close the scene (length stayed uncontrolled, B-085). If the
+   close suppresses the intimacy family, the boundary becomes load-bearing in a way the reference has no experience
+   of — a wrong close ends the scene mechanically, not narratively.
+4. **What may a closed scene leave behind?** Recommended: its facts and nothing else (§D.2 change 3). If you want "she
+   remembers last night" in prose, say so now, because that is a new mechanism with a model call per character per
+   boundary — and legacy's version of it is the cautionary tale (§C.3).
+5. **Separation-and-return: one scene or two?** The rule "closes when the pair are no longer together" makes a step
+   into the next room and back **two scenes**. Legacy had no pause concept (and was session-wide). Is two-scenes the
+   intent, or should a close require more than the separation itself (a pause)?
 
 ---
 
@@ -846,10 +852,18 @@ a Drama code path; if it is a payload value, changing it is a pack bump.
 
 | Claim | Evidence |
 |---|---|
+| the design's evented boundary, its four triggers, its reasons, its engine-only writer | `FINISH-SYSTEM-DESIGN.md:37, 50-104, 506-513, 1258-1261` |
+| the design's identity `world.scene.number` and its two named sites | `FINISH-SYSTEM-DESIGN.md:429-442` |
+| per-scene counting replaces the session count | `FINISH-SYSTEM-DESIGN.md:98-101, 266-269, 1730-1749`; decision 9 `:36` |
+| the satiety default and its `and` | `FINISH-SYSTEM-DESIGN.md:70-73` |
+| his arousal is written by zero storylets | `FINISH-SYSTEM-DESIGN.md:190-194` (its own verified count) |
+| `encounter-sated` is analytics only; the satiety close is `scene-close` | `FINISH-SYSTEM-DESIGN.md:503-504` |
+| `encounter-completed` carries `add(libido,1)` and no storylet writes it | `content/drama/FactType/encounter-completed.md` |
 | encounter state: 11 members, 6 persisted columns, 2 detection results non-durable | `AdaptiveScenarioState.cs:138-326`; `RolePlayStateRepository.cs:1245-1314` |
 | three start paths, one clear path, one re-arm path | `RolePlayEngineService.cs:4754-4775, 5402-5407, 5414-5419, 5678-5870, 1706-1712` |
 | the start detector's guards and threshold | `:5684-5694`; `RolePlayMemoryOptions.cs:60`; `RolePlayMemoryOptionsRegistration.cs:17-21` |
-| the reactivation fallback (no detection, no confidence) | `:5790-5829` |
+| the lexically-gated call site | `:3632, 3639` |
+| the reactivation fallback and the "transition" comment | `:5790-5829`, `:5792-5798` |
 | the end detector's three gates | `:5874-5904, 5985-6015` |
 | the boundary mutation block and the start-index reset | `:6020-6067` |
 | the summary record, template, job, dedupe key | `EncounterSummaryRecord.cs:3-95`; `EncounterSummaryService.cs:136-242`; `EncounterSummaryJobHandler.cs:67-160, 319-479`; `:6171-6191` |
@@ -860,6 +874,7 @@ a Drama code path; if it is a payload value, changing it is a pack bump.
 | the six bug-fix tickets | `backlog.md:208-210, 222, 261`; `debug-findings-5902dc74.md:9-39`; `:5989-6003` |
 | "the 0.70 single-event gate is the baseline NOT to repeat" | `backlog.md:265` |
 | scene length was never controlled | `backlog.md:136` |
+| legacy required the male to finish to end an encounter | `RolePlayEngineService.cs:5914` |
 | the anchor bug and its fix (comment in source) | `RolePlayEngineService.cs:5803-5809, 5838-5843` |
 | the anchor test (mirror) | `MultiEncounterTimeSkipTests.cs:380-402` |
 | the retry test (mirror) | `:304-337` |
@@ -868,17 +883,18 @@ a Drama code path; if it is a payload value, changing it is a pack bump.
 | the field-scoped save that fixes the race | `SemanticInteractionAnalysisJobHandler.cs:329-336` |
 | the reasoning dump that ballooned the prompt | `RolePlayMemoryOptions.cs:44-53`; `debug-findings-5902dc74.md:60-75` |
 | async memory timing "Won't fix — by design" | `fix-plan.md:101-109` |
-| all 145 storylets have `gap 0-0`, durations 5-40 | `content/drama/Storylet/*.md` (surveyed); `ladder.4a.md` payload |
-| the clock advances by `duration + gap` and ignores tempo | `WorldAdvancer.cs:198-228`; `TempoBounds.cs:19-34` |
-| autoplay is 12 steps; campground spans 20,160 minutes | `content/drama/EngineSettings/engine.md`; `timeframe.campground.md` |
 | prose memory is one previous step + a 12-step/6-hour window | `DramaStepOrchestrator.cs:1499-1527`; `ViewBuilder.cs:306-340` |
-| facts carry `StepIndex` and `ClockMinute`; fact ids are `f{step}:{n}` | `DramaState.cs:19-25`; `DramaStepOrchestrator.cs:2551-2559` |
+| facts carry `StepIndex`; fact ids are `f{step}:{n}` | `DramaState.cs:19-25`; `DramaStepOrchestrator.cs:2551-2559` |
 | engine-authored facts at commit (milestones) | `StateCommitter.cs:407-430` |
 | one commit per attempt; failures are journaled and not applied | `:889-890, 1168`; `:2561-2574` |
+| `world.scene.number` is not resolvable today | `DimensionRegistry.cs:74` |
+| `world.scene.number` would throw at evaluation | `CelEvaluator.cs:434-443` |
+| a world delta has no committer (replay) | `StateCommitter.cs:606-676` |
+| `DramaState` has no scene field | `DramaState.cs:4, 35` |
+| `StateCelView` exposes only `ClockMinute` | `StateCelView.cs:47` |
+| `DimensionOwner.World` exists; empty `writableBy` is legal | `PayloadEnums.cs:4-12`; `PayloadSchemaValidator.cs:208-209` |
 | `count`/`since` CEL semantics | `CelFunctions.cs:68-92` |
 | `EndsEncounter` is declared and read by nothing | `Storylet.cs:23`; repo grep = 1 hit |
-| `encounter-completed` exists with an effect and an extraction hint | `content/drama/FactType/encounter-completed.md` |
+| presence / interruption / refusal facts exist in the pack | `content/drama/FactType/{left,moved,near-discovery,boundary-asserted,advance-refused}.md` |
+| `EndsEncounter` was already recommended to be wired | `FINISH-VOCABULARY-FIT.md:893` |
 | Drama paths must have zero fallbacks | `DreamGenClone.Tests/Architecture/RolePlayNoFallbackGuardTests.cs:20-31`; `FallbackScanner.cs:34-123` |
-| the design forbids a scene object / counter | `FINISH-SYSTEM-DESIGN.md:41-70, 1271-1279` |
-| the design's open predicate is monotone | `:54` |
-| no scene-length language exists in the design | grep for `length|minimum|hysteresis` in the design doc: no scene hits |

@@ -107,6 +107,8 @@ public static class DramaCatalogGroups
             [
                 CatalogKinds.TimeframeProfile,
                 CatalogKinds.TempoBounds,
+                // S2: the pacing table sits with the other world/engine tunables (it is a Global kind with no storylet).
+                CatalogKinds.PacingBudget,
                 CatalogKinds.IntensityRung,
                 CatalogKinds.WritingStyle,
             ]),

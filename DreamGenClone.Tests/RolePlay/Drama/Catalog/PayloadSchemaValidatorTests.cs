@@ -35,8 +35,10 @@ public sealed class PayloadSchemaValidatorTests
         yield return new object[]
         {
             CatalogKinds.ReasonDefinition,
-            """{"subjectRole":"wife","entry":"agent('self').need.intimacy > 50","exit":"agent('self').need.intimacy < 30","progress":[],"crossingSupport":"0.5"}""",
-            """{"subjectRole":"wife","entry":"true","exit":"true","progress":[]}""",
+            // 2026-11-23: `crossingSupport` is retired with the field (no runtime read it). It is not part of the valid
+            // sample any more; the invalid sample now fails on an EMPTY required string instead.
+            """{"subjectRole":"wife","entry":"agent('self').need.intimacy > 50","exit":"agent('self').need.intimacy < 30","progress":[]}""",
+            """{"subjectRole":"","entry":"true","exit":"true","progress":[]}""",
         };
         yield return new object[]
         {
@@ -58,9 +60,11 @@ public sealed class PayloadSchemaValidatorTests
         };
         yield return new object[]
         {
+            // STEP 10 (TIME-AND-OCCASIONS §3.2): a timeframe also declares what one chapter of play is and how many the
+            // span holds, so the valid shape carries `chapterUnit` and `days`; the invalid one keeps a zero span.
             CatalogKinds.TimeframeProfile,
-            """{"start":{"dayIndex":0,"minuteOfDay":600},"spanMinutes":240,"endBehavior":"Close","intensityEnvelope":[],"historyWindow":{"steps":5,"hours":2}}""",
-            """{"start":{"dayIndex":0,"minuteOfDay":600},"spanMinutes":0,"endBehavior":"Close","intensityEnvelope":[],"historyWindow":{"steps":5,"hours":2}}""",
+            """{"start":{"dayIndex":0,"minuteOfDay":600},"spanMinutes":240,"endBehavior":"Close","intensityEnvelope":[],"historyWindow":{"steps":5,"hours":2},"chapterUnit":"night","days":1}""",
+            """{"start":{"dayIndex":0,"minuteOfDay":600},"spanMinutes":0,"endBehavior":"Close","intensityEnvelope":[],"historyWindow":{"steps":5,"hours":2},"chapterUnit":"night","days":1}""",
         };
         yield return new object[]
         {
@@ -83,8 +87,8 @@ public sealed class PayloadSchemaValidatorTests
         yield return new object[]
         {
             CatalogKinds.EngineSettings,
-            """{"snapshotEveryK":1,"promptRetentionSteps":5,"suggestionsTopK":10,"tendencyInfluenceCap":0.5,"genesisClickSpread":0.1,"maxRepairsGenesis":2,"sectionBudgets":{"system":100,"self":100,"location":50,"history":50,"beliefs":50,"contract":50,"style":50,"format":50,"anchor":50},"channelFormat":{"publicTag":"public","covertTag":"covert","privateTag":"private"},"modelSeeds":[{"role":"DramaRender","temperature":0.7,"topP":0.9,"maxTokens":2048,"thinking":"on"}],"autoPlay":{"maxSteps":100},"sessionDefaults":{"tendencyInfluence":0.3,"crossingPropensityScale":1.0,"intensityFloor":1,"intensityCeiling":5,"genesisMode":"Review"}}""",
-            """{"snapshotEveryK":1,"promptRetentionSteps":5,"suggestionsTopK":10,"tendencyInfluenceCap":1.5,"genesisClickSpread":0.1,"maxRepairsGenesis":2,"sectionBudgets":{"system":100,"self":100,"location":50,"history":50,"beliefs":50,"contract":50,"style":50,"format":50,"anchor":50},"channelFormat":{"publicTag":"public","covertTag":"covert","privateTag":"private"},"modelSeeds":[],"autoPlay":{"maxSteps":100},"sessionDefaults":{"tendencyInfluence":0.3,"crossingPropensityScale":1.0,"intensityFloor":1,"intensityCeiling":5,"genesisMode":"Review"}}""",
+            """{"snapshotEveryK":1,"promptRetentionSteps":5,"suggestionsTopK":10,"tendencyInfluenceCap":0.5,"genesisClickSpread":0.1,"maxRepairsGenesis":2,"sectionBudgets":{"system":100,"self":100,"location":50,"history":50,"beliefs":50,"contract":50,"style":50,"format":50,"anchor":50,"frame":50},"channelFormat":{"publicTag":"public","covertTag":"covert","privateTag":"private"},"modelSeeds":[{"role":"DramaRender","temperature":0.7,"topP":0.9,"maxTokens":2048,"thinking":"on"}],"autoPlay":{"maxSteps":100},"sessionDefaults":{"tendencyInfluence":0.3,"crossingPropensityScale":1.0,"intensityFloor":1,"intensityCeiling":5,"genesisMode":"Review"},"closeExtraction":true}""",
+            """{"snapshotEveryK":1,"promptRetentionSteps":5,"suggestionsTopK":10,"tendencyInfluenceCap":1.5,"genesisClickSpread":0.1,"maxRepairsGenesis":2,"sectionBudgets":{"system":100,"self":100,"location":50,"history":50,"beliefs":50,"contract":50,"style":50,"format":50,"anchor":50,"frame":50},"channelFormat":{"publicTag":"public","covertTag":"covert","privateTag":"private"},"modelSeeds":[],"autoPlay":{"maxSteps":100},"sessionDefaults":{"tendencyInfluence":0.3,"crossingPropensityScale":1.0,"intensityFloor":1,"intensityCeiling":5,"genesisMode":"Review"},"closeExtraction":true}""",
         };
         yield return new object[]
         {
@@ -137,8 +141,14 @@ public sealed class PayloadSchemaValidatorTests
         yield return new object[]
         {
             CatalogKinds.ScenarioSetup,
-            """{"timeframeId":"tf.1","writingStyleId":"ws.1","settingAnchor":"A party in a house, on the night it begins.","cast":[],"pairs":[],"couples":[],"locations":[],"startPresence":[],"openingStoryletIds":[],"tendencies":[],"boundaryRuleIds":[]}""",
-            """{"timeframeId":"tf.1","writingStyleId":"ws.1","settingAnchor":"A party in a house, on the night it begins.","cast":[],"pairs":[],"couples":[],"locations":[{"id":"l1","label":"Room","privacy":150,"adjacent":[]}],"startPresence":[],"openingStoryletIds":[],"tendencies":[],"boundaryRuleIds":[]}""",
+            """{"timeframeId":"tf.1","writingStyleId":"ws.1","settingAnchor":"A party in a house, on the night it begins.","cast":[],"pairs":[],"couples":[],"locations":[],"startPresence":[],"openingStoryletIds":[],"tendencies":[],"boundaryRuleIds":[],"environments":[{"id":"party","label":"The party","traffic":"high","discretion":"critical","opportunity":"some","when":"true"}],"defaultEnvironmentId":"party"}""",
+            """{"timeframeId":"tf.1","writingStyleId":"ws.1","settingAnchor":"A party in a house, on the night it begins.","cast":[],"pairs":[],"couples":[],"locations":[{"id":"l1","label":"Room","privacy":150,"adjacent":[]}],"startPresence":[],"openingStoryletIds":[],"tendencies":[],"boundaryRuleIds":[],"environments":[{"id":"party","label":"The party","traffic":"high","discretion":"critical","opportunity":"some","when":"true"}],"defaultEnvironmentId":"party"}""",
+        };
+        yield return new object[]
+        {
+            CatalogKinds.PacingBudget,
+            """{"mode":"Normal","targetBeats":{"min":4,"max":8},"stagesPerBeat":{"min":2,"max":3},"density":"Scene","wordScale":1.0}""",
+            """{"mode":"Normal","targetBeats":{"min":9,"max":8},"stagesPerBeat":{"min":2,"max":3},"density":"Scene","wordScale":1.0}""",
         };
     }
 
@@ -203,6 +213,81 @@ public sealed class PayloadSchemaValidatorTests
         Assert.Contains("observability", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Fact]
+    public void ScenarioSetup_WithALocationMissingAnAffordance_IsANamedSchemaFailure()
+    {
+        // S2 (SCENE-FRAMING DESIGN E.1(a)): a missing affordance is a load error, never a default. A place with no
+        // surfaces cannot host a body, and a defaulted undress limit is a place the brief silently mis-reads.
+        const string json =
+            """{"timeframeId":"tf.1","writingStyleId":"ws.1","settingAnchor":"A party in a house.","cast":[],"pairs":[],"couples":[],"locations":[{"id":"hallway","label":"Hallway","privacy":10,"adjacent":[],"description":"Narrow.","surfaces":["wall"],"facilities":[],"sound":"carries","walkIn":true,"opportunity":"brief"}],"startPresence":[],"openingStoryletIds":[],"tendencies":[],"boundaryRuleIds":[],"environments":[{"id":"party","label":"The party","traffic":"high","discretion":"critical","opportunity":"some","when":"true"}],"defaultEnvironmentId":"party"}""";
+
+        var ex = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.ScenarioSetup, "setup", json));
+
+        Assert.Equal("DRAMA-SEED-001", ex.Code);
+        Assert.Contains("locations[0].undressLimit", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("is required", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ScenarioSetup_WithAnUnknownAffordanceValue_IsANamedSchemaFailure()
+    {
+        const string json =
+            """{"timeframeId":"tf.1","writingStyleId":"ws.1","settingAnchor":"A party in a house.","cast":[],"pairs":[],"couples":[],"locations":[{"id":"hallway","label":"Hallway","privacy":10,"adjacent":[],"description":"Narrow.","surfaces":["wall","ceiling"],"undressLimit":"partial","facilities":[],"sound":"carries","walkIn":true,"opportunity":"brief"}],"startPresence":[],"openingStoryletIds":[],"tendencies":[],"boundaryRuleIds":[],"environments":[{"id":"party","label":"The party","traffic":"high","discretion":"critical","opportunity":"some","when":"true"}],"defaultEnvironmentId":"party"}""";
+
+        var ex = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.ScenarioSetup, "setup", json));
+
+        Assert.Equal("DRAMA-SEED-001", ex.Code);
+        Assert.Contains("locations[0].surfaces[1]", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("ceiling", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ScenarioSetup_WithNoEnvironments_IsANamedSchemaFailure()
+    {
+        // S2 (SCENE-FRAMING DESIGN E.1(b)): every scene happens in an environment, and the frame does not invent one.
+        const string json =
+            """{"timeframeId":"tf.1","writingStyleId":"ws.1","settingAnchor":"A party in a house.","cast":[],"pairs":[],"couples":[],"locations":[],"startPresence":[],"openingStoryletIds":[],"tendencies":[],"boundaryRuleIds":[]}""";
+
+        var ex = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.ScenarioSetup, "setup", json));
+
+        Assert.Equal("DRAMA-SEED-001", ex.Code);
+        Assert.Contains("Field='environments'", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ScenarioSetup_WhoseDefaultEnvironmentIsNotLast_IsANamedSchemaFailure()
+    {
+        // The engine picks the FIRST matching environment, so the always-matching default must be the LAST declaration;
+        // a default in the middle would shadow every environment after it.
+        const string json =
+            """{"timeframeId":"tf.1","writingStyleId":"ws.1","settingAnchor":"A party in a house.","cast":[],"pairs":[],"couples":[],"locations":[],"startPresence":[],"openingStoryletIds":[],"tendencies":[],"boundaryRuleIds":[],"environments":[{"id":"party","label":"The party","traffic":"high","discretion":"critical","opportunity":"some","when":"true"},{"id":"asleep","label":"Asleep","traffic":"none","discretion":"critical","opportunity":"open","when":"world.clock.hour >= 2"}],"defaultEnvironmentId":"party"}""";
+
+        var ex = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.ScenarioSetup, "setup", json));
+
+        Assert.Equal("DRAMA-SEED-001", ex.Code);
+        Assert.Contains("defaultEnvironmentId", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("LAST", ex.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// D-034/D-045 (2026-11-28): the engine settings must SAY whether the close goes through the same extractor as the
+    /// scene. A payload that omits it is not a defaults question, it is a configuration error with a named message - the
+    /// programme's rule is that a missing config fails loudly, never silently.
+    /// </summary>
+    [Fact]
+    public void EngineSettings_MissingCloseExtraction_FailsWithANamedField()
+    {
+        const string payload = """{"snapshotEveryK":1,"promptRetentionSteps":5,"suggestionsTopK":10,"tendencyInfluenceCap":0.5,"genesisClickSpread":0.1,"maxRepairsGenesis":2,"sectionBudgets":{"system":100,"self":100,"location":50,"history":50,"beliefs":50,"contract":50,"style":50,"format":50,"anchor":50,"frame":50},"channelFormat":{"publicTag":"public","covertTag":"covert","privateTag":"private"},"modelSeeds":[],"autoPlay":{"maxSteps":100},"sessionDefaults":{"tendencyInfluence":0.3,"crossingPropensityScale":1.0,"intensityFloor":1,"intensityCeiling":5,"genesisMode":"Review"}}""";
+
+        var error = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.EngineSettings, "engine", payload));
+
+        Assert.Contains("closeExtraction", error.Message, StringComparison.Ordinal);
+    }
     [Theory]
     [MemberData(nameof(ValidAndInvalidSamples))]
     public void ValidPayload_PassesValidation(string kind, string validJson, string _)

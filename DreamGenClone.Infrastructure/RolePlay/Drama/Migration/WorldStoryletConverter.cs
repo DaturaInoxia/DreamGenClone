@@ -9,10 +9,31 @@ namespace DreamGenClone.Infrastructure.RolePlay.Drama.Migration;
 /// CP-5 (G): the ten party world events (CONTENT-S2 section 3.3). Each is a World-initiated storylet keyed to the world
 /// clock â€” never to a turn count â€” so the schedule advances by time rather than by script. `world.arrival` is the
 /// opening storylet the scenario setup names.
+/// <para>
+/// PUBLIC-FACADE-ACTS (2026-11-23) adds an eleventh: <c>world.at-the-table</c>, the beat that seats the wife, the other
+/// man and the husband at one table and records it. It exists because CEL cannot read a place's declaration: a location's
+/// <c>surfaces</c> (the pack's <c>["floor","seat","table","wall"]</c>) live in the ScenarioSetup payload and are consumed
+/// by the scene/brief side, while the only location member a CEL expression can read is <c>location(agent).privacy</c>
+/// (see <c>CelEvaluator.EvaluatePath</c>). The pack's own precedent for furniture is therefore a FACT whose prose names
+/// it — <c>cover(kind: 'table')</c> in <see cref="ConcealmentStoryletConverter"/>, which documents the same gap — and the
+/// precedent for a staged world moment is <c>scene-beat</c>. This beat writes both: the canonical <see cref="AtTableFactType"/>
+/// fact the public-facade acts gate on, and the ordinary <c>scene-beat</c> trace.
+/// <para>
+/// UNDER-HIS-NOSE (2026-11-23): its predecessor is the ARENA model's <c>gathered</c> fact, not the ordered evening's
+/// <c>world.gather</c> scene-beat. The concurrency slice made the arrival (<c>world.join-the-party</c>) and the
+/// gather-back (<c>world.gather-back</c>) the beats that put the three in one room, so the table hangs off the state the
+/// arena model actually writes.
+/// </para>
 /// </summary>
 public static class WorldStoryletConverter
 {
     private const string Background = "background";
+
+    /// <summary>
+    /// "The wife, the other man and the husband are at one table." The table affordance the facade mode needs, as a fact,
+    /// because a location's surfaces are not readable from CEL. `a` is the wife, `b` the other man, `c` the husband.
+    /// </summary>
+    internal const string AtTableFactType = "at-table";
 
     private sealed record WorldSpec(
         string Id,
@@ -24,7 +45,19 @@ public static class WorldStoryletConverter
         int IntensityMax,
         string Interest = "6",
         IReadOnlyList<StoryletRole>? Roles = null,
-        IReadOnlyList<string>? Predecessors = null);
+        IReadOnlyList<string>? Predecessors = null,
+        /// <summary>
+        /// TABLEAU-REACH (2026-11-23): the place affordance the beat needs (a scenario location's <c>surfaces</c> name).
+        /// The engine checks it in the placement pass and reports <c>surface:&lt;name&gt;</c>; see the class doc on why
+        /// this cannot be a CEL predicate.
+        /// </summary>
+        string? RequiresSurface = null,
+        /// <summary>
+        /// STEP 10: this world beat is the night CLOSING, so a multi-day span closes the day on it and the sleep carries
+        /// the clock to the next day's start. Declared content (the storylet payload's <c>dayEnd</c>), never an id match
+        /// in the engine.
+        /// </summary>
+        bool DayEnds = false);
 
     /// <summary>
     /// The world beats are an ordered evening, so each records the scene it played (<c>scene-beat</c>) and the next beat
@@ -62,6 +95,32 @@ public static class WorldStoryletConverter
             "Someone clears a table and a game begins, with stakes that are mostly social.",
             "world.clock.minute >= 60", ["fact('game-played', {a: background}, channel: 'Public')"], "tempo.steady", 3,
             Predecessors: ["world.drinks-flow", "world.gather", "ambient.round"]),
+        // PUBLIC-FACADE-ACTS (2026-11-23): the tableau beat. world.gather puts the three in one room; this beat seats them
+        // at the table in it, which is the physical arrangement the concealed-in-plain-sight mode needs (husband within
+        // conversational range, her hand below the table where he cannot see it).
+        // UNDER-HIS-NOSE (2026-11-23): the predecessor is the ARENA model's `gathered` fact (written by
+        // world.join-the-party and world.gather-back), not the retired ordered evening's `world.gather` scene-beat. The
+        // arena arrival is the night's actual gather, so a default party night can reach the table; a table that required
+        // world.gather would depend on a beat the arena model does not play.
+        // TABLEAU-REACH (2026-11-23): the 60-minute clock clause is GONE. Measured: the facade ignited as the dominant at
+        // step 3 (clock 00:30) and then had no act for thirty beats, because the only route to `at-table` was a clock gate
+        // the night had not reached. A party night has a table at 00:30; the beat now needs the arena's `gathered` fact
+        // and a place that DECLARES the table surface (living-room, game-room). The surface is the scenario's own
+        // affordance data, so a scenario without a table room simply cannot host the beat (journaled `surface:table`).
+        new("world.at-the-table", "The three of them end up at the table",
+            "Someone clears a space at the table and the three of them settle into it: the husband beside his wife, the "
+            + "other man across from her, glasses down and the game going on around them.",
+            "present(wife) and present(other) and present(husband)"
+            + " and together(wife, husband) and together(wife, other)"
+            + " and exists(fact('gathered', {a: wife, b: other, c: husband}))",
+            ["fact('at-table', {a: wife, b: other, c: husband}, channel: 'Public')"],
+            "tempo.steady", 2, "10",
+            [
+                new StoryletRole("wife", "true", false, 0),
+                new StoryletRole("other", "true", false, 1),
+                new StoryletRole("husband", "true", false, 2),
+            ],
+            RequiresSurface: "table"),
         new("world.hot-tub-opens", "The water is open",
             "The water is opened for the night, steam rising into the air.",
             "world.clock.minute >= 120", [], "tempo.steady", 4,
@@ -81,7 +140,10 @@ public static class WorldStoryletConverter
         new("world.bedtime", "Bedtime",
             "The last people leave or are shown to their rooms.",
             "world.clock.minute >= 480", [], "tempo.push", 3,
-            Predecessors: ["world.guests-thin-out", "world.interruption"]),
+            Predecessors: ["world.guests-thin-out", "world.interruption"],
+            // STEP 10: the night closes here. In a multi-day span this beat ends the day; in the Party's single night the
+            // declaration is inert (there is no second chapter to open).
+            DayEnds: true),
         new("world.overnight", "The house at night",
             "The house settles; whatever happens now happens in the dark.",
             "world.clock.minute >= 600", [], "tempo.push", 5,
@@ -97,7 +159,10 @@ public static class WorldStoryletConverter
         ArgumentNullException.ThrowIfNull(connection);
         await Task.Yield();
 
-        var entries = new List<ContentPackEntry>(Specs.Count);
+        var entries = new List<ContentPackEntry>(Specs.Count + 1)
+        {
+            AtTableFactTypeEntry(),
+        };
         foreach (var spec in Specs)
         {
             entries.Add(Storylet(spec));
@@ -106,6 +171,40 @@ public static class WorldStoryletConverter
         entries.Sort(static (a, b) => string.CompareOrdinal(a.EntryId, b.EntryId));
         return entries;
     }
+
+    /// <summary>
+    /// The table affordance as a fact type: "the three are at one table". Never extracted — it is written by
+    /// <c>world.at-the-table</c> on the Public channel, and it is what a CEL precondition can read instead of the
+    /// location's <c>surfaces</c> (which CEL cannot see).
+    /// </summary>
+    private static ContentPackEntry AtTableFactTypeEntry() =>
+        new(
+            CatalogKinds.FactType,
+            AtTableFactType,
+            "Global",
+            "The three of them at one table",
+            "The wife, the other man and her husband are at one table: the husband beside his wife, the other man across "
+            + "from her, glasses down and the room carrying on around them. `a` is the wife, `b` the other man, `c` the "
+            + "husband.",
+            MigrationCommon.Source(new SourceItem(
+                "generated",
+                "PUBLIC-FACADE-ACTS (2026-11-23)",
+                "the table affordance a CEL precondition can read (a location's surfaces are payload metadata, not CEL)")),
+            MigrationCommon.Serialize(new FactType(
+                FactCategory.Texture,
+                FactObservability.Observable,
+                OutcomeClass.Presence,
+                [
+                    new FactArg("a", FactArgType.Agent, true),
+                    new FactArg("b", FactArgType.Agent, true),
+                    new FactArg("c", FactArgType.Agent, true),
+                ],
+                Effects: [],
+                Influence: [],
+                MilestoneCandidate: false,
+                ExtractionHint: "Never extracted. world.at-the-table writes it on the Public channel: the tableau the "
+                    + "public-facade concealed acts read.",
+                PresenceEffect: null)));
 
     private static string Preconditions(WorldSpec spec)
     {
@@ -148,7 +247,11 @@ public static class WorldStoryletConverter
             IntensityBand: new IntensityBand(1, spec.IntensityMax),
             Cooldown: new StoryletCooldown(null, 1, new StoryletScope()),
             Milestones: [],
-            ClosesBasins: null);
+            ClosesBasins: null,
+            RequiresSurface: spec.RequiresSurface,
+            // STEP 10: the day-end declaration is `true` on the night-closing beat and absent everywhere else, so no other
+            // world storylet's payload changes.
+            DayEnd: spec.DayEnds ? true : null);
 
         return new ContentPackEntry(
             CatalogKinds.Storylet,

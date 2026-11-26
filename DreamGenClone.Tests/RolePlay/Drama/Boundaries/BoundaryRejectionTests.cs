@@ -153,6 +153,65 @@ public sealed class BoundaryRejectionTests
         Assert.Equal(2, committed.StepIndex);
     }
 
+    /// <summary>
+    /// ATTRIBUTION (2026-11-23): the ambiguity policy at the surface that killed the measured night. A lexicon term in the
+    /// reader close whose PAIR cannot be attributed is a journaled warning — the step commits — while a CONFIRMED pair is
+    /// still the hard <c>DRAMA-BND-001</c> it always was. A false positive at the close is worse than a missed catch.
+    /// </summary>
+    [Fact]
+    public async Task CloseWithAnUnattributedBoundaryTerm_CommitsWithAWarning_NotDramaBnd001()
+    {
+        var rule = SameSexRule();
+        const string AmbiguousClose = "In the dark a kiss landed and nobody could say whose.";
+
+        await using var harness = await DramaStepHarness.CreateWithBoundariesAsync(
+            maxRepairs: 0,
+            [DramaStepHarness.SmallTalk()],
+            [rule],
+            DramaStepHarness.RenderText,
+            DramaStepHarness.VerifierPass,
+            DramaStepHarness.ExtractionEmpty,
+            AmbiguousClose);
+
+        var result = await harness.Orchestrator.PlayStepAsync(DramaStepHarness.SessionId);
+
+        Assert.Equal(DramaStepStatus.Committed, result.Status);
+        Assert.Null(result.FailureCode);
+
+        // The warning is visible (the debug event) and the deviation is durable in the committed row.
+        var warning = Assert.Single(harness.Sink.Events, e => e.EventKind == "DramaBoundaryAmbiguous");
+        Assert.Contains(rule.Id, warning.MetadataJson, StringComparison.Ordinal);
+        Assert.DoesNotContain(harness.Sink.Events, e => e.EventKind == "DramaBoundaryBlocked");
+
+        var committed = Assert.Single(await harness.Db.Journal.LoadCommittedStepsAsync(DramaStepHarness.SessionId));
+        Assert.NotNull(committed.VerificationJson);
+        Assert.Contains("could not be attributed", committed.VerificationJson!, StringComparison.Ordinal);
+
+        // The control that proves the rule still bites: a CONFIRMED pair in the same close position fails the step.
+        await using var confirmed = await DramaStepHarness.CreateWithBoundariesAsync(
+            maxRepairs: 0,
+            [DramaStepHarness.SmallTalk()],
+            [rule],
+            DramaStepHarness.RenderText,
+            DramaStepHarness.VerifierPass,
+            DramaStepHarness.ExtractionEmpty,
+            "Ken kissed Dean, hard and unpracticed.");
+
+        var exception = await Assert.ThrowsAsync<DramaConfigurationException>(
+            () => confirmed.Orchestrator.PlayStepAsync(DramaStepHarness.SessionId));
+        Assert.Equal("DRAMA-BND-001", exception.Code);
+        Assert.Contains("between two men", exception.Message, StringComparison.Ordinal);
+    }
+
+    private static BoundaryRuleEntry SameSexRule()
+        => DramaFixtures.Boundary(
+            "boundary.deal-breaker.gay",
+            BoundaryKind.Tag,
+            tags: ["same-sex"],
+            lexicon: ["kiss", "kissed", "mouth on", "mouth against"],
+            clause: "any contact or kiss between two men; a man's mouth on another man's mouth or body",
+            sex: BoundaryRule.SameSex);
+
     /// <summary>The session head the invariant compares against: index, status, and the hash replay must reproduce.</summary>
     private static async Task<HeadBefore> ReadHeadAsync(DramaStepHarness harness)
     {

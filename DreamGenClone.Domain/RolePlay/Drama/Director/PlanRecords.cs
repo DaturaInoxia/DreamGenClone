@@ -1,6 +1,7 @@
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Random;
 using DreamGenClone.Domain.RolePlay.Drama.State;
+using DreamGenClone.Domain.RolePlay.Drama.World;
 
 namespace DreamGenClone.Domain.RolePlay.Drama.Director;
 
@@ -74,7 +75,39 @@ public sealed record BeatContract(
     IReadOnlyList<string> CovertActionIds,
     IReadOnlyList<string> NoticedActionIds,
     IReadOnlyList<string> BoundaryRuleIds,
-    IReadOnlyList<ContractOutcome>? ResolvedOutcomes = null);
+    IReadOnlyList<ContractOutcome>? ResolvedOutcomes = null,
+    /// <summary>
+    /// BOUNDARY-PROSE (2026-11-22): the must-not clauses a hard boundary states in CONCRETE WORDS, composed from the
+    /// applicable rules' <c>clause</c> payloads ("any contact or kiss between two men; a man's mouth on another man's
+    /// mouth or body"). They are a separate list from <see cref="MustNot"/>, not extra entries in it: the must-not lexical
+    /// check treats a clause as present when EVERY content word appears, and a long boundary clause would then become a
+    /// coincidental word-mirror. The boundary's enforceable check is its lexicon (the verifier's <c>boundaryHit</c>), so
+    /// the clause is the writer's instruction and the lexicon is the verifier's test. Deduplicated in rule order.
+    /// </summary>
+    IReadOnlyList<string>? BoundaryClauses = null,
+    /// <summary>
+    /// GROUP SCENES (2026-11-23): the agent ids of the beat's participants IN THE ROOM, in the order the group clause
+    /// names them (the wife first). Journaled with the contract, so "who was present in this beat" is plan data the
+    /// director panel, the tests and the commit stage's <c>group-scene</c> fact all read from one answer. Null on every
+    /// beat that is not a group beat, which keeps every pre-existing contract's shape.
+    /// </summary>
+    IReadOnlyList<string>? Participants = null,
+    /// <summary>
+    /// GROUP SCENES: one clause per participant PAIR the beat stages, derived from the act's own per-pair
+    /// <c>intimacy-step</c> effects (<see cref="Catalog.Payloads.GroupSceneRules.Pairs"/>). Each states that the pair's
+    /// act and position belong to the two of them, so a touch or a position staged for one pair is never transferred to
+    /// the third participant. Null on a non-group beat.
+    /// </summary>
+    IReadOnlyList<string>? PairClauses = null,
+    /// <summary>
+    /// GROUP SCENES: one clause per participant naming the hard boundaries that bind THAT person (projected from the
+    /// rules in force by the participant's sex — a same-sex rule binds the men as to each other and not the wife; a
+    /// pair-agnostic rule binds everyone). A participant with no projected rule gets an explicit "no separate limit"
+    /// line rather than silence, so "every participant's boundaries" is never an absent list. Kept apart from
+    /// <see cref="BoundaryClauses"/> because the attribution is the point: the verifier's lexicon stays the single
+    /// source of what is forbidden, and these lines say whose conduct each rule constrains.
+    /// </summary>
+    IReadOnlyList<string>? ParticipantBoundaries = null);
 
 /// <summary>ARCHITECTURE-V2 section 9 <c>PositionPlan</c>: one rendering position (an engine agent or the operator).</summary>
 public sealed record PositionPlan(string AgentId, AgentControl Control, BeatContract Contract);
@@ -109,7 +142,56 @@ public sealed record StepPlan(
     IReadOnlyList<PositionPlan> Positions,
     int Rung,
     string TempoId,
-    IReadOnlyList<RngDraw> Draws);
+    IReadOnlyList<RngDraw> Draws,
+    /// <summary>
+    /// S2 (SCENE-FRAMING DESIGN A.5): the scene brief the beat was written under. It is PLAN DATA — computed once, before
+    /// the contract, and journaled with the plan — so a replay compares the brief instead of re-deriving a different one
+    /// from a state that has moved. Null only for a plan built by a caller that predates the frame (tests, replay of an
+    /// older journal), which is exactly what a serialized optional field can say.
+    /// </summary>
+    SceneBrief? Brief = null,
+    /// <summary>
+    /// THEMES-IGNITE (2026-11-21): the beat's ignition journal — every eligible spark tested, its probability, roll,
+    /// caught/not and the term that dominated, plus the theme that took a slot, the live themes' next stages and the
+    /// expiries. Plan data: serialized with the step, so the director panel and the acceptance measurements read the same
+    /// record the engine acted on.
+    /// </summary>
+    ThemeIgnitionReport? Ignition = null,
+    /// <summary>
+    /// FINISH-VARIATION (2026-11-21 night): the landing place the storylet's planned <c>finish</c> effect will record under
+    /// this beat's state and bindings. The generated effect rotates the place across a scene's finishes, so the plan
+    /// records the value it evaluated once, and the prose/fact note compares against the same value.
+    /// </summary>
+    string? FinishPlace = null,
+    /// <summary>
+    /// COHESION STAGE 1 (2026-11-22): true when an operator/harness PIN chose this beat rather than the weighted draw. The
+    /// pin is an explicit override: it is never thread-excluded, and it does not become the scene's thread (its
+    /// <c>thread-start</c>/<c>thread-continue</c> facts are not written). Plan data, so a prose retry re-commits the same
+    /// decision; a plan journaled before this field existed reads as <c>false</c>, which is the drawn-beat default.
+    /// </summary>
+    bool Picked = false,
+    /// <summary>
+    /// THE PARTY AS CONCURRENT ARENAS (2026-11-23): every activity arena LIVE at the clock this beat was planned at, each
+    /// with its expected roles and who is actually there (<see cref="ArenaReading"/>). It is the journal's per-beat answer
+    /// to "what was available when", and it is what a report reads instead of recomputing the clock. Null for a plan
+    /// written before the schedule existed (or a caller that assembles no arenas), which is the no-arena default.
+    /// </summary>
+    IReadOnlyList<ArenaReading>? Arenas = null,
+    /// <summary>
+    /// THE CHOOSER (STEP 11, TIME-AND-OCCASIONS §3.4-3.6): the verdict this beat's activity received and the four terms
+    /// it was scored on (<see cref="World.ArenaCard"/>). It is PLAN DATA — the one record the transcript, <c>run.json</c>,
+    /// the analyser and a replay read — so the score is never re-derived from a state that has moved. Null for a plan
+    /// written before the chooser existed, and for a scenario that declares no schedule (the campground, a fixture):
+    /// exactly the pre-chooser behaviour.
+    /// </summary>
+    ArenaChoice? ArenaChoice = null,
+    /// <summary>
+    /// THE CHOOSER'S EXPLICIT NO-DECISION RECORD (2026-11-24): why this beat carries no verdict. Every ordinary beat now
+    /// has either <see cref="ArenaChoice"/> or this — no schedule, no arena open, or every live activity already skipped
+    /// — so "arenaChoice is null" always has a named cause on the plan instead of being silent. Null on a beat the chooser
+    /// was never asked about (the prologue, a closing, a plan written before this field).
+    /// </summary>
+    ArenaGap? ArenaGap = null);
 
 /// <summary>
 /// B-170 DATA-MODEL section 8 <c>EligibilityReport.candidates</c>: one gathered candidate with every salience term and
@@ -126,7 +208,16 @@ public sealed record EligibilityCandidate(
     decimal Interest,
     decimal EnvelopeFit,
     decimal TendencyBias,
-    decimal Salience);
+    decimal Salience)
+{
+    /// <summary>
+    /// THE PARTY AS CONCURRENT ARENAS (2026-11-23): the multiplier a live activity arena added to this candidate's
+    /// interest (<see cref="World.ArenaSchedule.BiasAt"/>): <c>1</c> when the candidate's place is not a live arena with
+    /// its expected roles in it, in which case <see cref="Interest"/> is the authored value unchanged. It is journaled
+    /// separately so a sweep can tell "the pool was flat" from "the schedule promoted this place".
+    /// </summary>
+    public decimal ArenaBias { get; init; } = 1m;
+}
 
 /// <summary>
 /// B-170 DATA-MODEL section 8 <c>EligibilityReport</c>: every candidate that was gathered, whether it was eligible, and

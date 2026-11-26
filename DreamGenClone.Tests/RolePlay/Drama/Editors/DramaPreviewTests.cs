@@ -1,6 +1,7 @@
 using System.Text.Json;
 using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
+using DreamGenClone.Domain.RolePlay.Drama.Director;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 using DreamGenClone.Tests.Architecture;
@@ -34,7 +35,13 @@ public sealed class DramaPreviewTests
         var result = EligibleNow.Run(snapshot);
 
         Assert.Equal(snapshot.SelectableStorylets().Count, result.Candidates.Count);
-        Assert.All(result.Candidates, candidate => Assert.True(candidate.Eligible, candidate.StoryletLabel));
+        // D-036 (2026-11-27): a storylet that stages nobody can no longer be the whole of a beat while a beat that stages
+        // someone is available, so the preview correctly reports those rows as refused, by name. The list still covers
+        // exactly the selectable set; what changed is that "eligible" is no longer every row in it.
+        Assert.Contains(result.Candidates, candidate => candidate.Eligible);
+        Assert.All(result.Candidates, candidate => Assert.True(
+            candidate.Eligible || candidate.Failed.Contains(StoryletSelector.SilentBeatFailure, StringComparer.Ordinal),
+            candidate.StoryletLabel + ": " + string.Join(",", candidate.Failed)));
         Assert.True(result.AnyEligible);
         Assert.NotNull(result.DrawnStoryletId);
         Assert.Equal(snapshot.Title(result.DrawnStoryletId!), result.DrawnStoryletLabel);

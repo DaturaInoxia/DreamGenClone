@@ -227,6 +227,22 @@ public sealed class DramaExtractionClient : IDramaExtractionClient
                 continue;
             }
 
+            // The observation guard (2026-11-20): a Perception fact may not turn an incidental physical detail into
+            // state. Session 4c4cf8b1 beat 7 recorded noticed(Becky -> Dean) with "the red scrape … bruise" as its
+            // evidence, and the injury then became canon even though nothing asked for it and no state could remove it.
+            // This gate runs before the planned-outcome pass-through and before the adjudicator: it is deterministic,
+            // costs no model call, and a planned confirmation cannot smuggle the detail in either.
+            var newCondition = ObservationGrounding.NewPhysicalCondition(fact, request.FactTypes, request.EstablishedDetails);
+            if (newCondition is not null)
+            {
+                discarded.Add(new ExtractionDiscard(
+                    null,
+                    fact.AgentId,
+                    fact.FactTypeId,
+                    ObservationGrounding.Reason(fact, newCondition)));
+                continue;
+            }
+
             if (fact.PlannedCheckId is not null)
             {
                 confirmed.Add(fact);

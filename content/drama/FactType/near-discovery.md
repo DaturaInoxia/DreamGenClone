@@ -6,7 +6,7 @@ title: near-discovery
 ---
 
 ## Description
-The affair or a betrayal is nearly exposed: someone almost sees, hears, or walks in on it and the moment passes. Not an actual discovery, and not a risk that exists only in someone's mind.
+The affair or a betrayal is nearly exposed: someone almost sees, hears, or walks in on it and the moment passes. Not an actual discovery, and not a risk that exists only in someone's mind. a is the person who nearly found out, b the one nearly caught. Fill `how` with the evidence: `saw` (he glimpsed them), `heard` (a sound through a wall or a door), `told` (someone said something), or `found-evidence` (a mark, a receipt, a photograph).
 
 ## Source
 - legacy: RPThemeSemanticEventMappings#05e1316fb5014845b659453e12ca8be0,7C0280261BF9D49CA7975228268164CD,911FCAEACA0847D9C0F9526C56879CAA,9637BD77E56DE649C252BDFDAB09C467 (near-discovery)
@@ -36,5 +36,5 @@ The affair or a betrayal is nearly exposed: someone almost sees, hears, or walks
 
 ## Payload
 ```json
-{"category":"LoadBearing","observability":"Observable","outcomeClass":"Perception","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).disposition.selfRegard, -2)","add(agent(a).disposition.conscience, -1)","add(agent(a).sex.libido, 1)"],"influence":[],"milestoneCandidate":false,"extractionHint":"The affair or a betrayal is nearly exposed: someone almost sees, hears, or walks in on it and the moment passes. Not an actual discovery, and not a risk that exists only in someone\u0027s mind."}
+{"category":"LoadBearing","observability":"Observable","outcomeClass":"Perception","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true},{"name":"how","type":"Text","required":false}],"effects":["add(agent(a).disposition.selfRegard, -2)","add(agent(a).disposition.conscience, -1)","add(agent(a).sex.libido, 1)"],"influence":[{"perceiver":"a","effects":["believe(perceiver, fact(\u0027suspected\u0027, {a: a, b: b}), value: true, confidence: 0.55, level: 1, pretence: \u0027\u0027)"]}],"milestoneCandidate":false,"extractionHint":"The affair or a betrayal is nearly exposed: someone almost sees, hears, or walks in on it and the moment passes. Not an actual discovery, and not a risk that exists only in someone\u0027s mind. a is the person who nearly found out, b the one nearly caught. Fill \u0060how\u0060 with the evidence: \u0060saw\u0060 (he glimpsed them), \u0060heard\u0060 (a sound through a wall or a door), \u0060told\u0060 (someone said something), or \u0060found-evidence\u0060 (a mark, a receipt, a photograph)."}
 ```

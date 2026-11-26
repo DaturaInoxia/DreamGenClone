@@ -4,6 +4,7 @@
 @page "/roleplay/video-studio/asset/{AssetImageId}"
 @page "/roleplay/video-studio/coverage/{CoveragePlanId}"
 @page "/roleplay/video-studio/continue/{SourceVideoId}"
+@page "/roleplay/video-studio/composition/{CompositionId}"
 @rendermode InteractiveServer
 
 @using System.Text.Json
@@ -19,6 +20,8 @@
 
 @inject ISceneVideoService VideoService
 @inject ISceneImageService SceneImages
+@inject ISceneImageStorageService SceneImageStorage
+@inject ICharacterImageIdentityService IdentityPacks
 @inject ISceneLoraRepository LoraCatalog
 @inject IModelResolutionService ModelResolution
 @inject IVideoGenerationClient VideoClient
@@ -44,10 +47,21 @@
             <button class="btn btn-sm btn-outline-secondary" @onclick="CompileAsync" disabled="@_busy">
                 <i class="bi bi-arrow-repeat me-1"></i>Recompile prompt
             </button>
-            <button class="btn btn-sm btn-outline-primary" @onclick="StageAsync" disabled="@(_busy || !_compilationValid)">
-                <i class="bi bi-pause-circle me-1"></i>Stage for later
-            </button>
-            <button class="btn btn-sm btn-success" @onclick="StartNowAsync" disabled="@(_busy || !_compilationValid)">
+            @if (_job is not null && _job.Status == DurableBackgroundJobStatus.Staged)
+            {
+                <button class="btn btn-sm btn-primary" @onclick="SaveStagedAsync"
+                        disabled="@(_busy || !_compilationValid || !_canEditStaged)">
+                    <i class="bi bi-save me-1"></i>Save staged changes
+                </button>
+            }
+            else
+            {
+                <button class="btn btn-sm btn-outline-primary" @onclick="StageAsync" disabled="@(_busy || !_compilationValid)">
+                    <i class="bi bi-pause-circle me-1"></i>Stage for later
+                </button>
+            }
+            <button class="btn btn-sm btn-success" @onclick="StartNowAsync"
+                    disabled="@(_busy || !_compilationValid || !_canEditStaged)">
                 <i class="bi bi-play-fill me-1"></i>Start now
             </button>
         </div>
@@ -60,6 +74,21 @@
     @if (_notice is not null)
     {
         <div class="alert alert-info">@_notice</div>
+    }
+    @if (_reopened)
+    {
+        <div class="alert alert-secondary small">
+            <strong>Staged composition reopened.</strong>
+            Edits are saved onto this record (<span class="font-monospace">@_record.Id.Substring(0, 8)</span>) by
+            <strong>Save staged changes</strong>; <strong>Start now</strong> saves first, then starts the render.
+            @if (!_composerStateRestored)
+            {
+                <span>
+                    This record predates stored composer inputs, so the shot and dialogue editors were not
+                    reconstructed — the saved prompt is what renders, and it is editable in the Prompt tab.
+                </span>
+            }
+        </div>
     }
 
     <ul class="nav nav-tabs">
@@ -352,21 +381,22 @@
                 }
 
                 <div class="row g-2 align-items-end">
-                    <div class="col-md-5">
-                        <label class="form-label small">Add a reference from the session gallery</label>
-                        <select class="form-select form-select-sm" value="@_addReferencePath" @onchange="args => _addReferencePath = args.Value?.ToString() ?? string.Empty">
-                            <option value="">Choose an image…</option>
-                            @foreach (var candidate in _candidates)
-                            {
-                                <option value="@candidate.FileRelativePath">@candidate.Label</option>
-                            }
-                        </select>
-                    </div>
-                    <div class="col-md-2">
-                        <button class="btn btn-sm btn-outline-primary w-100" disabled="@string.IsNullOrWhiteSpace(_addReferencePath)"
-                                @onclick="AddReferenceAsync">
-                            <i class="bi bi-plus-lg me-1"></i>Add reference
+                    <div class="col-md-4">
+                        <label class="form-label small">Add a reference</label>
+                        <button class="btn btn-sm btn-outline-primary w-100" @onclick="() => _imageSearchOpen = true">
+                            <i class="bi bi-search me-1"></i>Search every image…
                         </button>
+                        <div class="form-text">
+                            The Asset Manager's own picker: the asset library plus this session's renders, with search,
+                            status filters, asset groups and the full-size inspector.
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small">From a character pack</label>
+                        <button class="btn btn-sm btn-outline-primary w-100" @onclick="() => _packPickerOpen = !_packPickerOpen">
+                            <i class="bi bi-person-badge me-1"></i>Approved body image…
+                        </button>
+                        <div class="form-text">An approved body reference from a character's identity pack.</div>
                     </div>
                     <div class="col-md-3">
                         <button class="btn btn-sm btn-outline-secondary w-100" disabled
@@ -382,6 +412,17 @@
                         </select>
                     </div>
                 </div>
+
+                @if (_packPickerOpen)
+                {
+                    <div class="border rounded p-2 mt-2">
+                        <div class="form-text mb-2">
+                            The picker resolves the pack's own approved reference, so what is added is the file that
+                            pack approved — not a re-upload that would lose that provenance.
+                        </div>
+                        <IdentityPackPicker SlotKind="@ImageStepSlotKind.Body" OnSelected="OnPackBodyPickedAsync" />
+                    </div>
+                }
 
                 break;
 
@@ -659,13 +700,18 @@
                     <div class="col-12 d-flex justify-content-between align-items-center">
                         <div class="small text-muted">
                             Compiler <span class="font-monospace">@_compilation?.CompilerKey</span> v<span class="font-monospace">@_compilation?.CompilerVersion</span>
-                            @if (_record.PromptManuallyEdited)
+                            @if (_manualPromptEdit)
                             {
-                                <span class="badge bg-warning text-dark ms-2">manual override — flagged on the attempt</span>
+                                <span class="badge bg-warning text-dark ms-2">manual prompt — this text is what renders</span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-success ms-2">compiled prompt — regenerated from the tabs</span>
                             }
                         </div>
                         <div class="form-check form-switch">
-                            <input class="form-check-input" type="checkbox" id="manual-prompt" @bind="_manualPromptEdit" />
+                            <input class="form-check-input" type="checkbox" id="manual-prompt"
+                                   checked="@_manualPromptEdit" @onchange="OnManualPromptToggledAsync" />
                             <label class="form-check-label small" for="manual-prompt">Edit compiled prompt</label>
                         </div>
                     </div>
@@ -746,11 +792,18 @@
                                 {
                                     <div class="text-danger">@_job.ErrorCode: @_job.ErrorMessage</div>
                                 }
-                                <div class="d-flex gap-2 mt-2">
+                                <div class="d-flex gap-2 mt-2 flex-wrap">
                                     <button class="btn btn-sm btn-success" @onclick="StartNowAsync"
                                             disabled="@(_busy || _job.Status != DurableBackgroundJobStatus.Staged)">
                                         <i class="bi bi-play-fill me-1"></i>Start
                                     </button>
+                                    @if (_job.Status == DurableBackgroundJobStatus.Staged)
+                                    {
+                                        <a class="btn btn-sm btn-outline-primary"
+                                           href="/roleplay/video-studio/composition/@_record.Id">
+                                            <i class="bi bi-pencil-square me-1"></i>Reopen &amp; edit
+                                        </a>
+                                    }
                                     <button class="btn btn-sm btn-outline-danger" @onclick="CancelAsync"
                                             disabled="@(_busy || _job.Status is DurableBackgroundJobStatus.Complete or DurableBackgroundJobStatus.Cancelled or DurableBackgroundJobStatus.Failed)">
                                         <i class="bi bi-x-lg me-1"></i>Cancel
@@ -876,6 +929,13 @@
                                         <td>@recent.Length</td>
                                         <td class="small text-muted">@recent.CreatedUtc.ToLocalTime().ToString("g")</td>
                                         <td>
+                                            @if (recent.Status == SceneVideoStatus.Pending)
+                                            {
+                                                <a class="btn btn-sm btn-outline-primary"
+                                                   href="/roleplay/video-studio/composition/@recent.Id">
+                                                    <i class="bi bi-pencil-square me-1"></i>Edit staged
+                                                </a>
+                                            }
                                             @if (!string.IsNullOrWhiteSpace(recent.NormalizedFileRelativePath))
                                             {
                                                 <a class="btn btn-sm btn-outline-secondary" href="@VideoUrl(recent.NormalizedFileRelativePath)" target="_blank">Open</a>
@@ -895,9 +955,26 @@
     </div>
 </div>
 
+@* The app's one image search: the Asset Manager's library and the Studio's own renders, with the same search,
+   status filters, asset groups and full-size inspector every other reference slot uses. A pick hands back the bytes
+   AND the provenance, so a pack or library image keeps the story of where it came from instead of becoming a path. *@
+<InAppImagePicker Visible="_imageSearchOpen"
+                   Title="Search every image"
+                   PickLabel="Use as a reference"
+                   ShowSearch="true"
+                   ProductionScope="ReferenceSearchScope()"
+                   CancelRequested="() => _imageSearchOpen = false"
+                   Picked="OnReferencePickedAsync" />
+
 @code {
-    private static readonly Dictionary<string, string> Tabs = new()
-    {
+    /// <summary>
+    /// The options the RECORD's JSON is written with. The service stores ReferencesJson and LoraStackJson with web
+    /// defaults (camelCase), so the page must read them the same way: a case-sensitive read silently dropped every
+    /// file path, and the next save then persisted a reference with no file.
+    /// </summary>
+    private static readonly JsonSerializerOptions CompositionJsonOptions = new(JsonSerializerDefaults.Web);
+
+    private static readonly Dictionary<string, string> Tabs = new()    {
         ["intent"] = "Intent",
         ["references"] = "References",
         ["audio"] = "Audio",
@@ -927,17 +1004,24 @@
     /// <summary>"audio" carries the source's track forward; anything else (or absent) is frame-only.</summary>
     [Parameter] public string? ContinueKind { get; set; }
 
-    private readonly SceneVideoRecord _record = new();
+    /// <summary>
+    /// A STAGED composition to reopen for editing (reopen → edit → save → start). Distinct from the origin routes:
+    /// it loads the record's own inputs instead of resolving a seed picture.
+    /// </summary>
+    [Parameter] public string? CompositionId { get; set; }
+
+    private SceneVideoRecord _record = new();
     private readonly List<SceneVideoReference> _references = [];
     private readonly List<SceneVideoShot> _shots = [];
     private readonly List<SceneVideoDialogueLine> _dialogue = [];
     private readonly List<SceneVideoOnScreenText> _onScreenText = [];
-    private readonly List<SceneVideoCandidate> _candidates = [];
     private readonly List<SceneImageModelChoice> _videoModels = [];
     private readonly List<SceneImageLoraSelection> _loraSelections = [];
 
     private string _activeTab = "intent";
     private SceneVideoSeed? _seed;
+    private bool _reopened;
+    private bool _composerStateRestored;
     private SceneVideoCompilationResult? _compilation;
     private SceneVideoContinuationSeed? _continuation;
     private ResolvedVideoModel? _resolvedModel;
@@ -963,7 +1047,8 @@
     private string _selectedModelId = string.Empty;
     private string _canvasKey = "1344x768";
     private string _refImageSize = "match";
-    private string _addReferencePath = string.Empty;
+    private bool _imageSearchOpen;
+    private bool _packPickerOpen;
     private string? _error;
     private string? _notice;
     private string? _modelError;
@@ -988,7 +1073,19 @@
     private int _maxContinuationChainLength =>
         _resolvedModel?.H3.MaxContinuationChainLength ?? 0;
     private int _soundscapeSentences => _soundscapeSilent ? 0 : CountSentences(_soundscape);
-    private bool _compilationValid => _compilation?.IsValid == true;
+
+    /// <summary>
+    /// A reopened composition stored before the composer persisted its structured inputs has no shot list to
+    /// recompile from, so its SAVED prompt is the authoritative document and the compile gate would only block the
+    /// save. A composition that DID store its inputs recompiles and is gated exactly like a fresh one.
+    /// </summary>
+    private bool _compilationValid => (_reopened && !_composerStateRestored) || _compilation?.IsValid == true;
+
+    /// <summary>
+    /// A reopened composition is editable only while its job is still STAGED. Once it is queued or rendering the
+    /// record is the render's input, so the controls that would rewrite it are disabled.
+    /// </summary>
+    private bool _canEditStaged => !_reopened || _job?.Status == DurableBackgroundJobStatus.Staged;
 
     private string _taskType =>
         _references.Any(reference => reference.Role != SceneVideoReferenceRole.FrameAnchor)
@@ -999,6 +1096,17 @@
     {
         try
         {
+            _videoModels.AddRange(await ModelResolution.ListSceneVideoModelsAsync());
+
+            // The reopen route loads the record's OWN inputs; it must not resolve a seed or default the model, or a
+            // reopened composition would render as a different one than the operator staged.
+            if (!string.IsNullOrWhiteSpace(CompositionId))
+            {
+                await LoadReopenedCompositionAsync();
+                await RefreshQueueAsync();
+                return;
+            }
+
             // A continuation route prepares its anchor FIRST and then runs the normal load, so the page ends up in
             // exactly the same state as any other composition - only its references and settings differ.
             if (!string.IsNullOrWhiteSpace(SourceVideoId))
@@ -1007,7 +1115,6 @@
             }
 
             await LoadSeedAsync();
-            _videoModels.AddRange(await ModelResolution.ListSceneVideoModelsAsync());
 
             // Default to the configured default model (or the only one), so the page is usable immediately.
             var preferred = _videoModels.FirstOrDefault(model => model.IsDefaultModel) ?? _videoModels.FirstOrDefault();
@@ -1040,7 +1147,6 @@
 
             _title = _seed?.SuggestedTitle ?? string.Empty;
             _record.Title = _title;
-            await LoadCandidatesAsync();
             await CompileAsync();
             // Load the queue view on open, not only after a queue action: the recent list is the only place this page
             // shows what has already been rendered, so an operator who opens the composer to look at a finished clip
@@ -1203,28 +1309,6 @@
     private static SceneVideoShot BuildCoverageShot(int number, string cameraIntent) =>
         new(number, number == 1 ? null : null, cameraIntent, "Static Shot");
 
-    private async Task LoadCandidatesAsync()
-    {
-        _candidates.Clear();
-
-        if (!string.IsNullOrWhiteSpace(SessionId))
-        {
-            var images = await SceneImages.ListImagesBySessionAsync(SessionId);
-            foreach (var image in images.Where(image => !string.IsNullOrWhiteSpace(image.FileRelativePath)))
-            {
-                _candidates.Add(new SceneVideoCandidate(
-                    image.FileRelativePath!,
-                    $"{image.BeatId ?? "image"} · {image.FileRelativePath}"));
-            }
-        }
-        else if (_seed?.FileRelativePath is not null)
-        {
-            // The standalone/asset routes still let the origin image be re-added, which is how a second reference
-            // (the subject crop produced by the harness tool) joins the stack.
-            _candidates.Add(new SceneVideoCandidate(_seed.FileRelativePath, _seed.FileName ?? _seed.FileRelativePath));
-        }
-    }
-
     private async Task OnModelChanged(ChangeEventArgs args)
     {
         _selectedModelId = args.Value?.ToString() ?? string.Empty;
@@ -1317,18 +1401,147 @@
         }
     }
 
-    private async Task StageAsync() => await EnqueueAsync(startImmediately: false);
+    /// <summary>
+    /// Switches between the compiled document and a manual edit. The switch is AUTHORITATIVE: it updates the record's
+    /// flag immediately, so the badge and the saved provenance agree the moment it is flipped, and turning it OFF
+    /// recompiles — the preview then shows the document that would actually render instead of the stale manual text.
+    /// </summary>
+    private async Task OnManualPromptToggledAsync(ChangeEventArgs args)
+    {
+        _manualPromptEdit = args.Value is true;
+        _record.PromptManuallyEdited = _manualPromptEdit;
+
+        if (_manualPromptEdit)
+        {
+            // Start the editor from what is on screen, so the operator edits the current document rather than an old
+            // draft that no longer matches the tabs.
+            if (!string.IsNullOrWhiteSpace(_promptText))
+            {
+                _manualPrompt = _promptText;
+            }
+
+            return;
+        }
+
+        await CompileAsync();
+    }
+
+    /// <summary>
+    /// Recompiles a GENERATED document from the current tabs and refuses to continue when a blocking rule fails. A
+    /// manual prompt is the operator's own text and is never regenerated over. This is what makes "edit a reference
+    /// description, then save/start" actually reach the document: without it the save persisted the last compiled text.
+    /// </summary>
+    private async Task<bool> PreparePromptForCommitAsync()
+    {
+        if (_manualPromptEdit)
+        {
+            return true;
+        }
+
+        await CompileAsync();
+        if (_compilationValid)
+        {
+            return true;
+        }
+
+        _activeTab = "prompt";
+        var blocking = _compilation?.BlockingFailures ?? [];
+        _error = blocking.Count == 0
+            ? "The compiled prompt has failing rules; fix them before saving."
+            : $"The compiled prompt has {blocking.Count} blocking issue(s): "
+              + string.Join("; ", blocking.Select(finding => $"{finding.RuleId} — {finding.Message}"));
+        return false;
+    }
+
+    private async Task StageAsync()
+    {
+        // A composition that already has a job is STAGED: "stage" means save the edits, never insert a second record.
+        if (!string.IsNullOrWhiteSpace(_record.JobId))
+        {
+            await SaveStagedAsync();
+            return;
+        }
+
+        await EnqueueAsync(startImmediately: false);
+    }
 
     private async Task StartNowAsync()
     {
         if (_job is not null && _job.Status == DurableBackgroundJobStatus.Staged)
         {
-            await VideoService.StartStagedAsync(_record.Id);
-            await RefreshQueueAsync();
+            _busy = true;
+            _error = null;
+            _notice = null;
+            try
+            {
+                // START renders what is SAVED, so an edited staged composition must be recompiled and saved first:
+                // otherwise the operator's last changes would be silently ignored by the render.
+                if (!await PreparePromptForCommitAsync())
+                {
+                    return;
+                }
+
+                await ApplyComposerStateAsync();
+                _record = await VideoService.UpdateStagedAsync(
+                    new SceneVideoComposeRequest(_record, _references, StartImmediately: false));
+                await VideoService.StartStagedAsync(_record.Id);
+                _notice = "Started. A trained-range render takes roughly 25 to 100 minutes on the GPU.";
+                await RefreshQueueAsync();
+            }
+            catch (Exception exception)
+            {
+                _error = exception.Message;
+            }
+            finally
+            {
+                _busy = false;
+            }
+
             return;
         }
 
         await EnqueueAsync(startImmediately: true);
+    }
+
+    /// <summary>
+    /// Saves edited inputs back onto the STAGED record (reopen → edit → save). The record and its job stay the same,
+    /// so the queue shows one composition with one id for its whole life.
+    /// </summary>
+    private async Task SaveStagedAsync()
+    {
+        if (_job is null || _job.Status != DurableBackgroundJobStatus.Staged)
+        {
+            _error = "This composition is no longer staged, so its inputs are locked.";
+            await RefreshQueueAsync();
+            return;
+        }
+
+        _busy = true;
+        _error = null;
+        _notice = null;
+        try
+        {
+            // A SAVE must carry the edits: when the document is generated from the tabs, recompile first so a changed
+            // reference description or setting reaches the prompt instead of persisting the last compiled text.
+            if (!await PreparePromptForCommitAsync())
+            {
+                return;
+            }
+
+            await ApplyComposerStateAsync();
+            _record = await VideoService.UpdateStagedAsync(
+                new SceneVideoComposeRequest(_record, _references, StartImmediately: false));
+            _notice = "Staged changes saved. Start it from the Queue tab when the GPU is free.";
+            await RefreshQueueAsync();
+        }
+        catch (Exception exception)
+        {
+            _error = exception.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
     }
 
     private async Task EnqueueAsync(bool startImmediately)
@@ -1356,46 +1569,7 @@
                 return;
             }
 
-            _record.Title = _title;
-            _record.PromptSnapshot = _manualPromptEdit ? _manualPrompt : _promptText;
-            _record.PromptManuallyEdited = _manualPromptEdit;
-            _record.CompilerKey = _compilation?.CompilerKey;
-            _record.CompilerVersion = _compilation?.CompilerVersion;
-            _record.ModelIdentifier = _resolvedModel.ModelIdentifier;
-            _record.ProviderName = _resolvedModel.ProviderName;
-            _record.Seed = _seedValue;
-            _record.Steps = _steps;
-            _record.Length = _frameLength;
-            _record.Fps = _resolvedModel.H3.Fps;
-            _record.RefImageSize = _refImageSize;
-            _record.OriginKind = _seed?.OriginKind ?? SceneVideoOriginKind.Standalone;
-            _record.OriginImageId = _seed?.OriginId;
-            _record.OriginCoveragePlanId = _seed?.OriginKind == SceneVideoOriginKind.VideoCoveragePlan ? _seed.OriginId : null;
-            _record.SessionId = _seed?.SessionId ?? SessionId;
-            _record.InteractionId = _seed?.InteractionId ?? InteractionId;
-
-            // B-156 lineage: recorded on the row so the chain, the anchor and the guide index survive a restart and
-            // so the render handler can materialise the guide without the seed object.
-            _record.SourceVideoId = _continuation?.Source.Id;
-            _record.ContinuationKind = _continuation?.Kind;
-            _record.GuideFrameIndex = _continuation?.GuideFrameIndex;
-            _record.SourceFrameRelativePath = _continuation?.FrameRelativePath;
-            _record.SourceFrameSha256 = _continuation?.FrameSha256;
-            _record.ReferencesJson = JsonSerializer.Serialize(_references);
-            _record.LoraStackJson = await BuildLoraStackJsonAsync();
-            _record.SettingsJson = JsonSerializer.Serialize(new
-            {
-                style = _style,
-                sceneDescription = _sceneDescription,
-                soundscape = _soundscapeSilent ? "N/A" : _soundscape,
-                music = _musicNone ? "N/A" : _music,
-                register = _register.ToString(),
-                canvas = _canvasKey
-            });
-
-            var (width, height) = ParseCanvas(_canvasKey);
-            _record.Width = width;
-            _record.Height = height;
+            await ApplyComposerStateAsync();
 
             await VideoService.EnqueueAsync(new SceneVideoComposeRequest(_record, _references, startImmediately));
 
@@ -1413,6 +1587,219 @@
             _busy = false;
         }
     }
+
+    /// <summary>
+    /// Copies the composer's current inputs onto the record, including the STRUCTURED state a reopen needs. Stage,
+    /// Start and the staged-save path all call this, so the three can never persist different things.
+    /// </summary>
+    private async Task ApplyComposerStateAsync()
+    {
+        _record.Title = _title;
+        _record.PromptSnapshot = _manualPromptEdit ? _manualPrompt : _promptText;
+        _record.PromptManuallyEdited = _manualPromptEdit;
+        _record.CompilerKey = _compilation?.CompilerKey;
+        _record.CompilerVersion = _compilation?.CompilerVersion;
+        _record.ModelIdentifier = _resolvedModel?.ModelIdentifier ?? _record.ModelIdentifier;
+        _record.RequestedModelId = _selectedModelId;
+        _record.ProviderName = _resolvedModel?.ProviderName ?? _record.ProviderName;
+        _record.Seed = _seedValue;
+        _record.Steps = _steps;
+        _record.Length = _frameLength;
+        _record.Fps = _resolvedModel?.H3.Fps ?? _record.Fps;
+        _record.RefImageSize = _refImageSize;
+
+        // Origin and lineage describe WHERE the composition came from, so a reopened record keeps the values it has;
+        // only a fresh composition derives them from the seed and the continuation.
+        if (!_reopened)
+        {
+            _record.OriginKind = _seed?.OriginKind ?? SceneVideoOriginKind.Standalone;
+            _record.OriginImageId = _seed?.OriginId;
+            _record.OriginCoveragePlanId = _seed?.OriginKind == SceneVideoOriginKind.VideoCoveragePlan ? _seed.OriginId : null;
+            _record.SessionId = _seed?.SessionId ?? SessionId;
+            _record.InteractionId = _seed?.InteractionId ?? InteractionId;
+
+            // B-156 lineage: recorded on the row so the chain, the anchor and the guide index survive a restart and
+            // so the render handler can materialise the guide without the seed object.
+            _record.SourceVideoId = _continuation?.Source.Id;
+            _record.ContinuationKind = _continuation?.Kind;
+            _record.GuideFrameIndex = _continuation?.GuideFrameIndex;
+            _record.SourceFrameRelativePath = _continuation?.FrameRelativePath;
+            _record.SourceFrameSha256 = _continuation?.FrameSha256;
+        }
+
+        _record.ReferencesJson = JsonSerializer.Serialize(_references);
+        _record.LoraStackJson = await BuildLoraStackJsonAsync();
+        _record.SettingsJson = JsonSerializer.Serialize(new
+        {
+            style = _style,
+            sceneDescription = _sceneDescription,
+            soundscape = _soundscapeSilent ? "N/A" : _soundscape,
+            music = _musicNone ? "N/A" : _music,
+            register = _register.ToString(),
+            canvas = _canvasKey,
+            composer = new SceneVideoComposerState
+            {
+                Shots = _shots.ToList(),
+                Dialogue = _dialogue.ToList(),
+                OnScreenText = _onScreenText.Where(text => !string.IsNullOrWhiteSpace(text.Text)).ToList(),
+                AllowUntrainedLength = _allowUntrainedLength
+            }
+        });
+
+        var (width, height) = ParseCanvas(_canvasKey);
+        _record.Width = width;
+        _record.Height = height;
+    }
+
+    /// <summary>
+    /// Reopens a STAGED composition with its own inputs. The prompt is recompiled from the restored fields so the
+    /// tabs and the document agree; a manually edited prompt is kept as the override, and a record staged before the
+    /// structured inputs were persisted is still editable through its saved prompt.
+    /// </summary>
+    private async Task LoadReopenedCompositionAsync()
+    {
+        var loaded = await VideoService.GetAsync(CompositionId!)
+            ?? throw new InvalidOperationException($"Composition '{CompositionId}' was not found.");
+
+        if (loaded.Status != SceneVideoStatus.Pending)
+        {
+            throw new InvalidOperationException(
+                $"Composition '{loaded.Id}' is '{loaded.Status}', so it cannot be reopened for editing — only a "
+                + "staged composition can.");
+        }
+
+        _reopened = true;
+        _record = loaded;
+        _title = loaded.Title;
+        _frameLength = loaded.Length;
+        _steps = loaded.Steps;
+        _seedValue = loaded.Seed;
+        _refImageSize = loaded.RefImageSize;
+        _canvasKey = $"{loaded.Width}x{loaded.Height}";
+
+        _references.Clear();
+        if (!string.IsNullOrWhiteSpace(loaded.ReferencesJson))
+        {
+            _references.AddRange(
+                JsonSerializer.Deserialize<List<SceneVideoReference>>(loaded.ReferencesJson, CompositionJsonOptions) ?? []);
+        }
+
+        // A reference with no file cannot be read at render time. Say it here, in the operator's terms, instead of
+        // letting the save write it back and failing ~25 minutes later.
+        var brokenReferences = _references.Count(reference => string.IsNullOrWhiteSpace(reference.FileRelativePath));
+        if (brokenReferences > 0)
+        {
+            _error = $"{brokenReferences} stored reference(s) have no file. Remove and re-add them from the "
+                + "References tab before saving.";
+        }
+
+        _loraSelections.Clear();
+        if (!string.IsNullOrWhiteSpace(loaded.LoraStackJson))
+        {
+            var stored = JsonSerializer.Deserialize<List<SceneImageLoraSelection>>(
+                loaded.LoraStackJson, CompositionJsonOptions) ?? [];
+            _loraSelections.AddRange(stored.Where(selection => !string.IsNullOrWhiteSpace(selection.FileName)));
+        }
+
+        RestoreComposerState(loaded.SettingsJson);
+
+        // The model the composition was staged with, not today's default: a reopened render must reproduce it.
+        var model = _videoModels.FirstOrDefault(choice =>
+                        string.Equals(choice.ModelId, loaded.RequestedModelId, StringComparison.Ordinal))
+                    ?? _videoModels.FirstOrDefault(choice =>
+                        string.Equals(choice.ModelIdentifier, loaded.ModelIdentifier, StringComparison.Ordinal))
+                    ?? _videoModels.FirstOrDefault(choice => choice.IsDefaultModel)
+                    ?? _videoModels.FirstOrDefault();
+        if (model is not null)
+        {
+            _selectedModelId = model.ModelId;
+            await ResolveSelectedModelAsync();
+        }
+
+        if (loaded.PromptManuallyEdited || !_composerStateRestored)
+        {
+            _manualPrompt = loaded.PromptSnapshot;
+            _manualPromptEdit = true;
+        }
+
+        await CompileAsync();
+
+        if (!string.IsNullOrWhiteSpace(loaded.JobId))
+        {
+            _job = await DurableJobs.GetAsync(loaded.JobId);
+        }
+
+        _notice = _composerStateRestored
+            ? "Reopened the staged composition. Edits stay on this record until you save or start it."
+            : "Reopened a staged composition that predates stored composer inputs. Its shot list and dialogue live "
+              + "inside the saved prompt, so edit them in the Prompt tab; references and settings are editable here.";
+    }
+
+    /// <summary>
+    /// Restores the settings and the structured composer inputs from the record's <c>SettingsJson</c>. A blob
+    /// written before the structured inputs existed has no <c>composer</c> object, which is a real answer: the
+    /// caller then keeps the saved prompt as the editable surface.
+    /// </summary>
+    private void RestoreComposerState(string? settingsJson)
+    {
+        if (string.IsNullOrWhiteSpace(settingsJson))
+        {
+            return;
+        }
+
+        using var document = JsonDocument.Parse(settingsJson);
+        var root = document.RootElement;
+        if (root.ValueKind != JsonValueKind.Object)
+        {
+            return;
+        }
+
+        _style = ReadString(root, "style") ?? string.Empty;
+        _sceneDescription = ReadString(root, "sceneDescription") ?? string.Empty;
+
+        var soundscape = ReadString(root, "soundscape") ?? string.Empty;
+        _soundscapeSilent = string.Equals(soundscape, "N/A", StringComparison.OrdinalIgnoreCase);
+        _soundscape = _soundscapeSilent ? string.Empty : soundscape;
+
+        var music = ReadString(root, "music") ?? string.Empty;
+        _musicNone = string.Equals(music, "N/A", StringComparison.OrdinalIgnoreCase);
+        _music = _musicNone ? string.Empty : music;
+
+        if (Enum.TryParse<SceneVideoContentRegister>(ReadString(root, "register"), out var register))
+        {
+            _register = register;
+        }
+
+        if (ReadString(root, "canvas") is { Length: > 0 } canvas)
+        {
+            _canvasKey = canvas;
+        }
+
+        if (!root.TryGetProperty("composer", out var composer) || composer.ValueKind != JsonValueKind.Object)
+        {
+            return;
+        }
+
+        var state = composer.Deserialize<SceneVideoComposerState>(CompositionJsonOptions);
+        if (state is null || state.Shots.Count == 0)
+        {
+            return;
+        }
+
+        _shots.Clear();
+        _shots.AddRange(state.Shots);
+        _dialogue.Clear();
+        _dialogue.AddRange(state.Dialogue);
+        _onScreenText.Clear();
+        _onScreenText.AddRange(state.OnScreenText);
+        _allowUntrainedLength = state.AllowUntrainedLength;
+        _composerStateRestored = true;
+    }
+
+    private static string? ReadString(JsonElement root, string name) =>
+        root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
 
     private async Task<string?> BuildLoraStackJsonAsync()
     {
@@ -1573,16 +1960,100 @@
     private void SetReferenceDescription(int index, ChangeEventArgs args) =>
         _references[index] = _references[index] with { SubjectDescription = args.Value?.ToString() };
 
-    private void AddReferenceAsync()
+    /// <summary>
+    /// Where the reference search looks: the whole session, because a video's reference is often a render from a
+    /// different moment than the one the composer opened on. Null on the asset/standalone routes, which have no session.
+    /// </summary>
+    private SceneImageSearchScope? ReferenceSearchScope() =>
+        string.IsNullOrWhiteSpace(SessionId)
+            ? null
+            : new SceneImageSearchScope(SessionId!, SceneImageSearchScopeLevel.Session);
+
+    /// <summary>Adds a reference the picker handed back, materialising its bytes when it has no stored file already.</summary>
+    private async Task OnReferencePickedAsync(InAppPickedImage picked)
     {
-        if (string.IsNullOrWhiteSpace(_addReferencePath)) return;
+        _imageSearchOpen = false;
+        if (picked is null)
+        {
+            return;
+        }
+
+        try
+        {
+            AddPickedReference(await ResolvePickedReferencePathAsync(picked), picked.SourceLabel);
+        }
+        catch (Exception exception)
+        {
+            _error = exception.Message;
+        }
+    }
+
+    /// <summary>
+    /// Adds one approved body reference out of a character's identity pack. The pack's own asset is resolved to the
+    /// file the pack approved, so the reference carries the pack's provenance rather than a re-upload of its bytes.
+    /// </summary>
+    private async Task OnPackBodyPickedAsync(IdentityPackPicker.IdentityPackSelection choice)
+    {
+        _packPickerOpen = false;
+        try
+        {
+            var asset = (await IdentityPacks.ListAssetsAsync(choice.PackId))
+                .FirstOrDefault(candidate => string.Equals(candidate.Id, choice.ReferenceAssetId, StringComparison.Ordinal));
+            if (asset is null || string.IsNullOrWhiteSpace(asset.FileRelativePath))
+            {
+                throw new InvalidOperationException(
+                    $"The pack reference '{choice.Label}' has no stored file, so it cannot stand as a reference.");
+            }
+
+            AddPickedReference(asset.FileRelativePath, choice.Label);
+        }
+        catch (Exception exception)
+        {
+            _error = exception.Message;
+        }
+    }
+
+    private void AddPickedReference(string fileRelativePath, string sourceLabel)
+    {
         _references.Add(new SceneVideoReference(
             SceneVideoReferenceRole.SubjectDefinition,
-            _addReferencePath,
-            Path.GetFileName(_addReferencePath),
+            fileRelativePath,
+            Path.GetFileName(fileRelativePath),
             SubjectDescription: null,
             RetentionMarker: "fully_preserved"));
-        _addReferencePath = string.Empty;
+        _notice = $"Added a reference from {sourceLabel}.";
+    }
+
+    /// <summary>
+    /// Turns a pick into a path under the scene-image root, which is the root the render reads references from. A
+    /// stored image is used in place; a pick with no stored path is written once, so the reference stays durable.
+    /// </summary>
+    private async Task<string> ResolvePickedReferencePathAsync(InAppPickedImage picked)
+    {
+        if (!string.IsNullOrWhiteSpace(picked.Identity?.FileRelativePath))
+        {
+            return picked.Identity!.FileRelativePath!;
+        }
+
+        if (picked.PackReference is { } pack)
+        {
+            var asset = (await IdentityPacks.ListAssetsAsync(pack.IdentityPackId))
+                .FirstOrDefault(candidate => string.Equals(candidate.Id, pack.ReferenceAssetId, StringComparison.Ordinal));
+            if (asset is not null && !string.IsNullOrWhiteSpace(asset.FileRelativePath))
+            {
+                return asset.FileRelativePath;
+            }
+        }
+
+        var folder = string.IsNullOrWhiteSpace(SessionId) ? "video-references" : SessionId!;
+        var extension = Path.GetExtension(picked.FileName);
+        if (string.IsNullOrWhiteSpace(extension))
+        {
+            extension = ".png";
+        }
+
+        using var stream = new MemoryStream(picked.Content);
+        return await SceneImageStorage.SaveAsync(folder, $"{Guid.NewGuid():N}{extension}", stream);
     }
 
     private void OnCanvasChanged(ChangeEventArgs args)
@@ -1643,6 +2114,4 @@
         reference.StorageRoot == SceneVideoReferenceStorageRoot.SceneVideo
             ? VideoUrl(reference.FileRelativePath)
             : ImageUrl(reference.FileRelativePath);
-
-    private sealed record SceneVideoCandidate(string FileRelativePath, string Label);
 }

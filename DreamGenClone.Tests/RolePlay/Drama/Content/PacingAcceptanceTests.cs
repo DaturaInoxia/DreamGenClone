@@ -1,6 +1,7 @@
 using System.Text.Json;
 using DreamGenClone.Application.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 using DreamGenClone.Infrastructure.RolePlay.Drama.Seeding;
@@ -46,7 +47,14 @@ public sealed class PacingAcceptanceTests
     private const string BeckyAgent = "4a3e7417-119a-4a86-a1b0-2284f9032d0b";
     private const string DeanAgent = "a9e0782a-137e-4016-8e9c-d99fdc16a94e";
     private const string KenAgent = "e5043e83-e414-4ced-9f79-239623df0ab3";
+    private const string SamAgent = "sam";
     private const string ScenarioId = "a3f6e87d-a6b0-4161-9888-efec7db35039";
+
+    // OPERATOR CORRECTION (2026-11-24): the pacing measurement is a TWO-MAN night (the competition scenario), so it adds
+    // Sam as a second scenario other man to the one-man Party. The one-man Party's own proof is in MultiOtherMenCompleteTests.
+    private const string TwoManProposal = """"""
+        {"origins":[{"a":"4a3e7417-119a-4a86-a1b0-2284f9032d0b","b":"a9e0782a-137e-4016-8e9c-d99fdc16a94e","originTypeId":"origin.husband-best-friend","rationale":"They met through Ken years ago."},{"a":"e5043e83-e414-4ced-9f79-239623df0ab3","b":"a9e0782a-137e-4016-8e9c-d99fdc16a94e","originTypeId":"origin.friends-husband","rationale":"Ken counts him a friend."},{"a":"4a3e7417-119a-4a86-a1b0-2284f9032d0b","b":"sam","originTypeId":"origin.wife-friend","rationale":"Sam is a friend of hers from another circle."},{"a":"e5043e83-e414-4ced-9f79-239623df0ab3","b":"sam","originTypeId":"origin.husband-new-friend","rationale":"Ken met Sam through the host."},{"a":"a9e0782a-137e-4016-8e9c-d99fdc16a94e","b":"sam","originTypeId":"origin.husband-acquaintance","rationale":"Dean and Sam know each other by sight."}],"backstory":[],"couples":[],"climate":"A quiet party with old friends and two men circling the same woman."}
+        """""";
 
     private const int BeatsPerSeed = 25;
 
@@ -219,6 +227,23 @@ public sealed class PacingAcceptanceTests
     private static string Family(string storyletId)
         => Families.Value.TryGetValue(storyletId, out var family) ? family : storyletId;
 
+    private static ScenarioSetup WithSecondOtherMan(ScenarioSetup setup)
+    {
+        var wife = setup.Cast.Single(member => member.Role == DramaRoles.Wife).AgentId;
+        var husband = setup.Cast.Single(member => member.Role == DramaRoles.Husband).AgentId;
+        var dean = setup.Cast.First(member => DramaRoles.IsOtherMan(member.Role)).AgentId;
+        var cast = setup.Cast
+            .Append(new CastMember(SamAgent, "Sam", "char.dean", DramaRoles.Other, CastControl.Engine, true, []))
+            .ToList();
+        var pairs = setup.Pairs
+            .Append(new PairDefinition(wife, SamAgent, null, []))
+            .Append(new PairDefinition(husband, SamAgent, null, []))
+            .Append(new PairDefinition(dean, SamAgent, null, []))
+            .ToList();
+        var presence = setup.StartPresence.Append(new Presence(SamAgent, "living-room")).ToList();
+        return setup with { Cast = cast, Pairs = pairs, StartPresence = presence };
+    }
+
     private static async Task<RunMeasurement> RunOneAsync(long seed)
     {
         await using var db = await DramaTestDb.CreateAsync();
@@ -235,10 +260,13 @@ public sealed class PacingAcceptanceTests
             [
                 new Character { Id = BeckyAgent, Name = "Becky" },
                 new Character { Id = DeanAgent, Name = "Dean" },
+                new Character { Id = SamAgent, Name = "Sam" },
                 new Character { Id = KenAgent, Name = "Ken", IsPersona = true },
             ],
         };
         var options = await DramaSessionCreation.LoadOptionsAsync(db.Catalog, scenario);
+        var setup = await DramaSessionCreation.LoadActiveSetupAsync(db.Catalog, options.ScenarioId);
+        var twoManSetup = WithSecondOtherMan(setup);
         var settings = DramaSessionCreation.BuildSettings(
             options,
             options.TendencyInfluence.Value,
@@ -247,7 +275,10 @@ public sealed class PacingAcceptanceTests
             options.IntensityCeiling.Value,
             intensityPin: null,
             options.Tendencies,
-            options.AgentControl,
+            new List<DramaCastControlOption>(options.AgentControl)
+            {
+                new(SamAgent, "Sam", AgentControl.Engine, DramaOptionSource.Scenario),
+            },
             KenAgent,
             arrangement: "none",
             GenesisMode.AutoAccept,
@@ -255,10 +286,11 @@ public sealed class PacingAcceptanceTests
 
         var sessions = new SessionService(db.PersistenceOptions, NullLogger<SessionService>.Instance);
         var created = await DramaSessionCreation.CreateAsync(
-            sessions, db.Sessions, ScenarioId, "The Party", KenAgent, "Ken", settings, seed);
+            sessions, db.Sessions, ScenarioId, "The Party", KenAgent, "Ken", settings, seed,
+            JsonSerializer.Serialize(twoManSetup, DramaJson.Options));
         var harness = FirstRunFixture.BuildService(
             db,
-            genesisProposal: PackSeedingTests.RealGenesisProposal,
+            genesisProposal: TwoManProposal,
             extractionScript: FirstRunFixture.PrologueThenOrdinaryExtraction,
             projectorOverride: new NoOpProjector());
         await harness.Service.AutoAcceptGenesisAsync(created.SessionId);

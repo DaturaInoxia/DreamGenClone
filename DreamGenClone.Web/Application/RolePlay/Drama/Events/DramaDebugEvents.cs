@@ -42,6 +42,7 @@ public static class DramaDebugEvents
     public const string ArcRecognized = "DramaArcRecognized";
     public const string SteerApplied = "DramaSteerApplied";
     public const string BoundaryBlocked = "DramaBoundaryBlocked";
+    public const string BoundaryAmbiguous = "DramaBoundaryAmbiguous";
     public const string GenesisCompleted = "DramaGenesisCompleted";
     public const string ProjectionFailed = "DramaProjectionFailed";
     public const string ProjectionRecovered = "DramaProjectionRecovered";
@@ -49,8 +50,15 @@ public static class DramaDebugEvents
     public const string StepFailed = "DramaStepFailed";
     public const string ThinEligibility = "DramaEligibilityThin";
     public const string CompletionDeferred = "DramaCompletionDeferred";
+    public const string CompletionChosen = "DramaCompletionChosen";
+    public const string EndingAvailable = "DramaEndingAvailable";
+    public const string EndingTaken = "DramaEndingTaken";
+    public const string SessionResumed = "DramaSessionResumed";
     public const string CastOffStage = "DramaCastOffStage";
     public const string CastIsolated = "DramaCastIsolated";
+
+    /// <summary>THE CHOOSER (STEP 11): the activity's verdict and the four terms it was scored on.</summary>
+    public const string ArenaChoice = "DramaArenaChoice";
 
     /// <summary>One principal agent the cast-off-stage guard named, with the display name the scenario authored.</summary>
     public sealed record OffStageAgent(string AgentId, string DisplayName);
@@ -115,6 +123,37 @@ public static class DramaDebugEvents
             durationMs: null,
             $"Resolved {kind}/{entryId} from the {source} scope ({scope}).",
             new { kind, entryId, version, scope, source });
+
+    /// <summary>
+    /// STEP 11 — THE CHOOSER: one activity's verdict with the four terms it was scored on, verbatim from the journaled
+    /// card (<c>arena drinks: pass (fit .2, opp 1, nov 1, pace .3)</c>). The transcript, run.json and the analyser print
+    /// the same line, so a sweep reads one record per beat and never re-derives a score.
+    /// </summary>
+    public static RolePlayDebugEventRecord ArenaChoiceEvent(
+        string sessionId,
+        string stepId,
+        int stepIndex,
+        string line,
+        string verdict,
+        decimal score,
+        int clockEnd)
+        => Create(
+            sessionId,
+            stepId,
+            ArenaChoice,
+            "Information",
+            actorName: null,
+            modelIdentifier: null,
+            providerName: null,
+            durationMs: null,
+            $"{line} — the activity's verdict for step {stepIndex} (score {score:0.##}, clock {clockEnd}).",
+            new
+            {
+                line,
+                verdict,
+                score,
+                clockEnd,
+            });
 
     /// <summary><c>{clockStart, clockEnd, tempo, draw}</c> plus the draw index for replay correlation.</summary>
     public static RolePlayDebugEventRecord WorldAdvancedEvent(
@@ -528,6 +567,29 @@ public static class DramaDebugEvents
             $"Step '{stepId}' was blocked by a hard boundary at '{stage}'.",
             new { ruleId, stage, evidence });
 
+    /// <summary>
+    /// ATTRIBUTION (2026-11-23): <c>{stage, evidence}</c> for a boundary lexicon match whose PAIR could not be attributed.
+    /// It is a warning, never a block: the prose stands and the step commits with the deviation. The measured regression
+    /// was a heterosexual close failed as "a kiss between two men" by cue counting; the diagnostic exists so an ambiguous
+    /// match is still visible without ever costing the night.
+    /// </summary>
+    public static RolePlayDebugEventRecord BoundaryAmbiguousEvent(
+        string sessionId,
+        string stepId,
+        string stage,
+        string evidence)
+        => Create(
+            sessionId,
+            stepId,
+            BoundaryAmbiguous,
+            "Warning",
+            actorName: null,
+            modelIdentifier: null,
+            providerName: null,
+            durationMs: null,
+            $"Step '{stepId}' matched a boundary term at '{stage}' whose pair could not be attributed (not blocked).",
+            new { stage, evidence });
+
     /// <summary><c>{mode, acceptedBy, diagnostics, stateHash}</c>.</summary>
     public static RolePlayDebugEventRecord GenesisCompletedEvent(
         string sessionId,
@@ -649,6 +711,29 @@ public static class DramaDebugEvents
             new { stepIndex, eligibleCount, blocked });
 
     /// <summary>
+    /// <c>{stepIndex, basins, closingStoryletId, reason}</c> when a closing is scheduled: THEME-ARC §5 requires the ending
+    /// rule to be journaled, including why the chosen closing beat the alternative ("because &lt;theme&gt; was dominant").
+    /// </summary>
+    public static RolePlayDebugEventRecord CompletionChosenEvent(
+        string sessionId,
+        string stepId,
+        int stepIndex,
+        IReadOnlyList<string> basins,
+        string closingStoryletId,
+        string reason)
+        => Create(
+            sessionId,
+            stepId,
+            CompletionChosen,
+            "Information",
+            actorName: null,
+            modelIdentifier: null,
+            providerName: null,
+            durationMs: null,
+            $"Step {stepIndex} reached basin(s) [{string.Join(", ", basins)}] and scheduled '{closingStoryletId}'.",
+            new { stepIndex, basins, closingStoryletId, reason });
+
+    /// <summary>
     /// <c>{stepIndex, basins, reason}</c> when the arcs rest in a basin but no closing storylet declares it: the session
     /// continues (completion is never failed by a missing closing) and the diagnostic names the uncovered basins.
     /// </summary>
@@ -670,6 +755,75 @@ public static class DramaDebugEvents
             $"Step {stepIndex} reached basin(s) [{string.Join(", ", basins)}] with no covering closing; the session "
             + "continues.",
             new { stepIndex, basins, reason });
+
+    /// <summary>
+    /// ENDINGS ARE OFFERED, NOT FORCED (2026-11-22): <c>{stepIndex, closingStoryletId, basins, reason}</c> when a
+    /// TERMINAL basin made an ending available. Nothing is scheduled; the session stays Running and keeps playing, and
+    /// the operator takes the ending with the explicit end-session action (the closing id is recomputed then).
+    /// </summary>
+    public static RolePlayDebugEventRecord EndingAvailableEvent(
+        string sessionId,
+        string stepId,
+        int stepIndex,
+        string closingStoryletId,
+        IReadOnlyList<string> basins,
+        string reason)
+        => Create(
+            sessionId,
+            stepId,
+            EndingAvailable,
+            "Information",
+            actorName: null,
+            modelIdentifier: null,
+            providerName: null,
+            durationMs: null,
+            $"Step {stepIndex} reached basin(s) [{string.Join(", ", basins)}]: an ending is available "
+            + $"('{closingStoryletId}'). The session continues until the operator takes it.",
+            new { stepIndex, closingStoryletId, basins, reason });
+
+    /// <summary>
+    /// ENDINGS ARE OFFERED, NOT FORCED: <c>{stepIndex, closingStoryletId, basins, reason}</c> when the operator took the
+    /// ending and its closing step COMMITTED (so `ending taken` can never name a closing that failed to play).
+    /// </summary>
+    public static RolePlayDebugEventRecord EndingTakenEvent(
+        string sessionId,
+        string stepId,
+        int stepIndex,
+        string closingStoryletId,
+        IReadOnlyList<string> basins,
+        string reason)
+        => Create(
+            sessionId,
+            stepId,
+            EndingTaken,
+            "Information",
+            actorName: null,
+            modelIdentifier: null,
+            providerName: null,
+            durationMs: null,
+            $"Step {stepIndex} took the ending ('{closingStoryletId}') and committed its closing.",
+            new { stepIndex, closingStoryletId, basins, reason });
+
+    /// <summary>
+    /// ENDINGS ARE OFFERED, NOT FORCED: <c>{fromStatus, headStepIndex}</c> when a Completed session was resumed to
+    /// Running. The journal, the facts and the state stay intact; play continues from the next beat.
+    /// </summary>
+    public static RolePlayDebugEventRecord SessionResumedEvent(
+        string sessionId,
+        int headStepIndex,
+        string fromStatus)
+        => Create(
+            sessionId,
+            null,
+            SessionResumed,
+            "Information",
+            actorName: null,
+            modelIdentifier: null,
+            providerName: null,
+            durationMs: null,
+            $"Session '{sessionId}' resumed from {fromStatus} at head step {headStepIndex}; the completion record is "
+            + "cleared and play continues.",
+            new { fromStatus, headStepIndex });
 
     /// <summary>
     /// <c>{stepIndex, agents: [{agentId, displayName}], countedAsDeviation}</c> when a committed state leaves every

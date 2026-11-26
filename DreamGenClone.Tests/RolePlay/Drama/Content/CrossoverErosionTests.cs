@@ -106,9 +106,20 @@ public sealed class CrossoverErosionTests
             run.Trace.All(beat => beat.KeepDistancePropensity < 0.5m),
             "the loyal wife's keep-distance propensity crossed 0.5: "
             + $"max {run.Trace.Max(beat => beat.KeepDistancePropensity):0.####}");
+        // REFUSAL-WEAR & NEGLECT-CRACK (2026-11-22): the old pin here was "the final propensity stays under 0.2", which
+        // was the pre-mechanism illustration of a permanently shut door. The operator's rule is the opposite — persistence
+        // must open a crack — so the pin is restated as the shape of that crack over the SAME 44-beat real-pack run:
+        // start near zero, end materially higher, and never reach a coin flip.
         Assert.True(
-            run.Trace[^1].KeepDistancePropensity < 0.2m,
-            $"keep-distance propensity did not stay low: {run.Trace[0].KeepDistancePropensity:0.####} -> "
+            run.Trace[0].KeepDistancePropensity < 0.05m,
+            $"the gate did not start shut: {run.Trace[0].KeepDistancePropensity:0.####}");
+        Assert.True(
+            run.Trace[^1].KeepDistancePropensity > run.Trace[0].KeepDistancePropensity,
+            $"the gate did not crack under 44 beats of refusals and neglect: {run.Trace[0].KeepDistancePropensity:0.####} -> "
+            + $"{run.Trace[^1].KeepDistancePropensity:0.####}");
+        Assert.True(
+            run.Trace[^1].KeepDistancePropensity < 0.35m,
+            $"the crack became a coin flip: {run.Trace[0].KeepDistancePropensity:0.####} -> "
             + $"{run.Trace[^1].KeepDistancePropensity:0.####}");
     }
 
@@ -316,6 +327,16 @@ public sealed class CrossoverErosionTests
             0));
         var propensity = Assert.Single(resolved.Checks).Propensity.Raw;
 
+        // MULTIPLE OTHER MEN (2026-11-23): the Party now casts a second other man, and a pool beat may bind either. The
+        // trace's "other" is the suitor who is actually in her room (else the first one), so the exposure assertion stays
+        // about HER exposure rather than about a fixed agent id.
+        var poolLocations = state.Agents.Values
+            .Where(agent => DramaRoles.IsOtherMan(agent.Role))
+            .Select(agent => agent.LocationId)
+            .ToList();
+        var otherLocation = poolLocations.FirstOrDefault(location => string.Equals(location, wife.LocationId, StringComparison.Ordinal))
+            ?? state.Agents[DeanAgent].LocationId;
+
         return new BeatTrace(
             beat,
             clockMinute,
@@ -329,7 +350,7 @@ public sealed class CrossoverErosionTests
             Dim(wife, "sex.libido"),
             propensity,
             wife.LocationId,
-            state.Agents[DeanAgent].LocationId);
+            otherLocation);
     }
 
     private static decimal Dim(AgentRuntime agent, string path)
@@ -451,6 +472,11 @@ public sealed class CrossoverErosionTests
         {
             values[dimension] = 50m;
         }
+
+        // REFUSAL-WEAR & NEGLECT-CRACK (2026-11-22): the crossing gate's two extra readings, at their seeded 0, so this
+        // test still measures exposure erosion alone.
+        values[BeatBookkeeping.DeficitDimension] = 0m;
+        values[BeatBookkeeping.BumpDimension] = 0m;
 
         values["disposition.conscience"] = 95m;
         values["disposition.boundaryFirmness"] = 90m;

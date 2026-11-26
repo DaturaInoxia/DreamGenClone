@@ -11,6 +11,7 @@ using DreamGenClone.Domain.RolePlay.Drama.Rendering;
 using DreamGenClone.Domain.RolePlay.Drama.Social;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 using DreamGenClone.Domain.RolePlay.Drama.Verification;
+using DreamGenClone.Domain.RolePlay.Drama.World;
 using DreamGenClone.Web.Application.RolePlay.Drama.Events;
 using DreamGenClone.Web.Application.RolePlay.Drama.Journal;
 using ChannelFormat = DreamGenClone.Domain.RolePlay.Drama.Rendering.ChannelFormat;
@@ -56,6 +57,7 @@ public sealed partial class DramaStepOrchestrator
 
         var settings = ParseSettings(session);
         var catalog = await _catalogBuilder.LoadAsync(session, settings, cancellationToken);
+        var presetNotes = await LoadPresetNotesAsync(session, catalog, cancellationToken);
         var committed = await _journal.LoadCommittedStepsAsync(sessionId, cancellationToken);
         var head = RequireRetriedStep(session, committed, stepIndex);
         var planJson = head.PlanJson ?? throw new DramaConfigurationException(
@@ -63,6 +65,18 @@ public sealed partial class DramaStepOrchestrator
             $"Step {stepIndex} of session '{sessionId}' has no PlanJson; there is no plan to retry the prose with "
             + "(DRAMA-JRN-001).");
         var plan = DeserializePlan(planJson, stepIndex);
+        // STEP 11 — THE CHOOSER: a PASSED activity's step is a montage. It rendered nothing, so there is no prose to
+        // retry; its verdict, its sentence and its facts are journaled, and replay re-commits them from the journal
+        // instead of re-running the chooser (the verdict is never re-derived).
+        if (string.Equals(plan.StoryletId, ArenaMontage.MontageStoryletId, StringComparison.Ordinal))
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Step {stepIndex} of session '{sessionId}' is a passed activity (a montage): it rendered no prose, so there "
+                + "is nothing to retry. The chooser's verdict is journaled on the plan and replay reproduces the step from "
+                + "the journal.");
+        }
+
         var storylet = catalog.RequireStorylet(plan.StoryletId);
         if (storylet.Version != plan.StoryletVersion)
         {
@@ -93,6 +107,9 @@ public sealed partial class DramaStepOrchestrator
         }
 
         var recent = BuildRecentWindow(before, catalog);
+        // STEP 10: the day boundary is a property of the pre-step facts and the clock, so a retried step reads the same
+        // night skip the original plan carried (the plan's own ClockStart..ClockEnd already contains it).
+        var retryNightSkip = DayCycle.NightSkipMinutes(catalog.Timeframe, previous.State);
         var (driftState, drift) = RebuildDrift(previous.State, plan, catalog, settings, recent);
         var driftCel = new StateCelView(driftState, settings, catalog.LocationPrivacy, recent);
         var intentions = IntentionCalculator.Compute(
@@ -167,7 +184,8 @@ public sealed partial class DramaStepOrchestrator
             catalog.Voices,
             catalog.FactTypes,
             catalog.Setup,
-            plan.ArrivedAgentIds));
+            plan.ArrivedAgentIds,
+            PresetNotes: presetNotes));
 
         journal.Stage = "prompts";
         var positions = BuildRepairPositions(
@@ -189,6 +207,9 @@ public sealed partial class DramaStepOrchestrator
         // T-S2-38 amendment: the retry re-renders the same plan, so it runs the same prose gate: a contradiction the
         // retry's prose shows is repaired (scene re-render with the feedback), not fatal on the first pass.
         ProseGateState? gate = null;
+        // SESSION SURVIVAL (2026-11-22): the named verifier deviations the repair loop committed with, carried to the
+        // retry's reconciliation stage (a later block) so they reach the step's journal.
+        IReadOnlyList<ProseDeviation> verifierDeviations = [];
 
         if (positions.Count > 0)
         {
@@ -212,7 +233,8 @@ public sealed partial class DramaStepOrchestrator
                         sceneLocation,
                         opening,
                         BuildSceneMemory(before, stepIndex),
-                        journal.Kind == DramaStepKind.Closing),
+                        journal.Kind == DramaStepKind.Closing,
+                        presetNotes),
                     Gate: (pass, ct) => RunProseGateAsync(
                         sessionId,
                         stepId,
@@ -223,11 +245,22 @@ public sealed partial class DramaStepOrchestrator
                         opening,
                         gateState,
                         pass,
-                        ct)),
+                        // A prose retry is not a validation run: it never applies the harness's presence pin.
+                        ignoreProsePresenceMoves: false,
+                        ct),
+                    Views: views,
+                    LocationLabels: LocationLabels(catalog.Setup.Locations),
+                    // BOUNDARY-PROSE: same known-sex cast as the primary step path.
+                    BoundaryAgents: BoundarySexes.Of(driftState.Agents.Values)),
                 cancellationToken);
 
             journal.Attempts.AddRange(outcome.Attempts);
             journal.Calls.AddRange(outcome.Calls);
+
+            if (outcome is RepairOutcome.AcceptedWithDeviation acceptedDeviationOutcome)
+            {
+                verifierDeviations = acceptedDeviationOutcome.Deviations;
+            }
 
             if (outcome is RepairOutcome.Rejected rejected)
             {
@@ -265,7 +298,9 @@ public sealed partial class DramaStepOrchestrator
             closeText = close.Text;
             closeCallId = close.Call.CallId;
             journal.RendersJson = Serialize(StepProse.From(outcome.Scene, plan.Positions, renders, closeText));
-            EnsureCloseObeysBoundaries(closeText, catalog.BoundaryRules);
+            // BOUNDARY-PROSE (agent-39): the reader close is prose too, and the boundary pass needs the known-sex cast
+            // the main pipeline passes. Mechanical call-site update for the widened signature; no rule content edits.
+            EnsureCloseObeysBoundaries(closeText, catalog.BoundaryRules, driftState.Agents.Values);
         }
         else
         {
@@ -329,6 +364,51 @@ public sealed partial class DramaStepOrchestrator
                 }
             }
 
+            // SESSION SURVIVAL (2026-11-22), parity with the normal step path: a retried step whose only rejecting
+            // violations are the deviable classes commits the plan's decision and journals the deviation instead of
+            // failing again. A mixed set (or the planned-pair rule) keeps the DRAMA-EXT-001 failure.
+            var committable = ProseDeviations.Committable(reconciliation.Contradictions, rejecting);
+            if (rejecting.Count > 0 && committable.Count == 0)
+            {
+                journal.VerificationJson = Serialize(new
+                {
+                    attempts = journal.Attempts,
+                    extraction = new
+                    {
+                        discarded = extractionDiscards,
+                        unusable = extraction.Unusable,
+                    },
+                    reconciliation = new
+                    {
+                        violations = reconciliation.Violations,
+                        deviations = reconciliation.Deviations,
+                        rejected = reconciliation.Rejected,
+                        withheldOutcomes,
+                    },
+                });
+
+                var message = BuildReconciliationMessage(stepIndex, rejecting);
+                await JournalFailureAsync(session, journal, "DRAMA-EXT-001", message, cancellationToken);
+                return DramaStepResult.Failed(stepId, stepIndex, journal.Kind, "DRAMA-EXT-001", message);
+            }
+
+            var retryDeviations = new List<ProseDeviation>();
+            if (verifierDeviations.Count > 0)
+            {
+                retryDeviations.AddRange(verifierDeviations);
+            }
+
+            // The committable contradictions were already journaled as named deviations by the reconciler and emitted by
+            // the loop above; only the verifier-side must-not deviations are new here.
+
+            if (retryDeviations.Count > 0)
+            {
+                var merged = new List<ProseDeviation>(retryDeviations.Count + reconciliation.Deviations.Count);
+                merged.AddRange(retryDeviations);
+                merged.AddRange(reconciliation.Deviations);
+                reconciliation = reconciliation with { Deviations = merged };
+            }
+
             journal.VerificationJson = Serialize(new
             {
                 attempts = journal.Attempts,
@@ -346,17 +426,19 @@ public sealed partial class DramaStepOrchestrator
                 },
             });
 
-            if (rejecting.Count > 0)
-            {
-                var message = BuildReconciliationMessage(stepIndex, rejecting);
-                await JournalFailureAsync(session, journal, "DRAMA-EXT-001", message, cancellationToken);
-                return DramaStepResult.Failed(stepId, stepIndex, journal.Kind, "DRAMA-EXT-001", message);
-            }
-
             acceptedProseFacts.AddRange(BuildCommittedFacts(reconciliation.Accepted, plan, factIds));
         }
 
         journal.Stage = "commit";
+        // COHESION STAGE 1: a retried prose step re-commits the SAME plan, so it re-writes the same thread facts from the
+        // same pre-step state and the plan's resolved checks. Without this a retry would silently drop the thread record.
+        var threadEffects = plan.Picked
+            ? []
+            : SceneThread.Effects(
+                SceneThread.Read(driftState.Facts, plan.StepIndex),
+                storylet,
+                plan.RoleBindings,
+                plan.Checks);
         var commit = StateCommitter.Commit(
             new CommitInput(
                 driftState,
@@ -373,18 +455,47 @@ public sealed partial class DramaStepOrchestrator
                 recent,
                 sceneLocation,
                 factIds,
-                withheldOutcomes),
+                withheldOutcomes,
+                catalog.Setup.SceneSatiety,
+                threadEffects,
+                // THE PARTY AS CONCURRENT ARENAS: the retried step re-commits the SAME clock, so the same arenas are live
+                // (`LiveAt` is a pure read of the plan's own clock) and the room pass reaches the same decision.
+                ArenaSchedule.LiveAt(
+                    catalog.Setup.Activities,
+                    ArenaSchedule.MinuteOfDay(catalog.Timeframe, plan.ClockEnd)),
+                retryNightSkip),
             acceptedProseFacts);
 
         journal.Stage = "completion";
+        // ENDINGS ARE OFFERED, NOT FORCED (2026-11-22): a re-rendered step must reach the same completion DECISION as
+        // the step it replaces. A terminal basin still only OFFERS (the offer is on the result, never in state); only the
+        // span end schedules. A resumed session's stale head completion is ignored and cleared by this step's delta.
+        var completionCleared = CompletionWasCleared(session);
+        var completionBase = completionCleared ? commit.State with { Completion = null } : commit.State;
         var completion = CompletionCheck.Evaluate(new CompletionInput(
-            commit.State,
+            completionBase,
             catalog.Timeframe,
             catalog.Storylets,
             closing,
-            catalog.Recognizers));
+            catalog.Recognizers,
+            CompletionCheck.HorizonMinuteOf(catalog.Timeframe, catalog.Setup.Activities)));
 
-        if (completion.Decision == CompletionDecision.None
+        DramaEndingOffer? endingAvailable = null;
+        if (completion.Decision == CompletionDecision.EndingAvailable
+            && completion.ClosingStoryletId is { } offeredClosing)
+        {
+            endingAvailable = new DramaEndingOffer(offeredClosing, completion.Reason, completion.BasinKeys);
+            await _debugEvents.WriteAsync(
+                DramaDebugEvents.EndingAvailableEvent(
+                    sessionId,
+                    stepId,
+                    stepIndex,
+                    offeredClosing,
+                    completion.BasinKeys,
+                    completion.Reason),
+                cancellationToken);
+        }
+        else if (completion.Decision == CompletionDecision.None
             && completion.Reason.Contains("no closing storylet declares", StringComparison.Ordinal))
         {
             // A reached basin with no covering closing is logged, not failed: play continues.
@@ -397,13 +508,43 @@ public sealed partial class DramaStepOrchestrator
                     completion.Reason),
                 cancellationToken);
         }
+        else if (completion.Decision == CompletionDecision.ClosingScheduled
+            && completion.ClosingStoryletId is { } scheduledClosing)
+        {
+            // THEME-ARC §5: the ending preference is journaled with its reason.
+            await _debugEvents.WriteAsync(
+                DramaDebugEvents.CompletionChosenEvent(
+                    sessionId,
+                    stepId,
+                    stepIndex,
+                    completion.BasinKeys,
+                    scheduledClosing,
+                    completion.Reason),
+                cancellationToken);
+        }
 
-        var finalState = commit.State;
+        var finalState = completionBase;
         var completed = false;
-        if (completion.Decision != CompletionDecision.None)
+        if (completion.Decision == CompletionDecision.ClosingScheduled && completion.Completion is not null)
         {
             finalState = finalState with { Completion = completion.Completion };
-            completed = completion.Decision == CompletionDecision.Completed;
+        }
+        else if (completion.Decision == CompletionDecision.Completed)
+        {
+            // A re-rendered closing re-commits the schedule it played under (the pre-step state's record); a resumed
+            // session has no live schedule left, so its head record is not resurrected.
+            var record = completion.Completion;
+            if (record is null && closing)
+            {
+                record = previous.State.Completion;
+            }
+
+            if (record is not null)
+            {
+                finalState = finalState with { Completion = record };
+            }
+
+            completed = true;
         }
 
         var stateHash = StateHasher.Compute(finalState);
@@ -442,6 +583,7 @@ public sealed partial class DramaStepOrchestrator
             DateTime.UtcNow);
 
         await _journal.AppendReplacementStepAsync(step, journal.Calls, finalState, commit.NewFacts, cancellationToken);
+        await _journal.WriteBeliefsAsync(sessionId, stepIndex, BeliefRows(commit.BeliefUpdates), cancellationToken);
 
         await _sessions.UpsertSessionAsync(
             session with
@@ -450,6 +592,8 @@ public sealed partial class DramaStepOrchestrator
                 HeadStepIndex = stepIndex,
                 HeadStateHash = stateHash,
                 CompletionJson = CompletionJson(finalState.Completion),
+                // A re-committed step carries its own completion delta, so a resumed flag has been consumed.
+                CompletionCleared = false,
                 UpdatedUtc = DateTime.UtcNow,
             },
             cancellationToken);
@@ -483,7 +627,8 @@ public sealed partial class DramaStepOrchestrator
             completed,
             null,
             false,
-            null);
+            null,
+            endingAvailable);
     }
 
     /// <summary>
@@ -522,6 +667,8 @@ public sealed partial class DramaStepOrchestrator
                 HeadStateHash = previous.StateHash,
                 ProjectionStepIndex = projectionStepIndex,
                 CompletionJson = CompletionJson(previous.State.Completion),
+                // The truncation rewinds to a replayed state; its own completion is the live one.
+                CompletionCleared = false,
                 UpdatedUtc = DateTime.UtcNow,
             },
             cancellationToken);
@@ -699,7 +846,12 @@ public sealed partial class DramaStepOrchestrator
                 pickedStoryletId = picked.GetString();
             }
 
-            return new DramaStepRequest(sessionId, operatorPositions, pickedStoryletId);
+            // ENDINGS ARE OFFERED, NOT FORCED: a retry of the take re-takes the ending (the closing is re-resolved at
+            // the moment it runs); a retry of any other step replays its input unchanged.
+            var endSession = root.TryGetProperty("endSession", out var end)
+                && end.ValueKind == JsonValueKind.True;
+
+            return new DramaStepRequest(sessionId, operatorPositions, pickedStoryletId, EndSession: endSession);
         }
     }
 

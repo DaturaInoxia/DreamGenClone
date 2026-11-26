@@ -27,7 +27,12 @@ public static class CampgroundStoryletConverter
         string Preconditions,
         int IntensityMax,
         string Interest = "6",
-        IReadOnlyList<string>? Predecessors = null);
+        IReadOnlyList<string>? Predecessors = null,
+        /// <summary>
+        /// STEP 10: this world beat is the campground's night CLOSING, so a multi-day span closes the day on it and the
+        /// sleep carries the clock to the next day's start. Declared content, never an id match in the engine.
+        /// </summary>
+        bool DayEnds = false);
 
     private static readonly IReadOnlyList<WorldSpec> WorldSpecs =
     [
@@ -67,7 +72,10 @@ public static class CampgroundStoryletConverter
             "The last light goes out somewhere across the grass and the night settles close and warm around the "
             + "trailers.",
             "world.clock.minute >= 840", 5, "5",
-            ["campground.world.quiet", "campground.ambient.cicadas"]),
+            ["campground.world.quiet", "campground.ambient.cicadas"],
+            // STEP 10: THE NIGHT CLOSES. The campground's day ends here, and the sleep carries the clock to the next
+            // morning — which is what makes a fourteen-day span fourteen days instead of one long night.
+            DayEnds: true),
     ];
 
     private sealed record AmbientSpec(string Id, string Title, string Description);
@@ -134,7 +142,8 @@ public static class CampgroundStoryletConverter
             IntensityBand: new IntensityBand(1, spec.IntensityMax),
             Cooldown: new StoryletCooldown(null, 1, new StoryletScope()),
             Milestones: [],
-            ClosesBasins: null);
+            ClosesBasins: null,
+            DayEnd: spec.DayEnds ? true : null);
 
         return new ContentPackEntry(
             CatalogKinds.Storylet,

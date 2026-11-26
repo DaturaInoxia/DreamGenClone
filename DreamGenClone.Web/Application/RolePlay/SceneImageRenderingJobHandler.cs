@@ -194,7 +194,14 @@ public sealed class SceneImageRenderingJobHandler : IBackgroundJobHandler, IDura
             var stopwatch = Stopwatch.StartNew();
             var negative = await ResolveNegativePromptAsync(resolved, cancellationToken);
             var injectedPrompt = InjectPlaceholders(prompt, image.SettingsJson);
-            var seed = ResolveSeed(image.SettingsJson);
+            // The seed is decided HERE, once, for two reasons. A caller can PIN one (the composer's Seed box) or leave
+            // it blank to ask for a NEW result; either way the number below is the one the sampler receives, so it can
+            // be RECORDED. Drawing it inside the workflow builder — which is what happens when null is passed straight
+            // through — makes the value unknowable, and an image nobody can reproduce is an image nobody can build on.
+            // The asset render has always followed this rule; the scene render passed null through, so the seed was not
+            // on the row and the image card's reload had nothing to reload.
+            var seed = ResolveSeed(image.SettingsJson) ?? Random.Shared.Next(0, int.MaxValue);
+            image.Seed = seed;
 
             // Character LoRA identity, chosen per render. A render that selected no LoRA gets an empty list and its
             // resolved model, prompt and graph stay EXACTLY as they were, so the reference/IP-Adapter route is
@@ -227,7 +234,7 @@ public sealed class SceneImageRenderingJobHandler : IBackgroundJobHandler, IDura
                 provider = resolved.ProviderName,
                 protocol = resolved.ImageProtocol,
                 size = image.ImageSize,
-                seed = seed.HasValue ? seed.Value.ToString() : "random",
+                seed = seed.ToString(),
                 positive = injectedPrompt,
                 negative = negative ?? "(baseline client negative)",
                 // The sampler recipe is part of the audited request: without it a wrong-envelope render (the 2.1
@@ -1271,8 +1278,9 @@ public sealed class SceneImageRenderingJobHandler : IBackgroundJobHandler, IDura
     }
 
     /// <summary>
-    /// Resolves the optional fixed sampler seed from the studio settings snapshot. Returns null when
-    /// unset or unparsable so the ComfyUI client falls back to a random seed per render.
+    /// Resolves the optional fixed sampler seed from the studio settings snapshot. Returns null when unset or
+    /// unparsable, and the caller then draws one ONCE and records it, so the number the sampler used is always on the
+    /// row.
     /// </summary>
     private static long? ResolveSeed(string settingsJson)
     {

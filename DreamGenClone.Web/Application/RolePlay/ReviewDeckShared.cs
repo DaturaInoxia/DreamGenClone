@@ -104,15 +104,16 @@ public static class ReviewDeckMapper
         image.ErrorMessage,
         // Disposition
         image.Disposition,
-        // ReferenceKind, VisionSource, VisionText, PromptCompiled, PromptEdited, Seed, EndpointId, IdentityStrategy,
+        // ReferenceKind, VisionSource, VisionText, PromptCompiled, PromptEdited, EndpointId, IdentityStrategy,
         // RefusalMode, AppliedReferencesJson, CostJson, ScoreJson, CandidateNotes — none of these exist on a rendered
-        // image row: they belong to the older produced-images table, whose only route is the bare one.
+        // image row: they belong to the older produced-images table, whose only route is the bare one. Seed DOES exist
+        // on the row (the number the sampler actually used, pinned or drawn), so it is carried rather than dropped.
         null,
         null,
         null,
         null,
         null,
-        null,
+        image.Seed,
         null,
         null,
         null,

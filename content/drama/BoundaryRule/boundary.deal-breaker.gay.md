@@ -13,5 +13,5 @@ The narrative must strictly avoid any depiction of sexual activity or romantic a
 
 ## Payload
 ```json
-{"scope":"Global","kind":"Tag","tags":["gay"],"predicate":null,"lexicon":null}
+{"scope":"Global","kind":"Tag","tags":["gay"],"predicate":null,"lexicon":["kiss","kissed","kisses","kissing","mouth on","mouth against","mouth met","mouths met","lips on","lips against","lips met","lips pressed","tongue on","tongue against","tongues met","caress","caressed","fondle","fondled","grope","groped","groping","ground against"],"clause":"any contact or kiss between two men; a man\u0027s mouth on another man\u0027s mouth or body","sex":"same"}
 ```

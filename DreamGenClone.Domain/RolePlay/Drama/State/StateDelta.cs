@@ -3,14 +3,22 @@ namespace DreamGenClone.Domain.RolePlay.Drama.State;
 /// <summary>B-170 DATA-MODEL 5.5: one numeric dimension change (<c>{path: {before, after}}</c> in the journal's DeltasJson).</summary>
 public sealed record DimensionUpdate(string Path, decimal Before, decimal After);
 
-/// <summary>B-170 DATA-MODEL 5.5: a belief head update produced by the <c>believe</c> effect.</summary>
+/// <summary>
+/// B-170 DATA-MODEL 5.5: a belief head update produced by the <c>believe</c> effect, or by the engine's own sighting
+/// (<see cref="DreamGenClone.Domain.RolePlay.Drama.Journal.SightingWriter"/>). <see cref="AboutAgentId"/> names the person the belief is about and
+/// <see cref="SourceFactId"/> cites the committed fact the belief was formed from; both are carried through the journal
+/// delta so a replay rebuilds the same <see cref="Belief"/> row and the belief projection can be rebuilt from the
+/// journal alone.
+/// </summary>
 public sealed record BeliefUpdate(
     string HolderId,
     string PropositionKey,
     bool BelievedValue,
     decimal Confidence,
     int Level,
-    string Pretence);
+    string Pretence,
+    string? AboutAgentId = null,
+    string? SourceFactId = null);
 
 /// <summary>B-170 DATA-MODEL 5.5: a milestone fact recorded by the <c>milestone</c> effect (factId points at the milestone fact).</summary>
 public sealed record MilestoneUpdate(string RecognizerId, string MilestoneId, string FactId);

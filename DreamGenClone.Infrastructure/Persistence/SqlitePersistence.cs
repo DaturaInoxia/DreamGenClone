@@ -2794,6 +2794,7 @@ public sealed class SqlitePersistence : ISqlitePersistence
                 ProjectionStepIndex INTEGER NOT NULL,
                 CompletionJson TEXT NULL,
                 ResolvedSetupJson TEXT NOT NULL DEFAULT '',
+                CompletionCleared INTEGER NOT NULL DEFAULT 0,
                 CreatedUtc TEXT NOT NULL,
                 UpdatedUtc TEXT NOT NULL
             );
@@ -2920,7 +2921,72 @@ public sealed class SqlitePersistence : ISqlitePersistence
             }
         }
 
-        _logger.LogInformation("SQLite persistence initialized using {ConnectionString}", _options.ConnectionString);
+        // ENDINGS ARE OFFERED, NOT FORCED (2026-11-22): a resumed Completed session carries a cleared completion record.
+        // The column follows the ResolvedSetupJson precedent so an existing database gains it in place.
+        await using (var ensureCompletionCleared = connection.CreateCommand())
+        {
+            ensureCompletionCleared.CommandText =
+                "SELECT COUNT(*) FROM pragma_table_info('DramaSessions') WHERE name = 'CompletionCleared'";
+            if (Convert.ToInt32(await ensureCompletionCleared.ExecuteScalarAsync(cancellationToken)) == 0)
+            {
+                await using var addCompletionCleared = connection.CreateCommand();
+                addCompletionCleared.CommandText =
+                    "ALTER TABLE DramaSessions ADD COLUMN CompletionCleared INTEGER NOT NULL DEFAULT 0";
+                await addCompletionCleared.ExecuteNonQueryAsync(cancellationToken);
+            }
+        }
+
+        // D-011 (2026-11-28): the WORKING DATABASE IS NAMED, not just the connection string. The configured string is
+        // relative ("Data Source=data/dreamgenclone.db"), so it resolves against the process working directory and the same
+        // configuration can mean two different files: started from the repository it names the repo database, started from a
+        // published folder it names that folder's own. The handover spends a page on the confusion this caused ("changes
+        // never appear"; the app played a two-day-old pack), and it cost this programme a night too — the repo-root database
+        // has zero Scenarios rows while the tooling database has three. One absolute path at start-up answers the question
+        // the relative string cannot.
+        _logger.LogInformation(
+            "SQLite persistence initialized: '{ConnectionString}' resolved to '{DatabasePath}'",
+            _options.ConnectionString,
+            ResolveDatabasePath(_options.ConnectionString));
+    }
+
+    /// <summary>
+    /// The absolute file a SQLite connection string actually opens (D-011). <c>:memory:</c>, a URI and an empty data source
+    /// are returned unchanged: none of them names a file on disk, so there is no path to resolve and inventing one would be
+    /// the same silent default this programme refuses elsewhere.
+    /// </summary>
+    internal static string ResolveDatabasePath(string? connectionString)
+    {
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            return string.Empty;
+        }
+
+        string dataSource;
+        try
+        {
+            dataSource = new SqliteConnectionStringBuilder(connectionString).DataSource ?? string.Empty;
+        }
+        catch (ArgumentException)
+        {
+            // The string is not one SQLite understands; report it verbatim rather than pretending to resolve it.
+            return connectionString;
+        }
+
+        if (string.IsNullOrWhiteSpace(dataSource)
+            || string.Equals(dataSource, ":memory:", StringComparison.OrdinalIgnoreCase)
+            || dataSource.StartsWith("file:", StringComparison.OrdinalIgnoreCase))
+        {
+            return dataSource;
+        }
+
+        try
+        {
+            return Path.GetFullPath(dataSource);
+        }
+        catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return dataSource;
+        }
     }
 
     private static async Task<bool> ShouldRunLegacyMigrationsAsync(SqliteConnection connection, CancellationToken cancellationToken)

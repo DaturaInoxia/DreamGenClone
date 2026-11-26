@@ -10,6 +10,7 @@ using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
+using DreamGenClone.Domain.RolePlay.Drama.Extraction;
 using DreamGenClone.Domain.RolePlay.Drama.Genesis;
 using DreamGenClone.Domain.RolePlay.Drama.Journal;
 using DreamGenClone.Domain.RolePlay.Drama.Rendering;
@@ -110,6 +111,194 @@ internal sealed record ReviewPosition(
     IReadOnlyList<string> Covert,
     string Private);
 
+/// <summary>
+/// LIVENESS (2026-11-22): the theme model's reading of one beat, verbatim from the journaled ignition report
+/// (<c>StepPlan.Ignition</c>). <see cref="Ignited"/> and <see cref="Slot"/> are the slot this beat took, <see cref="Acts"/>
+/// the live families whose act the draw chose, <see cref="Duds"/> the families released because no act landed in time, and
+/// <see cref="NoActRefusals"/> how many spark tests the capability gate refused with <c>no-act-available</c>.
+/// <see cref="Reservation"/> is the beat's reservation decision (<c>honoured</c>/<c>open</c>/<c>fulfilled</c>) and
+/// <see cref="Precedence"/> says when a theme act outranked the escalation reservation.
+/// </summary>
+internal sealed record ReviewTheme(
+    string? Ignited,
+    string? Slot,
+    IReadOnlyList<string> Acts,
+    IReadOnlyList<string> Duds,
+    int NoActRefusals,
+    string? Reservation,
+    string? ReservationTheme,
+    string? Precedence,
+    /// <summary>
+    /// EMERGENT-SELECTION (2026-11-23): every spark the beat tested, verbatim (W, H, product, roll, caught, blocked).
+    /// Kept on the beat so <c>run.json</c> answers "was the pool tested and why did nothing ignite?" — the question the
+    /// 1.6.11 `--no-tendencies` sweep could not answer from the counters alone.
+    /// </summary>
+    IReadOnlyList<ReviewSpark>? Sparks = null,
+    /// <summary>
+    /// SECONDARY-THEMES (2026-11-23): the beat's theme acts with the slot and the reason each was allowed
+    /// (<c>theme-act:&lt;reason&gt;:&lt;family&gt;</c>). Null on a journal row written before the field existed, in which
+    /// case <see cref="Acts"/> is all a reader has.
+    /// </summary>
+    IReadOnlyList<ReviewAct>? ActRecords = null,
+    /// <summary>
+    /// TABLEAU-REACH (2026-11-23): the clauses that kept the live family's acts off this beat, from the reservation line
+    /// (<c>fact:at-table</c>, <c>location(wife).privacy</c>, …). Empty when the reservation was honoured or the beats'
+    /// acts failed for a reason other than their preconditions.
+    /// </summary>
+    IReadOnlyList<string>? Ineligible = null)
+{
+    /// <summary>How many theme families' sparks this beat tested.</summary>
+    public int SparkTests => Sparks?.Count ?? 0;
+
+    /// <summary>How many of the tested sparks were eligible (not blocked by a gate).</summary>
+    public int SparksEligible => Sparks?.Count(spark => spark.Blocked is null) ?? 0;
+
+    /// <summary>How many of the tested sparks caught.</summary>
+    public int SparksCaught => Sparks?.Count(spark => spark.Caught) ?? 0;
+
+    /// <summary>
+    /// True when this beat has anything a reader should see about the theme model. EMERGENT-SELECTION (2026-11-23): a beat
+    /// that tested sparks is now notable even when none ignited, because the 1.6.11 empty-tendency sweep read the old
+    /// silence as "the ignition pass journaled nothing". The line says how many were tested and which gate blocked each.
+    /// </summary>
+    public bool Notable => Ignited is not null
+        || Acts.Count > 0
+        || Duds.Count > 0
+        || NoActRefusals > 0
+        || Ineligible is { Count: > 0 }
+        || string.Equals(Reservation, "honoured", StringComparison.Ordinal)
+        || SparkTests > 0;
+
+    /// <summary>
+    /// SECONDARY-THEMES (2026-11-23): true when the theme that took the slot did so on an act that is EXPECTED to become
+    /// eligible (its only unmet condition is the scene/tableau state). The transcript prints it beside the ignition
+    /// (`ignited public-facade (dominant, act=expected)`), which is the "why" a sweep needs when a theme the gate used to
+    /// refuse ignites a beat or two before its tableau.
+    /// </summary>
+    public bool IgnitedExpected
+    {
+        get
+        {
+            if (Ignited is null || Sparks is null)
+            {
+                return false;
+            }
+
+            foreach (var spark in Sparks)
+            {
+                if (spark.Caught
+                    && spark.ActExpected
+                    && string.Equals(spark.Theme, Ignited, StringComparison.Ordinal))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+}
+
+/// <summary>
+/// SECONDARY-THEMES (2026-11-23): one theme act the beat committed, as the transcript and <c>run.json</c> report it — the
+/// family, the slot it came from and the reason it was allowed. The slot and the reason are strings (not the domain enum)
+/// so the report reads as text and the analyser can match <see cref="Label"/>.
+/// </summary>
+internal sealed record ReviewAct(string Family, string Slot, string Reason)
+{
+    /// <summary>The journal token the transcript prints: <c>theme-act:&lt;reason&gt;:&lt;family&gt;</c>.</summary>
+    public string Label => "theme-act:" + Reason + ":" + Family;
+
+    /// <summary>The review projection of one journaled <see cref="ThemeActRecord"/>.</summary>
+    public static ReviewAct From(ThemeActRecord record)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        return new ReviewAct(
+            record.Family,
+            record.Slot == ThemeSlot.Secondary ? "secondary" : "dominant",
+            record.Reason);
+    }
+}
+
+/// <summary>One tested spark, as the ignition journal wrote it.</summary>
+internal sealed record ReviewSpark(
+    string SparkId,
+    string Theme,
+    decimal Probability,
+    decimal WifeScore,
+    decimal HusbandScore,
+    decimal Product,
+    decimal Roll,
+    bool Caught,
+    string? Blocked)
+{
+    /// <summary>
+    /// SECONDARY-THEMES (2026-11-23): true when the spark took its slot on an act that is EXPECTED to become eligible (the
+    /// scene/tableau is one beat away). The transcript prints it as <c>act=expected</c>, the "why" the capability gate now
+    /// allows an ignition it used to refuse.
+    /// </summary>
+    public bool ActExpected { get; init; }
+}
+
+/// <summary>
+/// LIVENESS (2026-11-22): the per-session theme counters, read from the last committed beat's journaled report
+/// (<see cref="ThemeCounters"/>). They are what the transcript header, <c>run.json</c> and the session analyser report:
+/// how many themes ignited, how many acts landed (by family), how many themes were released <c>dud</c>, and how many
+/// spark tests were refused because their family had no act available.
+/// </summary>
+internal sealed record ReviewThemes(
+    int Ignitions,
+    int Acts,
+    IReadOnlyDictionary<string, int> ActsByFamily,
+    int Duds,
+    int NoActRefusals)
+{
+    /// <summary>
+    /// SECONDARY-THEMES (2026-11-23): how many of <see cref="Acts"/> belonged to the secondary slot. The transcript header
+    /// carries it as <c>secondary=N</c> beside the act total, because "6 acts" hid that all six were the dominant's while a
+    /// live secondary never acted — the measured defect this slice fixes.
+    /// </summary>
+    public int SecondaryActs { get; init; }
+
+    /// <summary>
+    /// EMERGENT-SELECTION (2026-11-23): the run's spark-pool activity, summed from the per-beat journals. A zero ignition
+    /// count with 192 sparks tested is a very different night from no theme model at all, and the header now says which.
+    /// </summary>
+    public int SparksTested { get; init; }
+
+    /// <summary>How many of the tested sparks were eligible (not blocked by a gate).</summary>
+    public int SparksEligible { get; init; }
+
+    /// <summary>How many of the tested sparks caught.</summary>
+    public int SparksCaught { get; init; }
+
+    public static ReviewThemes From(ThemeCounters counters)
+    {
+        ArgumentNullException.ThrowIfNull(counters);
+        return new ReviewThemes(counters.Ignitions, counters.Acts, counters.ActsByFamily, counters.Duds, counters.NoActRefusals)
+        {
+            SecondaryActs = counters.SecondaryActs,
+        };
+    }
+
+    /// <summary>The transcript header line, the same shape the analyser reads.</summary>
+    public string Summary()
+    {
+        var acts = new List<string>(ActsByFamily.Count);
+        foreach (var pair in ActsByFamily)
+        {
+            acts.Add(pair.Key + "=" + pair.Value.ToString(CultureInfo.InvariantCulture));
+        }
+
+        return "ignitions=" + Ignitions.ToString(CultureInfo.InvariantCulture)
+            + " acts=" + Acts.ToString(CultureInfo.InvariantCulture)
+            + (acts.Count == 0 ? string.Empty : " (" + string.Join(",", acts) + ")")
+            + " duds=" + Duds.ToString(CultureInfo.InvariantCulture)
+            + " no-act=" + NoActRefusals.ToString(CultureInfo.InvariantCulture)
+            + " secondary=" + SecondaryActs.ToString(CultureInfo.InvariantCulture);
+    }
+}
+
 /// <summary>One committed beat of the run, from its own journal row.</summary>
 internal sealed record ReviewBeat(
     int StepIndex,
@@ -134,7 +323,32 @@ internal sealed record ReviewBeat(
     ReviewKeepDistanceEligibility Eligibility,
     string Scene,
     string? Close,
-    IReadOnlyList<ReviewPosition> Positions);
+    IReadOnlyList<ReviewPosition> Positions,
+    /// <summary>S2: the scene brief the beat was written under, verbatim from the plan (null for a pre-frame plan).</summary>
+    SceneBrief? Brief = null,
+    /// <summary>
+    /// S3: the prose deviations the step journaled, verbatim (the prose/fact seam's note among them). The transcript and
+    /// the analyser print them, so a prose landing the plan overrode is visible rather than silent.
+    /// </summary>
+    IReadOnlyList<string>? Deviations = null,
+    /// <summary>
+    /// LIVENESS (2026-11-22): this beat's theme record, read from the journaled ignition report. Null when the plan
+    /// carries no report (a prologue, or a journal written before the theme model existed).
+    /// </summary>
+    ReviewTheme? Theme = null,
+    /// <summary>
+    /// STEP 1 — THE PARTY AS CONCURRENT ARENAS (2026-11-23): every activity arena LIVE at this beat's clock, read from the
+    /// plan (who each arena expected and who was actually there). Null when the scenario declares no schedule or the
+    /// journal predates it. The transcript prints one compact line per beat, so a sweep can see what was available.
+    /// </summary>
+    IReadOnlyList<ArenaReading>? Arenas = null,
+    /// <summary>
+    /// STEP 11 — THE CHOOSER: the activity's verdict and the four terms it was scored on, verbatim from the plan
+    /// (<see cref="ArenaCard"/>). The transcript prints one <c>- arena</c> line per beat and the analyser's
+    /// <c>--- arenas ---</c> section counts played/passed/skipped; null when the scenario declares no schedule or the
+    /// journal predates the chooser.
+    /// </summary>
+    ArenaCard? Arena = null);
 
 /// <summary>One genesis diagnostic the accepted seed carried (a GEN-W02 dead hand is the warning that matters here).</summary>
 internal sealed record ReviewDiagnostic(string Code, string Severity, string Message, bool BlocksStart);
@@ -161,6 +375,19 @@ internal sealed record ReviewIsolation(
     string Severity,
     string Summary,
     string MetadataJson);
+
+/// <summary>
+/// ENDINGS ARE OFFERED, NOT FORCED (2026-11-22): one journaled ending event from the run's debug log.
+/// <see cref="Kind"/> is <c>available</c>, <c>taken</c> or <c>resumed</c>; <see cref="StepIndex"/> is the beat the offer
+/// appeared on / the ending was taken at (null for a resume, which has no beat), and <see cref="ClosingStoryletId"/> is
+/// the chosen closing for the two ending events.
+/// </summary>
+internal sealed record ReviewEnding(
+    string Kind,
+    int? StepIndex,
+    string? ClosingStoryletId,
+    string? Reason,
+    int? HeadStepIndex);
 
 /// <summary>One G2 check, in the same shape and with the same ids the <c>drama</c> command prints.</summary>
 internal sealed record ReviewG2Check(string Id, string Label, bool Passed, string Detail);
@@ -203,7 +430,32 @@ internal sealed record ReviewRun(
     /// the first attempt's failure, so a report can never mistake a flake for the night's result. Null when no retry
     /// happened.
     /// </summary>
-    string? RetriedAfterCrash = null);
+    string? RetriedAfterCrash = null,
+    /// <summary>
+    /// SESSION SURVIVAL (2026-11-22): the per-class count of the committed prose deviations this session journaled
+    /// (<see cref="ProseDeviations.Tally"/>). The keys are the named codes plus <c>other</c> for the pre-existing
+    /// unconfirmed/guard families, so a sweep can report which survival class a night needed instead of one flat total.
+    /// </summary>
+    IReadOnlyDictionary<string, int>? DeviationsByClass = null,
+    /// <summary>
+    /// ENDINGS ARE OFFERED, NOT FORCED (2026-11-22): the ending events the run journaled — the offer(s) that appeared,
+    /// the ending the operator (the harness) took, and any resume. Null on a run that never reached an ending, so the
+    /// report and the analyser can say "none" rather than guessing from the beats.
+    /// </summary>
+    IReadOnlyList<ReviewEnding>? Endings = null,
+    /// <summary>
+    /// LIVENESS (2026-11-22): the per-session theme counters (ignitions, acts by family, dud releases, no-act refusals),
+    /// read from the last committed beat's journaled ignition report. Null on a run with no theme report at all, so a
+    /// report can say "not measured" instead of printing zeros that look like a measured zero.
+    /// </summary>
+    ReviewThemes? Themes = null,
+    /// <summary>
+    /// D-026 (2026-11-28): every extraction DISCARD the night made, counted by the fact type it refused. A discard is a
+    /// claim the engine decided not to believe, and until now the only record was the per-step
+    /// <c>extraction.discarded</c> array — readable one beat at a time and countable nowhere. Null on a run with no
+    /// discards, so the report can say "none" rather than printing a zero that looks like a measurement.
+    /// </summary>
+    IReadOnlyDictionary<string, int>? DiscardsByFactType = null);
 
 /// <summary>The whole <c>drama-create</c> run report, written to <c>--out/report.json</c>.</summary>
 internal sealed record ReviewSessionReport(
@@ -218,7 +470,13 @@ internal sealed record ReviewSessionReport(
     int MaxSteps,
     string SourceDb,
     IReadOnlyDictionary<string, string> Paths,
-    IReadOnlyList<ReviewRun> Runs);
+    IReadOnlyList<ReviewRun> Runs,
+    /// <summary>CUCKOLD COMPLETE (2026-11-23): the husband preset the run asked for, or null for the drawn one.</summary>
+    string? HusbandPersonality = null,
+    /// <summary>OPERATOR CORRECTION (2026-11-24): the scenario characters named for the other-man slots, in order.</summary>
+    IReadOnlyList<string>? OtherCharacters = null,
+    /// <summary>CUCKOLD COMPLETE (2026-11-23): the husband pins, so a sweep's report says what it pinned.</summary>
+    IReadOnlyList<DramaDimensionPin>? HusbandDimensionPins = null);
 
 /// <summary>The services <c>drama-create</c> drives, composed from the web container (the same path the UI uses).</summary>
 internal sealed record DramaCreateServices(
@@ -232,7 +490,13 @@ internal sealed record DramaCreateServices(
     DramaReplayer Replayer,
     ISessionService LegacySessions,
     IRolePlayStateRepository Turns,
-    string ConnectionString);
+    string ConnectionString,
+    /// <summary>
+    /// S3: the concrete step pipeline, so a validation run can play a PINNED storylet at a chosen journal step. The
+    /// service above is the same object's facade; this is the request-level entry point the pin needs, and the harness
+    /// only uses it when <c>--pin-storylet</c> is given.
+    /// </summary>
+    DramaStepOrchestrator Orchestrator);
 
 /// <summary>
 /// The <c>drama-create</c> runner (operator request 2026-11-18): create a Drama session for a scenario and seed, apply the
@@ -273,7 +537,8 @@ internal static class DramaCreateRunner
             services.GetRequiredService<DramaReplayer>(),
             services.GetRequiredService<ISessionService>(),
             services.GetRequiredService<IRolePlayStateRepository>(),
-            services.GetRequiredService<Microsoft.Extensions.Options.IOptions<DreamGenClone.Infrastructure.Configuration.PersistenceOptions>>().Value.ConnectionString);
+            services.GetRequiredService<Microsoft.Extensions.Options.IOptions<DreamGenClone.Infrastructure.Configuration.PersistenceOptions>>().Value.ConnectionString,
+            services.GetRequiredService<DramaStepOrchestrator>());
     }
 
     /// <summary>
@@ -342,7 +607,10 @@ internal static class DramaCreateRunner
             command.MaxSteps,
             command.SourceDb,
             pathsWritten,
-            runs);
+            runs,
+            command.HusbandPersonality,
+            command.OtherCharacters,
+            command.HusbandDimensions);
 
         await File.WriteAllTextAsync(
             Path.Combine(paths.Root, "report.json"),
@@ -431,8 +699,49 @@ internal static class DramaCreateRunner
             try
             {
                 var budget = attempt == 1 ? command.MaxSteps : Math.Max(1, command.MaxSteps - committedBefore);
-                autoPlay = await DramaAutoPlay.RunAsync(services.Sessions, sessionId, budget, cancellationToken)
-                    .ConfigureAwait(false);
+                var pins = command.StoryletPins;
+                if ((pins is null || pins.Count == 0) && !command.IgnoreProseMoves)
+                {
+                    autoPlay = await DramaAutoPlay.RunAsync(
+                            services.Sessions,
+                            sessionId,
+                            budget,
+                            command.Granularity ?? DramaGranularity.Normal,
+                            cancellationToken)
+                        .ConfigureAwait(false);
+                }
+                else
+                {
+                    // S3 (acceptance): a pinned storylet at a chosen journal step, and/or a presence-pinned controlled
+                    // run. The pin reads the session head for the step number, so the same command still works after a
+                    // transport-fault retry resumes the session.
+                    var byStep = new SortedDictionary<int, string>();
+                    foreach (var pin in pins ?? [])
+                    {
+                        byStep[pin.StepIndex] = pin.StoryletId;
+                    }
+
+                    autoPlay = await DramaAutoPlay.RunAsync(
+                            async token =>
+                            {
+                                var current = await services.SessionStore
+                                    .GetSessionAsync(sessionId, token).ConfigureAwait(false);
+                                var nextStep = (current?.HeadStepIndex ?? 0) + 1;
+                                byStep.TryGetValue(nextStep, out var pinnedId);
+                                return await services.Orchestrator.PlayStepAsync(
+                                    new DramaStepRequest(
+                                        sessionId,
+                                        new SortedDictionary<string, string>(StringComparer.Ordinal),
+                                        pinnedId,
+                                        command.Granularity ?? DramaGranularity.Normal,
+                                        command.IgnoreProseMoves),
+                                    token).ConfigureAwait(false);
+                            },
+                            budget,
+                            cancellationToken)
+                        .ConfigureAwait(false);
+                }
+
                 crash = null;
                 break;
             }
@@ -494,8 +803,28 @@ internal static class DramaCreateRunner
 
         var isolation = await ReadIsolationWarningsAsync(services.ConnectionString, sessionId, cancellationToken)
             .ConfigureAwait(false);
+        var endings = await ReadEndingEventsAsync(services.ConnectionString, sessionId, cancellationToken)
+            .ConfigureAwait(false);
 
         var callsThisRun = calls().Skip(callsBefore).ToList();
+        var deviationsByClass = ProseDeviations.Tally(
+            committed.SelectMany(step => ReadDeviations(step)),
+            out _);
+        var discardsByFactType = ReadDiscards(committed);
+        var themes = ReadThemes(committed);
+        if (themes is not null)
+        {
+            // EMERGENT-SELECTION (2026-11-23): sum the per-beat spark pool so the header distinguishes "the theme model
+            // ran and nothing caught" from "the theme model never ran". Each spark is tested on every ordinary beat; a
+            // zero ignition count with 192 tested sparks is the base mode working, not a dead pass.
+            themes = themes with
+            {
+                SparksTested = beats.Sum(beat => beat.Theme?.SparkTests ?? 0),
+                SparksEligible = beats.Sum(beat => beat.Theme?.SparksEligible ?? 0),
+                SparksCaught = beats.Sum(beat => beat.Theme?.SparksCaught ?? 0),
+            };
+        }
+
         var run = new ReviewRun(
             runIndex,
             sessionId,
@@ -519,9 +848,36 @@ internal static class DramaCreateRunner
             beats,
             isolation,
             g2,
-            retriedAfterCrash);
+            retriedAfterCrash,
+            deviationsByClass,
+            endings,
+            themes,
+            discardsByFactType);
 
         return run;
+    }
+
+    /// <summary>
+    /// LIVENESS (2026-11-22): the run's per-session theme counters, read from the LAST committed beat's journaled report
+    /// (the report carries the running totals). Null when no beat journaled one — an old journal, or a run that never
+    /// reached a selection — so the report can distinguish "not measured" from a measured zero.
+    /// </summary>
+    private static ReviewThemes? ReadThemes(IReadOnlyList<DramaStepRecord> committed)
+    {
+        foreach (var step in committed.OrderByDescending(record => record.StepIndex))
+        {
+            if (step.Kind == DramaStepKind.Genesis)
+            {
+                continue;
+            }
+
+            if (ThemeCounters.ReadFromPlan(step.PlanJson) is { } counters)
+            {
+                return ReviewThemes.From(counters);
+            }
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -587,7 +943,8 @@ internal static class DramaCreateRunner
             options.IntensityFloor.Value,
             options.IntensityCeiling.Value,
             intensityPin: null,
-            options.Tendencies,
+            // THEMES-LIVE acceptance: --no-tendencies is the engine's base mode (an empty selection), not a zero weight.
+            command.NoTendencies ? [] : options.Tendencies,
             options.AgentControl,
             scenario.DefaultPersonaCharacterId,
             string.IsNullOrWhiteSpace(options.Arrangement.Value) ? "none" : options.Arrangement.Value,
@@ -596,6 +953,10 @@ internal static class DramaCreateRunner
 
         var baseSetup = await DramaSessionCreation.LoadActiveSetupAsync(services.Catalog, options.ScenarioId, cancellationToken)
             .ConfigureAwait(false);
+        // OPERATOR CORRECTION (2026-11-24): `--other-character` names the scenario characters that fill the other-man
+        // slots, in order. It reorders the setup's other-man cast members; it never invents one (the id must already be
+        // an other-man scenario character of this setup).
+        baseSetup = ApplyOtherCharacterOrder(baseSetup, command.OtherCharacters);
         var withVoyeurFlags = await DramaCastVoyeurResolver.ResolveAsync(
             scenario, baseSetup, services.Profiles, cancellationToken).ConfigureAwait(false);
         var resolvedSetup = await DramaLocationsProjector.ProjectAsync(
@@ -618,104 +979,238 @@ internal static class DramaCreateRunner
     }
 
     /// <summary>
-    /// The operator's draft edit: the wife's two preset layers change first (the service re-derives every dimension those
-    /// presets declare), then explicit dimension pins are written on a second edit, exactly like
-    /// <c>DramaGenesisReview.SaveEditsAsync</c>. No other agent's material is touched.
+    /// The operator's draft edit, exactly like <c>DramaGenesisReview.SaveEditsAsync</c>. Two phases, because the service
+    /// re-derives every dimension a preset declares:
+    /// <list type="number">
+    /// <item><b>the preset layers</b> — the wife's personality/sexual-self, the husband's personality and the other man's
+    /// personality, in ONE edit, so each changed agent re-derives its stat values from the new preset before validation
+    /// (CUCKOLD COMPLETE 2026-11-23 added the husband and other flags: the Party DRAWS the husband's preset from twelve
+    /// weighted options, so a validation sweep needs a way to pin which husband it is validating);</item>
+    /// <item><b>the explicit dimension pins</b> — a second edit, with each pin checked against the CHOSEN preset's own
+    /// range before it is written (<see cref="GenesisPresetRanges.RequireOperatorPin"/>), so a pin that genesis would
+    /// reject with GEN-007 fails here, by name, naming the range and the preset the range came from.</item>
+    /// </list>
     /// </summary>
+    /// <summary>
+    /// The slot model at the CLI boundary: `--other-character` values are scenario character ids, and their order is the
+    /// other-man slot order (`other` = first, `other2` = second, ...). The setup's other-man cast members are reordered
+    /// into that order; an id that is not already an other-man scenario character of the setup is a usage error, never
+    /// a pack-authored character invented here.
+    /// </summary>
+    private static ScenarioSetup ApplyOtherCharacterOrder(ScenarioSetup setup, IReadOnlyList<string>? requested)
+    {
+        if (requested is null || requested.Count == 0)
+        {
+            return setup;
+        }
+
+        var pool = setup.Cast.Where(member => DreamGenClone.Domain.RolePlay.Drama.DramaRoles.IsOtherMan(member.Role)).ToList();
+        var ordered = new List<CastMember>(requested.Count);
+        foreach (var id in requested)
+        {
+            var match = pool.FirstOrDefault(member =>
+                string.Equals(member.AgentId, id, StringComparison.OrdinalIgnoreCase));
+            if (match is null)
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"--other-character '{id}' is not an other-man scenario character of this scenario's setup cast.");
+            }
+
+            if (ordered.Contains(match))
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"--other-character '{id}' was given twice; one scenario character per other-man slot.");
+            }
+
+            ordered.Add(match);
+        }
+
+        var next = 0;
+        var cast = new List<CastMember>(setup.Cast.Count);
+        foreach (var member in setup.Cast)
+        {
+            if (DreamGenClone.Domain.RolePlay.Drama.DramaRoles.IsOtherMan(member.Role) && next < ordered.Count)
+            {
+                cast.Add(ordered[next++]);
+            }
+            else
+            {
+                cast.Add(member);
+            }
+        }
+
+        return setup with { Cast = cast };
+    }
+
     private static async Task ApplyProfileAsync(
         DramaCreateServices services,
         string sessionId,
         DramaCreateCommand command,
         CancellationToken cancellationToken)
     {
+        var presetEdits = new List<(string Role, string? Personality, string? SexualSelf, string Flag)>();
+        if (command.WifePersonality is not null || command.WifeSexualSelf is not null)
+        {
+            presetEdits.Add((WifeRole, command.WifePersonality, command.WifeSexualSelf, "--wife-personality"));
+        }
+
+        if (command.HusbandPersonality is not null)
+        {
+            presetEdits.Add((HusbandRole, command.HusbandPersonality, null, "--husband-personality"));
+        }
+
+        var wantPins = command.WifeDimensions.Count > 0 || command.HusbandDimensions is { Count: > 0 };
+        if (presetEdits.Count == 0 && !wantPins)
+        {
+            return;
+        }
+
         var draft = await services.Sessions.GetGenesisDraftAsync(sessionId, cancellationToken).ConfigureAwait(false)
             ?? throw new DramaConfigurationException(
                 "GEN-001",
                 $"Session '{sessionId}' has no genesis draft to edit after it was created.");
 
-        if (command.WifePersonality is null && command.WifeSexualSelf is null && command.WifeDimensions.Count == 0)
+        if (presetEdits.Count > 0)
+        {
+            var agents = new List<AgentSeed>(draft.Agents.Count);
+            foreach (var agent in draft.Agents)
+            {
+                var edit = presetEdits.FirstOrDefault(candidate =>
+                    string.Equals(agent.Role, candidate.Role, StringComparison.Ordinal));
+                if (edit.Role is null)
+                {
+                    agents.Add(agent);
+                    continue;
+                }
+
+                // No override id means "keep the drawn preset" — stated explicitly rather than with ??, because the
+                // no-fallback guard forbids silent defaults in the Drama folders.
+                var personality = edit.Personality is { } chosenPersonality ? chosenPersonality : agent.PresetRefs.Personality;
+                var sexualSelf = edit.SexualSelf is { } chosenSexualSelf ? chosenSexualSelf : agent.PresetRefs.SexualSelf;
+                agents.Add(agent with
+                {
+                    PresetRefs = new GenesisPresetRefs(personality, sexualSelf, agent.PresetRefs.Circumstance),
+                });
+            }
+
+            foreach (var (role, _, _, flag) in presetEdits)
+            {
+                if (agents.All(agent => !string.Equals(agent.Role, role, StringComparison.Ordinal)))
+                {
+                    throw new DramaConfigurationException(
+                        "GEN-011",
+                        $"Kind='ScenarioSetup', Field='cast': the scenario has no cast member with role '{role}', so "
+                        + $"{flag} cannot be applied.");
+                }
+            }
+
+            await services.Sessions.EditGenesisDraftAsync(sessionId, draft with { Agents = agents }, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        if (!wantPins)
         {
             return;
         }
 
-        var wife = FindWife(draft);
-        if (wife is null)
-        {
-            throw new DramaConfigurationException(
-                "GEN-011",
-                $"Kind='ScenarioSetup', Field='cast': the scenario has no cast member with role '{WifeRole}', so the "
-                + "wife preset overrides cannot be applied.");
-        }
+        var selected = await services.Sessions.GetGenesisDraftAsync(sessionId, cancellationToken).ConfigureAwait(false)
+            ?? throw new DramaConfigurationException(
+                "GEN-001",
+                $"Session '{sessionId}' lost its genesis draft between edits.");
 
-        if (command.WifePersonality is not null || command.WifeSexualSelf is not null)
+        var pinnedAgents = new List<AgentSeed>(selected.Agents.Count);
+        var provenance = new SortedDictionary<string, GenesisProvenance>(selected.Provenance, StringComparer.Ordinal);
+        foreach (var agent in selected.Agents)
         {
-            var personality = command.WifePersonality ?? wife.PresetRefs.Personality;
-            var sexualSelf = command.WifeSexualSelf ?? wife.PresetRefs.SexualSelf;
-            var edited = draft with
+            var pins = PinSetFor(command, agent.Role);
+            if (pins is null)
             {
-                Agents = draft.Agents
-                    .Select(agent => string.Equals(agent.AgentId, wife.AgentId, StringComparison.Ordinal)
-                        ? agent with { PresetRefs = new GenesisPresetRefs(personality, sexualSelf, agent.PresetRefs.Circumstance) }
-                        : agent)
-                    .ToList(),
-            };
-            await services.Sessions.EditGenesisDraftAsync(sessionId, edited, cancellationToken).ConfigureAwait(false);
-        }
+                pinnedAgents.Add(agent);
+                continue;
+            }
 
-        if (command.WifeDimensions.Count > 0)
-        {
-            var selected = await services.Sessions.GetGenesisDraftAsync(sessionId, cancellationToken).ConfigureAwait(false)
-                ?? throw new DramaConfigurationException(
-                    "GEN-001",
-                    $"Session '{sessionId}' lost its genesis draft between edits.");
-            var selectedWife = FindWife(selected)
-                ?? throw new DramaConfigurationException(
-                    "GEN-011",
-                    $"Session '{sessionId}' has no wife agent after the preset edit.");
-
-            var dimensions = new SortedDictionary<string, decimal>(selectedWife.Dimensions, StringComparer.Ordinal);
-            var provenance = new SortedDictionary<string, GenesisProvenance>(selected.Provenance, StringComparer.Ordinal);
-            foreach (var pin in command.WifeDimensions)
+            var (rolePins, option, presetOption, roleLabel) = pins.Value;
+            var dimensions = new SortedDictionary<string, decimal>(agent.Dimensions, StringComparer.Ordinal);
+            var chosenRanges = await ChosenPresetRangesAsync(services, agent, cancellationToken).ConfigureAwait(false);
+            foreach (var pin in rolePins)
             {
-                var known = dimensions.ContainsKey(pin.Path);
-                if (!known)
+                if (!dimensions.ContainsKey(pin.Path))
                 {
                     throw new DramaConfigurationException(
                         "GEN-007",
-                        $"Field='agent.{selectedWife.AgentId}.dimensions.{pin.Path}': the wife's draft has no dimension "
+                        $"Field='agent.{agent.AgentId}.dimensions.{pin.Path}': the {roleLabel}'s draft has no dimension "
                         + $"'{pin.Path}', so it cannot be pinned. Draft dimensions: "
                         + string.Join(", ", dimensions.Keys));
                 }
 
+                // THE CHOSEN PRESET'S RANGE, before the write: a pin the genesis validator would refuse at accept is a
+                // usage error here, and the message names the range and the preset that declares it.
+                GenesisPresetRanges.RequireOperatorPin(option, presetOption, roleLabel, pin.Path, pin.Value, chosenRanges);
                 dimensions[pin.Path] = pin.Value;
-                provenance["agent." + selectedWife.AgentId + ".dimensions." + pin.Path] =
+                provenance["agent." + agent.AgentId + ".dimensions." + pin.Path] =
                     new GenesisProvenance(GenesisSource.Operator, "operator", null, null);
             }
 
-            var pinned = selected with
-            {
-                Agents = selected.Agents
-                    .Select(agent => string.Equals(agent.AgentId, selectedWife.AgentId, StringComparison.Ordinal)
-                        ? agent with { Dimensions = dimensions }
-                        : agent)
-                    .ToList(),
-                Provenance = provenance,
-            };
-            await services.Sessions.EditGenesisDraftAsync(sessionId, pinned, cancellationToken).ConfigureAwait(false);
+            pinnedAgents.Add(agent with { Dimensions = dimensions });
         }
+
+        var pinned = selected with { Agents = pinnedAgents, Provenance = provenance };
+        await services.Sessions.EditGenesisDraftAsync(sessionId, pinned, cancellationToken).ConfigureAwait(false);
     }
 
-    private static AgentSeed? FindWife(GenesisSeed seed)
-    {
-        foreach (var agent in seed.Agents)
+    /// <summary>The pins one role's agent takes, or null when the role has none. One table, so the two flags cannot drift.</summary>
+    private static (IReadOnlyList<DramaDimensionPin> Pins, string Option, string PresetOption, string RoleLabel)? PinSetFor(
+        DramaCreateCommand command,
+        string role)
+        => role switch
         {
-            if (string.Equals(agent.Role, WifeRole, StringComparison.Ordinal))
-            {
-                return agent;
-            }
+            WifeRole when command.WifeDimensions.Count > 0
+                => (command.WifeDimensions, "--wife-dimension", "--wife-personality", WifeRole),
+            HusbandRole when command.HusbandDimensions is { Count: > 0 }
+                => (command.HusbandDimensions, "--husband-dimension", "--husband-personality", HusbandRole),
+            _ => null,
+        };
+
+    /// <summary>
+    /// The agent's CHOSEN presets with their ranges, in the preset layer order the merge rule reads. A preset the pinned
+    /// catalog does not carry is GEN-003 here rather than a silently skipped layer: the pin must be checked against the
+    /// preset that will actually seed the agent.
+    /// </summary>
+    private static async Task<IReadOnlyList<(string PresetId, PresetLayer Layer, IReadOnlyList<DimensionRange> Ranges)>>
+        ChosenPresetRangesAsync(DramaCreateServices services, AgentSeed agent, CancellationToken cancellationToken)
+    {
+        var selections = new List<(string, PresetLayer, IReadOnlyList<DimensionRange>)>();
+        await AddAsync(agent.PresetRefs.Personality, PresetLayer.Personality).ConfigureAwait(false);
+        await AddAsync(agent.PresetRefs.SexualSelf, PresetLayer.SexualSelf).ConfigureAwait(false);
+        if (agent.PresetRefs.Circumstance is { } circumstance)
+        {
+            await AddAsync(circumstance, PresetLayer.Circumstance).ConfigureAwait(false);
         }
 
-        return null;
+        return selections;
+
+        async Task AddAsync(string presetId, PresetLayer layer)
+        {
+            var entry = await services.Catalog.GetCurrentAsync(CatalogKinds.CharacterPreset, presetId, cancellationToken)
+                .ConfigureAwait(false);
+            if (entry is null)
+            {
+                throw new DramaConfigurationException(
+                    "GEN-003",
+                    $"Agent '{agent.AgentId}' names character preset '{presetId}', which the pinned catalog does not carry.");
+            }
+
+            if (PayloadSchemaValidator.Validate(entry.Kind, entry.EntryId, entry.PayloadJson) is not CharacterPreset preset)
+            {
+                throw new DramaConfigurationException(
+                    "GEN-003",
+                    $"Catalog entry '{presetId}' is not a CharacterPreset payload.");
+            }
+
+            selections.Add((presetId, layer, preset.Ranges));
+        }
     }
 
     private static ReviewGenesis BuildGenesis(GenesisSeed seed)
@@ -922,7 +1417,160 @@ internal static class DramaCreateRunner
             eligibility,
             prose?.Scene ?? string.Empty,
             prose?.Close,
-            positions);
+            positions,
+            plan?.Brief,
+            ReadDeviations(step),
+            ReadTheme(plan),
+            // STEP 1 — THE PARTY AS CONCURRENT ARENAS: the plan's own live-arena reading (null for a schedule-less
+            // scenario or an older plan).
+            plan?.Arenas,
+            // STEP 11 — THE CHOOSER: the activity's verdict and its four terms, read from the plan. The transcript prints
+            // one `- arena` line per beat and run.json carries the same record.
+            plan?.ArenaChoice?.Card);
+    }
+
+    /// <summary>
+    /// LIVENESS (2026-11-22): one beat's theme record from the journaled ignition report. It is a read of plan data, not a
+    /// re-computation: the ignition pass decided, the plan recorded it, and this is what the transcript and the analyser
+    /// print. <see cref="ReviewTheme.Notable"/> keeps an ordinary spark-only beat out of the transcript.
+    /// </summary>
+    private static ReviewTheme? ReadTheme(StepPlan? plan)
+    {
+        if (plan?.Ignition is not { } ignition)
+        {
+            return null;
+        }
+
+        var noAct = 0;
+        foreach (var spark in ignition.Sparks)
+        {
+            if (string.Equals(spark.Blocked, ThemeIgnition.NoActFailure, StringComparison.Ordinal))
+            {
+                noAct++;
+            }
+        }
+
+        var sparks = new List<ReviewSpark>(ignition.Sparks.Count);
+        foreach (var spark in ignition.Sparks)
+        {
+            sparks.Add(new ReviewSpark(
+                spark.SparkId,
+                spark.Theme,
+                spark.Probability,
+                spark.WifeScore,
+                spark.HusbandScore,
+                spark.Product,
+                spark.Roll,
+                spark.Caught,
+                spark.Blocked)
+            {
+                ActExpected = spark.ActExpected,
+            });
+        }
+
+        var acts = new List<ReviewAct>(ignition.ActRecords.Count);
+        foreach (var record in ignition.ActRecords)
+        {
+            acts.Add(ReviewAct.From(record));
+        }
+
+        return new ReviewTheme(
+            ignition.IgnitedTheme,
+            ignition.IgnitedSlot?.ToString(),
+            ignition.ActFamilies,
+            ignition.DudReleases,
+            noAct,
+            ignition.Reservation?.Decision,
+            ignition.Reservation?.Theme,
+            ignition.Reservation?.Precedence,
+            sparks,
+            acts,
+            ignition.Reservation?.Ineligible);
+    }
+
+    /// <summary>
+    /// S3: the deviations a committed step journaled (<c>reconciliation.deviations[].evidence</c>). A missing or
+    /// unreadable verification column is not a failure — the beat simply has no deviations to print.
+    /// </summary>
+    /// <summary>
+    /// D-026 (2026-11-28): the extraction discards of the whole night, counted by the fact type each one refused. The
+    /// per-step array is the record; this is the reading a human needs — "what did the engine refuse to believe tonight,
+    /// and how often". Null when the night discarded nothing.
+    /// </summary>
+    private static IReadOnlyDictionary<string, int>? ReadDiscards(IReadOnlyList<DramaStepRecord> committed)
+    {
+        var counts = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        foreach (var step in committed)
+        {
+            if (string.IsNullOrWhiteSpace(step.VerificationJson))
+            {
+                continue;
+            }
+
+            try
+            {
+                using var document = JsonDocument.Parse(step.VerificationJson);
+                if (!document.RootElement.TryGetProperty("extraction", out var extraction)
+                    || !extraction.TryGetProperty("discarded", out var discarded)
+                    || discarded.ValueKind != JsonValueKind.Array)
+                {
+                    continue;
+                }
+
+                foreach (var discard in discarded.EnumerateArray())
+                {
+                    var kind = discard.TryGetProperty("factTypeId", out var factTypeId)
+                        && factTypeId.ValueKind == JsonValueKind.String
+                        && factTypeId.GetString() is { Length: > 0 } text
+                            ? text
+                            : "unknown";
+                    counts.TryGetValue(kind, out var seen);
+                    counts[kind] = seen + 1;
+                }
+            }
+            catch (JsonException)
+            {
+                continue;
+            }
+        }
+
+        return counts.Count == 0 ? null : counts;
+    }
+
+    private static IReadOnlyList<string> ReadDeviations(DramaStepRecord step)
+    {
+        if (string.IsNullOrWhiteSpace(step.VerificationJson))
+        {
+            return [];
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(step.VerificationJson);
+            if (!document.RootElement.TryGetProperty("reconciliation", out var reconciliation)
+                || !reconciliation.TryGetProperty("deviations", out var deviations)
+                || deviations.ValueKind != JsonValueKind.Array)
+            {
+                return [];
+            }
+
+            var result = new List<string>();
+            foreach (var deviation in deviations.EnumerateArray())
+            {
+                if (deviation.TryGetProperty("evidence", out var evidence)
+                    && evidence.ValueKind == JsonValueKind.String
+                    && evidence.GetString() is { Length: > 0 } text)
+                {
+                    result.Add(text);
+                }
+            }
+
+            return result;
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
     }
 
     // The four reviewed exposure-erosion rules (drift rates -1 boundary, -0.5 conscience, +3 arousal, +3 tension per
@@ -1259,11 +1907,27 @@ internal static class DramaCreateRunner
             Path.Combine(runDirectory, "session-id.txt"),
             run.SessionId + Environment.NewLine,
             cancellationToken).ConfigureAwait(false);
-        await File.WriteAllTextAsync(
+        await WriteTranscriptAsync(
             Path.Combine(runDirectory, "transcript.md"),
             BuildTranscript(run),
             cancellationToken).ConfigureAwait(false);
     }
+
+    /// <summary>
+    /// The encoding every reader transcript is written with: <b>UTF-8 without a BOM</b>. The file is written explicitly
+    /// with it rather than left to <see cref="File.WriteAllTextAsync(string, string, CancellationToken)"/>'s platform
+    /// default, so the bytes cannot depend on the machine's codepage: an em dash in the prose is the three UTF-8 bytes
+    /// E2 80 94, never the Latin-1 reading of them (which renders as <c>â€"</c>) and never a BOM at the head of the file.
+    /// <see cref="UTF8Encoding"/> with <c>throwOnInvalidBytes: true</c> also refuses to silently replace a broken string
+    /// with U+FFFD — a transcript that cannot be encoded is a bug to surface, not to paper over.
+    /// </summary>
+    internal static readonly Encoding TranscriptEncoding = new UTF8Encoding(
+        encoderShouldEmitUTF8Identifier: false,
+        throwOnInvalidBytes: true);
+
+    /// <summary>The one file write for a transcript, so every caller (the runner and its test) shares the encoding.</summary>
+    internal static Task WriteTranscriptAsync(string path, string transcript, CancellationToken cancellationToken)
+        => File.WriteAllTextAsync(path, transcript, TranscriptEncoding, cancellationToken);
 
     /// <summary>The reader transcript, verbatim from the journal's prose payloads (scene, positions, close).</summary>
     internal static string BuildTranscript(ReviewRun run)
@@ -1288,6 +1952,28 @@ internal static class DramaCreateRunner
             text.AppendLine($"- CRASH: {run.Crash}");
         }
 
+        if (run.DeviationsByClass is { Count: > 0 } deviationCounts)
+        {
+            text.AppendLine(
+                "- prose deviations by class: "
+                + string.Join("; ", deviationCounts.Select(pair => $"{pair.Key}={pair.Value}")));
+        }
+
+        // LIVENESS (2026-11-22): the theme counters, in the header so a sweep reads them off the page. The same line is in
+        // run.json (`themes`) and `analyse-drama-session.ps1` parses this exact shape for its `--- themes ---` section.
+        if (run.Themes is { } themes)
+        {
+            text.AppendLine($"- themes: {themes.Summary()}");
+            if (themes.SparksTested > 0)
+            {
+                // EMERGENT-SELECTION (2026-11-23): the pool's own activity, so "ignitions=0" cannot be misread as "the
+                // ignition pass journaled nothing". The per-spark room/W/H/product/roll is in run.json (`beats[].theme.sparks`).
+                text.AppendLine(
+                    $"- spark tests: {themes.SparksTested} tested, {themes.SparksEligible} eligible, "
+                    + $"{themes.SparksCaught} caught");
+            }
+        }
+
         text.AppendLine();
         text.AppendLine("## Genesis");
         text.AppendLine();
@@ -1307,6 +1993,38 @@ internal static class DramaCreateRunner
         foreach (var diagnostic in run.Genesis.Diagnostics)
         {
             text.AppendLine($"- diagnostic {diagnostic.Code} (blocks: {diagnostic.BlocksStart}): {diagnostic.Message}");
+        }
+
+        // ENDINGS ARE OFFERED, NOT FORCED (2026-11-22): the journaled ending events, in commit order. An `available`
+        // line is the beat the offer appeared on (the night keeps running past it); `taken` is the beat the operator's
+        // closing committed; `resumed` is a Completed session put back into play.
+        if (run.Endings is { Count: > 0 } endings)
+        {
+            text.AppendLine();
+            text.AppendLine("## Endings");
+            text.AppendLine();
+            foreach (var ending in endings)
+            {
+                switch (ending.Kind)
+                {
+                    case "available":
+                        text.AppendLine(
+                            $"- ending available at beat {ending.StepIndex}: `{ending.ClosingStoryletId}`"
+                            + (string.IsNullOrWhiteSpace(ending.Reason) ? string.Empty : $" — {ending.Reason}"));
+                        break;
+                    case "taken":
+                        text.AppendLine(
+                            $"- ending taken at beat {ending.StepIndex}: `{ending.ClosingStoryletId}`");
+                        break;
+                    case "resumed":
+                        text.AppendLine(
+                            $"- session resumed at head step {ending.HeadStepIndex} (from Completed)");
+                        break;
+                    default:
+                        text.AppendLine($"- ending event {ending.Kind}");
+                        break;
+                }
+            }
         }
 
         text.AppendLine();
@@ -1343,6 +2061,55 @@ internal static class DramaCreateRunner
             if (beat.Facts.Count > 0)
             {
                 text.AppendLine($"- facts: {string.Join("; ", beat.Facts)}");
+            }
+
+            // S3: a prose fact the plan overrode is a journaled deviation; print it beside the facts so the disagreement
+            // between the prose and the state is on the page (the prose/fact seam).
+            foreach (var deviation in beat.Deviations ?? [])
+            {
+                text.AppendLine($"- deviation: {deviation}");
+            }
+
+            // S2 (SCENE-FRAMING DESIGN E.6): the frame the beat actually ran under, on the page beside what it produced.
+            // The brief is plan data, so this line is the journal's answer, not a second computation.
+            if (beat.Brief is { } brief)
+            {
+                text.AppendLine($"- frame: {brief.SummaryLine()}");
+            }
+
+            // LIVENESS (2026-11-22): the beat's theme reading, verbatim from the journaled ignition report — the ignition
+            // that took a slot, the act that landed, the slot a dud gave back, and the capability gate's refusals. An
+            // ordinary spark-only beat prints nothing.
+            if (beat.Theme is { Notable: true } theme)
+            {
+                text.AppendLine($"- theme: {ThemeLine(theme)}");
+            }
+
+            // STEP 1 — THE PARTY AS CONCURRENT ARENAS (2026-11-23): what the timetable had open at this beat's clock, on
+            // the page beside what the beat did. A trailing '!' marks an arena whose expected roles were not all there,
+            // so "the cards were live but nobody was at the table" is visible rather than inferred.
+            if (beat.Arenas is { Count: > 0 } arenas)
+            {
+                text.AppendLine($"- arenas: {ArenaLine(arenas)}");
+            }
+
+            // STEP 11 — THE CHOOSER: the activity's verdict with the four terms it was scored on, on the page beside what
+            // the beat did. The line is the plan's own record (`arena cards: pass (fit .2, opp 1, nov 1, pace .3)`), and a
+            // pass adds its one sentence below it; a deviate names the place it was rerouted to. The analyser parses this
+            // exact shape for its `--- arenas ---` section.
+            if (beat.Arena is { } card)
+            {
+                var line = "- " + card.Line() + " — " + card.Reason;
+                if (card.Verdict == ArenaVerdict.Deviate && card.From is not null && card.To is not null)
+                {
+                    line += $"; rerouted {card.From} → {card.To}";
+                }
+
+                text.AppendLine(line);
+                if (card.Verdict == ArenaVerdict.Pass && !string.IsNullOrWhiteSpace(card.Prose))
+                {
+                    text.AppendLine($"- montage: {card.Prose}");
+                }
             }
 
             if (beat.KeepDistance is not null)
@@ -1394,6 +2161,119 @@ internal static class DramaCreateRunner
     private static string TitleSuffix(string title)
         => string.IsNullOrWhiteSpace(title) ? string.Empty : $" — {title}";
 
+    /// <summary>
+    /// LIVENESS (2026-11-22): one beat's theme line. Only the events a reader needs are named — an ignition, an act, a
+    /// dud release, a capability refusal and the honoured reservation with its precedence when the theme outranked the
+    /// ladder. The framing is stable so the analyser can parse it and so a sweep compares transcripts line by line.
+    /// </summary>
+    /// <summary>
+    /// STEP 1 — THE PARTY AS CONCURRENT ARENAS: one compact line of the live timetable, e.g.
+    /// <c>drinks@living-room, cards@game-room, terrace@garden!</c>. The wall-clock window is not repeated (it is in the
+    /// pack); the '!' is the one thing a sweep needs to see — the arena is live but its expected roles are not all there.
+    /// </summary>
+    private static string ArenaLine(IReadOnlyList<ArenaReading> arenas)
+    {
+        var parts = new List<string>(arenas.Count);
+        foreach (var arena in arenas)
+        {
+            parts.Add(arena.ShortForm());
+        }
+
+        return string.Join(", ", parts);
+    }
+
+    private static string ThemeLine(ReviewTheme theme)
+    {        var parts = new List<string>(5);
+        if (theme.Ignited is not null)
+        {
+            parts.Add(
+                $"ignited {theme.Ignited} ({theme.Slot?.ToLowerInvariant()}"
+                + (theme.IgnitedExpected ? ", act=expected" : string.Empty)
+                + ")");
+        }
+
+        if (theme.ActRecords is { Count: > 0 } records)
+        {
+            // SECONDARY-THEMES (2026-11-23): one token per act, naming the slot/reason it was allowed under. The analyser
+            // reads the family back out of this token.
+            var labels = new List<string>(records.Count);
+            foreach (var record in records)
+            {
+                labels.Add(record.Label);
+            }
+
+            parts.Add(string.Join(",", labels));
+        }
+        else if (theme.Acts.Count > 0)
+        {
+            // A journal row written before the records existed: the family list is all it has.
+            parts.Add("act " + string.Join(",", theme.Acts));
+        }
+
+        if (theme.Duds.Count > 0)
+        {
+            parts.Add("released " + ThemeArc.DudReason + " " + string.Join(",", theme.Duds));
+        }
+
+        if (theme.NoActRefusals > 0)
+        {
+            parts.Add($"refused {ThemeIgnition.NoActFailure} {theme.NoActRefusals}");
+        }
+
+        var reservationPrinted = false;
+        if (theme.Reservation is not null
+            && !string.Equals(theme.Reservation, ThemeReservationDecision.Open, StringComparison.Ordinal)
+            && !string.Equals(theme.Reservation, ThemeReservationDecision.Fulfilled, StringComparison.Ordinal))
+        {
+            parts.Add($"reservation {theme.Reservation} ({theme.ReservationTheme})");
+            reservationPrinted = true;
+        }
+
+        // TABLEAU-REACH (2026-11-23): why a live theme had nothing to play — the false clauses of its acts' preconditions.
+        // On an `open`/`fulfilled` beat the decision is part of THIS line (it is otherwise too noisy to print every beat),
+        // because "the facade is live and its acts are not playable" is exactly the state the operator needs to see.
+        if (theme.Ineligible is { Count: > 0 } ineligible)
+        {
+            var why = "why=[" + string.Join(",", ineligible) + "]";
+            parts.Add(reservationPrinted
+                ? why
+                : "reservation " + theme.Reservation + " (" + theme.ReservationTheme + ") " + why);
+        }
+
+        if (theme.Precedence is not null)
+        {
+            parts.Add("precedence " + theme.Precedence);
+        }
+
+        if (parts.Count == 0 && theme.Sparks is { Count: > 0 } sparks)
+        {
+            // A beat where the pool was tested and nothing else happened. Compact enough for a sweep, explicit about the
+            // gate: `blocked` names the first failed predicate (or `eligible-missed` when the roll simply missed).
+            var lines = new List<string>(sparks.Count);
+            foreach (var spark in sparks)
+            {
+                if (spark.Blocked is not null)
+                {
+                    lines.Add(spark.Theme + "=" + spark.Blocked);
+                }
+                else
+                {
+                    lines.Add(
+                        spark.Theme + "=eligible " + (spark.Caught ? "caught" : "missed")
+                        + (spark.ActExpected ? " act=expected" : string.Empty)
+                        + " W=" + Number(spark.WifeScore)
+                        + " H=" + Number(spark.HusbandScore)
+                        + " p=" + Number(spark.Probability)
+                        + " roll=" + Number(spark.Roll));
+                }
+            }
+
+            parts.Add($"spark tests {sparks.Count}: " + string.Join(", ", lines));
+        }
+
+        return string.Join("; ", parts);
+    }
+
     private static string StagedLabel(ReviewStaged staged)
         => staged.Principal ? staged.DisplayName : $"{staged.DisplayName} (background)";
 
@@ -1421,7 +2301,33 @@ internal static class DramaCreateRunner
             : "; pinned " + string.Join(
                 ", ",
                 command.WifeDimensions.Select(pin => $"{pin.Path}={Number(pin.Value)}"));
-        return $"{personality} + {sexualSelf}{suffix}";
+        // CUCKOLD COMPLETE (2026-11-23): the two cast members a validation sweep could not control before the flags.
+        // They are on the profile line (and therefore in the session title and every run's header) so a transcript says
+        // which husband and which other man the night was actually cast with.
+        var cast = new StringBuilder($"{personality} + {sexualSelf}{suffix}");
+        if (command.HusbandPersonality is not null)
+        {
+            cast.Append("; husband ").Append(command.HusbandPersonality);
+        }
+
+        if (command.OtherCharacters is { Count: > 0 } otherCharacters)
+        {
+            cast.Append("; other characters ")
+                .Append(string.Join(", ", otherCharacters));
+        }
+
+        if (command.HusbandDimensions is { Count: > 0 } husbandPins)
+        {
+            cast.Append("; pinned husband ")
+                .Append(string.Join(", ", husbandPins.Select(pin => $"{pin.Path}={Number(pin.Value)}")));
+        }
+
+        if (command.NoTendencies)
+        {
+            cast.Append("; no tendencies");
+        }
+
+        return cast.ToString();
     }
 
     private static async Task<Scenario> ResolveScenarioAsync(
@@ -1629,6 +2535,96 @@ internal static class DramaCreateRunner
         {
             return new ReviewFailedStep(0, null, "JournalReadFailed", null, exception.Message);
         }
+    }
+
+    /// <summary>
+    /// ENDINGS ARE OFFERED, NOT FORCED (2026-11-22): the ending events the run journaled, in commit order, as the
+    /// transcript and the analyser read them. <c>available</c>/<c>taken</c> carry their beat and chosen closing;
+    /// <c>resumed</c> carries the head step the session resumed from. A query failure is a warning entry, never a reason
+    /// to lose the transcript (the same rule as the isolation warnings).
+    /// </summary>
+    private static async Task<IReadOnlyList<ReviewEnding>> ReadEndingEventsAsync(
+        string connectionString,
+        string sessionId,
+        CancellationToken cancellationToken)
+    {
+        var endings = new List<ReviewEnding>();
+        try
+        {
+            await using var connection = new SqliteConnection(connectionString);
+            await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+            await using var command = connection.CreateCommand();
+            command.CommandText = """
+                SELECT EventKind, MetadataJson
+                FROM RolePlayDebugEvents
+                WHERE SessionId = $sessionId
+                  AND EventKind IN ('DramaEndingAvailable', 'DramaEndingTaken', 'DramaSessionResumed')
+                ORDER BY CreatedUtc;
+                """;
+            command.Parameters.AddWithValue("$sessionId", sessionId);
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                var eventKind = reader.GetString(0);
+                var kind = eventKind switch
+                {
+                    "DramaEndingAvailable" => "available",
+                    "DramaEndingTaken" => "taken",
+                    _ => "resumed",
+                };
+
+                int? stepIndex = null;
+                int? headStepIndex = null;
+                string? closing = null;
+                string? reason = null;
+                if (!reader.IsDBNull(1))
+                {
+                    try
+                    {
+                        using var document = JsonDocument.Parse(reader.GetString(1));
+                        var root = document.RootElement;
+                        if (root.TryGetProperty("stepIndex", out var step) && step.ValueKind == JsonValueKind.Number)
+                        {
+                            stepIndex = step.GetInt32();
+                        }
+
+                        if (root.TryGetProperty("headStepIndex", out var head) && head.ValueKind == JsonValueKind.Number)
+                        {
+                            headStepIndex = head.GetInt32();
+                        }
+
+                        if (root.TryGetProperty("closingStoryletId", out var closingElement)
+                            && closingElement.ValueKind == JsonValueKind.String)
+                        {
+                            closing = closingElement.GetString();
+                        }
+
+                        if (root.TryGetProperty("reason", out var reasonElement)
+                            && reasonElement.ValueKind == JsonValueKind.String)
+                        {
+                            reason = reasonElement.GetString();
+                        }
+                    }
+                    catch (JsonException)
+                    {
+                        // A malformed event metadata is not a reason to lose the run's transcript.
+                    }
+                }
+
+                endings.Add(new ReviewEnding(kind, stepIndex, closing, reason, headStepIndex));
+            }
+        }
+        catch (SqliteException exception)
+        {
+            endings.Add(new ReviewEnding(
+                $"read-failed ({exception.Message})",
+                null,
+                null,
+                null,
+                null));
+        }
+
+        return endings;
     }
 
     /// <summary>

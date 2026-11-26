@@ -97,6 +97,11 @@ public sealed class DramaGenesisService
         var snapshot = await _catalogBuilder.LoadAsync(session, settings, cancellationToken);
         var draft = GenesisDraftBuilder.Build(snapshot.Input);
 
+        // B-193 8.2: a preset chosen on the session-creation step is the session's configuration, so the draft the next
+        // step shows is built from it. The repair re-derives the preset-drawn stats exactly as a review-screen preset
+        // change does, so the values previewed after creation are the values step 0 will carry.
+        draft = ApplyPresetOverrides(snapshot.Input, draft, settings);
+
         var stepId = GenesisStepId(sessionId);
         var request = new DramaGenesisProposalRequest(
             sessionId,
@@ -121,6 +126,87 @@ public sealed class DramaGenesisService
         var seed = GenesisSeedAssembler.Apply(snapshot.Input, draft, result.Proposal, callIds);
         await SaveDraftAsync(sessionId, seed, existing, cancellationToken);
         return seed;
+    }
+
+    /// <summary>
+    /// B-193 8.2: the session-creation step may fix one or both layer presets for a character. Replace those agents' refs
+    /// before the proposal and re-derive the preset-drawn stats with the same repair a review-screen preset change uses,
+    /// so the values the next step shows are the values step 0 carries. A creation choice the pinned catalog cannot
+    /// resolve is <c>GEN-003</c>, never a silently ignored selection.
+    /// </summary>
+    private static GenesisDraft ApplyPresetOverrides(
+        GenesisInput input,
+        GenesisDraft draft,
+        SessionSettings settings)
+    {
+        if (settings.PresetOverrides is not { Count: > 0 } overrides)
+        {
+            return draft;
+        }
+
+        var agents = new List<AgentSeed>(draft.Seed.Agents.Count);
+        var changed = false;
+        foreach (var agent in draft.Seed.Agents)
+        {
+            if (!overrides.TryGetValue(agent.AgentId, out var selection))
+            {
+                agents.Add(agent);
+                continue;
+            }
+
+            // No override id means "keep the drawn preset" — stated explicitly rather than with ??,
+            // because the no-fallback guard forbids silent defaults in the Drama folders.
+            var personality = agent.PresetRefs.Personality;
+            if (selection.PersonalityPresetId is { } chosenPersonality)
+            {
+                personality = chosenPersonality;
+            }
+
+            var sexualSelf = agent.PresetRefs.SexualSelf;
+            if (selection.SexualSelfPresetId is { } chosenSexualSelf)
+            {
+                sexualSelf = chosenSexualSelf;
+            }
+            if (string.Equals(personality, agent.PresetRefs.Personality, StringComparison.Ordinal)
+                && string.Equals(sexualSelf, agent.PresetRefs.SexualSelf, StringComparison.Ordinal))
+            {
+                agents.Add(agent);
+                continue;
+            }
+
+            RequireOverridePreset(input, personality, PresetLayer.Personality, agent);
+            RequireOverridePreset(input, sexualSelf, PresetLayer.SexualSelf, agent);
+            agents.Add(agent with
+            {
+                PresetRefs = new GenesisPresetRefs(personality, sexualSelf, agent.PresetRefs.Circumstance),
+            });
+            changed = true;
+        }
+
+        if (!changed)
+        {
+            return draft;
+        }
+
+        var edited = draft.Seed with { Agents = agents };
+        return draft with { Seed = GenesisProfileRederivation.Apply(input, edited, draft.Seed) };
+    }
+
+    private static void RequireOverridePreset(GenesisInput input, string presetId, PresetLayer layer, AgentSeed agent)
+    {
+        if (!input.Presets.TryGetValue(presetId, out var preset))
+        {
+            throw new DramaConfigurationException(
+                "GEN-003",
+                $"Agent '{agent.AgentId}' names session-creation preset '{presetId}', which the pinned catalog does not carry.");
+        }
+
+        if (preset.Layer != layer)
+        {
+            throw new DramaConfigurationException(
+                "GEN-003",
+                $"Agent '{agent.AgentId}' session-creation preset '{presetId}' has layer {preset.Layer}, expected {layer}.");
+        }
     }
 
     public async Task<GenesisSeed?> GetGenesisDraftAsync(string sessionId, CancellationToken cancellationToken = default)
@@ -196,9 +282,18 @@ public sealed class DramaGenesisService
 
         GenesisValidator.Validate(snapshot.Input, seed, allowOpenPairs: true);
 
+        // GENESIS-TOLERANT (2026-11-22): a dropped-proposal warning (GEN-W03) is computed when the draft is assembled, so
+        // it cannot be re-derived from the seed. Carry the non-derived warnings across a review-screen edit instead of
+        // erasing the only record of the dropped fact. The derived warnings are recomputed, so they are not carried.
+        var carriedWarnings = seed.Diagnostics
+            .Where(diagnostic => !diagnostic.BlocksStart
+                && !string.Equals(diagnostic.Code, "GEN-W01", StringComparison.Ordinal)
+                && !string.Equals(diagnostic.Code, "GEN-W02", StringComparison.Ordinal))
+            .ToList();
+
         var updated = seed with
         {
-            Diagnostics = GenesisDraftBuilder.SeedDiagnostics(snapshot.Input, seed),
+            Diagnostics = GenesisDraftBuilder.SeedDiagnostics(snapshot.Input, seed, carriedWarnings),
             AcceptedBy = null,
             AcceptedUtc = null,
         };

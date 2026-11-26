@@ -6,6 +6,11 @@ obj/
 .acl-recovery/
 artifacts/
 harness/
+# ...but the TEST SOURCE folder of that name is source, not run output: without this, a new
+# `DreamGenClone.Tests/Harness/*.cs` is silently untracked (the pre-existing files are tracked, so the
+# rule only bit new ones). CUCKOLD COMPLETE, 2026-11-23.
+!DreamGenClone.Tests/Harness/
+!DreamGenClone.Tests/Harness/**
 **/bin/
 **/obj/
 **/artifacts/tmpbuild/

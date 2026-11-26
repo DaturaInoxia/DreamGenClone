@@ -1,6 +1,8 @@
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+using DreamGenClone.Domain.RolePlay.Drama.Director;
 using DreamGenClone.Domain.RolePlay.Drama.State;
+using DreamGenClone.Domain.Templates;
 
 namespace DreamGenClone.Domain.RolePlay.Drama.Genesis;
 
@@ -134,11 +136,23 @@ public static class GenesisDraftBuilder
         return new GenesisDraft(seed, gaps);
     }
 
-    public static IReadOnlyList<GenesisDiagnostic> SeedDiagnostics(GenesisInput input, GenesisSeed seed)
+    public static IReadOnlyList<GenesisDiagnostic> SeedDiagnostics(
+        GenesisInput input,
+        GenesisSeed seed,
+        IReadOnlyList<GenesisDiagnostic>? extraWarnings = null)
     {
         var diagnostics = new List<GenesisDiagnostic>();
         diagnostics.AddRange(BuildGaps(input, seed).Select(g => new GenesisDiagnostic("GEN-004", "Error", g.Message, g.Field, true)));
         diagnostics.AddRange(GenesisValidator.Warnings(input, seed));
+
+        // GENESIS-TOLERANT (2026-11-22): a warning computed OUTSIDE the seed (a dropped proposed backstory fact) cannot be
+        // re-derived from the seed, so the caller carries it. The two derived warnings are recomputed above and never
+        // duplicated.
+        if (extraWarnings is not null)
+        {
+            diagnostics.AddRange(extraWarnings);
+        }
+
         return diagnostics;
     }
 
@@ -230,7 +244,9 @@ public static class GenesisDraftBuilder
 
         foreach (var role in input.BoundRoleIds)
         {
-            if (!castRoles.Contains(role))
+            // MULTIPLE OTHER MEN (2026-11-23): the other slots are one pool; a bound `other2` is filled by the cast's
+            // `other` member and vice versa.
+            if (!castRoles.Any(castRole => DramaRoles.CastFills(castRole, role)))
             {
                 throw new DramaConfigurationException(
                     "GEN-002",
@@ -398,13 +414,20 @@ public static class GenesisDraftBuilder
         GenesisRng rng,
         SortedDictionary<string, GenesisProvenance> provenance)
     {
-        var ranges = new SortedDictionary<string, DimensionRange>(StringComparer.Ordinal);
-        AddRanges(ranges, selected.Personality.Ranges, member.AgentId);
-        AddRanges(ranges, selected.SexualSelf.Ranges, member.AgentId);
-        if (selected.Circumstance is not null)
+        // B-193 section 2: one effective range per value. The selected layers are merged by precedence (Circumstance >
+        // SexualSelf > Personality); GenesisPresetRanges is the one place that rule lives, shared with the preset-change
+        // repair, so a dimension's winning preset is the same in a fresh draft and after an operator edit.
+        var selections = new List<(string PresetId, PresetLayer Layer, IReadOnlyList<DimensionRange> Ranges)>
         {
-            AddRanges(ranges, selected.Circumstance.Ranges, member.AgentId);
+            (selected.PersonalityId, PresetLayer.Personality, selected.Personality.Ranges),
+            (selected.SexualSelfId, PresetLayer.SexualSelf, selected.SexualSelf.Ranges),
+        };
+        if (selected.Circumstance is not null && selected.CircumstanceId is not null)
+        {
+            selections.Add((selected.CircumstanceId, PresetLayer.Circumstance, selected.Circumstance.Ranges));
         }
+
+        var ranges = GenesisPresetRanges.Merge(selections);
 
         var narrow = new SortedDictionary<string, DimensionRange>(StringComparer.Ordinal);
         if (definition.Narrow is not null)
@@ -423,7 +446,7 @@ public static class GenesisDraftBuilder
         var dimensions = new SortedDictionary<string, decimal>(StringComparer.Ordinal);
         foreach (var pair in ranges)
         {
-            var range = pair.Value;
+            var range = pair.Value.Range;
             var effective = range;
             var narrowed = narrow.ContainsKey(pair.Key);
             if (narrowed)
@@ -448,9 +471,7 @@ public static class GenesisDraftBuilder
             }
 
             dimensions[pair.Key] = rng.Range(effective.Min, effective.Max, GenesisRng.SampleStream, "dimension:" + member.AgentId + ":" + pair.Key);
-            var sourceRef = narrowed
-                ? "narrow:" + member.CharacterDefinitionId
-                : FindRangeOwner(selected, pair.Key);
+            var sourceRef = narrowed ? "narrow:" + member.CharacterDefinitionId : pair.Value.PresetId;
             var provenanceSource = narrowed ? GenesisSource.Scenario : GenesisSource.Preset;
             provenance["agent." + member.AgentId + ".dimensions." + pair.Key] =
                 new GenesisProvenance(provenanceSource, sourceRef, rng.LastIndex(GenesisRng.SampleStream), null);
@@ -466,62 +487,104 @@ public static class GenesisDraftBuilder
             }
         }
 
+        // FINISH-SYSTEM-DESIGN B.5.7 / B.1 (S1): project the eleven body/technique attributes and the two zero-seeded
+        // finish numbers for EVERY cast member. A preset range wins where one exists (vaginocervicalResponsiveness is a
+        // preset-range dimension, H.2.2); otherwise the descriptive attribute is the source, and a BLANK attribute is
+        // written as its documented default WITH the 'attribute-default' provenance - "blank is not average" is
+        // respected by recording that it was defaulted, not by hiding it. Every one of them must be written: a CEL read
+        // of a missing agent dimension throws DRAMA-CEL-003 inside a precondition and the selector does not catch it.
+        foreach (var scale in PhysicalAttributesMapping.All)
+        {
+            if (dimensions.ContainsKey(scale.Dimension))
+            {
+                continue;
+            }
+
+            var (value, provenanceRef) = PhysicalAttributesMapping.Project(scale.Dimension, definition.PhysicalAttributes);
+            dimensions[scale.Dimension] = value;
+            provenance["agent." + member.AgentId + ".dimensions." + scale.Dimension] =
+                new GenesisProvenance(GenesisSource.Genesis, provenanceRef, null, null);
+        }
+
+        WriteSeedDefault("affect.oversensitivity", 0m, "finish:oversensitivity", dimensions, provenance, member.AgentId);
+        WriteSeedDefault("memory.lastFinishIntensity", 0m, "finish:memory", dimensions, provenance, member.AgentId);
+        // NEGLECT-CRACK / REFUSAL-WEAR (2026-11-22): the two bookkeeping accumulators start at 0 for every cast member.
+        // They are state the NIGHT builds (the husband's inattention, her refusals), not character traits, so no preset
+        // ranges them and no seed rule samples them; the zero start is written here with its own provenance so a CEL
+        // precondition that reads either cannot throw DRAMA-CEL-003 on beat 1.
+        WriteSeedDefault("need.attentionDeficit", 0m, "dimension-default:attentionDeficit", dimensions, provenance, member.AgentId);
+        WriteSeedDefault("refusalBump", 0m, "dimension-default:refusalBump", dimensions, provenance, member.AgentId);
+        // THE CHEATING GRADIENT (2026-11-23): the highest betrayal weight she has committed starts at 0 for every cast
+        // member. It is state the NIGHT builds (the commit-stage BetrayalPass), not a trait, so no preset ranges it and no
+        // seed rule samples it; the zero start is written here so the confession's read of it cannot throw on beat 1.
+        WriteSeedDefault("betrayalGravity", 0m, "dimension-default:betrayalGravity", dimensions, provenance, member.AgentId);
+        // HUSBAND-KNOWLEDGE (2026-11-23): the acceptance ladder starts at unaware for every cast member. It is state the
+        // NIGHT builds from evidence (the commit-stage acceptance pass), not a sampled disposition, so no preset ranges it
+        // and the zero start is written here with its own provenance.
+        WriteSeedDefault("disposition.acceptance", 0m, "dimension-default:acceptance", dimensions, provenance, member.AgentId);
+        // Self-regard is a core disposition the finish tier reads (the comply gate) and every principal preset supplies;
+        // a background guest's presets may not. A prose-originated fact naming a guest reaches that fact type's effects,
+        // and a missing dimension there throws DRAMA-CEL-003 at the COMMIT stage and kills the step (session
+        // 4c4cf8b1-follow-up seed 103, beat 10, exclusion-felt(a=Marcus)). Seed the neutral 50 with an explicit
+        // provenance so genesis really does write every dimension a fact effect can read; content can still tune it.
+        WriteSeedDefault("disposition.selfRegard", 50m, "dimension-default:selfRegard", dimensions, provenance, member.AgentId);
+
+        // EMERGENT-SELECTION / HUSBAND-KNOWLEDGE (2026-11-23): the spark formulas and the acceptance ladder read a whole
+        // husband/wife disposition set, and the preset ranges are sparse — a character preset that does not author one of
+        // these would make a CEL read throw DRAMA-CEL-003 inside selection and kill the step (the same defect that made
+        // selfRegard a seed default above). Each missing dimension is therefore written with a neutral value and its own
+        // provenance; a preset range or a seed rule still wins, so this changes nothing a character preset authored.
+        // The neutral value is the one that switches the matching placeholder OFF (0 compersion / encouragement /
+        // humiliation / voyeurism / exhibitionism / jealousy), never a state the night was not given.
+        WriteSeedDefault("disposition.attentiveness", 50m, "dimension-default:attentiveness", dimensions, provenance, member.AgentId);
+        WriteSeedDefault("disposition.perceptiveness", 50m, "dimension-default:perceptiveness", dimensions, provenance, member.AgentId);
+        WriteSeedDefault("disposition.jealousy", 0m, "dimension-default:jealousy", dimensions, provenance, member.AgentId);
+        WriteSeedDefault("disposition.compersion", 0m, "dimension-default:compersion", dimensions, provenance, member.AgentId);
+        WriteSeedDefault("disposition.voyeurism", 0m, "dimension-default:voyeurism", dimensions, provenance, member.AgentId);
+        WriteSeedDefault("disposition.encouragement", 0m, "dimension-default:encouragement", dimensions, provenance, member.AgentId);
+        WriteSeedDefault("disposition.humiliation", 0m, "dimension-default:humiliation", dimensions, provenance, member.AgentId);
+        WriteSeedDefault("disposition.exhibitionism", 0m, "dimension-default:exhibitionism", dimensions, provenance, member.AgentId);
+        WriteSeedDefault("disposition.warmth", 50m, "dimension-default:warmth", dimensions, provenance, member.AgentId);
+        WriteSeedDefault("disposition.riskTolerance", 50m, "dimension-default:riskTolerance", dimensions, provenance, member.AgentId);
+        WriteSeedDefault("disposition.manipulativeness", 50m, "dimension-default:manipulativeness", dimensions, provenance, member.AgentId);
+        WriteSeedDefault("disposition.receptivity", 50m, "dimension-default:receptivity", dimensions, provenance, member.AgentId);
+        WriteSeedDefault("disposition.discretion", 50m, "dimension-default:discretion", dimensions, provenance, member.AgentId);
+        WriteSeedDefault("disposition.assertiveness", 50m, "dimension-default:assertiveness", dimensions, provenance, member.AgentId);
+        WriteSeedDefault("disposition.boundaryFirmness", 50m, "dimension-default:boundaryFirmness", dimensions, provenance, member.AgentId);
+        WriteSeedDefault("disposition.conscience", 50m, "dimension-default:conscience", dimensions, provenance, member.AgentId);
+
+        // AWAKENING COMPLETE (2026-11-23): theme 5's three readings. Every WIFE preset ranges them (so the value the
+        // transformation moves is sampled from the character the operator chose), but every other cast member needs a
+        // value too: a drift or an act that reads the dimension on an agent whose preset did not author it must read a
+        // number, not throw DRAMA-CEL-003. The neutral 50 is the middle of each band — never a state the night was not
+        // given — and a preset range always wins because WriteSeedDefault does not overwrite.
+        WriteSeedDefault("disposition.standards", 50m, "dimension-default:standards", dimensions, provenance, member.AgentId);
+        WriteSeedDefault("need.climax", 50m, "dimension-default:climax", dimensions, provenance, member.AgentId);
+        WriteSeedDefault("need.toGive", 50m, "dimension-default:toGive", dimensions, provenance, member.AgentId);
+
         return dimensions;
     }
 
-    private static void AddRanges(
-        SortedDictionary<string, DimensionRange> ranges,
-        IReadOnlyList<DimensionRange> presetRanges,
+    /// <summary>
+    /// Writes one of the S1 number seeds that are not descriptive attributes (oversensitivity and the finish memory start
+    /// at 0). It does not overwrite a preset range or a seed rule for the same path, so content can still tune it.
+    /// </summary>
+    private static void WriteSeedDefault(
+        string dimension,
+        decimal value,
+        string provenanceRef,
+        SortedDictionary<string, decimal> dimensions,
+        SortedDictionary<string, GenesisProvenance> provenance,
         string agentId)
     {
-        foreach (var range in presetRanges)
+        if (dimensions.ContainsKey(dimension))
         {
-            if (ranges.ContainsKey(range.Path))
-            {
-                throw new DramaConfigurationException(
-                    "GEN-007",
-                    $"Agent '{agentId}' presets declare dimension '{range.Path}' more than once; one source per value.");
-            }
-
-            ranges[range.Path] = range;
-        }
-    }
-
-    private static string FindRangeOwner(SelectedPresets selected, string path)
-    {
-        foreach (var range in selected.Personality.Ranges)
-        {
-            if (string.Equals(range.Path, path, StringComparison.Ordinal))
-            {
-                return selected.PersonalityId;
-            }
+            return;
         }
 
-        foreach (var range in selected.SexualSelf.Ranges)
-        {
-            if (string.Equals(range.Path, path, StringComparison.Ordinal))
-            {
-                return selected.SexualSelfId;
-            }
-        }
-
-        if (selected.Circumstance is not null)
-        {
-            foreach (var range in selected.Circumstance.Ranges)
-            {
-                if (string.Equals(range.Path, path, StringComparison.Ordinal))
-                {
-                    if (selected.CircumstanceId is not null)
-                    {
-                        return selected.CircumstanceId;
-                    }
-
-                    return selected.PersonalityId;
-                }
-            }
-        }
-
-        return selected.PersonalityId;
+        dimensions[dimension] = value;
+        provenance["agent." + agentId + ".dimensions." + dimension] =
+            new GenesisProvenance(GenesisSource.Genesis, provenanceRef, null, null);
     }
 
     private static NumericSpec ResolveAgentSpec(string path, string what)
@@ -1005,8 +1068,8 @@ public static class GenesisDraftBuilder
 
         foreach (var build in couples)
         {
-            var forward = GetOrCreateDyad(dyads, build.Seed.A, build.Seed.B);
-            var backward = GetOrCreateDyad(dyads, build.Seed.B, build.Seed.A);
+            var forward = GetOrCreateDyad(dyads, input, build.Seed.A, build.Seed.B);
+            var backward = GetOrCreateDyad(dyads, input, build.Seed.B, build.Seed.A);
             ApplyCoupleVector(forward, build, build.Seed.A, provenance);
             ApplyCoupleVector(backward, build, build.Seed.B, provenance);
             provenance["dyad." + GenesisCollections.DirectedKey(build.Seed.A, build.Seed.B) + ".couple"] =
@@ -1084,6 +1147,19 @@ public static class GenesisDraftBuilder
             ["commitment"] = 0m,
             ["respect"] = 0m,
             ["rivalry"] = 0m,
+            // FINISH-SYSTEM-DESIGN B.1.2 (decision 17): the pair's best finish, monotonic. Symmetric, so it is stored
+            // under the ordinal-sorted key; seeded 0 in every dyad so the first read (the prompt line, S4's interest)
+            // cannot throw.
+            ["peakFinishIntensity"] = 0m,
+            // SCENE-FRAMING DESIGN E.2 (S3): the frame's three state dimensions. They are seeded in EVERY dyad so a
+            // first read cannot throw DRAMA-CEL-003: the window opens at the scenario's opening environment band (the
+            // pair start in the world the scenario authored), and nobody is covered and nothing is being overheard.
+            ["opportunity"] = OpeningOpportunity(input),
+            ["concealment"] = 0m,
+            ["noise"] = 0m,
+            // REFUSAL-WEAR (2026-11-22): the pair's wear starts at 0 and only the beat bookkeeping pass writes it. Seeded
+            // in EVERY dyad (like the frame dimensions) so the first read of the crossing gate cannot throw.
+            ["refusalWear"] = 0m,
         };
 
         if (origin.Ranges.Power is not null)
@@ -1205,9 +1281,16 @@ public static class GenesisDraftBuilder
             return;
         }
 
-        var otherId = string.Equals(agents[a].Role, "wife", StringComparison.Ordinal) ? b : a;
+        var otherId = string.Equals(agents[a].Role, DramaRoles.Wife, StringComparison.Ordinal) ? b
+            : string.Equals(agents[b].Role, DramaRoles.Wife, StringComparison.Ordinal) ? a
+            : string.Equals(a, husbandId, StringComparison.Ordinal) ? b
+            : a;
+        if (string.Equals(otherId, husbandId, StringComparison.Ordinal))
+        {
+            return;
+        }
         var key = GenesisCollections.DirectedKey(husbandId, otherId);
-        var dyad = GetOrCreateDyad(dyads, husbandId, otherId);
+        var dyad = GetOrCreateDyad(dyads, input, husbandId, otherId);
         if (origin.Ranges.TrustWithHusband is not null)
         {
             dyad.Vector["trust"] = SampleRange(origin.Ranges.TrustWithHusband, rng, "origin:" + originId + ":husbandTrust");
@@ -1226,9 +1309,45 @@ public static class GenesisDraftBuilder
         celState.Dyads[key] = dyad.ToSeed();
     }
 
-    private static MutableDyad GetOrCreateDyad(SortedDictionary<string, MutableDyad> dyads, string a, string b)
+    /// <summary>
+    /// S3 (SCENE-FRAMING DESIGN E.2): the value every dyad's <c>dyad.opportunity</c> is seeded with. The design says "the
+    /// opening environment's opportunity band, else 50"; the environment in force at genesis is the scenario's DEFAULT
+    /// (the last declaration, whose <c>when</c> is <c>true</c> — S2-3 makes that a load-time guarantee), because genesis
+    /// runs before any clock or scene fact exists to select another. The seed is the band's LOWER EDGE, so the reading is
+    /// just inside the band the scenario authored and cannot round into the wrong band. A setup with no environment (a
+    /// fixture, a legacy payload) seeds the neutral middle 50.
+    /// </summary>
+    private static decimal OpeningOpportunity(GenesisInput input)
     {
-        var key = GenesisCollections.DirectedKey(a, b);
+        var environments = input.Setup.Environments;
+        if (environments is null || environments.Count == 0)
+        {
+            return 50m;
+        }
+
+        ScenarioEnvironment? opening = null;
+        if (!string.IsNullOrWhiteSpace(input.Setup.DefaultEnvironmentId))
+        {
+            opening = environments.FirstOrDefault(environment =>
+                string.Equals(environment.Id, input.Setup.DefaultEnvironmentId, StringComparison.Ordinal));
+        }
+
+        if (opening is null)
+        {
+            opening = environments.LastOrDefault(environment =>
+                string.Equals(environment.When?.Trim(), "true", StringComparison.OrdinalIgnoreCase));
+        }
+
+        if (opening is null || !FrameBands.TryParseOpportunity(opening.Opportunity, out var band))
+        {
+            return 50m;
+        }
+
+        return FrameBands.Floor(band);
+    }
+
+    private static MutableDyad GetOrCreateDyad(SortedDictionary<string, MutableDyad> dyads, GenesisInput input, string a, string b)
+    {        var key = GenesisCollections.DirectedKey(a, b);
         if (dyads.TryGetValue(key, out var existing))
         {
             return existing;
@@ -1248,6 +1367,13 @@ public static class GenesisDraftBuilder
             ["commitment"] = 0m,
             ["respect"] = 0m,
             ["rivalry"] = 0m,
+            ["peakFinishIntensity"] = 0m,
+            ["opportunity"] = OpeningOpportunity(input),
+            ["concealment"] = 0m,
+            ["noise"] = 0m,
+            // REFUSAL-WEAR (2026-11-22): the pair's wear starts at 0 and only the beat bookkeeping pass writes it. Seeded
+            // in EVERY dyad (like the frame dimensions) so the first read of the crossing gate cannot throw.
+            ["refusalWear"] = 0m,
         };
 
         var created = new MutableDyad(a, b, null, vector);
@@ -1275,6 +1401,24 @@ public static class GenesisDraftBuilder
         var meanCommitment = (couple.Commitment[couple.Seed.A] + couple.Commitment[couple.Seed.B]) / 2m;
         dyad.Vector["familiarity"] = Clamp(85m + (0.2m * meanCommitment));
 
+        // TRUST AND CLOSENESS ARE SEEDED FOR A MARRIAGE (D-018/D-024, 2026-11-28). Every dyad seeded them at 0, the
+        // marriage included, so the couple who have been together for years read as a pair who do not trust each other:
+        // `GenesisAttraction` multiplies a spouse's response by their closeness and trust, and any CEL that reads the
+        // marriage's trust read a zero. The marriage preset authors no trust range (its couple payload carries love,
+        // commitment, resentment, satisfaction, frequency, variety and initiative only), and inventing an authored range
+        // for six presets would be a content decision nobody has made. So they are DERIVED from the preset's own values,
+        // exactly as familiarity above is: a marriage's trust is what its love and commitment have built minus what its
+        // resentment has eaten, and its closeness is the same shape warmer and less defensive.
+        // <para>
+        // The two are treated as SYMMETRIC dyad dimensions (D-019 asks which ones are): both directions of the marriage
+        // carry the same number, taken from the MEAN of the two spouses' values, because trust is a property of the
+        // relationship rather than of one side of it. Love, commitment and resentment stay per-agent and may differ.
+        // </para>
+        var meanLove = (couple.Love[couple.Seed.A] + couple.Love[couple.Seed.B]) / 2m;
+        var meanResentment = (couple.Resentment[couple.Seed.A] + couple.Resentment[couple.Seed.B]) / 2m;
+        dyad.Vector["trust"] = Clamp((0.45m * meanLove) + (0.35m * meanCommitment) - (0.5m * meanResentment));
+        dyad.Vector["closeness"] = Clamp((0.50m * meanLove) + (0.20m * meanCommitment) - (0.4m * meanResentment));
+
         var key = GenesisCollections.DirectedKey(dyad.A, dyad.B);
         provenance["dyad." + key + ".dimensions.love"] =
             new GenesisProvenance(GenesisSource.Preset, couple.Seed.MarriagePresetRef, null, null);
@@ -1288,6 +1432,16 @@ public static class GenesisDraftBuilder
                 "relationshipFamiliarity:" + couple.Seed.MarriagePresetRef,
                 null,
                 null);
+        // D-018: derived from the preset's own values, so the provenance names the rule and the preset it read.
+        foreach (var dimension in new[] { "trust", "closeness" })
+        {
+            provenance["dyad." + key + ".dimensions." + dimension] =
+                new GenesisProvenance(
+                    GenesisSource.Rule,
+                    "relationship" + char.ToUpperInvariant(dimension[0]) + dimension[1..] + ":" + couple.Seed.MarriagePresetRef,
+                    null,
+                    null);
+        }
     }
 
     // --- step 5: reasons (GEN-W01 is computed by GenesisValidator.Warnings). ---
@@ -1305,7 +1459,9 @@ public static class GenesisDraftBuilder
             var definition = rulePair.Value;
             foreach (var agentPair in agents)
             {
-                if (!string.Equals(agentPair.Value.Role, definition.SubjectRole, StringComparison.Ordinal))
+                // MULTIPLE OTHER MEN (2026-11-23): a reason written for the `other` role is a reason EVERY other man may
+                // hold; the pool rule keeps a second suitor from silently having no reasons at all.
+                if (!DramaRoles.SlotMatches(definition.SubjectRole, agentPair.Value.Role))
                 {
                     continue;
                 }

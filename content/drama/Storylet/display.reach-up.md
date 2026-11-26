@@ -1,0 +1,17 @@
+---
+kind: Storylet
+entryId: display.reach-up
+scope: Global
+title: Display: Reaching up, her top lifts
+---
+
+## Description
+She reaches up for something and her top lifts, baring her midriff and the underside of her breasts to the other man while the husband is not looking.
+
+## Source
+- generated: DISPLAY-ACTS (operator request 2026-11-21) (exhibitionism focus act reach-up)
+
+## Payload
+```json
+{"initiator":{"role":"wife","world":null},"intention":{"predicate":"agent(wife).disposition.exhibitionism \u003E= 0","strength":"agent(wife).disposition.exhibitionism"},"roles":[{"name":"wife","eligibility":"true","renders":true,"order":0},{"name":"other","eligibility":"true","renders":true,"order":1},{"name":"husband","eligibility":"true","renders":true,"order":2}],"preconditions":"present(wife) and present(other) and together(wife, other) and present(husband) and (location(wife).privacy \u003E= 20 or dyad(wife, other).concealment \u003E= 20) and (agent(wife).disposition.exhibitionism \u003E= 40 or agent(wife).affect.thrill \u003E= 45) and not exists(fact(\u0027displayed\u0027, {a: wife, b: other, what: \u0027reach-up\u0027}))","interest":"clamp(6 \u002B 14 * (agent(wife).disposition.exhibitionism / 100) \u002B 10 * (agent(other).affect.arousal / 100) \u002B 8 * (agent(other).need.attention / 100) \u002B 6 * (dyad(wife, other).concealment / 100), 0, 44)","tags":["agenda:attention-seeking","content:display","theme:exhibitionism"],"checks":[],"effects":["fact(\u0027displayed\u0027, {a: wife, b: other, what: \u0027reach-up\u0027, deniability: \u0027plain\u0027, aim: \u0027incidental\u0027}, channel: \u0027Private\u0027)","add(agent(wife).affect.thrill, 3)","add(agent(wife).affect.arousal, 1)","add(agent(other).affect.arousal, 2)"],"contract":{"mustInclude":["She reaches up for something and her top lifts, baring her midriff and the underside of her breasts; the other man is the one who can see it, and the husband is not looking."],"mustNot":["physical contact between her and the other man","the husband seeing the display","the display acknowledged out loud between them","public nudity","a stranger watching"],"stopCondition":"Stop when the display has been seen by him and has passed; nothing follows it in this beat.","covertActions":[]},"tempo":"tempo.steady","duration":{"min":5,"max":15},"gap":{"min":0,"max":0},"intensityBand":{"min":1,"max":3},"cooldown":{"minutes":null,"steps":2,"scope":"Storylet"},"milestones":[],"closesBasins":null}
+```

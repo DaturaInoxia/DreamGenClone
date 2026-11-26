@@ -7,6 +7,7 @@ using DreamGenClone.Domain.RolePlay.Drama.Director;
 using DreamGenClone.Domain.RolePlay.Drama.Rendering;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 using DreamGenClone.Domain.RolePlay.Drama.Verification;
+using DreamGenClone.Web.Application.RolePlay.Drama.Orchestration;
 using DreamGenClone.Web.Application.RolePlay.Drama.Prompts;
 using StoryletEntry = DreamGenClone.Domain.RolePlay.Drama.Catalog.StoryletEntry;
 
@@ -226,20 +227,71 @@ public sealed class ProseContradictionRepairTests
                         .StartsWith(VerificationKinds.MustNotPresent + ": ", StringComparison.Ordinal));
         }
 
-        // The correction names the forbidden clause, so the writer is told why the moment cannot stand.
+        // The correction names the forbidden clause, so the writer is told why the moment cannot stand - and it asks for
+        // a SURGICAL removal, not a rewrite: the old wording ("Rewrite the moment so that is not on the page") was a
+        // general fix and the repair reproduced the same phrase (SESSION SURVIVAL, 2026-11-22).
         var sceneRequests = SceneRequests(harness);
         Assert.Equal(2, sceneRequests.Count);
-        Assert.Contains("which the beat forbids ('a kiss')", sceneRequests[1], StringComparison.Ordinal);
+        Assert.Contains("must-not clause 'a kiss' forbids", sceneRequests[1], StringComparison.Ordinal);
+        Assert.Contains("SURGICAL FIX, not a rewrite", sceneRequests[1], StringComparison.Ordinal);
+        Assert.Contains("do not replace it with another way of showing the same thing", sceneRequests[1], StringComparison.Ordinal);
+        Assert.Contains("change nothing else", sceneRequests[1], StringComparison.Ordinal);
     }
 
     /// <summary>
-    /// FIX 3 acceptance: the live must-not clauses ("a kiss", "sexual contact") are caught by the deterministic verifier
-    /// on the shared scene, without any extraction or reconciliation. Under the harness policy Commitment rejects, so the
-    /// step fails at verification and no extraction call is ever made - the detection is independent of, and earlier
-    /// than, the contradiction path.
+    /// SESSION SURVIVAL acceptance (e): a verifier <c>mustNotPresent</c> scene repair quotes the forbidden clause and the
+    /// matched words and asks for exactly those to be removed - the successful refused-outcome pattern - instead of the
+    /// old general "fix the scene" instruction that sat under a heading asking for more of the contract to be shown.
     /// </summary>
     [Fact]
-    public async Task MustNotClauses_KissAndSexualContact_AreCaughtDeterministicallyBeforeExtraction()
+    public async Task VerifierMustNotRepair_QuotesTheClauseAndAsksForASurgicalRemoval()
+    {
+        const string violating =
+            "<public>He crosses the room and there is a kiss, and then sexual contact, before she steps away.</public>";
+        const string compliant =
+            "<public>He crosses the room, stops a step away from her, and lets the moment pass without touching her at "
+            + "all as the party goes on around them.</public>";
+
+        await using var harness = await DramaStepHarness.CreateAsync(
+            maxRepairs: 1,
+            storylets: [MustNotOnlyBeat()],
+            DramaStepHarness.RenderText,
+            DramaStepHarness.VerifierPass,
+            DramaStepHarness.ExtractionEmpty,
+            DramaStepHarness.RenderText,
+            DramaStepHarness.VerifierPass,
+            DramaStepHarness.ExtractionEmpty,
+            DramaStepHarness.CloseText);
+        harness.Completion.UseScenes(violating, compliant);
+
+        var result = await harness.Orchestrator.PlayStepAsync(DramaStepHarness.SessionId);
+
+        Assert.True(
+            result.Status == DramaStepStatus.Committed,
+            $"{result.FailureCode}: {result.FailureMessage}");
+
+        var sceneRequests = SceneRequests(harness);
+        Assert.Equal(2, sceneRequests.Count);
+        var repair = sceneRequests[1];
+        Assert.Contains(RepairLoop.MustNotRepairHeading, repair, StringComparison.Ordinal);
+        Assert.Contains("must-not clause 'a kiss' must not appear", repair, StringComparison.Ordinal);
+        Assert.Contains("remove exactly the words", repair, StringComparison.Ordinal);
+        Assert.Contains("\"kiss\"", repair, StringComparison.Ordinal);
+        Assert.Contains("SURGICAL FIX, not a rewrite", repair, StringComparison.Ordinal);
+        Assert.Contains("do not replace them with another way of showing the same thing", repair, StringComparison.Ordinal);
+        Assert.Contains("change nothing else", repair, StringComparison.Ordinal);
+        // The heading must NOT ask for the scene to show more of the contract.
+        Assert.DoesNotContain("shown on the page", repair, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// SESSION SURVIVAL (a): the live must-not clauses ("a kiss", "sexual contact") are still caught by the deterministic
+    /// verifier on the shared scene, but after the repair budget the step COMMITS the plan's step instead of ending the
+    /// night. Each forbidden clause is journaled as a named <c>DRAMA-VER-002 mustNotDeviatedCommitted</c> deviation that
+    /// quotes the clause; the plan's own effects apply and no forbidden claim is committed.
+    /// </summary>
+    [Fact]
+    public async Task MustNotClauses_AfterTheRepairBudget_CommitWithTheNamedDeviation()
     {
         const string scene =
             "<public>He crosses the room and there is a kiss, and then sexual contact, before she steps away.</public>";
@@ -248,21 +300,36 @@ public sealed class ProseContradictionRepairTests
             maxRepairs: 0,
             storylets: [MustNotOnlyBeat()],
             DramaStepHarness.RenderText,
-            DramaStepHarness.VerifierPass);
+            DramaStepHarness.VerifierPass,
+            DramaStepHarness.ExtractionEmpty,
+            DramaStepHarness.CloseText);
         harness.Completion.UseScene(scene);
 
         var result = await harness.Orchestrator.PlayStepAsync(DramaStepHarness.SessionId);
 
-        Assert.Equal(DramaStepStatus.Failed, result.Status);
-        Assert.Equal("DRAMA-VER-001", result.FailureCode);
-        Assert.Contains("mustNotPresent", result.FailureMessage, StringComparison.Ordinal);
-        Assert.Contains("a kiss", result.FailureMessage, StringComparison.Ordinal);
-        Assert.Contains("sexual contact", result.FailureMessage, StringComparison.Ordinal);
+        Assert.True(
+            result.Status == DramaStepStatus.Committed,
+            $"{result.FailureCode}: {result.FailureMessage}");
 
-        // The deterministic check is enough: the step never asked the extractor to read the scene.
+        var step = Assert.Single(await harness.Db.Journal.LoadCommittedStepsAsync(DramaStepHarness.SessionId));
+        using var verification = JsonDocument.Parse(step.VerificationJson!);
+        var deviations = verification.RootElement.GetProperty("reconciliation").GetProperty("deviations");
+        Assert.Equal(2, deviations.GetArrayLength());
+        var evidences = deviations.EnumerateArray()
+            .Select(deviation => deviation.GetProperty("evidence").GetString()!)
+            .ToList();
+        Assert.All(evidences, evidence =>
+            Assert.StartsWith("DRAMA-VER-002 mustNotDeviatedCommitted: ", evidence, StringComparison.Ordinal));
+        Assert.Contains(evidences, evidence => evidence.Contains("'a kiss'", StringComparison.Ordinal));
+        Assert.Contains(evidences, evidence => evidence.Contains("'sexual contact'", StringComparison.Ordinal));
+        Assert.All(evidences, evidence =>
+            Assert.Contains("forbidden claim was NOT committed", evidence, StringComparison.Ordinal));
+
+        // The deterministic detection is still independent of the extraction: the verifier named both clauses on the
+        // scene before the gate needed to read any fact (the gate runs only to reconcile the committing pass).
         Assert.DoesNotContain(
-            harness.Completion.Requests,
-            request => request.System.StartsWith("You extract load-bearing facts", StringComparison.Ordinal));
+            verification.RootElement.GetProperty("reconciliation").GetProperty("rejected").EnumerateArray(),
+            rejected => rejected.GetProperty("factTypeId").GetString() == "forbidden-touch");
     }
 
     private static List<string> SceneRequests(DramaStepHarness harness)

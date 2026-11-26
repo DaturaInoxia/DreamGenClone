@@ -8,10 +8,17 @@ using Microsoft.Data.Sqlite;
 namespace DreamGenClone.Infrastructure.RolePlay.Drama.Migration;
 
 /// <summary>
-/// CP-4: converts the nine deduplicated legacy theme families into theme situations. Each family's five phase-guidance
-/// rows become five storylets whose contracts carry the concrete concepts of BuildUp, Committed, Approaching, Climax and
-/// Reset; the phase names themselves are not carried, eligibility is decided by the character's state and the theme's
-/// own prior facts, and every storylet has an owner, roles, a check, and consequences.
+/// CP-4: converts the five legacy theme families that still carry phase guidance into theme situations. Each family's
+/// five phase-guidance rows become five storylets whose contracts carry the concrete concepts of BuildUp, Committed,
+/// Approaching, Climax and Reset; the phase names themselves are not carried, eligibility is decided by the character's
+/// state and the theme's own prior facts, and every storylet has an owner, roles, a check, and consequences.
+/// <para>
+/// THEME-MODEL MIGRATION (2026-11-24): the model's other four themes (<c>affair</c>, <c>fling</c>, <c>competition</c>,
+/// <c>collection</c>) are newer than the legacy library, so they carry their own spark and acts and have no phase guidance
+/// to convert. The three families that were never themes are no longer registered: <c>public-facade-exhibition</c> (the
+/// combo), <c>public-discovery</c> (the branch) and <c>brief-disappearance</c> (a mode of theme 2). Their chain entries
+/// are gone; their ACTS are not — see <see cref="ThemeFocusActConverter"/>.
+/// </para>
 /// <para>
 /// The conversion deliberately reads only the registered <see cref="ThemeConversionCatalog"/> families. The legacy
 /// library holds version siblings and combinations; carrying all of them would duplicate the same concepts and make
@@ -225,7 +232,12 @@ public static class ThemeStoryletConverter
                 IntensityBand: IntensityBand(i),
                 Cooldown: new StoryletCooldown(null, i switch { 4 => 6, _ => 3 }, new StoryletScope()),
                 Milestones: [],
-                ClosesBasins: null);
+                ClosesBasins: null,
+                // THEMES-IGNITE (2026-11-21): the family's class, this entry's stage, and the additive condition a
+                // transforming theme's mid-scene ignition puts on the scene. They are generated, never hand written.
+                ThemeClass: spec.ThemeClass,
+                ThemeStage: stage.Code,
+                ThemeCondition: spec.IgnitionCondition);
 
             storylets.Add(new ContentPackEntry(
                 CatalogKinds.Storylet,
@@ -246,7 +258,10 @@ public static class ThemeStoryletConverter
         var state = "(" + spec.StatePredicate + ")";
         if (stageIndex == 0)
         {
-            return location + " and " + state;
+            // SPARK PRESENCE FIX (2026-11-24): a family whose spark stage declares no location clause (the cast is the
+            // capability gate's business, not the spark's) keeps the state gate alone; the old code would have produced
+            // a leading " and ".
+            return string.IsNullOrWhiteSpace(location) ? state : location + " and " + state;
         }
 
         var previous = ThemeConversionCatalog.StageCodes[stageIndex - 1];
@@ -268,14 +283,10 @@ public static class ThemeStoryletConverter
             effects.Add(stage.FactExpression);
         }
 
-        // The husband's reset is the state in which he knows and behaves as though he does not. That is the ONLY
-        // husband-side hides-knows event in the pack; the wife's concealment is the mirror event (she knows, hides from
-        // him), so the argument order is actor-first in both and arc.discovery:pretends reads the husband's direction.
-        if (string.Equals(spec.Family, "public-discovery", StringComparison.Ordinal)
-            && string.Equals(stage.Code, "after", StringComparison.Ordinal))
-        {
-            effects.Add("fact('hides-knows', {a: husband, b: wife}, channel: 'Private')");
-        }
+        // THEME-MODEL MIGRATION (2026-11-24): the conversion no longer writes `hides-knows`. That fact was the retired
+        // discovery theme's reset ("he knows and behaves as though he does not"); in the model the husband's knowing is a
+        // state the acts write (publicfacade.pretends, humiliate.told-blind), never a chain reset of a theme that is not a
+        // theme. The discovery branch's own acts carry it.
         if (!string.IsNullOrWhiteSpace(stage.Movement))
         {
             effects.Add(stage.Movement);
@@ -313,11 +324,7 @@ public static class ThemeStoryletConverter
         => family switch
         {
             "exhibitionism" => "agenda:attention-seeking",
-            "brief-disappearance" => "agenda:opportunity",
-            "public-discovery" => "agenda:watchful",
             "public-facade" => "agenda:conceal",
-            "public-facade-exhibition" => "agenda:attention-seeking",
-            "ntr-open-world" => "agenda:pursue",
             "threesome-exclusion" => "agenda:encourage",
             "stag-vixen" => "agenda:encourage",
             "wife-reawakening" => "agenda:pursue",

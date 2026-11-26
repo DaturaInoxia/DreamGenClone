@@ -81,14 +81,18 @@ public sealed class ObservabilityGateTests
 
         Assert.Contains(harness.Sink.Events, e => e.EventKind == "DramaProseDeviation");
 
-        // The claim does not enter state, so nothing follows from it: no fact, no declared effect, no belief.
+        // The claim does not enter state, so nothing follows from it: no fact, no declared effect, no belief ABOUT it.
+        // (The engine's own sightings of the co-located cast are separate facts and DO form beliefs: that is the presence
+        // feature, not a consequence of the withheld claim.)
         var replay = await harness.Replayer.ReplayToAsync(DramaStepHarness.SessionId, step.StepIndex);
         Assert.Equal(step.StateHashAfter, replay.StateHash);
         Assert.DoesNotContain(
             replay.State.Facts,
             fact => fact.FactTypeId == "husband-attentive");
         Assert.Equal(20m, replay.State.Agents["ken"].Dims["affect.arousal"]);
-        Assert.Empty(replay.State.Beliefs);
+        Assert.DoesNotContain(
+            replay.State.Beliefs.Keys,
+            key => key.Contains("husband-attentive", StringComparison.Ordinal));
 
         using (var facts = JsonDocument.Parse(step.FactsJson!))
         {
@@ -99,13 +103,13 @@ public sealed class ObservabilityGateTests
     }
 
     /// <summary>
-    /// The mirror case: a touch the prose shows is <c>Observable</c>, and here it violates the beat's must-not clause.
-    /// An added fact that violates a must-not is a CONTRADICTION (section 14, amended 2026-11-10 clause (b)) and still
-    /// fails the step; the reconciler reuses the verifier's own lexical match and writes the same
-    /// <c>mustNotPresent</c> / <c>Commitment</c> violation.
+    /// SESSION SURVIVAL (a), reconciler side: a touch the prose shows is <c>Observable</c>, and here it violates the
+    /// beat's must-not clause. An added fact that violates a must-not is a CONTRADICTION (section 14, amended 2026-11-10
+    /// clause (b)); after the repair budget the plan wins - the step commits, the prose fact is REJECTED, and the
+    /// deviation is journaled as <c>DRAMA-VER-002 mustNotDeviatedCommitted</c> with the clause, matched words and beat.
     /// </summary>
     [Fact]
-    public async Task ProseOriginatedObservableFact_ViolatingAMustNotClause_StillRejectsTheStep()
+    public async Task ProseOriginatedObservableFact_ViolatingAMustNotClause_CommitsWithTheNamedDeviation()
     {
         const string sceneBody = "She keeps the moment light and ordinary.";
         const string position = "<public>She keeps the moment light.</public>"
@@ -131,13 +135,37 @@ public sealed class ObservabilityGateTests
 
         var result = await harness.Orchestrator.PlayStepAsync(DramaStepHarness.SessionId);
 
-        Assert.Equal(DramaStepStatus.Failed, result.Status);
-        Assert.Equal("DRAMA-EXT-001", result.FailureCode);
-        Assert.Contains("mustNotPresent", result.FailureMessage, StringComparison.Ordinal);
-        Assert.Contains("forbidden-touch", result.FailureMessage, StringComparison.Ordinal);
+        Assert.True(
+            result.Status == DramaStepStatus.Committed,
+            $"{result.FailureCode}: {result.FailureMessage}");
 
-        // Nothing committed, and the failed step's reconciliation shows the rejection rather than a deviation.
-        Assert.Empty(await harness.Db.Journal.LoadCommittedStepsAsync(DramaStepHarness.SessionId));
+        var step = Assert.Single(await harness.Db.Journal.LoadCommittedStepsAsync(DramaStepHarness.SessionId));
+        using (var verification = JsonDocument.Parse(step.VerificationJson!))
+        {
+            var reconciliation = verification.RootElement.GetProperty("reconciliation");
+            var deviation = Assert.Single(reconciliation.GetProperty("deviations").EnumerateArray());
+            var evidence = deviation.GetProperty("evidence").GetString()!;
+            Assert.StartsWith("DRAMA-VER-002 mustNotDeviatedCommitted: ", evidence, StringComparison.Ordinal);
+            Assert.Contains("'a forbidden touch'", evidence, StringComparison.Ordinal);
+            Assert.Contains("forbidden, touch", evidence, StringComparison.Ordinal);
+            Assert.Contains("forbidden claim was NOT committed", evidence, StringComparison.Ordinal);
+
+            // The forbidden claim stayed rejected, so the plan's decision - not the prose - is what committed.
+            Assert.Contains(
+                reconciliation.GetProperty("rejected").EnumerateArray(),
+                rejected => rejected.GetProperty("factTypeId").GetString() == "forbidden-touch");
+        }
+
+        // The rejected fact's effect never applied and the fact never entered state.
+        var replay = await harness.Replayer.ReplayToAsync(DramaStepHarness.SessionId, step.StepIndex);
+        Assert.Equal(step.StateHashAfter, replay.StateHash);
+        Assert.Equal(20m, replay.State.Agents["becky"].Dims["affect.arousal"]);
+        using (var facts = JsonDocument.Parse(step.FactsJson!))
+        {
+            Assert.DoesNotContain(
+                facts.RootElement.EnumerateArray(),
+                fact => fact.GetProperty("factTypeId").GetString() == "forbidden-touch");
+        }
     }
 
     /// <summary>

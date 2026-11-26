@@ -38,6 +38,26 @@ public static class DramaAutoPlay
     }
 
     /// <summary>
+    /// S2: the same loop at a PINNED pacing. The validation harness uses it to play a run at Collapse or PlayOut without
+    /// changing the session's standing choice; the app keeps the overload above (Normal).
+    /// </summary>
+    public static Task<DramaAutoPlayResult> RunAsync(
+        IDramaSessionService session,
+        string sessionId,
+        int maxSteps,
+        DramaGranularity granularity,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
+
+        return RunAsync(
+            token => session.PlayStepAsync(sessionId, granularity, token),
+            maxSteps,
+            cancellationToken);
+    }
+
+    /// <summary>
     /// Plays at most <paramref name="maxSteps"/> steps through <paramref name="playStep"/>. This is the shared loop the
     /// session service overload delegates to; it performs exactly one call per step and never retries a failed step.
     /// </summary>

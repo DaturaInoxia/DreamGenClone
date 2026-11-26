@@ -2,7 +2,10 @@ using System.Text;
 using System.Text.RegularExpressions;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+using DreamGenClone.Domain.RolePlay.Drama.Cel;
+using DreamGenClone.Domain.RolePlay.Drama.Extraction;
 using DreamGenClone.Domain.RolePlay.Drama.State;
+using DreamGenClone.Domain.RolePlay.Drama.Verification;
 
 namespace DreamGenClone.Domain.RolePlay.Drama.Director;
 
@@ -18,6 +21,13 @@ namespace DreamGenClone.Domain.RolePlay.Drama.Director;
 /// relocation is a WALK the reader has to see, not a cut to a new room; without a label the clause falls back to the
 /// place id.
 /// </param>
+/// <param name="RelocationApplied">
+/// Whether the storylet's private-relocation policy actually moved the beat (S4b, 2026-11-20): an unconditional
+/// <c>private</c> always does; a <c>private-if-needed</c> does only when the place it started in was not private enough.
+/// A suppressed policy is a beat in the room the pair are already in, so an arrival there is the ordinary
+/// "he comes to her" clause and NOT the relocation walk. Defaults to <c>true</c> so a caller that predates the
+/// conditional policy keeps the unconditional reading of <see cref="Storylet.Relocation"/>.
+/// </param>
 public sealed record ContractRequest(
     StoryletEntry Storylet,
     IReadOnlyDictionary<string, string> Bindings,
@@ -31,7 +41,53 @@ public sealed record ContractRequest(
     IReadOnlyDictionary<string, string>? AgentDisplayNames = null,
     IReadOnlyDictionary<string, string>? Spouses = null,
     IReadOnlyList<string>? ArrivedAgentIds = null,
-    string? SceneLocationLabel = null);
+    string? SceneLocationLabel = null,
+    /// <summary>
+    /// S2 (SCENE-FRAMING DESIGN A.6): the scene brief. Its <see cref="SceneBrief.MustNotClauses"/> are the frame's
+    /// ENFORCEABLE half and are appended to every position's <c>mustNot</c>, because a place's limit that only the writer
+    /// knows is a suggestion. The brief never adds a must-include and never changes the resolved branch.
+    /// </summary>
+    SceneBrief? Brief = null,
+    bool RelocationApplied = true,
+    /// <summary>
+    /// 2026-11-21: the beat records the marriage bed as its place and her husband is one door away (the place ranking's
+    /// <c>MaritalRisk</c>). Every position's contract then carries the door/risk clause, because the marital room is a
+    /// deliberate choice with consequences, not a private room like any other.
+    /// </summary>
+    bool MaritalRoomRisk = false,
+    /// <summary>
+    /// 2026-11-21: the authored label of the place the most recent encounter happened in (the newest <c>scene-open</c>'s
+    /// <c>loc</c>). A beat that carries her confession gets a grounding clause naming it, so a confession cannot invent
+    /// "on this table" when the encounter was in the guest room.
+    /// </summary>
+    string? EncounterPlaceLabel = null,
+    /// <summary>
+    /// THEMES-IGNITE (2026-11-21): the condition a mid-scene <c>scene-transforming</c> theme added to this scene ("someone
+    /// is watching"). It joins every position's must-include; it never replaces the beat's own action or its resolved
+    /// branch, which is what "add a condition to the scene rather than replace the scene's contract" means.
+    /// </summary>
+    string? SceneCondition = null,
+    /// <summary>
+    /// BOUNDARY-PROSE (2026-11-22): the payloads of the hard boundary rules in force for this step, so each position's
+    /// contract can carry the rule's CONCRETE must-not clause. <see cref="BoundaryRuleIds"/> is the applicable set (the
+    /// caller applies <c>BoundaryRuleApplicability</c>); a rule whose payload is absent here simply contributes no clause,
+    /// which keeps a caller that predates the payload (a fixture) compiling and behaving as before.
+    /// </summary>
+    IReadOnlyList<BoundaryRuleEntry>? BoundaryRules = null,
+    /// <summary>
+    /// MULTIPLE OTHER MEN (2026-11-23, THEME-MODEL §4): the scenario's other men, in pool order (<c>other</c>, then
+    /// <c>other2</c>, …). When there are two or more, every position of a beat that binds a pool role carries a clause
+    /// naming the bound suitor and a prohibition on handing his part to the other man. Null/one means the scenario has a
+    /// single other man, so every caller that predates this field builds a byte-identical contract.
+    /// </summary>
+    IReadOnlyList<string>? OtherManNames = null,
+    /// <summary>
+    /// THE CHEATING GRADIENT (2026-11-23): how much of a betrayal her night has reached, read from committed state by the
+    /// caller (<see cref="BetrayalHistory.Of"/>). A confession beat and a discovery beat use it to name what actually
+    /// happened — "a blowjob", not "cheating" — instead of writing the binary disclosure. Null means the caller does not
+    /// run the scale (a fixture, a preview) and every contract is exactly as it was before this release.
+    /// </summary>
+    BetrayalRecord? Betrayal = null);
 
 /// <summary>The positions of one step, ordered by the storylet's role order.</summary>
 public sealed record ContractSet(IReadOnlyList<PositionPlan> Positions);
@@ -61,6 +117,18 @@ public static class ContractBuilder
         var storylet = request.Storylet.Payload;
         var roles = new List<StoryletRole>(storylet.Roles);
         roles.Sort(CompareRoles);
+
+        // GROUP SCENES (2026-11-23, THEME-MODEL §2 "Group is not a theme — it is a scene shape"). A three-principal beat
+        // declares its participants (in the room, wife first). The three clause groups are computed ONCE per beat and
+        // attached to every PARTICIPANT's contract:
+        //   - the group clause names all of them and says none is a bystander (the positive, must-include half);
+        //   - one pair clause per pair the beat's own intimacy-steps stage (the positions/acts belong to that pair);
+        //   - one boundary line per participant, projected from the rules in force by that person's sex, so "each
+        //     participant's boundaries" is stated for each of them rather than as one undifferentiated list.
+        // A bound witness who is NOT in the room (the excluded husband in the hall) does not get these clauses: the
+        // group clause is about the room he is outside of. The catalog guarantees the first rendering role is a
+        // participant, so the scene render — which uses that role's contract — always carries them.
+        var group = GroupClauses(request, storylet);
 
         var positions = new List<PositionPlan>();
         foreach (var role in roles)
@@ -92,6 +160,17 @@ public static class ContractBuilder
             //   - the raw action is never asserted beside a failure (the attempt's qualified form is what is issued).
             var mustInclude = new List<string>();
             var mustNot = new List<string>(storylet.Contract.MustNot);
+            // S2: the frame's enforceable half. A place's limit that only the writer knows is worthless (SCENE-FRAMING
+            // A.6), so the brief's must-not clauses join the storylet's own before the contradiction guard runs. They are
+            // never removed by that guard: it only removes a prohibition whose fact types the landed branch establishes,
+            // and a frame clause names no fact type.
+            if (request.Brief is { MustNotClauses.Count: > 0 } brief)
+            {
+                foreach (var clause in brief.MustNotClauses)
+                {
+                    mustNot.Add(clause);
+                }
+            }
             var resolvedOutcomes = new List<ContractOutcome>();
             var branchFactTypes = new HashSet<string>(StringComparer.Ordinal);
 
@@ -190,6 +269,49 @@ public static class ContractBuilder
                 }
             }
 
+            // 2026-11-21 (split 2026-11-21 night): the marital room with her husband one door away. The place ranking only
+            // ever chooses it when the state makes it deliberate; the contract then says so, because "the room you share
+            // with him, and he could come to it at any time" is the beat's risk, not a fact the writer can infer from the
+            // room's name. The REQUIREMENT (the room is the marriage bed) is a short must-include event phrase; the
+            // PROHIBITION (do not restage it as the other man's own room / an anonymous hotel) is a short distinctive
+            // must-not phrase. The two are deliberately separate: one long explanatory sentence on either channel was
+            // echoed by the writer and then failed the lexical mirror check for obeying it (seed 40, step 24).
+            if (request.MaritalRoomRisk)
+            {
+                AddDistinct(mustInclude, MaritalRoomRequirement);
+                AddDistinct(mustNot, MaritalRoomProhibition);
+            }
+
+            if (!string.IsNullOrWhiteSpace(request.SceneCondition))
+            {
+                // THEMES-IGNITE: additive, never a replacement. The condition is the scene's, so every rendering position
+                // carries it beside its own action.
+                AddDistinct(mustInclude, request.SceneCondition);
+            }
+
+            // 2026-11-21, defect 3(b): a beat that plans her confession tells the writer to ground it in the recorded
+            // encounter - the place and the act that actually happened - so the page cannot move it to another room.
+            if (PlansConfession(storylet))
+            {
+                AddDistinct(mustInclude, ConfessionGrounding.ContractClause(request.EncounterPlaceLabel));
+            }
+
+            // THE CHEATING GRADIENT (2026-11-23): the confession and the discovery name the ACT, not the binary. The
+            // caller supplies her night's highest betrayal weight; a blowjob is a mouth-band act and intercourse is the sex
+            // band, and the clause below the threshold says so explicitly, so the page cannot upgrade a handjob to "we had
+            // sex" (or soften intercourse to hands). Null keeps every fixture and preview contract byte-identical.
+            if (request.Betrayal is { Gravity: > 0 } betrayal)
+            {
+                if (PlansConfession(storylet))
+                {
+                    AddDistinct(mustInclude, BetrayalConfessionClause(betrayal));
+                }
+                else if (PlansDisclosure(storylet))
+                {
+                    AddDistinct(mustInclude, BetrayalDiscoveryClause(betrayal));
+                }
+            }
+
             // The pair the beat stages (iteration 7; channel split 2026-11-19). A must-include is verified as an EVENT
             // the prose must contain, so it can carry only the POSITIVE half of the declaration: the intimacy belongs
             // to the pair. The other half - nobody else touches either of them or takes a part - is an ABSENCE and can
@@ -200,6 +322,55 @@ public static class ContractBuilder
             {
                 AddDistinct(mustInclude, ExclusivePairClause(request, role, roles));
                 AddDistinct(mustNot, ExclusivePairProhibition);
+            }
+
+            // GROUP SCENES: the participant's own clauses. `group` is null for every ordinary beat, so no existing
+            // contract changes.
+            if (group is { } scene && scene.ParticipantAgentIds.Contains(agentId, StringComparer.Ordinal))
+            {
+                AddDistinct(mustInclude, scene.GroupClause);
+                foreach (var pairClause in scene.PairClauses)
+                {
+                    AddDistinct(mustInclude, pairClause);
+                }
+            }
+
+            // COHESION STAGE 1, defect 2 (2026-11-22): the humiliation family's receiver must be bound in WORDS, not only
+            // in the fact. The measured beat recorded humiliation(a=Becky, b=Ken) while the prose staged Becky in bed
+            // with Ken and made DEAN wait outside — the humiliation landed on the other man because the contract never
+            // said which of the two men it belongs to. Every content:humiliate beat therefore carries the speaker, the
+            // receiver and the other man's non-acting presence, plus the prohibition that names the swap. It is keyed by
+            // TAG, so a future humiliate.* storylet cannot ship without it.
+            if (storylet.Tags.Contains(HumiliationTag, StringComparer.Ordinal))
+            {
+                AddDistinct(mustInclude, HumiliationBindingClause(request));
+                AddDistinct(mustNot, HumiliationBindingProhibition(request));
+            }
+
+            // MULTIPLE OTHER MEN (2026-11-23): with two or more other men in the cast, "the other man" is ambiguous on the
+            // page. Every position of a beat that binds a pool role states WHICH suitor the beat is about, and carries the
+            // prohibition that keeps one man's part from being handed to the other. Single-other scenarios are untouched
+            // (OtherManNames is null or one there), so no existing contract changes.
+            if (request.OtherManNames is { Count: >= 2 }
+                && DramaRoles.OtherBindings(request.Bindings).Count > 0)
+            {
+                AddDistinct(mustInclude, OtherManBindingClause(request));
+                AddDistinct(mustNot, OtherManBindingProhibition);
+            }
+
+            // The scene loop (2026-11-20): an escalation beat inside an OPEN scene is told, in the contract the writer
+            // must satisfy, that this beat is more of the encounter. Without it the measured default night cut back to
+            // the party after every landed rung: the brief was advisory and the storylet's own contract named only the
+            // single act, so the writer had no instruction that the act was already underway. The clause travels on
+            // must-include only for the LANDED branch (a refused crossing must not be told to continue the act it
+            // refused) and only for the ladder/finish families, where "the encounter" is unambiguous.
+            if (landedHere
+                && !AnyCheckRefused(request)
+                && request.Brief is { SceneNumber: > 0 }
+                && (storylet.Tags.Contains("ladder", StringComparer.Ordinal)
+                    || storylet.Tags.Contains("finish", StringComparer.Ordinal)))
+            {
+                AddDistinct(mustInclude, ContinueEncounterClause);
             }
 
             // ARCHITECTURE-V2 section 16.1 rule 3: the beat's declared movement is an EVENT OF THE BEAT. A position the
@@ -214,7 +385,7 @@ public static class ContractBuilder
             // clause ever asked them to go anywhere.
             var arrived = request.ArrivedAgentIds is not null
                 && request.ArrivedAgentIds.Contains(agentId, StringComparer.Ordinal);
-            if (arrived && storylet.Relocation is not null)
+            if (arrived && storylet.Relocation is not null && request.RelocationApplied)
             {
                 AddDistinct(mustInclude, RelocationClause(NameOf(request, role.Name), request.SceneLocationLabel));
             }
@@ -244,6 +415,40 @@ public static class ContractBuilder
                 }
             }
 
+            // BOUNDARY-PROSE (2026-11-22): a hard boundary rule's PROSE half. The rule set is the plan's applicable set,
+            // and the concrete clause lives in the payload, so every rendering position is told the prohibition in the
+            // same words the verifier's lexicon enforces. The clauses are their own list (not MustNot entries): the
+            // must-not lexical check treats a clause as present only when EVERY content word appears, and a long boundary
+            // sentence would become a coincidental word-mirror. Deduplicated in rule-id order, so the shipped no-same-sex
+            // rule and the gay deal-breaker (same prohibition) state it once.
+            var boundaryClauses = new List<string>();
+            if (request.BoundaryRules is { Count: > 0 } boundaryPayloads)
+            {
+                foreach (var boundaryId in request.BoundaryRuleIds)
+                {
+                    foreach (var boundary in boundaryPayloads)
+                    {
+                        if (!string.Equals(boundary.Id, boundaryId, StringComparison.Ordinal))
+                        {
+                            continue;
+                        }
+
+                        var boundaryClause = boundary.Payload.Clause;
+                        if (!string.IsNullOrWhiteSpace(boundaryClause))
+                        {
+                            AddDistinct(boundaryClauses, boundaryClause);
+                        }
+
+                        break;
+                    }
+                }
+            }
+
+            // GROUP SCENES: the journaled participant list and the per-participant boundary lines belong to the
+            // participants' contracts. A non-participant witness gets null on all three, which is the truth about his
+            // beat: he is not in the room and the group's limits are not his to satisfy.
+            var inGroup = group is { } g && g.ParticipantAgentIds.Contains(agentId, StringComparer.Ordinal);
+
             var contract = new BeatContract(
                 agentId,
                 mustInclude,
@@ -255,7 +460,11 @@ public static class ContractBuilder
                 covertActions,
                 noticed,
                 request.BoundaryRuleIds,
-                resolvedOutcomes);
+                resolvedOutcomes,
+                boundaryClauses,
+                inGroup ? group!.ParticipantAgentIds : null,
+                inGroup ? group!.PairClauses : null,
+                inGroup ? group!.ParticipantBoundaries : null);
 
             positions.Add(new PositionPlan(agentId, control, contract));
         }
@@ -304,10 +513,29 @@ public static class ContractBuilder
         AppendResolvedOutcomes(text, contract.ResolvedOutcomes);
         AppendClauses(text, "Must include", contract.MustInclude);
         AppendClauses(text, "Must not", contract.MustNot);
+
+        // GROUP SCENES: whose limit each rule is. The lines are prohibitions attributed by person; the verifier's
+        // lexicon (the "Boundaries" block below) is still the enforcement, so this block can never widen what is allowed.
+        if (contract.ParticipantBoundaries is { Count: > 0 } participantBoundaries)
+        {
+            AppendClauses(text, "Each person's limits", participantBoundaries);
+        }
+
         text.Append("Stop when: ").Append(contract.StopCondition).AppendLine();
         AppendClauses(text, "Cover or imply", [.. contract.CovertActionIds.Select(id => Readable(id, "action."))]);
         AppendClauses(text, "You noticed", [.. contract.NoticedActionIds.Select(id => Readable(id, "action."))]);
-        AppendClauses(text, "Boundaries you may not cross", [.. contract.BoundaryRuleIds.Select(id => Readable(id, "boundary."))]);
+
+        // BOUNDARY-PROSE (2026-11-22): state the prohibition in concrete words. The readable rule ids ("no same-sex")
+        // name a category, not an act, and a writer cannot act on a category. The payload's clause is the one source of
+        // truth; the readable ids remain the fallback for a rule that has no clause yet.
+        if (contract.BoundaryClauses is { Count: > 0 } boundaryClauses)
+        {
+            AppendClauses(text, "Boundaries you may not cross", boundaryClauses);
+        }
+        else
+        {
+            AppendClauses(text, "Boundaries you may not cross", [.. contract.BoundaryRuleIds.Select(id => Readable(id, "boundary."))]);
+        }
 
         return text.ToString();
     }
@@ -1372,6 +1600,211 @@ public static class ContractBuilder
         + "or look away.";
 
     /// <summary>
+    /// MULTIPLE OTHER MEN (2026-11-23): the forbidden half of the other-man binding. Two suitors in one night are two
+    /// men, not one role: a line or action staged for the bound suitor may not be given to the other, and the beat may not
+    /// merge them into a single lover. It is a prohibition (what must NOT happen) and never a no-second-suitor rule.
+    /// </summary>
+    public const string OtherManBindingProhibition =
+        "one other man taking the other's part (an act, line or touch staged for one suitor given to the other, or the two "
+        + "other men treated as one man)";
+
+    /// <summary>
+    /// MULTIPLE OTHER MEN: the positive half of the other-man binding for a two-suitor scenario. It names the suitor(s)
+    /// the beat bound by display name and states which of them acts, so the writer cannot silently substitute the other
+    /// man. It is keyed by the bound roles, not by a second cast table.
+    /// </summary>
+    private static string OtherManBindingClause(ContractRequest request)
+    {
+        var bound = DramaRoles.OtherBindings(request.Bindings);
+        if (bound.Count == 1)
+        {
+            return $"In this beat the other man is {NameOf(request, bound[0].Key)}: the beat is his, and no second "
+                + "suitor acts in it or takes his part.";
+        }
+
+        var names = string.Join(
+            " and ",
+            bound.Select(pair => $"{NameOf(request, pair.Key)} ({pair.Key})"));
+        var initiator = request.Storylet.Payload.Initiator?.Role;
+        if (initiator is not null && DramaRoles.IsOtherMan(initiator) && request.Bindings.ContainsKey(initiator))
+        {
+            return $"In this beat there are two other men, {names}, and the one it belongs to is "
+                + $"{NameOf(request, initiator)}: the other suitor is present as himself and does not take "
+                + $"{NameOf(request, initiator)}'s part.";
+        }
+
+        return $"In this beat there are two other men, {names}: both are present, each is himself, and neither man's "
+            + "words, touches or acts may be given to the other.";
+    }
+
+
+    /// <summary>
+    /// The escalation contract's continuation clause inside an open scene (2026-11-20). It is a must-include on a
+    /// landed ladder/finish beat so the writer is told the encounter is already underway; the scene brief carries the
+    /// same instruction in the prompt, and this is the enforceable half. It deliberately does not name the act (the
+    /// storylet's own must-include does) and does not apply to a refused branch.
+    /// </summary>
+    public const string ContinueEncounterClause =
+        "Continue the encounter already open: this beat is the next part of the same act, not a cut back to the party "
+        + "and not a restart of the moment.";
+
+    /// <summary>
+    /// The marital room's door/risk REQUIREMENT (split 2026-11-21 night). The place ranking chooses the marriage bed only
+    /// when the state makes it deliberate (her husband is an invited participant, he is away, the house is genuinely
+    /// quiet, or she is reckless); the contract then establishes WHAT the room is, as a short event phrase a scene can
+    /// satisfy. It is the positive half only; the "do not restage it" half is <see cref="MaritalRoomProhibition"/>.
+    /// </summary>
+    public const string MaritalRoomRequirement =
+        "The room is established as the one she shares with her husband.";
+
+    /// <summary>
+    /// The marital room's PROHIBITION (split 2026-11-21 night): a short, distinctive forbidden phrase, not a description.
+    /// The reported defect (seed 40, step 24) was an explanatory must-include/must-not sentence the writer echoed and the
+    /// lexical all-words mirror then failed: "This is the room she shares with her husband: his things are here…". The
+    /// prohibition now names the one mis-staging it forbids — the other man's own room (or an anonymous hotel) — so the
+    /// prose that really does that is caught, and prose that obeys the requirement is not.
+    /// </summary>
+    public const string MaritalRoomProhibition =
+        "the other man's own room";
+
+    /// <summary>
+    /// Whether the storylet's own effects write a <c>confessed</c> fact (any outcome branch). It is a content read, like
+    /// <see cref="FinishAliasFolder.PlansFinish"/>: the confession grounding clause belongs to the beats that carry the
+    /// confession, not to every beat that happens to mention one.
+    /// </summary>
+    private static bool PlansConfession(Storylet storylet)
+    {
+        foreach (var effect in storylet.Effects)
+        {
+            if (IsConfessionFact(effect))
+            {
+                return true;
+            }
+        }
+
+        foreach (var check in storylet.Checks)
+        {
+            foreach (var outcome in check.Outcomes)
+            {
+                foreach (var effect in outcome.Effects)
+                {
+                    if (IsConfessionFact(effect))
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsConfessionFact(string effect)
+        => string.Equals(PlannedFactType(effect), "confessed", StringComparison.Ordinal);
+
+    /// <summary>
+    /// THE CHEATING GRADIENT (2026-11-23): whether the beat plans a DISCOVERY's knowledge fact (<c>discovered</c> or
+    /// <c>evidence-found</c>). The gravity clause belongs to the beats that actually carry what he learned, exactly as the
+    /// confession grounding belongs to the beats that carry her confession.
+    /// </summary>
+    private static bool PlansDisclosure(Storylet storylet)
+    {
+        foreach (var effect in storylet.Effects)
+        {
+            if (IsDiscoveryFact(effect))
+            {
+                return true;
+            }
+        }
+
+        foreach (var check in storylet.Checks)
+        {
+            foreach (var outcome in check.Outcomes)
+            {
+                foreach (var effect in outcome.Effects)
+                {
+                    if (IsDiscoveryFact(effect))
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsDiscoveryFact(string effect)
+    {
+        var factType = PlannedFactType(effect);
+        return string.Equals(factType, "discovered", StringComparison.Ordinal)
+            || string.Equals(factType, "evidence-found", StringComparison.Ordinal);
+    }
+
+    /// <summary>The fact type a <c>fact('x', {...})</c> effect writes, or null for anything else.</summary>
+    private static string? PlannedFactType(string effect)
+    {
+        if (string.IsNullOrWhiteSpace(effect)
+            || CelParser.Parse(effect) is not CelCall call
+            || call.Target is not CelIdentifier name
+            || !string.Equals(name.Name, "fact", StringComparison.Ordinal)
+            || call.Arguments.Count < 1
+            || call.Arguments[0].Value is not CelString factType)
+        {
+            return null;
+        }
+
+        return factType.Value;
+    }
+
+    /// <summary>
+    /// THE CHEATING GRADIENT: what her confession must name. Below the sex threshold she confesses the act she actually
+    /// did ("a blowjob", "a handjob") and must not upgrade it to intercourse; at or above it the confession names sex
+    /// plainly. The act words come from the journaled <c>betrayal-act</c> record, so the page and the journal agree.
+    /// </summary>
+    public static string BetrayalConfessionClause(BetrayalRecord betrayal)
+    {
+        ArgumentNullException.ThrowIfNull(betrayal);
+        var what = BetrayalWords(betrayal);
+        if (betrayal.BelowSexThreshold)
+        {
+            return $"Her confession names what she actually did: {what}. It was not intercourse, and she must not claim "
+                + "it was; what she tells him is the hands and the mouth, in her own words.";
+        }
+
+        return $"Her confession names it plainly: {what}. They had sex, and the page must not soften it to hands or a mouth.";
+    }
+
+    /// <summary>
+    /// THE CHEATING GRADIENT: what he has discovered. A discovery about a hand/mouth act is a lesser betrayal and the page
+    /// must say so; a discovery of intercourse is the sex band. It is the discovery-side twin of
+    /// <see cref="BetrayalConfessionClause"/>, so the two halves of the same night cannot describe it differently.
+    /// </summary>
+    public static string BetrayalDiscoveryClause(BetrayalRecord betrayal)
+    {
+        ArgumentNullException.ThrowIfNull(betrayal);
+        var what = BetrayalWords(betrayal);
+        if (betrayal.BelowSexThreshold)
+        {
+            return $"What he has found is {what}, not intercourse: the evidence proves the hands and the mouth, and the "
+                + "page must not upgrade it to sex.";
+        }
+
+        return $"What he has found is {what}: the evidence is sex, and the page must not soften it to hands or a mouth.";
+    }
+
+    /// <summary>The act in words from the record, or a band phrase when a legacy record carries none.</summary>
+    private static string BetrayalWords(BetrayalRecord betrayal)
+    {
+        if (!string.IsNullOrWhiteSpace(betrayal.What))
+        {
+            return betrayal.What;
+        }
+
+        return "a " + betrayal.Band + " act";
+    }
+
+    /// <summary>
     /// The positive half of an <c>exclusivePair</c> beat, for the must-include channel: who the pair are, named in the
     /// display names the writer will use, so the intimacy cannot be handed to another character. It is a statement the
     /// prose can satisfy WITH bystanders in the room ("the charged moment belongs to the two of them"), unlike the old
@@ -1391,6 +1824,109 @@ public static class ContractBuilder
 
         return $"In this beat the intimacy is between {NameOf(request, role.Name)} and {NameOf(request, partner.Name)}: "
             + "they are the pair the charged moment happens between, and a witness may be present and may watch.";
+    }
+
+    /// <summary>The tag that marks the humiliation family (one place, read by the selector and the contract builder).</summary>
+    public const string HumiliationTag = "content:humiliate";
+
+    /// <summary>
+    /// COHESION STAGE 1, defect 2: the positive half of the humiliation binding. It names all three by display name and
+    /// states which man the humiliation belongs to, so the writer cannot hand the humiliation to the other man while the
+    /// husband takes the lover's part. The clause is a scene event ("the three are in the room together when this
+    /// begins") because selection now requires all three co-present, and the beat may still send the husband out as its
+    /// own action.
+    /// <para>
+    /// CUCKOLD COMPLETE (2026-11-23): theme 7 has two shapes the room-of-three sentence would falsify, and the clause now
+    /// follows the act's own declared state instead of overriding it:
+    /// <list type="bullet">
+    /// <item><b>the structural exclusion</b> (<c>humiliate.wait-in-the-hall</c>, <c>humiliate.listen-at-the-door</c>): the
+    /// act writes <c>excluded{how: 'hall'|'door'}</c> and its gate requires the husband present and NOT in the couple's
+    /// room, so the clause must keep him outside;</item>
+    /// <item><b>the told-after forms</b> (<c>humiliate.tell-him</c>, <c>humiliate.told-blind</c>): the act binds only the
+    /// couple, so naming a third person would invent a witness the beat does not have.</item>
+    /// </list>
+    /// The two shapes are read off the act's own payload — the bound roles and the declared exclusion — not from a
+    /// second tag table, so a future act of either shape cannot ship with the wrong clause.
+    /// </para>
+    /// </summary>
+    private static string HumiliationBindingClause(ContractRequest request)
+    {
+        var wife = NameOf(request, "wife");
+        var husband = NameOf(request, "husband");
+        var other = NameOf(request, "other");
+        var payload = request.Storylet.Payload;
+
+        if (!payload.Roles.Any(role => string.Equals(role.Name, "other", StringComparison.Ordinal)))
+        {
+            return $"The humiliation in this beat belongs to {wife} and lands on {husband}: {wife} is the one who speaks "
+                + $"and acts, and {husband} is the one it is done to. The beat is the two of them — only {wife} and "
+                + $"{husband} have positions in it — so the telling is between the two of them and the room is theirs.";
+        }
+
+        if (ExclusionPlace(payload) is { } place)
+        {
+            return $"The humiliation in this beat belongs to {wife} and lands on {husband}: {wife} is the one who speaks "
+                + $"and acts, {husband} is the one it is done to, and {other} is in the room with {wife}. {husband} is "
+                + $"NOT in the room: he is {place} — present and kept out of it — and the beat must not put him inside "
+                + "the room or give him a view of it.";
+        }
+
+        return $"The humiliation in this beat belongs to {wife} and lands on {husband}: {wife} is the one who speaks "
+            + $"and acts, {husband} is the one it is done to, and {other} is in the room and does not act. The three of "
+            + "them are together in this room when the beat begins.";
+    }
+
+    /// <summary>
+    /// The place the act keeps the husband in, read from the act's own <c>excluded</c> declaration: <c>hall</c> and
+    /// <c>door</c> are the two where the room-of-three sentence would be false. <c>no-touch</c> and <c>dismissed</c> are
+    /// exclusions INSIDE the room (his hands, then his presence), so those keep the room-of-three clause.
+    /// </summary>
+    private static string? ExclusionPlace(Storylet payload)
+    {
+        foreach (var effect in payload.Effects)
+        {
+            if (!effect.Contains("fact('excluded'", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (effect.Contains("how: 'hall'", StringComparison.Ordinal))
+            {
+                return "waiting in the hall, on the other side of the door";
+            }
+
+            if (effect.Contains("how: 'door'", StringComparison.Ordinal))
+            {
+                return "on the far side of the door, listening";
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// COHESION STAGE 1, defect 2: the forbidden half. It names the exact mis-staging the measured beat produced — the
+    /// other man taking the humiliation (waiting outside, being sent out, being made to thank her) while the husband is
+    /// the one in the room with her. It is a must-not because it describes an absence; the deterministic reconciler's
+    /// planned-pair rule is the second, fact-side catch (an extracted humiliation on the wrong pair contradicts the plan).
+    /// <para>
+    /// CUCKOLD COMPLETE (2026-11-23): the told-after forms bind no other man, so their prohibition names no one who is not
+    /// in the beat; the clause instead says whose the humiliation is and that nobody else is present to take it.
+    /// </para>
+    /// </summary>
+    private static string HumiliationBindingProhibition(ContractRequest request)
+    {
+        var husband = NameOf(request, "husband");
+        var payload = request.Storylet.Payload;
+        if (!payload.Roles.Any(role => string.Equals(role.Name, "other", StringComparison.Ordinal)))
+        {
+            return $"the humiliation belongs to {husband} alone: nobody else in this beat is degraded, and no third "
+                + "person is present to be made to wait, sent out or made to thank her.";
+        }
+
+        var other = NameOf(request, "other");
+        return $"{other} is never the one humiliated, made to wait outside, sent out of the room, or made to thank her; "
+            + $"the humiliation belongs to {husband} alone.";
     }
 
     /// <summary>
@@ -1413,6 +1949,185 @@ public static class ContractBuilder
         var where = string.IsNullOrWhiteSpace(place) ? "somewhere private" : place;
         return $"{name} leaves where this beat started and goes to {where} during it: show the leaving, the walk and the "
             + $"moment of arriving there, not a cut to a new place.";
+    }
+
+    /// <summary>
+    /// GROUP SCENES (2026-11-23): everything the three-principal contract needs, computed once per beat.
+    /// <see cref="ParticipantAgentIds"/> is the journaled "who was in the room", <see cref="GroupClause"/> names them,
+    /// <see cref="PairClauses"/> names every pair the beat's own intimacy-steps stage, and
+    /// <see cref="ParticipantBoundaries"/> states each participant's limits.
+    /// </summary>
+    private sealed record GroupContract(
+        IReadOnlyList<string> ParticipantAgentIds,
+        string GroupClause,
+        IReadOnlyList<string> PairClauses,
+        IReadOnlyList<string> ParticipantBoundaries);
+
+    /// <summary>
+    /// Builds the group contract for a <c>groupScene</c> beat, or null for an ordinary beat.
+    /// <para>
+    /// <b>Participants.</b> The declared roles, in declaration order, resolved through the plan's bindings. A declared
+    /// participant role the plan did not bind is a configuration failure, never a silently missing person: a beat that
+    /// says three people are in the room and binds two would render a scene the contract cannot describe.
+    /// </para>
+    /// <para>
+    /// <b>Pairs.</b> One clause per participant pair the beat's own <c>intimacy-step</c> effects name (see
+    /// <see cref="GroupSceneRules.Pairs"/>). A group beat that stages no pair contact (a beat about watching, a beat
+    /// about deciding) gets no pair clauses — the absence is a declaration, not a gap.
+    /// </para>
+    /// <para>
+    /// <b>Participant boundaries.</b> The step's applicable rules (<see cref="ContractRequest.BoundaryRuleIds"/>, whose
+    /// payloads arrive in <see cref="ContractRequest.BoundaryRules"/>) are projected for each participant by sex: a rule
+    /// with <c>sex: same</c> binds a male participant only when another male participant is in the room (it forbids what
+    /// he may do with the other man) and never binds the wife; <c>sex: opposite</c> binds every participant when both
+    /// sexes are present; a rule without a sex constraint binds everyone. A participant with no projected rule gets an
+    /// explicit "no separate limit" line, because silence would read as "not checked".
+    /// </para>
+    /// </summary>
+    private static GroupContract? GroupClauses(ContractRequest request, Storylet storylet)
+    {
+        if (!GroupSceneRules.IsDeclared(storylet))
+        {
+            return null;
+        }
+
+        var participantRoles = GroupSceneRules.Participants(storylet);
+        var agentIds = new List<string>(participantRoles.Count);
+        var names = new List<string>(participantRoles.Count);
+        var sexes = new List<bool?>(participantRoles.Count);
+        foreach (var participant in participantRoles)
+        {
+            if (!request.Bindings.TryGetValue(participant, out var agentId))
+            {
+                throw ConfigError(
+                    $"Kind='Storylet', EntryId='{request.Storylet.Id}': group participant role '{participant}' is not "
+                    + "bound; a group scene must bind every participant it names.");
+            }
+
+            agentIds.Add(agentId);
+            names.Add(NameOf(request, participant));
+            sexes.Add(BoundarySexes.OfRole(participant));
+        }
+
+        var joined = JoinNames(names);
+        var groupClause =
+            $"In this beat the room holds {joined} together: every one of them is present in it, each takes his or her own "
+            + "part in what happens, and none of them is a bystander or an observer.";
+
+        var pairClauses = new List<string>();
+        foreach (var (first, second) in GroupSceneRules.Pairs(storylet))
+        {
+            pairClauses.Add(
+                $"In this beat {NameOf(request, first)} and {NameOf(request, second)} are a pair: the position they take and "
+                + "the act between them belong to the two of them, and what one of them does with the other is not done "
+                + "with, or given to, the third person in the room.");
+        }
+
+        var boundaryLines = new List<string>(participantRoles.Count);
+        for (var index = 0; index < participantRoles.Count; index++)
+        {
+            var clauses = new List<string>();
+            foreach (var ruleId in request.BoundaryRuleIds)
+            {
+                if (FindBoundaryPayload(request, ruleId) is not { } rule)
+                {
+                    continue;
+                }
+
+                if (!BindsParticipant(rule.Payload, sexes[index], sexes))
+                {
+                    continue;
+                }
+
+                var clause = rule.Payload.Clause;
+                AddDistinct(clauses, string.IsNullOrWhiteSpace(clause) ? ruleId : clause);
+            }
+
+            boundaryLines.Add(
+                clauses.Count == 0
+                    ? $"{names[index]}: no separate hard limit of their own beyond the ones stated above."
+                    : $"{names[index]}: {string.Join("; ", clauses)}.");
+        }
+
+        return new GroupContract(agentIds, groupClause, pairClauses, boundaryLines);
+    }
+
+    /// <summary>The applicable rule's payload, when the caller supplied it (a fixture may not).</summary>
+    private static BoundaryRuleEntry? FindBoundaryPayload(ContractRequest request, string ruleId)
+    {
+        if (request.BoundaryRules is not { Count: > 0 } rules)
+        {
+            return null;
+        }
+
+        foreach (var rule in rules)
+        {
+            if (string.Equals(rule.Id, ruleId, StringComparison.Ordinal))
+            {
+                return rule;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Whether a rule constrains <paramref name="participant"/>'s own conduct in this room. A same-sex rule binds a man
+    /// only when another man is in the room (there is nobody of his own sex for the wife to be constrained towards); a
+    /// pair-agnostic rule binds everyone. `sex: opposite` binds every participant as soon as both sexes are present.
+    /// </summary>
+    private static bool BindsParticipant(BoundaryRule rule, bool? participantMale, IReadOnlyList<bool?> sexes)
+    {
+        var sameSex = string.Equals(rule.Sex, BoundaryRule.SameSex, StringComparison.OrdinalIgnoreCase);
+        var oppositeSex = string.Equals(rule.Sex, BoundaryRule.OppositeSex, StringComparison.OrdinalIgnoreCase);
+        if (!sameSex && !oppositeSex)
+        {
+            return true;
+        }
+
+        if (participantMale is not { } male)
+        {
+            // An unknown sex can be half of neither a same-sex nor an opposite-sex contact: the rule cannot bind a person
+            // the session cannot place. The verifier's matcher takes the same position.
+            return false;
+        }
+
+        var sameOthers = false;
+        var oppositeOthers = false;
+        foreach (var other in sexes)
+        {
+            if (other is not { } otherMale)
+            {
+                continue;
+            }
+
+            if (otherMale == male)
+            {
+                sameOthers = true;
+            }
+            else
+            {
+                oppositeOthers = true;
+            }
+        }
+
+        return sameSex ? sameOthers : oppositeOthers;
+    }
+
+    /// <summary>"A", "A and B", "A, B and C" — one place, so the group clause and the tests read the same names.</summary>
+    private static string JoinNames(IReadOnlyList<string> names)
+    {
+        if (names.Count == 1)
+        {
+            return names[0];
+        }
+
+        if (names.Count == 2)
+        {
+            return names[0] + " and " + names[1];
+        }
+
+        return string.Join(", ", names.Take(names.Count - 1)) + " and " + names[^1];
     }
 
     private static string NameOf(ContractRequest request, string roleOrAgentId)
@@ -1518,6 +2233,25 @@ public static class ContractBuilder
         }
 
         throw ConfigError($"Kind='Storylet', EntryId='{storylet.Id}' field 'checks': no check '{check.CheckId}'.");
+    }
+
+    /// <summary>
+    /// Whether any of the beat's decided checks took a non-landing branch. The continuation clause belongs to the beat's
+    /// landed state; a refused crossing (including one decided for a position other than this one) must not be told to
+    /// continue the act the plan refused. A beat with no checks (a finish, an always-landing rung) is never refused.
+    /// </summary>
+    private static bool AnyCheckRefused(ContractRequest request)
+    {
+        foreach (var check in request.Checks)
+        {
+            var declared = FindDeclaredCheck(request.Storylet, check);
+            if (!string.Equals(declared.Outcomes[0].Id, check.OutcomeId, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static StoryletOutcome FindOutcome(StoryletEntry storylet, ResolvedCheck check)

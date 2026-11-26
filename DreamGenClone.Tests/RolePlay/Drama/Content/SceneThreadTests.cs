@@ -1,0 +1,605 @@
+using DreamGenClone.Domain.RolePlay.Drama;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+using DreamGenClone.Domain.RolePlay.Drama.Director;
+using DreamGenClone.Domain.RolePlay.Drama.Journal;
+using DreamGenClone.Domain.RolePlay.Drama.Social;
+using DreamGenClone.Domain.RolePlay.Drama.State;
+using DreamGenClone.Infrastructure.RolePlay.Drama.Catalog;
+using DreamGenClone.Tests.Architecture;
+using DreamGenClone.Tests.RolePlay.Drama;
+using StoryletEntry = DreamGenClone.Domain.RolePlay.Drama.Catalog.StoryletEntry;
+
+namespace DreamGenClone.Tests.RolePlay.Drama.Content;
+
+/// <summary>
+/// COHESION STAGE 1 + 2 (2026-11-22): the scene thread — one kind per scene at a time, committed as
+/// <c>thread-start</c>/<c>thread-continue</c>/<c>thread-resolve</c> facts, read back from the fact list, and priced in
+/// selection. These tests pin the mapping table, the minimum life, the reader (cap, resolve, scene close), the change
+/// planner, the two selection numbers (3x continue, 2x resolve, 0.35x world, the mismatch exclusion), and the escalation
+/// reservation's ceiling bound.
+/// </summary>
+public sealed class SceneThreadTests
+{
+    [Theory]
+    [InlineData("humiliate.compare", SceneThread.Humiliation)]
+    [InlineData("facilitate.give-the-room", SceneThread.Facilitate)]
+    [InlineData("ladder.1a", SceneThread.Escalation)]
+    [InlineData("ladder.5a", SceneThread.Escalation)]
+    [InlineData("finish.oral.him", SceneThread.Escalation)]
+    [InlineData("wife.keep-distance", SceneThread.Escalation)]
+    [InlineData("wife.keep-distance.witnessed", SceneThread.Escalation)]
+    [InlineData("om.pursue", SceneThread.Escalation)]
+    [InlineData("om.opportunity", SceneThread.Escalation)]
+    [InlineData("om.claim", SceneThread.Escalation)]
+    [InlineData("om.more-time", SceneThread.Escalation)]
+    [InlineData("frame.camera.plant", SceneThread.Watch)]
+    [InlineData("frame.cover.take", SceneThread.Conceal)]
+    [InlineData("frame.near.miss", SceneThread.Conceal)]
+    [InlineData("watch.watch", SceneThread.Watch)]
+    [InlineData("conceal.watcher.take", SceneThread.Conceal)]
+    [InlineData("husband.confront", SceneThread.Conflict)]
+    [InlineData("husband.watchful", SceneThread.Watch)]
+    [InlineData("wife.couple-time", SceneThread.Social)]
+    [InlineData("wife.socialize", SceneThread.Social)]
+    [InlineData("display.bend", SceneThread.Exposure)]
+    public void MappingTable_DerivesTheKindFromTagsAndTheFrameIdPrefixes(string entryId, string expected)
+        => Assert.Equal(expected, SceneThread.KindOf(LoadStorylet(entryId)));
+
+    [Theory]
+    [InlineData("world.arrival")]
+    [InlineData("ambient.music")]
+    [InlineData("closing.arc.affair.unnamed")]
+    [InlineData("bg.games")]
+    [InlineData("om.back-off")]
+    public void UnthreadedBeats_HaveNoKind(string entryId)
+        => Assert.Null(SceneThread.KindOf(LoadStorylet(entryId)));
+
+    [Fact]
+    public void AWorldBeat_IsCappedButNeverExcluded()
+    {
+        var world = LoadStorylet("world.arrival");
+        Assert.True(SceneThread.IsWorldBeat(world.Payload));
+
+        var ordinary = LoadStorylet("om.pursue");
+        Assert.False(SceneThread.IsWorldBeat(ordinary.Payload));
+    }
+
+    [Fact]
+    public void LadderCrossing_KeepsTheEscalationThread_WhicheverWayTheCrossingGoes()
+    {
+        var ladder = LoadStorylet("ladder.1c");
+        var check = Assert.Single(ladder.Payload.Checks);
+        Assert.Equal(OutcomeClass.Crossing, check.Class);
+        var landed = new ResolvedCheck("crossing", check.Class, "becky", new PropensityTerms(0.5m, 1m, 0.5m), 0.1m, check.Outcomes[0].Id);
+        var refused = landed with { OutcomeId = check.Outcomes[1].Id };
+
+        // STAGE 2: the landed/refused refinement is gone. A rung is escalation either way, so a landing can never resolve
+        // the escalation thread and start an "intimacy" one (the measured churn).
+        Assert.Equal(SceneThread.Escalation, SceneThread.KindOf(ladder.Payload, ladder.Id, [landed]));
+        Assert.Equal(SceneThread.Escalation, SceneThread.KindOf(ladder.Payload, ladder.Id, [refused]));
+        Assert.Equal(SceneThread.Escalation, SceneThread.KindOf(ladder.Payload, ladder.Id, []));
+
+        // The finish is the same thread: it is the END of the escalation, not a different one.
+        var finish = LoadStorylet("finish.oral.him");
+        Assert.Equal(SceneThread.Escalation, SceneThread.KindOf(finish.Payload, finish.Id, []));
+    }
+
+    [Fact]
+    public void Relations_DeclareEscalationResolvesSocial_AndConflictResolvesConceal()
+    {
+        Assert.True(SceneThread.CanInterrupt(SceneThread.Escalation, SceneThread.Social));
+        Assert.True(SceneThread.CanInterrupt(SceneThread.Conflict, SceneThread.Conceal));
+        Assert.True(SceneThread.CanInterrupt(SceneThread.Humiliation, SceneThread.Humiliation));
+        Assert.True(SceneThread.CanInterrupt(SceneThread.Escalation, SceneThread.Escalation));
+
+        // Nothing resolves the escalation thread: the spine ends by its own cap or its scene closing.
+        Assert.False(SceneThread.CanInterrupt(SceneThread.Humiliation, SceneThread.Escalation));
+        Assert.False(SceneThread.CanInterrupt(SceneThread.Exposure, SceneThread.Escalation));
+
+        // A neighbour kind is not an interruption: this is the table the exclusion reads.
+        Assert.False(SceneThread.CanInterrupt(SceneThread.Escalation, SceneThread.Humiliation));
+        Assert.False(SceneThread.CanInterrupt(SceneThread.Watch, SceneThread.Humiliation));
+        Assert.False(SceneThread.CanInterrupt(SceneThread.Social, SceneThread.Escalation));
+    }
+
+    [Fact]
+    public void Read_StartContinueResolveAndTheFourBeatCap()
+    {
+        var start = ThreadFact("t1", SceneThread.StartFactType, "humiliation", step: 2, scene: 1);
+        var next = ThreadFact("t2", SceneThread.ContinueFactType, "humiliation", step: 3, scene: 1);
+
+        var live = SceneThread.Read([start, next], 4);
+        Assert.NotNull(live.Live);
+        Assert.Equal(SceneThread.Humiliation, live.Live!.Kind);
+        Assert.Equal(2, live.Live.StartedAtStep);
+        Assert.Equal(2, live.Live.BeatsInThread);
+
+        // Four committed beats is the cap: at step 6 the thread started at step 2 has spent beats 2,3,4,5.
+        var capped = SceneThread.Read([start, next], 6);
+        Assert.Null(capped.Live);
+        Assert.Equal(SceneThreadState.CapReason, capped.EndReason);
+
+        var stillLive = SceneThread.Read([start, next], 5);
+        Assert.NotNull(stillLive.Live);
+    }
+
+    [Fact]
+    public void MinimumLife_TwoBeats_BeforeABeatMayResolveTheThread()
+    {
+        // A thread that started on the beat being planned's immediate predecessor has served ONE beat: too young.
+        var young = SceneThread.Read([ThreadFact("t1", SceneThread.StartFactType, "social", step: 4, scene: 1)], 5);
+        Assert.NotNull(young.Live);
+        Assert.Equal(1, young.Live!.BeatsInThread);
+        Assert.False(SceneThread.CanResolve(young));
+
+        // A beat of a DIFFERENT kind may not end it yet: the change starts the new kind and writes no resolve.
+        var early = SceneThread.PlanChange(young, SceneThread.Escalation);
+        Assert.NotNull(early);
+        Assert.Equal(SceneThread.Escalation, early!.StartKind);
+        Assert.Null(early.ResolveKind);
+        var earlyEffects = SceneThread.Effects(young, Synthetic("ladder.1b", ["ladder"], ["wife", "other"]), Bindings(), []);
+        Assert.Single(earlyEffects);
+        Assert.Contains("fact('thread-start'", earlyEffects[0], StringComparison.Ordinal);
+        Assert.DoesNotContain("thread-resolve", earlyEffects[0], StringComparison.Ordinal);
+
+        // One committed beat later the thread has served its minimum: the same beat now genuinely ends it.
+        var mature = SceneThread.Read(
+            [ThreadFact("t1", SceneThread.StartFactType, "social", step: 4, scene: 1), ThreadFact("t2", SceneThread.ContinueFactType, "social", step: 5, scene: 1)],
+            6);
+        Assert.NotNull(mature.Live);
+        Assert.Equal(2, mature.Live!.BeatsInThread);
+        Assert.True(SceneThread.CanResolve(mature));
+
+        var interrupting = SceneThread.PlanChange(mature, SceneThread.Escalation);
+        Assert.NotNull(interrupting);
+        Assert.Equal(SceneThread.Social, interrupting!.ResolveKind);
+
+        // And a beat of the SAME kind never resolves, however mature the thread is.
+        Assert.Null(SceneThread.PlanChange(mature, SceneThread.Social));
+    }
+
+    [Fact]
+    public void AThread_SpansAtLeastThreeBeats_AcrossALadderProgression()
+    {
+        // FIX 1's proof. The measured stage-1 journal alternated pressure/intimacy on every landed rung, so a thread
+        // never spanned three beats. Driven here beat by beat through the real planner: one start, then continues, with
+        // ONE start fact and no resolve — and the rung that LANDS on beat 3 is still the same thread.
+        var bindings = Bindings();
+        var ladderOneA = LoadStorylet("ladder.1a");
+        var ladderOneC = LoadStorylet("ladder.1c");
+        var ladderTwoA = LoadStorylet("ladder.2a");
+        var crossing = Assert.Single(ladderOneC.Payload.Checks);
+        var landed = new ResolvedCheck(
+            "crossing", crossing.Class, "becky", new PropensityTerms(0.5m, 1m, 0.5m), 0.1m, crossing.Outcomes[0].Id);
+
+        var facts = new List<Fact>();
+        var step = 3;
+
+        // Beat 1: the rung starts the escalation thread.
+        var state = SceneThread.Read(facts, step);
+        Assert.Null(state.Live);
+        var first = SceneThread.Effects(state, ladderOneA, bindings, []);
+        Assert.Contains("fact('thread-start'", Assert.Single(first), StringComparison.Ordinal);
+        facts.Add(ThreadFact("t1", SceneThread.StartFactType, SceneThread.Escalation, step, 1));
+        step++;
+
+        // Beat 2: the next rung continues it.
+        state = SceneThread.Read(facts, step);
+        Assert.NotNull(state.Live);
+        var second = SceneThread.Effects(state, ladderOneC, bindings, [landed]);
+        Assert.Contains("fact('thread-continue'", Assert.Single(second), StringComparison.Ordinal);
+        facts.Add(ThreadFact("t2", SceneThread.ContinueFactType, SceneThread.Escalation, step, 1));
+        step++;
+
+        // Beat 3: the next rung continues it too — this is the beat stage 1 resolved and restarted.
+        state = SceneThread.Read(facts, step);
+        Assert.NotNull(state.Live);
+        Assert.Equal(SceneThread.Escalation, state.Live!.Kind);
+        var third = SceneThread.Effects(state, ladderTwoA, bindings, []);
+        Assert.Contains("fact('thread-continue'", Assert.Single(third), StringComparison.Ordinal);
+        facts.Add(ThreadFact("t3", SceneThread.ContinueFactType, SceneThread.Escalation, step, 1));
+        step++;
+
+        // The journal: exactly one start, two continues, zero resolves, and the thread is still the same one.
+        Assert.Single(facts.Where(fact => fact.FactTypeId == SceneThread.StartFactType));
+        Assert.Equal(2, facts.Count(fact => fact.FactTypeId == SceneThread.ContinueFactType));
+        Assert.Empty(facts.Where(fact => fact.FactTypeId == SceneThread.ResolveFactType));
+
+        var final = SceneThread.Read(facts, step);
+        Assert.NotNull(final.Live);
+        Assert.Equal(SceneThread.Escalation, final.Live!.Kind);
+        Assert.Equal(3, final.Live.BeatsInThread);
+    }
+
+    [Fact]
+    public void Read_ABeatResolveEndsTheThread_AndASceneCloseEndsItToo()
+    {
+        var start = ThreadFact("t1", SceneThread.StartFactType, "pressure", step: 2, scene: 1);
+        var resolve = ThreadFact("t2", SceneThread.ResolveFactType, "pressure", step: 3, scene: 1, reason: "beat");
+
+        var resolved = SceneThread.Read([start, resolve], 4);
+        Assert.Null(resolved.Live);
+        Assert.Equal(SceneThreadState.BeatReason, resolved.EndReason);
+
+        var close = Fact(
+            "c1",
+            "scene-close",
+            4,
+            [("a", (object)"becky"), ("b", (object)"dean"), ("scene", (object)1m), ("reason", (object)"separation")]);
+        var closed = SceneThread.Read([start, close], 5);
+        Assert.Null(closed.Live);
+        Assert.Equal(SceneThreadState.SceneReason, closed.EndReason);
+    }
+
+    [Fact]
+    public void PlanChange_ContinuesTheSameKind_ResolvesADifferentOne_AndStartsFromNothing()
+    {
+        var live = StateFor("humiliation", beat: 2);
+
+        Assert.Null(SceneThread.PlanChange(live, SceneThread.Humiliation));
+        Assert.True(SceneThread.Continues(live, SceneThread.Humiliation));
+
+        var interrupting = SceneThread.PlanChange(live, SceneThread.Escalation);
+        Assert.NotNull(interrupting);
+        Assert.Equal(SceneThread.Escalation, interrupting!.StartKind);
+        Assert.Equal(SceneThread.Humiliation, interrupting.ResolveKind);
+
+        var fresh = SceneThread.PlanChange(SceneThreadState.None, SceneThread.Watch);
+        Assert.NotNull(fresh);
+        Assert.Equal(SceneThread.Watch, fresh!.StartKind);
+        Assert.Null(fresh.ResolveKind);
+
+        // A kindless world beat changes nothing.
+        Assert.Null(SceneThread.PlanChange(live, null));
+    }
+
+    [Fact]
+    public void Effects_WriteTheJournaledFacts_WithTheBoundParticipants()
+    {
+        var bindings = new SortedDictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["wife"] = "becky",
+            ["other"] = "dean",
+            ["husband"] = "ken",
+        };
+        var humiliate = Synthetic("humiliate.x", ["content:humiliate"], ["wife", "husband", "other"]);
+
+        var startEffects = SceneThread.Effects(SceneThreadState.None, humiliate, bindings, []);
+        var startFact = Assert.Single(startEffects);
+        Assert.Contains("fact('thread-start'", startFact, StringComparison.Ordinal);
+        Assert.Contains("kind: 'humiliation'", startFact, StringComparison.Ordinal);
+        Assert.Contains("a: 'becky', b: 'dean', c: 'ken'", startFact, StringComparison.Ordinal);
+
+        var live = new SceneThreadState(new LiveSceneThread(SceneThread.Humiliation, 1, "becky", "dean", "ken", 2, 1), null);
+        var continueEffects = SceneThread.Effects(live, humiliate, bindings, []);
+        var continueFact = Assert.Single(continueEffects);
+        Assert.Contains("fact('thread-continue'", continueFact, StringComparison.Ordinal);
+
+        // A ladder rung interrupting a MATURE social thread resolves it and starts the escalation thread.
+        var ladder = Synthetic(
+            "ladder.1c",
+            ["ladder", "agenda:intimacy"],
+            ["wife", "other"],
+            checks:
+            [
+                new StoryletCheck("crossing", OutcomeClass.Crossing, "wife", "0.5",
+                    [new StoryletOutcome("cross", [], new OutcomeContract([], []), false),
+                     new StoryletOutcome("resist", [], new OutcomeContract([], []), false)]),
+            ]);
+        var landed = new ResolvedCheck("crossing", OutcomeClass.Crossing, "becky", new PropensityTerms(0.5m, 1m, 0.5m), 0.1m, "cross");
+        var social = new SceneThreadState(new LiveSceneThread(SceneThread.Social, 1, "becky", "dean", null, 2, SceneThread.MinBeats), null);
+        var switchEffects = SceneThread.Effects(social, ladder, bindings, [landed]);
+        Assert.Equal(2, switchEffects.Count);
+        Assert.Contains("fact('thread-resolve'", switchEffects[0], StringComparison.Ordinal);
+        Assert.Contains("kind: 'social'", switchEffects[0], StringComparison.Ordinal);
+        Assert.Contains("fact('thread-start'", switchEffects[1], StringComparison.Ordinal);
+        Assert.Contains("kind: 'escalation'", switchEffects[1], StringComparison.Ordinal);
+
+        // A landed rung is the SAME kind as the rung before it: it continues, it never resolves and restarts.
+        var escalation = new SceneThreadState(new LiveSceneThread(SceneThread.Escalation, 1, "becky", "dean", null, 2, 2), null);
+        var continued = SceneThread.Effects(escalation, ladder, bindings, [landed]);
+        Assert.Contains("fact('thread-continue'", Assert.Single(continued), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Selector_ThreadBias_RewardsTheOwnKind_CapsTheWorld_AndExcludesTheNeighbour()
+    {
+        var humiliation = Synthetic("humiliate.x", ["content:humiliate", "agenda:watchful"], ["wife", "husband", "other"]);
+        var pressure = Synthetic("wife.keep-distance", ["agenda:keep-distance"], ["wife", "other"]);
+        var ladder = Synthetic("ladder.9z", ["ladder", "agenda:intimacy"], ["wife", "other"]);
+        // The world row RENDERS (2026-11-27, D-036): a storylet that stages nobody is no longer a candidate while a beat
+        // that stages someone is available, and this test is about the thread cap on the world row, not about rendering.
+        var world = DramaFixtures.MakeStorylet(
+            "world.x",
+            initiatorRole: null,
+            world: true,
+            tags: ["content:ambient"],
+            roles: [DramaFixtures.Role("wife", renders: true)]);
+
+        var outcome = Select([humiliation, pressure, ladder, world], stateForThread: StateFor("humiliation", beat: 2));
+
+        var own = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "humiliate.x");
+        Assert.True(own.Eligible, string.Join(",", own.Failed));
+        Assert.Equal(10m * SceneThread.ContinueInterestMultiplier, own.Interest);
+        Assert.Equal(500m * SceneThread.ContinueInterestMultiplier, own.Salience);
+
+        var neighbour = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "wife.keep-distance");
+        Assert.False(neighbour.Eligible);
+        Assert.Contains(SceneThread.MismatchFailurePrefix + SceneThread.Humiliation, neighbour.Failed);
+
+        var worldRow = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "world.x");
+        Assert.True(worldRow.Eligible);
+        Assert.Equal(10m * SceneThread.WorldInterestCap, worldRow.Interest);
+
+        // STAGE 2: the escalation family is a neighbour like any other while a humiliation thread is live, so it records
+        // the same mismatch failure instead of being exempted. (Stage 1 exempted it "so the scene can always run to its
+        // next rung"; the measured consequence was that no other thread could hold a beat. The reservation is what still
+        // guarantees the ladder its share while the scene is below the band's ceiling.)
+        var ladderRow = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "ladder.9z");
+        Assert.False(ladderRow.Eligible);
+        Assert.Contains(SceneThread.MismatchFailurePrefix + SceneThread.Humiliation, ladderRow.Failed);
+    }
+
+    [Fact]
+    public void Selector_ThreadBias_GivesAResolvingBeatDoubleInterest()
+    {
+        // conflict RESOLVES conceal: a confrontation can win the beat that ends the hiding.
+        var confront = Synthetic("husband.confront", ["agenda:confront"], ["wife", "husband"]);
+        var outcome = Select([confront], stateForThread: StateFor(SceneThread.Conceal, beat: 2));
+
+        var row = outcome.Report.Candidates.Single();
+        Assert.True(row.Eligible, string.Join(",", row.Failed));
+        Assert.Equal(10m * SceneThread.ResolveInterestMultiplier, row.Interest);
+    }
+
+    [Fact]
+    public void Selector_NoThreadState_IsThePreThreadSelector()
+    {
+        var humiliation = Synthetic("humiliate.x", ["content:humiliate", "agenda:watchful"], ["wife", "husband", "other"]);
+        var pressure = Synthetic("wife.keep-distance", ["agenda:keep-distance"], ["wife", "other"]);
+
+        var outcome = Select([humiliation, pressure]);
+
+        Assert.All(outcome.Report.Candidates, candidate => Assert.True(candidate.Eligible, string.Join(",", candidate.Failed)));
+        Assert.All(outcome.Report.Candidates, candidate => Assert.Equal(10m, candidate.Interest));
+    }
+
+    [Fact]
+    public void EscalationReservation_ForcesTheHighestSalienceRungOnEveryThirdSceneBeat()
+    {
+        var ladder = Synthetic("ladder.1b", ["ladder", "agenda:intimacy"], ["wife", "other"], interest: "10");
+        var watch = Synthetic("frame.camera.plant", ["content:frame", "agenda:watchful"], ["wife", "other"], interest: "100");
+
+        var reserved = Select(
+            [ladder, watch],
+            new SceneSelectionContext(IsOpen: true, PairTogether: true, GapActive: false) { BeatsInScene = 3 });
+
+        var rung = reserved.Report.Candidates.Single(candidate => candidate.StoryletId == "ladder.1b");
+        Assert.True(rung.Eligible, string.Join(",", rung.Failed));
+        var interruption = reserved.Report.Candidates.Single(candidate => candidate.StoryletId == "frame.camera.plant");
+        Assert.False(interruption.Eligible);
+        Assert.Contains(StoryletSelector.EscalationReservedFailure, interruption.Failed);
+        Assert.Equal("ladder.1b", reserved.Result!.Storylet.Id);
+
+        // On the two unreserved beats of the three the ordinary weighted draw runs unchanged: the interruption keeps its
+        // full interest and may win.
+        var open = Select(
+            [ladder, watch],
+            new SceneSelectionContext(IsOpen: true, PairTogether: true, GapActive: false) { BeatsInScene = 2 });
+        var openInterruption = open.Report.Candidates.Single(candidate => candidate.StoryletId == "frame.camera.plant");
+        Assert.True(openInterruption.Eligible, string.Join(",", openInterruption.Failed));
+        Assert.Equal(100m, openInterruption.Interest);
+    }
+
+    [Fact]
+    public void EscalationReservation_StopsOnceTheLadderReachesTheBandCeiling()
+    {
+        // FIX 2's first proof. The rung's depth is read from the scene's LANDED intimacy-step codes; the ceiling is the
+        // permitted intensity window. At depth 5 with a ceiling of 5 the scene is at the band, so the every-third-beat
+        // reservation must not fire at all: the interruption keeps its authored weight on the beat that would have been
+        // reserved (6 is 6 % 3 == 0, the cadence that used to force the rung).
+        var ladder = Synthetic("ladder.5b", ["ladder", "agenda:intimacy"], ["wife", "other"], interest: "10");
+        var watch = Synthetic("frame.camera.plant", ["content:frame", "agenda:watchful"], ["wife", "other"], interest: "100");
+
+        var deep = Select(
+            [ladder, watch],
+            new SceneSelectionContext(IsOpen: true, PairTogether: true, GapActive: false)
+            {
+                BeatsInScene = 6,
+                LadderDepth = 5,
+            });
+
+        var rung = deep.Report.Candidates.Single(candidate => candidate.StoryletId == "ladder.5b");
+        Assert.True(rung.Eligible, string.Join(",", rung.Failed));
+        Assert.Equal(10m, rung.Interest);
+        var interruption = deep.Report.Candidates.Single(candidate => candidate.StoryletId == "frame.camera.plant");
+        Assert.True(interruption.Eligible, string.Join(",", interruption.Failed));
+        Assert.DoesNotContain(StoryletSelector.EscalationReservedFailure, interruption.Failed);
+        Assert.Equal(100m, interruption.Interest);
+
+        // Just below the ceiling the cadence still applies, so the bound is the band's edge and not "never reserve".
+        var below = Select(
+            [ladder, watch],
+            new SceneSelectionContext(IsOpen: true, PairTogether: true, GapActive: false)
+            {
+                BeatsInScene = 6,
+                LadderDepth = 4,
+            });
+        var reservedInterruption = below.Report.Candidates.Single(candidate => candidate.StoryletId == "frame.camera.plant");
+        Assert.False(reservedInterruption.Eligible);
+        Assert.Contains(StoryletSelector.EscalationReservedFailure, reservedInterruption.Failed);
+        Assert.Equal("ladder.5b", below.Result!.Storylet.Id);
+    }
+
+    [Fact]
+    public void Finish_CanWinOnceTheLadderIsAtTheBandCeiling()
+    {
+        // FIX 2's second proof. At/above the band the finish keeps FinishAtCeilingInterestMultiplier x its interest and
+        // nothing is reserved, so the finish is drawable on the very cadence that used to force the rung. Before the
+        // change the same beat excluded the finish with `escalation:reserved` (measured on the real pack: beats 21 and 24
+        // of the seed-7 scripted night recorded finish.manual.her / finish.manual.him as `escalation:reserved`).
+        var ladder = Synthetic("ladder.5b", ["ladder", "agenda:intimacy"], ["wife", "other"], interest: "10");
+        var finish = Synthetic("finish.grinding", ["finish", "agenda:intimacy"], ["wife", "other"], interest: "10");
+
+        var deep = Select(
+            [ladder, finish],
+            new SceneSelectionContext(IsOpen: true, PairTogether: true, GapActive: false)
+            {
+                BeatsInScene = 6,
+                LadderDepth = 5,
+            });
+
+        var finishRow = deep.Report.Candidates.Single(candidate => candidate.StoryletId == "finish.grinding");
+        Assert.True(finishRow.Eligible, string.Join(",", finishRow.Failed));
+        Assert.Equal(10m * StoryletSelector.FinishAtCeilingInterestMultiplier, finishRow.Interest);
+        Assert.DoesNotContain(StoryletSelector.EscalationReservedFailure, finishRow.Failed);
+        var rung = deep.Report.Candidates.Single(candidate => candidate.StoryletId == "ladder.5b");
+
+        // It is not merely eligible: it out-weighs the rung and wins most draws, so the sweep is not one lucky seed.
+        Assert.True(finishRow.Salience > rung.Salience, $"finish {finishRow.Salience} <= rung {rung.Salience}");
+        var wins = 0;
+        for (ulong seed = 1; seed <= 20; seed++)
+        {
+            var outcome = Select(
+                [ladder, finish],
+                new SceneSelectionContext(IsOpen: true, PairTogether: true, GapActive: false)
+                {
+                    BeatsInScene = 6,
+                    LadderDepth = 5,
+                },
+                seed: seed);
+            if (string.Equals(outcome.Result!.Storylet.Id, "finish.grinding", StringComparison.Ordinal))
+            {
+                wins++;
+            }
+        }
+
+        Assert.True(wins >= 12, $"the finish won {wins} of 20 deep draws (bar >= 12)");
+
+        // Below the ceiling the reservation still owns the beat: exactly ONE escalation candidate survives it. With both
+        // at the same salience the ordinal-id tie-break picks the finish here, and the rung is the excluded one — the
+        // point is that the beat is forced to a single escalation candidate rather than drawn.
+        var below = Select(
+            [ladder, finish],
+            new SceneSelectionContext(IsOpen: true, PairTogether: true, GapActive: false)
+            {
+                BeatsInScene = 6,
+                LadderDepth = 4,
+            });
+        var belowRung = below.Report.Candidates.Single(candidate => candidate.StoryletId == "ladder.5b");
+        var belowFinish = below.Report.Candidates.Single(candidate => candidate.StoryletId == "finish.grinding");
+        Assert.Equal(1, new[] { belowRung, belowFinish }.Count(candidate => candidate.Eligible));
+        Assert.Equal(10m, belowFinish.Interest);
+        Assert.Contains(StoryletSelector.EscalationReservedFailure, belowRung.Failed);
+    }
+
+    [Theory]
+    [InlineData("1a", 1)]
+    [InlineData("5a", 5)]
+    [InlineData("8g", 8)]
+    [InlineData("attempted", 0)]
+    [InlineData(null, 0)]
+    public void LadderDepth_IsTheDeepestLandedRungsOrdinal(string? code, int expected)
+        => Assert.Equal(expected, SceneSelectionContext.LadderRungOf(code));
+
+    private static StoryletEntry LoadStorylet(string entryId)
+    {
+        var entry = ContentPackFormat.ReadEntry(File.ReadAllText(Path.Combine(
+            TestRepositoryRoot.Find(), "content", "drama", "Storylet", entryId + ".md")));
+        var payload = PayloadSchemaValidator.Validate(entry.Kind, entry.EntryId, entry.PayloadJson);
+        return new StoryletEntry(entry.EntryId, 1, Assert.IsType<Storylet>(payload));
+    }
+
+    private static StoryletEntry Synthetic(
+        string id,
+        IReadOnlyList<string> tags,
+        IReadOnlyList<string> roles,
+        IReadOnlyList<StoryletCheck>? checks = null,
+        bool world = false,
+        string interest = "10")
+        => DramaFixtures.MakeStorylet(
+            id,
+            initiatorRole: world ? null : "wife",
+            world: world,
+            interest: interest,
+            tags: tags,
+            checks: checks,
+            roles: [.. roles.Select((role, index) => DramaFixtures.Role(role, order: index))]);
+
+    private static SceneThreadState StateFor(string kind, int beat)
+        => new(new LiveSceneThread(kind, 1, "becky", "dean", "ken", 1, beat), null);
+
+    private static Fact ThreadFact(string id, string factType, string kind, int step, decimal scene, string? reason = null)
+        => Fact(
+            id,
+            factType,
+            step,
+            [("a", (object)"becky"), ("b", (object)"dean"), ("kind", (object)kind), ("scene", (object)scene)],
+            reason);
+
+    private static Fact Fact(string id, string factType, int step, (string Key, object Value)[] args, string? reason = null)
+    {
+        var values = new SortedDictionary<string, object>(StringComparer.Ordinal);
+        foreach (var arg in args)
+        {
+            values[arg.Key] = arg.Value;
+        }
+
+        if (reason is not null)
+        {
+            values["reason"] = reason;
+        }
+
+        return new Fact(id, factType, values, "Engine", "Private", true, 1200, step, false, null, null);
+    }
+
+    private static SortedDictionary<string, string> Bindings()
+        => new(StringComparer.Ordinal)
+        {
+            ["wife"] = "becky",
+            ["other"] = "dean",
+            ["husband"] = "ken",
+        };
+
+    private static SelectionOutcome Select(
+        IReadOnlyList<StoryletEntry> storylets,
+        SceneSelectionContext? scene = null,
+        SceneThreadState? stateForThread = null,
+        ulong seed = 42UL)
+    {
+        var agents = new List<AgentRuntime>
+        {
+            DramaFixtures.Agent("becky", "wife", arousal: 20),
+            DramaFixtures.Agent("dean", "other"),
+            DramaFixtures.Agent("ken", "husband"),
+        };
+        var state = DramaFixtures.State(agents: agents);
+        var view = DramaFixtures.View(state);
+        var intentions = IntentionCalculator.Compute(agents, storylets, view);
+
+        return StoryletSelector.TrySelect(new SelectionRequest(
+            storylets,
+            agents,
+            intentions,
+            view,
+            new SortedDictionary<string, Cooldown>(StringComparer.Ordinal),
+            Array.Empty<BoundaryRuleEntry>(),
+            Array.Empty<TendencyBundleEntry>(),
+            DramaFixtures.Settings(),
+            1m,
+            new IntensityWindow(1, 5),
+            DramaFixtures.ScenarioId,
+            null,
+            2,
+            seed,
+            0,
+            0,
+            DramaFixtures.Locations(),
+            scene ?? SceneSelectionContext.None,
+            null,
+            null,
+            null,
+            stateForThread));
+    }
+}

@@ -35,6 +35,13 @@ public sealed record GenesisProposalCoupleContext(string A, string B, IReadOnlyL
 /// <summary>
 /// B-193 8.1 step 7: the allowed sets a proposal is validated against (origin types, fact types, couple types, and
 /// the arrangement). Built from the pinned catalog plus the session settings.
+/// <para>
+/// GENESIS-PROPOSABLE (2026-11-24): <see cref="KnownFactTypeIds"/> is every catalog fact type (used to refuse an unknown
+/// id); <see cref="ProposableFactTypeIds"/> is the subset flagged <c>genesisProposable</c> — the only types the prompt
+/// offers and the only ones <see cref="GenesisSeedAssembler"/> will apply. An engine-bookkeeping or in-scene type is
+/// never proposed by a compliant model; if a model proposes one anyway it is dropped with the non-blocking
+/// <c>GEN-W04</c> warning rather than blocking the start.
+/// </para>
 /// </summary>
 public sealed record GenesisProposalContext(
     IReadOnlyList<string> CastAgentIds,
@@ -42,7 +49,8 @@ public sealed record GenesisProposalContext(
     IReadOnlyList<string> AllowedOriginTypeIds,
     IReadOnlyList<GenesisProposalCoupleContext> Couples,
     IReadOnlyList<string> AllowedArrangements,
-    IReadOnlyList<string> KnownFactTypeIds)
+    IReadOnlyList<string> KnownFactTypeIds,
+    IReadOnlyList<string> ProposableFactTypeIds)
 {
     public static GenesisProposalContext Create(GenesisInput input)
     {
@@ -99,13 +107,23 @@ public sealed record GenesisProposalContext(
             couples.Add(new GenesisProposalCoupleContext(definition.A, definition.B, allowed));
         }
 
+        var proposable = new List<string>();
+        foreach (var pair in input.FactTypes)
+        {
+            if (pair.Value.GenesisProposable)
+            {
+                proposable.Add(pair.Key);
+            }
+        }
+
         return new GenesisProposalContext(
             cast,
             openPairs,
             input.OriginTypes.Keys.ToList(),
             couples,
             [input.Session.Arrangement],
-            input.FactTypes.Keys.ToList());
+            input.FactTypes.Keys.ToList(),
+            proposable);
     }
 }
 
@@ -243,6 +261,11 @@ public static class GenesisProposalValidator
                 violations.Add($"backstory[{i}].factTypeId '{fact.FactTypeId}' is not a catalog fact type.");
             }
 
+            // GENESIS-PROPOSABLE (2026-11-24): a KNOWN but non-proposable type is deliberately NOT a violation. The proposal
+            // is optional narrative seasoning, so an engine-bookkeeping id must not spend the one repair and must not block
+            // the start: GenesisSeedAssembler filters it out before argument validation and reports GEN-W04 (BlocksStart
+            // false). Unknown ids stay violations because they are a model error no filter can map to a catalog type.
+
             if (fact.Args is null)
             {
                 violations.Add($"backstory[{i}].args is required (it may be an empty object).");
@@ -363,6 +386,14 @@ public static class GenesisSeedAssembler
         ArgumentNullException.ThrowIfNull(proposal);
 
         var context = GenesisProposalContext.Create(input);
+
+        // GENESIS-PROPOSABLE (2026-11-24): a proposal is filtered to the history types BEFORE validation. A compliant model
+        // only ever saw the proposable ids (GenesisPromptTemplate), so this is the belt-and-braces half: an engine
+        // bookkeeping id that still arrives is dropped with GEN-W04 (BlocksStart false) and the rest of the proposal is
+        // validated and applied exactly as before.
+        var droppedProposedFacts = new List<GenesisDiagnostic>();
+        proposal = FilterNonProposableBackstory(context, proposal, droppedProposedFacts);
+
         GenesisProposalValidator.EnsureValid(context, proposal);
 
         var seed = draft.Seed;
@@ -409,6 +440,10 @@ public static class GenesisSeedAssembler
         var llmCallId = genesisLlmCallIds.Count == 0 ? null : genesisLlmCallIds[genesisLlmCallIds.Count - 1];
         var backstory = new List<PropositionSeed>(seed.Backstory);
 
+        // GENESIS-TOLERANT (2026-11-22): the proposed backstory is OPTIONAL narrative seasoning, so one malformed item
+        // must not fail step 0. Each item is validated per argument; a failure drops that ONE fact with a named warning
+        // (GEN-W03) and the rest of the proposal is applied. The blocking GEN-007 path stays for the draft itself (an
+        // out-of-range agent dimension, a bad preset range), where the proposed fact is not optional.
         foreach (var pair in input.Setup.Pairs)
         {
             if (pair.OriginTypeId is not null)
@@ -537,9 +572,18 @@ public static class GenesisSeedAssembler
 
         foreach (var fact in proposal.Backstory!)
         {
-            var args = GenesisValues.NormalizeArgs(
-                fact.Args,
-                $"Proposed backstory fact of type '{fact.FactTypeId}'");
+            var owner = $"Proposed backstory fact of type '{fact.FactTypeId}'";
+            if (!GenesisValues.TryNormalizeArgs(fact.Args, owner, out var args, out var reason))
+            {
+                droppedProposedFacts.Add(new GenesisDiagnostic(
+                    "GEN-W03",
+                    "Warning",
+                    reason + " The proposed fact was dropped; the rest of the proposal is accepted.",
+                    "backstory",
+                    false));
+                continue;
+            }
+
             var index = backstory.Count;
             backstory.Add(new PropositionSeed(fact.FactTypeId, args, true, "Backstory"));
             provenance[GenesisDraftBuilder.BackstoryProvenanceKey(index)] =
@@ -614,8 +658,58 @@ public static class GenesisSeedAssembler
         }
 
         assembled = assembled with { Dyads = withHistory };
-        assembled = assembled with { Diagnostics = GenesisDraftBuilder.SeedDiagnostics(input, assembled) };
+        assembled = assembled with
+        {
+            Diagnostics = GenesisDraftBuilder.SeedDiagnostics(input, assembled, droppedProposedFacts),
+        };
         GenesisValidator.Validate(input, assembled, allowOpenPairs: false);
         return assembled;
+    }
+
+    /// <summary>
+    /// GENESIS-PROPOSABLE (2026-11-24): remove the backstory items whose type is a known fact type but NOT
+    /// <c>genesisProposable</c> (engine bookkeeping, or an in-scene event the extraction model writes). Each removal is a
+    /// <c>GEN-W04</c> warning with <c>BlocksStart = false</c>: the operator sees exactly which invented history was
+    /// dropped, and the optional seasoning cannot fail the start. An UNKNOWN id is left in place for the validator to
+    /// refuse — a filter cannot map a typo onto a catalog type.
+    /// </summary>
+    private static GenesisProposal FilterNonProposableBackstory(
+        GenesisProposalContext context,
+        GenesisProposal proposal,
+        List<GenesisDiagnostic> diagnostics)
+    {
+        if (proposal.Backstory is null || proposal.Backstory.Count == 0)
+        {
+            return proposal;
+        }
+
+        var kept = new List<GenesisProposalBackstory>(proposal.Backstory.Count);
+        for (var i = 0; i < proposal.Backstory.Count; i++)
+        {
+            var fact = proposal.Backstory[i];
+            if (fact is null)
+            {
+                kept.Add(fact!);
+                continue;
+            }
+
+            if (context.KnownFactTypeIds.Contains(fact.FactTypeId, StringComparer.Ordinal)
+                && !context.ProposableFactTypeIds.Contains(fact.FactTypeId, StringComparer.Ordinal))
+            {
+                diagnostics.Add(new GenesisDiagnostic(
+                    "GEN-W04",
+                    "Warning",
+                    $"backstory[{i}] proposes fact type '{fact.FactTypeId}', which is not genesis-proposable (it is engine "
+                    + "bookkeeping or an in-scene event, not a character's history). The proposed fact was dropped; the "
+                    + "rest of the proposal is accepted.",
+                    "backstory",
+                    false));
+                continue;
+            }
+
+            kept.Add(fact);
+        }
+
+        return proposal with { Backstory = kept };
     }
 }

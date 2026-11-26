@@ -2,17 +2,17 @@
 kind: TendencyBundle
 entryId: tendency.wife-reawakening
 scope: Global
-title: The Wife's Reawakening
+title: Awakening
 ---
 
 ## Description
-A devoted wife who has been loved but no longer wanted is seen again by another man, and the crack in her loyalty widens into an awakening she never allowed herself.
+Good sex rewrites her — inhibitions fall, risks appeal, her standards drop, and she wants sex, and to make men come, more than she wants anything else.
 
 ## Source
-- legacy: RPThemes#wife-reawakening (family wife-reawakening; used from wife-reawakening)
-- generated: theme-conversion (B-170 A-39 tendency bundle)
+- legacy: RPThemes#theme-model-2026-11-24 (theme wife-reawakening (THEME-MODEL.md §1-§2 and §6))
+- generated: theme-conversion (B-170 THEME-MODEL migration: nine themes)
 
 ## Payload
 ```json
-{"tagWeights":[{"tag":"theme:wife-reawakening","weight":0.5},{"tag":"theme:exhibitionism","weight":-0.3}],"recognizers":["arc.affair"],"scenarioDistinction":"The catalyst is emotional, not physical: she is taken for granted and longs to be desired, and the husband is loving but unseeing rather than cruel."}
+{"tagWeights":[{"tag":"theme:wife-reawakening","weight":0.5},{"tag":"theme:exhibitionism","weight":-0.3}],"recognizers":["arc.affair"],"scenarioDistinction":"A skilled lover gives her good sex and it rewrites her: her inhibitions fall, risks appeal, her standards drop, and she wants sex and to make men come more than she wants anything else. His neglect or poor sex is the cause; after that he is irrelevant. He does not know, or learns too late."}
 ```

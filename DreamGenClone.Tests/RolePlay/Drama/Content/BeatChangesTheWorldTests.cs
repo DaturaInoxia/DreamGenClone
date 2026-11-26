@@ -433,11 +433,20 @@ public sealed class BeatChangesTheWorldTests
         {
             var reconciliation = verification.RootElement.GetProperty("reconciliation");
             Assert.Equal(0, reconciliation.GetProperty("violations").GetArrayLength());
-            var deviation = Assert.Single(reconciliation.GetProperty("deviations").EnumerateArray());
-            Assert.Equal(
-                "proseAddition",
-                deviation.GetProperty("evidence").GetString()!.Split(':')[0]);
-            Assert.Contains("desire-spoken", deviation.GetProperty("evidence").GetString()!, StringComparison.Ordinal);
+            // D-029 (2026-11-28): the deviations are now the addition PLUS whatever the place observer records. This
+            // fixture's scene is written in the guest room while the beat's plan says the hallway, so the scene-relocation
+            // check correctly journals DRAMA-STG-022 beside the addition. The assertion is about the ADDITION, so it names
+            // it instead of assuming it is alone.
+            var deviations = reconciliation.GetProperty("deviations").EnumerateArray().ToList();
+            var addition = Assert.Single(deviations, deviation =>
+                deviation.GetProperty("evidence").GetString()!.StartsWith("proseAddition", StringComparison.Ordinal));
+            Assert.Contains("desire-spoken", addition.GetProperty("evidence").GetString()!, StringComparison.Ordinal);
+            Assert.All(
+                deviations.Where(deviation => !deviation.GetProperty("evidence").GetString()!
+                    .StartsWith("proseAddition", StringComparison.Ordinal)),
+                deviation => Assert.True(
+                    deviation.GetProperty("evidence").GetString()!.StartsWith("DRAMA-STG-022", StringComparison.Ordinal),
+                    deviation.GetProperty("evidence").GetString()));
         }
 
         var record = await db.Sessions.GetSessionAsync(created.SessionId, CancellationToken.None);

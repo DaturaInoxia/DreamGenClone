@@ -81,8 +81,11 @@ public sealed class DepartureStarvationTests
             $"{prologue.FailureCode}: {prologue.FailureMessage}");
 
         var afterPrologue = await harness.Replayer.ReplayToAsync(live.SessionId, prologue.StepIndex);
-        Assert.Equal("guest-room", afterPrologue.State.Agents[BeckyAgent].LocationId);
-        Assert.Equal("guest-room", afterPrologue.State.Agents[KenAgent].LocationId);
+        // STEP 1 — THE PARTY AS CONCURRENT ARENAS (2026-11-23): the prologue is the DOORSTEP now, so the couple stays in
+        // the hall instead of the guest room. The assertion's claim is unchanged — the principals stay exactly where the
+        // prologue put them, and the bare departure moved nobody — only the authored start place moved.
+        Assert.Equal("hallway", afterPrologue.State.Agents[BeckyAgent].LocationId);
+        Assert.Equal("hallway", afterPrologue.State.Agents[KenAgent].LocationId);
 
         // The prose movement was refused by name, not silently ignored, and the fact itself still committed.
         var step = (await db.Journal.LoadCommittedStepsAsync(live.SessionId))
@@ -96,16 +99,23 @@ public sealed class DepartureStarvationTests
                 rejection => Assert.Equal("DRAMA-PRES-006", rejection.GetProperty("code").GetString()));
         }
 
-        // The next beat's eligibility report is the live shape's answer: a cast beat binding the principals is
-        // selectable again, and the bare departure left no role off stage for it.
+        // The next beat's eligibility report is the live shape's answer. STEP 1 - THE PARTY AS CONCURRENT ARENAS
+        // (2026-11-23): the arrival owns the next ordinary beat (its `content:arrival` reservation), so the claim is that
+        // the ARRIVAL is eligible — the principals can be staged — and that a cast beat binding them is displaced by
+        // `arrival:reserved` alone, i.e. fully eligible and waiting one beat.
         var next = await harness.Orchestrator.PlayStepAsync(DramaStepRequest.Continue(live.SessionId));
         Assert.True(next.Status == DramaStepStatus.Committed, $"{next.FailureCode}: {next.FailureMessage}");
         var report = await LoadEligibilityAsync(db, live.SessionId, next.StepIndex);
-        Assert.NotEmpty(CastCandidates(report));
+        var arrival = Assert.Single(
+            report.Candidates, candidate => string.Equals(candidate.StoryletId, "world.join-the-party", StringComparison.Ordinal));
+        Assert.True(arrival.Eligible, "the arrival beat must be eligible once the principals are on stage: "
+            + string.Join(",", arrival.Failed));
         Assert.Contains(
-            CastCandidates(report),
-            candidate => candidate.Bindings.Values.Contains(BeckyAgent, StringComparer.Ordinal)
-                || candidate.Bindings.Values.Contains(KenAgent, StringComparer.Ordinal));
+            report.Candidates,
+            candidate => candidate.Failed.Count == 1
+                && string.Equals(candidate.Failed[0], StoryletSelector.ArrivalReservedFailure, StringComparison.Ordinal)
+                && (candidate.Bindings.Values.Contains(BeckyAgent, StringComparer.Ordinal)
+                    || candidate.Bindings.Values.Contains(KenAgent, StringComparer.Ordinal)));
     }
 
     /// <summary>
@@ -127,8 +137,10 @@ public sealed class DepartureStarvationTests
             $"{prologue.FailureCode}: {prologue.FailureMessage}");
 
         var afterPrologue = await harness.Replayer.ReplayToAsync(live.SessionId, prologue.StepIndex);
-        Assert.Equal("guest-room", afterPrologue.State.Agents[BeckyAgent].LocationId);
-        Assert.Equal("guest-room", afterPrologue.State.Agents[KenAgent].LocationId);
+        // STEP 1 — THE PARTY AS CONCURRENT ARENAS (2026-11-23): the doorstep prologue puts them in the hall; the
+        // principals still stay exactly where the prologue put them (the off-stage claim was refused).
+        Assert.Equal("hallway", afterPrologue.State.Agents[BeckyAgent].LocationId);
+        Assert.Equal("hallway", afterPrologue.State.Agents[KenAgent].LocationId);
 
         // The prose movement was refused by name, not silently ignored, and the fact itself still committed.
         var step = (await db.Journal.LoadCommittedStepsAsync(live.SessionId))
@@ -148,19 +160,27 @@ public sealed class DepartureStarvationTests
             string.Equals(fact.FactTypeId, "moved", StringComparison.Ordinal)
             && string.Equals(fact.Provenance, "Prose", StringComparison.Ordinal)));
 
-        // The next beat's eligibility report is the live shape's answer: a cast beat binding the principals is
-        // selectable again. The live step-14 state had 0 cast-eligible storylets; this is the "after" measurement.
+        // The next beat's eligibility report is the live shape's answer. STEP 1 - THE PARTY AS CONCURRENT ARENAS
+        // (2026-11-23): the next ordinary beat is the ARRIVAL (the `content:arrival` reservation owns the beat until the
+        // three have been in one room), so the claim is stronger and exact — the arrival is ELIGIBLE (the principals are
+        // on stage and can be staged), and a cast beat binding Becky is displaced by `arrival:reserved` ONLY, i.e. it was
+        // fully eligible and is waiting for the next beat. Before the fix the live step-14 state had 0 cast-eligible
+        // storylets at all.
         var next = await harness.Orchestrator.PlayStepAsync(DramaStepRequest.Continue(live.SessionId));
         Assert.True(next.Status == DramaStepStatus.Committed, $"{next.FailureCode}: {next.FailureMessage}");
         var report = await LoadEligibilityAsync(db, live.SessionId, next.StepIndex);
         var counts = Summarize(report);
         _output.WriteLine("after the fix (live moved/off-stage prologue, refused): " + counts);
-        Assert.True(counts.CastEligible > 0, "no cast storylet is eligible after the off-stage prose was refused: "
-            + counts);
+        var arrival = Assert.Single(
+            report.Candidates, candidate => string.Equals(candidate.StoryletId, "world.join-the-party", StringComparison.Ordinal));
+        Assert.True(arrival.Eligible, "the arrival beat must be eligible once the principals are on stage: "
+            + string.Join(",", arrival.Failed));
         Assert.Contains(
-            CastCandidates(report),
-            candidate => candidate.Bindings.Values.Contains(BeckyAgent, StringComparer.Ordinal)
-                || candidate.Bindings.Values.Contains(KenAgent, StringComparer.Ordinal));
+            report.Candidates,
+            candidate => candidate.Failed.Count == 1
+                && string.Equals(candidate.Failed[0], StoryletSelector.ArrivalReservedFailure, StringComparison.Ordinal)
+                && (candidate.Bindings.Values.Contains(BeckyAgent, StringComparer.Ordinal)
+                    || candidate.Bindings.Values.Contains(KenAgent, StringComparer.Ordinal)));
     }
 
     /// <summary>
@@ -254,7 +274,9 @@ public sealed class DepartureStarvationTests
             db,
             "test.evacuate.becky",
             TestGuardArcId,
-            "guest-room",
+            // STEP 1 - THE PARTY AS CONCURRENT ARENAS (2026-11-23): the prologue opens in the HALL now (the doorstep),
+            // so the evacuation storylet declares the place the wife actually starts in.
+            "hallway",
             DepartOffStage(BeckyAgent));
         var live = await CreateSessionAsync(db, seed: 1313, fact: null);
         var harness = live.Harness;

@@ -397,6 +397,30 @@ public sealed class DramaSessionCreationTests
     }
 
     [Fact]
+    public void DramaSessionOptions_RendersTheNoteInsteadOfTheTable_WhenTheScenarioDeclaresNoThemes()
+    {
+        // THEME-MODEL MIGRATION (2026-11-24): the create screen no longer offers a tendency table for a scenario that
+        // declares none (the Party now declares none). The empty list is the model's default, so the screen says so and
+        // shows nothing to choose; a scenario that DOES declare a lean shows it as an optional nudge, never a choice.
+        var source = ReadShared("DramaSessionOptions.razor");
+
+        Assert.Contains("Themes emerge from the cast; there is nothing to choose.", source, StringComparison.Ordinal);
+        Assert.Contains("if (_tendencies.Count == 0)", source, StringComparison.Ordinal);
+        Assert.Contains("Theme <span class=\"badge bg-secondary\">Optional</span>", source, StringComparison.Ordinal);
+        Assert.Contains("Theme influence <span class=\"badge bg-secondary\">Optional</span>", source, StringComparison.Ordinal);
+        Assert.Contains("never gates a theme", source, StringComparison.Ordinal);
+
+        // The table lives ONLY in the else branch: the empty branch is a note and no table.
+        var emptyBranchStart = source.IndexOf("if (_tendencies.Count == 0)", StringComparison.Ordinal);
+        Assert.True(emptyBranchStart >= 0, "the empty-tendency branch is missing");
+        var emptyBranchEnd = source.IndexOf("else", emptyBranchStart, StringComparison.Ordinal);
+        Assert.True(emptyBranchEnd > emptyBranchStart, "the empty-tendency branch has no else");
+        var emptyBranch = source[emptyBranchStart..emptyBranchEnd];
+        Assert.DoesNotContain("<table", emptyBranch, StringComparison.Ordinal);
+        Assert.DoesNotContain("OnTendencyWeightChanged", emptyBranch, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void DramaSessionOptions_CreatesTheSessionAndRoutesToGenesis()
     {
         var source = ReadShared("DramaSessionOptions.razor");
@@ -425,6 +449,153 @@ public sealed class DramaSessionCreationTests
         Assert.Contains("_currentStep == 2 && _engineChoice != RolePlayEngineKind.Drama", page, StringComparison.Ordinal);
         Assert.Contains("_currentStep == 3 && _engineChoice != RolePlayEngineKind.Drama", page, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task LoadOptions_OffersPerCharacterPresets_FilteredByRole()
+    {
+        var options = await DramaSessionCreation.LoadOptionsAsync(SeedStoreWithPresets(), Scenario());
+
+        var becky = options.CastPresets.Single(character => character.AgentId == GenesisTestData.Becky);
+        Assert.Contains(becky.Personality, preset => preset.PresetId == "wife.devoted");
+        Assert.Contains(becky.Personality, preset => preset.PresetId == "wife.reserved");
+        Assert.DoesNotContain(becky.Personality, preset => preset.PresetId == "husband.caring");
+        Assert.Contains(becky.SexualSelf, preset => preset.PresetId == "sexself.high-libido");
+        Assert.All(becky.Personality, preset => Assert.False(string.IsNullOrWhiteSpace(preset.Label)));
+
+        var ken = options.CastPresets.Single(character => character.AgentId == GenesisTestData.Ken);
+        Assert.Contains(ken.Personality, preset => preset.PresetId == "husband.caring");
+        Assert.DoesNotContain(ken.Personality, preset => preset.PresetId == "wife.devoted");
+    }
+
+    [Fact]
+    public async Task BuildSettings_RecordsTheChosenPresets_AndLeavesTheOthersToGenesis()
+    {
+        var options = await DramaSessionCreation.LoadOptionsAsync(SeedStoreWithPresets(), Scenario());
+        var overrides = new SortedDictionary<string, SessionPresetOverride>(StringComparer.Ordinal)
+        {
+            [GenesisTestData.Becky] = new SessionPresetOverride("wife.reserved", "sexself.high-libido"),
+            [GenesisTestData.Ken] = new SessionPresetOverride(null, "sexself.balanced"),
+        };
+
+        var settings = DramaSessionCreation.BuildSettings(
+            options,
+            tendencyInfluence: 0.5m,
+            crossingPropensityScale: 1m,
+            intensityFloor: 2,
+            intensityCeiling: 5,
+            intensityPin: null,
+            tendencies: options.Tendencies,
+            castControl: options.AgentControl,
+            personaAgentId: GenesisTestData.Ken,
+            arrangement: "none",
+            genesisMode: GenesisMode.Review,
+            autoPlay: false,
+            presetOverrides: overrides);
+
+        Assert.NotNull(settings.PresetOverrides);
+        var becky = settings.PresetOverrides![GenesisTestData.Becky];
+        Assert.Equal("wife.reserved", becky.PersonalityPresetId);
+        Assert.Equal("sexself.high-libido", becky.SexualSelfPresetId);
+        var ken = settings.PresetOverrides[GenesisTestData.Ken];
+        Assert.Null(ken.PersonalityPresetId);
+        Assert.Equal("sexself.balanced", ken.SexualSelfPresetId);
+        Assert.DoesNotContain(GenesisTestData.Dean, settings.PresetOverrides.Keys);
+    }
+
+    [Fact]
+    public async Task BuildSettings_RejectsAPresetTheCastMemberCannotChoose()
+    {
+        var options = await DramaSessionCreation.LoadOptionsAsync(SeedStoreWithPresets(), Scenario());
+        var overrides = new SortedDictionary<string, SessionPresetOverride>(StringComparer.Ordinal)
+        {
+            [GenesisTestData.Becky] = new SessionPresetOverride("husband.caring", null),
+        };
+
+        var ex = Assert.Throws<DramaConfigurationException>(() => DramaSessionCreation.BuildSettings(
+            options,
+            tendencyInfluence: 0.5m,
+            crossingPropensityScale: 1m,
+            intensityFloor: 2,
+            intensityCeiling: 5,
+            intensityPin: null,
+            tendencies: options.Tendencies,
+            castControl: options.AgentControl,
+            personaAgentId: GenesisTestData.Ken,
+            arrangement: "none",
+            genesisMode: GenesisMode.Review,
+            autoPlay: false,
+            presetOverrides: overrides));
+
+        Assert.Equal("DRAMA-CFG-002", ex.Code);
+        Assert.Contains("husband.caring", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("wife", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DramaSessionOptions_OffersThePerCharacterPresetPickers()
+    {
+        var source = ReadShared("DramaSessionOptions.razor");
+
+        Assert.Contains("Character presets", source, StringComparison.Ordinal);
+        Assert.Contains("_options.CastPresets", source, StringComparison.Ordinal);
+        Assert.Contains("Personality preset", source, StringComparison.Ordinal);
+        Assert.Contains("Sexual-self preset", source, StringComparison.Ordinal);
+        Assert.Contains("OnPersonalityPresetChanged", source, StringComparison.Ordinal);
+        Assert.Contains("OnSexualSelfPresetChanged", source, StringComparison.Ordinal);
+        Assert.Contains("(Genesis draws)", source, StringComparison.Ordinal);
+        Assert.Contains("BuildPresetOverrides()", source, StringComparison.Ordinal);
+    }
+
+    private static FakeDramaCatalogStore SeedStoreWithPresets()
+    {
+        var store = SeedStore();
+        foreach (var (entryId, roleId) in new[]
+                 {
+                     ("role.wife", "wife"),
+                     ("role.husband", "husband"),
+                     ("role.other-man", "other"),
+                     ("role.background", "background"),
+                 })
+        {
+            store.AddCurrent(
+                CatalogKinds.RoleDefinition,
+                entryId,
+                "Global",
+                Payload(new RoleDefinition(roleId, [], [], [], [])));
+        }
+
+        store.AddCurrent(
+            CatalogKinds.CharacterPreset,
+            "wife.devoted",
+            "Global",
+            Payload(Preset(PresetLayer.Personality, ["role.wife"])));
+        store.AddCurrent(
+            CatalogKinds.CharacterPreset,
+            "wife.reserved",
+            "Global",
+            Payload(Preset(PresetLayer.Personality, ["role.wife"])));
+        store.AddCurrent(
+            CatalogKinds.CharacterPreset,
+            "husband.caring",
+            "Global",
+            Payload(Preset(PresetLayer.Personality, ["role.husband"])));
+        store.AddCurrent(
+            CatalogKinds.CharacterPreset,
+            "sexself.balanced",
+            "Global",
+            Payload(Preset(PresetLayer.SexualSelf, [])));
+        store.AddCurrent(
+            CatalogKinds.CharacterPreset,
+            "sexself.high-libido",
+            "Global",
+            Payload(Preset(PresetLayer.SexualSelf, [])));
+        return store;
+    }
+
+    private static string Payload<T>(T payload) => JsonSerializer.Serialize(payload, DramaJson.Options);
+
+    private static CharacterPreset Preset(PresetLayer layer, IReadOnlyList<string> roles)
+        => new(layer, roles, [], null, null, null, null, null, null, null);
 
     private static FakeDramaCatalogStore SeedStore(Func<ScenarioSetup>? setup = null, bool includeSetup = true)
     {

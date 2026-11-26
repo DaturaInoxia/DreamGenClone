@@ -113,7 +113,10 @@ public static class IntentionCalculator
 
             foreach (var agent in sortedAgents)
             {
-                if (!string.Equals(agent.Role, initiatorRole, StringComparison.Ordinal))
+                // MULTIPLE OTHER MEN (2026-11-23): a storylet initiated by `other` is an intention ANY other man can
+                // hold; the pool rule is shared with the role binder so the two stages can never disagree about who is
+                // eligible to act.
+                if (!DramaRoles.SlotMatches(initiatorRole, agent.Role))
                 {
                     continue;
                 }

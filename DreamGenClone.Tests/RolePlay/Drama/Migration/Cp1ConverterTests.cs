@@ -4,6 +4,7 @@ using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Infrastructure.Configuration;
 using DreamGenClone.Infrastructure.Persistence;
+using DreamGenClone.Infrastructure.RolePlay;
 using DreamGenClone.Infrastructure.RolePlay.Drama.Catalog;
 using DreamGenClone.Infrastructure.RolePlay.Drama.Migration;
 using Microsoft.Data.Sqlite;
@@ -456,6 +457,33 @@ internal sealed class MigrationTestDb : IAsyncDisposable
         return new MigrationTestDb(dbPath);
     }
 
+    /// <summary>
+    /// Seeds the finish sub-system's legacy rows (FINISH-SYSTEM-DESIGN S1): the 16 locations, 6 facial types, 8
+    /// receptivity levels, 3 control levels, 7 transition actions and 25 positions. They live in the RPThemeService's
+    /// supplemental schema and its own seed services rather than in SqlitePersistence, so a fixture that only initialises
+    /// persistence has none of the six tables — and <c>FinishVocabularyConverter</c> refuses to convert a database whose
+    /// finish vocabulary is missing rather than shipping an incomplete pack. This seeds them exactly the way the app does,
+    /// which is what makes the whole-pack conversion test cover the finish vocabulary too.
+    /// </summary>
+    public async Task SeedFinishVocabularyAsync()
+    {
+        var options = Options.Create(new PersistenceOptions { ConnectionString = ConnectionString });
+        var themeService = new RPThemeService(options, NullLogger<RPThemeService>.Instance);
+
+        await new RPFinishLocationSeedService(themeService, NullLogger<RPFinishLocationSeedService>.Instance)
+            .SeedDefaultsAsync();
+        await new RPFinishFacialTypeSeedService(themeService, NullLogger<RPFinishFacialTypeSeedService>.Instance)
+            .SeedDefaultsAsync();
+        await new RPFinishReceptivityLevelSeedService(themeService, NullLogger<RPFinishReceptivityLevelSeedService>.Instance)
+            .SeedDefaultsAsync();
+        await new RPFinishHisControlLevelSeedService(themeService, NullLogger<RPFinishHisControlLevelSeedService>.Instance)
+            .SeedDefaultsAsync();
+        await new RPFinishTransitionActionSeedService(themeService, NullLogger<RPFinishTransitionActionSeedService>.Instance)
+            .SeedDefaultsAsync();
+        await new RPPositionSeedService(themeService, NullLogger<RPPositionSeedService>.Instance)
+            .SeedDefaultsAsync();
+    }
+
     public SqliteConnection OpenConnection() => new(ConnectionString);
 
     public async Task SeedAsync()
@@ -559,7 +587,7 @@ internal sealed class MigrationTestDb : IAsyncDisposable
             VALUES (
                 'a3f6e87d-a6b0-4161-9888-efec7db35039',
                 'The Party',
-                '{"Id":"a3f6e87d-a6b0-4161-9888-efec7db35039","Name":"The Party","OpeningGuidanceText":"Introduce the characters and the situation; state the marriage as it currently is.","Characters":[{"Id":"4a3e7417-119a-4a86-a1b0-2284f9032d0b","Name":"Becky","Role":"Wife","TemplateId":"de351eb3-69d3-421a-a762-79ae8ee183ed","Description":"The wife.","PhysicalAttributes":{},"BaseStats":{"Desire":40,"Restraint":85,"Dominance":45,"Loyalty":95,"SelfRespect":80}},{"Id":"a9e0782a-137e-4016-8e9c-d99fdc16a94e","Name":"Dean","Role":"OtherMan","TemplateId":"a4894571-2513-4063-9e16-ef8c4f8134ed","Description":"The other man.","PhysicalAttributes":{},"BaseStats":{"Desire":70,"Restraint":85,"Dominance":90,"Loyalty":15,"SelfRespect":90}},{"Id":"e5043e83-e414-4ced-9f79-239623df0ab3","Name":"Ken","Role":"Husband","TemplateId":"51923303-fe6a-4e65-a657-bfa1b5995f71","Description":"The husband.","PhysicalAttributes":{},"BaseStats":{"Desire":80,"Restraint":35,"Dominance":55,"Loyalty":65,"SelfRespect":50}}],"Openings":[{"Id":"991d04ca-94f1-4c96-8c70-d82f8da04e80","Title":"Arrival","Text":"The husband and wife have just arrived at the party house. They are in the upstairs guest room putting their things away. It is still early; the party has not started yet.","LocationId":null}]}',
+                '{"Id":"a3f6e87d-a6b0-4161-9888-efec7db35039","Name":"The Party","OpeningGuidanceText":"Introduce the characters and the situation; state the marriage as it currently is.","Characters":[{"Id":"4a3e7417-119a-4a86-a1b0-2284f9032d0b","Name":"Becky","Role":"Wife","TemplateId":"de351eb3-69d3-421a-a762-79ae8ee183ed","Description":"The wife.","PhysicalAttributes":{},"BaseStats":{"Desire":40,"Restraint":85,"Dominance":45,"Loyalty":95,"SelfRespect":80}},{"Id":"a9e0782a-137e-4016-8e9c-d99fdc16a94e","Name":"Dean","Role":"OtherMan","TemplateId":"a4894571-2513-4063-9e16-ef8c4f8134ed","Description":"The other man.","PhysicalAttributes":{},"BaseStats":{"Desire":70,"Restraint":85,"Dominance":90,"Loyalty":15,"SelfRespect":90}},{"Id":"e5043e83-e414-4ced-9f79-239623df0ab3","Name":"Ken","Role":"Husband","TemplateId":"51923303-fe6a-4e65-a657-bfa1b5995f71","Description":"The husband.","PhysicalAttributes":{},"BaseStats":{"Desire":80,"Restraint":35,"Dominance":55,"Loyalty":65,"SelfRespect":50}}],"Locations":[{"Id":"92ae907b-2411-436f-ae99-7637dfefe4ec","Name":"The Den — Other Man''s Overnight Room","Description":"A ground-floor den off the back hall, made up as the other man''s overnight room."},{"Id":"f3d6db69-2ee8-4cf3-938d-f0684e146029","Name":"Bunkie''s — Tiny Cabins on the Property","Description":"Three small sleeping cabins in a row along the tree line behind the house."}],"Openings":[{"Id":"991d04ca-94f1-4c96-8c70-d82f8da04e80","Title":"Arrival","Text":"The husband and wife have just arrived at the party house. They are in the upstairs guest room putting their things away. It is still early; the party has not started yet.","LocationId":null}]}',
                 '2026-11-03T00:00:00Z');
             """);
 

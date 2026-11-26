@@ -129,10 +129,12 @@
                 </div>
             }
 
-            <div class="card mb-3">
-                <div class="card-header fw-semibold">Diagnostics</div>
-                <div class="card-body">
-                    @if (_seed.Diagnostics.Count == 0)
+            <CollapsibleBlock Expandable="@(_seed.Diagnostics.Count > 1)"
+                              CssClass="card mb-3"
+                              SummaryClass="card-header fw-semibold"
+                              BodyClass="card-body"
+                              SummaryText="Diagnostics">
+                @if (_seed.Diagnostics.Count == 0)
                     {
                         <div class="text-muted small">No diagnostics.</div>
                     }
@@ -152,8 +154,7 @@
                             </div>
                         }
                     }
-                </div>
-            </div>
+            </CollapsibleBlock>
 
             <div class="d-flex justify-content-end mb-3">
                 @* Editing a draft never needs a warning-free seed; validation reports the blocked fields on save. *@
@@ -162,29 +163,32 @@
                 </button>
             </div>
 
-            <div class="card mb-3">
-                <div class="card-header d-flex justify-content-between align-items-center">
-                    <span class="fw-semibold">@GenesisReviewSectionInfo.Title(GenesisReviewSection.Agents)</span>
-                    @RerollButton(GenesisReviewSection.Agents)
-                </div>
-                <div class="card-body">
-                    @foreach (var agent in _seed.Agents)
-                    {
-                        <div class="border rounded p-2 mb-3">
-                            <div class="d-flex justify-content-between align-items-start">
-                                <div>
-                                    <span class="fw-semibold">@agent.DisplayName</span>
-                                    <span class="badge text-bg-secondary ms-2">@Labels.Role(agent.Role)</span>
-                                    @if (agent.Principal)
-                                    {
-                                        <span class="badge text-bg-info ms-1">Principal</span>
-                                    }
-                                    else
-                                    {
-                                        <span class="badge text-bg-secondary ms-1">Background</span>
-                                    }
-                                    <div class="small text-muted">@Labels.CharacterDefinition(agent.CharacterDefinitionId)</div>
-                                </div>
+            <CollapsibleBlock Expandable="@(_seed.Agents.Count > 1)"
+                              CssClass="card mb-3"
+                              SummaryClass="card-header"
+                              BodyClass="card-body"
+                              SummaryText="@GenesisReviewSectionInfo.Title(GenesisReviewSection.Agents)"
+                              SummaryExtra="@RerollButton(GenesisReviewSection.Agents)">
+                @foreach (var agent in _seed.Agents)
+                {
+                    <CollapsibleBlock Expandable="@(_seed.Agents.Count > 1)"
+                                      CssClass="border rounded p-2 mb-3"
+                                      SummaryClass="d-flex justify-content-between align-items-start"
+                                      SummaryText="@agent.DisplayName">
+                        <div class="small text-muted mt-1">
+                            <span class="badge text-bg-secondary">@Labels.Role(agent.Role)</span>
+                            @if (agent.Principal)
+                            {
+                                <span class="badge text-bg-info ms-1">Principal</span>
+                            }
+                            else
+                            {
+                                <span class="badge text-bg-secondary ms-1">Background</span>
+                            }
+                            <span class="ms-2">@Labels.CharacterDefinition(agent.CharacterDefinitionId)</span>
+                        </div>
+
+                            <div class="d-flex justify-content-end mt-2">
                                 <div style="min-width: 12rem;">
                                     <label class="form-label small mb-0">Control</label>
                                     <select class="form-select form-select-sm" value="@agent.Control.ToString()"
@@ -200,7 +204,7 @@
                                     <label class="form-label small mb-0">Personality preset</label>
                                     <select class="form-select form-select-sm" value="@agent.PresetRefs.Personality"
                                             @onchange="@(args => OnAgentPresetChanged(agent, PresetLayer.Personality, args))">
-                                        @foreach (var preset in Labels.PresetsForLayer(PresetLayer.Personality))
+                                        @foreach (var preset in Labels.PresetsForLayer(PresetLayer.Personality, agent.Role, agent.PresetRefs.Personality))
                                         {
                                             <option value="@preset.Key">@preset.Value</option>
                                         }
@@ -210,7 +214,7 @@
                                     <label class="form-label small mb-0">Sexual-self preset</label>
                                     <select class="form-select form-select-sm" value="@agent.PresetRefs.SexualSelf"
                                             @onchange="@(args => OnAgentPresetChanged(agent, PresetLayer.SexualSelf, args))">
-                                        @foreach (var preset in Labels.PresetsForLayer(PresetLayer.SexualSelf))
+                                        @foreach (var preset in Labels.PresetsForLayer(PresetLayer.SexualSelf, agent.Role, agent.PresetRefs.SexualSelf))
                                         {
                                             <option value="@preset.Key">@preset.Value</option>
                                         }
@@ -221,7 +225,7 @@
                                     <select class="form-select form-select-sm" value="@(agent.PresetRefs.Circumstance ?? string.Empty)"
                                             @onchange="@(args => OnAgentPresetChanged(agent, PresetLayer.Circumstance, args))">
                                         <option value="">(none)</option>
-                                        @foreach (var preset in Labels.PresetsForLayer(PresetLayer.Circumstance))
+                                        @foreach (var preset in Labels.PresetsForLayer(PresetLayer.Circumstance, agent.Role, agent.PresetRefs.Circumstance))
                                         {
                                             <option value="@preset.Key">@preset.Value</option>
                                         }
@@ -308,22 +312,23 @@
                                     </tbody>
                                 </table>
                             </div>
-                        </div>
-                    }
-                </div>
-            </div>
+                    </CollapsibleBlock>
+                }
+            </CollapsibleBlock>
 
-            <div class="card mb-3">
-                <div class="card-header d-flex justify-content-between align-items-center">
-                    <span class="fw-semibold">@GenesisReviewSectionInfo.Title(GenesisReviewSection.Dyads)</span>
-                    @RerollButton(GenesisReviewSection.Dyads)
-                </div>
-                <div class="card-body">
-                    @foreach (var dyad in _seed.Dyads)
-                    {
-                        <div class="border rounded p-2 mb-3">
-                            <div class="d-flex justify-content-between align-items-start">
-                                <span class="fw-semibold">@AgentName(dyad.A) → @AgentName(dyad.B)</span>
+            <CollapsibleBlock Expandable="@(_seed.Dyads.Count > 1)"
+                              CssClass="card mb-3"
+                              SummaryClass="card-header"
+                              BodyClass="card-body"
+                              SummaryText="@GenesisReviewSectionInfo.Title(GenesisReviewSection.Dyads)"
+                              SummaryExtra="@RerollButton(GenesisReviewSection.Dyads)">
+                @foreach (var dyad in _seed.Dyads)
+                {
+                    <CollapsibleBlock Expandable="@(_seed.Dyads.Count > 1)"
+                                      CssClass="border rounded p-2 mb-3"
+                                      SummaryClass="fw-semibold"
+                                      SummaryText="@(AgentName(dyad.A) + " → " + AgentName(dyad.B))">
+                            <div class="d-flex justify-content-end mt-2">
                                 <div style="min-width: 16rem;">
                                     <label class="form-label small mb-0">Origin type</label>
                                     <select class="form-select form-select-sm" value="@(dyad.OriginTypeId ?? string.Empty)"
@@ -376,26 +381,27 @@
                                     </tbody>
                                 </table>
                             </div>
-                        </div>
-                    }
-                </div>
-            </div>
+                    </CollapsibleBlock>
+                }
+            </CollapsibleBlock>
 
-            <div class="card mb-3">
-                <div class="card-header d-flex justify-content-between align-items-center">
-                    <span class="fw-semibold">@GenesisReviewSectionInfo.Title(GenesisReviewSection.Couples)</span>
-                    @RerollButton(GenesisReviewSection.Couples)
-                </div>
-                <div class="card-body">
+            <CollapsibleBlock Expandable="@(_seed.Couples.Count > 1)"
+                              CssClass="card mb-3"
+                              SummaryClass="card-header"
+                              BodyClass="card-body"
+                              SummaryText="@GenesisReviewSectionInfo.Title(GenesisReviewSection.Couples)"
+                              SummaryExtra="@RerollButton(GenesisReviewSection.Couples)">
                     @if (_seed.Couples.Count == 0)
                     {
                         <div class="text-muted small">The start declares no married couple.</div>
                     }
                     @foreach (var couple in _seed.Couples)
                     {
-                        <div class="border rounded p-2 mb-3">
-                            <div class="fw-semibold">@AgentName(couple.A) &amp; @AgentName(couple.B)</div>
-                            <div class="row g-2 mt-1">
+                        <CollapsibleBlock Expandable="@(_seed.Couples.Count > 1)"
+                                          CssClass="border rounded p-2 mb-3"
+                                          SummaryClass="fw-semibold"
+                                          SummaryText="@(AgentName(couple.A) + " & " + AgentName(couple.B))">
+                            <div class="row g-2 mt-2">
                                 <div class="col-12 col-md-4">
                                     <label class="form-label small mb-0">
                                         Sex-life type
@@ -451,7 +457,7 @@
                             <div class="small text-muted mt-2">
                                 Marriage preset: @Labels.Preset(couple.MarriagePresetRef)
                             </div>
-                        </div>
+                        </CollapsibleBlock>
                     }
 
                     <div class="small fw-semibold mt-2">Climate</div>
@@ -465,12 +471,13 @@
                             @_seed.Climate
                         }
                     </p>
-                </div>
-            </div>
+            </CollapsibleBlock>
 
-            <div class="card mb-3">
-                <div class="card-header fw-semibold">Click matrix</div>
-                <div class="card-body">
+            <CollapsibleBlock Expandable="@(ClickMatrix().Count > 1)"
+                              CssClass="card mb-3"
+                              SummaryClass="card-header fw-semibold"
+                              BodyClass="card-body"
+                              SummaryText="Click matrix">
                     <p class="small text-muted">Display bands only; selection never reads them.</p>
                     <div class="table-responsive">
                         <table class="table table-sm align-middle">
@@ -495,15 +502,14 @@
                             </tbody>
                         </table>
                     </div>
-                </div>
-            </div>
+            </CollapsibleBlock>
 
-            <div class="card mb-3">
-                <div class="card-header d-flex justify-content-between align-items-center">
-                    <span class="fw-semibold">@GenesisReviewSectionInfo.Title(GenesisReviewSection.Reasons)</span>
-                    @RerollButton(GenesisReviewSection.Reasons)
-                </div>
-                <div class="card-body">
+            <CollapsibleBlock Expandable="@(_seed.Reasons.Count > 1)"
+                              CssClass="card mb-3"
+                              SummaryClass="card-header"
+                              BodyClass="card-body"
+                              SummaryText="@GenesisReviewSectionInfo.Title(GenesisReviewSection.Reasons)"
+                              SummaryExtra="@RerollButton(GenesisReviewSection.Reasons)">
                     @if (_seed.Reasons.Count == 0)
                     {
                         <div class="text-muted small">No reason track starts.</div>
@@ -548,28 +554,25 @@
                             </tbody>
                         </table>
                     }
-                </div>
-            </div>
+            </CollapsibleBlock>
 
-            <div class="card mb-3">
-                <div class="card-header d-flex justify-content-between align-items-center">
-                    <span class="fw-semibold">@GenesisReviewSectionInfo.Title(GenesisReviewSection.Arrangement)</span>
-                    @RerollButton(GenesisReviewSection.Arrangement)
-                </div>
-                <div class="card-body">
+            <CollapsibleBlock CssClass="card mb-3"
+                              SummaryClass="card-header"
+                              BodyClass="card-body"
+                              SummaryText="@GenesisReviewSectionInfo.Title(GenesisReviewSection.Arrangement)"
+                              SummaryExtra="@RerollButton(GenesisReviewSection.Arrangement)">
                     <label class="form-label small">Starting arrangement</label>
                     <input type="text" class="form-control form-control-sm" value="@ArrangementValue"
                            @onchange="OnArrangementChanged" />
                     <div class="form-text">Source: @_seed.Arrangement.Source</div>
-                </div>
-            </div>
+            </CollapsibleBlock>
 
-            <div class="card mb-3">
-                <div class="card-header d-flex justify-content-between align-items-center">
-                    <span class="fw-semibold">@GenesisReviewSectionInfo.Title(GenesisReviewSection.Backstory)</span>
-                    @RerollButton(GenesisReviewSection.Backstory)
-                </div>
-                <div class="card-body">
+            <CollapsibleBlock Expandable="@(_seed.Backstory.Count > 1)"
+                              CssClass="card mb-3"
+                              SummaryClass="card-header"
+                              BodyClass="card-body"
+                              SummaryText="@GenesisReviewSectionInfo.Title(GenesisReviewSection.Backstory)"
+                              SummaryExtra="@RerollButton(GenesisReviewSection.Backstory)">
                     <p class="small text-muted">
                         Stated facts carry the Scenario badge; facts the genesis proposal added carry Genesis. Re-rolling
                         the backstory keeps the relationships' values and re-points their history links at the new facts.
@@ -603,8 +606,7 @@
                             }
                         </ol>
                     }
-                </div>
-            </div>
+            </CollapsibleBlock>
         }
     }
 </div>
@@ -921,6 +923,7 @@
     {
         return @<button class="btn btn-sm btn-outline-secondary" type="button"
                         @onclick="@(() => RerollAsync(section))"
+                        @onclick:stopPropagation="true"
                         disabled="@(_busy || _seed?.AcceptedBy is not null)">
             Re-roll this section
         </button>;

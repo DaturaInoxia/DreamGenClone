@@ -34,11 +34,12 @@ internal static class GenesisTestData
             0.5m,
             clickSpread,
             1,
-            new SectionBudgets(1, 1, 1, 1, 1, 1, 1, 1, 1),
+            new SectionBudgets(1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
             new ChannelFormat("[public]", "[covert]", "[private]"),
             [new ModelSeed("DramaGenesis", 0.4m, 0.9m, 2000, "none")],
             new AutoPlay(10),
-            new SessionDefaults(0.5m, 1m, 1, 5, GenesisMode.Review));
+            new SessionDefaults(0.5m, 1m, 1, 5, GenesisMode.Review),
+            CloseExtraction: false);
 
     public static SessionSettings Settings(GenesisMode mode = GenesisMode.Review)
         => new(
@@ -141,13 +142,13 @@ internal static class GenesisTestData
         var reasons = new SortedDictionary<string, ReasonDefinition>(StringComparer.Ordinal);
         if (include)
         {
+            // 2026-11-23: `crossingSupport` is retired with the field (no runtime read it); the fixture no longer supplies one.
             reasons["reason.attention"] = new ReasonDefinition(
                 "wife",
                 "agent(self).need.attention > 0",
                 "agent(self).need.attention <= 0",
                 [],
-                null,
-                "0.5");
+                null);
         }
 
         return reasons;
@@ -204,7 +205,15 @@ internal static class GenesisTestData
             ],
             "none",
             [
-                new LocationDefinition("living-room", "Living room", null, 40m, [], "A room used by the tests."),
+                new LocationDefinition(
+                    "living-room", "Living room", null, 40m, [], "A room used by the tests.",
+                    Surfaces: ["floor", "seat", "wall"],
+                    UndressLimit: "partial",
+                    Facilities: [],
+                    Sound: "muffled",
+                    WalkIn: true,
+                    Opportunity: "some",
+                    OwnerRole: "shared"),
             ],
             [
                 new Presence(Becky, "living-room"),
@@ -225,7 +234,12 @@ internal static class GenesisTestData
             OpeningTitle: "Arrival",
             OpeningText: "The couple has just arrived at the party house, and the party has not started yet.",
             OpeningLocationId: null,
-            OpeningGuidanceText: "Introduce the characters and the situation; state the marriage as it currently is.");
+            OpeningGuidanceText: "Introduce the characters and the situation; state the marriage as it currently is.",
+            Environments:
+            [
+                new ScenarioEnvironment("party", "The party", "high", "critical", "long", "true"),
+            ],
+            DefaultEnvironmentId: "party");
 
     public static TimeframeProfile Timeframe()
         => new(
@@ -233,7 +247,9 @@ internal static class GenesisTestData
             480,
             EndBehavior.Close,
             [],
-            new HistoryWindow(10, 6));
+            new HistoryWindow(10, 6),
+            TimeframeProfile.ChapterUnitNight,
+            1);
 
     private static CharacterPreset PersonalityPreset(string id, string role)
     {

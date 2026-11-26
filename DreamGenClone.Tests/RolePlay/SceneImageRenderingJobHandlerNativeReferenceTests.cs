@@ -22,6 +22,50 @@ namespace DreamGenClone.Tests.RolePlay;
 /// </summary>
 public sealed class SceneImageRenderingJobHandlerNativeReferenceTests
 {
+    /// <summary>
+    /// A seed the caller PINNED is the one the sampler receives AND the one the row records, so the image card's reload
+    /// can put it back into the composer's Seed box.
+    /// </summary>
+    [Fact]
+    public async Task HandleAsync_APinnedSeedIsSentAndRecordedOnTheImageRow()
+    {
+        await using var fixture = new Fixture();
+        var image = fixture.NewImage();
+        image.RenderMode = SceneImageRenderMode.PromptOnly;
+        image.SettingsJson = """{"Seed":424242}""";
+        await fixture.Repository.InsertImageAsync(image);
+
+        var handler = fixture.CreateHandler(new RecordingReferenceClient());
+        await handler.HandleAsync(fixture.JobFor(image), CancellationToken.None);
+
+        Assert.Equal(424242, Assert.Single(fixture.PromptOnlyClient.Seeds));
+        var stored = await fixture.Repository.GetImageAsync(image.Id);
+        Assert.Equal(424242, stored!.Seed);
+    }
+
+    /// <summary>
+    /// A BLANK seed is drawn ONCE by the handler, not inside the client, so the number the sampler used is knowable and
+    /// can be recorded. Drawing it inside the workflow builder is what made every unpinned render unreproducible.
+    /// </summary>
+    [Fact]
+    public async Task HandleAsync_ABlankSeedIsDrawnOnceAndRecordedSoTheImageCanBeReproduced()
+    {
+        await using var fixture = new Fixture();
+        var image = fixture.NewImage();
+        image.RenderMode = SceneImageRenderMode.PromptOnly;
+        image.SettingsJson = "{}";
+        await fixture.Repository.InsertImageAsync(image);
+
+        var handler = fixture.CreateHandler(new RecordingReferenceClient());
+        await handler.HandleAsync(fixture.JobFor(image), CancellationToken.None);
+
+        var sent = Assert.Single(fixture.PromptOnlyClient.Seeds);
+        Assert.NotNull(sent);
+        Assert.True(sent >= 0);
+        var stored = await fixture.Repository.GetImageAsync(image.Id);
+        Assert.Equal(sent, stored!.Seed);
+    }
+
     [Fact]
     public async Task HandleAsync_NativeReferenceWithoutAnyReferences_FailsFastAndNeverCallsAPromptOnlyClient()
     {
@@ -964,6 +1008,10 @@ public sealed class SceneImageRenderingJobHandlerNativeReferenceTests
     {
         public int Calls { get; private set; }
 
+        /// <summary>The seeds the handler submitted, in call order. Null would be the old "draw it inside the client"
+        /// behaviour, which left the number unknowable and therefore unrecordable.</summary>
+        public List<long?> Seeds { get; } = [];
+
         public Task<byte[]?> GenerateAsync(
             ResolvedImageModel model,
             string prompt,
@@ -974,6 +1022,7 @@ public sealed class SceneImageRenderingJobHandlerNativeReferenceTests
             SceneImageGenerationOptions? options = null)
         {
             Calls++;
+            Seeds.Add(seed);
             return Task.FromResult<byte[]?>([1, 2, 3]);
         }
 

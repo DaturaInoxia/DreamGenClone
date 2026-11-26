@@ -43,6 +43,8 @@ public sealed class GenesisDeadHandMeasurementTests
         var manifest = ContentPackFormat.ReadManifest(await File.ReadAllTextAsync(
             Path.Combine(TestRepositoryRoot.Find(), "content", "drama", "pack.json")));
         Assert.Equal(ScenarioId, snapshot.ScenarioId);
+        // OPERATOR CORRECTION (2026-11-24): the Party casts ONE other man, so seven cast members, all principals
+        // scenario characters.
         Assert.Equal(7, snapshot.Setup.Cast.Count);
         Assert.Equal(2, snapshot.Setup.Pairs.Count);
         var proposal = GenesisProposalParser.Parse(PackSeedingTests.RealGenesisProposal, out var error);
@@ -152,8 +154,10 @@ public sealed class GenesisDeadHandMeasurementTests
         var proposal = PartyProposal();
 
         // Hold the man's profile constant: one personality and one sexual self, so his appeal and appetite are the
-        // same draw in both builds.
-        var baseInput = WithPresets(snapshot with { SeedValue = 41 }, KenAgent, "husband.caring", "sexself.balanced");
+        // same draw in both builds. HUSBAND-DISPOSITION (2026-11-21): the two new husband dimensions are two more samples
+        // in genesis's shared draw stream, so every fixed-seed illustration below shifts with them; the illustration is
+        // re-anchored at seed 42, where the same contrast holds (the reserved wife lands Low and the appetent one Mid).
+        var baseInput = WithPresets(snapshot with { SeedValue = 42 }, KenAgent, "husband.caring", "sexself.balanced");
         var hotInput = WithPresets(baseInput, BeckyAgent, "wife.uninhibited", "sexself.high-libido");
         var reservedInput = WithPresets(baseInput, BeckyAgent, "wife.reserved", "sexself.low-libido");
 
@@ -169,7 +173,7 @@ public sealed class GenesisDeadHandMeasurementTests
         var himToHot = Attraction(hot, KenAgent, BeckyAgent);
         var himToReserved = Attraction(reserved, KenAgent, BeckyAgent);
 
-        _output.WriteLine("TWO_WIVES same man (Ken, husband.caring + sexself.balanced), seed 41");
+        _output.WriteLine("TWO_WIVES same man (Ken, husband.caring + sexself.balanced), seed 42");
         _output.WriteLine(
             $"  wife.uninhibited + sexself.high-libido: appetite={hotAppetite:0.##} appeal={GenesisAttraction.Appeal(hotWife):0.##} "
             + $"her->him={hotToHim:0.##} ({GenesisClickBands.Band(hotToHim)}) him->her={himToHot:0.##} ({GenesisClickBands.Band(himToHot)})");

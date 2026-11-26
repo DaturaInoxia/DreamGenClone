@@ -232,6 +232,7 @@ public sealed class SettingAndTimePromptTests
             [],
             [],
             [],
+            [],
             []);
 
         return new ActorView(
@@ -245,7 +246,8 @@ public sealed class SettingAndTimePromptTests
             new SortedDictionary<string, string>(StringComparer.Ordinal) { ["becky"] = "Becky" },
             new SortedDictionary<string, string>(StringComparer.Ordinal),
             DramaFixtures.Setup(),
-            8);
+            8,
+            [new BelievedPresence("ken", "Ken", DramaFixtures.LivingRoom, 100m, PresenceSources.Sight, null, null)]);
     }
 
     private static EngineSettings Engine(SectionBudgets budgets)
@@ -262,7 +264,7 @@ public sealed class SettingAndTimePromptTests
             new AutoPlay(10),
             new SessionDefaults(0.5m, 1m, 1, 5, GenesisMode.Review));
 
-    private static SectionBudgets BigBudgets() => new(8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000);
+    private static SectionBudgets BigBudgets() => new(8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000);
 
     private static IntensityRung Rung()
         => new(

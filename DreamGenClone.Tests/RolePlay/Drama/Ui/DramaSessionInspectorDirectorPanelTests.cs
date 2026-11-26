@@ -156,6 +156,10 @@ public sealed class DramaSessionInspectorDirectorPanelTests
             DramaStepHarness.RenderText,
             DramaStepHarness.VerifierPass,
             DramaStepHarness.ExtractionEmpty,
+            // D-039 (2026-11-26): the checked storylet's outcome LANDED, so the prose gate re-asks an empty extraction
+            // exactly once. The extra answer keeps the script in step with the engine's own call sequence; the panel's
+            // content assertions are untouched.
+            DramaStepHarness.ExtractionEmpty,
             DramaStepHarness.CloseText);
 
         try

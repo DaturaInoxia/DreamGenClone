@@ -214,6 +214,103 @@ public static class CharacterPresetConverter
             new Range(35m, 55m), new Range(55m, 75m), new Range(65m, 85m), new Range(20m, 40m)),
     ];
 
+    // S4 (SCENE-FRAMING DESIGN F.4; AWARENESS-PROFILES-FIT D.7/E.5): the four legacy husband ARCHETYPES are four REGIONS
+    // of the existing dimension space, not four switches. The legacy `HusbandAwarenessProfiles` rows (Aware / Accept /
+    // Voyeur / Particip / Encourag / Risk) are the same table this preset layer ranges, and the four rows become the four
+    // presets below — ranges over `disposition.perceptiveness` (awareness), `compersion` (acceptance + encouragement),
+    // `voyeurism`, `riskTolerance`, `assertiveness` (participation) and `jealousy` (the inverse of acceptance). Nothing in
+    // the engine reads a preset id: genesis SAMPLES these ranges, and the watcher's response is then chosen from the
+    // sampled numbers (WatcherPass), so two sessions of one archetype can take different responses when the draw lands at
+    // different points of the same region. `husband.oblivious` already exists and IS the first row; the other three are
+    // authored here because no shipped preset carried their combination (a Swinger full participant is high-compersion and
+    // LOW-voyeurism, which no stat-derived preset produced). HUSBAND-DISPOSITION adds a fifth point (`husband.yielding`):
+    // the same mechanism, ranged over the two new dimensions so the "wants it for her and takes the sting of it" region
+    // exists without any code branching on it.
+    private sealed record ArchetypeSpec(
+        string PresetId,
+        string BasePresetId,
+        string Description,
+        IReadOnlyList<DimensionRange> Ranges,
+        IReadOnlyList<string> TraitTags,
+        string Role = "role.husband");
+
+    private static readonly IReadOnlyList<ArchetypeSpec> ArchetypeSpecs =
+    [
+        // Curious Observer: aware 85, accept 70, voyeur 80, participate 20, risk 40 — mostly observational.
+        new("husband.observer", "husband.caring", "Curious observer: aware, interested, and mostly watching.",
+            [
+                new DimensionRange("disposition.perceptiveness", 75m, 95m),
+                new DimensionRange("disposition.compersion", 55m, 72m),
+                new DimensionRange("disposition.voyeurism", 70m, 90m),
+                new DimensionRange("disposition.assertiveness", 40m, 60m),
+                new DimensionRange("disposition.riskTolerance", 30m, 50m),
+                new DimensionRange("disposition.jealousy", 25m, 45m),
+                // HUSBAND-DISPOSITION: he leaves the door open, and the mild register is available to him.
+                Hu(10, 30), Ec(25, 45),
+            ],
+            ["observance", "curiosity"]),
+        // Proud Hotwife Partner: aware 95, accept 90, voyeur 85, participate 70, encourage 80, risk 65.
+        new("husband.proud", "husband.confident", "Proud partner: high acceptance, enthusiastic, and not threatened.",
+            [
+                new DimensionRange("disposition.perceptiveness", 85m, 100m),
+                new DimensionRange("disposition.compersion", 75m, 95m),
+                new DimensionRange("disposition.voyeurism", 75m, 95m),
+                new DimensionRange("disposition.assertiveness", 55m, 75m),
+                new DimensionRange("disposition.riskTolerance", 55m, 72m),
+                new DimensionRange("disposition.jealousy", 10m, 30m),
+                // HUSBAND-DISPOSITION: he makes it happen, and watching is the reward — not degradation.
+                Hu(5, 25), Ec(70, 90),
+            ],
+            ["security", "pride"]),
+        // Swinger, Full Participant: aware 100, accept 100, voyeur 10, participate 100, encourage 90, risk 75.
+        new("husband.participant", "husband.confident", "Full participant: fully accepting and taking part, not watching from outside.",
+            [
+                new DimensionRange("disposition.perceptiveness", 85m, 100m),
+                new DimensionRange("disposition.compersion", 85m, 100m),
+                new DimensionRange("disposition.voyeurism", 5m, 25m),
+                new DimensionRange("disposition.assertiveness", 65m, 85m),
+                new DimensionRange("disposition.riskTolerance", 73m, 92m),
+                new DimensionRange("disposition.jealousy", 5m, 20m),
+                // HUSBAND-DISPOSITION: he wants it and joins in, but humiliation is not the register he is in.
+                Hu(10, 30), Ec(60, 80),
+            ],
+            ["participation", "openness"]),
+        // HUSBAND-DISPOSITION (2026-11-21): the fourth husband-side point the two new dimensions need — high
+        // encouragement AND a high humiliation band. The existing four points cover "not in the game" (oblivious),
+        // "watching" (observer), "proud of it" (proud) and "taking part" (participant); none of them is the man who
+        // wants it for her, watches, and takes the sting of it, so their combination is authored here as ranges.
+        new("husband.yielding", "husband.caring", "Yielding partner: wants it for her, watches, and takes the sting of it.",
+            [
+                new DimensionRange("disposition.perceptiveness", 55m, 75m),
+                new DimensionRange("disposition.compersion", 45m, 65m),
+                new DimensionRange("disposition.voyeurism", 70m, 90m),
+                new DimensionRange("disposition.assertiveness", 20m, 40m),
+                new DimensionRange("disposition.riskTolerance", 40m, 60m),
+                new DimensionRange("disposition.jealousy", 30m, 50m),
+                Hu(55, 85), Ec(55, 80),
+            ],
+            ["devotion", "yielding"]),
+        // THE AFFAIR AND THE FLING (2026-11-23): the ONE history profile of THEME-MODEL §4 — "the old flame: history,
+        // nostalgia, the body she knew, the road not taken" (themes 3 and 5). It is an ARCHETYPE of the charmer (the same
+        // region, warmer and slower) rather than a new legacy profile: the personality layer is a region of the dimension
+        // space, and this region's defining fact is not a number at all — it is `lovers-before`, which genesis writes for
+        // a wife/other dyad whose other man carries this preset (see Journal/DyadHistory). That is what makes the Affair
+        // reachable at the Party with the husband in the house: pin the cast (`--other-personality om.old-flame`) and
+        // the night starts with the history in place, in any scenario.
+        new("om.old-flame", "om.charmer", "The old flame: he already knows her, and she already knows him.",
+            [
+                new DimensionRange("disposition.warmth", 60m, 80m),
+                new DimensionRange("disposition.attachment", 45m, 60m),
+                new DimensionRange("disposition.assertiveness", 50m, 70m),
+                new DimensionRange("disposition.jealousy", 20m, 40m),
+                new DimensionRange("disposition.manipulativeness", 45m, 65m),
+                // No need.* range: the genesis seed rules own the needs (GEN-007 forbids a preset and a seed ranging the
+                // same dimension), so his appetite for her is the seed's, not this preset's.
+            ],
+            ["nostalgia", "history"],
+            Role: "role.other-man"),
+    ];
+
     public static async Task<IReadOnlyList<ContentPackEntry>> ConvertAsync(SqliteConnection connection, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(connection);
@@ -233,6 +330,13 @@ public static class CharacterPresetConverter
         foreach (var spec in BackgroundSpecs)
         {
             entries.Add(Background(spec));
+        }
+
+        // S4: the four husband archetypes as ranges over the existing dimensions (three new presets; `husband.oblivious`
+        // is the fourth and already exists).
+        foreach (var spec in ArchetypeSpecs)
+        {
+            entries.Add(Archetype(spec, profiles));
         }
 
         foreach (var spec in MarriageSpecs)
@@ -290,31 +394,7 @@ public static class CharacterPresetConverter
 
     private static ContentPackEntry Convert(PresetSpec spec, SortedDictionary<string, ProfileRow> profiles)
     {
-        var sources = new List<ProfileRow>();
-        foreach (var name in spec.LegacyNames)
-        {
-            if (!profiles.TryGetValue(name, out var profile))
-            {
-                throw new DramaConfigurationException(
-                    "DRAMA-SEED-001",
-                    $"CharacterPresetConverter: preset '{spec.PresetId}' references the legacy profile '{name}', which is not seeded.");
-            }
-
-            sources.Add(profile);
-        }
-
-        var centres = new SortedDictionary<string, List<decimal>>(StringComparer.Ordinal);
-        foreach (var source in sources)
-        {
-            CollectCentres(source.CharacterStats, centres);
-            CollectCentres(source.EncounterStats, centres);
-        }
-
-        var dimensionRanges = new List<DimensionRange>(centres.Count);
-        foreach (var pair in centres)
-        {
-            dimensionRanges.Add(RangeOf(pair.Key, pair.Value));
-        }
+        var dimensionRanges = RangesOf(spec, profiles);
 
         var payload = new CharacterPreset(
             Layer: PresetLayer.Personality,
@@ -328,7 +408,7 @@ public static class CharacterPresetConverter
             Couple: null,
             Voice: null);
 
-        var sourceItems = sources
+        var sourceItems = ProfilesOf(spec, profiles)
             .Select(source => new SourceItem("legacy", "CharacterProfiles#" + source.Id, source.Name))
             .ToArray();
 
@@ -389,6 +469,37 @@ public static class CharacterPresetConverter
     private static DimensionRange Pc(decimal a, decimal b) => new("disposition.perceptiveness", a, b);
     private static DimensionRange Cm(decimal a, decimal b) => new("disposition.compersion", a, b);
     private static DimensionRange Ps(decimal a, decimal b) => new("drive.persistence", a, b);
+    // HUSBAND-DISPOSITION (2026-11-21): the two husband-side readings of an arrangement he enables. They are authored
+    // here as RANGES only — no archetype name is branched on anywhere in the engine; genesis samples them and the
+    // facilitate.* / humiliate.* beats read the sampled numbers.
+    private static DimensionRange Hu(decimal a, decimal b) => new("disposition.humiliation", a, b);
+    private static DimensionRange Ec(decimal a, decimal b) => new("disposition.encouragement", a, b);
+
+    // AWAKENING COMPLETE (2026-11-23, THEME-MODEL §2 #5): the three dimensions theme 5 was missing. `standards` is her
+    // selectivity in a partner (high = only certain men, low = anyone), `need.climax` her need to come and `need.toGive`
+    // her need to make a man come. They are authored as WIFE PRESET RANGES so the transformation has somewhere to go: the
+    // devoted/reserved presets start far from the awakening acts' bands and the uninhibited one starts inside them, and
+    // the commit-stage AwakeningDrift pass is what moves a sampled wife from one region to the other across nights.
+    private static DimensionRange Sd(decimal a, decimal b) => new("disposition.standards", a, b);
+    private static DimensionRange Nc(decimal a, decimal b) => new("need.climax", a, b);
+    private static DimensionRange Ng(decimal a, decimal b) => new("need.toGive", a, b);
+
+    private static readonly IReadOnlyDictionary<string, IReadOnlyList<DimensionRange>> AwakeningByPresetId =
+        new SortedDictionary<string, IReadOnlyList<DimensionRange>>(StringComparer.Ordinal)
+        {
+            // Loyal and highly selective; her own pleasure is a low band and giving one is a duty-ish one.
+            ["wife.devoted"] = [Sd(70, 90), Nc(25, 35), Ng(25, 35)],
+            // Guarded: the narrowest partner set of any wife, and the lowest appetite for her own or his finish.
+            ["wife.reserved"] = [Sd(75, 95), Nc(15, 28), Ng(15, 28)],
+            ["wife.curious"] = [Sd(45, 65), Nc(45, 60), Ng(40, 55)],
+            ["wife.drifting"] = [Sd(40, 60), Nc(35, 50), Ng(30, 45)],
+            ["wife.confident"] = [Sd(55, 75), Nc(55, 70), Ng(45, 60)],
+            ["wife.calculating"] = [Sd(60, 80), Nc(35, 50), Ng(25, 40)],
+            // Already far along: low selectivity and the two needs in their top band. This is the wife for whom the
+            // transformation has little left to do — the acts are reachable from night one.
+            ["wife.uninhibited"] = [Sd(10, 30), Nc(65, 85), Ng(55, 75)],
+            ["wife.conflicted"] = [Sd(60, 80), Nc(30, 45), Ng(25, 40)],
+        };
 
     private static readonly IReadOnlyDictionary<string, IReadOnlyList<DimensionRange>> ExtrasByPresetId =
         new SortedDictionary<string, IReadOnlyList<DimensionRange>>(StringComparer.Ordinal)
@@ -401,14 +512,14 @@ public static class CharacterPresetConverter
             ["wife.calculating"] = [W(25, 45), Co(30, 50), So(50, 70), J(40, 60), Pu(60, 80), R(55, 75), Ic(60, 80), As(65, 85), At(45, 65), Pc(65, 85), Cm(25, 45), Ps(60, 80)],
             ["wife.uninhibited"] = [W(55, 75), Co(25, 45), So(60, 80), J(15, 35), Pu(60, 80), R(65, 85), Ic(20, 40), As(55, 75), At(40, 60), Pc(40, 60), Cm(55, 75), Ps(50, 70)],
             ["wife.conflicted"] = [W(45, 65), Co(75, 95), So(40, 60), J(30, 50), Pu(30, 50), R(30, 50), Ic(45, 65), As(35, 55), At(45, 65), Pc(50, 70), Cm(25, 45), Ps(45, 65)],
-            ["husband.caring"] = [W(70, 90), Co(65, 85), So(55, 75), J(20, 40), Pu(25, 45), R(30, 50), Ic(60, 80), As(45, 65), At(70, 90), Pc(55, 75), Cm(60, 80), Ps(50, 70)],
-            ["husband.controlling"] = [W(25, 45), Co(40, 60), So(40, 60), J(70, 90), Pu(60, 80), R(45, 65), Ic(40, 60), As(70, 90), At(60, 80), Pc(50, 70), Cm(10, 30), Ps(60, 80)],
-            ["husband.inexperienced"] = [W(50, 70), Co(45, 65), So(40, 60), J(30, 50), Pu(35, 55), R(40, 60), Ic(45, 65), As(30, 50), At(35, 55), Pc(30, 50), Cm(30, 50), Ps(30, 50)],
-            ["husband.resentful"] = [W(20, 40), Co(45, 65), So(30, 50), J(60, 80), Pu(50, 70), R(40, 60), Ic(45, 65), As(65, 85), At(30, 50), Pc(40, 60), Cm(5, 25), Ps(55, 75)],
-            ["husband.distracted"] = [W(45, 65), Co(45, 65), So(40, 60), J(20, 40), Pu(20, 40), R(35, 55), Ic(50, 70), As(35, 55), At(20, 40), Pc(30, 50), Cm(30, 50), Ps(35, 55)],
-            ["husband.oblivious"] = [W(45, 65), Co(40, 60), So(45, 65), J(10, 30), Pu(15, 35), R(30, 50), Ic(50, 70), As(25, 45), At(10, 30), Pc(10, 30), Cm(20, 40), Ps(20, 40)],
-            ["husband.confident"] = [W(50, 70), Co(45, 65), So(60, 80), J(10, 30), Pu(55, 75), R(55, 75), Ic(55, 75), As(60, 80), At(45, 65), Pc(45, 65), Cm(70, 90), Ps(60, 80)],
-            ["husband.watchful"] = [W(30, 50), Co(45, 65), So(30, 50), J(70, 90), Pu(60, 80), R(35, 55), Ic(50, 70), As(60, 80), At(70, 90), Pc(70, 90), Cm(10, 30), Ps(60, 80)],
+            ["husband.caring"] = [W(70, 90), Co(65, 85), So(55, 75), J(20, 40), Pu(25, 45), R(30, 50), Ic(60, 80), As(45, 65), At(70, 90), Pc(55, 75), Cm(60, 80), Ps(50, 70), Hu(20, 40), Ec(35, 55)],
+            ["husband.controlling"] = [W(25, 45), Co(40, 60), So(40, 60), J(70, 90), Pu(60, 80), R(45, 65), Ic(40, 60), As(70, 90), At(60, 80), Pc(50, 70), Cm(10, 30), Ps(60, 80), Hu(15, 35), Ec(0, 15)],
+            ["husband.inexperienced"] = [W(50, 70), Co(45, 65), So(40, 60), J(30, 50), Pu(35, 55), R(40, 60), Ic(45, 65), As(30, 50), At(35, 55), Pc(30, 50), Cm(30, 50), Ps(30, 50), Hu(25, 45), Ec(15, 35)],
+            ["husband.resentful"] = [W(20, 40), Co(45, 65), So(30, 50), J(60, 80), Pu(50, 70), R(40, 60), Ic(45, 65), As(65, 85), At(30, 50), Pc(40, 60), Cm(5, 25), Ps(55, 75), Hu(45, 70), Ec(0, 10)],
+            ["husband.distracted"] = [W(45, 65), Co(45, 65), So(40, 60), J(20, 40), Pu(20, 40), R(35, 55), Ic(50, 70), As(35, 55), At(20, 40), Pc(30, 50), Cm(30, 50), Ps(35, 55), Hu(15, 35), Ec(5, 20)],
+            ["husband.oblivious"] = [W(45, 65), Co(40, 60), So(45, 65), J(10, 30), Pu(15, 35), R(30, 50), Ic(50, 70), As(25, 45), At(10, 30), Pc(10, 30), Cm(20, 40), Ps(20, 40), Hu(0, 15), Ec(0, 15)],
+            ["husband.confident"] = [W(50, 70), Co(45, 65), So(60, 80), J(10, 30), Pu(55, 75), R(55, 75), Ic(55, 75), As(60, 80), At(45, 65), Pc(45, 65), Cm(70, 90), Ps(60, 80), Hu(5, 25), Ec(55, 80)],
+            ["husband.watchful"] = [W(30, 50), Co(45, 65), So(30, 50), J(70, 90), Pu(60, 80), R(35, 55), Ic(50, 70), As(60, 80), At(70, 90), Pc(70, 90), Cm(10, 30), Ps(60, 80), Hu(15, 35), Ec(10, 30)],
             ["om.charmer"] = [W(55, 75), Co(25, 45), So(70, 90), J(20, 40), Pu(60, 80), R(55, 75), Ic(45, 65), As(60, 80), At(40, 60), Pc(55, 75), Cm(30, 50), Ps(55, 75)],
             ["om.dominant"] = [W(35, 55), Co(25, 45), So(60, 80), J(40, 60), Pu(70, 90), R(65, 85), Ic(40, 60), As(75, 95), At(40, 60), Pc(45, 65), Cm(20, 40), Ps(65, 85)],
             ["om.rival"] = [W(25, 45), Co(30, 50), So(50, 70), J(65, 85), Pu(65, 85), R(60, 80), Ic(40, 60), As(65, 85), At(50, 70), Pc(50, 70), Cm(15, 35), Ps(70, 90)],
@@ -472,11 +583,41 @@ public static class CharacterPresetConverter
         new SortedDictionary<string, IReadOnlyList<DimensionRange>>(StringComparer.Ordinal)
         {
             ["wife"] = [Gp(55, 75), Dc(50, 70), Rp(45, 65), Bf(50, 70), Ac(55, 75)],
-            ["husband"] = [Gp(40, 60), Dc(40, 60), Rp(40, 60), Bf(50, 70), Ac(55, 75)],
+            ["husband"] = [Gp(40, 60), Dc(40, 60), Rp(40, 60), Bf(50, 70), Ac(55, 75), Hu(20, 40), Ec(25, 45)],
             ["other"] = [Gp(30, 50), Dc(40, 60), Rp(55, 75), Bf(30, 50), Ac(40, 60)],
             // A background agent is engine-played and has no stats at all, so it authors the full set of dispositions
             // and drives rather than the five the main-line roles add on top of their per-preset bands.
             ["bg"] = [W(50, 60), Co(45, 55), So(55, 75), J(20, 35), Pu(35, 50), R(35, 50), Ic(50, 65), As(40, 55), At(45, 60), Pc(45, 60), Cm(30, 45), Ps(40, 55), Gp(40, 55), Dc(40, 55), Rp(45, 60), Bf(45, 60), Ac(40, 55)],
+        };
+
+    /// <summary>
+    /// DEVOTED-RECEPTIVITY (2026-11-22): the presets whose STAT-DERIVED range is replaced outright, applied after every
+    /// other layer so it wins against the legacy profile's own band.
+    /// <para>
+    /// <b>Why an override and not another extra.</b> <see cref="MergeExtras"/> only ADDS a dimension a preset does not
+    /// already carry, and <c>wife.devoted</c> already carries <c>disposition.receptivity</c>: the "Loyal Good Wife"
+    /// profile's <c>SeductionReceptivity</c> stat is 10, so the section 4.1 range rule gives [0, 20] (centre +/- 10,
+    /// clamped). A second authored extra would therefore have been silently ignored — the same class of defect as a
+    /// payload edit that never reaches genesis. An override states the intent where the precedence lives.
+    /// </para>
+    /// <para>
+    /// <b>Why the range changes at all.</b> The measured night (<c>wife.devoted</c> + <c>sexself.balanced</c>, session
+    /// <c>ba0ef9a9</c>) drew receptivity <b>2.72</b>. Receptivity is read as a probability by four theme propensities
+    /// (<c>agent(wife).disposition.receptivity / 100</c>) and as a floor by three reason definitions
+    /// (<c>&gt;= 40</c>, <c>&gt;= 45</c>, <c>&gt;= 50</c>), so 2.72 makes every one of those permanently unreachable: a
+    /// devoted wife was not merely reluctant, she was authored a-sexual. "Devoted" is a loyalty disposition, not an
+    /// appetite one; the operator's band for her is <b>20-28</b> (midpoint 24), which keeps her the least receptive wife
+    /// (the role baseline is 45-65, <c>wife.reserved</c> is 0-15) while leaving the theme and reason gates reachable.
+    /// </para>
+    /// <para>
+    /// <b>What is deliberately NOT changed.</b> <c>wife.reserved</c> keeps its 0-15 band: the measurement shows it stays
+    /// the "needs trust and safety first" profile, and the operator asked that the decision on it be left to them.
+    /// </para>
+    /// </summary>
+    private static readonly IReadOnlyDictionary<string, IReadOnlyList<DimensionRange>> RangeOverridesByPresetId =
+        new SortedDictionary<string, IReadOnlyList<DimensionRange>>(StringComparer.Ordinal)
+        {
+            ["wife.devoted"] = [Rp(20, 28)],
         };
 
     private static string RoleOf(string presetId)
@@ -503,6 +644,20 @@ public static class CharacterPresetConverter
             }
         }
 
+        // AWAKENING COMPLETE (2026-11-23): the three theme-5 dimensions are wife-preset ranges, so genesis samples them
+        // and the transformation the drift causes has a starting region to leave. They are added after the per-preset
+        // extras and before the role baseline (a later layer still wins by the one merge rule).
+        if (AwakeningByPresetId.TryGetValue(presetId, out var awakening))
+        {
+            foreach (var extra in awakening)
+            {
+                if (!ranges.Exists(range => string.Equals(range.Path, extra.Path, StringComparison.Ordinal)))
+                {
+                    ranges.Add(extra);
+                }
+            }
+        }
+
         if (RoleBaseExtras.TryGetValue(RoleOf(presetId), out var baseExtras))
         {
             foreach (var extra in baseExtras)
@@ -510,6 +665,25 @@ public static class CharacterPresetConverter
                 if (!ranges.Exists(range => string.Equals(range.Path, extra.Path, StringComparison.Ordinal)))
                 {
                     ranges.Add(extra);
+                }
+            }
+        }
+
+        // DEVOTED-RECEPTIVITY (2026-11-22): a preset override REPLACES the winning range (see
+        // RangeOverridesByPresetId). It is applied last, so it beats the legacy stat-derived band and the role baseline;
+        // it is deliberately per-preset so no other profile's range moves.
+        if (RangeOverridesByPresetId.TryGetValue(presetId, out var overrides))
+        {
+            foreach (var authored in overrides)
+            {
+                var index = ranges.FindIndex(range => string.Equals(range.Path, authored.Path, StringComparison.Ordinal));
+                if (index >= 0)
+                {
+                    ranges[index] = authored;
+                }
+                else
+                {
+                    ranges.Add(authored);
                 }
             }
         }
@@ -545,6 +719,106 @@ public static class CharacterPresetConverter
             spec.PresetId,
             spec.Description,
             MigrationCommon.Source(new SourceItem("generated", "B-193-DESIGN-SPEC.md", "section 4.7 " + spec.PresetId)),
+            MigrationCommon.Serialize(payload));
+    }
+
+    /// <summary>
+    /// The legacy profile rows a preset spec names, in the order it names them. A name that is not seeded is a named
+    /// failure: a preset whose provenance is missing would silently lose half its ranges.
+    /// </summary>
+    private static List<ProfileRow> ProfilesOf(PresetSpec spec, SortedDictionary<string, ProfileRow> profiles)
+    {
+        var sources = new List<ProfileRow>();
+        foreach (var name in spec.LegacyNames)
+        {
+            if (!profiles.TryGetValue(name, out var profile))
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-SEED-001",
+                    $"CharacterPresetConverter: preset '{spec.PresetId}' references the legacy profile '{name}', which is not seeded.");
+            }
+
+            sources.Add(profile);
+        }
+
+        return sources;
+    }
+
+    /// <summary>
+    /// The stat-derived ranges of one preset, BEFORE its authored extras: the legacy profile(s) the spec names, through the
+    /// section 3.1 stat map and the section 4.1 range rule. Shared by <see cref="Convert"/> and by the S4 archetypes, which
+    /// are the base preset's body of traits with the archetype's own dimensions replaced.
+    /// </summary>
+    private static List<DimensionRange> RangesOf(
+        PresetSpec spec,
+        SortedDictionary<string, ProfileRow> profiles)
+    {
+        var sources = ProfilesOf(spec, profiles);
+
+        var centres = new SortedDictionary<string, List<decimal>>(StringComparer.Ordinal);
+        foreach (var source in sources)
+        {
+            CollectCentres(source.CharacterStats, centres);
+            CollectCentres(source.EncounterStats, centres);
+        }
+
+        var dimensionRanges = new List<DimensionRange>(centres.Count);
+        foreach (var pair in centres)
+        {
+            dimensionRanges.Add(RangeOf(pair.Key, pair.Value));
+        }
+
+        return dimensionRanges;
+    }
+
+    private static ContentPackEntry Archetype(
+        ArchetypeSpec spec,
+        SortedDictionary<string, ProfileRow> profiles)
+    {
+        // The archetype is a REGION of the same space: take the base preset's full, validated trait set (every required
+        // dimension comes from it), then replace the archetype's own dimensions with the authored band. That keeps the
+        // preset complete for genesis (GEN-003 requires a source for every required dimension) while the six dimensions
+        // that decide the watcher's response are the archetype's own.
+        var baseSpec = Specs.FirstOrDefault(candidate =>
+            string.Equals(candidate.PresetId, spec.BasePresetId, StringComparison.Ordinal))
+            ?? throw new DramaConfigurationException(
+                "DRAMA-SEED-001",
+                $"CharacterPresetConverter: archetype '{spec.PresetId}' names base preset '{spec.BasePresetId}', which is "
+                + "not one of the personality presets.");
+
+        var ranges = MergeExtras(baseSpec.PresetId, RangesOf(baseSpec, profiles));
+        foreach (var authored in spec.Ranges)
+        {
+            var index = ranges.FindIndex(range => string.Equals(range.Path, authored.Path, StringComparison.Ordinal));
+            if (index >= 0)
+            {
+                ranges[index] = authored;
+            }
+            else
+            {
+                ranges.Add(authored);
+            }
+        }
+
+        var payload = new CharacterPreset(
+            Layer: PresetLayer.Personality,
+            Roles: [spec.Role],
+            Ranges: MergeExtras(spec.PresetId, ranges),
+            TraitTags: spec.TraitTags,
+            Attractions: null,
+            Desires: null,
+            Fantasies: null,
+            SoftLimits: null,
+            Couple: null,
+            Voice: null);
+
+        return new ContentPackEntry(
+            CatalogKinds.CharacterPreset,
+            spec.PresetId,
+            "Global",
+            spec.PresetId,
+            spec.Description,
+            MigrationCommon.Source(new SourceItem("generated", "AWARENESS-PROFILES-FIT.md", "D.7 " + spec.PresetId)),
             MigrationCommon.Serialize(payload));
     }
 

@@ -14,7 +14,21 @@ public sealed record DramaStepRequest(
     string SessionId,
     IReadOnlyDictionary<string, string> OperatorPositions,
     string? PickedStoryletId,
-    DramaGranularity? Granularity = null)
+    DramaGranularity? Granularity = null,
+    /// <summary>
+    /// S3 validation control: do not apply prose-originated PRESENCE facts (moved / arrived / left) for this step. It is
+    /// off by default and is never set by the app; the harness sets it for the controlled frame runs, where the prose's
+    /// own staging of a room change is not the variable under test and would otherwise move the pair between beats. The
+    /// facts are still journaled as discards and deviations, so the run says exactly what it pinned.
+    /// </summary>
+    bool IgnoreProsePresenceMoves = false,
+    /// <summary>
+    /// ENDINGS ARE OFFERED, NOT FORCED (operator request 2026-11-22): the explicit operator action that TAKES an
+    /// available ending. The step it plays is the chosen closing beat (re-evaluated over the current reached basins with
+    /// the existing preference rule at the moment the ending is taken) and the session becomes <c>Completed</c>. It is
+    /// never set by auto-play: a terminal basin only OFFERS the ending, and the span end is the only forced closing.
+    /// </summary>
+    bool EndSession = false)
 {
     /// <summary>The plain Continue request: no operator input and no forced storylet.</summary>
     public static DramaStepRequest Continue(string sessionId, DramaGranularity? granularity = null)
@@ -22,7 +36,34 @@ public sealed record DramaStepRequest(
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
         return new DramaStepRequest(sessionId, new SortedDictionary<string, string>(StringComparer.Ordinal), null, granularity);
     }
+
+    /// <summary>
+    /// The explicit "End the story" request: take the ending that is available now. The closing is chosen when this
+    /// request runs, never when the offer was first recorded.
+    /// </summary>
+    public static DramaStepRequest Ending(string sessionId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
+        return new DramaStepRequest(
+            sessionId,
+            new SortedDictionary<string, string>(StringComparer.Ordinal),
+            null,
+            Granularity: null,
+            EndSession: true);
+    }
 }
+
+/// <summary>
+/// ENDINGS ARE OFFERED, NOT FORCED (2026-11-22): the ending a terminal basin offered at this step. <see cref="Reason"/>
+/// is the completion check's own line (it names the chosen closing, the one it beat, and the theme that decided it);
+/// <see cref="BasinKeys"/> are the reached <c>&lt;recognizerId&gt;:&lt;basinId&gt;</c> keys the choice was made over.
+/// Nothing is scheduled: the offer is a decision about the state and the closing id is recomputed when the ending is
+/// taken (<see cref="DramaStepRequest.EndSession"/>), so a session that keeps playing can be offered again later.
+/// </summary>
+public sealed record DramaEndingOffer(
+    string ClosingStoryletId,
+    string Reason,
+    IReadOnlyList<string> BasinKeys);
 
 /// <summary>
 /// The outcome of one <c>PlayStepAsync</c>. A committed step carries its state hash and whether the session became
@@ -42,7 +83,14 @@ public sealed record DramaStepResult(
     bool SessionCompleted,
     string? ProjectionTurnId,
     bool ProjectionFailed,
-    string? ProjectionFailureCode)
+    string? ProjectionFailureCode,
+    /// <summary>
+    /// ENDINGS ARE OFFERED, NOT FORCED (2026-11-22): the ending a terminal basin made available on this step, or null
+    /// when there is no offer. When it is set the session is still <c>Running</c>, no closing is scheduled or played,
+    /// and play continues; the operator takes the ending with <see cref="DramaStepRequest.EndSession"/> (the closing id
+    /// is recomputed then), and only then does the closing beat commit and the session become <c>Completed</c>.
+    /// </summary>
+    DramaEndingOffer? EndingAvailable = null)
 {
     /// <summary>A journaled failed attempt: state and head are unchanged.</summary>
     public static DramaStepResult Failed(string stepId, int stepIndex, DramaStepKind kind, string code, string message)

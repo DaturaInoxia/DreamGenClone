@@ -1,0 +1,846 @@
+using DreamGenClone.Domain.RolePlay.Drama.Catalog;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+using DreamGenClone.Domain.RolePlay.Drama.Cel;
+using DreamGenClone.Domain.RolePlay.Drama.State;
+
+namespace DreamGenClone.Domain.RolePlay.Drama.Director;
+
+/// <summary>
+/// The one pure function that turns the frame into the brief (SCENE-FRAMING DESIGN A.5, E.4). It reads authored data
+/// (the place, the environment, the pacing table), committed state passed in, and the candidate set the selector already
+/// admitted; it never re-evaluates willingness, never selects a storylet, never reads a clock and never rolls.
+/// <para>
+/// <b>What it may not do.</b> The budget is a printed number and a word band, not a cap: nothing here can stop a beat
+/// (SCENE-FRAMING D.13). Urgency, interruption odds and exposure odds are descriptions, never probabilities, and never
+/// gate anything. Only <see cref="SceneBrief.MustNotClauses"/> has teeth, and it reaches prose through the contract.
+/// </para>
+/// <para>
+/// <b>The one composition rule</b> (A.3, §C.2): <c>opportunity</c> is the NARROWER of the place's band and the
+/// environment's; the budget is <c>min(pacing.targetBeats.max, BeatCeiling(opportunity))</c> with
+/// <c>min = min(pacing.targetBeats.min, max)</c>. So the corridor stays brief at any pacing, and a room the night has
+/// given them keeps PlayOut's 32.
+/// </para>
+/// </summary>
+public static class SceneBriefBuilder
+{
+    /// <summary>The must-not clause for a place whose undress limit is <c>partial</c> (the hot-tub case).</summary>
+    public const string FullyNakedClause = "fully naked";
+
+    /// <summary>The must-not clause for a place whose undress limit is <c>none</c> (the hallway case).</summary>
+    public const string NakedClause = "naked";
+
+    /// <summary>The must-not clause when sound carries out of a place and being heard matters.</summary>
+    public const string OverheardClause = "someone heard";
+
+    /// <summary>The must-not clause when the pair are in plain sight with no cover in force.</summary>
+    public const string PlainSightClause = "in plain sight";
+
+    /// <summary>The must-not clause when the willingness model admits an inside finish the place forbids.</summary>
+    public const string InsideFinishClause = "spilling inside her";
+
+    public static SceneBrief Build(SceneFrame frame)
+    {
+        ArgumentNullException.ThrowIfNull(frame);
+        ArgumentNullException.ThrowIfNull(frame.Setup);
+        ArgumentNullException.ThrowIfNull(frame.Place);
+        ArgumentNullException.ThrowIfNull(frame.Environment);
+        ArgumentNullException.ThrowIfNull(frame.Pacing);
+        ArgumentNullException.ThrowIfNull(frame.AdmittedStorylets);
+
+        var place = frame.Place;
+        var environment = frame.Environment;
+        var pacing = frame.Pacing;
+
+        // ── The place's authored readings. A missing affordance is impossible here: the catalog rejected it at load. ──
+        var placeLimit = Require<UndressLimit>(place.UndressLimit, "undressLimit", place.Id);
+        var placeSound = Require<SoundBand>(place.Sound, "sound", place.Id);
+        var placeOpportunity = Require<OpportunityBand>(place.Opportunity, "opportunity", place.Id);
+        var traffic = Require<TrafficBand>(environment.Traffic, "traffic", environment.Id);
+        var discretion = Require<DiscretionLevel>(environment.Discretion, "discretion", environment.Id);
+        var environmentOpportunity = Require<OpportunityBand>(environment.Opportunity, "opportunity", environment.Id);
+
+        // ── The window. S3: the pair's dyad.opportunity is the WORLD's window reading when it exists, and the authored
+        // environment band is the fallback when it does not (a legacy session, a fixture, a pair genesis never seeded).
+        // The PLACE's authored band still narrows the result exactly as it did in S2, because a corridor is brief
+        // whatever the night is doing — that is a property of the room, not of the window. ──
+        var windowBand = frame.OpportunityReading is { } opportunityReading
+            ? FrameBands.Opportunity(opportunityReading)
+            : environmentOpportunity;
+        var opportunity = FrameBands.Narrower(placeOpportunity, windowBand);
+        // THE COMPOSITION RULE (SCENE-FRAMING §0.1, §C.2): the budget is the INTERSECTION of the pacing's beat range and
+        // the window's [1, ceiling]. When the window is narrower than the pacing's own minimum the window binds and the
+        // scene gets the window's band (a hallway at Normal is 1-2, not 2-2); otherwise the pacing is the budget, so
+        // PlayOut still reaches its authored 32 in a room the night has given them. Nothing here can ENLARGE the pacing:
+        // the window can only narrow it.
+        var ceiling = FrameBands.BeatCeiling(opportunity);
+        var (budgetMin, budgetMax) = pacing.TargetBeats.Min > ceiling
+            ? (1, ceiling)
+            : (pacing.TargetBeats.Min, Math.Min(pacing.TargetBeats.Max, ceiling));
+        var beatsRemaining = budgetMax - frame.BeatsCommittedInScene;
+        if (beatsRemaining < 0)
+        {
+            // The scene has outlived its printed budget. It is REPORTED (0 beats left) and nothing is closed on it
+            // (SCENE-FRAMING §D.13); this is a display floor, not a fallback for a missing value.
+            beatsRemaining = 0;
+        }
+
+        var beatNumber = frame.BeatsCommittedInScene + 1;
+
+        // ── Cover, audibility, exposure. Three separate readings (decision 28): a cover hides, it does not muffle. ──
+        // S3 PRECEDENCE: the concealment BAND is the state when the dimension exists, and the recorded cover kind's lift
+        // when it does not. State wins because it is what the frame events write; the cover kind is the label and the
+        // pre-S3 fallback. A cover kind can never contradict the state: the content beats write both together.
+        var coverKind = string.IsNullOrWhiteSpace(frame.CoverKind) ? "none" : frame.CoverKind!;
+        var coverLift = FrameBands.LiftOf(coverKind);
+        var concealmentBand = frame.ConcealmentReading is { } concealmentReading
+            ? FrameBands.Concealment(concealmentReading)
+            : (frame.PairConcealed ? FrameBands.BandOf(coverLift) : ConcealmentBand.Exposed);
+        var limit = FrameBands.Lift(placeLimit, FrameBands.LiftOf(concealmentBand));
+        // S3: audibility is the dyad's noise floored by the place's sound (a loud room hides sound) when noise exists;
+        // the S2 sound-plus-heat reading is the fallback when the dimension is absent.
+        var audibility = FrameBands.Audibility(placeSound, frame.NoiseReading, frame.Rung);
+        // The band the brief PRINTS as the dyad's noise: the state band when it exists, and (for a pre-S3 frame) the
+        // audibility the S2 brief already read, so the analyser column is never blank or invented.
+        var noiseBand = frame.NoiseReading is { } noiseReading ? FrameBands.Noise(noiseReading) : audibility;
+        // A SINGHTLINE is a place the room can see into: the public rooms (privacy <= 33). A private room is not a
+        // sightline even when its door can open - the door is the interruption reading, not the exposure one.
+        var plainSight = place.Privacy <= 33m;
+        var exposure = Exposure(plainSight, concealmentBand, limit);
+        var interruption = Interruption(traffic, place.WalkIn is true, audibility, concealmentBand, frame.BeatsCommittedInScene, budgetMax, frame.MaritalRoomRisk);
+        var urgency = Urgency(opportunity, traffic, discretion, frame.BeatsCommittedInScene, pacing.TargetBeats.Max);
+        var (windowMove, coverEvent) = Movers(frame.Facts, frame.PrincipalAgentIds, frame.HasOpenScene, frame.SceneOpenedAtStepIndex);
+        var (recording, recordingDetail) = Recording(frame.Facts, frame.PrincipalAgentIds);
+
+        // ── Willingness: the ADMITTED set, read out of the storylets the selector already admitted (never re-evaluated). ──
+        var admitted = ReadAdmitted(frame.AdmittedStorylets);
+        var placeActs = FrameBands.ActFamilies
+            .Where(act => FrameBands.Hosts(place, limit, act))
+            .ToList();
+        var allowedActs = placeActs.Where(act => admitted.Acts.Contains(act, StringComparer.Ordinal)).ToList();
+        var excludedActs = admitted.Acts
+            .Where(act => !allowedActs.Contains(act, StringComparer.Ordinal))
+            .Select(act => $"{act} ({WhyNotAct(place, limit, act)})")
+            .ToList();
+
+        var (allowedPositions, excludedPositions) = Positions(place, limit, admitted.Positions);
+        var (allowedFinishes, excludedFinishes, insideExcluded) = Finishes(place, limit, opportunity, admitted.Finishes);
+
+        var clauses = Clauses(limit, audibility, discretion, plainSight && !frame.PairConcealed, insideExcluded);
+
+        // STEP 10: the day summaries the committed facts carry. Empty on a single-chapter span (the Party has no day
+        // facts), so the frame is unchanged for every pre-existing scenario and fixture.
+        IReadOnlyList<string> days;
+        if (frame.Facts is { } frameFacts)
+        {
+            days = DreamGenClone.Domain.RolePlay.Drama.Journal.DayCycle.RecentSummaries(
+                frameFacts,
+                DreamGenClone.Domain.RolePlay.Drama.Journal.DayCycle.PromptSummaryWindow);
+        }
+        else
+        {
+            days = [];
+        }
+
+        return new SceneBrief(
+            environment.Id,
+            environment.Label,
+            FrameBands.Name(opportunity),
+            pacing.Mode.ToString(),
+            Density(pacing.StagesPerBeat),
+            // The scene identity is the boundary's own number: the open scene, or the number this beat would open.
+            frame.SceneNumber,
+            beatNumber,
+            budgetMin,
+            budgetMax,
+            beatsRemaining,
+            pacing.StagesPerBeat.Min,
+            pacing.StagesPerBeat.Max,
+            FrameBands.Name(urgency),
+            FrameBands.Name(interruption),
+            FrameBands.Name(exposure),
+            FrameBands.Name(limit),
+            coverKind,
+            FrameBands.Name(coverLift),
+            FrameBands.Name(audibility),
+            BeliefHeader(frame),
+            allowedActs,
+            excludedActs,
+            allowedPositions,
+            excludedPositions,
+            allowedFinishes,
+            excludedFinishes,
+            placeActs,
+            clauses,
+            admitted.Source,
+            Notes(place, frame),
+            FrameBands.Name(concealmentBand),
+            FrameBands.Name(noiseBand),
+            windowMove,
+            coverEvent,
+            recording,
+            recordingDetail,
+            frame.MaritalRoomRisk,
+            frame.ThemeCondition,
+            days);
+    }
+
+    // ── Environment selection ────────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// The environment in force for this beat: the FIRST declared environment whose <c>when</c> predicate is true over the
+    /// committed state. The scenario's <c>defaultEnvironmentId</c> is a load-time guarantee, not a runtime fallback: it
+    /// must name an environment declared LAST with a literal <c>true</c> predicate, so a match always exists. A setup that
+    /// cannot say which environment it is in is a load error (the validator), and a runtime with no match is a named
+    /// <c>DRAMA-CFG-002</c> rather than a silent default.
+    /// </summary>
+    public static ScenarioEnvironment SelectEnvironment(ScenarioSetup setup, ICelState state)
+    {
+        ArgumentNullException.ThrowIfNull(setup);
+        ArgumentNullException.ThrowIfNull(state);
+
+        var environments = setup.Environments;
+        if (environments is null || environments.Count == 0)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                "Kind='ScenarioSetup' field 'environments': the scenario declares none. The catalog rejects this at load; "
+                + "the frame never invents an ambient state to fall back on.");
+        }
+
+        foreach (var environment in environments)
+        {
+            var expression = CelParser.Parse(environment.When);
+            if (CelEvaluator.Evaluate(expression, state, EmptyBindings) is true)
+            {
+                return environment;
+            }
+        }
+
+        throw new DramaConfigurationException(
+            "DRAMA-CFG-002",
+            $"Kind='ScenarioSetup' field 'environments': no environment's 'when' predicate is true for this beat and the "
+            + "scenario declares no default that matches. The default environment must be declared last with 'when' = "
+            + "true (SCENE-FRAMING DESIGN E.1(b)); the frame never falls back to a silent default.");
+    }
+
+    private static readonly SortedDictionary<string, object> EmptyBindings = new(StringComparer.Ordinal);
+
+    // ── The admitted set ─────────────────────────────────────────────────────────────────────────────────────
+
+    private sealed record Admitted(
+        IReadOnlyList<string> Acts,
+        IReadOnlyList<string> Positions,
+        IReadOnlyList<string> Finishes,
+        IReadOnlyList<string> Source);
+
+    /// <summary>
+    /// The finish options the willingness model already admitted, read from each admitted storylet's own planned
+    /// <c>finish</c> effect. This is a READ of the gate's output: no precondition is evaluated here and no tier is
+    /// computed, so the brief cannot disagree with the selector about who is willing.
+    /// </summary>
+    private static Admitted ReadAdmitted(IReadOnlyList<StoryletEntry> storylets)
+    {
+        var acts = new List<string>();
+        var positions = new List<string>();
+        var finishes = new List<string>();
+        var source = new List<string>();
+
+        foreach (var storylet in storylets)
+        {
+            var planned = PlannedFinish(storylet);
+            if (planned is null)
+            {
+                continue;
+            }
+
+            source.Add(storylet.Id);
+            Add(acts, planned.Value.Act);
+            Add(positions, planned.Value.Position);
+            Add(finishes, planned.Value.Place);
+        }
+
+        return new Admitted(acts, positions, finishes, source);
+    }
+
+    /// <summary>
+    /// The literal a place expression opens with: the first <c>whenTrue</c> of a conditional chain (the primary landing),
+    /// or the expression itself when it is already a literal.
+    /// </summary>
+    private static CelExpression FirstLiteral(CelExpression expression)
+    {
+        var current = expression;
+        while (current is CelConditional conditional)
+        {
+            current = conditional.WhenTrue;
+        }
+
+        return current;
+    }
+
+    /// <summary>One admitted storylet's planned finish: the act, place and position its own effect writes.</summary>
+    private static (string Act, string Place, string Position)? PlannedFinish(StoryletEntry storylet)    {
+        foreach (var effect in storylet.Payload.Effects)
+        {
+            if (CelParser.Parse(effect) is not CelCall call
+                || call.Target is not CelIdentifier name
+                || !string.Equals(name.Name, "fact", StringComparison.Ordinal)
+                || call.Arguments.Count < 2
+                || call.Arguments[0].Value is not CelString factType
+                || !string.Equals(factType.Value, "finish", StringComparison.Ordinal)
+                || call.Arguments[1].Value is not CelObject args)
+            {
+                continue;
+            }
+
+            string? act = null;
+            string? place = null;
+            string? position = null;
+            foreach (var field in args.Fields)
+            {
+                // THEMES-IGNITE / FINISH-VARIATION (2026-11-21): the place is now a per-scene rotation expression
+                // (`count(finish) == 0 ? 'On Thighs' : ...`), so the brief reads the PRIMARY branch it opens with; the
+                // committed value is the plan's (StepPlan.FinishPlace), which evaluates the same expression.
+                var value = field.Value is CelConditional conditional ? FirstLiteral(conditional) : field.Value;
+                if (value is not CelString text)
+                {
+                    continue;
+                }
+
+                switch (field.Name)
+                {
+                    case "act":
+                        act = text.Value;
+                        break;
+                    case "place":
+                        place = text.Value;
+                        break;
+                    case "position":
+                        position = text.Value;
+                        break;
+                }
+            }
+
+            if (act is not null && place is not null)
+            {
+                if (position is null)
+                {
+                    return (act, place, string.Empty);
+                }
+
+                return (act, place, position);
+            }
+        }
+
+        return null;
+    }
+
+    // ── The readings ─────────────────────────────────────────────────────────────────────────────────────────
+
+    private static ExposureBand Exposure(
+        bool plainSight,
+        ConcealmentBand concealment,
+        UndressLimit limit)
+    {
+        if (concealment == ConcealmentBand.Hidden)
+        {
+            return ExposureBand.Safe;
+        }
+
+        if (concealment == ConcealmentBand.Partly)
+        {
+            return ExposureBand.Glimpsed;
+        }
+
+        return plainSight || limit == UndressLimit.Full ? ExposureBand.Seen : ExposureBand.Glimpsed;
+    }
+
+    private static InterruptionBand Interruption(
+        TrafficBand traffic,
+        bool walkIn,
+        SoundBand audibility,
+        ConcealmentBand concealment,
+        int beatsCommitted,
+        int budgetMax,
+        bool maritalRoomRisk)
+    {
+        var score = (int)traffic;
+        if (walkIn)
+        {
+            score++;
+        }
+
+        // 2026-11-21: the marriage bed with her husband one door away is a higher interruption risk than the same room
+        // with nobody in the house: he can come to it at any moment, and the brief says so.
+        if (maritalRoomRisk)
+        {
+            score++;
+        }
+
+        // S3: audibility is read from the dyad's noise (floored by the place) instead of the beat's heat; a carrying
+        // sound is worth one band, a muffled one adds nothing on its own (the hallway's problem is that it carries).
+        if (audibility == SoundBand.Carries)
+        {
+            score++;
+        }
+
+        // The cover the pair actually hold reduces the odds; being exposed adds the band a concealed pair does not have.
+        if (concealment == ConcealmentBand.Exposed)
+        {
+            score++;
+        }
+        else if (concealment == ConcealmentBand.Partly)
+        {
+            score += 0;
+        }
+
+        if (beatsCommitted >= budgetMax)
+        {
+            score++;
+        }
+
+        return score switch
+        {
+            <= 1 => InterruptionBand.Low,
+            <= 3 => InterruptionBand.Moderate,
+            <= 5 => InterruptionBand.High,
+            _ => InterruptionBand.Imminent,
+        };
+    }
+
+    private static UrgencyBand Urgency(
+        OpportunityBand opportunity,
+        TrafficBand traffic,
+        DiscretionLevel discretion,
+        int beatsCommitted,
+        int pacingMax)
+    {
+        var urgency = opportunity switch
+        {
+            OpportunityBand.Brief => UrgencyBand.Now,
+            OpportunityBand.Some => UrgencyBand.Pressing,
+            OpportunityBand.Long => UrgencyBand.Soft,
+            _ => UrgencyBand.None,
+        };
+
+        if (traffic == TrafficBand.High)
+        {
+            urgency = Raise(urgency);
+        }
+
+        if (discretion == DiscretionLevel.Critical)
+        {
+            urgency = Raise(urgency);
+        }
+
+        if (beatsCommitted > pacingMax / 2)
+        {
+            urgency = Raise(urgency);
+        }
+
+        return urgency;
+    }
+
+    private static UrgencyBand Raise(UrgencyBand urgency)
+        => urgency == UrgencyBand.Now ? UrgencyBand.Now : (UrgencyBand)((int)urgency + 1);
+
+    private static (IReadOnlyList<string> Allowed, IReadOnlyList<string> Excluded) Positions(
+        LocationDefinition place,
+        UndressLimit limit,
+        IReadOnlyList<string> admitted)
+    {
+        var allowed = new List<string>();
+        var excluded = new List<string>();
+        foreach (var position in admitted)
+        {
+            var rule = FrameBands.Positions.FirstOrDefault(candidate =>
+                string.Equals(candidate.Key, position, StringComparison.Ordinal));
+            if (rule is null)
+            {
+                // A position the pack names but this table does not know: the place cannot be said to host it.
+                excluded.Add($"{position} (this place's surfaces are not modelled for it)");
+                continue;
+            }
+
+            var surfaceOk = FrameBands.HasAny(place.Surfaces, rule.Surfaces);
+            var actOk = rule.HostedActs.Any(act => FrameBands.Hosts(place, limit, act));
+            if (surfaceOk && actOk)
+            {
+                allowed.Add(position);
+            }
+            else
+            {
+                excluded.Add($"{position} ({(!surfaceOk ? "no " + FrameBands.List(rule.Surfaces, "surface") + " here" : "the acts it needs are not possible here")})");
+            }
+        }
+
+        return (allowed, excluded);
+    }
+
+    private static (IReadOnlyList<string> Allowed, IReadOnlyList<string> Excluded, bool InsideExcluded) Finishes(
+        LocationDefinition place,
+        UndressLimit limit,
+        OpportunityBand opportunity,
+        IReadOnlyList<string> admitted)
+    {
+        var allowed = new List<string>();
+        var excluded = new List<string>();
+        var insideExcluded = false;
+        // S3 (the window's one enforceable clause): an inside finish needs a moment afterwards to deal with it. When the
+        // window is brief, a place that would otherwise host one is forbidden it — regardless of whether the willingness
+        // model happened to admit an inside finish on THIS beat, because the window is a property of the situation and a
+        // must-not is a prohibition, not a projection. This is the one reading that changes the contract mid-scene.
+        if (opportunity < OpportunityBand.Some && FrameBands.HostsFinish(place, limit, "Creampie", out _))
+        {
+            insideExcluded = true;
+        }
+
+        foreach (var finish in admitted)
+        {
+            if (FrameBands.InsideFinishLocations.Contains(finish, StringComparer.Ordinal)
+                && opportunity < OpportunityBand.Some)
+            {
+                excluded.Add($"{finish} (there is no time to deal with the aftermath)");
+                insideExcluded = true;
+                continue;
+            }
+
+            if (FrameBands.HostsFinish(place, limit, finish, out var reason))
+            {
+                allowed.Add(finish);
+                continue;
+            }
+
+            excluded.Add($"{finish} ({reason})");
+            if (FrameBands.InsideFinishLocations.Contains(finish, StringComparer.Ordinal))
+            {
+                insideExcluded = true;
+            }
+        }
+
+        return (allowed, excluded, insideExcluded);
+    }
+
+    private static string WhyNotAct(LocationDefinition place, UndressLimit limit, string act)
+    {
+        if (string.Equals(act, "penetrative", StringComparison.Ordinal))
+        {
+            return limit == UndressLimit.None
+                ? "nothing below the waist comes off here"
+                : "no surface to be against or on";
+        }
+
+        return "the place does not host it";
+    }
+
+    // ── The frame state (S3) ─────────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Reads one of the three frame dimensions for a pair, or null when it is absent. It resolves the SAME keys the CEL
+    /// reader does — the ordinal-sorted key first (all three are symmetric), then the exact direction, then the reverse —
+    /// but it NEVER throws: a missing dimension is a pre-S3 frame, and the brief must fall back to the authored reading
+    /// rather than fail a step (SCENE-FRAMING DESIGN E.2: "a missing dimension must not throw").
+    /// </summary>
+    public static decimal? ReadDyadReading(
+        IReadOnlyDictionary<string, DyadRuntime> dyads,
+        string a,
+        string b,
+        string dimension)
+    {
+        ArgumentNullException.ThrowIfNull(dyads);
+        if (string.IsNullOrWhiteSpace(a) || string.IsNullOrWhiteSpace(b))
+        {
+            return null;
+        }
+
+        var orderedKey = string.CompareOrdinal(a, b) <= 0 ? $"{a}|{b}" : $"{b}|{a}";
+        if (dyads.TryGetValue(orderedKey, out var ordered) && ordered.Dims.TryGetValue(dimension, out var value))
+        {
+            return value;
+        }
+
+        if (dyads.TryGetValue($"{a}|{b}", out var exact) && exact.Dims.TryGetValue(dimension, out value))
+        {
+            return value;
+        }
+
+        if (dyads.TryGetValue($"{b}|{a}", out var reversed) && reversed.Dims.TryGetValue(dimension, out value))
+        {
+            return value;
+        }
+
+        return null;
+    }
+
+    // ── The recorded events (S3): what moved the window and the cover ────────────────────────────────────────
+
+    /// <summary>
+    /// The newest <c>opportunity-change</c> and <c>cover-change</c> facts of THIS scene, as the line the writer reads.
+    /// The brief prints events, not just numbers (SCENE-FRAMING DESIGN §D.4/E.3): a window that shrank mid-scene says so,
+    /// and a cover that was taken or lost says which. Only facts at or after the scene's opening step count, so a mover
+    /// from an earlier encounter cannot be presented as this one's; a fact is pair-scoped when it names the pair (an
+    /// <c>opportunity-change</c> may name nobody, which is what an environment event looks like).
+    /// </summary>
+    private static (string? WindowMove, string? CoverEvent) Movers(
+        IReadOnlyList<Fact>? facts,
+        IReadOnlyList<string> principals,
+        bool hasOpenScene,
+        int openedAtStepIndex)
+    {
+        if (facts is null || facts.Count == 0 || !hasOpenScene || principals.Count == 0)
+        {
+            return (null, null);
+        }
+
+        Fact? window = null;
+        Fact? cover = null;
+        foreach (var fact in facts)
+        {
+            if (fact.StepIndex < openedAtStepIndex || !IsPairFact(fact, principals))
+            {
+                continue;
+            }
+
+            if (string.Equals(fact.FactTypeId, "opportunity-change", StringComparison.Ordinal))
+            {
+                window = fact;
+            }
+            else if (string.Equals(fact.FactTypeId, "cover-change", StringComparison.Ordinal))
+            {
+                cover = fact;
+            }
+        }
+
+        return (window is null ? null : WindowMove(window), cover is null ? null : CoverMove(cover));
+    }
+
+    private static bool IsPairFact(Fact fact, IReadOnlyList<string> principals)
+    {
+        if (!fact.Args.TryGetValue("a", out var a) || a is not string first
+            || !fact.Args.TryGetValue("b", out var b) || b is not string second)
+        {
+            // A world event names nobody; it is still about this pair's window.
+            return true;
+        }
+
+        foreach (var principal in principals)
+        {
+            if (!string.Equals(principal, first, StringComparison.Ordinal)
+                && !string.Equals(principal, second, StringComparison.Ordinal))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// S4: the RECORDING axis. A <c>recorded</c> fact naming this pair is a standing proposition — it does not expire with
+    /// the beat, the scene or even the location — so the read is over the whole committed history and the NEWEST one
+    /// wins (a second recording supersedes the first as a statement of what exists). The detail is the <c>how</c> key
+    /// only: the holder's id would be noise on a one-line report, and the fact itself carries it.
+    /// </summary>
+    private static (string Recording, string? Detail) Recording(
+        IReadOnlyList<Fact>? facts,
+        IReadOnlyList<string> principals)
+    {
+        if (facts is null || facts.Count == 0 || principals.Count == 0)
+        {
+            return ("none", null);
+        }
+
+        Fact? newest = null;
+        foreach (var fact in facts)
+        {
+            if (string.Equals(fact.FactTypeId, "recorded", StringComparison.Ordinal)
+                && IsRecordingOf(fact, principals))
+            {
+                newest = fact;
+            }
+        }
+
+        if (newest is null)
+        {
+            return ("none", null);
+        }
+
+        var how = newest.Args.TryGetValue("how", out var value) && value is string kind ? kind : "recording";
+        return ("present", how);
+    }
+
+    /// <summary>
+    /// Whether a <c>recorded</c> fact is about the pair. Both named subjects must be principals (in either order), and a
+    /// fact naming nobody is about the pair too. It is deliberately NOT <see cref="IsPairFact"/>: that asks "does this
+    /// fact name EVERY principal", which is right for a pair-only event and wrong here, because a beat staged through the
+    /// husband binds three principals and the recording names only the pair.
+    /// </summary>
+    private static bool IsRecordingOf(Fact fact, IReadOnlyList<string> principals)
+    {
+        if (!fact.Args.TryGetValue("a", out var a) || a is not string first
+            || !fact.Args.TryGetValue("b", out var b) || b is not string second)
+        {
+            return true;
+        }
+
+        return principals.Contains(first, StringComparer.Ordinal)
+            && principals.Contains(second, StringComparer.Ordinal);
+    }
+
+    private static string WindowMove(Fact fact)
+    {
+        var to = fact.Args.TryGetValue("to", out var value) && value is string band ? band : "changed";
+        var why = fact.Args.TryGetValue("why", out var reason) && reason is string key ? WhyPhrase(key) : "something moved it";
+        return $"{why}; the window is now {to}";
+    }
+
+    private static string WhyPhrase(string why) => why switch
+    {
+        "phone-message" => "a message on her phone",
+        "last-guest-left" => "the last guest has gone",
+        "husband-left" => "he has gone out",
+        "speech-announced" => "a speech is being announced",
+        "car-pulled-in" => "a car has pulled into the drive",
+        "near-miss" => "someone nearly saw them",
+        "approach" => "someone is coming toward the room",
+        "lock-turned" => "a key has turned in the lock",
+        _ => why.Replace('-', ' '),
+    };
+
+    private static string CoverMove(Fact fact)
+    {
+        var to = fact.Args.TryGetValue("to", out var value) && value is string kind ? kind : "none";
+        var how = fact.Args.TryGetValue("how", out var method) && method is string word ? word : "changed";
+        return $"{how} ({to})";
+    }
+
+    // ── The enforceable half (the four clauses) ──────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// The four must-not clauses — the only part of the brief the verifier can check. Each is authored as the FORBIDDEN
+    /// PHRASE (the pack's must-not convention), not as a rule sentence, so the deterministic verifier's content-word
+    /// match has something to match: "naked" fires when the prose undresses her where she may not be, "someone heard"
+    /// when the prose says they were heard, "in plain sight" when it stages them uncovered in a public place, and
+    /// "spilling inside her" when it ends the scene in the one place the room forbids.
+    /// </summary>
+    private static IReadOnlyList<string> Clauses(
+        UndressLimit limit,
+        SoundBand audibility,
+        DiscretionLevel discretion,
+        bool plainSight,
+        bool insideExcluded)
+    {
+        var clauses = new List<string>(4);
+        if (limit == UndressLimit.None)
+        {
+            clauses.Add(NakedClause);
+        }
+        else if (limit == UndressLimit.Partial)
+        {
+            clauses.Add(FullyNakedClause);
+        }
+
+        if (audibility == SoundBand.Carries && discretion == DiscretionLevel.Critical)
+        {
+            clauses.Add(OverheardClause);
+        }
+
+        if (plainSight)
+        {
+            clauses.Add(PlainSightClause);
+        }
+
+        if (insideExcluded)
+        {
+            clauses.Add(InsideFinishClause);
+        }
+
+        return clauses;
+    }
+
+    /// <summary>
+    /// The belief header. It is built from the SAME visible presence list the scene's PRESENT section renders, so it can
+    /// never name an agent PRESENT omits (SCENE-FRAMING A.4/D.8): a watcher who is elsewhere, or concealed from the room,
+    /// is not in it and is not named. The pair's belief may still be wrong in the engine's eyes — that disagreement is the
+    /// point — but it cannot contradict the scene it is printed on.
+    /// </summary>
+    private static string BeliefHeader(SceneFrame frame)
+    {
+        // The orchestrator passes the names of the visible present agents BEYOND the staged pair; an empty list means the
+        // pair are the only people the scene's PRESENT section names.
+        var others = new List<string>();
+        foreach (var name in frame.PresentDisplayNames)
+        {
+            if (!string.IsNullOrWhiteSpace(name))
+            {
+                others.Add(name);
+            }
+        }
+
+        // D-016 (2026-11-28): "You believe you are ALONE here" contradicts the PRESENT section that lists the pair — two
+        // people are in the room, so the character is not alone, and the audit caught the frame saying both. The claim
+        // that survives is the one the list supports: nobody ELSE is in this room.
+        return others.Count == 0
+            ? "You believe no one else is in this room."
+            : "You believe you are not alone: " + string.Join(", ", others)
+              + (others.Count == 1 ? " is here with you." : " are here with you.");
+    }
+
+    private static IReadOnlyList<string> Notes(LocationDefinition place, SceneFrame frame)
+    {
+        var notes = new List<string>(2);
+        if (frame.OpportunityReading is null && frame.ConcealmentReading is null && frame.NoiseReading is null)
+        {
+            // Only a pre-S3 frame (a legacy journal, a fixture, a pair genesis never seeded) reaches this.
+            notes.Add("the window is read from the authored place and environment; no dyad frame state is recorded");
+        }
+        else
+        {
+            notes.Add("the window and the cover are read from the pair's own state where it exists; the authored bands are the fallback");
+        }
+
+        if (frame.Rung >= 4 && frame.NoiseReading is null)
+        {
+            notes.Add("audibility is read from the place's sound and this beat's heat; no dyad noise is recorded");
+        }
+
+        if (place.WalkIn is null)
+        {
+            notes.Add("the place declares no walk-in reading");
+        }
+
+        if (frame.MaritalRoomRisk)
+        {
+            notes.Add("the recorded place is the marriage bed and her husband is in the house: the interruption reading includes the door");
+        }
+
+        return notes;
+    }
+
+    private static string Density(BeatRange stagesPerBeat)
+        => stagesPerBeat.Max <= 1 ? "one stage in this beat"
+            : stagesPerBeat.Max <= 3 ? "two or three stages in this beat"
+            : "several stages in this beat";
+
+    private static void Add(List<string> target, string? value)
+    {
+        if (!string.IsNullOrWhiteSpace(value) && !target.Contains(value, StringComparer.Ordinal))
+        {
+            target.Add(value);
+        }
+    }
+
+    private static T Require<T>(string? authored, string field, string placeId)
+        where T : struct, Enum
+    {
+        if (Enum.TryParse<T>(authored, ignoreCase: true, out var value) && Enum.IsDefined(value))
+        {
+            return value;
+        }
+
+        throw new DramaConfigurationException(
+            "DRAMA-CFG-002",
+            $"Location '{placeId}' field '{field}': '{authored ?? "(absent)"}' is not one of the authored values "
+            + $"({string.Join(", ", Enum.GetNames<T>().Select(name => name.ToLowerInvariant()))}). The catalog rejects this "
+            + "at load; the brief never defaults an affordance.");
+    }
+}

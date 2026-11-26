@@ -16,6 +16,7 @@ public sealed class GenesisProfileRederivationTests
     private const string DutifulWife = "wife.dutiful";
     private const string HotLover = "sexself.hot";
     private const string ColdLover = "sexself.cold";
+    private const string OverlappingLover = "sexself.overlapping";
 
     [Fact]
     public void ChangedSelection_RederivesEveryDimensionTheNewPresetsDeclare_AndKeepsTheOthers()
@@ -187,6 +188,30 @@ public sealed class GenesisProfileRederivationTests
         Assert.Contains("Re-roll the Cast section", ex.Message, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// A dimension declared by more than one selected preset follows the layer precedence (B-193 section 2, operator
+    /// decision 2026-11-21): the sexual-self preset owns a value it shares with the personality preset, and the seed's
+    /// provenance names the sexual-self preset, not the personality one.
+    /// </summary>
+    [Fact]
+    public void ASharedDimension_ReDerivesFromTheHigherPrecedenceLayer()
+    {
+        var input = InputWithProfilePresets();
+        var draft = GenesisDraftBuilder.Build(input);
+        var stale = WithWifePresets(draft.Seed, WildWife, OverlappingLover);
+
+        var rederived = GenesisProfileRederivation.Apply(input, stale, draft.Seed);
+        var wife = RequireAgent(rederived, GenesisTestData.Becky);
+
+        // Both selected presets declare disposition.warmth: WildWife puts it at 0-10, OverlappingLover at 80-90.
+        Assert.InRange(wife.Dimensions["disposition.warmth"], 80m, 90m);
+        Assert.Equal(
+            OverlappingLover,
+            rederived.Provenance["agent." + GenesisTestData.Becky + ".dimensions.disposition.warmth"].Ref);
+
+        GenesisValidator.Validate(input, rederived, allowOpenPairs: true);
+    }
+
     private static GenesisInput InputWithProfilePresets()
     {
         var presets = GenesisTestData.Presets();
@@ -194,6 +219,7 @@ public sealed class GenesisProfileRederivationTests
         presets[DutifulWife] = PersonalityPreset(DutifulWife, 80m, 90m, 80m, 90m);
         presets[HotLover] = SexualSelfPreset(HotLover, 70m, 90m);
         presets[ColdLover] = SexualSelfPreset(ColdLover, 0m, 10m);
+        presets[OverlappingLover] = OverlappingSexualSelfPreset(OverlappingLover);
         return GenesisTestData.Input(presets: presets);
     }
 
@@ -223,6 +249,23 @@ public sealed class GenesisProfileRederivationTests
             PresetLayer.SexualSelf,
             ["wife", "husband", "other", "background"],
             [new DimensionRange("sex.libido", libidoMin, libidoMax)],
+            null,
+            ["confidence"],
+            new PoolAndCount([new TagWeight("kissing", 1m)], new CountRange(1, 1)),
+            new PoolAndCount([new TagWeight("praise", 1m)], new CountRange(1, 1)),
+            null,
+            null,
+            "voice " + id);
+
+    /// <summary>A sexual-self preset that overlaps the personality layer on <c>disposition.warmth</c>.</summary>
+    private static CharacterPreset OverlappingSexualSelfPreset(string id)
+        => new(
+            PresetLayer.SexualSelf,
+            ["wife", "husband", "other", "background"],
+            [
+                new DimensionRange("sex.libido", 70m, 90m),
+                new DimensionRange("disposition.warmth", 80m, 90m),
+            ],
             null,
             ["confidence"],
             new PoolAndCount([new TagWeight("kissing", 1m)], new CountRange(1, 1)),

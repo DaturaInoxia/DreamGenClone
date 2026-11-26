@@ -154,10 +154,51 @@ public sealed class DramaGenesisReviewContractTests
 
         Assert.Contains("Labels.Role(agent.Role)", source, StringComparison.Ordinal);
         Assert.Contains("Labels.CharacterDefinition(agent.CharacterDefinitionId)", source, StringComparison.Ordinal);
-        Assert.Contains("Labels.PresetsForLayer(PresetLayer.Personality)", source, StringComparison.Ordinal);
+        Assert.Contains(
+            "Labels.PresetsForLayer(PresetLayer.Personality, agent.Role, agent.PresetRefs.Personality)",
+            source,
+            StringComparison.Ordinal);
         Assert.Contains("Labels.OriginTypes", source, StringComparison.Ordinal);
         Assert.Contains("Labels.FactType(fact.FactTypeId)", source, StringComparison.Ordinal);
         Assert.Contains("Labels.Reason(reason.ReasonId)", source, StringComparison.Ordinal);
         Assert.Contains("Labels.Dimension(", source, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A section is a disclosure only when it has more than one item to choose between: the multi-item sections pass
+    /// their item count, while the arrangement (always one value) stays a plain card. The per-item blocks follow the same
+    /// count, so a single couple is not wrapped in a second collapse.
+    /// </summary>
+    [Fact]
+    public void DramaGenesisReview_CollapsesOnlySectionsWithMoreThanOneDetailItem()
+    {
+        var source = ReadPage();
+
+        Assert.Contains("Expandable=\"@(_seed.Agents.Count > 1)\"", source, StringComparison.Ordinal);
+        Assert.Contains("Expandable=\"@(_seed.Dyads.Count > 1)\"", source, StringComparison.Ordinal);
+        Assert.Contains("Expandable=\"@(_seed.Couples.Count > 1)\"", source, StringComparison.Ordinal);
+        Assert.Contains("Expandable=\"@(_seed.Backstory.Count > 1)\"", source, StringComparison.Ordinal);
+        Assert.Contains("Expandable=\"@(_seed.Reasons.Count > 1)\"", source, StringComparison.Ordinal);
+        Assert.Contains("Expandable=\"@(ClickMatrix().Count > 1)\"", source, StringComparison.Ordinal);
+
+        // The arrangement always holds exactly one value, so its card must not grow a disclosure arrow.
+        Assert.Contains(
+            "<CollapsibleBlock CssClass=\"card mb-3\"",
+            source,
+            StringComparison.Ordinal);
+    }
+
+    /// <summary>Every collapsible block starts closed: neither the page nor the shared block sets the open attribute.</summary>
+    [Fact]
+    public void DramaGenesisReview_StartsEveryCollapsibleBlockClosed()
+    {
+        Assert.DoesNotContain("open=", ReadPage(), StringComparison.Ordinal);
+
+        var componentPath = Path.Combine(
+            TestRepositoryRoot.Find(), "DreamGenClone.Web", "Components", "Shared", "CollapsibleBlock.razor");
+        var component = File.ReadAllText(componentPath);
+        Assert.Contains("<details", component, StringComparison.Ordinal);
+        Assert.Contains("<summary", component, StringComparison.Ordinal);
+        Assert.DoesNotContain("open=", component, StringComparison.Ordinal);
     }
 }

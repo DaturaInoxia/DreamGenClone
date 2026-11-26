@@ -117,7 +117,8 @@ public sealed class LadderProgressionTests
     {
         const string Situation =
             "clamp((6 + 30 * (agent(wife).affect.arousal / 100) * (location(wife).privacy / 100)"
-            + " + 25 * min(count(fact('intimacy-step', {a: wife, b: other})), 3)) * clamp(1 - ";
+            + " + 25 * min(count(fact('intimacy-step', {a: wife, b: other})), 3)"
+            + " + 24 * clamp(count(fact('scene-open', {})) - count(fact('scene-close', {})), 0, 1)) * clamp((clamp(1 - ";
 
         var interest = Storylet("ladder." + code).Payload.Interest;
         Assert.StartsWith(Situation, interest, StringComparison.Ordinal);
@@ -125,6 +126,9 @@ public sealed class LadderProgressionTests
         Assert.Contains("count(fact('intimacy-step'", interest, StringComparison.Ordinal);
         Assert.Contains("affect.arousal", interest, StringComparison.Ordinal);
         Assert.Contains("location(wife).privacy", interest, StringComparison.Ordinal);
+        // The scene loop: an open scene boosts the rung's interest by a constant, but only while the scene is OPEN
+        // (open minus close), not merely "a scene has ever opened".
+        Assert.Contains("count(fact('scene-open', {})) - count(fact('scene-close', {}))", interest, StringComparison.Ordinal);
         // The same two authored dimensions and the same shape the temptation beats read.
         Assert.Contains("disposition.boundaryFirmness", interest, StringComparison.Ordinal);
         Assert.Contains("disposition.conscience", interest, StringComparison.Ordinal);
@@ -186,7 +190,10 @@ public sealed class LadderProgressionTests
     [InlineData(90d, 95d, false, 0d)]
     [InlineData(83d, 83.2d, false, 0d)]
     [InlineData(55d, 60d, true, 0.5625d)]
-    [InlineData(9d, 67d, true, 1d)]
+    // REFUSAL-WEAR & NEGLECT-CRACK (2026-11-22): the gate's effective maximum is 0.95, so the fully-open profile's
+    // weight is 0.95 (was 1.0) and its interest 32.8 x 0.95 = 31.16 (was 32.8). The 0.5625 profile is unchanged: both new
+    // terms are 0 in this fixture and 0.5625 is below the ceiling.
+    [InlineData(9d, 67d, true, 0.95d)]
     public void LadderRung_WillingnessGateRefusesTheDevotedWifeAndWeightsTheMiddleProfile(
         double boundary,
         double conscience,

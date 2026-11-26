@@ -20,5 +20,5 @@ The wife admits or acts on desire for a man who is not her husband (including th
 
 ## Payload
 ```json
-{"category":"LoadBearing","observability":"Interpretive","outcomeClass":"Disclosure","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).sex.libido, 2)","add(agent(a).disposition.conscience, -2)","add(agent(a).disposition.selfRegard, -2)"],"influence":[],"milestoneCandidate":false,"extractionHint":"The wife admits or acts on desire for a man who is not her husband (including the other man) in the scene. Not a general observation that other men are attractive."}
+{"category":"LoadBearing","observability":"Interpretive","outcomeClass":"Disclosure","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).sex.libido, 2)","add(agent(a).disposition.conscience, -2)","add(agent(a).disposition.selfRegard, -2)"],"influence":[],"milestoneCandidate":false,"extractionHint":"The wife admits or acts on desire for a man who is not her husband (including the other man) in the scene. Not a general observation that other men are attractive.","genesisProposable":true}
 ```

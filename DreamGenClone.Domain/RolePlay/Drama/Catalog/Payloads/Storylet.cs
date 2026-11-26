@@ -83,12 +83,43 @@ public sealed record StoryletMilestone(string RecognizerId, string MilestoneId, 
 /// (<see cref="DreamGenClone.Domain.RolePlay.Drama.World.LocationMap.MostPrivate"/>), and the beat itself moves its
 /// bound roles there (ARCHITECTURE-V2 section 16.1 rules 2-3). The plan records them as arrived, the committer applies the
 /// movement with the beat, and the contract stages the walk, so the relocation is a visible event rather than a teleport.
+/// It is UNCONDITIONAL: the beat always goes to the most private place, even from an already-private one.
+/// </para>
+/// <para>
+/// <c>private-if-needed</c> (S4b, 2026-11-20): the same destination, but only when the place the beat starts in is not
+/// already private enough (<see cref="DreamGenClone.Domain.RolePlay.Drama.World.LocationMap.PrivateEnoughPrivacy"/>).
+/// When it is, the beat stays where it is and gathers its other bound roles to the initiator, exactly like a
+/// non-relocating rung: no walk is staged and nobody is recorded as relocated. This is the escalation ladder's policy —
+/// the measured S4 defect was that a rung in the guest room (privacy 75) still walked the pair out to the garden, which
+/// both wasted a private room they already had and removed them from any watcher who was in it.
 /// </para>
 /// </summary>
 public static class StoryletRelocations
 {
     /// <summary>The scene is the scenario's most private place and the beat takes its bound roles there.</summary>
     public const string Private = "private";
+
+    /// <summary>
+    /// The scene is the most private place only when the current one is not private enough; otherwise the beat stays
+    /// where it is and gathers its roles to the initiator.
+    /// </summary>
+    public const string PrivateIfNeeded = "private-if-needed";
+
+    /// <summary>
+    /// THE PARTY AS CONCURRENT ARENAS (2026-11-23): the best private ROOM for this affair, always. It is
+    /// <see cref="PrivateIfNeeded"/> without the "already private enough" stay: a garden or a hot tub can be private
+    /// enough for an encounter, but entering the other man's own room with him is the COMMITMENT, and the ranking that
+    /// prefers his room (owner <c>other</c>) is the one that names it. The destination is the highest-scoring declared
+    /// place whose authored owner is not <c>shared</c> — a room, not an outdoor place — so the policy can never walk the
+    /// pair to the garden and call it a room.
+    /// </summary>
+    public const string PrivateRoom = "private-room";
+
+    /// <summary>True for the scenario-relative private destination policies.</summary>
+    public static bool IsPrivatePolicy(string? relocation)
+        => string.Equals(relocation, Private, StringComparison.Ordinal)
+            || string.Equals(relocation, PrivateIfNeeded, StringComparison.Ordinal)
+            || string.Equals(relocation, PrivateRoom, StringComparison.Ordinal);
 }
 
 /// <summary>
@@ -108,9 +139,10 @@ public static class StoryletRelocations
 /// <para>
 /// <c>Relocation</c> is the optional declared destination POLICY (added 2026-11-19; see
 /// <see cref="StoryletRelocations"/>): <c>"private"</c> means the beat happens in the scenario's most private declared
-/// place and the beat itself takes its bound roles there. It is the scenario-relative form of <c>Location</c> for
-/// content that is shared by every scenario, and it is mutually exclusive with <c>Location</c> (one beat has one
-/// declared destination). Absent in serialized form when not declared, so an entry without one keeps its payload shape.
+/// place and the beat itself takes its bound roles there; <c>"private-if-needed"</c> does the same only when the place it
+/// starts in is not already private enough (S4b). It is the scenario-relative form of <c>Location</c> for content that is
+/// shared by every scenario, and it is mutually exclusive with <c>Location</c> (one beat has one declared destination).
+/// Absent in serialized form when not declared, so an entry without one keeps its payload shape.
 /// </para>
 /// </summary>
 public sealed record Storylet(
@@ -144,7 +176,113 @@ public sealed record Storylet(
     /// state-side half.
     /// </summary>
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    bool? ExclusivePair = null);
+    bool? ExclusivePair = null,
+    /// <summary>
+    /// THEMES-IGNITE (2026-11-21): the theme class this entry declares — <c>scene-opening</c>,
+    /// <c>scene-transforming</c> or <c>ambient</c>. Required for every <c>content:theme</c> entry, absent for every
+    /// ordinary storylet; it is what decides when the family may ignite and whether a mid-scene ignition adds a
+    /// condition to the scene.
+    /// </summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? ThemeClass = null,
+    /// <summary>
+    /// THEMES-IGNITE: the stage this theme entry plays (<c>spark</c>, <c>pattern</c>, <c>risk</c>, <c>peak</c>,
+    /// <c>after</c>). The ignition engine advances a live theme one stage at a time, so the stage is read, not inferred
+    /// from the entry id.
+    /// </summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? ThemeStage = null,
+    /// <summary>
+    /// THEMES-IGNITE: the condition an ignition adds to the scene when a <c>scene-transforming</c> theme comes alive
+    /// mid-scene ("someone is watching"). It is ADDITIVE: the scene's own contract still runs, and this clause joins it.
+    /// </summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? ThemeCondition = null,
+    /// <summary>
+    /// THE PARTY AS CONCURRENT ARENAS (2026-11-23): the id of the ACTIVITY ARENA this beat happens in — a
+    /// <c>ScenarioSetup.activities[]</c> id, never a place id. It is the scenario-relative form of <c>Location</c> for
+    /// content shared by every scenario: a Global storylet cannot name <c>living-room</c> without becoming wrong in a
+    /// scenario that has no living room, but "the cards" is an arena the schedule defines, and a scenario with no such
+    /// arena simply cannot host the beat.
+    /// <para>
+    /// <b>What it means.</b> The beat resolves its place to the arena's <c>locationId</c> at the session's current minute
+    /// and moves its bound roles there (the same declared-movement path a <c>relocation</c> uses), so a beat "in the
+    /// cards" happens in the game room, with the walk staged. A beat whose arena is NOT live at this minute is
+    /// INELIGIBLE by the name <c>arena:&lt;id&gt;</c> — the timetable says what is available, and a closed arena is not.
+    /// It is mutually exclusive with <c>location</c> and with <c>relocation</c>: one beat has one destination.
+    /// </para>
+    /// </summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? Arena = null,
+    /// <summary>
+    /// TABLEAU-REACH (2026-11-23): the place AFFORDANCE this beat needs, named against the scenario's
+    /// <c>locations[].surfaces</c> (<c>table</c>, <c>bed</c>, <c>counter</c>, …). A beat whose resolved place does not
+    /// declare the surface is INELIGIBLE by the name <c>surface:&lt;name&gt;</c>, and the reason is journaled on the
+    /// reservation line when a live theme's only act is blocked by it.
+    /// <para>
+    /// <b>Why a payload field and not a CEL predicate.</b> The surfaces are ScenarioSetup payload metadata, read by the
+    /// scene/brief side (<see cref="FrameBands"/>) and by the finish-position rules; the CEL state does not carry them —
+    /// the only location member a CEL expression can read is <c>location(agent).privacy</c>. The pack's own precedent for
+    /// furniture is therefore a fact the beat writes (<c>at-table</c>, <c>cover(kind: 'table')</c>), and this field is the
+    /// engine-side half: it lets a beat REQUIRE the furniture instead of assuming it. It is deliberately the same
+    /// <c>surfaces</c> vocabulary the locations declare — one affordance table, no second copy.
+    /// </para>
+    /// </summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? RequiresSurface = null,
+    /// <summary>
+    /// GROUP SCENES (2026-11-23, THEME-MODEL §2 "Group is not a theme — it is a scene shape"): this beat stages THREE OR
+    /// MORE principals together in one room, and the structural half follows from that declaration:
+    /// <list type="bullet">
+    /// <item>the contract names every participant and states, per participant, the hard boundaries that bind that person
+    /// (not just the step's single applicable rule list);</item>
+    /// <item>the contract names every participant PAIR the beat stages, from the act's own per-pair <c>intimacy-step</c>
+    /// effects, so a position or an act belongs to the pair it was staged with;</item>
+    /// <item>the scene prompt renders every participant, because the beat's own movement/co-presence gate puts them in the
+    /// scene the PRESENT section is built from;</item>
+    /// <item>the commit stage writes one engine <c>group-scene</c> fact naming who was actually in the room, and the scene
+    /// boundary opens ONE encounter for the group rather than one per pair (see <c>SceneBoundary</c>).</item>
+    /// </list>
+    /// It is deliberately NOT <c>exclusivePair</c> (a pair clause would contradict three principals) and it requires
+    /// <see cref="GroupParticipants"/> to name at least three rendering roles, one of which is the wife.
+    /// </summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    bool? GroupScene = null,
+    /// <summary>
+    /// GROUP SCENES: the role names of the participants IN THE ROOM, in the order the contract names them (the wife
+    /// first). It is the ONE declaration of who the group is: the contract's group clause, the per-participant boundary
+    /// lines, the engine <c>group-scene</c> fact and the scene boundary's group encounter all read it, so the four cannot
+    /// disagree about who was present. A render-only role the beat keeps OUTSIDE the room (the excluded husband in the
+    /// hall) is not listed here; the beat's own must-include says where he is.
+    /// </summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<string>? GroupParticipants = null,
+    /// <summary>
+    /// THE CHEATING GRADIENT (2026-11-23): how much of a betrayal this beat's act is, on the one authored 1-100 scale
+    /// (<see cref="BetrayalGravity"/>). It is declared by every act-bearing storylet (the ladder rungs, every group and
+    /// collection act and the finish families) and by no ordinary agenda or theme beat, and it is the ONE number the
+    /// per-act willingness ceiling, the commit-stage <c>betrayal-act</c> / <c>self-justified</c> records, the guilt the
+    /// act lands, the confession and the arcs read. Absent means "this beat is not an act on the scale".
+    /// </summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    int? BetrayalGravity = null,
+    /// <summary>
+    /// THE CHEATING GRADIENT: the act in plain words ("a handjob", "a blowjob", "intercourse", "a group act"), stored
+    /// beside the weight so the journaled <c>betrayal-act</c> record and her confession name what she actually did
+    /// instead of the binary "cheating". Required with <see cref="BetrayalGravity"/>.
+    /// </summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? BetrayalWhat = null,
+    /// <summary>
+    /// STEP 10 — CHAPTERS / MULTI-DAY SPANS (TIME-AND-OCCASIONS §3.1/§3.2): the beat ENDS THE DAY. A world beat that is
+    /// the night closing (the pack's <c>world.bedtime</c>, the campground's <c>campground.world.night</c>) declares it,
+    /// and the commit stage's <c>DayCycle</c> closes the day on that beat and lets the sleep carry the clock to the next
+    /// day's start. It is a DECLARATION, not a phase: it says nothing about what may be played next, it never orders a
+    /// slot, and a scenario with a single chapter ignores it (a one-night span has no day to close). Only a
+    /// <c>world</c>-initiated beat may declare it — a character's action does not end the calendar.
+    /// </summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    bool? DayEnd = null);
 
 /// <summary>
 /// W7 Option A payload converter for <see cref="Storylet.Interest"/>: accepts the constant form (a JSON number) or the

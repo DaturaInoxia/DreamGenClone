@@ -25,7 +25,20 @@ public sealed record ScenePromptRequest(
     TimeframeProfile Timeframe,
     int ClockMinute,
     SceneMemory? Memory = null,
-    bool IsClosing = false);
+    bool IsClosing = false,
+    /// <summary>
+    /// S2 (SCENE-FRAMING DESIGN E.5): the scene brief. The SCENE FRAME section is rendered from it between ANCHOR and
+    /// PRESENT. Null for a caller that builds a scene prompt without a frame (tests, the pre-frame path); the section is
+    /// then absent rather than invented.
+    /// </summary>
+    SceneBrief? Brief = null,
+    /// <summary>
+    /// B-193 section 8.2: agent id to its selected-preset lines, from the accepted genesis seed and the pinned
+    /// <c>CharacterPreset</c> entries. The prologue's "who they are" block renders the selected preset and its
+    /// description instead of the catalogue menu of candidates; a caller with no genesis seed (tests) leaves it null and
+    /// the block keeps the candidate menu.
+    /// </summary>
+    IReadOnlyDictionary<string, IReadOnlyList<string>>? PresetNotes = null);
 
 /// <summary>
 /// The most recent committed prose, for continuity. <see cref="Scene"/> is what the previous scene established and
@@ -192,6 +205,29 @@ public static class DramaScenePromptBuilder
             anchor,
             request.Settings.SectionBudgets.Anchor));
 
+        // S2 (SCENE-FRAMING DESIGN E.5): the SCENE FRAME. It is the brief in the writer's language: how long the scene
+        // has (in BEATS), how much a beat may cover, what is allowed and what is not, the urgency, and the belief header.
+        // Its budget is its own (`sectionBudgets.frame`) and it is bounded by construction: eight fields and one header,
+        // never model prose. It is rendered here, before PRESENT, so the writer reads the window and the rules first.
+        if (request.Brief is { } brief)
+        {
+            var frame = brief.Render();
+            if (frame.Length > request.Settings.SectionBudgets.Frame)
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-BUD-001",
+                    $"prompt section 'frame' is {frame.Length} characters, over its budget of "
+                    + $"{request.Settings.SectionBudgets.Frame} characters (EngineSettings.sectionBudgets.frame); shorten "
+                    + "the frame rendering or raise the configured budget.");
+            }
+
+            sections.Add(new PromptSection(
+                DramaPromptSection.Frame,
+                "SCENE FRAME",
+                frame,
+                request.Settings.SectionBudgets.Frame));
+        }
+
         if (memoryBody is { Length: > 0 } boundedMemory)
         {
             if (boundedMemory.Length > request.Settings.SectionBudgets.History)
@@ -240,7 +276,7 @@ public static class DramaScenePromptBuilder
 
         if (request.Prologue is not null)
         {
-            AppendPrologue(cast, request.Prologue);
+            AppendPrologue(cast, request.Prologue, request.PresetNotes);
         }
 
         sections.Add(new PromptSection(DramaPromptSection.Self, "PRESENT", cast.ToString().TrimEnd(), request.Settings.SectionBudgets.Self));
@@ -261,7 +297,7 @@ public static class DramaScenePromptBuilder
         sections.Add(new PromptSection(
             DramaPromptSection.Style,
             "STYLE",
-            FormatStyle(request.Style, request.Rung),
+            FormatStyle(request.Style, request.Rung, request.Contract.WordTarget),
             request.Settings.SectionBudgets.Style));
 
         sections.Add(new PromptSection(
@@ -352,8 +388,16 @@ public static class DramaScenePromptBuilder
     /// The prologue's people and their relationship: each principal's authored material (voice, preset options with
     /// their weights, stated facts, hard limits) and the couple's preset options and stated state. This is what makes the
     /// prologue carry who these people are; a bare list of names renders a generic room with strangers in it.
+    /// <para>
+    /// When <paramref name="presetNotes"/> carries the agent, the genesis-selected preset and its description replace the
+    /// candidate menu: the prologue must establish the people the session actually runs on, not the choices the operator
+    /// could have made (B-193 section 8.2). The menu remains for a caller with no genesis seed (unit tests).
+    /// </para>
     /// </summary>
-    private static void AppendPrologue(StringBuilder text, Prologue prologue)
+    private static void AppendPrologue(
+        StringBuilder text,
+        Prologue prologue,
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? presetNotes)
     {
         text.AppendLine();
         text.AppendLine("Who they are:");
@@ -378,12 +422,22 @@ public static class DramaScenePromptBuilder
                 text.Append("    Base stats: ").AppendLine(stats);
             }
 
-            foreach (var preset in character.Presets)
+            if (presetNotes is not null && presetNotes.TryGetValue(character.AgentId, out var selected))
             {
-                text.Append("    ").Append(PresetLabel(preset.Layer)).Append(": ")
-                    .Append(string.Join(", ", preset.Options.Select(option =>
-                        option.PresetId + " (" + option.Weight.ToString(CultureInfo.InvariantCulture) + ")")))
-                    .AppendLine();
+                foreach (var line in selected)
+                {
+                    text.Append("    ").AppendLine(line);
+                }
+            }
+            else
+            {
+                foreach (var preset in character.Presets)
+                {
+                    text.Append("    ").Append(PresetLabel(preset.Layer)).Append(": ")
+                        .Append(string.Join(", ", preset.Options.Select(option =>
+                            option.PresetId + " (" + option.Weight.ToString(CultureInfo.InvariantCulture) + ")")))
+                        .AppendLine();
+                }
             }
 
             text.Append("    Stated facts: ").AppendLine(character.StatedFacts.Count == 0
@@ -558,9 +612,18 @@ public static class DramaScenePromptBuilder
         return agentId;
     }
 
-    private static string FormatStyle(WritingStyle style, IntensityRung rung)
+    private static string FormatStyle(WritingStyle style, IntensityRung rung, WordRange wordTarget)
     {
         var body = new StringBuilder();
+
+        // THE BAND THE VERIFIER WILL JUDGE (D-017, 2026-11-28). The scene prompt used to say "meet the word target" and never
+        // print it, so the writer aimed at an invisible number and the verified band was computed somewhere it could not
+        // see. The deterministic verifier reads exactly this band (ContractBuilder.SceneWordBand + the policy tolerance),
+        // and a caller with no band to give passes the contract's own target, so the two can never disagree.
+        body.Append("Words: ").Append(wordTarget.Min.ToString(CultureInfo.InvariantCulture)).Append('-')
+            .Append(wordTarget.Max.ToString(CultureInfo.InvariantCulture))
+            .AppendLine(" - the length of the scene you write. The minimum is a floor: a scene under it is rejected, "
+                + "however good the prose. The maximum is a ceiling: going over it is rejected too.");
 
         // The operator's two readability requirements, restated where the style directives live so the scene writer sees
         // them beside the voice and heat rules, not only in the system block.

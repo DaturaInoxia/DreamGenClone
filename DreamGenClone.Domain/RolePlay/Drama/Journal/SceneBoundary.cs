@@ -1,0 +1,1075 @@
+using DreamGenClone.Domain.RolePlay.Drama.Cel;
+using DreamGenClone.Domain.RolePlay.Drama.Director;
+using DreamGenClone.Domain.RolePlay.Drama.State;
+
+namespace DreamGenClone.Domain.RolePlay.Drama.Journal;
+
+/// <summary>One boundary event the pass wrote, so the commit log names it (ARCH-7's ordered steps).</summary>
+public sealed record SceneEvent(string Kind, string Detail);
+
+/// <summary>The inputs of one boundary pass (FINISH-SYSTEM-DESIGN A.1, decision 10).</summary>
+/// <param name="StateFacts">The facts committed before this step (the guard's history).</param>
+/// <param name="StepFacts">This step's facts — engine effects, accepted extraction facts and sightings.</param>
+/// <param name="Locations">Every agent's location AFTER the step's presence stage (the "are they together" test).</param>
+/// <param name="Moves">This step's presence moves (an arrival is a possible interruption).</param>
+/// <param name="RoleBindings">The plan's role bindings, used to evaluate the pack's satiety predicate.</param>
+/// <param name="SatietyExpression">The scenario's authored <c>sceneSatiety</c> CEL expression, or null.</param>
+/// <param name="SatietyView">The post-effects state the satiety predicate reads, or null when unavailable.</param>
+/// <param name="EndsEncounter">True when the committed outcome declares it ends the encounter.</param>
+public sealed record SceneBoundaryRequest(
+    IReadOnlyList<Fact> StateFacts,
+    IReadOnlyList<Fact> StepFacts,
+    IReadOnlyDictionary<string, string?> Locations,
+    IReadOnlyList<MoveUpdate> Moves,
+    IReadOnlyDictionary<string, string> RoleBindings,
+    string? SatietyExpression,
+    ICelState? SatietyView,
+    bool EndsEncounter,
+    int StepIndex,
+    int ClockMinute,
+    Func<string> NextFactId,
+    /// <summary>
+    /// The authored id of the place the beat happened in (the plan's recorded scene). Written into a scene-open as
+    /// <c>loc</c> (2026-11-21): a confession is grounded in where the encounter actually happened, and the committed
+    /// scene is the record of it.
+    /// </summary>
+    string? SceneLocationId = null);
+
+/// <summary>
+/// The result of one boundary pass: the step's facts with every scene-scoped fact STAMPED, the boundary facts this pass
+/// wrote, and the events for the commit log.
+/// </summary>
+public sealed record SceneBoundaryResult(
+    IReadOnlyList<Fact> StepFacts,
+    IReadOnlyList<Fact> NewFacts,
+    IReadOnlyList<SceneEvent> Events);
+
+/// <summary>
+/// FINISH-SYSTEM-DESIGN A.1 / decision 10, S1b: the derived scene boundary. One idempotent writer that runs at the commit
+/// stage, after the step's effects and before the facts are journaled. It records identity; it never gates (decision 14).
+/// <para>
+/// <b>Open.</b> The first <c>intimacy-step</c> for a pair, when no scene is open for that pair, opens one:
+/// <c>scene-open(a, b, scene = count(fact('scene-open')) + 1)</c> — a SINGLE GLOBAL ordinal, so the new fact's <c>scene</c>
+/// equals <c>world.scene.number</c> immediately after the write, and per-scene counting is
+/// <c>count(fact('finish', {a: wife, scene: n}))</c>. A <c>finish</c> opens one too when no scene is open for the pair,
+/// so a finish is always inside the scene it caused even when no <c>intimacy-step</c> preceded it (a separation closed
+/// the previous scene and the pair reunited with only a move: the measured <c>finish-outside-scene</c> gap of
+/// 2026-11-20, where the session-scoped act evidence still admitted the finish). The pair-scoped guard is the fact store,
+/// not a flag: open only when <c>count(open for pair) == count(close for pair)</c>, close only when
+/// <c>count(open for pair) == count(close for pair) + 1</c>. A retried step commits nothing on the failed attempt, so the
+/// retry opens exactly once; a session-wide flag would let pair A suppress pair B (A.1).
+/// </para>
+/// <para>
+/// A finish's own open does not require the post-step locations to still agree: the finish IS the proof the pair were
+/// together in that beat, and a move in the same beat may separate them afterwards. Requiring <c>together</c> there
+/// would leave a finish stamped <c>0</c> in exactly the case this trigger exists to close.
+/// </para>
+/// <para>
+/// <b>Close.</b> Four event/state triggers, never the clock: separation (the pair are no longer together), satiety (the
+/// pack-authored predicate, her terms until S4), an interruption (<c>discovered</c>, or a <c>near-discovery</c> that
+/// records <c>how: 'saw'</c> — being looked at ends it, being heard does not: S4's path (vi)/(vii) rule), and a beat
+/// whose committed outcome declares <see cref="StoryletOutcome.EndsEncounter"/>.
+/// </para>
+/// <para>
+/// <b>Stamp.</b> Every scene-scoped fact of the step carries the scene it happened in — <c>finish</c>, <c>intimacy-step</c>,
+/// <c>position-change</c>, <c>boundary-asserted</c> and <c>advance-refused</c> (the two refusals are stamped because the
+/// finish gate reads them scene-scoped, decision 24). A fact committed while no scene is open for its pair carries
+/// <c>0</c>: a refusal before the first encounter is not "this scene", and a fact whose arguments name no pair cannot be
+/// scene-stamped at all. A well-formed <c>finish</c> never carries <c>0</c> — it opens the scene it caused — so the
+/// analyser's <c>finish-outside-scene</c> deviation can no longer be produced silently by this writer.
+/// A step that both opens and finishes opens FIRST, so the finish carries the new number (A.1's normative order).
+/// </para>
+/// <para>
+/// <b>Occasion.</b> One <c>climax-event</c> per step that committed one or more finishes (decision 6): the per-finisher
+/// <c>finish</c> facts are the events, the wrapper is the occasion an arc counts once. <c>a</c> is the wife when she is a
+/// participant.
+/// </para>
+/// Pure: the fact list and the locations are everything; no clock read decides anything, no randomness, no I/O.
+/// </summary>
+public static class SceneBoundary
+{
+    public const string OpenFactType = "scene-open";
+
+    public const string CloseFactType = "scene-close";
+
+    public const string FinishFactType = "finish";
+
+    public const string IntimacyStepFactType = "intimacy-step";
+
+    public const string PositionChangeFactType = "position-change";
+
+    public const string BoundaryAssertedFactType = "boundary-asserted";
+
+    public const string AdvanceRefusedFactType = "advance-refused";
+
+    public const string DiscoveredFactType = "discovered";
+
+    public const string NearDiscoveryFactType = "near-discovery";
+
+    public const string ClimaxEventFactType = "climax-event";
+
+    /// <summary>
+    /// GROUP SCENES (2026-11-23): the engine-written fact that says who was in the room for a three-principal beat. It is
+    /// also the boundary's GROUP OPEN trigger: one <c>group-scene</c> fact opens ONE encounter for the whole group
+    /// (a <c>scene-open</c> whose third participant is the group's remaining member), instead of one encounter per pair.
+    /// </summary>
+    public const string GroupFactType = "group-scene";
+
+    /// <summary>The scene number a fact carries when the pair has no open scene: never silently counted into a scene.</summary>
+    public const decimal NoScene = 0m;
+
+    /// <summary>The four close reasons (A.1's table). There is deliberately no time-based reason.</summary>
+    public const string SeparationReason = "separation";
+
+    public const string SatietyReason = "satiety";
+
+    public const string InterruptionReason = "interruption";
+
+    public const string DeclaredReason = "declared";
+
+    /// <summary>
+    /// The scene a pair is in, read from committed facts only (S2's brief needs the identity and the beats already spent,
+    /// and this is the one reader of both). <see cref="BeatsInScene"/> counts the committed beats from the opening beat to
+    /// <c>headStepIndex</c> inclusive, i.e. the beat that opened the scene is beat 1.
+    /// </summary>
+    public sealed record PairSceneState(bool IsOpen, int SceneNumber, int OpenedAtStepIndex, int BeatsInScene);
+
+    /// <summary>The pair's scene state at <paramref name="headStepIndex"/> (the last committed step), from the facts.</summary>
+    public static PairSceneState PairState(
+        IReadOnlyList<Fact> facts,
+        string a,
+        string b,
+        int headStepIndex)
+    {
+        ArgumentNullException.ThrowIfNull(facts);
+
+        var opens = 0;
+        var closes = 0;
+        var scene = 0;
+        var openedAt = 0;
+        var totalOpens = 0;
+        foreach (var fact in facts)
+        {
+            if (!string.Equals(fact.FactTypeId, OpenFactType, StringComparison.Ordinal)
+                && !string.Equals(fact.FactTypeId, CloseFactType, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (!Covers(fact, a, b))
+            {
+                continue;
+            }
+
+            if (string.Equals(fact.FactTypeId, OpenFactType, StringComparison.Ordinal))
+            {
+                totalOpens++;
+                opens++;
+                scene = (int)SceneOf(fact);
+                openedAt = fact.StepIndex;
+            }
+            else
+            {
+                closes++;
+                openedAt = 0;
+            }
+        }
+
+        // The scene NUMBER is the global open count (the boundary's identity), not this pair's local ordinal.
+        var isOpen = opens > closes;
+        var beats = 0;
+        var openScene = totalOpens;
+        var openedAtStep = 0;
+        if (isOpen && openedAt > 0)
+        {
+            beats = headStepIndex - openedAt + 1;
+            if (beats < 1)
+            {
+                beats = 1;
+            }
+
+            openScene = scene;
+            openedAtStep = openedAt;
+        }
+
+        return new PairSceneState(isOpen, openScene, openedAtStep, beats);
+    }
+
+    /// <summary>The fact types stamped with the scene in force when they commit.</summary>
+    public static readonly IReadOnlySet<string> SceneScopedFactTypes = new HashSet<string>(StringComparer.Ordinal)
+    {
+        FinishFactType,
+        IntimacyStepFactType,
+        PositionChangeFactType,
+        BoundaryAssertedFactType,
+        AdvanceRefusedFactType,
+        // COHESION STAGE 1: the thread facts are scene-scoped — a thread belongs to the scene it was started or
+        // continued in, and the stamp is what lets the reader end it when that scene closes.
+        SceneThread.StartFactType,
+        SceneThread.ContinueFactType,
+        SceneThread.ResolveFactType,
+        // GROUP SCENES (2026-11-23): the engine's "who was in the room" record carries the encounter it belongs to, so a
+        // replay can tell a group beat of scene 4 from one of scene 7 without re-deriving the room.
+        GroupFactType,
+        // THE CHEATING GRADIENT (2026-11-23): the per-act record and her self-justification belong to the encounter they
+        // happened in, so "what she did in this scene" is a scene-scoped read like every other act fact.
+        "betrayal-act",
+        "self-justified",
+    };
+
+    public static SceneBoundaryResult Apply(SceneBoundaryRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(request.StateFacts);
+        ArgumentNullException.ThrowIfNull(request.StepFacts);
+        ArgumentNullException.ThrowIfNull(request.Locations);
+        ArgumentNullException.ThrowIfNull(request.Moves);
+        ArgumentNullException.ThrowIfNull(request.RoleBindings);
+        ArgumentNullException.ThrowIfNull(request.NextFactId);
+
+        var pairs = new Dictionary<string, PairScene>(StringComparer.Ordinal);
+        var groups = new Dictionary<string, PairScene>(StringComparer.Ordinal);
+        var totalOpens = 0;
+
+        // The guard and the current scene number are read from the facts committed BEFORE this step. The step's own facts
+        // are never boundary facts, so counting them would be a re-commit artefact, not history.
+        foreach (var fact in request.StateFacts)
+        {
+            Count(fact, pairs, groups, ref totalOpens);
+        }
+
+        var newFacts = new List<Fact>();
+        var events = new List<SceneEvent>();
+
+        // GROUP SCENES (2026-11-23): the encounter cover of a three-principal beat. The group's facts are stamped with
+        // the scene in force for its PRIMARY pair (the wife and the first other participant) and no pair inside the group
+        // opens a second scene, so one group encounter is one scene number. The cover is re-declared by every group beat
+        // (the engine writes a `group-scene` fact per group beat), which is what makes it a per-beat reading of a room
+        // rather than a mutable flag.
+        var cover = new SortedDictionary<string, decimal>(StringComparer.Ordinal);
+
+        // --- ORDER (normative, and the reason a rendered finish carried scene 0 before it was fixed). A beat's facts
+        // belong to the scene they happened IN:
+        //   1. open — a step that opens a scene writes the open FIRST, so its own facts carry the NEW number;
+        //   2. stamp — with the scene in force for the pair (the new one if it opened, the one it walked into otherwise);
+        //   3. close — the trigger ends the scene AFTER the step's facts have been stamped with it. A finish in the same
+        //      step as the separation that ends the encounter therefore carries the scene it happened in, not 0.
+        // The previous order (close → open → stamp) put a same-step finish outside every scene, which the analyser
+        // correctly reported as a `finish-outside-scene` deviation on two beats of the 2026-11-20 render. ---
+
+        // --- Stage 1a: GROUP OPENERS (group scenes). One `group-scene` fact opens ONE encounter for the whole group when
+        //     its primary pair has no scene open. When the primary pair's encounter is already open the group JOINS it:
+        //     no new scene is written, and the group's pairs are stamped with that scene. Either way the scene number is
+        //     one per encounter, not one per pair. ---
+        foreach (var fact in request.StepFacts)
+        {
+            if (!string.Equals(fact.FactTypeId, GroupFactType, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var participants = Participants(fact);
+            if (participants.Count < 3 || !AllTogether(request.Locations, participants))
+            {
+                continue;
+            }
+
+            // A group fact alone does not start an encounter: the scene boundary opens on an INTIMATE act, exactly as
+            // the pair rule does. The step must also carry an intimacy-step (or a finish) naming two of the group's
+            // participants, so a group beat that merely gathers the three (a wife bringing the second man into the room)
+            // records who was present without inventing an encounter.
+            if (!HasGroupIntimacy(request.StepFacts, participants))
+            {
+                continue;
+            }
+
+            var primary = (participants[0], participants[1]);
+            var existing = FindPairScene(pairs, groups, primary.Item1, primary.Item2);
+            decimal scene;
+            if (existing is { IsOpen: true })
+            {
+                scene = existing.Scene;
+            }
+            else
+            {
+                var number = totalOpens + 1;
+                scene = number;
+                var third = new List<string>();
+                for (var index = 2; index < participants.Count; index++)
+                {
+                    third.Add(participants[index]);
+                }
+
+                var group = new PairScene(ParticipantsKey(participants), participants[0], participants[1], third)
+                {
+                    Opens = 1,
+                    Scene = scene,
+                };
+                groups[group.Key] = group;
+                newFacts.Add(BoundaryFact(
+                    request,
+                    OpenFactType,
+                    participants[0],
+                    participants[1],
+                    scene,
+                    reason: null,
+                    locationId: request.SceneLocationId,
+                    third));
+                totalOpens = number;
+                events.Add(new SceneEvent(OpenFactType, $"{group.Key}:{scene}:group"));
+            }
+
+            for (var first = 0; first < participants.Count; first++)
+            {
+                for (var second = first + 1; second < participants.Count; second++)
+                {
+                    cover[PairKey(participants[first], participants[second])] = scene;
+                }
+            }
+        }
+
+        // --- Stage 1: openers. An intimacy-step and a finish are the two events that open a scene; each is a fact the
+        //     step committed, so the same pair-scoped count guard makes both idempotent. A pair already covered by a
+        //     group's encounter opens nothing. ---
+        var openedThisStep = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var fact in request.StepFacts)
+        {
+            var isFinish = string.Equals(fact.FactTypeId, FinishFactType, StringComparison.Ordinal);
+            if (!isFinish && !string.Equals(fact.FactTypeId, IntimacyStepFactType, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (!TryPair(fact, out var a, out var b))
+            {
+                continue;
+            }
+
+            var key = PairKey(a, b);
+            if (cover.ContainsKey(key))
+            {
+                continue;
+            }
+
+            // A pair inside an OPEN GROUP encounter (this step's or an earlier step's) opens nothing: the group is one
+            // scene, and a later pair-only beat inside it (a finish with one of the men) must not start a second one.
+            if (FindPairScene(pairs, groups, a, b) is { IsOpen: true })
+            {
+                continue;
+            }
+
+            if (!pairs.TryGetValue(key, out var pair))
+            {
+                // A pair with no boundary history has no entry yet: it is closed/open-count zero, i.e. no scene open.
+                pair = new PairScene(key, a, b);
+                pairs[key] = pair;
+            }
+
+            // An intimacy-step is only meaningful for a pair the step staged together; a finish proves they were together
+            // within the beat, so it opens even when a same-beat move leaves them in different rooms afterwards.
+            if (pair.IsOpen || openedThisStep.Contains(key) || (!isFinish && !Together(request.Locations, a, b)))
+            {
+                continue;
+            }
+
+            var scene = totalOpens + 1;
+            newFacts.Add(BoundaryFact(request, OpenFactType, a, b, scene, reason: null, locationId: request.SceneLocationId));
+            totalOpens = scene;
+            pair.Opens++;
+            pair.Scene = scene;
+            openedThisStep.Add(key);
+            events.Add(new SceneEvent(OpenFactType, $"{key}:{scene}"));
+        }
+
+        // --- Stage 2: stamp every scene-scoped fact with the scene in force for ITS pair (0 when none is open). ---
+        var stamped = new List<Fact>(request.StepFacts.Count);
+        foreach (var fact in request.StepFacts)
+        {
+            if (!SceneScopedFactTypes.Contains(fact.FactTypeId) || !TryPair(fact, out var a, out var b))
+            {
+                stamped.Add(fact);
+                continue;
+            }
+
+            var key = PairKey(a, b);
+            decimal scene;
+            if (cover.TryGetValue(key, out var covered))
+            {
+                scene = covered;
+            }
+            else
+            {
+                scene = FindPairScene(pairs, groups, a, b) is { IsOpen: true } open ? open.Scene : NoScene;
+            }
+
+            stamped.Add(Stamp(fact, scene));
+            events.Add(new SceneEvent(
+                "scene-stamp",
+                $"{fact.FactTypeId}:{fact.FactId}:{scene.ToString(System.Globalization.CultureInfo.InvariantCulture)}"));
+        }
+
+        // --- Stage 3: closers. A close requires an open (the pair-scoped alternation invariant), and it is counted AFTER
+        //     the step's facts are stamped, so the facts of this step belong to the scene it closes. The groups close
+        //     first: a group encounter is one scene, so its pairs must not be closed by the pair loop underneath it. ---
+        foreach (var group in groups.Values)
+        {
+            if (!group.IsOpen)
+            {
+                continue;
+            }
+
+            var reason = GroupCloseReason(group, request);
+            if (reason is null)
+            {
+                continue;
+            }
+
+            newFacts.Add(BoundaryFact(
+                request,
+                CloseFactType,
+                group.A,
+                group.B,
+                group.Scene,
+                reason,
+                third: group.Third));
+            group.Closes++;
+            events.Add(new SceneEvent(
+                CloseFactType,
+                $"{group.Key}:{group.Scene}:{reason}:group"));
+        }
+
+        foreach (var pair in pairs.Values)
+        {
+            if (!pair.IsOpen)
+            {
+                continue;
+            }
+
+            var reason = CloseReason(pair, request);
+            if (reason is null)
+            {
+                continue;
+            }
+
+            newFacts.Add(BoundaryFact(
+                request,
+                CloseFactType,
+                pair.A,
+                pair.B,
+                pair.Scene,
+                reason));
+            pair.Closes++;
+            events.Add(new SceneEvent(
+                CloseFactType,
+                $"{pair.Key}:{pair.Scene}:{reason}"));
+        }
+
+        // --- Stage 4: the occasion wrapper (decision 6). One climax-event per step that committed finishes. ---
+        var occasion = Occasion(stamped, request, events);
+        if (occasion is not null)
+        {
+            newFacts.Add(occasion);
+        }
+
+        return new SceneBoundaryResult(stamped, newFacts, events);
+    }
+
+    /// <summary>
+    /// The finish-gate expression a scene-scoped read of a pair fact is written with, in one place so the generator and
+    /// the tests cannot drift: <c>not exists(fact('&lt;type&gt;', {a: &lt;first&gt;, b: &lt;second&gt;, scene: world.scene.number}))</c>.
+    /// <c>world.scene.number</c> is a derived, read-only path (<c>count(fact('scene-open'))</c>), and the fact pattern's
+    /// object literal is EVALUATED (CelEvaluator.EvaluateObject), so the current scene number is what the pattern binds.
+    /// </summary>
+    public static string SceneScopedAbsence(string factTypeId, string firstRole, string secondRole)
+        => $"not exists(fact('{factTypeId}', {{a: {firstRole}, b: {secondRole}, scene: world.scene.number}}))";
+
+    /// <summary>
+    /// The close triggers of a GROUP encounter (2026-11-23). It is the same four-event table as the pair's, read over the
+    /// whole group: separation is "everyone is no longer in one room", an interruption is a discovery / a sighting naming
+    /// ANY participant, and satiety is evaluated only when the group holds the wife and the beat's other man (the
+    /// scenario's predicate is authored for that pair). The group closes FIRST, so its pairs do not close underneath it.
+    /// </summary>
+    private static string? GroupCloseReason(PairScene group, SceneBoundaryRequest request)
+    {
+        var participants = new List<string>(group.Third.Count + 2) { group.A, group.B };
+        participants.AddRange(group.Third);
+
+        if (!AllTogether(request.Locations, participants))
+        {
+            return SeparationReason;
+        }
+
+        if (request.EndsEncounter)
+        {
+            return DeclaredReason;
+        }
+
+        if (AnyNamesAny(request.StepFacts, DiscoveredFactType, participants))
+        {
+            return InterruptionReason;
+        }
+
+        if (AnyNamesAny(request.StepFacts, NearDiscoveryFactType, participants) && NearDiscoverySeenAny(request.StepFacts, participants))
+        {
+            return InterruptionReason;
+        }
+
+        if (request.RoleBindings.TryGetValue("wife", out var wife)
+            && DramaRoles.OtherBinding(request.RoleBindings) is { } otherBinding
+            && group.Contains(wife)
+            && group.Contains(otherBinding.Value)
+            && IsSatiated(new PairScene(PairKey(wife, otherBinding.Value), wife, otherBinding.Value), request))
+        {
+            return SatietyReason;
+        }
+
+        return null;
+    }
+
+    private static bool AnyNamesAny(IReadOnlyList<Fact> facts, string factTypeId, IReadOnlyList<string> participants)
+    {
+        foreach (var fact in facts)
+        {
+            if (!string.Equals(fact.FactTypeId, factTypeId, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            foreach (var participant in participants)
+            {
+                if (Names(fact, participant))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static bool NearDiscoverySeenAny(IReadOnlyList<Fact> facts, IReadOnlyList<string> participants)
+    {
+        foreach (var fact in facts)
+        {
+            if (!string.Equals(fact.FactTypeId, NearDiscoveryFactType, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var names = false;
+            foreach (var participant in participants)
+            {
+                if (Names(fact, participant))
+                {
+                    names = true;
+                    break;
+                }
+            }
+
+            if (!names)
+            {
+                continue;
+            }
+
+            if (fact.Args.TryGetValue(EvidenceScale.HowArgument, out var how)
+                && how is string evidence
+                && string.Equals(evidence, EvidenceScale.Saw, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static string? CloseReason(PairScene pair, SceneBoundaryRequest request)
+    {
+        if (!Together(request.Locations, pair.A, pair.B))
+        {
+            return SeparationReason;
+        }
+
+        if (request.EndsEncounter)
+        {
+            return DeclaredReason;
+        }
+
+        if (AnyNamesPair(request.StepFacts, DiscoveredFactType, pair))
+        {
+            return InterruptionReason;
+        }
+
+        // S4 (SCENE-FRAMING DESIGN D.10, the path (vi)/(vii) rule). A near miss is a RISK RAISER, not an ending: it
+        // closes the scene only when the fact records that they were SEEN (`how: 'saw'`), because being looked at is what
+        // interrupts an encounter. A near miss by sound, by hearsay or by a piece of evidence — and a near miss that
+        // records no evidence at all — leaves the pair free to carry on with the risk raised (path vii), which is the
+        // operator's "nearly caught and concealed, continuing with risk raised".
+        if (AnyNamesPair(request.StepFacts, NearDiscoveryFactType, pair) && NearDiscoverySeen(request.StepFacts, pair))
+        {
+            return InterruptionReason;
+        }
+
+        if (IsSatiated(pair, request))
+        {
+            return SatietyReason;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The pack-authored satiety predicate, evaluated only for the pair the beat staged: the expression is authored in the
+    /// roles (<c>agent(wife)…</c>), so it has no meaning for a pair the plan did not bind, and evaluating it for another
+    /// pair would close the wrong scene. A predicate that names a role the beat does not bind cannot fire; it is not an
+    /// error, because the same scenario is played by beats that bind no roles at all.
+    /// </summary>
+    private static bool IsSatiated(PairScene pair, SceneBoundaryRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(request.SatietyExpression) || request.SatietyView is null)
+        {
+            return false;
+        }
+
+        if (!request.RoleBindings.TryGetValue("wife", out var wife)
+            || DramaRoles.OtherBinding(request.RoleBindings) is not { } otherBinding)
+        {
+            return false;
+        }
+
+        // MULTIPLE OTHER MEN (2026-11-23): the authored satiety expression says `agent(other)`, and the beat may have
+        // bound the pool slot `other2`. The pair is still the wife and the one other man the beat staged, so his id is
+        // evaluated under the expression's own role name — never a second expression and never the wrong man.
+        var other = otherBinding.Value;
+
+        if (!string.Equals(PairKey(wife, other), pair.Key, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        // The pack loaded, so the expression parses and type-checks (CatalogValidator). Parsing per boundary pass is the
+        // cost of keeping the pass a pure function of its request; it is one short expression, once per committed step.
+        var expression = CelParser.Parse(request.SatietyExpression);
+        var bindings = new SortedDictionary<string, object>(StringComparer.Ordinal)
+        {
+            ["wife"] = wife,
+            ["other"] = other,
+        };
+
+        return CelEvaluator.Evaluate(expression, request.SatietyView, bindings) is true;
+    }
+
+    /// <summary>
+    /// Whether a near miss of this pair was a SIGHTING: at least one <c>near-discovery</c> fact naming the pair carries
+    /// <c>how: 'saw'</c>. It is the only near miss that ends a scene (S4's path (vi)/(vii) rule); every other evidence
+    /// key, and a near miss that records no evidence, only raises the risk.
+    /// </summary>
+    private static bool NearDiscoverySeen(IReadOnlyList<Fact> facts, PairScene pair)
+    {
+        foreach (var fact in facts)
+        {
+            if (!string.Equals(fact.FactTypeId, NearDiscoveryFactType, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (!Names(fact, pair.A) && !Names(fact, pair.B))
+            {
+                continue;
+            }
+
+            if (fact.Args.TryGetValue(EvidenceScale.HowArgument, out var how)
+                && how is string evidence
+                && string.Equals(evidence, EvidenceScale.Saw, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool AnyNamesPair(IReadOnlyList<Fact> facts, string factTypeId, PairScene pair)
+    {
+        foreach (var fact in facts)
+        {
+            if (!string.Equals(fact.FactTypeId, factTypeId, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (Names(fact, pair.A) || Names(fact, pair.B))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool Names(Fact fact, string agentId)
+    {
+        foreach (var pair in fact.Args)
+        {
+            if (pair.Value is string value && string.Equals(value, agentId, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static Fact? Occasion(List<Fact> stamped, SceneBoundaryRequest request, List<SceneEvent> events)
+    {
+        var finishes = new List<Fact>();
+        foreach (var fact in stamped)
+        {
+            if (string.Equals(fact.FactTypeId, FinishFactType, StringComparison.Ordinal))
+            {
+                finishes.Add(fact);
+            }
+        }
+
+        if (finishes.Count == 0)
+        {
+            return null;
+        }
+
+        // The participants, in ordinal order, with the wife first when she is one (B.2: `a` is the wife when she is a
+        // participant, so an arc's count(fact('climax-event', {a: wife})) is her occasion count).
+        var participants = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var finish in finishes)
+        {
+            foreach (var name in new[] { "a", "b" })
+            {
+                if (finish.Args.TryGetValue(name, out var value) && value is string agentId)
+                {
+                    participants.Add(agentId);
+                }
+            }
+        }
+
+        if (participants.Count < 2)
+        {
+            return null;
+        }
+
+        var ordered = new List<string>(participants);
+        var wife = string.Empty;
+        if (request.RoleBindings.TryGetValue("wife", out var wifeId) && participants.Contains(wifeId))
+        {
+            ordered.Remove(wifeId);
+            ordered.Insert(0, wifeId);
+            wife = wifeId;
+        }
+
+        var args = new SortedDictionary<string, object>(StringComparer.Ordinal)
+        {
+            ["a"] = ordered[0],
+            ["b"] = ordered[1],
+            ["finishes"] = (decimal)finishes.Count,
+        };
+        if (ordered.Count > 2)
+        {
+            args["c"] = ordered[2];
+        }
+
+        var occasion = new Fact(
+            request.NextFactId(),
+            ClimaxEventFactType,
+            args,
+            StateCommitter.Provenance,
+            FactChannels.Public,
+            Truth: true,
+            request.ClockMinute,
+            request.StepIndex,
+            IsMilestone: false,
+            PlannedCheckId: null,
+            EvidenceSpan: null);
+
+        events.Add(new SceneEvent(
+            ClimaxEventFactType,
+            $"{string.Join("|", ordered)}:{finishes.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)}"
+            + (wife.Length == 0 ? string.Empty : ":wife=" + wife)));
+        return occasion;
+    }
+
+    private static void Count(
+        Fact fact,
+        Dictionary<string, PairScene> pairs,
+        Dictionary<string, PairScene> groups,
+        ref int totalOpens)
+    {
+        if (!string.Equals(fact.FactTypeId, OpenFactType, StringComparison.Ordinal)
+            && !string.Equals(fact.FactTypeId, CloseFactType, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        var participants = Participants(fact);
+        if (participants.Count < 2)
+        {
+            return;
+        }
+
+        // GROUP SCENES (2026-11-23): a `scene-open` that names a THIRD participant is a group encounter's open, and it is
+        // counted in its own map so a pair drawn from the group can read it as open (see FindPairScene). A pair open is
+        // counted exactly as before, so no pre-existing fact changes meaning.
+        var groupFact = participants.Count > 2;
+        var key = groupFact ? ParticipantsKey(participants) : PairKey(participants[0], participants[1]);
+        var map = groupFact ? groups : pairs;
+        if (!map.TryGetValue(key, out var pair))
+        {
+            pair = groupFact
+                ? new PairScene(key, participants[0], participants[1], participants.Skip(2).ToList())
+                : new PairScene(key, participants[0], participants[1]);
+            map[key] = pair;
+        }
+
+        if (string.Equals(fact.FactTypeId, OpenFactType, StringComparison.Ordinal))
+        {
+            totalOpens++;
+            pair.Opens++;
+            pair.Scene = SceneOf(fact);
+            return;
+        }
+
+        pair.Closes++;
+        pair.Scene = NoScene;
+    }
+
+    /// <summary>
+    /// The scene in force for a pair: the first open GROUP encounter that contains both of them, else the pair's own
+    /// entry. This is what makes a group encounter one scene for every pair inside it.
+    /// </summary>
+    private static PairScene? FindPairScene(
+        Dictionary<string, PairScene> pairs,
+        Dictionary<string, PairScene> groups,
+        string a,
+        string b)
+    {
+        foreach (var group in groups.Values)
+        {
+            if (group.IsOpen && group.Contains(a) && group.Contains(b))
+            {
+                return group;
+            }
+        }
+
+        return pairs.TryGetValue(PairKey(a, b), out var pair) ? pair : null;
+    }
+
+    private static decimal SceneOf(Fact fact)
+        => fact.Args.TryGetValue("scene", out var value) && value is decimal scene ? scene : NoScene;
+
+    private static Fact Stamp(Fact fact, decimal scene)
+    {
+        var args = new SortedDictionary<string, object>(StringComparer.Ordinal);
+        foreach (var pair in fact.Args)
+        {
+            if (!string.Equals(pair.Key, "scene", StringComparison.Ordinal))
+            {
+                args[pair.Key] = pair.Value;
+            }
+        }
+
+        args["scene"] = scene;
+        return fact with { Args = args };
+    }
+
+    private static Fact BoundaryFact(
+        SceneBoundaryRequest request,
+        string factTypeId,
+        string a,
+        string b,
+        decimal scene,
+        string? reason,
+        string? locationId = null,
+        IReadOnlyList<string>? third = null)
+    {
+        var args = new SortedDictionary<string, object>(StringComparer.Ordinal)
+        {
+            ["a"] = a,
+            ["b"] = b,
+            ["scene"] = scene,
+        };
+        if (reason is not null)
+        {
+            args["reason"] = reason;
+        }
+
+        if (!string.IsNullOrWhiteSpace(locationId))
+        {
+            args["loc"] = locationId;
+        }
+
+        // GROUP SCENES (2026-11-23): a group encounter's open/close names its remaining participants. `c` is the
+        // established third-participant argument (`climax-event` already carries one), and the extra names are `d`, `e`…
+        // for a group larger than three, so the fact always names everyone who was in the room.
+        if (third is { Count: > 0 })
+        {
+            args["c"] = third[0];
+            for (var index = 1; index < third.Count; index++)
+            {
+                args[((char)('c' + index)).ToString()] = third[index];
+            }
+        }
+
+        return new Fact(
+            request.NextFactId(),
+            factTypeId,
+            args,
+            StateCommitter.Provenance,
+            FactChannels.Private,
+            Truth: true,
+            request.ClockMinute,
+            request.StepIndex,
+            IsMilestone: false,
+            PlannedCheckId: null,
+            EvidenceSpan: null);
+    }
+
+    /// <summary>
+    /// Every participant an open/close fact names, in argument order (<c>a</c>, <c>b</c>, <c>c</c>, …). A pair fact has
+    /// two; a group encounter's fact has three or more.
+    /// </summary>
+    private static IReadOnlyList<string> Participants(Fact fact)
+    {
+        var participants = new List<string>(3);
+        foreach (var name in new[] { "a", "b", "c", "d", "e", "f" })
+        {
+            if (fact.Args.TryGetValue(name, out var value) && value is string agentId && agentId.Length > 0)
+            {
+                participants.Add(agentId);
+            }
+        }
+
+        return participants;
+    }
+
+    /// <summary>True when the fact names both agents among its participants (a pair fact names exactly those two).</summary>
+    private static bool Covers(Fact fact, string a, string b)
+    {
+        var participants = Participants(fact);
+        return participants.Contains(a, StringComparer.Ordinal) && participants.Contains(b, StringComparer.Ordinal);
+    }
+
+    private static string ParticipantsKey(IReadOnlyList<string> participants)
+    {
+        var sorted = new List<string>(participants);
+        sorted.Sort(StringComparer.Ordinal);
+        return string.Join("|", sorted);
+    }
+
+    /// <summary>
+    /// True when the step committed an intimate act naming two of the group's participants: an <c>intimacy-step</c> or a
+    /// <c>finish</c> whose two participants are both in the group. It is the group's half of the boundary's open rule
+    /// ("a scene opens on intimacy"), so a group beat that only gathers people opens no encounter.
+    /// </summary>
+    private static bool HasGroupIntimacy(IReadOnlyList<Fact> facts, IReadOnlyList<string> participants)
+    {
+        foreach (var fact in facts)
+        {
+            if (!string.Equals(fact.FactTypeId, IntimacyStepFactType, StringComparison.Ordinal)
+                && !string.Equals(fact.FactTypeId, FinishFactType, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (!TryPair(fact, out var a, out var b))
+            {
+                continue;
+            }
+
+            if (participants.Contains(a, StringComparer.Ordinal) && participants.Contains(b, StringComparer.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool AllTogether(IReadOnlyDictionary<string, string?> locations, IReadOnlyList<string> participants)
+    {
+        string? shared = null;
+        foreach (var participant in participants)
+        {
+            if (!locations.TryGetValue(participant, out var location) || location is null)
+            {
+                return false;
+            }
+
+            if (shared is null)
+            {
+                shared = location;
+            }
+            else if (!string.Equals(shared, location, StringComparison.Ordinal))
+            {
+                return false;
+            }
+        }
+
+        return shared is not null;
+    }
+
+    private static bool Together(IReadOnlyDictionary<string, string?> locations, string a, string b)
+        => locations.TryGetValue(a, out var locationA)
+            && locationA is not null
+            && locations.TryGetValue(b, out var locationB)
+            && string.Equals(locationA, locationB, StringComparison.Ordinal);
+
+    private static bool TryPair(Fact fact, out string a, out string b)
+    {
+        a = string.Empty;
+        b = string.Empty;
+        if (!fact.Args.TryGetValue("a", out var first) || first is not string firstId
+            || !fact.Args.TryGetValue("b", out var second) || second is not string secondId)
+        {
+            return false;
+        }
+
+        a = firstId;
+        b = secondId;
+        return true;
+    }
+
+    private static string PairKey(string a, string b)
+        => string.CompareOrdinal(a, b) <= 0 ? a + "|" + b : b + "|" + a;
+
+    private sealed class PairScene(string key, string a, string b, IReadOnlyList<string>? third = null)
+    {
+        private static readonly IReadOnlyList<string> NoThird = Array.Empty<string>();
+
+        public string Key { get; } = key;
+
+        public string A { get; } = a;
+
+        public string B { get; } = b;
+
+        /// <summary>
+        /// GROUP SCENES (2026-11-23): the participants beyond the primary pair. A pair scene has none; a group encounter
+        /// can have one (the third person) or more. <see cref="Contains"/> is the one membership test, so a pair drawn
+        /// from the group reads the same encounter.
+        /// </summary>
+        public IReadOnlyList<string> Third { get; } = third is null ? NoThird : third;
+
+        public int Opens { get; set; }
+
+        public int Closes { get; set; }
+
+        public decimal Scene { get; set; } = NoScene;
+
+        public bool Contains(string agentId)
+            => string.Equals(A, agentId, StringComparison.Ordinal)
+                || string.Equals(B, agentId, StringComparison.Ordinal)
+                || Third.Contains(agentId, StringComparer.Ordinal);
+
+        /// <summary>
+        /// Open means more opens than closes for THIS pair (the alternation invariant is
+        /// <c>count(open) - count(close) ∈ {0, 1}</c>; a malformed history with a surplus open is still open, so the
+        /// writer never opens a second scene in front of a history it cannot explain).
+        /// </summary>
+        public bool IsOpen => Opens > Closes;
+    }
+}

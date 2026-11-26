@@ -13,5 +13,5 @@ A character has had another drink.
 
 ## Payload
 ```json
-{"category":"Texture","observability":"Observable","outcomeClass":"Crossing","args":[{"name":"a","type":"Agent","required":true}],"effects":["add(agent(a).affect.intoxication, 15)"],"influence":[],"milestoneCandidate":false,"extractionHint":"A character has had another drink."}
+{"category":"Texture","observability":"Observable","outcomeClass":"Crossing","args":[{"name":"a","type":"Agent","required":true}],"effects":["add(agent(a).affect.intoxication, 15)"],"influence":[],"milestoneCandidate":false,"extractionHint":"A character has had another drink.","genesisProposable":true}
 ```

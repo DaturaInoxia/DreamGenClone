@@ -5,6 +5,7 @@ using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Cel;
 using DreamGenClone.Domain.RolePlay.Drama.Genesis;
+using DreamGenClone.Domain.RolePlay.Drama.Journal;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 using DreamGenClone.Infrastructure.RolePlay.Drama.Catalog;
 using DreamGenClone.Infrastructure.RolePlay.Drama.Migration;
@@ -189,7 +190,7 @@ public sealed class AgendaPropensityDerivationTests
 
     /// <summary>The five beats the design brief names, with the event each enacts and the terms that implies.</summary>
     [Theory]
-    [InlineData("wife.keep-distance", "tension-spike", "disposition.impulseControl", "disposition.selfRegard", "affect.tension", "disposition.boundaryFirmness", "disposition.conscience")]
+    [InlineData("wife.keep-distance", "tension-spike", "disposition.impulseControl", "disposition.selfRegard", "affect.tension", "disposition.boundaryFirmness", "disposition.conscience", "need.attentionDeficit")]
     [InlineData("wife.conceal", "lying-to-husband", "disposition.conscience")]
     [InlineData("wife.confess", "wife-desire-others", "sex.libido", "disposition.conscience", "disposition.selfRegard")]
     [InlineData("om.pursue", "seduction-push", "sex.libido", "disposition.assertiveness", "affect.tension")]
@@ -221,8 +222,10 @@ public sealed class AgendaPropensityDerivationTests
 
         // The temptation check now means the CURATED appetite gate over its derived appetite: appetite 0.63333
         // (impulse 20, self-regard 30, tension 40) and resistance 0.375 (boundary 50, conscience 25). The resistance is
-        // far below the gate's 0.55 low band, so the gate is fully open and the appetite passes through unchanged.
-        Assert.Equal(0.6333m, Rounded(Propensity(entries, "wife.keep-distance", state)));
+        // far below the gate's 0.55 low band, so the BASE gate is fully open — and REFUSAL-WEAR & NEGLECT-CRACK
+        // (2026-11-22) caps the effective gate at 0.95, so the appetite passes through at 0.95 rather than 1.0:
+        // 0.63333 x 0.95 = 0.60167. (Before the mechanism this pin was 0.6333.)
+        Assert.Equal(0.6017m, Rounded(Propensity(entries, "wife.keep-distance", state)));
         Assert.Equal(0.75m, Rounded(Propensity(entries, "wife.conceal", state)));
         Assert.Equal(0.75m, Rounded(Propensity(entries, "wife.confess", state)));
         Assert.Equal(0.5667m, Rounded(Propensity(entries, "om.pursue", state)));
@@ -281,7 +284,11 @@ public sealed class AgendaPropensityDerivationTests
             ["sex.libido"] = 50m,
         });
 
-        return DramaFixtures.State(agents: [becky, dean, ken]);
+        return DramaFixtures.State(
+            agents: [becky, dean, ken],
+            // REFUSAL-WEAR (2026-11-22): the temptation check's gate now reads the pair's wear, so the sample state needs
+            // the wife-other dyad the other fixtures already declare (DramaFixtures.Dyad carries wear 0).
+            dyads: [DramaFixtures.Dyad(BeckyAgent, DeanAgent)]);
     }
 
     private static AgentRuntime Agent(string agentId, string role, SortedDictionary<string, decimal> dims)
@@ -291,6 +298,10 @@ public sealed class AgendaPropensityDerivationTests
         {
             values[dimension] = 50m;
         }
+
+        // REFUSAL-WEAR & NEGLECT-CRACK (2026-11-22): the two bookkeeping accumulators the crossing gate reads, at 0.
+        values[BeatBookkeeping.DeficitDimension] = 0m;
+        values[BeatBookkeeping.BumpDimension] = 0m;
 
         foreach (var pair in dims)
         {
@@ -353,7 +364,11 @@ public sealed class AgendaPropensityDerivationTests
     private static bool IsWillingnessCrossing(string entryId)
         => entryId is "wife.keep-distance" or "wife.keep-distance.witnessed";
 
-    /// <summary>The exact curated wrapper the converter writes, restated here so the pack is checked against it.</summary>
+    /// <summary>
+    /// The exact curated wrapper the converter writes, restated here so the pack is checked against it. REFUSAL-WEAR &amp;
+    /// NEGLECT-CRACK (2026-11-22): the wrapper now routes through the ONE shared <see cref="ResistanceGate"/>, so the test
+    /// and the converter cannot disagree about the wear / deficit terms or the 0.95 ceiling.
+    /// </summary>
     private static string CrossingPropensity(string appetite, string role)
     {
         var boundary = $"agent({role}).disposition.boundaryFirmness / 100";
@@ -361,7 +376,7 @@ public sealed class AgendaPropensityDerivationTests
         var resistance = $"(({boundary} + {conscience}) / 2)";
         var gate = $"clamp(1 - ({resistance} - {AgendaStoryletConverter.CrossingGateLowResistance}) "
             + $"/ ({AgendaStoryletConverter.CrossingGateHighResistance} - {AgendaStoryletConverter.CrossingGateLowResistance}), 0, 1)";
-        return $"clamp(({appetite}) * {gate}, 0, 1)";
+        return $"clamp(({appetite}) * {ResistanceGate.Apply(gate, role, "other")}, 0, 1)";
     }
 
     /// <summary>Rebuilds the derived terms from the FactType's generated effects: <c>add(agent(a).dim, ±delta)</c>.</summary>

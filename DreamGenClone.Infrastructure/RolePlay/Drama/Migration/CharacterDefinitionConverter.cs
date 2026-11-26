@@ -74,8 +74,7 @@ public static class CharacterDefinitionConverter
             "Easy, amused, and used to being wanted.",
             [new PresetOption("om.charmer", 1m)],
             [new PresetOption("sexself.balanced", 0.5m), new PresetOption("sexself.high-libido", 0.5m)]),
-        new(ScenarioConversionSpecs.PartyScenarioId, "char.party-husband",
-            CharacterIdentitySource.Persona, "51923303-fe6a-4e65-a657-bfa1b5995f71",
+        new(ScenarioConversionSpecs.PartyScenarioId, "char.party-husband",            CharacterIdentitySource.Persona, "51923303-fe6a-4e65-a657-bfa1b5995f71",
             "e5043e83-e414-4ced-9f79-239623df0ab3", Principal: true,
             "The husband: the session persona, controllable by the engine or the operator (B-193 section 3.1).",
             "Attentive where he can be, elsewhere when it matters.",
@@ -84,6 +83,14 @@ public static class CharacterDefinitionConverter
                 new PresetOption("husband.inexperienced", 1m), new PresetOption("husband.resentful", 1m),
                 new PresetOption("husband.distracted", 1m), new PresetOption("husband.oblivious", 1m),
                 new PresetOption("husband.confident", 1m), new PresetOption("husband.watchful", 1m),
+                // S4: the four legacy husband archetypes are ranges over the same dimensions, and these three are the
+                // rows no shipped preset covered (the fourth, the oblivious husband, is above). They are reachable, at a
+                // low weight, so a Party session can draw one without the archetypes dominating the draft.
+                // HUSBAND-DISPOSITION (2026-11-21): the fifth point is the humiliation-high region the two new
+                // dimensions need; it is the only preset whose `disposition.humiliation` band reaches the extreme
+                // register, so it is reachable at the same low weight and never dominates a draft.
+                new PresetOption("husband.observer", 0.5m), new PresetOption("husband.proud", 0.5m),
+                new PresetOption("husband.participant", 0.5m), new PresetOption("husband.yielding", 0.5m),
             ],
             [
                 new PresetOption("sexself.low-libido", 1m), new PresetOption("sexself.balanced", 1m),

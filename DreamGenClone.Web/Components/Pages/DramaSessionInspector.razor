@@ -1,14 +1,18 @@
 @page "/drama/session/{SessionId}/inspect"
 @using System.Text.Json
+@using DreamGenClone.Application.Abstractions
 @using DreamGenClone.Application.RolePlay.Drama
 @using DreamGenClone.Domain.RolePlay.Drama.Rendering
 @using DreamGenClone.Domain.RolePlay.Drama.State
 @using DreamGenClone.Domain.RolePlay.Drama.Verification
+@using DreamGenClone.Web.Application.RolePlay
 @using DreamGenClone.Web.Application.RolePlay.Drama.Journal
+@using Microsoft.Extensions.DependencyInjection
 @inject IDramaSessionStore DramaSessions
 @inject IDramaJournalStore DramaJournal
 @inject DramaReplayer Replayer
 @inject NavigationManager Nav
+@inject IServiceProvider Services
 
 <PageTitle>Drama session inspector</PageTitle>
 
@@ -39,6 +43,23 @@ else
             </dl>
         </div>
     </div>
+
+    @* ENDINGS ARE OFFERED, NOT FORCED (2026-11-22): the ending events the engine journaled, read back from the debug
+       event table so the Director panel shows the offer, the take and any resume without guessing from the beats. *@
+    @if (_endingEvents.Count > 0)
+    {
+        <div class="card mb-3 border-info">
+            <div class="card-body">
+                <h2 class="h6 mb-2">Endings</h2>
+                <ul class="list-unstyled small mb-0">
+                    @foreach (var ending in _endingEvents)
+                    {
+                        <li>@ending</li>
+                    }
+                </ul>
+            </div>
+        </div>
+    }
 
     @if (_state is not null)
     {
@@ -198,6 +219,7 @@ else
     private DramaState? _state;
     private int? _replayAt;
     private string? _error;
+    private IReadOnlyList<string> _endingEvents = [];
 
     protected override async Task OnParametersSetAsync()
     {
@@ -206,6 +228,7 @@ else
             _record = await DramaSessions.GetSessionAsync(SessionId);
             _steps = await DramaJournal.LoadStepsAsync(SessionId);
             _calls = await DramaJournal.LoadLlmCallsAsync(SessionId);
+            _endingEvents = await LoadEndingEventsAsync();
 
             // The step's prose summary is read here, not in markup: a malformed payload is a named DRAMA-CFG-xxx error
             // on the page, not an exception thrown while rendering.
@@ -226,6 +249,75 @@ else
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _error = ex.Message;
+        }
+    }
+
+    /// <summary>
+    /// ENDINGS ARE OFFERED, NOT FORCED (2026-11-22): the three ending events as readable lines. The debug event service is
+    /// resolved OPTIONALLY because the inspector also renders in tests that do not host the database; a missing service
+    /// simply means no ending card, never a failed page.
+    /// </summary>
+    private async Task<IReadOnlyList<string>> LoadEndingEventsAsync()
+    {
+        var service = Services.GetService<RolePlayDebugEventService>();
+        if (service is null)
+        {
+            return [];
+        }
+
+        var events = await service.QuerySessionEventsAsync(SessionId, take: 2000);
+        var lines = new List<string>();
+        foreach (var record in events)
+        {
+            switch (record.EventKind)
+            {
+                case "DramaEndingAvailable":
+                    lines.Add(
+                        "Ending available at step " + MetaInt(record.MetadataJson, "stepIndex")
+                        + ": " + Meta(record.MetadataJson, "closingStoryletId")
+                        + " — " + Meta(record.MetadataJson, "reason"));
+                    break;
+                case "DramaEndingTaken":
+                    lines.Add(
+                        "Ending taken at step " + MetaInt(record.MetadataJson, "stepIndex")
+                        + ": " + Meta(record.MetadataJson, "closingStoryletId"));
+                    break;
+                case "DramaSessionResumed":
+                    lines.Add(
+                        "Session resumed at head step " + MetaInt(record.MetadataJson, "headStepIndex")
+                        + " (from " + Meta(record.MetadataJson, "fromStatus") + ")");
+                    break;
+            }
+        }
+
+        return lines;
+    }
+
+    private static string Meta(string metadataJson, string property)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(metadataJson);
+            return document.RootElement.TryGetProperty(property, out var value) ? value.ToString() : "?";
+        }
+        catch (JsonException)
+        {
+            return "?";
+        }
+    }
+
+    private static string MetaInt(string metadataJson, string property)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(metadataJson);
+            return document.RootElement.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.Number
+                ? value.GetInt32().ToString(System.Globalization.CultureInfo.InvariantCulture)
+                : "?";
+        }
+        catch (JsonException)
+        {
+            return "?";
         }
     }
 

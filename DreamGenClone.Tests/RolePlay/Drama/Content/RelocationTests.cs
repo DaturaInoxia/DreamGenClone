@@ -54,7 +54,9 @@ public sealed class RelocationTests
 
         if (relocates)
         {
-            Assert.Equal(StoryletRelocations.Private, payload.Relocation);
+            // S4b: the ladder declares the CONDITIONAL policy, not the unconditional one. It relocates from a place
+            // that is not private enough and stays in one that is (see the PrivateIfNeeded tests below).
+            Assert.Equal(StoryletRelocations.PrivateIfNeeded, payload.Relocation);
             return;
         }
 
@@ -151,6 +153,122 @@ public sealed class RelocationTests
 
         Assert.Equal(DramaFixtures.Garden, result.SceneLocationId);
         Assert.Empty(result.ArrivedAgentIds);
+    }
+
+    // ── S4b: a relocation only when the place is not good enough ──────────────────────────────────────────────────
+
+    /// <summary>
+    /// S4b (2026-11-20). <c>private-if-needed</c> is SUPPRESSED when the place the beat starts in is already private
+    /// enough: the scene is the initiator's place, nobody is walked anywhere, and the other bound role is still brought
+    /// to her through the suppressed policy's gather. This is the measured S4 defect's fix: a rung in the guest room
+    /// (75) no longer walks the pair out to the garden, so a scene the watcher can plausibly witness stays in place.
+    /// </summary>
+    [Fact]
+    public void Selection_PrivateIfNeeded_StaysInThePrivatePlaceAndGathersTheOther()
+    {
+        var agents = new[]
+        {
+            DramaFixtures.Agent("becky", "wife", location: DramaFixtures.Garden),
+            DramaFixtures.Agent("dean", "other", location: DramaFixtures.LivingRoom),
+        };
+
+        var result = Select(ConditionalRelocating(), agents);
+
+        Assert.Equal(DramaFixtures.Garden, result.SceneLocationId);
+        Assert.Equal(
+            new[] { "dean" },
+            result.ArrivedAgentIds.OrderBy(id => id, StringComparer.Ordinal).ToArray());
+    }
+
+    /// <summary>
+    /// ...and it still relocates when it must: a pair in the living room (privacy 40, below the engine's private band
+    /// edge of 67) are taken to the scenario's most private declared place, both recorded as arrived.
+    /// </summary>
+    [Fact]
+    public void Selection_PrivateIfNeeded_RelocatesFromAPublicPlace()
+    {
+        var result = Select(ConditionalRelocating(), dramaFixturesAgentsIn(DramaFixtures.LivingRoom));
+
+        Assert.Equal(DramaFixtures.Garden, result.SceneLocationId);
+        Assert.Equal(
+            new[] { "becky", "dean" },
+            result.ArrivedAgentIds.OrderBy(id => id, StringComparer.Ordinal).ToArray());
+    }
+
+    /// <summary>
+    /// The threshold is the engine's own three-band partition's private edge (>= 67), not a new number: 66 is not
+    /// private enough, 67 is. An absent or undeclared place is never enough (the caller then relocates).
+    /// </summary>
+    [Fact]
+    public void PrivateEnough_IsTheEnginePrivateBandEdge()
+    {
+        var map = LocationMap.From(
+        [
+            new LocationDefinition("low", "Low", null, 66m, [], "Just under the edge."),
+            new LocationDefinition("edge", "Edge", null, 67m, [], "The edge."),
+            new LocationDefinition("guest", "Guest", null, 75m, [], "A guest room."),
+        ]);
+
+        Assert.Equal(67m, LocationMap.PrivateEnoughPrivacy);
+        Assert.False(map.IsPrivateEnough("low"));
+        Assert.True(map.IsPrivateEnough("edge"));
+        Assert.True(map.IsPrivateEnough("guest"));
+        Assert.False(map.IsPrivateEnough(null));
+        Assert.False(map.IsPrivateEnough("undeclared"));
+    }
+
+    /// <summary>
+    /// The two policies differ on exactly the condition: `private` is unconditional and still walks a pair out of a
+    /// place that is private enough, while `private-if-needed` stays. This is what keeps `private` available for
+    /// content that really means "always" (the ladder no longer does).
+    /// </summary>
+    [Fact]
+    public void Private_IsUnconditional_WhenPrivateIfNeededWouldStay()
+    {
+        var map = LocationMap.From(
+        [
+            new LocationDefinition("den", "Den", null, 70m, ["garden"], "Already private."),
+            new LocationDefinition("garden", "Garden", null, 80m, ["den"], "The most private."),
+        ]);
+        var bindings = new SortedDictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["wife"] = "becky",
+            ["other"] = "dean",
+        };
+        var agents = new[]
+        {
+            DramaFixtures.Agent("becky", "wife", location: "den"),
+            DramaFixtures.Agent("dean", "other", location: "den"),
+        };
+        var unconditional = DramaFixtures.MakeStorylet(
+            "test.unconditional",
+            roles: [DramaFixtures.Role("wife", order: 0), DramaFixtures.Role("other", order: 1)],
+            preconditions: "present(wife) and present(other)",
+            relocation: StoryletRelocations.Private);
+        var conditional = DramaFixtures.MakeStorylet(
+            "test.conditional",
+            roles: [DramaFixtures.Role("wife", order: 0), DramaFixtures.Role("other", order: 1)],
+            preconditions: "present(wife) and present(other)",
+            relocation: StoryletRelocations.PrivateIfNeeded);
+
+        Assert.Equal(
+            "garden",
+            ScenePlacement.TryResolve(unconditional.Payload, bindings, agents, map, "test.unconditional"));
+        Assert.Equal(
+            "den",
+            ScenePlacement.TryResolve(conditional.Payload, bindings, agents, map, "test.conditional"));
+
+        // The suppressed policy still brings the other role to her; the unconditional one moves both to the new place.
+        Assert.Contains(
+            ScenePlacement.Movements(conditional.Payload, "den", relocationApplied: false),
+            movement => movement.Role == "other" && movement.Kind == DeclaredMovementKind.ToRole);
+        Assert.Equal(
+            ["wife", "other"],
+            ScenePlacement
+                .Movements(unconditional.Payload, "garden", relocationApplied: true)
+                .Where(movement => movement.Kind == DeclaredMovementKind.ToLocation)
+                .Select(movement => movement.Role)
+                .ToArray());
     }
 
     // ── commit: the movement is applied with the beat ──────────────────────────────────────────────────────────────
@@ -312,6 +430,44 @@ public sealed class RelocationTests
             clause => clause.Contains("arrives in this scene", StringComparison.Ordinal));
     }
 
+    /// <summary>
+    /// S4b: a `private-if-needed` policy the place already satisfied is NOT a walk. The other role's arrival in the
+    /// room they were already in gets the plain "he comes to her" clause, never the relocation clause that names the
+    /// place and asks for the leaving and the walk (which would tell the writer they left a room they never left).
+    /// </summary>
+    [Fact]
+    public void Contract_SuppressedPrivateIfNeeded_KeepsThePlainArrivalClause()
+    {
+        var storylet = ConditionalRelocating();
+        var positions = ContractBuilder.Build(new ContractRequest(
+            storylet,
+            new SortedDictionary<string, string>(StringComparer.Ordinal) { ["wife"] = "becky", ["other"] = "dean" },
+            [],
+            Array.Empty<ResolvedNoticing>(),
+            DramaFixtures.Tempo(),
+            "tempo.steady",
+            3,
+            [],
+            new SortedDictionary<string, AgentControl>(StringComparer.Ordinal)
+            {
+                ["becky"] = AgentControl.Engine,
+                ["dean"] = AgentControl.Engine,
+            },
+            new SortedDictionary<string, string>(StringComparer.Ordinal) { ["becky"] = "Becky", ["dean"] = "Dean" },
+            null,
+            ["dean"],
+            "Guest room",
+            RelocationApplied: false));
+
+        var dean = positions.Positions.Single(position => position.AgentId == "dean");
+        Assert.Contains(
+            dean.Contract.MustInclude,
+            clause => clause.Contains("Dean arrives in this scene", StringComparison.Ordinal));
+        Assert.DoesNotContain(
+            dean.Contract.MustInclude,
+            clause => clause.Contains("goes to Guest room", StringComparison.Ordinal));
+    }
+
     // ── the schema ────────────────────────────────────────────────────────────────────────────────────────────────
 
     /// <summary>An unknown relocation is rejected by name, never silently ignored (an ignored one would stage the beat
@@ -420,6 +576,68 @@ public sealed class RelocationTests
     }
 
     /// <summary>
+    /// The same real rung, but the pair START in the private place: S4b's conditional policy keeps the beat there. Only
+    /// the other man is moved (gathered to her); the wife is not walked out of a room that already suffices, which is
+    /// exactly the scene a concealed watcher in that room can witness.
+    /// </summary>
+    [Fact]
+    public void RealLadderRung_InAnAlreadyPrivatePlace_StaysAndGathersOnlyTheOther()
+    {
+        var storylet = StoryletEntryOf("ladder.1d");
+        var agents = new[]
+        {
+            withReceptivity(DramaFixtures.Agent("becky", "wife", location: DramaFixtures.Garden)),
+            withReceptivity(DramaFixtures.Agent("dean", "other", location: DramaFixtures.LivingRoom)),
+        };
+        var state = DramaFixtures.State(
+            agents: agents,
+            facts:
+            [
+                DramaFixtures.MakeFact(
+                    "test:1c",
+                    "intimacy-step",
+                    clockMinute: 120,
+                    args: [("a", (object)"becky"), ("b", (object)"dean"), ("code", (object)"1c")]),
+            ],
+            clockMinute: 300);
+
+        var result = Select(storylet, [.. agents], state);
+
+        Assert.Equal(DramaFixtures.Garden, result.SceneLocationId);
+        Assert.Equal(new[] { "dean" }, result.ArrivedAgentIds);
+
+        var plan = DramaFixtures.Plan(
+            storylet.Id,
+            sceneLocationId: result.SceneLocationId,
+            arrivedAgentIds: result.ArrivedAgentIds);
+        var commit = StateCommitter.Commit(new CommitInput(
+            state,
+            plan,
+            storylet,
+            [FactTypeEntryOf("intimacy-step")],
+            Array.Empty<ArcRecognizerEntry>(),
+            [storylet],
+            Array.Empty<ResolvedNoticing>(),
+            DramaFixtures.Timeframe(),
+            DramaFixtures.Settings(),
+            new SortedDictionary<string, decimal>(StringComparer.Ordinal)
+            {
+                [DramaFixtures.LivingRoom] = 40m,
+                [DramaFixtures.Kitchen] = 15m,
+                [DramaFixtures.Garden] = 80m,
+            },
+            DramaFixtures.LocationMap(),
+            new RecentBeatWindow(0m, new HashSet<string>(StringComparer.Ordinal)),
+            DramaFixtures.Garden,
+            DramaFixtures.FactIds()));
+
+        Assert.Equal(DramaFixtures.Garden, commit.State.Agents["becky"].LocationId);
+        Assert.Equal(DramaFixtures.Garden, commit.State.Agents["dean"].LocationId);
+        Assert.DoesNotContain(commit.Moves, move => move.AgentId == "becky");
+        Assert.Contains(commit.Moves, move => move.AgentId == "dean" && move.LocationId == DramaFixtures.Garden);
+    }
+
+    /// <summary>
     /// ITERATION 6 (conformance fix): the rung reads the privacy of the place the beat COMMITS in - the plan's recorded
     /// scene after any relocation - not the place the actors stood when the beat was selected (ARCHITECTURE-V2 section
     /// 16.1 rule 1). Measured defect: a ladder rung whose relocation brought the pair BACK to the garden (started in a
@@ -505,7 +723,9 @@ public sealed class RelocationTests
             Assert.DoesNotContain(hint, refusal, StringComparison.OrdinalIgnoreCase);
         }
         var landed = check.Outcomes.Single(outcome => outcome.Id == "cross");
-        Assert.Empty(landed.Contract.MustInclude);
+        // THE CHEATING GRADIENT (2026-11-23): the LANDED branch of a below-sex rung carries exactly her self-justification
+        // clause (a refused rung must not be required to justify), so it is no longer empty - it is that one clause.
+        Assert.Equal([BetrayalGravity.JustificationClause], landed.Contract.MustInclude);
         Assert.Empty(landed.Contract.MustNot);
 
         // And the storylet-level fallback is the tender set, so a rung with no declared set still says something.
@@ -690,6 +910,14 @@ public sealed class RelocationTests
             preconditions: "present(wife) and present(other)",
             band: new IntensityBand(2, 4),
             relocation: StoryletRelocations.Private);
+
+    private static StoryletEntry ConditionalRelocating()
+        => DramaFixtures.MakeStorylet(
+            "test.relocate-if-needed",
+            roles: [DramaFixtures.Role("wife", order: 0), DramaFixtures.Role("other", order: 1)],
+            preconditions: "present(wife) and present(other)",
+            band: new IntensityBand(2, 4),
+            relocation: StoryletRelocations.PrivateIfNeeded);
 
     private static IReadOnlyList<AgentRuntime> dramaFixturesAgentsIn(string location)
         =>

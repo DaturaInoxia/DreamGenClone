@@ -1,0 +1,100 @@
+@using DreamGenClone.Web.Application.RolePlay.Drama.Journal
+
+@* ONE BEAT'S ENGINE DECISION, beside that beat's prose: the theme reading (ignited / act / release / live / reservation)
+   and the timetable reading (live arenas, the chooser's verdict and its score terms, or the explicit no-decision record).
+   Collapsed by default so the transcript still reads as prose; every line is the journal's own record. *@
+<details class="border rounded p-2 my-2 small drama-beat-block" data-beat-block="@Beat.Beat">
+    <summary>
+        <span class="fw-semibold">Beat @Beat.Beat</span>
+        <span class="text-muted">@Beat.Kind · @Beat.Clock</span>
+        @if (Beat.Verdict is { } badge)
+        {
+            <span class="badge text-bg-secondary ms-1" data-beat-verdict="@badge.Verdict">@badge.Verdict</span>
+        }
+        @if (Beat.Theme is { } summary && summary.IgnitedLine is { } ignited)
+        {
+            <span class="badge text-bg-info ms-1" data-beat-ignition>@ignited</span>
+        }
+        @if (Beat.Theme is { } released && released.DudReleases.Count > 0)
+        {
+            <span class="badge text-bg-warning ms-1" data-beat-release="dud">dud</span>
+        }
+    </summary>
+
+    <div class="mt-2">
+        <div class="fw-semibold">Theme</div>
+        @if (Beat.Theme is not { } theme || theme.IsEmpty)
+        {
+            <div class="text-muted">-</div>
+        }
+        else
+        {
+            @if (theme.IgnitedLine is { } ignition)
+            {
+                <div data-theme-ignited>@ignition</div>
+            }
+            @foreach (var act in theme.Acts)
+            {
+                <div data-theme-act>@act.Line</div>
+            }
+            @foreach (var family in theme.DudReleases)
+            {
+                <div class="text-warning" data-theme-release="dud">released dud: @family</div>
+            }
+            @foreach (var family in theme.ExhaustedReleases)
+            {
+                <div class="text-warning" data-theme-release="exhausted">released exhausted: @family</div>
+            }
+            @foreach (var family in theme.Decayed)
+            {
+                <div class="text-warning" data-theme-release="decayed">released decayed (arc past): @family</div>
+            }
+            @if (theme.Live.Count > 0)
+            {
+                <div class="text-muted" data-theme-live>
+                    live: @string.Join("; ", theme.Live.Select(item => item.Line))
+                </div>
+            }
+            @if (theme.ReservationLine is { } reservation)
+            {
+                <div class="text-muted" data-theme-reservation>@reservation</div>
+            }
+        }
+    </div>
+
+    <div class="mt-2">
+        <div class="fw-semibold">Timetable</div>
+        @if (Beat.Arenas.Count == 0 && Beat.Verdict is null && Beat.NoActivityDue is null)
+        {
+            <div class="text-muted">-</div>
+        }
+        else
+        {
+            @foreach (var arena in Beat.Arenas)
+            {
+                <div data-arena>@arena.Line</div>
+            }
+            @if (Beat.Verdict is { } verdict)
+            {
+                <div class="mt-1" data-arena-verdict="@verdict.Verdict">@verdict.Line</div>
+                @if (verdict.Montage && verdict.Sentence is { } sentence)
+                {
+                    <div class="fst-italic mt-1" data-montage-sentence>@sentence</div>
+                }
+                @if (verdict.Montage && verdict.JumpLine is { } jump)
+                {
+                    <div class="text-muted" data-montage-jump>@jump</div>
+                }
+            }
+            @if (Beat.NoActivityDue is { } gap)
+            {
+                <div class="text-muted" data-arena-gap>@gap</div>
+            }
+        }
+    </div>
+</details>
+
+@code {
+    /// <summary>The beat's journaled decision record, from the session's night board.</summary>
+    [Parameter] public NightBeatView Beat { get; set; } = default!;
+}

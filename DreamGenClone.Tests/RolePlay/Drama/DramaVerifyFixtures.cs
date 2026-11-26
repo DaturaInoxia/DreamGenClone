@@ -258,7 +258,7 @@ internal static class DramaVerifyFixtures
             0.5m,
             0.1m,
             2,
-            new SectionBudgets(8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000),
+            new SectionBudgets(8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000),
             new SettingsChannelFormat("public", "covert", "private"),
             [new ModelSeed("DramaRender", 0.7m, 0.9m, 2048, "none")],
             new AutoPlay(10),

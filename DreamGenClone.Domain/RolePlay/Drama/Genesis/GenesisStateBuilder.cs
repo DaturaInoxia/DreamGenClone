@@ -1,4 +1,5 @@
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+using DreamGenClone.Domain.RolePlay.Drama.Journal;
 using DreamGenClone.Domain.RolePlay.Drama.Random;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 
@@ -118,6 +119,13 @@ public static class GenesisStateBuilder
                 null,
                 null));
         }
+
+        // THE AFFAIR AND THE FLING (2026-11-23): the other-man profile supplies history (THEME-MODEL §1 principle 5).
+        // A cast whose other man is the old flame — or whose dyad origin is her ex — starts the night as a dyad with a
+        // past, which is the one state the Affair's acts need and the Fling's acts refuse. It is derived from the accepted
+        // seed (so a `--other-personality` pin is honoured) and written here, after every backstory proposition, because
+        // it belongs to the same step-0 record.
+        facts.AddRange(DyadHistory.GenesisFacts(seed));
 
         return facts;
     }

@@ -1948,7 +1948,7 @@
                                                                    LoadIntoGeneratorRequested="@(attempt.Status == SceneImageStatus.Complete
                                                                        ? EventCallback.Factory.Create(this, () => OpenCompositionWithReloadedInputs(attempt))
                                                                        : default(EventCallback))"
-                                                                   LoadIntoGeneratorTitle="Reload the prompt, model, references, LoRAs and pose that made this Composition"
+                                                                   LoadIntoGeneratorTitle="Reload the prompt, model, seed, references, LoRAs and pose that made this Composition"
                                                                    UseAsReferenceRequested="() => OpenCompositionWithLocationReference(attempt)"
                                                                    UseAsReferenceTitle="Use as reference: reload what made this Composition, and bind this image itself as the composition's Location reference"
                                                                    DeleteRequested="() => RequestDeleteImageAsync(attempt)">

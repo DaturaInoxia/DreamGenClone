@@ -13,5 +13,5 @@ She wants to know what it would be like.
 
 ## Payload
 ```json
-{"subjectRole":"wife","entry":"agent(self).need.novelty \u003E= 5","exit":"agent(self).need.novelty \u003C= 2","progress":[{"factTypeId":"desire-spoken","condition":null,"amount":"6"},{"factTypeId":"wife-desire-other","condition":null,"amount":"6"}],"driftPerHour":"0","crossingSupport":"agent(self).disposition.receptivity \u003E= 40"}
+{"subjectRole":"wife","entry":"agent(self).need.novelty \u003E= 5","exit":"agent(self).need.novelty \u003C= 2","progress":[{"factTypeId":"desire-spoken","condition":null,"amount":"6"},{"factTypeId":"wife-desire-other","condition":null,"amount":"6"}],"driftPerHour":"0"}
 ```

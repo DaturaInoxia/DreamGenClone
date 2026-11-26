@@ -6,6 +6,7 @@ using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.State;
+using DreamGenClone.Web.Application.RolePlay.Drama.Genesis;
 using DreamGenClone.Web.Application.Sessions;
 using DreamGenClone.Web.Domain.RolePlay;
 using DreamGenClone.Web.Domain.Scenarios;
@@ -44,6 +45,20 @@ public sealed record DramaRungOption(int Rung, string Label);
 /// </summary>
 public sealed record DramaCastControlOption(string AgentId, string DisplayName, AgentControl Control, DramaOptionSource Source);
 
+/// <summary>One preset the operator may choose for a cast member's layer, shown by its catalog label (never a raw id).</summary>
+public sealed record DramaPresetOption(string PresetId, string Label);
+
+/// <summary>
+/// B-193 section 4.2-4.6: the personality and sexual-self presets a cast member may be given on the session-creation step.
+/// The lists are already filtered to the member's role and to universally scoped presets.
+/// </summary>
+public sealed record DramaCastPresetOptions(
+    string AgentId,
+    string DisplayName,
+    string Role,
+    IReadOnlyList<DramaPresetOption> Personality,
+    IReadOnlyList<DramaPresetOption> SexualSelf);
+
 /// <summary>
 /// B-170 T-S2-55 / EDITORS-S2 section 4.2: the Drama options a session is pre-filled from. Every value is resolved from the
 /// scenario's setup or from <c>EngineSettings.sessionDefaults</c>; the operator may override the mutable ones on the
@@ -61,7 +76,9 @@ public sealed record DramaSessionOptionSet(
     DramaSourceValue<int> IntensityCeiling,
     IReadOnlyList<DramaRungOption> Rungs,
     IReadOnlyList<DramaCastControlOption> AgentControl,
-    DramaSourceValue<string> Arrangement);
+    DramaSourceValue<string> Arrangement,
+    /// <summary>B-193 8.2: per-cast preset choices offered on the creation step (role-filtered).</summary>
+    IReadOnlyList<DramaCastPresetOptions> CastPresets);
 
 /// <summary>The created Drama session and the review route it opens.</summary>
 public sealed record DramaSessionCreationResult(string SessionId, string Title, string Route);
@@ -149,6 +166,7 @@ public static class DramaSessionCreation
         var tendencies = await LoadTendenciesAsync(store, scenarioId, setup, cancellationToken);
         var cast = LoadCastControls(scenario, setup);
         ValidateDefaultPersona(scenario, cast);
+        var castPresets = await LoadCastPresetOptionsAsync(store, scenarioId, setup, cast, cancellationToken);
 
         var defaults = engine.SessionDefaults
             ?? throw new DramaConfigurationException(
@@ -194,7 +212,8 @@ public static class DramaSessionCreation
             new DramaSourceValue<int>(ceiling, ceilingSource),
             rungs,
             cast,
-            new DramaSourceValue<string>(arrangement, arrangementSource));
+            new DramaSourceValue<string>(arrangement, arrangementSource),
+            castPresets);
     }
 
     /// <summary>
@@ -203,6 +222,11 @@ public static class DramaSessionCreation
     /// <para>
     /// Every cast member is <see cref="AgentControl.Engine"/>: the persona is an optional recorded label with no
     /// behavioural effect, so a session never has an operator position (A-29 remains a dormant invariant).
+    /// </para>
+    /// <para>
+    /// <paramref name="presetOverrides"/> carries the creation step's per-character personality / sexual-self choices
+    /// (B-193 8.2). A layer left null is not recorded, so genesis keeps drawing it; a chosen preset must be one of the
+    /// role-filtered options the step offered.
     /// </para>
     /// </summary>
     public static SessionSettings BuildSettings(
@@ -217,7 +241,8 @@ public static class DramaSessionCreation
         string? personaAgentId,
         string? arrangement,
         GenesisMode genesisMode,
-        bool autoPlay)
+        bool autoPlay,
+        IReadOnlyDictionary<string, SessionPresetOverride>? presetOverrides = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(tendencies);
@@ -335,6 +360,8 @@ public static class DramaSessionCreation
                 + "the setup's cast is empty, so the session has no agents to control.");
         }
 
+        var presetOverrideSettings = BuildPresetOverrides(options, agentControl, presetOverrides);
+
         return new SessionSettings(
             tendencySettings,
             tendencyInfluence,
@@ -343,8 +370,94 @@ public static class DramaSessionCreation
             agentControl,
             arrangement,
             genesisMode,
-            autoPlay);
+            autoPlay,
+            PresetOverrides: presetOverrideSettings);
     }
+
+    /// <summary>
+    /// B-193 8.2: validates the creation step's per-agent preset choices and records only the chosen layers. A preset that
+    /// is not an active option for that cast member's role is <c>DRAMA-CFG-002</c>, never a silently ignored choice.
+    /// </summary>
+    private static SortedDictionary<string, SessionPresetOverride>? BuildPresetOverrides(
+        DramaSessionOptionSet options,
+        SortedDictionary<string, AgentControl> agentControl,
+        IReadOnlyDictionary<string, SessionPresetOverride>? presetOverrides)
+    {
+        if (presetOverrides is null || presetOverrides.Count == 0)
+        {
+            return null;
+        }
+
+        var result = new SortedDictionary<string, SessionPresetOverride>(StringComparer.Ordinal);
+        foreach (var pair in presetOverrides)
+        {
+            if (!agentControl.ContainsKey(pair.Key))
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"Field='presetOverrides': '{pair.Key}' is not an agent of this session.");
+            }
+
+            var personality = NormalizePreset(pair.Value.PersonalityPresetId);
+            var sexualSelf = NormalizePreset(pair.Value.SexualSelfPresetId);
+            if (personality is null && sexualSelf is null)
+            {
+                continue;
+            }
+
+            DramaCastPresetOptions? cast = null;
+            foreach (var candidate in options.CastPresets)
+            {
+                if (string.Equals(candidate.AgentId, pair.Key, StringComparison.Ordinal))
+                {
+                    cast = candidate;
+                    break;
+                }
+            }
+
+            if (cast is null)
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"Field='presetOverrides': the scenario's Drama setup offers no preset choices for agent '{pair.Key}'.");
+            }
+
+            if (personality is not null)
+            {
+                RequirePresetOption(cast, PresetLayer.Personality, personality);
+            }
+
+            if (sexualSelf is not null)
+            {
+                RequirePresetOption(cast, PresetLayer.SexualSelf, sexualSelf);
+            }
+
+            result[pair.Key] = new SessionPresetOverride(personality, sexualSelf);
+        }
+
+        return result.Count == 0 ? null : result;
+    }
+
+    private static void RequirePresetOption(DramaCastPresetOptions cast, PresetLayer layer, string presetId)
+    {
+        var choices = layer == PresetLayer.Personality ? cast.Personality : cast.SexualSelf;
+        foreach (var choice in choices)
+        {
+            if (string.Equals(choice.PresetId, presetId, StringComparison.Ordinal))
+            {
+                return;
+            }
+        }
+
+        var field = layer == PresetLayer.Personality ? "personalityPreset" : "sexualSelfPreset";
+        throw new DramaConfigurationException(
+            "DRAMA-CFG-002",
+            $"Cast member '{cast.DisplayName}', Field='{field}': '{presetId}' is not an active {layer} preset for role "
+            + $"'{cast.Role}'.");
+    }
+
+    private static string? NormalizePreset(string? presetId)
+        => string.IsNullOrWhiteSpace(presetId) ? null : presetId.Trim();
 
     /// <summary>
     /// Writes the Drama session header: the <c>RolePlaySession</c> row with <see cref="RolePlayEngineKind.Drama"/> and the
@@ -576,8 +689,9 @@ public static class DramaSessionCreation
         {
             // A background cast member is not part of the main line, so the setup is not required to have a scenario
             // character for it: the engine plays it from its generated character definition. Every other role - the
-            // wife, the other man and the persona alike, since a persona is an ordinary character - must name a real
-            // character of this scenario.
+            // wife, every other man and the persona alike, since a persona is an ordinary character - must name a real
+            // character of this scenario. There is no pack-authored exemption (operator correction, 2026-11-24: a
+            // pack-authored character must never be cast as a principal; all principals are scenario characters).
             var isBackground = string.Equals(member.Role, BackgroundRole, StringComparison.Ordinal);
             if (!names.TryGetValue(member.AgentId, out var displayName))
             {
@@ -599,6 +713,58 @@ public static class DramaSessionCreation
                 displayName,
                 AgentControl.Engine,
                 DramaOptionSource.Scenario));
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// B-193 8.2: the preset choices the creation step offers. They use the same role-filtered lists the genesis review
+    /// screen shows (one source for the filtering rule), resolved through the label projection so the picker never shows a
+    /// raw preset id.
+    /// </summary>
+    private static async Task<IReadOnlyList<DramaCastPresetOptions>> LoadCastPresetOptionsAsync(
+        IDramaCatalogStore store,
+        string scenarioId,
+        ScenarioSetup setup,
+        IReadOnlyList<DramaCastControlOption> cast,
+        CancellationToken cancellationToken)
+    {
+        var labels = await GenesisReviewLabelsLoader.LoadAsync(store, scenarioId, cancellationToken);
+        var roles = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        foreach (var member in setup.Cast)
+        {
+            roles[member.AgentId] = member.Role;
+        }
+
+        var result = new List<DramaCastPresetOptions>(cast.Count);
+        foreach (var member in cast)
+        {
+            if (!roles.TryGetValue(member.AgentId, out var role))
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"Kind='{CatalogKinds.ScenarioSetup}', Field='cast', AgentId='{member.AgentId}': the cast control list "
+                    + "names an agent the setup does not carry, so its preset choices cannot be resolved.");
+            }
+
+            result.Add(new DramaCastPresetOptions(
+                member.AgentId,
+                member.DisplayName,
+                role,
+                PresetsFor(labels, PresetLayer.Personality, role),
+                PresetsFor(labels, PresetLayer.SexualSelf, role)));
+        }
+
+        return result;
+    }
+
+    private static IReadOnlyList<DramaPresetOption> PresetsFor(GenesisReviewLabels labels, PresetLayer layer, string role)
+    {
+        var result = new List<DramaPresetOption>();
+        foreach (var pair in labels.PresetsForLayer(layer, role))
+        {
+            result.Add(new DramaPresetOption(pair.Key, pair.Value));
         }
 
         return result;

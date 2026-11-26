@@ -35,7 +35,12 @@ public sealed class StateCommitterTests
 
         var stages = result.Steps.Select(step => step.Stage).Distinct().ToList();
 
-        Assert.Equal(new[] { "effects", "perception", "influence", "milestone", "cooldown" }, stages);
+        // ARCH-7's order, plus the S1b scene boundary (FINISH-SYSTEM-DESIGN A.1, decision 10): one idempotent writer at
+        // the END of the commit, after the effects, the perception/milestone/cooldown stages and before the facts are
+        // journaled. It stamps the scene-scoped facts of this step and writes any scene-open/scene-close/climax-event.
+        Assert.Equal(
+            new[] { "effects", "perception", "influence", "milestone", "cooldown", "scene", "scene-stamp" },
+            stages);
     }
 
     [Fact]
@@ -55,8 +60,13 @@ public sealed class StateCommitterTests
         var belief = result.BeliefUpdates.Single(update => update.HolderId == "becky");
         Assert.Equal("intimacy-step(a=becky,b=dean,code=2b)", belief.PropositionKey);
         Assert.True(belief.BelievedValue);
-        Assert.Equal(1m, belief.Confidence);
+        // The belief is scored from its evidence: the fact type is Observable, and the engine stamps the fact it came
+        // from and the person it is about (AWARENESS-PROFILES-FIT section 1). The fixture's own declared 1.0 is the
+        // content's prior for a DIRECT effect; a perception belief takes the evidence strength.
+        Assert.Equal(0.9m, belief.Confidence);
         Assert.Equal(2, belief.Level);
+        Assert.Equal("dean", belief.AboutAgentId);
+        Assert.False(string.IsNullOrEmpty(belief.SourceFactId));
 
         var guilt = result.DimensionUpdates.Single(update => update.Path == "agent.becky.affect.guilt");
         Assert.Equal(4m, guilt.After);
@@ -81,9 +91,12 @@ public sealed class StateCommitterTests
         Assert.Equal("dean", belief.HolderId);
         Assert.Equal("told(a=becky,b=dean)", belief.PropositionKey);
         Assert.True(belief.BelievedValue);
-        Assert.Equal(0.7m, belief.Confidence);
+        // Scored from the evidence: `told` is Observable, so the engine stamps 0.9 / level 2, the fact it came from and
+        // the person it is about (AWARENESS-PROFILES-FIT section 1). The converter's 0.7 literal is no longer what lands.
+        Assert.Equal(0.9m, belief.Confidence);
         Assert.Equal(2, belief.Level);
         Assert.Equal(string.Empty, belief.Pretence);
+        Assert.Equal("becky", belief.AboutAgentId);
 
         Assert.Single(result.State.Beliefs);
         Assert.True(result.State.Beliefs.ContainsKey("dean|told(a=becky,b=dean)"));

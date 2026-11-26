@@ -146,6 +146,18 @@ public static class ExtractionPromptTemplate
                 + "coverage only; they never change the story or decide an outcome.";
         }
 
+        // D-039 (2026-11-26): the ONE re-ask after a readable `{"facts": []}` on a beat whose landed outcome owed the
+        // page an event. The first answer found nothing; this one is told what the beat decided, so "nothing happened"
+        // cannot stand in for "I did not read it". The clause is the contract text the writer was given.
+        if (!string.IsNullOrWhiteSpace(request.EmptyRetryClause))
+        {
+            prompt += "\nYour previous answer for this step was an EMPTY facts array, but this beat's decided outcome "
+                + "requires the prose to show something. This is what the beat was told to render: \""
+                + request.EmptyRetryClause + "\". Read the renders again and report every load-bearing fact they "
+                + "actually show. Report only what the prose shows: if a required argument is not on the page, do not "
+                + "invent it, and do not report a fact the prose does not support.";
+        }
+
         return prompt + "\nReturn the facts JSON object only.";
     }
 

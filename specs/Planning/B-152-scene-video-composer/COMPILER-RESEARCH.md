@@ -1,4 +1,4 @@
-﻿# H3 Ref2VA prompt compiler â€” deep research
+# H3 Ref2VA prompt compiler â€” deep research
 
 **Status:** research complete (2026-10-06). Input to [`SCOPING.md`](./SCOPING.md) (component C-3).
 **Scope:** the prompt compiler for local MiniMax H3 **Ref2VA / full-reference mode** video generation.
@@ -487,6 +487,10 @@ advisory rather than a failure.
     composition, subject state, environment, action, camera, sound, or a reference-appearance point
     (Â§17.7; the ref guide's preamble states the same).
 
+34. The configured **content register** is read, not merely stored (G-8): the document records it, and
+    the clinical register is reported as an advisory, because the NSFW adapters are trained on explicit
+    vocabulary and a clinical register measurably underperforms.
+
 ---
 
 ## 14. Determinism and speaker-ID stability
@@ -740,7 +744,7 @@ From `docs.comfy.org/tutorials/video/minimax/minimax-h3`:
      the same shape as our intent-inputs â†’ compiler design.
    - `OpenH3-IR` â€” **write-then-validate**: writes the document, then checks it and fixes what is
      wrong, following the Context-IR format MiniMax published â€” the same shape as our
-     compiler + 33-rule validator.
+     compiler + 34-rule validator.
 4. **Prompt corpora for test fixtures:** `awesome-minimax-h3-prompts` (categorized corpus with WebM
    examples: story, action/fantasy, ad/product, music performance, vlog) and
    `minimax-h3-1000-prompts` (curated 1K T2V prompts with a 3-field structure anatomy). â†’ sources

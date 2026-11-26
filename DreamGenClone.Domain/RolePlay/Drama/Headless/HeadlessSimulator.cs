@@ -1,6 +1,7 @@
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
+using DreamGenClone.Domain.RolePlay.Drama.Extraction;
 using DreamGenClone.Domain.RolePlay.Drama.Journal;
 using DreamGenClone.Domain.RolePlay.Drama.Random;
 using DreamGenClone.Domain.RolePlay.Drama.Social;
@@ -37,7 +38,9 @@ public sealed record HeadlessStep(
     IReadOnlyList<RngDraw> Draws,
     IReadOnlyList<HeadlessMilestone> Milestones,
     IReadOnlyList<string> BasinKeys,
-    string StateHash);
+    string StateHash,
+    /// <summary>THEMES-IGNITE: the beat's ignition journal (sparks tested, rolls, caught theme, advances, decay).</summary>
+    ThemeIgnitionReport? Ignition = null);
 
 /// <summary>A step where nothing was selectable: the step index, its clock, and the selector's full eligibility report.</summary>
 public sealed record HeadlessStall(int StepIndex, int ClockMinute, EligibilityReport Report);
@@ -104,7 +107,13 @@ public sealed record HeadlessRunConfig(
     SessionSettings Settings,
     IReadOnlyDictionary<string, decimal> LocationPrivacy,
     IReadOnlyList<LocationDefinition> Locations,
-    decimal TendencyInfluenceCap);
+    decimal TendencyInfluenceCap,
+    /// <summary>
+    /// THE PARTY AS CONCURRENT ARENAS (2026-11-23): the scenario's activity schedule, or null for a scenario that
+    /// declares none. The run then reads the same live arenas the real orchestrator reads — the bias, the per-step
+    /// journal and the commit's room pass are all the same code — so a headless night is not a different schedule.
+    /// </summary>
+    IReadOnlyList<ActivityArena>? Activities = null);
 
 /// <summary>
 /// B-170 T-S2-44 / A-44: the headless simulator. It runs Layers 1-2 of the Drama Engine (world advance, drift,
@@ -231,6 +240,10 @@ public static class HeadlessSimulator
         var recent = new List<RecentBeat>();
         var selectedIds = new HashSet<string>(StringComparer.Ordinal);
         var advanceTempoId = config.OpeningTempoId;
+        // LIVENESS (2026-11-22): the running theme counters. The simulator owns its whole beat sequence in one loop, so it
+        // carries them in a local instead of re-reading a journal; a real session continues them from its last committed
+        // plan (<see cref="ThemeCounters.ReadFromPlan"/>).
+        var themeCounters = ThemeCounters.None;
 
         var factOrdinal = 0;
         Func<string> nextFactId = () =>
@@ -248,6 +261,8 @@ public static class HeadlessSimulator
             var stepIndex = state.StepIndex + 1;
             var clockStart = state.Clock.Minute;
             var clockEnd = clockStart;
+            // STEP 10: the declared night skip this beat's advance applies (0 for every ordinary beat).
+            var nightSkip = 0;
             var draws = new List<RngDraw>();
 
             if (isClosingStep)
@@ -257,6 +272,10 @@ public static class HeadlessSimulator
             }
             else
             {
+                // STEP 10: the night's sleep after a `world.*` bedtime beat is a declared skip on this beat's advance —
+                // the same rule and the same number the live orchestrator applies, so a headless night and a played night
+                // cross the day boundary at the same clock and journal the same facts.
+                var nightSkipForAdvance = DayCycle.NightSkipMinutes(config.Timeframe, state);
                 var advance = WorldAdvancer.Advance(
                     state.Clock,
                     advanceTempoId,
@@ -265,8 +284,10 @@ public static class HeadlessSimulator
                     config.Timeframe,
                     config.SessionSeed,
                     StreamIndex(state, WorldAdvancer.JitterStream),
-                    "headless:world-advance");
+                    "headless:world-advance",
+                    nightSkipForAdvance);
 
+                nightSkip = nightSkipForAdvance;
                 clockEnd = advance.ClockEnd.Minute;
                 draws.Add(advance.Draw);
                 state = WithClock(state, clockEnd);
@@ -312,6 +333,16 @@ public static class HeadlessSimulator
 
             var picked = state.Completion is null ? null : state.Completion.ClosingStoryletId;
             var candidates = ClosingCandidates(config.Storylets, picked);
+            // 2026-11-21: the headless run has no environment table, so the window/traffic half of the affair reading is
+            // absent; the husband's presence and the owner still rank the places exactly as the real path does.
+            var affairAmbient = AffairPlacement.Ambient(agents, null, null);
+            // COHESION STAGE 1: the same thread read the real orchestrator performs, from committed facts only.
+            var threadState = SceneThread.Read(state.Facts, stepIndex);
+            // THE PARTY AS CONCURRENT ARENAS (2026-11-23): the headless run reads the same timetable as the real
+            // orchestrator, so it biases, journals and commits exactly as a played night does.
+            var liveArenas = ArenaSchedule.LiveAt(
+                config.Activities,
+                ArenaSchedule.MinuteOfDay(config.Timeframe, clockEnd));
             var selection = StoryletSelector.TrySelect(new SelectionRequest(
                 candidates,
                 agents,
@@ -329,7 +360,17 @@ public static class HeadlessSimulator
                 config.SessionSeed,
                 StreamIndex(state, StoryletSelector.SelectStream),
                 StreamIndex(state, StoryletSelector.TiebreakStream),
-                config.Locations));
+                config.Locations,
+                SceneSelectionContext.For(state.Facts, agents, stepIndex),
+                affairAmbient,
+                // THEMES-IGNITE (2026-11-21): the live slots and cooldown heads are a pure read of committed facts, so
+                // the headless run ignites, releases and decays exactly as the real orchestrator does. THEME-ARC adds the
+                // committed arcs, which is what paces theme life now. LIVENESS adds the dud deadline and the running
+                // counters, which this loop carries forward from the previous beat's report.
+                ThemeIgnition.Read(state.Facts, stepIndex, state.Arcs) with { Counters = themeCounters },
+                state.Arcs,
+                threadState,
+                liveArenas));
 
             if (selection.Result is null)
             {
@@ -343,6 +384,12 @@ public static class HeadlessSimulator
 
             var chosen = selection.Result;
             selectedIds.Add(chosen.Storylet.Id);
+            // LIVENESS: the counters the beat's report journaled become the next beat's starting totals. A beat whose
+            // report is null (a pinned closing) carries no theme model reading, so the totals stay where they were.
+            if (chosen.Ignition is { } ignitionReport)
+            {
+                themeCounters = ignitionReport.Counters;
+            }
 
             var checks = CheckResolver.Resolve(new CheckRequest(
                 chosen.Storylet,
@@ -352,6 +399,13 @@ public static class HeadlessSimulator
                 config.SessionSeed,
                 StreamIndex(state, CheckResolver.ChecksStream),
                 StreamIndex(state, CheckResolver.NoticingStream)));
+
+            // COHESION STAGE 1: the thread facts this beat commits, computed after the checks because a landed ladder rung
+            // changes the thread kind (pressure -> intimacy). A pinned closing beat writes none (an override is not the
+            // scene's thread).
+            var threadEffects = picked is null
+                ? SceneThread.Effects(threadState, chosen.Storylet, chosen.Bindings, checks.Checks)
+                : [];
 
             // The walk is the consequence of the escalation (iteration 6): a refused crossing keeps the pair where they
             // are - the recorded scene stops being the relocation destination and nobody is recorded as arrived.
@@ -365,9 +419,27 @@ public static class HeadlessSimulator
                     state.Agents.Values,
                     locations,
                     chosen.Storylet.Id,
-                    allowRelocation: false);
+                    allowRelocation: false,
+                    affair: AffairPlacement.ForBeat(affairAmbient, chosen.Bindings));
                 arrivedAgentIds = [];
             }
+
+            // S4b: a 'private-if-needed' policy that the place already satisfied is not a walk.
+            var relocationApplied = ScenePlacement.RelocationApplied(
+                chosen.Storylet.Payload,
+                chosen.Bindings,
+                state.Agents.Values,
+                locations,
+                sceneLocationId,
+                allowRelocation: !(chosen.Storylet.Payload.Relocation is not null
+                    && CrossedAndRefused(chosen.Storylet.Payload, checks.Checks)),
+                affair: AffairPlacement.ForBeat(affairAmbient, chosen.Bindings))
+                // THE PARTY AS CONCURRENT ARENAS: an arena beat's walk to the arena is staged like a relocation's.
+                || ScenePlacement.ArenaArrival(chosen.Storylet.Payload, sceneLocationId);
+            var maritalRoomScore = locations.TryScore(
+                sceneLocationId,
+                AffairPlacement.ForBeat(affairAmbient, chosen.Bindings));
+            var maritalRoomRisk = maritalRoomScore is not null && maritalRoomScore.MaritalRisk;
 
             var intensity = IntensityExecutor.Resolve(
                 config.Timeframe,
@@ -403,7 +475,16 @@ public static class HeadlessSimulator
                 displayNames,
                 Spouses.Map(state.Couples),
                 arrivedAgentIds,
-                LabelOf(config.Locations, sceneLocationId)));
+                LabelOf(config.Locations, sceneLocationId),
+                RelocationApplied: relocationApplied,
+                MaritalRoomRisk: maritalRoomRisk,
+                EncounterPlaceLabel: ConfessionGrounding.LatestEncounter(state.Facts, config.Locations).Label,
+                // MULTIPLE OTHER MEN (2026-11-23): a two-suitor cast gets the pool binding clause; a single-other night
+                // passes one name and its contract is unchanged.
+                OtherManNames: OtherManNames(state),
+                // THE CHEATING GRADIENT (2026-11-23): her highest betrayal weight and the act, so a confession or a
+                // discovery beat names what happened instead of the binary "cheated".
+                Betrayal: BetrayalHistory.Of(state, chosen.Bindings)));
 
             draws.AddRange(chosen.Draws);
             draws.AddRange(checks.Draws);
@@ -422,7 +503,12 @@ public static class HeadlessSimulator
                 contracts.Positions,
                 intensity.Rung,
                 planTempoId,
-                draws);
+                draws,
+                // COHESION STAGE 1: a scheduled closing beat is a pin, not a drawn thread beat.
+                Picked: picked is not null,
+                // THE PARTY AS CONCURRENT ARENAS: the live timetable, journaled with the plan (the same reading the
+                // orchestrator records).
+                Arenas: ArenaSchedule.Read(liveArenas, agents));
 
             var commit = StateCommitter.Commit(new CommitInput(
                 state,
@@ -438,7 +524,10 @@ public static class HeadlessSimulator
                 locations,
                 window,
                 sceneLocationId,
-                nextFactId));
+                nextFactId,
+                ExtraEffects: [.. chosen.IgnitionEffects, .. threadEffects],
+                LiveArenas: liveArenas,
+                NightSkipMinutes: nightSkip));
 
             var milestones = new List<HeadlessMilestone>(commit.Milestones.Count);
             foreach (var milestone in commit.Milestones)
@@ -464,9 +553,15 @@ public static class HeadlessSimulator
                 config.Timeframe,
                 config.Storylets,
                 isClosingStep,
-                config.Recognizers));
+                config.Recognizers,
+                CompletionCheck.HorizonMinuteOf(config.Timeframe, config.Activities)));
 
-            var scheduled = completion.Completion;
+            // ENDINGS ARE OFFERED, NOT FORCED (2026-11-22): a terminal basin only OFFERS the ending; the headless run has
+            // no operator to take it, so it keeps playing (exactly like an operator who continues). Only the span end
+            // schedules the closing into the state, and the next iteration plays it.
+            var scheduled = completion.Decision == CompletionDecision.ClosingScheduled
+                ? completion.Completion
+                : null;
             if (scheduled is not null)
             {
                 state = state with { Completion = scheduled };
@@ -490,7 +585,8 @@ public static class HeadlessSimulator
                 new List<RngDraw>(draws),
                 milestones,
                 basinKeys,
-                stateHash));
+                stateHash,
+                chosen.Ignition));
 
             if (completion.Decision == CompletionDecision.Completed)
             {
@@ -785,6 +881,25 @@ public static class HeadlessSimulator
     private sealed record RecentBeat(
         IReadOnlyList<string> Tags,
         decimal Salience);
+
+    /// <summary>
+    /// MULTIPLE OTHER MEN (2026-11-23): the scenario's other men in pool order, for the contract builder's binding clause.
+    /// The clause is emitted only when there are two or more, so a single-other cast keeps its exact contract.
+    /// </summary>
+    private static IReadOnlyList<string> OtherManNames(DramaState state)
+    {
+        var others = new List<AgentRuntime>(2);
+        foreach (var agent in state.Agents.Values)
+        {
+            if (DramaRoles.IsOtherMan(agent.Role))
+            {
+                others.Add(agent);
+            }
+        }
+
+        others.Sort((left, right) => DramaRoles.PoolOrder(left.Role).CompareTo(DramaRoles.PoolOrder(right.Role)));
+        return others.Select(agent => agent.DisplayName).ToList();
+    }
 
     private static DramaConfigurationException ConfigError(string reason)
         => new("DRAMA-CFG-002", reason);

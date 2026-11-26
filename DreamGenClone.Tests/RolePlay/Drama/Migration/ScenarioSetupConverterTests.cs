@@ -20,6 +20,12 @@ public sealed class ScenarioSetupConverterTests
     private const string OpeningId = "991d04ca-94f1-4c96-8c70-d82f8da04e80";
     private const string SecondOpeningId = "b00735c2-1c7d-4f7d-b86b-1be64d1f47bc";
 
+    // The two Party places whose prose the scenario row authors (the other seven carry their prose on the spec).
+    private const string DenLocationId = "92ae907b-2411-436f-ae99-7637dfefe4ec";
+    private const string BunkiesLocationId = "f3d6db69-2ee8-4cf3-938d-f0684e146029";
+    private const string DenDescription = "A ground-floor den off the back hall, made up as the other man's overnight room.";
+    private const string BunkiesDescription = "Three small sleeping cabins in a row along the tree line behind the house.";
+
     private const string OpeningText =
         "The husband and wife have just arrived at the party house. They are in the upstairs guest room putting their "
         + "things away. It is still early; the party has not started yet.";
@@ -36,21 +42,133 @@ public sealed class ScenarioSetupConverterTests
         var setup = await ConvertAsync(db);
 
         Assert.Equal("Arrival", setup.OpeningTitle);
-        Assert.Equal(OpeningText, setup.OpeningText);
+        // STEP 1 - THE PARTY AS CONCURRENT ARENAS (2026-11-23): the Party's opening TEXT is the spec's authored override
+        // (the doorstep), not the legacy row's (upstairs in the guest room) — that sentence is the situation the measured
+        // default night could not leave. The title and the row's own location are still carried verbatim.
+        Assert.NotEqual(OpeningText, setup.OpeningText);
+        Assert.Contains("in the hall", setup.OpeningText!, StringComparison.Ordinal);
         Assert.Equal("legacy-guest-room", setup.OpeningLocationId);
         Assert.Equal(Guidance, setup.OpeningGuidanceText);
 
-        // The opening is carried alongside the existing setup, never instead of it.
+        // OPERATOR CORRECTION (2026-11-24): the Party casts ONE other man (Theo/char.party-other2 is gone): 7 cast
+        // members, all principals scenario characters.
         Assert.Equal(7, setup.Cast.Count);
         Assert.NotNull(setup.Premise);
 
         // A5-02: the standing setting anchor is authored, not derived from the opening. It keeps the prologue's
-        // "party has just begun" situation in every later render prompt.
+        // "party has just begun" situation in every later render prompt. STEP 1: it no longer says "upstairs in the guest
+        // room" — that one sentence was the stranded setting, and the anchor now names the party's rooms instead.
         Assert.Equal(ScenarioSetupConverter.PartySettingAnchor, setup.SettingAnchor);
         Assert.Equal(
-            "The party has just begun; guests are arriving; Ken and Becky have just come up to the guest room with their "
-            + "bags and are staying the night.",
+            "The party has just begun; guests are arriving; Ken and Becky have just got there with their bags and are "
+            + "staying the night. The party is going on in the living room, and the garden, the kitchen, the game room and "
+            + "the hot tub are all part of it.",
             setup.SettingAnchor);
+
+        // STEP 1: the schedule travels with the setup, in declaration order. D-053 (2026-11-25) added the dead hours
+        // (02:00-06:00) and breakfast (07:00-09:00), so the programme is eight concurrent activities, not six.
+        var activities = Assert.IsAssignableFrom<IReadOnlyList<ActivityArena>>(setup.Activities);
+        Assert.Equal(
+            new[] { "drinks", "terrace", "buffet", "cards", "hot-tub", "turn-in", "late-night", "breakfast" },
+            activities.Select(activity => activity.Id).ToArray());
+        Assert.Equal(1290, activities.Single(activity => activity.Id == "cards").OpenMinute);
+        Assert.Equal(120, activities.Single(activity => activity.Id == "late-night").OpenMinute);
+        Assert.Equal(360, activities.Single(activity => activity.Id == "late-night").CloseMinute);
+        Assert.Equal(420, activities.Single(activity => activity.Id == "breakfast").OpenMinute);
+        Assert.Equal(540, activities.Single(activity => activity.Id == "breakfast").CloseMinute);
+
+        // S2 (SCENE-FRAMING DESIGN E.1(a)): every place carries its six authored affordances. A spec-authored place.
+        Assert.Equal(9, setup.Locations.Count);
+        var guestRoom = setup.Locations.Single(location => location.Id == "guest-room");
+        Assert.Equal(["bed", "wall", "floor", "seat"], guestRoom.Surfaces);
+        Assert.Equal("full", guestRoom.UndressLimit);
+        Assert.Equal(["mirror", "lock"], guestRoom.Facilities);
+        Assert.Equal("muffled", guestRoom.Sound);
+        Assert.True(guestRoom.WalkIn);
+        Assert.Equal("long", guestRoom.Opportunity);
+
+        // The row-authored places keep the row's own label and prose AND carry the spec's six affordances: updating the
+        // row shape for S2 must not turn the Den and the Bunkies into description-less places.
+        var den = setup.Locations.Single(location => location.Id == "den");
+        Assert.Equal(DenLocationId, den.LegacyLocationId);
+        Assert.Equal("The Den — Other Man's Overnight Room", den.Label);
+        Assert.Equal(DenDescription, den.Description);
+        Assert.Equal(["bed", "seat", "floor", "wall"], den.Surfaces);
+        Assert.Equal("full", den.UndressLimit);
+        Assert.Equal(["lock"], den.Facilities);
+        Assert.Equal("muffled", den.Sound);
+        Assert.True(den.WalkIn);
+        Assert.Equal("long", den.Opportunity);
+
+        var bunkies = setup.Locations.Single(location => location.Id == "bunkies");
+        Assert.Equal(BunkiesLocationId, bunkies.LegacyLocationId);
+        Assert.Equal("Bunkie's — Tiny Cabins on the Property", bunkies.Label);
+        Assert.Equal(BunkiesDescription, bunkies.Description);
+        Assert.Equal(["bed", "floor", "wall", "bench"], bunkies.Surfaces);
+        Assert.Equal("full", bunkies.UndressLimit);
+        Assert.Equal(["lock"], bunkies.Facilities);
+        Assert.Equal("muffled", bunkies.Sound);
+        Assert.True(bunkies.WalkIn);
+        Assert.Equal("long", bunkies.Opportunity);
+
+        // S2 (SCENE-FRAMING DESIGN E.1(b)): the environment declarations travel with the setup, in declaration order
+        // (first match wins), and the always-matching default is the LAST one.
+        Assert.Collection(
+            setup.Environments ?? [],
+            // D-053 (2026-11-26): the morning environment, declared FIRST so "everyone is up" wins over "everyone is asleep"
+            // once the clock passes 720 (07:00). Measured defect: a real night's closing beat at 07:16 was framed as
+            // "the house is asleep" while its page had the whole house up in the kitchen.
+            environment =>
+            {
+                Assert.Equal("morning", environment.Id);
+                Assert.Equal("The morning after", environment.Label);
+                Assert.Equal("low", environment.Traffic);
+                Assert.Equal("relaxed", environment.Discretion);
+                Assert.Equal("brief", environment.Opportunity);
+                Assert.Equal("world.clock.minute >= 720", environment.When);
+                Assert.Equal(
+                    "Everyone is up, the party is over, and the house is being put back together in daylight.",
+                    environment.Description);
+            },
+            environment =>
+            {
+                Assert.Equal("house-asleep", environment.Id);
+                Assert.Equal("The house is asleep", environment.Label);
+                Assert.Equal("none", environment.Traffic);
+                Assert.Equal("critical", environment.Discretion);
+                Assert.Equal("open", environment.Opportunity);
+                Assert.Equal("world.clock.minute >= 480", environment.When);
+                Assert.Equal(
+                    "The last guest has gone and the house has settled; the dead hours, when nobody is coming down the hall.",
+                    environment.Description);
+            },
+            environment =>
+            {
+                Assert.Equal("party-winding-down", environment.Id);
+                Assert.Equal("The party is thinning out", environment.Label);
+                Assert.Equal("low", environment.Traffic);
+                Assert.Equal("critical", environment.Discretion);
+                Assert.Equal("long", environment.Opportunity);
+                Assert.Equal("world.clock.minute >= 300", environment.When);
+                Assert.Equal(
+                    "Half the guests have gone, the music is lower, and the rooms the party is not using are dark and empty.",
+                    environment.Description);
+            },
+            environment =>
+            {
+                Assert.Equal("party", environment.Id);
+                Assert.Equal("The party", environment.Label);
+                Assert.Equal("high", environment.Traffic);
+                Assert.Equal("critical", environment.Discretion);
+                Assert.Equal("long", environment.Opportunity);
+                Assert.Equal("true", environment.When);
+                Assert.Equal(
+                    "The party at its height: guests in every room, every door on the ground floor a way through.",
+                    environment.Description);
+            });
+
+        Assert.Equal("party", setup.DefaultEnvironmentId);
+        Assert.Equal(setup.Environments![^1].Id, setup.DefaultEnvironmentId);
     }
 
     [Fact]
@@ -212,6 +330,13 @@ public sealed class ScenarioSetupConverterTests
                 new { Id = "4a3e7417-119a-4a86-a1b0-2284f9032d0b", Name = "Becky", Role = "Wife", TemplateId = "de351eb3-69d3-421a-a762-79ae8ee183ed" },
                 new { Id = "a9e0782a-137e-4016-8e9c-d99fdc16a94e", Name = "Dean", Role = "OtherMan", TemplateId = "a4894571-2513-4063-9e16-ef8c4f8134ed" },
                 new { Id = "e5043e83-e414-4ced-9f79-239623df0ab3", Name = "Ken", Role = "Husband", TemplateId = "51923303-fe6a-4e65-a657-bfa1b5995f71" },
+            },
+            // S2 (SCENE-FRAMING DESIGN E.1(a)): the setup now names the two Party places whose prose comes from the row,
+            // so the row must author them exactly as the dev database does. The other seven places carry spec prose.
+            Locations = new object[]
+            {
+                new { Id = DenLocationId, Name = "The Den — Other Man's Overnight Room", Description = DenDescription },
+                new { Id = BunkiesLocationId, Name = "Bunkie's — Tiny Cabins on the Property", Description = BunkiesDescription },
             },
             Openings = openings.Select(opening => new
             {

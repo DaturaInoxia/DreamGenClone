@@ -21,6 +21,7 @@ public static class PurposeBuiltCardIds
     public const string Repetition = "repetition";
     public const string StoryletMilestones = "storylet-milestones";
     public const string Closing = "closing";
+    public const string Betrayal = "betrayal";
 
     public const string RecognizerMilestones = "recognizer-milestones";
     public const string Episodes = "episodes";
@@ -250,8 +251,8 @@ public static class PurposeBuiltEditors
             new PurposeBuiltCard(
                 PurposeBuiltCardIds.Situation,
                 "When it can happen",
-                "Only state and committed facts. Counts, steps, phases, and arc positions are not eligible evidence; interest may read recent.* and nothing else may. The location is the place the beat happens in (empty: where the initiator is), and every bound role must be there or be brought by a declared move effect. A relocation is the scenario-relative form of that declaration (only 'private' exists): the beat happens in the scenario's most private place and takes its bound roles there. An exclusive pair means the beat's intimacy belongs to its two roles and nobody else.",
-                ["preconditions", "interest", "location", "relocation", "exclusivePair"]),
+                "Only state and committed facts. Counts, steps, phases, and arc positions are not eligible evidence; interest may read recent.* and nothing else may. The location is the place the beat happens in (empty: where the initiator is), and every bound role must be there or be brought by a declared move effect. A relocation is the scenario-relative form of that declaration ('private', 'private-if-needed', 'private-room'): the beat happens in the place the policy resolves and takes its bound roles there. An arena is the schedule-relative form: the beat happens in the place the named ACTIVITY (the Scenario Setup's Schedule) names at this minute, and it is ineligible while that activity is closed. A requiresSurface is the room's affordance ('table', 'bed', 'counter', ...): the beat is ineligible where the place does not declare it (surface:<name>), and the reason is journaled on a live theme's reservation line. An exclusive pair means the beat's intimacy belongs to its two roles and nobody else. A group scene means THREE OR MORE principals are in one room: the contract names every participant and every staged pair, each participant's boundaries are stated, and the commit journals who was present so the scene boundary opens one encounter for the group. A theme entry also declares its class, its stage, and (for a transforming theme) the condition a mid-scene ignition adds. A world storylet may declare that it ENDS THE DAY (a multi-day span closes the day there and the sleep carries the clock to the next morning; a one-night span ignores it, and a character-initiated beat may not declare it).",
+                ["preconditions", "interest", "location", "relocation", "arena", "requiresSurface", "exclusivePair", "groupScene", "groupParticipants", "themeClass", "themeStage", "themeCondition", "dayEnd"]),
             new PurposeBuiltCard(
                 PurposeBuiltCardIds.Tags,
                 "Tags, agendas, and tendency terms",
@@ -277,6 +278,11 @@ public static class PurposeBuiltEditors
                 "Pacing and heat",
                 "Tempo is how the beat is paced. The scene duration and the gap are what move the clock; the intensity band is an envelope the moment permits, never a command to escalate.",
                 ["tempo", "duration", "gap", "intensityBand"]),
+            new PurposeBuiltCard(
+                PurposeBuiltCardIds.Betrayal,
+                "The cheating gradient",
+                "THE CHEATING GRADIENT: how much of a betrayal this beat's act is. Author it on every act-bearing storylet and nowhere else. It is one authored number - the per-act willingness ceiling, the journaled betrayal record, her self-justification, the guilt, the confession and the discovery all read it, so a handjob and intercourse are not the same event.",
+                ["betrayalGravity", "betrayalWhat"]),
             new PurposeBuiltCard(
                 PurposeBuiltCardIds.Repetition,
                 "Repetition",

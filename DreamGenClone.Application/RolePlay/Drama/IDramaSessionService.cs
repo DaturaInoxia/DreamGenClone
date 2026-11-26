@@ -74,6 +74,21 @@ public interface IDramaSessionService
     Task<DramaAutoPlayResult> PlayToEndAsync(string sessionId, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// ENDINGS ARE OFFERED, NOT FORCED (2026-11-22): the explicit operator action that takes the ending available now.
+    /// The closing storylet is re-evaluated over the current reached basins with the existing preference rule at the
+    /// moment this runs, the closing beat plays as one committed <c>Closing</c> step, and the session becomes
+    /// <c>Completed</c>. A terminal basin never does this on its own; the span end still forces the closing.
+    /// </summary>
+    Task<DramaStepResult> EndSessionAsync(string sessionId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// ENDINGS ARE OFFERED, NOT FORCED (2026-11-22): resumes a <c>Completed</c> session. Its status returns to
+    /// <c>Running</c>, its completion record is cleared, its facts/state/journal are untouched, and play continues from
+    /// the next beat (the committed closing step stays in the journal and the transcript).
+    /// </summary>
+    Task<DramaSessionRecord> ResumeAsync(string sessionId, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// B-170 T-S2-40 / ARCHITECTURE-V2 section 15: re-renders, re-verifies, re-extracts, and re-commits the head step with
     /// its journaled <c>StepPlan</c> and draws. The plan and its draws do not change; only the prose (renders, verifier
     /// records, extraction, and the prose facts committed from it) is redone. The replacement is journaled as the next

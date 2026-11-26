@@ -129,6 +129,13 @@ public sealed class DramaContentSeeder
             }
         }
 
+        // PRUNE (2026-11-24): a pack entry that has been DELETED from the content does not disappear from a
+        // database that was seeded before the deletion — the seed only inserts and upgrades. A stale engine row
+        // (the removed char.party-other2, whose old payload no longer validated) then killed every genesis with
+        // DRAMA-SEED-001. Any ContentPack-origin row of a kind the pack still emits, whose EntryId is no longer
+        // in the pack, is removed here; operator-edited rows are left alone.
+        var pruned = await PruneRemovedEntriesAsync(entries, cancellationToken);
+
         var report = new DramaSeedReport(inserted, upgraded, skippedOperatorEdited, unchanged);
         await _packState.SaveAsync(new DramaContentPackState(
             manifest.PackId,
@@ -139,8 +146,8 @@ public sealed class DramaContentSeeder
             cancellationToken);
 
         _logger.LogInformation(
-            "Drama content seed complete: inserted={Inserted} upgraded={Upgraded} skippedOperatorEdited={Skipped} unchanged={Unchanged} pack={PackId}@{PackVersion} hash={PackHash}.",
-            inserted.Count, upgraded.Count, skippedOperatorEdited.Count, unchanged, manifest.PackId, manifest.PackVersion, packHash);
+            "Drama content seed complete: inserted={Inserted} upgraded={Upgraded} skippedOperatorEdited={Skipped} unchanged={Unchanged} pruned={Pruned} pack={PackId}@{PackVersion} hash={PackHash}.",
+            inserted.Count, upgraded.Count, skippedOperatorEdited.Count, unchanged, pruned.Count, manifest.PackId, manifest.PackVersion, packHash);
 
         return report;
     }
@@ -247,6 +254,52 @@ public sealed class DramaContentSeeder
             .OrderBy(e => e.Kind, StringComparer.Ordinal)
             .ThenBy(e => e.EntryId, StringComparer.Ordinal)
             .ToList();
+    }
+
+    private async Task<IReadOnlyList<string>> PruneRemovedEntriesAsync(
+        IReadOnlyList<ContentPackEntry> entries,
+        CancellationToken cancellationToken)
+    {
+        var pruned = new List<string>();
+        await using var connection = await OpenConnectionAsync(cancellationToken);
+        foreach (var group in entries.GroupBy(entry => entry.Kind))
+        {
+            var keep = group.Select(entry => entry.EntryId).ToHashSet(StringComparer.Ordinal);
+            var stale = new List<string>();
+            await using (var select = connection.CreateCommand())
+            {
+                select.CommandText =
+                    "SELECT DISTINCT EntryId FROM DramaCatalogEntries WHERE Kind = $kind AND Origin = $origin;";
+                select.Parameters.AddWithValue("$kind", group.Key);
+                select.Parameters.AddWithValue("$origin", DramaCatalogOrigin.ContentPack.ToString());
+                await using var reader = await select.ExecuteReaderAsync(cancellationToken);
+                while (await reader.ReadAsync(cancellationToken))
+                {
+                    var entryId = reader.GetString(0);
+                    if (!keep.Contains(entryId))
+                    {
+                        stale.Add(entryId);
+                    }
+                }
+            }
+
+            foreach (var entryId in stale)
+            {
+                await using var delete = connection.CreateCommand();
+                delete.CommandText = "DELETE FROM DramaCatalogEntries WHERE Kind = $kind AND EntryId = $entryId;";
+                delete.Parameters.AddWithValue("$kind", group.Key);
+                delete.Parameters.AddWithValue("$entryId", entryId);
+                await delete.ExecuteNonQueryAsync(cancellationToken);
+                pruned.Add(group.Key + ":" + entryId);
+            }
+        }
+
+        foreach (var entry in pruned)
+        {
+            _logger.LogWarning("Drama content seed pruned a removed pack entry: {Entry}", entry);
+        }
+
+        return pruned;
     }
 
     private async Task<SqliteConnection> OpenConnectionAsync(CancellationToken cancellationToken)

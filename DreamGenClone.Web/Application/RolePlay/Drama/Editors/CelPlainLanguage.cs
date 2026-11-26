@@ -641,11 +641,26 @@ public sealed class CelPlainLanguage
                 return $"the clock minutes since the most recent match of {pattern}, or {none} when there has been none";
             }
 
+            case "beats_since":
+            {
+                var pattern = DescribeFactPattern(arguments, 0);
+                var none = Describe(NamedValue(arguments, "none"));
+                if (pattern is null || none is null)
+                {
+                    return null;
+                }
+
+                return $"the number of beats since the most recent match of {pattern}, or {none} when there has been none";
+            }
+
             case "together":
                 return DescribePair(arguments, "is in the same place as", "are in the same place as");
 
             case "alone":
                 return DescribePair(arguments, "is alone with", "are alone together");
+
+            case "unobservable":
+                return DescribePair(arguments, "is hidden with", "are unobserved together (nobody else present can see either)");
 
             case "sees":
                 return DescribePair(arguments, "can see", "can see each other");
@@ -654,6 +669,12 @@ public sealed class CelPlainLanguage
             {
                 var person = Noun(Value(arguments, 0));
                 return person is null ? null : $"{person} is present";
+            }
+
+            case "hidden":
+            {
+                var person = Noun(Value(arguments, 0));
+                return person is null ? null : $"{person} is hidden (still concealed from the room)";
             }
 
             case "spouse":

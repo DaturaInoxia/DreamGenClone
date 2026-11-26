@@ -29,7 +29,15 @@ public sealed record DramaStepCatalog(
     IReadOnlyList<BoundaryRuleEntry> BoundaryRules,
     IReadOnlyList<IntensityRungEntry> IntensityRungs,
     IReadOnlyDictionary<string, TempoBounds> Tempos,
+    /// <summary>S2: the pacing table by granularity role (<c>pacing.collapse</c>/<c>pacing.normal</c>/<c>pacing.playout</c>).</summary>
+    IReadOnlyDictionary<string, PacingBudget> PacingBudgets,
     IReadOnlyDictionary<string, string> Voices,
+    /// <summary>
+    /// B-193 section 4.1-4.6: every pinned <c>CharacterPreset</c>'s authored description, by entry id. The SELF and
+    /// prologue prompts render the genesis-selected preset and this description, so the writer reads who the character is
+    /// rather than only the numbers the preset sampled (section 8.2).
+    /// </summary>
+    IReadOnlyDictionary<string, string> PresetDescriptions,
     IReadOnlyDictionary<string, decimal> LocationPrivacy,
     Prologue Prologue,
     LocationMap Locations)
@@ -81,6 +89,32 @@ public sealed record DramaStepCatalog(
             "DRAMA-CFG-001",
             $"Required catalog entry is missing: Kind='{CatalogKinds.TempoBounds}', EntryId='{tempoId}'.");
     }
+
+    /// <summary>
+    /// S2 (SCENE-FRAMING DESIGN E.1(c)): the authored pacing budget for one granularity role, or a <c>DRAMA-CFG-001</c>
+    /// diagnostic. There is no code fallback: the budget a brief prints is pack data, and a pack without it is broken.
+    /// </summary>
+    public PacingBudget RequirePacingBudget(DramaGranularity granularity)
+    {
+        var id = PacingBudgetId(granularity);
+        if (PacingBudgets.TryGetValue(id, out var budget))
+        {
+            return budget;
+        }
+
+        throw new DramaConfigurationException(
+            "DRAMA-CFG-001",
+            $"Required catalog entry is missing: Kind='{CatalogKinds.PacingBudget}', EntryId='{id}'. The scene brief's beat "
+            + "budget is authored pack data (SCENE-FRAMING DESIGN E.1(c)); it has no code default.");
+    }
+
+    /// <summary>The pack entry id of one granularity role's pacing budget.</summary>
+    public static string PacingBudgetId(DramaGranularity granularity) => granularity switch
+    {
+        DramaGranularity.Collapse => "pacing.collapse",
+        DramaGranularity.PlayOut => "pacing.playout",
+        _ => "pacing.normal",
+    };
 
     /// <summary>The authored voice of a rendering agent's <c>CharacterDefinition</c>.</summary>
     public string RequireVoice(string agentId, string? characterDefinitionId)
@@ -169,28 +203,59 @@ public sealed class DramaStepCatalogBuilder
         var tendencyEntries = await LoadScopedAsync(CatalogKinds.TendencyBundle, scenarioId, cancellationToken);
         RequirePinned(pinned, CatalogKinds.TendencyBundle, tendencyEntries.Values);
 
-        var boundaryEntries = await LoadScopedAsync(CatalogKinds.BoundaryRule, scenarioId, cancellationToken);
+        // BOUNDARY-PROSE (2026-11-22): a character-scoped rule is stored under its own character scope, so the two
+        // custom scopes the setup's cast can name (agent id and character definition id) are loaded beside Global and
+        // Scenario. A rule for a character not in this scenario is never loaded, and BoundaryRuleApplicability decides
+        // the rest; nothing is applied just because it sits in the catalog.
+        var characterScopes = new List<string>();
+        foreach (var member in setup.Cast)
+        {
+            characterScopes.Add("Character:" + member.AgentId);
+            characterScopes.Add("Character:" + member.CharacterDefinitionId);
+        }
+
+        var boundaryEntries = await LoadScopedAsync(
+            CatalogKinds.BoundaryRule,
+            scenarioId,
+            cancellationToken,
+            characterScopes);
         RequirePinned(pinned, CatalogKinds.BoundaryRule, boundaryEntries.Values);
-        // The scenario declares which boundaries apply (ScenarioSetup.boundaryRuleIds) and that list is the set: a rule
-        // sitting in the catalog is a library entry, not an automatic filter. It used to only VALIDATE the ids and then
-        // apply every global rule, so boundary.no-same-sex - a legacy global default - blocked a scenario that had removed
-        // it, on a beat whose pairing was a wife and an other man, because the verifier read an ambiguous scene as
-        // same-sex. Boundaries are the operator's limits; a scenario that declares none has none.
-        var boundaryRules = ParseAll<BoundaryRule>(CatalogKinds.BoundaryRule, boundaryEntries)
-            .Where(pair => setup.BoundaryRuleIds.Contains(pair.Key, StringComparer.Ordinal))
-            .Aggregate(
-                new SortedDictionary<string, BoundaryRule>(StringComparer.Ordinal),
-                (filtered, pair) =>
-                {
-                    filtered[pair.Key] = pair.Value;
-                    return filtered;
-                });
+        // The set of rules in force. BOUNDARY-PROSE (2026-11-22): a GLOBAL rule always applies - it is the operator's
+        // standing limit and a scenario cannot remove it by declaring a shorter boundaryRuleIds list. The measured
+        // session 196885ea declared none, so the global no-same-sex rule never reached the writer's contract and a
+        // closing paragraph staged a kiss between two men. Scoped rules apply when their scope matches this scenario /
+        // this cast. The scenario's own boundaryRuleIds is therefore ADDITIVE documentation/pinning, not a filter.
+        var boundaryRules = new SortedDictionary<string, BoundaryRule>(StringComparer.Ordinal);
+        foreach (var pair in ParseAll<BoundaryRule>(CatalogKinds.BoundaryRule, boundaryEntries))
+        {
+            if (BoundaryRuleApplicability.Applies(pair.Value, scenarioId, setup.Cast))
+            {
+                boundaryRules[pair.Key] = pair.Value;
+            }
+        }
 
         var rungEntries = await LoadScopedAsync(CatalogKinds.IntensityRung, scenarioId, cancellationToken);
         RequirePinned(pinned, CatalogKinds.IntensityRung, rungEntries.Values);
 
         var tempoEntries = await LoadScopedAsync(CatalogKinds.TempoBounds, scenarioId, cancellationToken);
         RequirePinned(pinned, CatalogKinds.TempoBounds, tempoEntries.Values);
+
+        // S2 (SCENE-FRAMING DESIGN E.1(c)): the pacing table. It is a Global kind with no storylet, exactly like TempoBounds,
+        // and it is REQUIRED: the brief has no code fallback for a beat budget.
+        var pacingEntries = await LoadScopedAsync(CatalogKinds.PacingBudget, scenarioId, cancellationToken);
+        RequirePinned(pinned, CatalogKinds.PacingBudget, pacingEntries.Values);
+        var pacingMap = BuildPacingBudgets(pacingEntries);
+        foreach (var granularity in new[] { DramaGranularity.Collapse, DramaGranularity.Normal, DramaGranularity.PlayOut })
+        {
+            var pacingId = DramaStepCatalog.PacingBudgetId(granularity);
+            if (!pacingMap.ContainsKey(pacingId))
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-001",
+                    $"Required catalog entry is missing: Kind='{CatalogKinds.PacingBudget}', EntryId='{pacingId}'. Every "
+                    + "granularity role needs its authored budget (SCENE-FRAMING DESIGN E.1(c)).");
+            }
+        }
 
         var characterEntries = await LoadScopedAsync(CatalogKinds.CharacterDefinition, scenarioId, cancellationToken);
         RequirePinned(pinned, CatalogKinds.CharacterDefinition, characterEntries.Values);
@@ -199,6 +264,16 @@ public sealed class DramaStepCatalogBuilder
         // it is scheduled as step 1, never drawn, so its beat is injected here instead of being hand-authored content.
         var characterDefinitions = ParseAll<CharacterDefinition>(CatalogKinds.CharacterDefinition, characterEntries);
         var prologue = PrologueBuilder.Build(setup, characterDefinitions);
+
+        // B-193 section 8.2: the preset descriptions the prompt needs, from the same pinned catalog the session runs on.
+        // The selection itself lives in the genesis seed and is resolved per step by the orchestrator.
+        var presetEntries = await LoadScopedAsync(CatalogKinds.CharacterPreset, scenarioId, cancellationToken);
+        RequirePinned(pinned, CatalogKinds.CharacterPreset, presetEntries.Values);
+        var presetDescriptions = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        foreach (var entry in presetEntries.Values)
+        {
+            presetDescriptions[entry.EntryId] = entry.Description;
+        }
 
         var storyletList = new List<StoryletEntry>(BuildStorylets(storyletEntries)) { prologue.Storylet };
         var rungList = BuildRungs(rungEntries);
@@ -257,7 +332,9 @@ public sealed class DramaStepCatalogBuilder
             BuildBoundaryRules(boundaryRules),
             rungList,
             tempoMap,
+            pacingMap,
             voices,
+            presetDescriptions,
             privacy,
             prologue,
             LocationMap.From(setup.Locations));
@@ -319,7 +396,8 @@ public sealed class DramaStepCatalogBuilder
     private async Task<SortedDictionary<string, DramaCatalogEntry>> LoadScopedAsync(
         string kind,
         string scenarioId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IReadOnlyList<string>? extraScopes = null)
     {
         var result = new SortedDictionary<string, DramaCatalogEntry>(StringComparer.Ordinal);
 
@@ -336,6 +414,18 @@ public sealed class DramaStepCatalogBuilder
         foreach (var entry in scenario)
         {
             result[entry.EntryId] = entry;
+        }
+
+        if (extraScopes is not null)
+        {
+            foreach (var scope in extraScopes)
+            {
+                var extra = await _store.QueryAsync(kind, scope, DramaCatalogStatus.Active, cancellationToken);
+                foreach (var entry in extra)
+                {
+                    result[entry.EntryId] = entry;
+                }
+            }
         }
 
         return result;
@@ -532,6 +622,18 @@ public sealed class DramaStepCatalogBuilder
         foreach (var entry in entries.Values)
         {
             result[entry.EntryId] = Parse<TempoBounds>(CatalogKinds.TempoBounds, entry);
+        }
+
+        return result;
+    }
+
+    private static IReadOnlyDictionary<string, PacingBudget> BuildPacingBudgets(
+        SortedDictionary<string, DramaCatalogEntry> entries)
+    {
+        var result = new SortedDictionary<string, PacingBudget>(StringComparer.Ordinal);
+        foreach (var entry in entries.Values)
+        {
+            result[entry.EntryId] = Parse<PacingBudget>(CatalogKinds.PacingBudget, entry);
         }
 
         return result;

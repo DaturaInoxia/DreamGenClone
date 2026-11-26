@@ -66,6 +66,18 @@ public sealed record DirectorFactView(string FactTypeId, string Arguments, strin
 public sealed record DirectorNoteView(string Code, string Detail);
 
 /// <summary>
+/// One agent's presence as the ENGINE knows it (the truth): where they were in the beat's recorded scene, and whether a
+/// concealment covered them. This is the only place the truth is shown to the operator; the character prompts carry the
+/// character's BELIEF instead, so a concealed watcher is absent from the pair's brief and present here.
+/// </summary>
+public sealed record DirectorTruthAgentView(
+    string AgentId,
+    string DisplayName,
+    string? LocationId,
+    bool Concealed,
+    string? Cover);
+
+/// <summary>
 /// ARCHITECTURE-V2 section 7 stage 4 and DATA-MODEL 8, read back for the operator: what the Director decided for one
 /// step. Every field is derived from the step's own journal columns (<c>PlanJson</c>, <c>EligibilityJson</c>,
 /// <c>FactsJson</c>, <c>VerificationJson</c>) exactly as they were written; nothing is re-decided here.
@@ -88,7 +100,8 @@ public sealed record DirectorPanelView(
     IReadOnlyList<DirectorNoteView> Violations,
     IReadOnlyList<DirectorNoteView> PresenceRejections,
     string? ExtractionUnusableCode,
-    string? ExtractionUnusableReason);
+    string? ExtractionUnusableReason,
+    IReadOnlyList<DirectorTruthAgentView> TruthPresence);
 
 /// <summary>
 /// Builds the Director panel for one journaled step. It reads the same fields the engine wrote. Pure and deterministic:
@@ -113,7 +126,8 @@ public static class DirectorPanelViewBuilder
         [],
         [],
         null,
-        null);
+        null,
+        []);
 
     public static DirectorPanelView Build(DramaStepRecord step, IReadOnlyDictionary<string, string>? displayNames = null)
     {
@@ -264,7 +278,134 @@ public static class DirectorPanelViewBuilder
             verification.Violations,
             verification.PresenceRejections,
             verification.ExtractionUnusableCode,
-            verification.ExtractionUnusableReason);
+            verification.ExtractionUnusableReason,
+            TruthPresence(plan, facts, names));
+    }
+
+    /// <summary>
+    /// The TRUTH of who was where in this beat, for the operator only: the plan's recorded scene, the sightings the
+    /// engine wrote (<c>seen</c> names both agents and the place), and the two concealment facts (<c>concealed</c> for a
+    /// lone watcher, <c>cover</c> for a dyad). This is why the panel can show the concealed watcher the pair's prompt
+    /// must not contain: the panel is the omniscient reader of the journal, and it labels the block as truth.
+    /// </summary>
+    private static IReadOnlyList<DirectorTruthAgentView> TruthPresence(
+        StepPlan? plan,
+        IReadOnlyList<Fact> facts,
+        IReadOnlyDictionary<string, string> names)
+    {
+        var agents = new SortedDictionary<string, (string? LocationId, bool Concealed, string? Cover)>(StringComparer.Ordinal);
+        var sceneLocation = plan?.SceneLocationId;
+        void Touch(string agentId)
+        {
+            if (!agents.ContainsKey(agentId))
+            {
+                // A presence fact (a sighting or a concealment) was committed IN this step's recorded scene, so an agent
+                // it names was there; the scene is the only place the step happened.
+                agents[agentId] = (sceneLocation, false, null);
+            }
+        }
+
+        if (plan?.Positions is not null)
+        {
+            foreach (var position in plan.Positions)
+            {
+                Touch(position.AgentId);
+                var current = agents[position.AgentId];
+                agents[position.AgentId] = (sceneLocation, current.Concealed, current.Cover);
+            }
+        }
+
+        foreach (var fact in facts)
+        {
+            if (string.Equals(fact.FactTypeId, "seen", StringComparison.Ordinal))
+            {
+                var loc = Arg(fact, "loc");
+                foreach (var key in new[] { "observer", "target" })
+                {
+                    var agentId = Arg(fact, key);
+                    if (agentId is null)
+                    {
+                        continue;
+                    }
+
+                    Touch(agentId);
+                    var current = agents[agentId];
+                    var where = current.LocationId;
+                    if (loc is not null)
+                    {
+                        where = loc;
+                    }
+
+                    agents[agentId] = (where, current.Concealed, current.Cover);
+                }
+
+                continue;
+            }
+
+            if (string.Equals(fact.FactTypeId, "concealed", StringComparison.Ordinal))
+            {
+                var agentId = Arg(fact, "agent");
+                var cover = Arg(fact, "cover");
+                if (agentId is null)
+                {
+                    continue;
+                }
+
+                Touch(agentId);
+                var current = agents[agentId];
+                var hidden = !string.Equals(cover, "none", StringComparison.OrdinalIgnoreCase);
+                agents[agentId] = (current.LocationId, hidden, hidden ? cover : null);
+                continue;
+            }
+
+            if (string.Equals(fact.FactTypeId, "cover", StringComparison.Ordinal))
+            {
+                var cover = Arg(fact, "kind");
+                foreach (var key in new[] { "a", "b" })
+                {
+                    var agentId = Arg(fact, key);
+                    if (agentId is null)
+                    {
+                        continue;
+                    }
+
+                    Touch(agentId);
+                    var current = agents[agentId];
+                    var hidden = !string.Equals(cover, "none", StringComparison.OrdinalIgnoreCase);
+                    agents[agentId] = (current.LocationId, hidden, hidden ? cover : null);
+                }
+            }
+        }
+
+        var views = new List<DirectorTruthAgentView>(agents.Count);
+        foreach (var pair in agents)
+        {
+            views.Add(new DirectorTruthAgentView(
+                pair.Key,
+                NameOf(names, pair.Key),
+                pair.Value.LocationId,
+                pair.Value.Concealed,
+                pair.Value.Cover));
+        }
+
+        return views;
+    }
+
+    private static string? Arg(Fact fact, string name)
+    {
+        if (!fact.Args.TryGetValue(name, out var value))
+        {
+            return null;
+        }
+
+        // A fact read back from the journal carries its args as JsonElement nodes; the live commit carries strings.
+        var text = value switch
+        {
+            string plain => plain,
+            JsonElement element when element.ValueKind == JsonValueKind.String => element.GetString(),
+            _ => null,
+        };
+        return string.IsNullOrEmpty(text) ? null : text;
     }
 
     /// <summary>The invariant-culture number the panel shows: no thousand separators and no trailing zeroes.</summary>

@@ -157,9 +157,23 @@ public static class PlannedFactPairs
     {
         foreach (var candidate in args.Fields)
         {
-            if (string.Equals(candidate.Name, field, StringComparison.Ordinal)
-                && candidate.Value is CelString value
-                && !string.IsNullOrWhiteSpace(value.Value))
+            if (!string.Equals(candidate.Name, field, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            // Content writes roles as bare identifiers ({a: wife, b: other}); a literal string is also accepted. Only
+            // accepting the string form is the S1b-11b defect: every shipped effect used identifiers, so PlannedFactPairs
+            // returned nothing and the reconciler's pair rule never fired. Session 4c4cf8b1's extraction then committed
+            // intimacy-step for the wife and the HUSBAND on a ladder beat staged for the wife and the other man, opening
+            // a false scene. The identifier resolves through the plan's binding table exactly like the string.
+            if (candidate.Value is CelIdentifier identifier && !string.IsNullOrWhiteSpace(identifier.Name))
+            {
+                role = identifier.Name;
+                return true;
+            }
+
+            if (candidate.Value is CelString value && !string.IsNullOrWhiteSpace(value.Value))
             {
                 role = value.Value;
                 return true;

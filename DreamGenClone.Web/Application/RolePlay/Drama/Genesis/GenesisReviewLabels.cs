@@ -18,13 +18,31 @@ public sealed record GenesisReviewLabels(
     IReadOnlyDictionary<string, string> CharacterDefinitions,
     IReadOnlyDictionary<string, string> Presets,
     IReadOnlyDictionary<string, PresetLayer> PresetLayers,
+    /// <summary>B-193 section 4.2-4.5: each preset's declared roles, normalised to engine role keys. Empty is universal.</summary>
+    IReadOnlyDictionary<string, IReadOnlyList<string>> PresetRoles,
     IReadOnlyDictionary<string, string> OriginTypes,
     IReadOnlyDictionary<string, string> FactTypes,
     IReadOnlyDictionary<string, string> Reasons,
     IReadOnlyDictionary<string, GenesisDimensionInfo> Dimensions)
 {
-    /// <summary>The role's label.</summary>
-    public string Role(string roleId) => Require(Roles, CatalogKinds.RoleDefinition, roleId);
+    /// <summary>
+    /// The role's label. MULTIPLE OTHER MEN (2026-11-23): the pool slots (<c>other2</c>, <c>other3</c>) share the one
+    /// <c>role.other-man</c> definition, so a seed whose cast role is a pool slot resolves through the base role.
+    /// </summary>
+    public string Role(string roleId)
+    {
+        if (Roles.TryGetValue(roleId, out var label))
+        {
+            return label;
+        }
+
+        if (DramaRoles.IsOtherMan(roleId) && Roles.TryGetValue(DramaRoles.Other, out var other))
+        {
+            return other;
+        }
+
+        return Require(Roles, CatalogKinds.RoleDefinition, roleId);
+    }
 
     /// <summary>The character definition's label.</summary>
     public string CharacterDefinition(string definitionId)
@@ -55,13 +73,39 @@ public sealed record GenesisReviewLabels(
             $"Kind='{CatalogKinds.DimensionDefinition}', Field='{path}': the seed carries a dimension the catalog does not declare.");
     }
 
-    /// <summary>The active presets of one layer, ordered by label, for a preset picker.</summary>
-    public IReadOnlyList<KeyValuePair<string, string>> PresetsForLayer(PresetLayer layer)
+    /// <summary>
+    /// The active presets of one layer the given role may choose, ordered by label. B-193 section 4.2-4.5 scopes every
+    /// preset family to a role (`wife.*` is `role.wife`, `husband.*` is `role.husband`, and so on); a preset with no
+    /// roles declared is universal onto every role. The agent's CURRENT selection is always kept, even when it belongs to
+    /// another role, so an existing draft's value is visible in the picker instead of rendering an empty select.
+    /// </summary>
+    public IReadOnlyList<KeyValuePair<string, string>> PresetsForLayer(
+        PresetLayer layer,
+        string roleId,
+        string? selectedPresetId = null)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(roleId);
+
+        var roleKey = DramaRoles.IsOtherMan(roleId) ? DramaRoles.Other : roleId;
         var result = new List<KeyValuePair<string, string>>();
         foreach (var pair in Presets)
         {
-            if (PresetLayers.TryGetValue(pair.Key, out var presetLayer) && presetLayer == layer)
+            if (!PresetLayers.TryGetValue(pair.Key, out var presetLayer) || presetLayer != layer)
+            {
+                continue;
+            }
+
+            if (!PresetRoles.TryGetValue(pair.Key, out var roles))
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-001",
+                    $"Kind='{CatalogKinds.CharacterPreset}', EntryId='{pair.Key}': the label projection has no role scope "
+                    + "for this preset, so the review screen cannot filter it.");
+            }
+
+            if (roles.Count == 0
+                || roles.Contains(roleKey, StringComparer.Ordinal)
+                || string.Equals(pair.Key, selectedPresetId, StringComparison.Ordinal))
             {
                 result.Add(pair);
             }
@@ -94,7 +138,16 @@ public static class GenesisReviewLabelsLoader
     {
         ArgumentNullException.ThrowIfNull(store);
 
-        var roles = await LoadTitlesAsync(store, CatalogKinds.RoleDefinition, scenarioId, cancellationToken);
+        var roleEntries = await LoadScopedAsync(store, CatalogKinds.RoleDefinition, scenarioId, cancellationToken);
+        var roles = Titles(CatalogKinds.RoleDefinition, roleEntries);
+        var roleKeys = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        foreach (var entry in roleEntries.Values)
+        {
+            // A RoleDefinition is stored as `role.wife` but referenced as `wife`; preset.roles carry the stored id, the
+            // agent's own Role is the engine key, so the filter must compare in the engine's key space.
+            roleKeys[entry.EntryId] = Parse<RoleDefinition>(CatalogKinds.RoleDefinition, entry).RoleId;
+        }
+
         var definitions = await LoadTitlesAsync(store, CatalogKinds.CharacterDefinition, scenarioId, cancellationToken);
         var presetEntries = await LoadScopedAsync(store, CatalogKinds.CharacterPreset, scenarioId, cancellationToken);
         var originTypes = await LoadTitlesAsync(store, CatalogKinds.OriginType, scenarioId, cancellationToken);
@@ -104,11 +157,28 @@ public static class GenesisReviewLabelsLoader
 
         var presets = new SortedDictionary<string, string>(StringComparer.Ordinal);
         var presetLayers = new SortedDictionary<string, PresetLayer>(StringComparer.Ordinal);
+        var presetRoles = new SortedDictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
         foreach (var entry in presetEntries.Values)
         {
             var payload = Parse<CharacterPreset>(CatalogKinds.CharacterPreset, entry);
             presets[entry.EntryId] = entry.Title;
             presetLayers[entry.EntryId] = payload.Layer;
+            var resolvedRoles = new List<string>(payload.Roles.Count);
+            foreach (var roleId in payload.Roles)
+            {
+                if (!roleKeys.TryGetValue(roleId, out var engineRole))
+                {
+                    throw new DramaConfigurationException(
+                        "DRAMA-CFG-001",
+                        $"Kind='{CatalogKinds.CharacterPreset}', EntryId='{entry.EntryId}', Field='roles': the catalog "
+                        + $"holds no pinned '{CatalogKinds.RoleDefinition}' entry '{roleId}', so the preset's role scope "
+                        + "cannot be resolved.");
+                }
+
+                resolvedRoles.Add(engineRole);
+            }
+
+            presetRoles[entry.EntryId] = resolvedRoles;
         }
 
         var dimensions = new SortedDictionary<string, GenesisDimensionInfo>(StringComparer.Ordinal);
@@ -125,6 +195,7 @@ public static class GenesisReviewLabelsLoader
             definitions,
             presets,
             presetLayers,
+            presetRoles,
             originTypes,
             factTypes,
             reasons,
@@ -154,6 +225,14 @@ public static class GenesisReviewLabelsLoader
         CancellationToken cancellationToken)
     {
         var entries = await LoadScopedAsync(store, kind, scenarioId, cancellationToken);
+        return Titles(kind, entries);
+    }
+
+    /// <summary>The entry-id and engine-key title projection for one already-loaded kind.</summary>
+    private static SortedDictionary<string, string> Titles(
+        string kind,
+        IReadOnlyDictionary<string, DramaCatalogEntry> entries)
+    {
         var titles = new SortedDictionary<string, string>(StringComparer.Ordinal);
         foreach (var entry in entries.Values)
         {

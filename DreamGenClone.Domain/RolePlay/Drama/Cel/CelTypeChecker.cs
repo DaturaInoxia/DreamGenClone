@@ -18,8 +18,8 @@ public static class CelTypeChecker
 
     private static readonly HashSet<string> Functions = new(StringComparer.Ordinal)
     {
-        "min", "max", "clamp", "abs", "exists", "count", "since",
-        "together", "alone", "sees", "present", "spouse", "married",
+        "min", "max", "clamp", "abs", "exists", "count", "since", "beats_since",
+        "together", "alone", "unobservable", "sees", "present", "spouse", "married", "hidden",
         "overlap", "has",
         "set", "add", "believe", "fact", "milestone", "cooldown", "move", "move_to",
     };
@@ -198,12 +198,16 @@ public static class CelTypeChecker
                 CheckSince(arguments, context);
                 return CelType.Number;
 
-            case "together" or "alone" or "sees":
+            case "beats_since":
+                CheckSince(arguments, context, "beats_since");
+                return CelType.Number;
+
+            case "together" or "alone" or "unobservable" or "sees":
                 Infer(ArgValue(arguments, 0, name), context);
                 Infer(ArgValue(arguments, 1, name), context);
                 return CelType.Bool;
 
-            case "present" or "married":
+            case "present" or "married" or "hidden":
                 Infer(ArgValue(arguments, 0, name), context);
                 return CelType.Bool;
 
@@ -238,9 +242,9 @@ public static class CelTypeChecker
         }
     }
 
-    private static void CheckSince(IReadOnlyList<CelArgument> arguments, CelContext context)
+    private static void CheckSince(IReadOnlyList<CelArgument> arguments, CelContext context, string name = "since")
     {
-        Infer(ArgValue(arguments, 0, "since"), context);
+        Infer(ArgValue(arguments, 0, name), context);
         foreach (var argument in arguments)
         {
             if (argument.Name == "none")
@@ -250,7 +254,7 @@ public static class CelTypeChecker
             }
         }
 
-        throw TypeError("V-009", "since(...) requires a named 'none:' argument.");
+        throw TypeError("V-009", $"{name}(...) requires a named 'none:' argument.");
     }
 
     private static void CheckWrite(IReadOnlyList<CelArgument> arguments, CelContext context, string name)

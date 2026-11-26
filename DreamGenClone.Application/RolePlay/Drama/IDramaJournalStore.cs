@@ -18,6 +18,13 @@ public enum DramaStepKind
     Moment,
     TimeSkip,
     Closing,
+    /// <summary>
+    /// STEP 11 (TIME-AND-OCCASIONS §3.4): a PASSED activity. The step renders nothing, commits one sentence of prose
+    /// (the plan's <c>arenaChoice.card.prose</c>) and one or two low-resolution facts, and advances the clock to the
+    /// activity's end. It is the montage beat the chooser writes instead of a scene, and it is deliberately distinct from
+    /// <see cref="Moment"/> (which must render) and from <see cref="TimeSkip"/> (which has no prose at all).
+    /// </summary>
+    Montage,
 }
 
 /// <summary>

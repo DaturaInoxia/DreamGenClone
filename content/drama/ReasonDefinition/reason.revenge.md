@@ -13,5 +13,5 @@ She wants to get back at a husband who strayed first.
 
 ## Payload
 ```json
-{"subjectRole":"wife","entry":"agent(self).affect.jealousy \u003E= 5","exit":"agent(self).affect.jealousy \u003C= 2","progress":[{"factTypeId":"evidence-found","condition":null,"amount":"8"},{"factTypeId":"loyalty-reaffirmed","condition":null,"amount":"-12"}],"driftPerHour":"1","crossingSupport":"agent(self).affect.jealousy \u003E= 6"}
+{"subjectRole":"wife","entry":"agent(self).affect.jealousy \u003E= 5","exit":"agent(self).affect.jealousy \u003C= 2","progress":[{"factTypeId":"evidence-found","condition":null,"amount":"8"},{"factTypeId":"loyalty-reaffirmed","condition":null,"amount":"-12"}],"driftPerHour":"1"}
 ```

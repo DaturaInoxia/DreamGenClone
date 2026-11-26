@@ -21,7 +21,10 @@
     B-170 T-S2-58 / EDITORS-S2 section 6: the minimal Drama workspace. It renders the committed journal's channels
     through the shared TranscriptEntryView (DATA-MODEL 9.2: the Drama workspace renders from the journal, the projected
     legacy transcript serves the image pipeline), shows the current step's status, and offers Play step and Auto-play.
-    A failed step shows its diagnostic code and message. Nothing on this page displays a raw id.
+    A failed step shows its diagnostic code and message. Every transcript line carries the legacy workspace's right-hand
+    button bar; for now it holds the Info button, which opens the step details popup — the page's one identifier surface
+    (operator request 2026-11-24): the step's journal ids, kind, status, clock span, and the committed director view the
+    inspect page renders, so the operator can direct an agent at a specific step without leaving the transcript.
 *@
 
 @inject IDramaSessionService Drama
@@ -30,6 +33,7 @@
 @inject DramaStepCatalogBuilder CatalogBuilder
 @inject ISessionService SessionStore
 @inject IScenarioService Scenarios
+@inject IJSRuntime JS
 
 @implements IDisposable
 
@@ -153,6 +157,9 @@
                 else if (_record.Status == DramaSessionStatus.Completed)
                 {
                     <span>This session is complete; further steps are disabled.</span>
+                    <button class="btn btn-sm btn-outline-primary ms-3" disabled="@_busy" @onclick="ContinueStoryAsync">
+                        Continue
+                    </button>
                 }
                 else if (_record.Status == DramaSessionStatus.Failed)
                 {
@@ -162,6 +169,23 @@
                 {
                     <span>Play is disabled while a step is running.</span>
                 }
+            </div>
+        }
+
+        @* ENDINGS ARE OFFERED, NOT FORCED (operator request 2026-11-22): a terminal basin makes an ending available;
+           the session keeps Running and keeps playing until the operator takes it. The chosen closing is recomputed
+           when the ending is taken, so the id shown here is the current choice, never a stored schedule. *@
+        @if (_endingOffer is { } offer && CanPlay)
+        {
+            <div class="alert alert-info d-flex flex-wrap align-items-center gap-2">
+                <span>
+                    <strong>An ending is available</strong>
+                    <span class="text-muted ms-1">(@offer.ClosingStoryletId)</span>
+                </span>
+                <span class="small text-muted">You can keep playing, or end the story here.</span>
+                <button class="btn btn-sm btn-primary ms-auto" disabled="@_busy" @onclick="EndStoryAsync">
+                    End the story
+                </button>
             </div>
         }
 
@@ -254,6 +278,12 @@
             </button>
         </div>
 
+        <h2 class="h6 text-uppercase text-muted">The night at a glance</h2>
+        @if (_night is { } nightBoard)
+        {
+            <DramaNightPanel Night="@nightBoard" />
+        }
+
         <h2 class="h6 text-uppercase text-muted">Transcript</h2>
         @if (_transcript.Count == 0)
         {
@@ -266,22 +296,85 @@
                 {
                     if (line.ClockLabel is { } clockLabel)
                     {
-                        <div class="drama-clock-marker text-muted small my-2">
-                            @clockLabel
-                            @if (line.Granularity is { } granularity)
-                            {
-                                <span class="drama-granularity-marker badge text-bg-secondary ms-2">@granularity</span>
-                            }
+                        @* The legacy workspace's right-hand button bar, one per transcript line. Hover (or focus) reveals
+                           it; the buttons reuse the rw-toolbar-btn styles the roleplay workspace styles. *@
+                        <div class="drama-transcript-line drama-line-marker my-2">
+                            <div class="drama-clock-marker text-muted small">
+                                @clockLabel
+                                @if (line.Granularity is { } granularity)
+                                {
+                                    <span class="drama-granularity-marker badge text-bg-secondary ms-2">@granularity</span>
+                                }
+                            </div>
+                            <div class="drama-step-toolbar">
+                                <button class="rw-toolbar-btn" title="Step details" @onclick="@(() => ShowStepInfo(line))">
+                                    <svg class="rw-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+                                </button>
+                            </div>
                         </div>
+                        @* THE BEAT'S ENGINE DECISION, beside its prose: theme and timetable, read from the committed plan. *@
+                        @if (_night is { } board && line.StepIndex is { } beatIndex && board.ForBeat(beatIndex) is { } beat)
+                        {
+                            <DramaBeatBlock Beat="@beat" />
+                        }
                     }
                     if (line.Entry is { } entry)
                     {
-                        <div class="drama-transcript-entry mb-3">
-                            <div class="drama-actor-name fw-semibold small text-uppercase text-muted">@entry.ActorName</div>
+                        <div class="drama-transcript-entry mb-3 drama-transcript-line">
+                            <div class="drama-entry-header">
+                                <div class="drama-actor-name fw-semibold small text-uppercase text-muted">@entry.ActorName</div>
+                                <div class="drama-step-toolbar">
+                                    <button class="rw-toolbar-btn" title="Step details" @onclick="@(() => ShowStepInfo(line))">
+                                        <svg class="rw-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+                                    </button>
+                                </div>
+                            </div>
                             <TranscriptEntryView Entry="@entry" />
                         </div>
                     }
                 }
+            </div>
+        }
+
+        @* IDENTIFIER SURFACE (operator request 2026-11-24): the step details popup is the one region of this page that
+           displays raw journal ids — the session and step ids the operator copies when asking an agent to investigate a
+           specific step. Everything above this comment still names beats and people, never ids. *@
+        @if (_infoStep is not null || _infoError is not null)
+        {
+            <div class="rw-modal-overlay" @onclick="CloseStepInfo">
+                <div class="rw-modal rw-modal-info" @onclick:stopPropagation>
+                    <div class="rw-modal-header">
+                        <span class="rw-modal-title">Step details</span>
+                    </div>
+                    <div class="rw-modal-body">
+                        @if (_infoStep is { } infoStep)
+                        {
+                            <div class="rw-info-grid">
+                                <div class="rw-info-row"><span class="rw-info-label">Step</span><span class="rw-info-value">@StepLabel(infoStep)</span></div>
+                                <div class="rw-info-row"><span class="rw-info-label">Step ID</span><span class="rw-info-value rw-info-value-mono">@infoStep.StepId</span></div>
+                                <div class="rw-info-row"><span class="rw-info-label">Session ID</span><span class="rw-info-value rw-info-value-mono">@infoStep.SessionId</span></div>
+                                <div class="rw-info-row"><span class="rw-info-label">Kind</span><span class="rw-info-value">@infoStep.Kind</span></div>
+                                <div class="rw-info-row"><span class="rw-info-label">Status</span><span class="rw-info-value">@infoStep.Status</span></div>
+                                <div class="rw-info-row"><span class="rw-info-label">Clock</span><span class="rw-info-value">@_infoClock</span></div>
+                                <div class="rw-info-row"><span class="rw-info-label">Recorded</span><span class="rw-info-value">@infoStep.CreatedUtc.ToString("yyyy-MM-dd HH:mm:ss") UTC</span></div>
+                            </div>
+                            <DirectorPanel Step="infoStep" DisplayNames="@_displayNames" />
+                        }
+                        else if (_infoError is not null)
+                        {
+                            <div class="alert alert-danger py-2 mb-0 small">
+                                <span class="drama-failure-code fw-semibold">DRAMA-JRN-001</span> @_infoError
+                            </div>
+                        }
+                    </div>
+                    <div class="rw-modal-actions">
+                        @if (_infoStep is not null)
+                        {
+                            <button class="rw-btn rw-btn-secondary" @onclick="CopyStepIdentifiersAsync">Copy identifiers</button>
+                        }
+                        <button class="rw-btn rw-btn-secondary" @onclick="CloseStepInfo">Close</button>
+                    </div>
+                </div>
             </div>
         }
     }
@@ -295,6 +388,27 @@
     private DramaStepCatalog? _catalog;
     private DramaStepRecord? _currentAttempt;
     private IReadOnlyList<TranscriptLine> _transcript = [];
+    /// <summary>
+    /// The committed steps by journal index, so a transcript line's button bar can open its step's details without
+    /// re-reading the journal. Rebuilt on every load from the same committed rows the transcript was built from; where a
+    /// step has more than one committed attempt, the newest one is kept.
+    /// </summary>
+    private IReadOnlyDictionary<int, DramaStepRecord> _stepsByStepIndex =
+        new SortedDictionary<int, DramaStepRecord>();
+    /// <summary>The state's agent display names, so the details panel says "Becky", never an agent id.</summary>
+    private IReadOnlyDictionary<string, string> _displayNames =
+        new SortedDictionary<string, string>(StringComparer.Ordinal);
+    /// <summary>The step the details popup shows; null while it is closed.</summary>
+    private DramaStepRecord? _infoStep;
+    /// <summary>The opened step's world-time span, formatted by the transcript's own clock formatter.</summary>
+    private string? _infoClock;
+    /// <summary>Why the details popup could not resolve its step, when it could not. Never guessed around.</summary>
+    private string? _infoError;
+    /// <summary>
+    /// The session's theme/timetable board (THE NIGHT AT A GLANCE): the session counters and every committed beat's
+    /// theme, arenas and chooser verdict, built from the same committed plan JSON the transcript reads.
+    /// </summary>
+    private DramaNightView? _night;
     private string? _sessionTitle;
     private string? _scenarioName;
     private string? _clockLabel;
@@ -316,6 +430,7 @@
     private string? _repinErrorCode;
     private string? _repinErrorMessage;
     private string? _loadErrorMessage;
+    private DramaEndingOffer? _endingOffer;
 
     /// <summary>
     /// The operator's choice for the NEXT beat only (TIME-TEMPO-GRANULARITY section 5.1). Collapse resolves the scene in
@@ -463,6 +578,72 @@
         }
     }
 
+    /// <summary>
+    /// ENDINGS ARE OFFERED, NOT FORCED (operator request 2026-11-22): "End the story" takes the ending that is available
+    /// now. The engine recomputes the chosen closing over the current basins, plays it as one Closing beat and completes
+    /// the session. Continuing to play instead is always allowed - nothing was scheduled.
+    /// </summary>
+    private async Task EndStoryAsync()
+    {
+        if (!CanPlay)
+        {
+            return;
+        }
+
+        BeginBusy();
+        StateHasChanged();
+        try
+        {
+            var result = await Drama.EndSessionAsync(sessionId);
+            await LoadAsync();
+            ApplyStepResult(result);
+        }
+        catch (DramaConfigurationException ex)
+        {
+            await LoadAsync();
+            SetFailure(ex.Code, ex.Message);
+        }
+        finally
+        {
+            EndBusy();
+        }
+    }
+
+    /// <summary>
+    /// ENDINGS ARE OFFERED, NOT FORCED: "Continue" on a completed session resumes it. The status returns to Running,
+    /// the completion record is cleared, and the journal/facts/state stay exactly as they were; the next beat plays from
+    /// the step after the committed closing.
+    /// </summary>
+    private async Task ContinueStoryAsync()
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        BeginBusy();
+        StateHasChanged();
+        try
+        {
+            await Drama.ResumeAsync(sessionId);
+            await LoadAsync();
+        }
+        catch (DramaConfigurationException ex)
+        {
+            _failureCode = ex.Code;
+            _failureMessage = StripCode(ex.Code, ex.Message);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _failureCode = "DRAMA-END-002";
+            _failureMessage = ex.Message;
+        }
+        finally
+        {
+            EndBusy();
+        }
+    }
+
     private async Task LoadAsync()
     {
         _loadErrorCode = null;
@@ -479,11 +660,18 @@
         _catalog = null;
         _currentAttempt = null;
         _transcript = [];
+        _night = null;
+        _stepsByStepIndex = new SortedDictionary<int, DramaStepRecord>();
+        _displayNames = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        _infoStep = null;
+        _infoClock = null;
+        _infoError = null;
         _sessionTitle = null;
         _scenarioName = null;
         _clockLabel = null;
         _castPlaces = [];
         _scenePlaces = [];
+        _endingOffer = null;
 
         try
         {
@@ -575,9 +763,71 @@
                 $"Session '{_record.SessionId}' has an unreadable state snapshot.");
         }
 
+        // The step button bar resolves a line's step from this map, and the details panel names the staged cast through
+        // the head state's display names — both from the same committed rows and head state the transcript reads.
+        var steps = new SortedDictionary<int, DramaStepRecord>();
+        foreach (var step in committedSteps)
+        {
+            steps[step.StepIndex] = step;
+        }
+
+        _stepsByStepIndex = steps;
+
+        var names = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        foreach (var pair in head.Agents)
+        {
+            names[pair.Key] = pair.Value.DisplayName;
+        }
+
+        _displayNames = names;
+
         _transcript = DramaTranscriptBuilder.Build(committedSteps, head, catalog.Timeframe);
         _clockLabel = DramaTranscriptBuilder.ClockLabel(committedSteps, catalog.Timeframe);
+        _night = DramaNightViewBuilder.Build(committedSteps, catalog.Timeframe, LocationLabels(catalog));
         LoadPlaces(catalog, head);
+        // ENDINGS ARE OFFERED, NOT FORCED: the hint is the same pure rule the engine uses, read from committed state.
+        // A resumed session's stale head completion is ignored (the next step will clear it).
+        _endingOffer = EndingOfferFor(catalog, head, _record);
+    }
+
+    /// <summary>
+    /// ENDINGS ARE OFFERED, NOT FORCED (2026-11-22): is an ending available right now? It is the completion check's own
+    /// answer over the committed head state (so it is current after every beat and after a resume), never a stored flag.
+    /// </summary>
+    private static DramaEndingOffer? EndingOfferFor(
+        DramaStepCatalog catalog,
+        DramaState head,
+        DramaSessionRecord session)
+    {
+        var state = session.CompletionCleared && head.Completion is not null
+            ? head with { Completion = null }
+            : head;
+        var evaluation = CompletionCheck.Evaluate(new CompletionInput(
+            state,
+            catalog.Timeframe,
+            catalog.Storylets,
+            ClosingStepPlayed: false,
+            catalog.Recognizers,
+            CompletionCheck.HorizonMinuteOf(catalog.Timeframe, catalog.Setup.Activities)));
+        return evaluation.Decision == CompletionDecision.EndingAvailable
+            && evaluation.ClosingStoryletId is { } closing
+            ? new DramaEndingOffer(closing, evaluation.Reason, evaluation.BasinKeys)
+            : null;
+    }
+
+    /// <summary>
+    /// The setup's place labels by id. The night board prints the same authored labels the rest of the page prints, so a
+    /// live arena reads "The buffet in the kitchen at Kitchen" and never a raw place id.
+    /// </summary>
+    private static IReadOnlyDictionary<string, string> LocationLabels(DramaStepCatalog catalog)
+    {
+        var labels = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        foreach (var location in catalog.Setup.Locations)
+        {
+            labels[location.Id] = location.Label;
+        }
+
+        return labels;
     }
 
     /// <summary>
@@ -619,6 +869,69 @@
     }
 
     private sealed record CastPlace(string Name, string Role, string Location, bool Principal);
+
+    /// <summary>
+    /// Opens the step details popup for a transcript line's step (operator request 2026-11-24). The popup is the page's
+    /// identifier surface: the step's journal ids, kind, status, and clock span, plus the committed director view the
+    /// inspect page renders. A step that cannot be resolved is reported, never guessed around.
+    /// </summary>
+    private void ShowStepInfo(TranscriptLine line)
+    {
+        _infoStep = null;
+        _infoClock = null;
+        _infoError = null;
+
+        if (line.StepIndex is not { } stepIndex)
+        {
+            _infoError = "The transcript line carries no step index, so its step cannot be resolved from the journal.";
+            return;
+        }
+
+        if (!_stepsByStepIndex.TryGetValue(stepIndex, out var step))
+        {
+            _infoError = $"Committed step {stepIndex} is not among the session's committed journal steps.";
+            return;
+        }
+
+        if (_catalog is null)
+        {
+            _infoError = "The session's step catalog is not loaded, so the step's clock span cannot be shown.";
+            return;
+        }
+
+        _infoStep = step;
+        _infoClock = DramaTranscriptBuilder.ClockSpan(step, _catalog.Timeframe);
+    }
+
+    private void CloseStepInfo()
+    {
+        _infoStep = null;
+        _infoClock = null;
+        _infoError = null;
+    }
+
+    /// <summary>
+    /// The step label the inspect page uses: "Step N", with ".attempt" appended when the journal holds more than one
+    /// attempt of the step.
+    /// </summary>
+    private static string StepLabel(DramaStepRecord step) =>
+        $"Step {step.StepIndex}" + (step.Attempt > 1 ? "." + step.Attempt : string.Empty);
+
+    /// <summary>
+    /// The identifiers an agent needs to find this step, to the clipboard: the session id, the step id, and the human
+    /// step number.
+    /// </summary>
+    private async Task CopyStepIdentifiersAsync()
+    {
+        if (_infoStep is not { } step)
+        {
+            return;
+        }
+
+        await JS.InvokeVoidAsync(
+            "navigator.clipboard.writeText",
+            $"session {step.SessionId} step {step.StepId} (step {step.StepIndex})");
+    }
 
     private void ApplyStepResult(DramaStepResult result)
     {

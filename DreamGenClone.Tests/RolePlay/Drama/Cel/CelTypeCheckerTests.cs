@@ -187,6 +187,7 @@ public sealed class CelTypeCheckerTests
     [Theory]
     [InlineData("1 + 2", CelType.Number)]
     [InlineData("agent(x).need.intimacy > 50", CelType.Bool)]
+    [InlineData("hidden(x)", CelType.Bool)]
     [InlineData("'hello'", CelType.String)]
     [InlineData("[1, 2, 3]", CelType.List)]
     [InlineData("{ a: 1 }", CelType.Object)]

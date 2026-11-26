@@ -45,10 +45,25 @@ public static class GenesisDimensions
         "disposition.riskTolerance", "disposition.attentiveness", "disposition.perceptiveness",
         "disposition.jealousy", "disposition.compersion", "disposition.receptivity",
         "disposition.boundaryFirmness", "disposition.attachment", "disposition.sociability",
+        "disposition.selfRegard",
+        // AWAKENING COMPLETE (2026-11-23): theme 5's three readings. Every wife preset ranges them (so the value the
+        // transformation moves is sampled from the character the operator chose) and every other agent gets the neutral
+        // seed default, so a read is total for every cast member and genesis never has to guess.
+        "disposition.standards", "need.climax", "need.toGive",
         "drive.pursuit", "drive.persistence", "sex.libido",
         // Appeal is the stable, other-directed half of attraction (10.1): a personality preset authors it, and the
         // directional derivation reads it as the target of every dyad.
         "appeal",
+        // FINISH-SYSTEM-DESIGN B.1 / H.2 (S1): the eleven body/technique attributes are projected by
+        // PhysicalAttributesMapping for EVERY cast member (blank -> 50, vcr -> 40), oversensitivity starts at 0, and the
+        // one-number finish memory starts at 0. They are required rather than optional because a CEL read of a missing
+        // agent dimension throws DRAMA-CEL-003 inside a precondition and the selector does not catch it
+        // (StateCelView.cs:48-57; StoryletSelector.cs:312-326) - so "seed nothing when blank" is unsafe.
+        "sex.stamina", "sex.recovery", "sex.ejaculationIntensity", "sex.sensitivity", "sex.lubrication",
+        "sex.orgasmicCapacity", "sex.endowmentLength", "sex.endowmentGirth", "sex.oralSkill",
+        "sex.sexualConfidence", "sex.vaginocervicalResponsiveness",
+        "affect.oversensitivity",
+        "memory.lastFinishIntensity",
         "affect.arousal", "affect.guilt", "affect.thrill", "affect.tension", "affect.jealousy",
         "affect.intoxication", "affect.confidence",
     };

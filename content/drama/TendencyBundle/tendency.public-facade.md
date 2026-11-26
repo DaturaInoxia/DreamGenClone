@@ -2,17 +2,17 @@
 kind: TendencyBundle
 entryId: tendency.public-facade
 scope: Global
-title: Infidelity with Public Facade
+title: Under his nose
 ---
 
 ## Description
-The wife carries on an intimate transgression in the shared social space while her husband is present and unaware, and performs normalcy through every near miss.
+The act itself with him present and unaware — concealed in plain sight, or briefly aside.
 
 ## Source
-- legacy: RPThemes#infidelity-public-facade-v4 (family public-facade; used from infidelity-public-facade-v3, infidelity-public-facade-v4)
-- generated: theme-conversion (B-170 A-39 tendency bundle)
+- legacy: RPThemes#theme-model-2026-11-24 (theme public-facade (THEME-MODEL.md §1-§2 and §6))
+- generated: theme-conversion (B-170 THEME-MODEL migration: nine themes)
 
 ## Payload
 ```json
-{"tagWeights":[{"tag":"theme:public-facade","weight":0.5},{"tag":"theme:public-discovery","weight":-0.3}],"recognizers":["arc.discovery"],"scenarioDistinction":"The act stays inside the shared social space, within range of the husband; cover is body positioning and social misdirection, not walls."}
+{"tagWeights":[{"tag":"theme:public-facade","weight":0.5},{"tag":"theme:exhibitionism","weight":-0.3}],"recognizers":["arc.discovery"],"scenarioDistinction":"The husband is physically present \u2014 nearby or within conversational range \u2014 but unaware of the transgression, which happens either in an adjacent space (briefly separated at a party) or concealed in plain sight (under a table, behind a counter, or otherwise hidden from the waist down). Exhibitionist behaviour is frequent \u2014 flashing breasts, pussy or ass, bending over in revealing positions, masturbating or touching herself in visible ways, or performing lewd acts for the other man \u2014 and afterwards she stays composed, engages normally with her partner and others, and projects a facade of normalcy while carrying the secret."}
 ```

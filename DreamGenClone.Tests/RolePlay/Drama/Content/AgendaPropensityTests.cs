@@ -2,6 +2,7 @@ using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Cel;
 using DreamGenClone.Domain.RolePlay.Drama.Genesis;
+using DreamGenClone.Domain.RolePlay.Drama.Journal;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 using DreamGenClone.Infrastructure.RolePlay.Drama.Catalog;
 using DreamGenClone.Tests.Architecture;
@@ -235,6 +236,11 @@ public sealed class AgendaPropensityTests
             values[dimension] = 50m;
         }
 
+        // REFUSAL-WEAR & NEGLECT-CRACK (2026-11-22): the two bookkeeping accumulators exist on every agent the crossing
+        // gate reads, at 0 so this test's propensity is still the resistance-only expression it pins.
+        values[BeatBookkeeping.DeficitDimension] = 0m;
+        values[BeatBookkeeping.BumpDimension] = 0m;
+
         if (dims is not null)
         {
             foreach (var pair in dims)
@@ -277,6 +283,8 @@ public sealed class AgendaPropensityTests
         {
             dims[dimension] = 50m;
         }
+
+        dims[BeatBookkeeping.WearDimension] = 0m;
 
         dims["attraction"] = attraction;
         dims["commitment"] = commitment;

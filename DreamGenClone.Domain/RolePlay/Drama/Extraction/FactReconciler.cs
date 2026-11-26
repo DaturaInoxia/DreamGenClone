@@ -17,53 +17,144 @@ public sealed record ProseDeviation(
     string Evidence);
 
 /// <summary>
+/// The SHAPE of a prose/plan contradiction. The shape decides two things: the plain-language repair instruction (a
+/// refused branch is inverted, a must-not claim is deleted, a reversed binding is re-authored, a wrongly-carried
+/// confession is removed) and whether the plan can ABSORB the contradiction after the repair budget (the refused
+/// outcome, the must-not claim, the reversed check-subject binding and the mis-carried confession are all decisions the
+/// plan already made; the planned-pair rule is not, because there the prose is about a different pair).
+/// </summary>
+public enum ProseContradictionShape
+{
+    /// <summary>The prose showed the outcome a decided check's branch refused.</summary>
+    RefusedOutcome,
+
+    /// <summary>The prose carries a phrase one of the beat's must-not clauses forbids.</summary>
+    MustNotClause,
+
+    /// <summary>The prose wrote a fact a beat's own effects write for a DIFFERENT pair (a hard failure, never absorbed).</summary>
+    PairRule,
+
+    /// <summary>The prose attributed a decided check's outcome to the wrong author (the reverse of the bound subject).</summary>
+    CheckSubjectBinding,
+
+    /// <summary>The prose wrote a wife's confession on a beat whose effects do not carry it (<c>wife.confess</c> does).</summary>
+    ConfessionCarrier,
+}
+
+/// <summary>
 /// ARCHITECTURE-V2 section 14: a prose-originated fact the reconciler refused because it CONTRADICTS the plan.
 /// <see cref="Violation"/> is what the step journals and what the repair loop applies the class policy to;
 /// <see cref="Fact"/> is the prose the reader saw, and <see cref="CheckId"/> / <see cref="RefusedOutcomeId"/> or
 /// <see cref="MustNotClause"/> is what the plan decided instead. Those last three fields are what turn a contradiction
 /// into a REPAIR instruction: the scene is re-rendered with "the scene showed this, the plan decided that", instead of
 /// the step failing on the first contradiction (the live DRAMA-EXT-001 step 5 of session 456bbd83).
+/// <para>
+/// <see cref="Shape"/> is the classifier: it names what kind of contradiction this is so the commit boundary can decide
+/// whether the plan can absorb it (see <see cref="ProseDeviations.IsDeviable"/>). <see cref="Beat"/> names the step the
+/// contradiction happened in, and <see cref="MatchedWords"/> carries the terms a must-not clause matched in the prose;
+/// both are journaled by the committed deviation so the operator can find the beat without reverse-engineering it from
+/// the evidence text.
+/// </para>
 /// </summary>
 public sealed record ProseContradiction(
     VerificationViolation Violation,
     ExtractedFact Fact,
     string? CheckId,
     string? RefusedOutcomeId,
-    string? MustNotClause);
+    string? MustNotClause,
+    ProseContradictionShape Shape = ProseContradictionShape.RefusedOutcome,
+    string? Beat = null,
+    string? MatchedWords = null,
+    string? PlannedSubjectAgentId = null,
+    string? PlannedPair = null);
 
 /// <summary>
-/// The deviations a step may COMMIT instead of failing (iteration 11, stage 2 of the refused-outcome policy). When the plan
-/// refused a branch and the prose showed that outcome anyway, the plan is the authority on what happened: after the
-/// repair budget is spent, the step commits the plan's branch and journals the deviation, so a story where "she does not
-/// say it" was written as said anyway does not end the night. The prose facts stay REJECTED (the committed state keeps the
-/// plan's decision); the deviation carries the code <see cref="RefusedOutcomeCommittedCode"/>, the refused fact and the
-/// prose fragment, and the Director panel reads it from the prose-deviation event.
+/// The deviations a step may COMMIT instead of failing (SESSION SURVIVAL, 2026-11-22). When the plan decided something
+/// and the prose showed otherwise, the plan is the authority on what happened: after the repair budget is spent, the step
+/// commits the plan's decision and journals the deviation, so a story where "she does not say it" was written as said
+/// anyway does not end the night. The prose facts stay REJECTED (the committed state keeps the plan's decision); the
+/// deviation carries its named code, the plan's decision and the prose fragment, and the Director panel reads it from the
+/// prose-deviation event.
 /// <para>
-/// SCOPE: only <c>the prose showed the outcome the plan refused</c> - <see cref="IsRefusedOutcomeShown"/>. Every other
-/// contradiction keeps the old behaviour (repair, then reject): the pair rule (a fact for a pair the beat did not stage)
-/// means the prose is about a different pair and the plan cannot absorb it; <c>mustNotPresent</c> on a LANDED branch
-/// means the prose showed something the branch explicitly forbids, which is incoherence rather than a decision the plan
-/// can overrule; a relocation/contract contradiction and a missing must-include are prose that failed to render the
-/// decision, not prose that decided otherwise.
+/// SCOPE: only a contradiction the PLAN can absorb - the refused outcome the prose showed (<see
+/// cref="ProseContradictionShape.RefusedOutcome"/>), a must-not claim the prose carried (<see
+/// cref="ProseContradictionShape.MustNotClause"/>), a decided check's outcome the prose attributed to the wrong author
+/// (<see cref="ProseContradictionShape.CheckSubjectBinding"/>), and a wife's confession the prose wrote on a beat that
+/// does not carry it (<see cref="ProseContradictionShape.ConfessionCarrier"/>). Every other contradiction keeps the old
+/// behaviour (repair, then reject): the planned-pair rule (<see cref="ProseContradictionShape.PairRule"/>) means the
+/// prose is about a different pair and the plan cannot absorb it; a relocation/contract contradiction and a missing
+/// must-include are prose that failed to render the decision, not prose that decided otherwise.
+/// </para>
+/// <para>
+/// The refused-outcome shape keeps the code <see cref="RefusedOutcomeCommittedCode"/> it already shipped with; the two
+/// newly absorbed shapes use <see cref="ProseContradictionCommittedCode"/> (a plan-decided contradiction that is not a
+/// refusal) and <see cref="MustNotCommittedCode"/> (a forbidden claim). The codes live in
+/// <see cref="ProseDeviationCodes"/> so the per-session tally and the sweep read one vocabulary.
 /// </para>
 /// </summary>
 public static class ProseDeviations
 {
     /// <summary>The journal code a committed refused-outcome deviation carries.</summary>
-    public const string RefusedOutcomeCommittedCode = "DRAMA-EXT-010";
+    public const string RefusedOutcomeCommittedCode = ProseDeviationCodes.RefusedOutcome;
 
-    /// <summary>True for the one contradiction the plan can absorb: a refused branch whose outcome the prose showed.</summary>
+    /// <summary>The journal code a committed plan-decided contradiction (binding / confession carrier) carries.</summary>
+    public const string ProseContradictionCommittedCode = ProseDeviationCodes.ProseContradiction;
+
+    /// <summary>The journal code a committed must-not deviation carries (verifier or reconciler).</summary>
+    public const string MustNotCommittedCode = ProseDeviationCodes.MustNot;
+
+    /// <summary>True for the refused branch whose outcome the prose showed (the shape iteration 11 shipped with).</summary>
     public static bool IsRefusedOutcomeShown(ProseContradiction contradiction)
     {
         ArgumentNullException.ThrowIfNull(contradiction);
-        return contradiction.CheckId is not null
+        return contradiction.Shape == ProseContradictionShape.RefusedOutcome
+            && contradiction.CheckId is not null
             && contradiction.RefusedOutcomeId is not null
             && contradiction.MustNotClause is null;
     }
 
     /// <summary>
+    /// True for a contradiction whose decision the plan already made and can therefore absorb after the repair budget:
+    /// a refused outcome shown, a must-not claim present, a reversed check-subject binding, or a mis-carried confession.
+    /// The public exact predicate for item SESSION-SURVIVAL-1. A <see cref="ProseContradictionShape.PairRule"/> is the
+    /// one contradiction that is NOT deviable: there the prose is about a different pair, so the plan cannot absorb it.
+    /// </summary>
+    public static bool IsDeviable(ProseContradiction contradiction)
+    {
+        ArgumentNullException.ThrowIfNull(contradiction);
+        return contradiction.Shape is ProseContradictionShape.RefusedOutcome
+            or ProseContradictionShape.MustNotClause
+            or ProseContradictionShape.CheckSubjectBinding
+            or ProseContradictionShape.ConfessionCarrier;
+    }
+
+    /// <summary>True when the plan canNOT absorb the contradiction (today only the planned-pair rule).</summary>
+    public static bool IsHard(ProseContradiction contradiction)
+    {
+        ArgumentNullException.ThrowIfNull(contradiction);
+        return !IsDeviable(contradiction);
+    }
+
+    /// <summary>
+    /// The named code a committed deviation carries for the contradiction's shape, or null when the shape is hard.
+    /// A must-not contradiction (the reconciler's own mustNotPresent) shares the verifier's code: it is the same
+    /// proposition - the prose carried a phrase the beat forbids - found one stage later.
+    /// </summary>
+    public static string? CodeFor(ProseContradictionShape shape)
+        => shape switch
+        {
+            ProseContradictionShape.RefusedOutcome => RefusedOutcomeCommittedCode,
+            ProseContradictionShape.MustNotClause => MustNotCommittedCode,
+            ProseContradictionShape.CheckSubjectBinding or ProseContradictionShape.ConfessionCarrier =>
+                ProseContradictionCommittedCode,
+            _ => null,
+        };
+
+    /// <summary>
     /// The contradictions this pass may commit a deviation for: every rejecting violation must be one of them, so a pass
-    /// that also carries an unabsorbable contradiction keeps failing. Returns empty when the pass is not eligible.
+    /// that also carries an unabsorbable contradiction (the planned-pair rule, an unknown planned outcome, or any
+    /// violation the reconciler cannot name as a contradiction) keeps failing. Returns empty when the pass is not
+    /// eligible. This is the MIXED-SET predicate: a single hard member makes the whole set empty.
     /// </summary>
     public static IReadOnlyList<ProseContradiction> Committable(
         IReadOnlyList<ProseContradiction> contradictions,
@@ -81,7 +172,7 @@ public static class ProseDeviations
         foreach (var violation in rejecting)
         {
             var match = contradictions.FirstOrDefault(contradiction =>
-                ReferenceEquals(contradiction.Violation, violation) && IsRefusedOutcomeShown(contradiction));
+                ReferenceEquals(contradiction.Violation, violation) && IsDeviable(contradiction));
             if (match is null)
             {
                 return [];
@@ -93,14 +184,143 @@ public static class ProseDeviations
         return covered;
     }
 
-    /// <summary>The evidence the deviation is journaled with: the code, the refused decision, and the prose fragment.</summary>
+    /// <summary>The evidence the deviation is journaled with: the code, the plan's decision, and the prose fragment.</summary>
     public static string Evidence(ProseContradiction contradiction)
     {
         ArgumentNullException.ThrowIfNull(contradiction);
-        return $"{RefusedOutcomeCommittedCode} proseDeviationCommitted: the plan refused check "
-            + $"'{contradiction.CheckId}' (branch '{contradiction.RefusedOutcomeId}') and the prose showed "
-            + $"'{contradiction.Fact.FactTypeId}' - \"{contradiction.Fact.EvidenceSpan.Trim()}\". The step committed the "
-            + "plan's decision; the prose fact was not committed.";
+        var span = contradiction.Fact.EvidenceSpan.Trim();
+        var beat = contradiction.Beat is null ? "the committed step" : contradiction.Beat;
+        var matchedWords = contradiction.MatchedWords is null ? span : contradiction.MatchedWords;
+        return contradiction.Shape switch
+        {
+            ProseContradictionShape.RefusedOutcome =>
+                $"{RefusedOutcomeCommittedCode} proseDeviationCommitted: the plan refused check "
+                + $"'{contradiction.CheckId}' (branch '{contradiction.RefusedOutcomeId}') and the prose showed "
+                + $"'{contradiction.Fact.FactTypeId}' - \"{span}\". The step committed the plan's decision; the prose "
+                + "fact was not committed.",
+
+            ProseContradictionShape.MustNotClause =>
+                $"{MustNotCommittedCode} mustNotDeviatedCommitted: the prose carried the beat's forbidden clause "
+                + $"'{contradiction.MustNotClause}' (matched words: \"{matchedWords}\") in beat "
+                + $"{beat}; the prose showed '{contradiction.Fact.FactTypeId}' - \"{span}\". The step committed the "
+                + "plan's decision: the prose stands, the plan's facts and effects apply, and the forbidden claim was "
+                + "NOT committed (the prose fact is rejected).",
+
+            ProseContradictionShape.CheckSubjectBinding =>
+                $"{ProseContradictionCommittedCode} proseContradictionDeviatedCommitted: the plan decided check "
+                + $"'{contradiction.CheckId}' for its bound subject '{contradiction.PlannedSubjectAgentId}' (branch "
+                + $"'{contradiction.RefusedOutcomeId}'), but the prose showed '{contradiction.Fact.FactTypeId}' "
+                + $"authored from '{contradiction.Fact.AgentId}' in beat {beat} - \"{span}\". The plan wins: the prose "
+                + "fact was NOT committed and the planned branch's effects were withheld.",
+
+            ProseContradictionShape.ConfessionCarrier =>
+                $"{ProseContradictionCommittedCode} proseContradictionDeviatedCommitted: the plan did not carry the "
+                + $"prose's '{contradiction.Fact.FactTypeId}' on this beat (a wife's confession belongs to "
+                + $"'wife.confess') in beat {beat} - \"{span}\". The plan wins: the prose fact was NOT committed and "
+                + "the beat's own effects apply.",
+
+            _ => throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                "The planned-pair contradiction is never committable: the prose is about a different pair and the plan "
+                + "cannot absorb it. This is a programming error in the commit-with-deviation policy."),
+        };
+    }
+
+    /// <summary>
+    /// The per-session count of each committed deviation class. Every evidence string is classified by its leading
+    /// named code; deviations without one (the pre-existing unconfirmedWithheld / proseAddition / guard families) are
+    /// counted under <c>other</c> so the total still adds up. This is what a sweep reports instead of one flat total.
+    /// </summary>
+    public static SortedDictionary<string, int> Tally(IEnumerable<string> evidence, out int total)
+    {
+        ArgumentNullException.ThrowIfNull(evidence);
+
+        // SEEDED FROM THE CODE TABLE, never from a second hand-written list (2026-11-27). This dictionary used to name
+        // four codes by hand while Classify iterated the Committed table; when a fifth and sixth code were added
+        // (DRAMA-EXT-018, DRAMA-STG-021) the first night that produced one crashed the run report with a
+        // KeyNotFoundException. One list, two readers.
+        var counts = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        foreach (var code in ProseDeviationCodes.Committed)
+        {
+            counts[code] = 0;
+        }
+
+        counts["other"] = 0;
+
+        total = 0;
+        foreach (var item in evidence)
+        {
+            if (string.IsNullOrWhiteSpace(item))
+            {
+                continue;
+            }
+
+            total++;
+            var bucket = Bucket(item);
+            counts.TryGetValue(bucket, out var seen);
+            counts[bucket] = seen + 1;
+        }
+
+        return counts;
+    }
+
+    /// <summary>
+    /// The REPORTING bucket of one evidence string (D-026, 2026-11-28): the named DRAMA code when it has one, otherwise the
+    /// evidence own leading label — <c>proseAddition</c>, <c>interpretiveWithheld</c>, <c>unconfirmedWithheld</c>,
+    /// <c>castIsolated</c> — and <c>other</c> only when the string carries no label at all.
+    /// <para>
+    /// MEASURED: a real night (session <c>51000933</c>) journaled 176 deviations and the summary showed
+    /// <c>other: 176</c>, which tells an operator nothing. The classes were always there in the evidence; nothing read them.
+    /// The leading label is the evidence own first word before a colon, so this cannot drift from the producers: the label
+    /// IS what they write.
+    /// </para>
+    /// </summary>
+    public static string Bucket(string evidence)
+    {
+        ArgumentNullException.ThrowIfNull(evidence);
+
+        var code = Classify(evidence);
+        if (!string.Equals(code, "other", StringComparison.Ordinal))
+        {
+            return code;
+        }
+
+        var colon = evidence.IndexOf(':');
+        if (colon <= 0)
+        {
+            return "other";
+        }
+
+        var label = evidence[..colon].Trim();
+        if (label.Length == 0 || label.Length > 48)
+        {
+            return "other";
+        }
+
+        foreach (var character in label)
+        {
+            if (!char.IsLetterOrDigit(character) && character != '-' && character != '_')
+            {
+                return "other";
+            }
+        }
+
+        return label;
+    }
+
+    /// <summary>The named code an evidence string starts with, or <c>other</c>.</summary>
+    public static string Classify(string evidence)
+    {
+        ArgumentNullException.ThrowIfNull(evidence);
+        foreach (var code in ProseDeviationCodes.Committed)
+        {
+            if (evidence.StartsWith(code, StringComparison.Ordinal))
+            {
+                return code;
+            }
+        }
+
+        return "other";
     }
 }
 
@@ -215,6 +435,45 @@ public static class FactReconciler
                     continue;
                 }
 
+                // THE CHECK-SUBJECT BINDING (2026-11-21, defect 3(a)). A planned check is satisfied only by a fact the
+                // check's SUBJECT authored. The measured night: a Disclosure check bound to the HUSBAND (subjectRole
+                // husband) was "confirmed" by the extraction's `told` fact whose `a` was the WIFE and whose evidence was
+                // her confession — so the engine committed the husband telling her (the plan's own effect) while the page
+                // showed her telling him. Direction is the whole proposition of a Disclosure, so a reversed fact is a
+                // contradiction, not a confirmation: the check stays unconfirmed (its branch effects are withheld), the
+                // prose claim is rejected, and the deviation is visible.
+                if (!AuthoredByCheckSubject(fact, factType, check.SubjectAgentId))
+                {
+                    var bindingViolation = new VerificationViolation(
+                        fact.AgentId,
+                        VerificationClasses.FromOutcomeClass(check.Class),
+                        VerificationKinds.Evidence(
+                            VerificationKinds.ProseContradiction,
+                            $"the {VerificationClasses.Name(VerificationClasses.FromOutcomeClass(check.Class))} check "
+                            + $"'{check.CheckId}' is bound to '{check.SubjectAgentId}', but the confirming fact "
+                            + $"'{fact.FactTypeId}' was authored from '{AuthorOf(fact, factType)}' "
+                            + $"(evidence: \"{fact.EvidenceSpan}\"). A check's fact must be authored by the agent the "
+                            + "check binds - a Disclosure whose subject is A is satisfied only by A telling B, not the "
+                            + "reverse - so the claim is refused and the check is not confirmed."));
+                    rejected.Add(fact);
+                    violations.Add(bindingViolation);
+                    // SESSION SURVIVAL (2026-11-22): the prose showed the plan's outcome with the roles reversed, so the
+                    // plan's decision is the one that stands. The check is CONFIRMED for the plan: the committed branch's
+                    // effects apply (the subject did it, not the reverse author) and only the prose fact is rejected.
+                    // Leaving it unconfirmed withheld the plan's own effect and made "the plan wins" untrue.
+                    confirmed.Add(check.CheckId);
+                    contradictions.Add(new ProseContradiction(
+                        bindingViolation,
+                        fact,
+                        CheckId: check.CheckId,
+                        RefusedOutcomeId: check.OutcomeId,
+                        MustNotClause: null,
+                        Shape: ProseContradictionShape.CheckSubjectBinding,
+                        Beat: BeatOf(request.Plan),
+                        PlannedSubjectAgentId: check.SubjectAgentId));
+                    continue;
+                }
+
                 confirmed.Add(check.CheckId);
                 accepted.Add(fact);
                 continue;
@@ -226,6 +485,34 @@ public static class FactReconciler
             if (string.Equals(fact.FactTypeId, PrologueAspectProgress.FactTypeId, StringComparison.Ordinal))
             {
                 accepted.Add(fact);
+                continue;
+            }
+
+            // THE CONFESSION CARRIER (2026-11-21, defect 3(c)). A wife's confession to her husband belongs to the beat
+            // that authors it: `wife.confess`. The measured night committed `confessed(a=Becky, b=Ken)` as an ADDITION on
+            // `husband.couple-time`, so her confession was carried by HIS beat (and then misdescribed the encounter). A
+            // prose confession to the bound husband is refused unless this beat's own plan writes `confessed`; the fact
+            // stays prose and the deviation names the carrier.
+            if (IsWifeConfessionToHusband(fact, request))
+            {
+                var confessionViolation = new VerificationViolation(
+                    fact.AgentId,
+                    VerificationClass.Disclosure,
+                    VerificationKinds.Evidence(
+                        VerificationKinds.ProseContradiction,
+                        $"the prose wrote her confession '{fact.FactTypeId}' to her husband on a beat whose own effects "
+                        + "do not confess: the beat that carries a wife's confession is `wife.confess`, not a husband "
+                        + $"beat (evidence: \"{fact.EvidenceSpan}\")."));
+                rejected.Add(fact);
+                violations.Add(confessionViolation);
+                contradictions.Add(new ProseContradiction(
+                    confessionViolation,
+                    fact,
+                    CheckId: null,
+                    RefusedOutcomeId: null,
+                    MustNotClause: null,
+                    Shape: ProseContradictionShape.ConfessionCarrier,
+                    Beat: BeatOf(request.Plan)));
                 continue;
             }
 
@@ -256,7 +543,10 @@ public static class FactReconciler
                     fact,
                     CheckId: null,
                     RefusedOutcomeId: null,
-                    MustNotClause: null));
+                    MustNotClause: null,
+                    Shape: ProseContradictionShape.PairRule,
+                    Beat: BeatOf(request.Plan),
+                    PlannedPair: DescribeAgents([plannedPair.AgentA, plannedPair.AgentB])));
                 continue;
             }
 
@@ -330,7 +620,9 @@ public static class FactReconciler
                     fact,
                     refused.CheckId,
                     refused.OutcomeId,
-                    MustNotClause: null));
+                    MustNotClause: null,
+                    Shape: ProseContradictionShape.RefusedOutcome,
+                    Beat: BeatOf(request.Plan)));
                 continue;
             }
 
@@ -354,7 +646,10 @@ public static class FactReconciler
                     fact,
                     CheckId: null,
                     RefusedOutcomeId: null,
-                    MustNotClause: mustNotClause));
+                    MustNotClause: mustNotClause,
+                    Shape: ProseContradictionShape.MustNotClause,
+                    Beat: BeatOf(request.Plan),
+                    MatchedWords: MatchedWordsFor(mustNotClause, fact.EvidenceSpan)));
                 continue;
             }
 
@@ -375,6 +670,24 @@ public static class FactReconciler
                           + "ARCHITECTURE-V2 section 14, amended 2026-11-10)"
                         : string.Empty)
                     + $" (evidence: \"{fact.EvidenceSpan}\").")));
+        }
+
+        // SESSION SURVIVAL (2026-11-22): every deviable contradiction is journaled as a NAMED deviation here, at the
+        // reconciler, so the class is visible whether its per-class policy already accepts it (the real pack's
+        // Commitment) or the commit boundary absorbs it after the repair budget (the harness's RejectStep). The
+        // planned-pair rule is hard and is never deviable, so it does not enter this list.
+        foreach (var contradiction in contradictions)
+        {
+            if (!ProseDeviations.IsDeviable(contradiction))
+            {
+                continue;
+            }
+
+            deviations.Add(new ProseDeviation(
+                contradiction.Fact.AgentId,
+                contradiction.Violation.Class,
+                VerifierAction.AcceptWithDeviation,
+                ProseDeviations.Evidence(contradiction)));
         }
 
         foreach (var check in request.Plan.Checks)
@@ -537,6 +850,85 @@ public static class FactReconciler
     /// keyed <c>a=wife, b=other</c> whichever of the two acted). A fact that names two roles is tested role by role: it
     /// concerns a bound role when the intersection is non-empty even when the plan bound only one of the two.
     /// </summary>
+    /// <summary>
+    /// Whether the fact was authored by the agent a planned check is bound to (2026-11-21, defect 3(a)). The author is
+    /// the fact's agent-typed <c>a</c> argument when it has one (the extractor writes the teller/finisher as <c>a</c>),
+    /// otherwise the rendering position the extraction reported it for. A fact that names the subject only as <c>b</c>
+    /// is the REVERSE direction and is not a confirmation.
+    /// </summary>
+    private static bool AuthoredByCheckSubject(ExtractedFact fact, FactType factType, string subjectAgentId)
+        => string.Equals(AuthorOf(fact, factType), subjectAgentId, StringComparison.Ordinal);
+
+    /// <summary>The agent a fact is authored FROM: its agent-typed <c>a</c> argument, else the extracted position.</summary>
+    private static string AuthorOf(ExtractedFact fact, FactType factType)
+    {
+        foreach (var arg in factType.Args)
+        {
+            if (!string.Equals(arg.Name, "a", StringComparison.Ordinal) || arg.Type != FactArgType.Agent)
+            {
+                continue;
+            }
+
+            if (fact.Args.TryGetValue(arg.Name, out var value) && value is string agentId && agentId.Length > 0)
+            {
+                return agentId;
+            }
+        }
+
+        return fact.AgentId;
+    }
+
+    /// <summary>
+    /// True for a wife's confession to the husband the beat binds (2026-11-21, defect 3(c)): the fact is
+    /// <c>confessed</c>, its two agents are the bound wife and husband, and this beat's own plan does not write a
+    /// confession. Such a confession belongs to <c>wife.confess</c> and is refused as an addition here.
+    /// </summary>
+    private static bool IsWifeConfessionToHusband(ExtractedFact fact, ReconciliationRequest request)
+    {
+        if (!string.Equals(fact.FactTypeId, "confessed", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        if (!request.Plan.RoleBindings.TryGetValue("wife", out var wife)
+            || !request.Plan.RoleBindings.TryGetValue("husband", out var husband))
+        {
+            return false;
+        }
+
+        var agents = PlannedFactPairs.PairAgents(fact);
+        if (agents.Count != 2)
+        {
+            return false;
+        }
+
+        var fromWifeToHusband =
+            (string.Equals(agents[0], wife, StringComparison.Ordinal)
+                && string.Equals(agents[1], husband, StringComparison.Ordinal))
+            || (string.Equals(agents[0], husband, StringComparison.Ordinal)
+                && string.Equals(agents[1], wife, StringComparison.Ordinal));
+        if (!fromWifeToHusband)
+        {
+            return false;
+        }
+
+        // The plan writes the confession (wife.confess's landed branch): this is the carrier beat and the fact is
+        // legitimate. The PlannedFactPairs reader covers both branches; a falls-flat branch's prose confession is the
+        // separate refused-outcome contradiction, not this rule.
+        if (request.PlannedFacts is { Count: > 0 } planned)
+        {
+            foreach (var pair in planned)
+            {
+                if (string.Equals(pair.FactTypeId, "confessed", StringComparison.Ordinal))
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
     private static SortedSet<string> NamedRoleAgentIds(ExtractedFact fact, FactType factType)
     {
         var roles = new SortedSet<string>(StringComparer.Ordinal);
@@ -712,6 +1104,29 @@ public static class FactReconciler
 
     private static string DescribeAgents(IReadOnlyCollection<string> agentIds)
         => agentIds.Count == 0 ? "no role" : string.Join(", ", agentIds.Select(agentId => $"'{agentId}'"));
+
+    /// <summary>The beat a contradiction happened in, as its journaled identity: index, storylet and step id.</summary>
+    private static string BeatOf(StepPlan plan)
+        => $"{plan.StepIndex} ('{plan.StoryletId}', step '{plan.StepId}')";
+
+    /// <summary>
+    /// The clause terms the prose actually matched, in clause order. It is the same whole-word rule the deterministic
+    /// must-not check applies, so the deviation names the words the operator can find in the prose rather than the whole
+    /// clause repeated.
+    /// </summary>
+    private static string MatchedWordsFor(string clause, string evidenceSpan)
+    {
+        var matched = new List<string>();
+        foreach (var word in DeterministicVerifier.ContentWords(clause))
+        {
+            if (DeterministicVerifier.ContainsWord(evidenceSpan, word))
+            {
+                matched.Add(word);
+            }
+        }
+
+        return matched.Count == 0 ? clause : string.Join(", ", matched);
+    }
 
     private static FactType RequireFactType(IReadOnlyList<FactTypeEntry> factTypes, ExtractedFact fact)
     {

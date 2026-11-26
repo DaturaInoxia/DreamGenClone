@@ -132,7 +132,9 @@ internal sealed class PartyPack
             240,
             EndBehavior.Close,
             [new IntensityEnvelopePoint(0m, 1m, 5)],
-            new HistoryWindow(4, 2));
+            new HistoryWindow(4, 2),
+            TimeframeProfile.ChapterUnitNight,
+            1);
         var tempo = new TempoBounds(TempoMode.Scene, new WordRange(200, 400));
         var settings = DramaFixtures.Settings(tendencies: [], tendencyInfluence: 0m, crossingScale: 1m, floor: 1, ceiling: 5);
         var initialState = BuildInitialState();
@@ -152,6 +154,11 @@ internal sealed class PartyPack
         AddSeeds(seeds, CatalogKinds.IntensityRung, "Global", rungs.ConvertAll(entry => ((object)entry.Rung.ToString(System.Globalization.CultureInfo.InvariantCulture), (object)entry.Payload)));
         AddSeeds(seeds, CatalogKinds.TimeframeProfile, "Global", [((object)TimeframeId, (object)timeframe)]);
         AddSeeds(seeds, CatalogKinds.TempoBounds, "Global", [((object)TempoId, (object)tempo)]);
+        // S2: the authored pacing table.
+        foreach (var (id, payload) in DramaFixtures.PacingBudgets())
+        {
+            seeds.Add(new HeadlessCatalogSeed(CatalogKinds.PacingBudget, id, "Global", payload));
+        }
 
         return new PartyPack(
             storylets,

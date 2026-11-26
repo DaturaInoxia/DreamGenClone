@@ -12,20 +12,31 @@ public sealed record PositionRender(string AgentId, string RawText);
 
 /// <summary>
 /// One agent's presence for the absent-name check (ARCHITECTURE-V2 section 13): an agent that is not at the scene must
-/// not be named in a public channel.
+/// not be named in a public channel. <see cref="Concealed"/> is the separate, orthogonal fact: the agent IS at the scene
+/// but is hidden from everyone outside <see cref="ConcealmentGroup"/>, so a render may not name them as present either.
+/// <see cref="LocationId"/> is the committed location (read-only truth; the verifier needs it to judge a character who
+/// acts on a location they have no sighting of).
 /// </summary>
-public sealed record AgentPresence(string AgentId, string DisplayName, bool Present)
+public sealed record AgentPresence(
+    string AgentId,
+    string DisplayName,
+    bool Present,
+    bool Concealed = false,
+    string? ConcealmentGroup = null,
+    string? LocationId = null)
 {
     /// <summary>
     /// Derives presence from runtime state: an agent is present at the step's scene when its location is the scene's
     /// location (ARCHITECTURE-V2 section 12.1, "co-location otherwise"). <paramref name="arrivingAgentIds"/> names the
     /// agents the beat's own declared movement brings into the scene (16.1 rule 3): they are present for the beat's cast
-    /// because the movement commits with it.
+    /// because the movement commits with it. <paramref name="concealment"/> marks the agents hidden at this beat, from
+    /// the committed concealment facts (<c>concealed</c> for a lone watcher, <c>cover</c> for a dyad).
     /// </summary>
     public static IReadOnlyList<AgentPresence> ForState(
         DramaState state,
         string sceneLocationId,
-        IReadOnlyCollection<string>? arrivingAgentIds = null)
+        IReadOnlyCollection<string>? arrivingAgentIds = null,
+        ConcealmentState? concealment = null)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentException.ThrowIfNullOrWhiteSpace(sceneLocationId);
@@ -33,13 +44,23 @@ public sealed record AgentPresence(string AgentId, string DisplayName, bool Pres
         var arriving = arrivingAgentIds is null
             ? null
             : new HashSet<string>(arrivingAgentIds, StringComparer.Ordinal);
+        if (concealment is null)
+        {
+            concealment = ConcealmentState.InForce(state);
+        }
 
         var presence = new List<AgentPresence>(state.Agents.Count);
         foreach (var entry in state.Agents)
         {
             var present = string.Equals(entry.Value.LocationId, sceneLocationId, StringComparison.Ordinal)
                 || (arriving is not null && arriving.Contains(entry.Key));
-            presence.Add(new AgentPresence(entry.Key, entry.Value.DisplayName, present));
+            presence.Add(new AgentPresence(
+                entry.Key,
+                entry.Value.DisplayName,
+                present,
+                concealment.IsConcealed(entry.Key),
+                concealment.GroupOf(entry.Key),
+                entry.Value.LocationId));
         }
 
         return presence;
@@ -67,6 +88,9 @@ public sealed record AgentPresence(string AgentId, string DisplayName, bool Pres
 /// verifier enforce the same band by construction; null derives it from <paramref name="ScenePositions"/> and the
 /// policy's tolerance.
 /// </param>
+/// <summary>One position's BELIEVED presence, as the verifier needs it to judge knowledge the character does not have.</summary>
+public sealed record PositionBeliefs(string AgentId, IReadOnlyList<BelievedPresence> Others);
+
 public sealed record DeterministicVerifyRequest(
     IReadOnlyList<PositionPlan> Plans,
     IReadOnlyList<PositionRender> Renders,
@@ -78,7 +102,15 @@ public sealed record DeterministicVerifyRequest(
     IReadOnlyList<PositionPlan>? ScenePositions = null,
     WordRange? SceneWordBand = null,
     IReadOnlyList<string>? BoundAgentIds = null,
-    string? SceneLocationId = null);
+    string? SceneLocationId = null,
+    IReadOnlyDictionary<string, string>? LocationLabels = null,
+    IReadOnlyList<PositionBeliefs>? Beliefs = null,
+    /// <summary>
+    /// BOUNDARY-PROSE (2026-11-22): the session's known-sex agents, for a pair-scoped boundary rule's lexicon (the
+    /// no-same-sex rule only flags a contact term that joins two men). Null means the sexes are unknown, so a pair-scoped
+    /// rule cannot produce a hit; the pair-agnostic lexicon rules are judged exactly as before.
+    /// </summary>
+    IReadOnlyList<BoundaryAgent>? BoundaryAgents = null);
 
 /// <summary>
 /// B-170 T-S2-37 / ARCHITECTURE-V2 section 13: the deterministic verifier. Per rendering position it checks the channel
@@ -100,9 +132,11 @@ public sealed record DeterministicVerifyRequest(
 /// Must-include and must-not clauses are free prose, so the lexical check is deliberately conservative: a must-include
 /// clause is reported missing only when <b>none</b> of its content words appears anywhere in the render, and a
 /// must-not clause is reported present only when <b>every</b> content word appears. A clause with no content word
-/// cannot be judged lexically and is left to the <c>DramaVerifier</c> model. Boundary rules are checked in their
-/// lexicon form here; tag and CEL-predicate rules are filtered where the CEL state view exists (selection and steer
-/// intake) and by the model for the rendered prose.
+/// cannot be judged lexically and is left to the <c>DramaVerifier</c> model. A boundary rule's PROSE half is its
+/// lexicon, and it is judged here for every <see cref="BoundaryKind"/> (BOUNDARY-PROSE, 2026-11-22): a rule that is a tag
+/// filter at selection is also a prose filter at verification. A pair-scoped rule (<c>sex: "same"</c>) only flags a term
+/// that joins two participants of that sex, so "Ken's mouth was dry when he looked at Dean" is not a hit; tag and
+/// CEL-predicate rules are still filtered where the CEL state view exists (selection and steer intake).
 /// </para>
 /// <para>
 /// Operator-controlled positions (ARCHITECTURE-V2 section 12.3) are operator input, not model output: their text is
@@ -231,7 +265,10 @@ public static class DeterministicVerifier
 
             if (request.Policy.Deterministic.AbsentNameCheck)
             {
-                CheckAbsentAgents(SceneAgentId, sceneChannels.Public, request.Presence, violations);
+                // The shared scene stages the beat's own bound cast even when they are under cover (the pair's beat IS
+                // the covered pair), so a concealed agent who is one of the scene's staging positions is legitimate
+                // there. A concealed agent who is NOT part of the beat - the hidden watcher - must never be named.
+                CheckAbsentAgents(SceneAgentId, sceneChannels.Public, request.Presence, request.BoundAgentIds, violations);
             }
 
             // ARCHITECTURE-V2 section 16.1 rule 5 (amended 2026-11-10): the scene happens at the plan's recorded
@@ -244,7 +281,7 @@ public static class DeterministicVerifier
                 request.SceneLocationId,
                 violations);
 
-            CheckBoundaries(SceneAgentId, sceneChannels, request.Boundaries, violations);
+            CheckBoundaries(SceneAgentId, sceneChannels, request.Boundaries, request.BoundaryAgents, violations);
         }
 
         foreach (var render in request.Renders)
@@ -308,10 +345,23 @@ public static class DeterministicVerifier
             // it must actually be off. With a scene present the check belongs to the scene (the public prose).
             if (!hasSceneProse && request.Policy.Deterministic.AbsentNameCheck)
             {
-                CheckAbsentAgents(render.AgentId, channels.Public, request.Presence, violations);
+                CheckAbsentAgents(render.AgentId, channels.Public, request.Presence, null, violations);
             }
 
-            CheckBoundaries(render.AgentId, channels, request.Boundaries, violations);
+            // Knowledge outside the view, the deterministic half: a character may not place another character at a
+            // location they have no sighting of. This is where "the prose acted on the true location" is refused.
+            if (request.Beliefs is { Count: > 0 } beliefs)
+            {
+                CheckUnbelievedLocation(
+                    render.AgentId,
+                    channels,
+                    beliefs,
+                    request.Presence,
+                    request.LocationLabels,
+                    violations);
+            }
+
+            CheckBoundaries(render.AgentId, channels, request.Boundaries, request.BoundaryAgents, violations);
         }
 
         return violations;
@@ -603,15 +653,7 @@ public static class DeterministicVerifier
                 continue;
             }
 
-            var allPresent = true;
-            foreach (var word in words)
-            {
-                if (!ContainsWord(text, word))
-                {
-                    allPresent = false;
-                    break;
-                }
-            }
+            var allPresent = MustNotFires(text, words);
 
             if (allPresent)
             {
@@ -620,8 +662,12 @@ public static class DeterministicVerifier
                     VerificationClass.Commitment,
                     VerificationKinds.Evidence(
                         VerificationKinds.MustNotPresent,
-                        $"the render carries every term of the forbidden clause '{clause}' "
-                        + $"({JoinOrNone(words)}).")));
+                        // TWO PARSING CONTRACTS live in this sentence: MustNotDeviations.ForbiddenClauseMarker reads
+                        // the text after "forbidden clause '", and the parenthesised group is the MATCHED WORDS and
+                        // nothing else (it is quoted back to the writer as the surgical removal). The explanation of the
+                        // phrase rule therefore goes AFTER the bracket, never inside it.
+                        $"the render carries the forbidden clause '{clause}' ({JoinOrNone(words)}); it matched as a "
+                        + $"phrase, the words in that order within {MustNotPhraseGap} words of each other.")));
             }
         }
     }
@@ -630,27 +676,171 @@ public static class DeterministicVerifier
         string agentId,
         string publicText,
         IReadOnlyList<AgentPresence> presence,
+        IReadOnlyList<string>? stagedAgentIds,
         List<VerificationViolation> violations)
     {
+        // The renderer's own concealment group: an agent hidden by the SAME fact is visible to the renderer (the pair
+        // under one blanket see each other). A scene render ("scene") is nobody's position and matches no group.
+        string? rendererGroup = null;
+        foreach (var entry in presence)
+        {
+            if (string.Equals(entry.AgentId, agentId, StringComparison.Ordinal))
+            {
+                rendererGroup = entry.ConcealmentGroup;
+                break;
+            }
+        }
+
+        var staged = stagedAgentIds is null
+            ? null
+            : new HashSet<string>(stagedAgentIds, StringComparer.Ordinal);
+
         foreach (var agent in presence)
         {
             // The rendering position is trivially present in its own scene: third-person prose says "Becky stood at the
             // window" about the character writing the passage. Flagging that as an absent agent rejected good renders.
-            if (agent.Present || string.Equals(agent.AgentId, agentId, StringComparison.Ordinal))
+            if (string.Equals(agent.AgentId, agentId, StringComparison.Ordinal))
             {
                 continue;
             }
 
-            if (ContainsWord(publicText, agent.DisplayName))
+            var visible = agent.Present
+                && (!agent.Concealed
+                    || (rendererGroup is not null && string.Equals(rendererGroup, agent.ConcealmentGroup, StringComparison.Ordinal))
+                    || (staged is not null && staged.Contains(agent.AgentId)));
+            if (visible)
             {
+                continue;
+            }
+
+            if (!ContainsWord(publicText, agent.DisplayName))
+            {
+                continue;
+            }
+
+            var detail = agent.Concealed && agent.Present
+                ? $"'{agent.DisplayName}' is in the scene but CONCEALED: nobody outside that cover can see them, so naming "
+                    + "them as present is a perception breach."
+                : $"'{agent.DisplayName}' is not at the scene but is named in the public channel.";
+            violations.Add(new VerificationViolation(
+                agentId,
+                VerificationClass.Perception,
+                VerificationKinds.Evidence(VerificationKinds.AbsentAgentNamed, detail)));
+        }
+    }
+
+    /// <summary>
+    /// The believed-presence half of <c>knowledgeOutsideView</c>: a character may not use a location fact they do not
+    /// believe. When the character's belief about a target is <c>last-known</c> or <c>unknown</c> and differs from where
+    /// the target actually is, prose that names BOTH the target and the actual place is placing them there knowingly -
+    /// the exact leak the legacy "assumed" branch produced. A sighting is exempt (the character does know), and an
+    /// off-stage target is exempt (there is no place to name).
+    /// </summary>
+    private static void CheckUnbelievedLocation(
+        string agentId,
+        ParsedChannels channels,
+        IReadOnlyList<PositionBeliefs> beliefs,
+        IReadOnlyList<AgentPresence> presence,
+        IReadOnlyDictionary<string, string>? labels,
+        List<VerificationViolation> violations)
+    {
+        var text = Combine(channels);
+        if (text.Length == 0)
+        {
+            return;
+        }
+
+        // COHESION STAGE 1 (2026-11-22): the character's own place in this beat. A character who has NO belief at all about
+        // a target ("unknown", never sighted) and is standing in the SAME room as that target cannot be "acting on a
+        // location they do not believe": the room is in front of them and the sighting commits with this same beat. The
+        // measured default-set run died at beat 3 for exactly this: om.pursue brought Dean into the kitchen where Ken was,
+        // the prose named them both, and the verifier refused it against a belief table that was one commit behind. The
+        // guard the rule exists for is untouched: a LAST-KNOWN belief that differs from the truth (the legacy "assumed"
+        // leak) still fails, and an unknown belief about a target in ANOTHER room still fails.
+        string? actorActual = null;
+        foreach (var entry in presence)
+        {
+            if (string.Equals(entry.AgentId, agentId, StringComparison.Ordinal))
+            {
+                actorActual = entry.LocationId;
+                break;
+            }
+        }
+
+        foreach (var position in beliefs)
+        {
+            if (!string.Equals(position.AgentId, agentId, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            foreach (var belief in position.Others)
+            {
+                if (string.Equals(belief.Source, PresenceSources.Sight, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                string? actual = null;
+                foreach (var entry in presence)
+                {
+                    if (string.Equals(entry.AgentId, belief.TargetAgentId, StringComparison.Ordinal))
+                    {
+                        actual = entry.LocationId;
+                        break;
+                    }
+                }
+
+                if (actual is null || string.Equals(belief.LocationId, actual, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                if (belief.LocationId is null
+                    && actorActual is not null
+                    && string.Equals(actorActual, actual, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                if (!ContainsWord(text, belief.DisplayName))
+                {
+                    continue;
+                }
+
+                var named = ContainsWord(text, actual)
+                    ? actual
+                    : NamedLabel(text, actual, labels);
+                if (named is null)
+                {
+                    continue;
+                }
+
+                var believed = belief.LocationId is null ? "nowhere" : $"'{belief.LocationId}'";
                 violations.Add(new VerificationViolation(
                     agentId,
                     VerificationClass.Perception,
                     VerificationKinds.Evidence(
-                        VerificationKinds.AbsentAgentNamed,
-                        $"'{agent.DisplayName}' is not at the scene but is named in the public channel.")));
+                        VerificationKinds.KnowledgeOutsideView,
+                        $"the render places '{belief.DisplayName}' at '{named}', which is where they actually are, but "
+                        + $"this character believes {believed} ({belief.Source}"
+                        + (belief.BeatsSinceSighting is { } beats ? $", {beats} beat(s) since the sighting" : string.Empty)
+                        + "). A character may not act on a location they do not believe.")));
             }
         }
+    }
+
+    private static string? NamedLabel(string text, string locationId, IReadOnlyDictionary<string, string>? labels)
+    {
+        if (labels is not null
+            && labels.TryGetValue(locationId, out var label)
+            && !string.IsNullOrWhiteSpace(label)
+            && ContainsWord(text, label))
+        {
+            return label;
+        }
+
+        return null;
     }
 
     private static void CheckBoundRolesPresent(
@@ -700,52 +890,29 @@ public static class DeterministicVerifier
         string agentId,
         ParsedChannels channels,
         IReadOnlyList<BoundaryRuleEntry> boundaries,
+        IReadOnlyList<BoundaryAgent>? agents,
         List<VerificationViolation> violations)
     {
+        var text = Combine(channels);
         foreach (var rule in boundaries)
         {
-            if (rule.Payload.Kind != BoundaryKind.Lexicon || rule.Payload.Lexicon is null)
+            // BOUNDARY-PROSE (2026-11-22): the rule's lexicon is its prose half and is judged for ANY kind, not only
+            // BoundaryKind.Lexicon. The no-same-sex rule is a Tag rule at selection and a paired lexicon rule here; one
+            // payload, two surfaces. A pair-scoped rule with no known-sex agents simply cannot match (the matcher needs
+            // participants); it is not a reason to skip the rule's pair-agnostic terms.
+            var hit = BoundaryProseMatcher.Match(text, rule, agents);
+            if (hit is null)
             {
                 continue;
             }
 
-            foreach (var term in rule.Payload.Lexicon)
-            {
-                if (string.IsNullOrWhiteSpace(term))
-                {
-                    continue;
-                }
-
-                if (OccursInAnyChannel(channels, term))
-                {
-                    violations.Add(new VerificationViolation(
-                        agentId,
-                        VerificationClass.Boundary,
-                        VerificationKinds.Evidence(
-                            VerificationKinds.BoundaryHit,
-                            $"hard boundary rule '{rule.Id}' forbids the term '{term}'.")));
-                }
-            }
+            violations.Add(new VerificationViolation(
+                agentId,
+                VerificationClass.Boundary,
+                VerificationKinds.Evidence(
+                    VerificationKinds.BoundaryHit,
+                    $"hard boundary rule '{rule.Id}' forbids the term '{hit.Term}'{hit.Detail}.")));
         }
-    }
-
-    private static bool OccursInAnyChannel(ParsedChannels channels, string term)
-    {
-        if (channels.Public.Contains(term, StringComparison.OrdinalIgnoreCase)
-            || channels.Private.Contains(term, StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-
-        foreach (var segment in channels.Covert)
-        {
-            if (segment.Text.Contains(term, StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     private static PositionPlan RequirePlan(IReadOnlyList<PositionPlan> plans, string agentId)
@@ -820,6 +987,157 @@ public static class DeterministicVerifier
     /// The terms of a clause that carry meaning for the lexical check: words of four or more letters that are not
     /// English function words. A clause with no such term is left to the model verifier.
     /// </summary>
+    /// <summary>How many words may separate two content words of a must-not clause and still read as one phrase.</summary>
+    internal const int MustNotPhraseGap = 3;
+
+    /// <summary>
+    /// How many content words a must-not clause may have and still be read as a PHRASE. Measured, not chosen: every false
+    /// positive in the real night (session <c>abe001ae</c>) came from a clause of three words or fewer — <c>someone
+    /// heard</c> (2) and <c>physical contact with anyone</c> (3) — while a sentence-long prohibition is a LIST of
+    /// elements the page must not show, and the existing pins (<c>MaritalRoomClauseTests</c>,
+    /// <c>ExclusivePairContractTests</c>) prove its every-word mirror is the intended reading there.
+    /// </summary>
+    internal const int MustNotPhraseWordCap = 3;
+
+    /// <summary>
+    /// The must-not rule: a SHORT clause must appear as a phrase (in order, close together); a LONG clause keeps the
+    /// every-content-word mirror it always had. See <see cref="MustNotPhraseWordCap"/> for why the line is drawn there.
+    /// </summary>
+    internal static bool MustNotFires(string text, IReadOnlyList<string> words)
+    {
+        if (words.Count <= MustNotPhraseWordCap)
+        {
+            return ContainsPhrase(text, words);
+        }
+
+        foreach (var word in words)
+        {
+            if (!ContainsWord(text, word))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// True when a clause's content words occur in the render IN ORDER, each within
+    /// <see cref="MustNotPhraseGap"/> words of the one before it — i.e. the render carries the forbidden PHRASE.
+    /// <para>
+    /// THE DEFECT THIS REPLACES (D-041, 2026-11-26). The rule used to be "every content word of the clause appears
+    /// SOMEWHERE in the render", a bag-of-words match with no order and no distance. Measured on a real night
+    /// (session <c>abe001ae</c>): the clause <c>'someone heard'</c> fired four times on prose that merely contained the
+    /// words "someone" and "heard" in unrelated sentences, and <c>'physical contact with anyone'</c> fired on the HUSBAND
+    /// putting his hand on his own wife's back — ten must-not deviations in one night, most of them false, each of which
+    /// cost the repair budget three attempts and then committed as a violation the reader never saw. A must-not clause is
+    /// a phrase about a thing the page must not show; it is not a bag of words about the topic.
+    /// </para>
+    /// </summary>
+    internal static bool ContainsPhrase(string text, IReadOnlyList<string> words)
+    {
+        if (string.IsNullOrWhiteSpace(text) || words.Count == 0)
+        {
+            return false;
+        }
+
+        var tokens = Tokenise(text);
+        if (tokens.Count == 0)
+        {
+            return false;
+        }
+
+        // The clause is compared as WORDS, so a possessive has to be compared the way the render is tokenised: "man's"
+        // in a clause is the token "man" plus "s" in the prose, and comparing the raw clause word would never match. Both
+        // sides therefore go through the same alphanumeric run. (Measured: the clause "the other man's own room" failed to
+        // match a scene that contained it verbatim.)
+        var wanted = new string[words.Count];
+        for (var index = 0; index < words.Count; index++)
+        {
+            wanted[index] = FirstRun(words[index]);
+        }
+
+        for (var start = 0; start < tokens.Count; start++)
+        {
+            if (!string.Equals(tokens[start], wanted[0], StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            // Greedy forward walk from this occurrence: each next content word must sit within the gap.
+            var cursor = start;
+            var matched = 1;
+            for (var next = 1; next < words.Count; next++)
+            {
+                var limit = Math.Min(tokens.Count - 1, cursor + MustNotPhraseGap + 1);
+                var found = -1;
+                for (var probe = cursor + 1; probe <= limit; probe++)
+                {
+                    if (string.Equals(tokens[probe], wanted[next], StringComparison.OrdinalIgnoreCase))
+                    {
+                        found = probe;
+                        break;
+                    }
+                }
+
+                if (found < 0)
+                {
+                    break;
+                }
+
+                cursor = found;
+                matched++;
+            }
+
+            if (matched == words.Count)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>The leading alphanumeric run of a word ("man's" becomes "man"), or the word itself when it has none.</summary>
+    private static string FirstRun(string word)
+    {
+        var end = 0;
+        while (end < word.Length && char.IsLetterOrDigit(word[end]))
+        {
+            end++;
+        }
+
+        return end > 0 ? word[..end] : word;
+    }
+
+    /// <summary>The render's words, in order: runs of letters and digits, everything else a separator.</summary>
+    private static IReadOnlyList<string> Tokenise(string text)
+    {
+        var tokens = new List<string>(text.Length / 5);
+        var current = new System.Text.StringBuilder(24);
+        foreach (var character in text)
+        {
+            if (char.IsLetterOrDigit(character))
+            {
+                current.Append(character);
+                continue;
+            }
+
+            if (current.Length > 0)
+            {
+                tokens.Add(current.ToString());
+                current.Clear();
+            }
+        }
+
+        if (current.Length > 0)
+        {
+            tokens.Add(current.ToString());
+        }
+
+        return tokens;
+    }
+
     internal static IReadOnlyList<string> ContentWords(string clause)
     {
         if (string.IsNullOrWhiteSpace(clause))

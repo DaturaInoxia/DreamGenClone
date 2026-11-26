@@ -86,7 +86,9 @@ public sealed class CatalogValidatorTests
         240,
         EndBehavior.Close,
         Array.Empty<IntensityEnvelopePoint>(),
-        new HistoryWindow(5, 2));
+        new HistoryWindow(5, 2),
+        TimeframeProfile.ChapterUnitNight,
+        1);
 
     private static WritingStyle Style() => new(Array.Empty<string>(), "third", "past", Array.Empty<string>());
 

@@ -946,6 +946,49 @@ public sealed class SceneImageRepositoryTests
             Assert.Null(loaded.TypedReferenceSnapshotJson);
             Assert.Null(loaded.Sha256);
             Assert.Null(loaded.BytesPurgedUtc);
+            // A row written before the seed column existed records none: null reads as "no seed recorded", never zero.
+            Assert.Null(loaded.Seed);
+        }
+        finally
+        {
+            Cleanup(dbPath);
+        }
+    }
+
+    /// <summary>
+    /// The seed the sampler actually used round-trips through the image's own row: written at enqueue when the operator
+    /// pinned one, and rewritten at completion with the resolved number (which is the pinned one, or the one the
+    /// renderer drew). This is what the image card's reload reads back into the composer's Seed box.
+    /// </summary>
+    [Fact]
+    public async Task Seed_RoundTripsOnInsertAndIsRewrittenAtCompletion()
+    {
+        var (repo, dbPath) = CreateRepo();
+        try
+        {
+            var image = new SceneImageRecord
+            {
+                SessionId = "s1",
+                InteractionId = "i1",
+                PromptRecordId = "p1",
+                PromptSnapshot = "a woman on a bed",
+                Status = SceneImageStatus.Pending,
+                Seed = 555
+            };
+            await repo.InsertImageAsync(image);
+
+            Assert.Equal(555, (await repo.GetImageAsync(image.Id))!.Seed);
+
+            Assert.True(await repo.TryClaimImageAsync(image.Id, DateTime.UtcNow));
+            var claimed = await repo.GetImageAsync(image.Id);
+            claimed!.Status = SceneImageStatus.Complete;
+            claimed.FileRelativePath = "s1/render.png";
+            claimed.CompletedUtc = DateTime.UtcNow;
+            claimed.UpdatedUtc = DateTime.UtcNow;
+            claimed.Seed = 999;
+
+            Assert.True(await repo.TryCompleteImageAsync(claimed));
+            Assert.Equal(999, (await repo.GetImageAsync(image.Id))!.Seed);
         }
         finally
         {

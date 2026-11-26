@@ -6,8 +6,10 @@ using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
+using DreamGenClone.Domain.RolePlay.Drama.Genesis;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 using DreamGenClone.Infrastructure.RolePlay.Drama.Llm;
+using DreamGenClone.Tests.RolePlay.Drama.Genesis;
 using DreamGenClone.Tests.RolePlay.Drama.Llm;
 using DreamGenClone.Tests.RolePlay.Drama.Persistence;
 using DreamGenClone.Web.Application.RolePlay.Drama.Journal;
@@ -84,6 +86,27 @@ internal sealed class DramaStepHarness : IAsyncDisposable
         params string[] responses)
         => CreateCoreAsync(maxRepairs, storylets, boundaryRules, null, null, responses);
 
+    /// <summary>
+    /// BOUNDARY-PROSE (2026-11-22): the global rules are in the catalog but the scenario's <c>boundaryRuleIds</c> is
+    /// EMPTY — the measured session <c>196885ea</c> shape. A Global rule must still be in force (and carry its clause into
+    /// the contract), because the operator's standing limit is not the scenario's to remove.
+    /// </summary>
+    internal static Task<DramaStepHarness> CreateWithUndeclaredBoundariesAsync(
+        int maxRepairs,
+        IReadOnlyList<StoryletEntry> storylets,
+        IReadOnlyList<BoundaryRuleEntry> boundaryRules,
+        params string[] responses)
+        => CreateCoreAsync(maxRepairs, storylets, boundaryRules, null, null, responses, declareBoundariesInSetup: false);
+
+    /// <summary>The boundary-rule harness with extra pinned fact types, so the extraction gate can be exercised.</summary>
+    internal static Task<DramaStepHarness> CreateWithBoundariesAndFactTypesAsync(
+        int maxRepairs,
+        IReadOnlyList<StoryletEntry> storylets,
+        IReadOnlyList<BoundaryRuleEntry> boundaryRules,
+        IReadOnlyList<FactTypeEntry> factTypes,
+        params string[] responses)
+        => CreateCoreAsync(maxRepairs, storylets, boundaryRules, null, null, responses, null, factTypes);
+
     /// <summary>The same harness with an explicit committed head state (arcs, completion, clock), for completion-kind tests.</summary>
     internal static Task<DramaStepHarness> CreateWithStateAsync(
         int maxRepairs,
@@ -117,6 +140,18 @@ internal sealed class DramaStepHarness : IAsyncDisposable
         => CreateCoreAsync(maxRepairs, storylets, [], null, null, responses, null, factTypes);
 
     /// <summary>
+    /// The same harness with the CLOSE EXTRACTION setting on (D-034/D-045): the prose gate judges scene + close in a second
+    /// extraction, so the closing paragraph's facts commit. The fixture script must carry one more extraction answer for
+    /// that second pass - which is exactly why every other fixture leaves the setting off.
+    /// </summary>
+    internal static Task<DramaStepHarness> CreateWithCloseExtractionAsync(
+        int maxRepairs,
+        IReadOnlyList<StoryletEntry> storylets,
+        IReadOnlyList<FactTypeEntry> factTypes,
+        params string[] responses)
+        => CreateCoreAsync(maxRepairs, storylets, [], null, null, responses, null, factTypes, null, closeExtraction: true);
+
+    /// <summary>
     /// The same harness with an explicit verifier policy. A test that needs the permissive seeded policy (Commitment
     /// accepted with a deviation) rather than the harness default (rejects it) can state exactly which class is
     /// repairable, which is what decides whether the repair loop gates a pass or rejects it outright.
@@ -138,7 +173,9 @@ internal sealed class DramaStepHarness : IAsyncDisposable
         string[] responses,
         IReadOnlyList<ArcRecognizerEntry>? recognizers = null,
         IReadOnlyList<FactTypeEntry>? extraFactTypes = null,
-        VerifierPolicy? policy = null)
+        VerifierPolicy? policy = null,
+        bool declareBoundariesInSetup = true,
+        bool closeExtraction = false)
     {
         var db = await DramaTestDb.CreateAsync();
         var completionClient = new ScriptedCompletionClient(responses);
@@ -149,7 +186,7 @@ internal sealed class DramaStepHarness : IAsyncDisposable
         var close = new DramaCloseClient(completionClient, new FixedModelResolver(AppFunction.DramaNarrativeClose));
         var extraction = new DramaExtractionClient(completionClient, new FixedModelResolver(AppFunction.DramaExtraction));
         var repairLoop = new RepairLoop(render, verifier, sink);
-        var catalog = BuildCatalog(maxRepairs, storylets, boundaryRules, recognizers, extraFactTypes, policy);
+        var catalog = BuildCatalog(maxRepairs, storylets, boundaryRules, recognizers, extraFactTypes, policy, declareBoundariesInSetup, closeExtraction);
 
         var head = headOverride ?? DramaFixtures.State(
             agents: DefaultAgents(),
@@ -178,6 +215,21 @@ internal sealed class DramaStepHarness : IAsyncDisposable
             now,
             now);
         await db.Sessions.UpsertSessionAsync(session);
+
+        // B-193 section 8.2 / I-19: the step prompt states the genesis-selected preset, so this fixture carries an
+        // accepted seed for the head state it fabricates. The preset ids are the ones the fixture seed below references;
+        // their descriptions live in the in-memory catalog (BuildCatalog).
+        await db.Sessions.UpsertSeedAsync(new DramaGenesisSeedRecord(
+            SessionId,
+            GenesisSeedStatus.Accepted,
+            DreamGenClone.Application.RolePlay.Drama.GenesisSeedMode.AutoAccept,
+            JsonSerializer.Serialize(GenesisDraftBuilder.Build(GenesisTestData.Input()).Seed, DramaJson.Options),
+            "[]",
+            "Harness",
+            now,
+            null,
+            now,
+            now));
 
         var replayer = new DramaReplayer(db.Journal);
         var orchestrator = new DramaStepOrchestrator(
@@ -232,10 +284,12 @@ internal sealed class DramaStepHarness : IAsyncDisposable
         IReadOnlyList<BoundaryRuleEntry> boundaryRules,
         IReadOnlyList<ArcRecognizerEntry>? recognizers = null,
         IReadOnlyList<FactTypeEntry>? extraFactTypes = null,
-        VerifierPolicy? policy = null)
+        VerifierPolicy? policy = null,
+        bool declareBoundariesInSetup = true,
+        bool closeExtraction = false)
     {
         var catalog = new InMemoryDramaCatalogStore();
-        catalog.AddPayload(CatalogKinds.EngineSettings, "engine", "Global", BuildEngineSettings());
+        catalog.AddPayload(CatalogKinds.EngineSettings, "engine", "Global", BuildEngineSettings(closeExtraction));
         catalog.AddPayload(
             CatalogKinds.VerifierPolicy,
             "verifier.default",
@@ -248,6 +302,12 @@ internal sealed class DramaStepHarness : IAsyncDisposable
             "tempo.steady",
             "Global",
             new TempoBounds(TempoMode.Scene, new WordRange(1, 500)));
+
+        // S2: the authored pacing table. The brief cannot be built without it (no code fallback).
+        foreach (var (id, payload) in DramaFixtures.PacingBudgets())
+        {
+            catalog.AddPayload(CatalogKinds.PacingBudget, id, "Global", payload);
+        }
 
         for (var rung = 1; rung <= 5; rung++)
         {
@@ -264,7 +324,7 @@ internal sealed class DramaStepHarness : IAsyncDisposable
                     "Committed"));
         }
 
-        catalog.AddPayload(CatalogKinds.ScenarioSetup, ScenarioId, "Scenario:" + ScenarioId, BuildScenarioSetup(storylets[0].Id, boundaryRules));
+        catalog.AddPayload(CatalogKinds.ScenarioSetup, ScenarioId, "Scenario:" + ScenarioId, BuildScenarioSetup(storylets[0].Id, boundaryRules, declareBoundariesInSetup));
 
         // The real catalog's disclosure fact type, so an end-to-end step can commit told{a,b} (Private) and watch the
         // influence block run exactly as it does over the content pack.
@@ -324,6 +384,23 @@ internal sealed class DramaStepHarness : IAsyncDisposable
             catalog.AddPayload(CatalogKinds.CharacterDefinition, id, "Global", BuildCharacterDefinition(id, voice));
         }
 
+        // B-193 section 8.2: the preset entries the accepted fixture seed references. The step prompt renders their
+        // descriptions; the harness catalog's description is the in-memory store's fixed "test entry".
+        foreach (var id in new[] { "wife.devoted", "husband.caring", "om.charmer", "bg.host" })
+        {
+            catalog.AddPayload(
+                CatalogKinds.CharacterPreset,
+                id,
+                "Global",
+                new CharacterPreset(PresetLayer.Personality, [], [], null, null, null, null, null, null, null));
+        }
+
+        catalog.AddPayload(
+            CatalogKinds.CharacterPreset,
+            "sexself.balanced",
+            "Global",
+            new CharacterPreset(PresetLayer.SexualSelf, [], [], null, null, null, null, null, null, null));
+
         return catalog;
     }
 
@@ -374,7 +451,7 @@ internal sealed class DramaStepHarness : IAsyncDisposable
             true,
             "A character's advance fell flat: the attempt did not land.");
 
-    private static EngineSettings BuildEngineSettings()
+    private static EngineSettings BuildEngineSettings(bool closeExtraction = false)
         => new(
             SnapshotEveryK: 1,
             PromptRetentionSteps: 100,
@@ -382,11 +459,12 @@ internal sealed class DramaStepHarness : IAsyncDisposable
             TendencyInfluenceCap: 0.5m,
             GenesisClickSpread: 5m,
             MaxRepairsGenesis: 1,
-            SectionBudgets: new SectionBudgets(20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000),
+            SectionBudgets: new SectionBudgets(20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000),
             ChannelFormat: new ChannelFormat("public", "covert", "private"),
             ModelSeeds: [],
             AutoPlay: new AutoPlay(5),
-            SessionDefaults: new SessionDefaults(0m, 1m, 1, 5, GenesisMode.Review));
+            SessionDefaults: new SessionDefaults(0m, 1m, 1, 5, GenesisMode.Review),
+            CloseExtraction: closeExtraction);
 
     private static VerifierPolicy BuildVerifierPolicy(int maxRepairs)
         => new(
@@ -409,7 +487,10 @@ internal sealed class DramaStepHarness : IAsyncDisposable
     private static WritingStyle BuildWritingStyle()
         => new(["keep the prose tactile"], "third", "past", ["purple prose"]);
 
-    private static ScenarioSetup BuildScenarioSetup(string openingStoryletId, IReadOnlyList<BoundaryRuleEntry> boundaryRules)
+    private static ScenarioSetup BuildScenarioSetup(
+        string openingStoryletId,
+        IReadOnlyList<BoundaryRuleEntry> boundaryRules,
+        bool declareBoundariesInSetup)
         => new(
             TimeframeId: "timeframe.the-party",
             WritingStyleId: "style.sultry",
@@ -426,8 +507,24 @@ internal sealed class DramaStepHarness : IAsyncDisposable
             [
                 // ARCHITECTURE-V2 section 16.1: adjacency is authored data, so a prose move between the two rooms has a
                 // route and a move to a place the setup does not declare is refusable by name.
-                new LocationDefinition("living-room", "Living room", null, 30m, ["kitchen"], "A room used by the tests."),
-                new LocationDefinition("kitchen", "Kitchen", null, 60m, ["living-room"], "A room used by the tests."),
+                new LocationDefinition(
+                    "living-room", "Living room", null, 30m, ["kitchen"], "A room used by the tests.",
+                    Surfaces: ["floor", "seat", "wall"],
+                    UndressLimit: "partial",
+                    Facilities: [],
+                    Sound: "muffled",
+                    WalkIn: true,
+                    Opportunity: "some",
+                    OwnerRole: "shared"),
+                new LocationDefinition(
+                    "kitchen", "Kitchen", null, 60m, ["living-room"], "A room used by the tests.",
+                    Surfaces: ["counter", "floor", "wall"],
+                    UndressLimit: "none",
+                    Facilities: ["water"],
+                    Sound: "carries",
+                    WalkIn: true,
+                    Opportunity: "brief",
+                    OwnerRole: "shared"),
             ],
             StartPresence:
             [
@@ -437,7 +534,7 @@ internal sealed class DramaStepHarness : IAsyncDisposable
             ],
             OpeningStoryletIds: [openingStoryletId],
             Tendencies: [],
-            BoundaryRuleIds: boundaryRules.Select(rule => rule.Id).ToList(),
+            BoundaryRuleIds: declareBoundariesInSetup ? boundaryRules.Select(rule => rule.Id).ToList() : [],
             SessionDefaults: null,
             SettingAnchor: "A small party in a house; the evening is just beginning and the couple has just arrived.",
             // The prologue is derived from the setup on every catalog load, so a fixture setup needs its premise and the
@@ -447,7 +544,13 @@ internal sealed class DramaStepHarness : IAsyncDisposable
                 "A house with a garden and a hot tub.",
                 "An evening, a night, and a morning."),
             OpeningTitle: "Arrival",
-            OpeningText: "The couple has just arrived at the party house, and the party has not started yet.");
+            OpeningText: "The couple has just arrived at the party house, and the party has not started yet.",
+            // S2: the ambient environments. The default is declared last with a literal `true` predicate.
+            Environments:
+            [
+                new ScenarioEnvironment("party", "The party", "high", "critical", "long", "true"),
+            ],
+            DefaultEnvironmentId: "party");
 
     private static CharacterDefinition BuildCharacterDefinition(string id, string voice)
         => new(

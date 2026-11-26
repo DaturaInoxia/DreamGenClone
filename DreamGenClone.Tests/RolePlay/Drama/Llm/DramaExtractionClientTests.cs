@@ -206,6 +206,46 @@ public sealed class DramaExtractionClientTests
         Assert.Equal(0, completion.Calls);
     }
 
+    /// <summary>
+    /// The observation guard (2026-11-20), end to end through the real client: the extraction reports a <c>noticed</c>
+    /// fact whose evidence is the invented injury from session <c>4c4cf8b1</c> ("the red scrape … a dark bloom of
+    /// bruise"). The claim is discarded before the adjudicator, no model call is spent, and the reason names the new
+    /// physical condition. Incidental description stays prose; it does not become state.
+    /// </summary>
+    [Fact]
+    public async Task Extract_NoticeGroundedOnlyInAnInventedInjury_IsDiscarded()
+    {
+        const string InjuryFacts = """
+            {"facts":[
+              {"agentId":"becky","factTypeId":"noticed","plannedCheckId":null,
+               "args":{"a":"becky","b":"dean"},"channel":"Public","confidence":0.8,
+               "evidenceSpan":"the red scrape across his knuckles and a dark bloom of bruise"}
+            ]}
+            """;
+        var noticed = DramaVerifyFixtures.FactType("noticed", OutcomeClass.Perception);
+        var completion = new ScriptedCompletionClient(InjuryFacts);
+        var client = new DramaExtractionClient(completion, new FixedModelResolver(AppFunction.DramaExtraction));
+        var request = Request() with
+        {
+            FactTypes = [noticed],
+            SceneText = "the red scrape across his knuckles and a dark bloom of bruise",
+        };
+
+        var result = await client.ExtractAsync(request);
+
+        Assert.Empty(result.Facts);
+        var discard = Assert.Single(result.Discarded);
+        Assert.Equal("noticed", discard.FactTypeId);
+        Assert.Contains("new physical condition", discard.Reason, StringComparison.Ordinal);
+        Assert.True(
+            discard.Reason.Contains("scrape", StringComparison.Ordinal)
+                || discard.Reason.Contains("bruise", StringComparison.Ordinal),
+            discard.Reason);
+        // The guard is deterministic and runs before the adjudicator: one extraction call, no verdict call.
+        Assert.Equal(1, completion.Calls);
+        Assert.Single(result.Calls);
+    }
+
     private static ExtractionRequest Request(
         bool operatorControl = false,
         bool textureFactType = false,

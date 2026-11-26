@@ -1,0 +1,218 @@
+using DreamGenClone.Domain.RolePlay.Drama.Catalog;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+using DreamGenClone.Infrastructure.RolePlay.Drama.Catalog;
+using DreamGenClone.Tests.Architecture;
+
+namespace DreamGenClone.Tests.RolePlay.Drama.Content;
+
+/// <summary>
+/// The display acts (2026-11-21): Exhibitionism's focus beats and the <c>displayed</c> fact. Each act is a VISUAL display
+/// aimed at the other man, hidden from the husband by the Private channel and the cover precondition; deniability climbs
+/// through committed facts (plain -> deniable -> unmistakable), never through a phase. Nothing here touches him.
+/// </summary>
+public sealed class DisplayContentTests
+{
+    private static readonly string[] Acts =
+    [
+        "display.bend",
+        "display.down-blouse",
+        "display.flash.ass",
+        "display.flash.pussy",
+        "display.flash.tits",
+        "display.kneel",
+        "display.knows-she-does-not",
+        "display.pretends",
+        "display.reach-up",
+        "display.self-touch",
+        "display.unaware",
+        "display.upskirt",
+    ];
+
+    [Fact]
+    public void EveryDisplayAct_IsPresent_WithTheExhibitionTag()
+    {
+        var storylets = Storylets();
+        Assert.Equal(Acts.Length, storylets.Count);
+
+        foreach (var act in Acts)
+        {
+            var payload = storylets[act];
+            Assert.Contains("theme:exhibitionism", payload.Tags);
+            Assert.Contains("content:display", payload.Tags);
+            Assert.Equal("wife", payload.Initiator.Role);
+            Assert.DoesNotContain("content:theme", payload.Tags);
+        }
+    }
+
+    [Fact]
+    public void EveryDisplayAct_WritesTheDisplayedFact_OnThePrivateChannel_WithWhatDeniabilityAndAim()
+    {
+        foreach (var act in Acts)
+        {
+            var payload = Storylets()[act];
+            var effect = Assert.Single(payload.Effects, candidate => candidate.Contains("fact('displayed'", StringComparison.Ordinal));
+
+            Assert.Contains("what: '" + act["display.".Length..] + "'", effect, StringComparison.Ordinal);
+            Assert.Contains("deniability: '", effect, StringComparison.Ordinal);
+            Assert.Contains("aim: '", effect, StringComparison.Ordinal);
+            // Private is the channel that names exactly the wife and the other man; the husband is not a perceiver.
+            Assert.Contains("channel: 'Private'", effect, StringComparison.Ordinal);
+            Assert.Contains("a: wife", effect, StringComparison.Ordinal);
+            Assert.Contains("b: other", effect, StringComparison.Ordinal);
+
+            // Visual only: the act carries no touch fact and the contract forbids physical contact.
+            Assert.DoesNotContain(payload.Effects, candidate => candidate.Contains("forbidden-touch", StringComparison.Ordinal));
+            Assert.DoesNotContain(payload.Checks, check => check.Outcomes.Any(outcome =>
+                outcome.Effects.Any(candidate => candidate.Contains("touch", StringComparison.OrdinalIgnoreCase))));
+            Assert.Contains(
+                payload.Contract.MustNot,
+                clause => clause.Contains("physical contact", StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
+    public void Deniability_IsAStateChain_NotAPhase()
+    {
+        var storylets = Storylets();
+
+        Assert.Equal("plain", Deniability(storylets["display.kneel"]));
+        Assert.Equal("plain", Deniability(storylets["display.reach-up"]));
+        Assert.Equal("deniable", Deniability(storylets["display.down-blouse"]));
+        Assert.Equal("deniable", Deniability(storylets["display.bend"]));
+        Assert.Equal("deniable", Deniability(storylets["display.upskirt"]));
+        Assert.Equal("deniable", Deniability(storylets["display.flash.ass"]));
+        Assert.Equal("deniable", Deniability(storylets["display.unaware"]));
+        Assert.Equal("deniable", Deniability(storylets["display.pretends"]));
+        Assert.Equal("deniable", Deniability(storylets["display.knows-she-does-not"]));
+        Assert.Equal("unmistakable", Deniability(storylets["display.flash.tits"]));
+        Assert.Equal("unmistakable", Deniability(storylets["display.flash.pussy"]));
+        Assert.Equal("unmistakable", Deniability(storylets["display.self-touch"]));
+
+        // A deniable act requires a committed PLAIN display; an unmistakable act requires a committed DENIABLE one.
+        foreach (var act in new[] { "display.down-blouse", "display.bend", "display.upskirt", "display.flash.ass" })
+        {
+            Assert.Contains(
+                "deniability: 'plain'",
+                storylets[act].Preconditions,
+                StringComparison.Ordinal);
+        }
+
+        foreach (var act in new[] { "display.flash.tits", "display.flash.pussy", "display.self-touch" })
+        {
+            Assert.Contains(
+                "deniability: 'deniable'",
+                storylets[act].Preconditions,
+                StringComparison.Ordinal);
+        }
+
+        // The three knowledge variants are deniable too: the first display is still the plain entry.
+        foreach (var act in new[] { "display.unaware", "display.pretends", "display.knows-she-does-not" })
+        {
+            Assert.Contains("deniability: 'plain'", storylets[act].Preconditions, StringComparison.Ordinal);
+        }
+
+        // A plain act has no earlier-display requirement: it is the chain's entry.
+        Assert.DoesNotContain("deniability: '", storylets["display.kneel"].Preconditions, StringComparison.Ordinal);
+        Assert.DoesNotContain("deniability: '", storylets["display.reach-up"].Preconditions, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheThreeKnowledgeVariants_AreExpressibleAndOnlyTheSeeingOnesWriteWatched()
+    {
+        var storylets = Storylets();
+
+        // (i) unaware: his attention is elsewhere and the Private displayed fact never reaches him.
+        var unaware = storylets["display.unaware"];
+        Assert.Contains("agent(husband).disposition.attentiveness <= 39", unaware.Preconditions, StringComparison.Ordinal);
+        Assert.DoesNotContain(unaware.Effects, effect => effect.Contains("fact('watched'", StringComparison.Ordinal));
+        Assert.Contains(unaware.Contract.MustNot, clause => clause.Contains("the husband seeing the display", StringComparison.Ordinal));
+
+        // (ii) pretends: hinges on the existing hides-knows fact and writes watched (he sees, she does not know he saw).
+        var pretends = storylets["display.pretends"];
+        Assert.Contains("exists(fact('hides-knows', {a: husband, b: wife}))", pretends.Preconditions, StringComparison.Ordinal);
+        Assert.Contains(pretends.Effects, effect => effect.Contains(
+            "fact('watched', {a: husband, b: wife}, channel: 'Covert')", StringComparison.Ordinal));
+        Assert.Contains(pretends.Contract.MustNot, clause => clause.Contains("giving any sign", StringComparison.Ordinal));
+        Assert.Contains(pretends.Contract.CovertActions, action => action.ActorRole == "husband");
+
+        // (iii) knows-she-does-not: hinges on the coupling fact, writes watched, and the prose must not tell her.
+        var coupling = storylets["display.knows-she-does-not"];
+        Assert.Contains(
+            "exists(fact('knows-she-does-not', {a: husband, b: wife}))",
+            coupling.Preconditions,
+            StringComparison.Ordinal);
+        Assert.Contains(coupling.Effects, effect => effect.Contains(
+            "fact('watched', {a: husband, b: wife}, channel: 'Covert')", StringComparison.Ordinal));
+        Assert.Contains(coupling.Contract.MustNot, clause => clause.Contains("tells her he is watching", StringComparison.Ordinal));
+        Assert.Contains(coupling.Contract.CovertActions, action => action.ActorRole == "husband");
+
+        // The Covert channel + the husband covert action is exactly "he saw unseen": the wife is not a perceiver.
+        Assert.Contains(coupling.Contract.MustNot, clause => clause.Contains("her behaving as though she knows", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void EveryDisplayAct_IsPromotedByTheExhibitionismBundle_AndReadsHisState()
+    {
+        var storylets = Storylets();
+        foreach (var act in Acts)
+        {
+            var payload = storylets[act];
+            // The interest rises with her exhibitionism tendency and with the other man able to see her (his arousal and
+            // attention), and the cover/privacy reading is the physical half.
+            Assert.Contains("agent(wife).disposition.exhibitionism", payload.Interest, StringComparison.Ordinal);
+            Assert.Contains("agent(other).affect.arousal", payload.Interest, StringComparison.Ordinal);
+            Assert.Contains("dyad(wife, other).concealment", payload.Interest, StringComparison.Ordinal);
+            Assert.Contains("present(husband)", payload.Preconditions, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void TheDisplayedFactType_IsInThePack_WithTheFiveArgs()
+    {
+        var entries = LoadPack();
+        var fact = Assert.Single(entries, entry =>
+            entry.Kind == CatalogKinds.FactType && entry.EntryId == "displayed");
+        var payload = Assert.IsType<FactType>(fact.Payload);
+
+        Assert.Equal(
+            new[] { "a", "b", "what", "deniability", "aim" },
+            payload.Args.Select(arg => arg.Name).ToArray());
+    }
+
+    private static string Deniability(Storylet payload)
+    {
+        var effect = Assert.Single(payload.Effects, candidate => candidate.Contains("fact('displayed'", StringComparison.Ordinal));
+        var marker = "deniability: '";
+        var start = effect.IndexOf(marker, StringComparison.Ordinal) + marker.Length;
+        return effect[start..effect.IndexOf('\'', start)];
+    }
+
+    private static SortedDictionary<string, Storylet> Storylets()
+    {
+        var storylets = new SortedDictionary<string, Storylet>(StringComparer.Ordinal);
+        foreach (var entry in LoadPack())
+        {
+            if (entry.Kind == CatalogKinds.Storylet && entry.Payload is Storylet payload && entry.EntryId.StartsWith("display.", StringComparison.Ordinal))
+            {
+                storylets[entry.EntryId] = payload;
+            }
+        }
+
+        return storylets;
+    }
+
+    private static IReadOnlyList<CatalogEntryPayload> LoadPack()
+    {
+        var packDir = Path.Combine(TestRepositoryRoot.Find(), "content", "drama");
+        var entries = new List<CatalogEntryPayload>();
+        foreach (var file in Directory.EnumerateFiles(packDir, "*.md", SearchOption.AllDirectories)
+                     .Order(StringComparer.Ordinal))
+        {
+            var entry = ContentPackFormat.ReadEntry(File.ReadAllText(file));
+            var payload = PayloadSchemaValidator.Validate(entry.Kind, entry.EntryId, entry.PayloadJson);
+            entries.Add(new CatalogEntryPayload(entry.Kind, entry.EntryId, entry.SourceJson, payload));
+        }
+
+        return entries;
+    }
+}

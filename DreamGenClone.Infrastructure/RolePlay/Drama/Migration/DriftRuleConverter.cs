@@ -116,6 +116,16 @@ public static class DriftRuleConverter
                 "true", "add(dyad(a, b).attraction, 0.5)"),
             Rule("drift.dyad.closeness", DriftOwner.Dyad, "Closeness grows slowly through continued contact.",
                 "true", "add(dyad(a, b).closeness, 0.5)"),
+            // S3 (SCENE-FRAMING DESIGN E.2, D.4): the pair's own noise decays. -25/hour is roughly one three-band step per
+            // 1.3 elapsed story-hours, so a loud act carries for the next beat or two and a couple who stop and LISTEN lose
+            // about 8 points in a 20-minute beat — waiting one beat is not a free reset, waiting three or four is a real
+            // reduction. That is the scale that makes "wait and listen" a beat instead of a formality. It is much faster
+            // than the mood drifts (-2/h arousal, tension) because noise is an ACT, not a feeling: it stops when they stop.
+            // The design's illustrative -120/hour was rejected: it floors the dimension inside a single elapsed hour, so
+            // every gap would produce the same 0 and the band could not move a step at a time.
+            Rule("drift.dyad.noise", DriftOwner.Dyad,
+                "The noise the pair make decays once they stop; a loud room cannot make them quieter than the room.",
+                "true", "add(dyad(a, b).noise, -25)"),
             Rule("drift.couple.satisfaction", DriftOwner.Couple, "A couple's satisfaction drifts down while nothing renews it.",
                 "true", "add(couple(a, b).intimacy.satisfaction(a), -1)", "add(couple(a, b).intimacy.satisfaction(b), -1)"),
         };

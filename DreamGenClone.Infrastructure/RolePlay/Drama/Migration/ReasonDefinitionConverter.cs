@@ -7,8 +7,13 @@ namespace DreamGenClone.Infrastructure.RolePlay.Drama.Migration;
 
 /// <summary>
 /// CP-4 (G): the four reasons to transgress (B-193 section 7.1, CONTENT-S2 section 3.5). A reason has an entry condition,
-/// an exit condition, the facts that advance it, an hourly drift, and the crossing support it lends. Reasons explain a
-/// run; they never script it, and the crossing still needs its own check.
+/// an exit condition, the facts that advance it and an hourly drift. Reasons explain a run; they never script it, and the
+/// crossing still needs its own check.
+/// <para>
+/// 2026-11-23: the <c>crossingSupport</c> expression is gone (operator decision). No runtime read it: the crossing
+/// propensity is the state-driven resistance gate, not a per-reason decimal. The field was removed from the payload, the
+/// model, both validators and the editor, and the four payloads are regenerated without it.
+/// </para>
 /// </summary>
 public static class ReasonDefinitionConverter
 {
@@ -19,8 +24,7 @@ public static class ReasonDefinitionConverter
         string Entry,
         string Exit,
         IReadOnlyList<ReasonProgress> Progress,
-        string DriftPerHour,
-        string CrossingSupport);
+        string DriftPerHour);
 
     private static readonly IReadOnlyList<ReasonSpec> Specs =
     [
@@ -33,8 +37,7 @@ public static class ReasonDefinitionConverter
                 new ReasonProgress("exclusion-felt", null, "5"),
                 new ReasonProgress("shared-pleasure", null, "-8"),
             ],
-            "2",
-            "agent(self).disposition.receptivity >= 50"),
+            "2"),
         new("reason.revenge", "wife",
             "She wants to get back at a husband who strayed first.",
             "agent(self).affect.jealousy >= 5",
@@ -43,8 +46,7 @@ public static class ReasonDefinitionConverter
                 new ReasonProgress("evidence-found", null, "8"),
                 new ReasonProgress("loyalty-reaffirmed", null, "-12"),
             ],
-            "1",
-            "agent(self).affect.jealousy >= 6"),
+            "1"),
         new("reason.curiosity", "wife",
             "She wants to know what it would be like.",
             "agent(self).need.novelty >= 5",
@@ -53,8 +55,7 @@ public static class ReasonDefinitionConverter
                 new ReasonProgress("desire-spoken", null, "6"),
                 new ReasonProgress("wife-desire-other", null, "6"),
             ],
-            "0",
-            "agent(self).disposition.receptivity >= 40"),
+            "0"),
         new("reason.connection", "wife",
             "She is lonely, and it is not really about sex.",
             "agent(self).need.intimacy >= 7",
@@ -64,8 +65,7 @@ public static class ReasonDefinitionConverter
                 new ReasonProgress("shared-pleasure", null, "-10"),
                 new ReasonProgress("intimacy-step", null, "4"),
             ],
-            "1",
-            "agent(self).disposition.receptivity >= 45"),
+            "1"),
     ];
 
     public static async Task<IReadOnlyList<ContentPackEntry>> ConvertAsync(SqliteConnection connection, CancellationToken ct)
@@ -90,8 +90,7 @@ public static class ReasonDefinitionConverter
             Entry: spec.Entry,
             Exit: spec.Exit,
             Progress: spec.Progress,
-            DriftPerHour: spec.DriftPerHour,
-            CrossingSupport: spec.CrossingSupport);
+            DriftPerHour: spec.DriftPerHour);
 
         return new ContentPackEntry(
             CatalogKinds.ReasonDefinition,

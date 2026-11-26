@@ -130,9 +130,10 @@ public static class EngineContentConverter
 
     private static ContentPackEntry Timeframe()
     {
-        // The Party: day 0 early evening (19:00) to day 1 late morning (11:00). The envelope permits lower rungs while
-        // the party fills and the morning arrives and every rung through the night; the points are contiguous so the
-        // envelope covers the whole span (CONTENT-S2 3.9).
+        // The Party: day 0 early evening (19:00) to day 1 late morning (11:00). The night does NOT play to that span end:
+        // its HORIZON is the breakfast slot (07:00), and CompletionCheck closes the night there (D-052/D-053). The span
+        // stays as authored so the intensity envelope keeps the wall-clock boundaries it was calibrated against; the
+        // horizon is scenario data (the `closing`-tagged activity), never a hard-coded minute in the engine.
         var payload = new TimeframeProfile(
             Start: new TimeOfDay(DayIndex: 0, MinuteOfDay: 1140),
             SpanMinutes: 960,
@@ -144,13 +145,19 @@ public static class EngineContentConverter
                 new IntensityEnvelopePoint(FromFraction: 0.5m, ToFraction: 0.8125m, MaxRung: 5),
                 new IntensityEnvelopePoint(FromFraction: 0.8125m, ToFraction: 1m, MaxRung: 2),
             ],
-            HistoryWindow: new HistoryWindow(Steps: 12, Hours: 6));
+            HistoryWindow: new HistoryWindow(Steps: 12, Hours: 6),
+            // STEP 10 (TIME-AND-OCCASIONS §3.2): the Party is ONE chapter — a single night. Declaring it here is what
+            // keeps the day cycle off for this scenario: the engine reads the unit, it does not infer it from the span.
+            ChapterUnit: TimeframeProfile.ChapterUnitNight,
+            Days: 1);
 
         return Entry(
             CatalogKinds.TimeframeProfile,
             TimeframeId,
             "The Party timeframe",
-            "Day 0 early evening (19:00) to day 1 late morning (11:00), closing at the end. The intensity envelope "
+            "Day 0 early evening (19:00) to day 1 late morning (11:00), closing at the end: one night, one chapter. The "
+            + "night's horizon is the breakfast slot (07:00), where the engine takes the closing storylet. The "
+            + "intensity envelope "
             + "permits rungs 1-2 while the party fills, up to 4 through the evening, every rung through the night, and "
             + "back to 1-2 in the morning; it permits and never commands.",
             payload);
@@ -171,13 +178,18 @@ public static class EngineContentConverter
                 new IntensityEnvelopePoint(FromFraction: 0.02m, ToFraction: 0.9m, MaxRung: 5),
                 new IntensityEnvelopePoint(FromFraction: 0.9m, ToFraction: 1m, MaxRung: 3),
             ],
-            HistoryWindow: new HistoryWindow(Steps: 12, Hours: 6));
+            HistoryWindow: new HistoryWindow(Steps: 12, Hours: 6),
+            // STEP 10: fourteen DAYS, so the chapter is the day and the engine closes and opens one per day played. The
+            // day's end is the elapsed-day boundary (09:00, the stay's own starting hour) or the night's bedtime beat.
+            ChapterUnit: TimeframeProfile.ChapterUnitDay,
+            Days: TimeframeProfile.DaysFor(20160));
 
         return Entry(
             CatalogKinds.TimeframeProfile,
             CampgroundTimeframeId,
             "Campground Intimacy timeframe",
-            "Day 0 mid-morning (09:00) across fourteen days of a midsummer stay, offering to extend at the end. The "
+            "Day 0 mid-morning (09:00) across fourteen days of a midsummer stay, offering to extend at the end: fourteen "
+            + "days, and the day is the chapter. The "
             + "intensity envelope permits rungs 1-2 while the stay is still ordinary, every rung through the long middle "
             + "of the stay, and 1-3 as it winds down; it permits and never commands.",
             payload);
@@ -201,7 +213,23 @@ public static class EngineContentConverter
             // a generous ceiling, and the ceiling still catches a runaway prompt.
             SectionBudgets: new SectionBudgets(
                 System: 8000,
-                Self: 6000,
+                // 2026-11-21 night: the self section carries one Intention line per eligible storylet, and the nine
+                // display focus acts add nine legitimate live intentions for the wife. The measured Party night with all
+                // eight tendencies reached 6,012 characters (the old 6,000 ceiling), so the ceiling moves to 7,000; it
+                // is still a runaway guard, not a target.
+                // COHESION STAGE 2 (2026-11-22): the same mechanism, one stage further. The pack now carries 206
+                // storylets and the fourteen new theme focus acts are all character-initiated with an always-true
+                // intention (an act's gate is its precondition, not its drive), so the wife's and the husband's self
+                // sections each carry every one of their beats' intention lines. Measured: the Party prologue position
+                // reached 7,048-7,239 characters with the acts in the pack (7,114 with the scene-opening family too),
+                // over the 7,000 ceiling, and the same overrun appears across the real-pack content suites. 10,000 is
+                // 40% headroom for the next stage's acts and still a runaway guard: a section that doubles again fails.
+                // GROUPED SCENES / THE COLLECTION (2026-11-23): the same mechanism again. The eight group acts and the
+                // six collection acts are all character-initiated with an always-true intention, and the measured
+                // real-pack Party run's self section reached 10,033 (33 over the 10,000 ceiling) on a step whose cast
+                // had the new intentions live. 11,000 keeps the same ~10% headroom over the measured peak and is still
+                // a runaway guard rather than a target.
+                Self: 11000,
                 Location: 2000,
                 History: 12000,
                 Beliefs: 4000,
@@ -212,7 +240,11 @@ public static class EngineContentConverter
                 Format: 1500,
                 // A5-01/A5-02: the SETTING AND TIME section (the setting anchor plus the clock line) is short authored
                 // prose, but it is a section like any other: it gets its own ceiling instead of riding on Location's.
-                Anchor: 800),
+                Anchor: 800,
+                // S2 (SCENE-FRAMING DESIGN E.5): the SCENE FRAME section. The measured scene sections leave room
+                // (SCENE 4,403/8,000; PLACE 459/2,000; PRESENT 2,851/6,000), so 1,600 is ~14% of the scene prompt, and
+                // the section is bounded by construction: eight fields, one header, no prose from the model.
+                Frame: 1600),
             ChannelFormat: new ChannelFormat(PublicTag, CovertTag, PrivateTag),
             ModelSeeds:
             [
@@ -223,13 +255,21 @@ public static class EngineContentConverter
                 new ModelSeed("DramaGenesis", 0.8m, 0.95m, 3000, "None"),
                 new ModelSeed("DramaContentConversion", 0.7m, 0.95m, 4000, "None"),
             ],
-            AutoPlay: new AutoPlay(MaxSteps: 12),
+            // D-052 (2026-11-26): 60, not 12. The auto-play cap is the number of beats one Play run commits before it
+            // stops; with 12 a night could never reach its own horizon. MEASURED on a real night (session
+            // 3a05e13a-21d5-479f-8374-c6d2608cedbe, seed 51, pack 1.6.27): 40 beats advanced the clock to 645 of the
+            // Party's 720-minute horizon — about 16 minutes a beat — so a night needs roughly 45 beats to arrive at
+            // breakfast. 60 leaves margin for slower beats without letting a runaway night play forever.
+            AutoPlay: new AutoPlay(MaxSteps: 60),
             SessionDefaults: new SessionDefaults(
                 TendencyInfluence: 0.5m,
                 CrossingPropensityScale: 1.0m,
                 IntensityFloor: 1,
                 IntensityCeiling: 5,
-                GenesisMode: GenesisMode.Review));
+                GenesisMode: GenesisMode.Review),
+            // D-034/D-045 (2026-11-28): the close goes through the same extractor as the scene. Mirrored here so a
+            // regeneration of the pack cannot silently drop the setting.
+            CloseExtraction: true);
 
         return Entry(
             CatalogKinds.EngineSettings,

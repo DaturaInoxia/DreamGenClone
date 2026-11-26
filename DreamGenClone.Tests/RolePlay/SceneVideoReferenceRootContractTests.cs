@@ -18,6 +18,33 @@ public sealed class SceneVideoReferenceRootContractTests
     private static readonly string ComposerSource = File.ReadAllText(Path.Combine(
         FindRepositoryRoot(), "DreamGenClone.Web", "Components", "Pages", "VideoStudio.razor"));
 
+    private static readonly string ServiceSource = File.ReadAllText(Path.Combine(
+        FindRepositoryRoot(), "DreamGenClone.Web", "Application", "RolePlay", "SceneVideoService.cs"));
+
+    [Fact]
+    public void Composer_ReadsStoredJsonWithTheOptionsTheServiceWrites()
+    {
+        // The service serialises ReferencesJson / LoraStackJson with web defaults (camelCase). A default-options read
+        // is case-SENSITIVE for a positional record's constructor parameters, so it silently produced every reference
+        // with a null file path — and the next save persisted that. Both reloads must use the writer's options.
+        Assert.Contains("CompositionJsonOptions = new(JsonSerializerDefaults.Web)", ComposerSource, StringComparison.Ordinal);
+        Assert.Contains("loaded.ReferencesJson, CompositionJsonOptions", ComposerSource, StringComparison.Ordinal);
+        Assert.Contains("loaded.LoraStackJson, CompositionJsonOptions", ComposerSource, StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            "Deserialize<List<SceneVideoReference>>(loaded.ReferencesJson)",
+            ComposerSource,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Service_RefusesReferencesThatCarryNoStoredFile()
+    {
+        // A pathless reference resolves to nothing at render time, so it is refused at admission and at save instead
+        // of failing the job after the host has already rendered.
+        Assert.Contains("RequireReferenceFiles(request.References)", ServiceSource, StringComparison.Ordinal);
+        Assert.Contains("carry no stored file", ServiceSource, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void RenderingHandler_ReadsEveryReferenceFromTheRootItNames()
     {

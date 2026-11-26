@@ -213,7 +213,11 @@ public sealed class FactReconcilerTests
         var rejected = Assert.Single(result.Rejected);
         Assert.Equal("fact.crossing", rejected.FactTypeId);
         Assert.Single(result.Accepted);
-        Assert.Empty(result.Deviations);
+
+        // SESSION SURVIVAL: the contradiction is journaled as a named deviation at the reconciler; the commit boundary
+        // is what decides whether it fails or commits (the commit-with-deviation rule covers it).
+        var deviation = Assert.Single(result.Deviations);
+        Assert.StartsWith("DRAMA-EXT-010 proseDeviationCommitted: ", deviation.Evidence, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -285,7 +289,12 @@ public sealed class FactReconcilerTests
         Assert.Contains("confession about the ring", violation.Evidence, StringComparison.Ordinal);
         Assert.Single(result.Rejected);
         Assert.Empty(result.Accepted);
-        Assert.Empty(result.Deviations);
+
+        // SESSION SURVIVAL: the contradiction is journaled as a NAMED deviation at the reconciler, so the class is
+        // visible even though the seeded policy accepts Commitment (the real pack's policy) and the step commits.
+        var deviation = Assert.Single(result.Deviations);
+        Assert.StartsWith("DRAMA-VER-002 mustNotDeviatedCommitted: ", deviation.Evidence, StringComparison.Ordinal);
+        Assert.Contains("a confession about the ring", deviation.Evidence, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -546,12 +555,13 @@ public sealed class FactReconcilerTests
     }
 
     /// <summary>
-    /// ITERATION 11, stage 2: the refused-outcome class the plan can absorb. Every rejecting violation must be one of
-    /// these, and the deviation names the code, the refused decision and the prose fragment. Measured driver: four
-    /// sessions in iteration 10 died on exactly this shape after three repair passes.
+    /// SESSION SURVIVAL (2026-11-22): the commit-with-deviation set. Every rejecting violation must be a contradiction
+    /// whose decision the plan already made - the refused outcome, a must-not claim, a reversed check-subject binding or a
+    /// mis-carried confession. The planned-pair rule is the one hard shape: the prose is about a different pair, so the
+    /// plan cannot absorb it, and a set that mixes it with an eligible class commits NOTHING (the mixed-set rule).
     /// </summary>
     [Fact]
-    public void CommittableDeviations_AreOnlyRefusedOutcomeContradictions()
+    public void CommittableDeviations_CoverThePlanDecidedClasses_AndRejectThePairRule()
     {
         var fact = DramaVerifyFixtures.Fact("becky", "fact.crossing", evidence: "her lips came to his");
         var refused = new ProseContradiction(
@@ -559,15 +569,29 @@ public sealed class FactReconcilerTests
             fact,
             CheckId: "kiss",
             RefusedOutcomeId: "falls-flat",
-            MustNotClause: null);
+            MustNotClause: null,
+            Shape: ProseContradictionShape.RefusedOutcome,
+            Beat: "7 ('ladder.2b', step 'step-7')");
         var forbidden = new ProseContradiction(
-            new VerificationViolation("becky", VerificationClass.Crossing, "proseContradiction: mustNot"),
+            new VerificationViolation("becky", VerificationClass.Commitment, "mustNotPresent: no lips meet"),
             fact,
             CheckId: null,
             RefusedOutcomeId: null,
-            MustNotClause: "no lips meet");
+            MustNotClause: "no lips meet",
+            Shape: ProseContradictionShape.MustNotClause,
+            Beat: "7 ('ladder.2b', step 'step-7')",
+            MatchedWords: "lips, meet");
+        var wrongPair = new ProseContradiction(
+            new VerificationViolation("becky", VerificationClass.Disclosure, "proseContradiction: pair"),
+            fact,
+            CheckId: null,
+            RefusedOutcomeId: null,
+            MustNotClause: null,
+            Shape: ProseContradictionShape.PairRule,
+            Beat: "7 ('ladder.2b', step 'step-7')",
+            PlannedPair: "'becky', 'dean'");
 
-        // The refused-outcome shape is absorbable and its evidence carries the code and the fragment.
+        // The refused-outcome shape keeps its shipped code and evidence.
         Assert.True(ProseDeviations.IsRefusedOutcomeShown(refused));
         Assert.False(ProseDeviations.IsRefusedOutcomeShown(forbidden));
         var committable = ProseDeviations.Committable([refused], [refused.Violation]);
@@ -577,9 +601,52 @@ public sealed class FactReconcilerTests
         Assert.Contains("kiss", evidence, StringComparison.Ordinal);
         Assert.Contains("her lips came to his", evidence, StringComparison.Ordinal);
 
-        // A pass that also carries an unabsorbable contradiction is NOT eligible: it keeps today's behaviour.
-        Assert.Empty(ProseDeviations.Committable([refused, forbidden], [refused.Violation, forbidden.Violation]));
-        Assert.Empty(ProseDeviations.Committable([forbidden], [forbidden.Violation]));
+        // SESSION SURVIVAL: a must-not claim is now the same absorbable class, with its own named code and the clause,
+        // matched words and beat named in the evidence.
+        Assert.True(ProseDeviations.IsDeviable(forbidden));
+        var mustNotEvidence = ProseDeviations.Evidence(forbidden);
+        Assert.Contains("DRAMA-VER-002", mustNotEvidence, StringComparison.Ordinal);
+        Assert.Contains("mustNotDeviatedCommitted", mustNotEvidence, StringComparison.Ordinal);
+        Assert.Contains("no lips meet", mustNotEvidence, StringComparison.Ordinal);
+        Assert.Contains("lips, meet", mustNotEvidence, StringComparison.Ordinal);
+        Assert.Contains("ladder.2b", mustNotEvidence, StringComparison.Ordinal);
+
+        // The planned-pair rule is the hard one, and a pass that mixes it with an eligible class keeps failing.
+        Assert.True(ProseDeviations.IsHard(wrongPair));
+        Assert.Null(ProseDeviations.CodeFor(ProseContradictionShape.PairRule));
+        Assert.Empty(ProseDeviations.Committable([refused, wrongPair], [refused.Violation, wrongPair.Violation]));
+        Assert.Empty(ProseDeviations.Committable([forbidden, wrongPair], [forbidden.Violation, wrongPair.Violation]));
+        Assert.Empty(ProseDeviations.Committable([wrongPair], [wrongPair.Violation]));
+    }
+
+    /// <summary>
+    /// The per-session tally classifies each journaled deviation by its named code, so a sweep can report the survival
+    /// classes separately instead of one flat total.
+    /// </summary>
+    [Fact]
+    public void DeviationTally_CountsEachNamedClassAndTheRest()
+    {
+        var counts = ProseDeviations.Tally(
+        [
+            "DRAMA-EXT-010 proseDeviationCommitted: …",
+            "DRAMA-EXT-011 proseContradictionDeviatedCommitted: …",
+            "DRAMA-VER-002 mustNotDeviatedCommitted: …",
+            "DRAMA-VER-002 mustNotDeviatedCommitted: …",
+            "unconfirmedWithheld: the plan decided 'beat=lands' …",
+        ], out var total);
+
+        Assert.Equal(5, total);
+        Assert.Equal(1, counts["DRAMA-EXT-010"]);
+        Assert.Equal(1, counts["DRAMA-EXT-011"]);
+        Assert.Equal(2, counts["DRAMA-VER-002"]);
+        // D-026 (2026-11-28): a labelled string is bucketed by its OWN label now, so "unconfirmedWithheld" gets its own
+        // count instead of disappearing into "other" — a real night showed "other: 176", which told an operator nothing.
+        // Classify (the CODE classifier) is deliberately unchanged: it still answers only for the named codes.
+        Assert.Equal(1, counts["unconfirmedWithheld"]);
+        Assert.Equal(0, counts["other"]);
+        Assert.Equal(ProseDeviationCodes.RefusedOutcome, ProseDeviations.Classify("DRAMA-EXT-010 x"));
+        Assert.Equal("other", ProseDeviations.Classify("proseAddition: x"));
+        Assert.Equal("proseAddition", ProseDeviations.Bucket("proseAddition: x"));
     }
 
     private static SortedDictionary<string, object> PairArgs(string a, string b)

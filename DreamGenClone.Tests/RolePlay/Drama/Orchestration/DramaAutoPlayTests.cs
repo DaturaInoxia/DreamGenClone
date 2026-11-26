@@ -160,6 +160,12 @@ public sealed class DramaAutoPlayTests
         public Task<DramaAutoPlayResult> PlayToEndAsync(string sessionId, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
+        public Task<DramaStepResult> EndSessionAsync(string sessionId, CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
+        public Task<DramaSessionRecord> ResumeAsync(string sessionId, CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
         public Task<DramaStepResult> RetryProseAsync(
             string sessionId,
             int stepIndex,

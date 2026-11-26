@@ -1,6 +1,7 @@
 using System.Text.Json;
 using DreamGenClone.Application.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
 using DreamGenClone.Domain.RolePlay.Drama.State;
@@ -27,8 +28,10 @@ public sealed class ApproachSalienceTests
     private const string BeckyAgent = "4a3e7417-119a-4a86-a1b0-2284f9032d0b";
     private const string DeanAgent = "a9e0782a-137e-4016-8e9c-d99fdc16a94e";
     private const string KenAgent = "e5043e83-e414-4ced-9f79-239623df0ab3";
+    private const string TheoAgent = "other2";
     private const string ScenarioId = "a3f6e87d-a6b0-4161-9888-efec7db35039";
     private const string Approach = "om.opportunity";
+    private const string ShapeStorylet = "test.approach.shape";
 
     [Fact]
     public async Task ApproachBeat_OutranksTheCouplesRoutine_WhileApart_AndStopsCompetingOnceTogether()
@@ -43,6 +46,18 @@ public sealed class ApproachSalienceTests
         Assert.NotEqual(
             afterPrologue.State.Agents[BeckyAgent].LocationId,
             afterPrologue.State.Agents[DeanAgent].LocationId);
+
+        // STEP 1 - THE PARTY AS CONCURRENT ARENAS (2026-11-23): the night now begins with the ARRIVAL beat, which owns the
+        // first ordinary draw (its `content:arrival` reservation) and gathers the three in one room. The state this test
+        // measures is the one AFTER the party began: a shape beat records that the party had gathered and then scattered
+        // them (the wife and the other man in the kitchen, the husband in the hall), which is the live shape the approach
+        // beats exist for.
+        var shape = await harness.Orchestrator.PlayStepAsync(Picked(sessionId, ShapeStorylet));
+        Assert.Equal(DramaStepStatus.Committed, shape.Status);
+        var shaped = await harness.Replayer.ReplayToAsync(sessionId, shape.StepIndex);
+        Assert.NotEqual(
+            shaped.State.Agents[BeckyAgent].LocationId,
+            shaped.State.Agents[DeanAgent].LocationId);
 
         // Step 2: apart, noticed present. The approach must beat every eligible wife/husband routine on salience.
         // The operator picks it here so the salience comparison is deterministic: the selector is a weighted draw, so a
@@ -161,6 +176,22 @@ public sealed class ApproachSalienceTests
             db.Catalog, db.PackState, db.PersistenceOptions, NullLogger<DramaContentSeeder>.Instance);
         await seeder.SeedAsync(packDirectory);
 
+        // STEP 1 - THE PARTY AS CONCURRENT ARENAS: the shape beat this test pins to produce the "party began, then they
+        // scattered" state. `gathered` is the arrival beat's own no-repeat fact, so its presence switches the arrival
+        // reservation off exactly as a real night's arrival would.
+        await SeedStoryletAsync(
+            db,
+            ShapeStorylet,
+            [
+                Move(BeckyAgent, "kitchen"),
+                Move(DeanAgent, "game-room"),
+                Move(KenAgent, "hallway"),
+                "fact('scene-beat', {code: 'world.join-the-party'}, channel: 'Public')",
+                "fact('gathered', {a: '" + BeckyAgent + "', b: '" + DeanAgent + "', c: '" + KenAgent + "'}, "
+                    + "channel: 'Public')",
+                "fact('scene-beat', {code: '" + ShapeStorylet + "'}, channel: 'Public')",
+            ]);
+
         var scenario = new Scenario
         {
             Id = ScenarioId,
@@ -200,4 +231,40 @@ public sealed class ApproachSalienceTests
 
         return (harness, created.SessionId);
     }
+
+    private static string Move(string agentId, string locationId) => $"move('{agentId}', '{locationId}')";
+
+    private static async Task SeedStoryletAsync(DramaTestDb db, string storyletId, IReadOnlyList<string> effects)
+    {
+        var payload = DramaFixtures.MakeStorylet(
+            storyletId,
+            initiatorRole: "wife",
+            roles: [DramaFixtures.Role("wife", order: 0, renders: true)],
+            effects: effects,
+            // The shape beat plays exactly once: its own trace is the no-repeat gate, so the ordinary draw that follows
+            // it cannot re-draw it (a duration cooldown would depend on how far the clock moved).
+            preconditions: $"not exists(fact('scene-beat', {{code: '{storyletId}'}}))",
+            cooldown: new StoryletCooldown(60, null, new StoryletScope()));
+        await db.Catalog.SeedAsync(new DramaCatalogEntry(
+            CatalogKinds.Storylet,
+            storyletId,
+            0,
+            "Global",
+            DramaCatalogStatus.Active,
+            DramaCatalogOrigin.ContentPack,
+            "test-approach-salience",
+            storyletId,
+            "A test beat that stages the live shape.",
+            "[]",
+            JsonSerializer.Serialize(payload.Payload, DramaJson.Options),
+            "hash-Storylet-" + storyletId,
+            DateTime.UtcNow,
+            "seeder:test-approach-salience"));
+    }
+
+    private static DramaStepRequest Picked(string sessionId, string storyletId)
+        => new(
+            sessionId,
+            new SortedDictionary<string, string>(StringComparer.Ordinal),
+            storyletId);
 }

@@ -76,7 +76,11 @@ public sealed class DramaLocationsProjectorTests
         {
             Locations =
             [
-                new LocationDefinition("hallway", "Hallway", null, 10m, ["living-room"], "The spine of the house.", IsDramaOnly: true),
+                new LocationDefinition(
+                    "hallway", "Hallway", null, 10m, ["living-room"], "The spine of the house.",
+                    Surfaces: ["wall", "floor"], UndressLimit: "none", Facilities: [], Sound: "carries",
+                    WalkIn: true, Opportunity: "brief", IsDramaOnly: true),
+                DramaFixtures.Setup().Locations[0],
             ],
         };
 
@@ -84,6 +88,32 @@ public sealed class DramaLocationsProjectorTests
 
         Assert.Equal(2, resolved.Locations.Count);
         Assert.Contains(resolved.Locations, location => location.Id == "hallway" && location.IsDramaOnly);
+    }
+
+    /// <summary>
+    /// 2026-11-21: the resolved setup a session actually runs against must carry the authored OWNER, or the escalation's
+    /// suitability ranking silently falls back to privacy. The measured harness run of the 1.5.3 pack projected every
+    /// place with <c>ownerRole: null</c> and the ladder relocated to the garden — exactly the pre-fix privacy pick.
+    /// </summary>
+    [Fact]
+    public async Task ProjectAsync_CarriesTheAuthoredPlaceOwner()
+    {
+        var scenario = Scenario(
+            Location("loc-guest", "Guest room", "node-guest"),
+            Location("loc-living", "Living", "node-living"));
+        var assets = new[]
+        {
+            Node("node-guest", "Guest room", dramaId: "guest-room", narrative: "Their room."),
+            Node("node-living", "Living", dramaId: "living-room", narrative: "A room."),
+        };
+
+        var resolved = await DramaLocationsProjector.ProjectAsync(
+            scenario,
+            DramaFixtures.Setup(),
+            new StubAssets(assets));
+
+        Assert.Equal("husband-wife", resolved.Locations.Single(location => location.Id == "guest-room").OwnerRole);
+        Assert.Equal("shared", resolved.Locations.Single(location => location.Id == "living-room").OwnerRole);
     }
 
     [Fact]
@@ -96,7 +126,20 @@ public sealed class DramaLocationsProjectorTests
                 hints: LocationPathHint.FullySecludedPrivate | LocationPathHint.SafeSecure),
         };
 
-        var resolved = await DramaLocationsProjector.ProjectAsync(scenario, DramaFixtures.Setup(), new StubAssets(assets));
+        var resolved = await DramaLocationsProjector.ProjectAsync(
+            scenario,
+            DramaFixtures.Setup() with
+            {
+                Locations =
+                [
+                    .. DramaFixtures.Setup().Locations,
+                    new LocationDefinition(
+                        "secret", "Secluded Room", null, 90m, [], "A private room.",
+                        Surfaces: ["bed", "wall", "floor"], UndressLimit: "full", Facilities: ["lock"],
+                        Sound: "quiet", WalkIn: true, Opportunity: "long"),
+                ],
+            },
+            new StubAssets(assets));
 
         Assert.Equal(90m, resolved.Locations[0].Privacy);
     }

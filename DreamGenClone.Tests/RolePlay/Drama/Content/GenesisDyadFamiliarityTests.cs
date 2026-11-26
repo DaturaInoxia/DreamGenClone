@@ -32,7 +32,7 @@ public sealed class GenesisDyadFamiliarityTests
     /// about; <c>origin.husband-best-friend</c> would make every other man familiar too and cannot prove the contrast.
     /// </summary>
     private const string LowFamiliarityProposal = """""
-        {"origins":[{"a":"4a3e7417-119a-4a86-a1b0-2284f9032d0b","b":"a9e0782a-137e-4016-8e9c-d99fdc16a94e","originTypeId":"origin.random-man","rationale":"A stranger who joined the party late."},{"a":"e5043e83-e414-4ced-9f79-239623df0ab3","b":"a9e0782a-137e-4016-8e9c-d99fdc16a94e","originTypeId":"origin.friends-husband","rationale":"Ken counts him a friend."}],"backstory":[],"couples":[],"climate":"A quiet party with one stranger at the door."}
+        {"origins":[{"a":"4a3e7417-119a-4a86-a1b0-2284f9032d0b","b":"a9e0782a-137e-4016-8e9c-d99fdc16a94e","originTypeId":"origin.random-man","rationale":"A stranger who joined the party late."},{"a":"e5043e83-e414-4ced-9f79-239623df0ab3","b":"a9e0782a-137e-4016-8e9c-d99fdc16a94e","originTypeId":"origin.friends-husband","rationale":"Ken counts him a friend."}],"backstory":[],"couples":[],"climate":"A quiet party with a stranger at the door."}
         """"";
 
     [Fact]
@@ -69,6 +69,45 @@ public sealed class GenesisDyadFamiliarityTests
         var marriage = seed.Couples.Single(couple => couple.A == BeckyAgent && couple.B == KenAgent);
         Assert.InRange(husbandFamiliarity, 93m, 100m);
         Assert.False(string.IsNullOrWhiteSpace(marriage.MarriagePresetRef));
+    }
+
+    /// <summary>
+    /// D-018/D-024 (2026-11-28): the marriage dyad's TRUST and CLOSENESS were seeded at 0 in every dyad, the couple's
+    /// included, so a pair who have been together for years read as two people who do not trust each other — and
+    /// <c>GenesisAttraction</c> multiplies a spouse's response by exactly those two dimensions. The marriage preset authors
+    /// no trust range, so both are DERIVED from the preset's own love, commitment and resentment, the same way familiarity
+    /// is; they are SYMMETRIC (the mean of the spouses' values, stored in both directions), which is also the answer D-019
+    /// asks for about which dyad dimensions are symmetric.
+    /// </summary>
+    [Fact]
+    public async Task TheParty_MarriageHasTrustAndCloseness_AndBothReadTheSameInBothIdOrders()
+    {
+        await using var db = await DramaTestDb.CreateAsync();
+        var input = await LoadPartyInputAsync(db);
+        var proposal = GenesisProposalParser.Parse(LowFamiliarityProposal, out var error);
+        Assert.Null(error);
+        Assert.NotNull(proposal);
+
+        var seed = GenesisSeedAssembler.Apply(input, GenesisDraftBuilder.Build(input), proposal!, []);
+        var state = GenesisStateBuilder.BuildState(seed, 1140, input.Setup);
+        var view = DramaFixtures.View(state);
+
+        foreach (var dimension in new[] { "trust", "closeness" })
+        {
+            var husbandReads = view.DyadDimension(KenAgent, BeckyAgent, dimension);
+            var wifeReads = view.DyadDimension(BeckyAgent, KenAgent, dimension);
+
+            Assert.True(husbandReads > 0m, $"the marriage's {dimension} is {husbandReads}; a marriage is not a zero");
+            Assert.Equal(husbandReads, wifeReads);
+            Assert.InRange(husbandReads, 0m, 100m);
+        }
+
+        // The authorship is the RULE over the preset, not the preset itself: provenance says so, so a reader can tell a
+        // derived value from an authored one.
+        Assert.Contains(
+            seed.Provenance,
+            pair => pair.Key.EndsWith(".dimensions.trust", StringComparison.Ordinal)
+                && pair.Value.Source == GenesisSource.Rule);
     }
 
     private static async Task<GenesisInput> LoadPartyInputAsync(DramaTestDb db)

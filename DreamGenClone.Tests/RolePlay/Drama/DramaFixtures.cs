@@ -21,8 +21,48 @@ internal static class DramaFixtures
         [],
         null,
         [
-            new LocationDefinition("living-room", "Living room", null, 40m, [], "A long low room with the good sofa at one end."),
-            new LocationDefinition("kitchen", "Kitchen", null, 15m, [], "Bright, tiled, bottles in ranks on the counter."),
+            new LocationDefinition(
+                "living-room",
+                "Living room",
+                null,
+                40m,
+                [],
+                "A long low room with the good sofa at one end.",
+                Surfaces: ["floor", "seat", "wall"],
+                UndressLimit: "partial",
+                Facilities: [],
+                Sound: "muffled",
+                WalkIn: true,
+                Opportunity: "some",
+                OwnerRole: "shared"),
+            new LocationDefinition(
+                "kitchen",
+                "Kitchen",
+                null,
+                15m,
+                [],
+                "Bright, tiled, bottles in ranks on the counter.",
+                Surfaces: ["counter", "floor", "wall"],
+                UndressLimit: "none",
+                Facilities: ["water"],
+                Sound: "carries",
+                WalkIn: true,
+                Opportunity: "brief",
+                OwnerRole: "shared"),
+            new LocationDefinition(
+                "guest-room",
+                "Guest room",
+                null,
+                75m,
+                [],
+                "A low double bed and a window that sticks.",
+                Surfaces: ["bed", "wall", "floor", "seat"],
+                UndressLimit: "full",
+                Facilities: ["mirror", "lock"],
+                Sound: "muffled",
+                WalkIn: true,
+                Opportunity: "long",
+                OwnerRole: "husband-wife"),
         ],
         [],
         [],
@@ -33,7 +73,26 @@ internal static class DramaFixtures
         new ScenarioPremise(
             "A small party of friends and co-workers, staying the night.",
             "A house with a garden and a hot tub.",
-            "An evening, a night, and a morning."));
+            "An evening, a night, and a morning."),
+        Environments:
+        [
+            new ScenarioEnvironment("party", "The party", "high", "critical", "long", "true"),
+        ],
+        DefaultEnvironmentId: "party");
+
+    /// <summary>
+    /// S2: the three pacing budgets every catalog a step runs against needs. They are the shipped authored values
+    /// (PacingBudgetConverter), reproduced here because a fixture catalog is built in memory rather than from the pack.
+    /// </summary>
+    internal static IReadOnlyList<(string Id, PacingBudget Payload)> PacingBudgets() =>
+    [
+        ("pacing.collapse", new PacingBudget(
+            DramaGranularity.Collapse, new BeatRange(1, 2), new BeatRange(4, 8), PacingDensity.Summary, 0.5m)),
+        ("pacing.normal", new PacingBudget(
+            DramaGranularity.Normal, new BeatRange(4, 8), new BeatRange(2, 3), PacingDensity.Scene, 1.0m)),
+        ("pacing.playout", new PacingBudget(
+            DramaGranularity.PlayOut, new BeatRange(8, 32), new BeatRange(1, 1), PacingDensity.Scene, 0.75m)),
+    ];
 
     internal const string ScenarioId = "the-party";
     internal const string LivingRoom = "living-room";
@@ -58,12 +117,77 @@ internal static class DramaFixtures
             ["affect.arousal"] = arousal,
             ["affect.guilt"] = 0m,
             ["affect.tension"] = 0m,
+            // REFUSAL-WEAR & NEGLECT-CRACK (2026-11-22): the refusal's cost reads and writes thrill (+3), so every fixture
+            // agent carries it. Genesis seeds it from the `seed.affect.thrill` rule in a real session; 0 keeps every
+            // fixture's behaviour unchanged.
+            ["affect.thrill"] = 0m,
             ["affect.confidence"] = 0m,
             ["disposition.impulsivity"] = 30m,
             // The resistance pair the crossing gate reads (the ladder and the temptation both read it): 30 + 40 averages
             // 0.35, i.e. below the gate's low band, so a fixture wife's resistance is OPEN unless a test says otherwise.
             ["disposition.boundaryFirmness"] = 30m,
             ["disposition.conscience"] = 40m,
+            // HUSBAND-DISPOSITION (2026-11-21): the humiliate.* beats read her assertiveness in the intention (one role is
+            // bound there); it exists on every fixture agent so that read is total. A neutral value keeps the fixture wife
+            // able to WANT a humiliation beat without any dimension being absent; the beat is still gated on the husband's
+            // band, which the fixture husband does not have (0).
+            ["disposition.assertiveness"] = 50m,
+            // HUSBAND-DISPOSITION (2026-11-21): the two husband-side readings exist on every fixture agent so that a CEL
+            // read of them (the facilitate.* preconditions / intentions, the humiliate.* gates) is total. Zero keeps a
+            // fixture husband OUT of both families — a fixture is not a session, and the beats must not appear in tests
+            // that never asked for them.
+            ["disposition.humiliation"] = 0m,
+            ["disposition.encouragement"] = 0m,
+            // REFUSAL-WEAR & NEGLECT-CRACK (2026-11-22): the two engine accumulators exist on every fixture agent so a
+            // CEL read of the gate's neglect term is total, and 0 keeps every fixture's gate exactly where it was before
+            // the mechanism existed — a fixture is not a night of neglect.
+            ["need.attentionDeficit"] = 0m,
+            ["refusalBump"] = 0m,
+            // THE CHEATING GRADIENT (2026-11-23): the highest betrayal weight committed, read by the confession/discovery
+            // contracts and written by the commit-stage pass. 0 on every fixture, so no fixture's night has a betrayal
+            // until a test writes one.
+            ["betrayalGravity"] = 0m,
+            // EMERGENT-SELECTION / HUSBAND-KNOWLEDGE (2026-11-23): the spark formulas and the acceptance ladder read a
+            // whole husband/wife state, and a fixture that omitted a dimension would make the read throw rather than
+            // read low. These are neutral values: an inattentive-enough husband (attentiveness 20) so a theme spark has
+            // a husband half, and a husband with no jealousy/compersion/voyeurism so no facilitate family is switched on
+            // by the fixture itself.
+            ["disposition.attentiveness"] = 20m,
+            ["disposition.perceptiveness"] = 40m,
+            ["disposition.jealousy"] = 0m,
+            ["disposition.compersion"] = 0m,
+            ["disposition.voyeurism"] = 20m,
+            ["disposition.discretion"] = 50m,
+            ["disposition.selfRegard"] = 50m,
+            ["disposition.exhibitionism"] = 0m,
+            ["disposition.receptivity"] = 40m,
+            ["disposition.warmth"] = 50m,
+            ["disposition.riskTolerance"] = 30m,
+            ["disposition.manipulativeness"] = 30m,
+            ["disposition.acceptance"] = 0m,
+            // AWAKENING COMPLETE (2026-11-23): theme 5's three readings exist on every fixture agent so a CEL read of them
+            // (the awakening acts' gates, the drift's writes, the spark's standards term) is total. 50 is the middle of
+            // each band: a fixture wife is neither only-certain-men nor anyone, and neither low nor high need — no
+            // awakening act is switched on by the fixture itself.
+            ["disposition.standards"] = 50m,
+            ["need.climax"] = 50m,
+            ["need.toGive"] = 50m,
+            // AWAKENING COMPLETE: the awakening spark's "skilled lover" term reads the other man's two technique numbers
+            // (genesis projects both for every agent). A neutral 50 is a competent lover, not a superlative one.
+            ["sex.oralSkill"] = 50m,
+            ["sex.sexualConfidence"] = 50m,
+            // The finish and shared-pleasure effects (and the bookkeeping pass) read these on whichever agent the fact
+            // names; genesis projects/seeds every one for every cast member, so the fixture is total for them too.
+            ["sex.libido"] = 50m,
+            ["sex.ejaculationIntensity"] = 50m,
+            ["memory.lastFinishIntensity"] = 0m,
+            ["disposition.impulseControl"] = 50m,
+            ["affect.intoxication"] = 0m,
+            // STEP 1 - THE PARTY AS CONCURRENT ARENAS (2026-11-23): the movement beats read how sociable a man is (does
+            // he take the card table, does he stay in the conversation). A fixture that omitted it would make the read
+            // throw rather than read low; 50 keeps both beats reachable from a default fixture, exactly as the dimension's
+            // authored mean does in a real genesis seed.
+            ["disposition.sociability"] = 50m,
         };
 
         return new AgentRuntime(
@@ -98,6 +222,13 @@ internal static class DramaFixtures
             {
                 ["trust"] = trust,
                 ["attraction"] = attraction,
+                // STAG COMPLETE (2026-11-23): the stag spark's wife half reads the MARRIAGE dyad's own `love`. The
+                // fixture dyad carries it so a fixture that binds the husband to a dyad is total (a missing dimension is a
+                // CEL runtime error, not a low score); genesis seeds `love` from the marriage preset in every session.
+                ["love"] = 40m,
+                // REFUSAL-WEAR (2026-11-22): the pair's wear exists on every fixture dyad (the gate reads it) and is 0,
+                // so no fixture's gate moves until a test writes a refusal.
+                ["refusalWear"] = 0m,
             });
 
     internal static CoupleRuntime Couple(string a, string b, decimal frequency = 30m)
@@ -140,13 +271,17 @@ internal static class DramaFixtures
     internal static TimeframeProfile Timeframe(
         int startMinuteOfDay = 1140,
         int spanMinutes = 900,
-        IReadOnlyList<IntensityEnvelopePoint>? envelope = null)
+        IReadOnlyList<IntensityEnvelopePoint>? envelope = null,
+        string chapterUnit = TimeframeProfile.ChapterUnitNight)
         => new(
             new TimeOfDay(0, startMinuteOfDay),
             spanMinutes,
             EndBehavior.Close,
             envelope ?? [new IntensityEnvelopePoint(0m, 1m, 5)],
-            new HistoryWindow(12, 6));
+            new HistoryWindow(12, 6),
+            chapterUnit,
+            // STEP 10: the fixture declares the same chapter count the payload schema requires (a 'night' unit is one).
+            TimeframeProfile.DaysFor(spanMinutes));
 
     internal static TempoBounds Tempo(TempoMode mode = TempoMode.Scene, int minWords = 200, int maxWords = 400)
         => new(mode, new WordRange(minWords, maxWords));
@@ -277,7 +412,8 @@ internal static class DramaFixtures
         string tempo = "tempo.steady",
         int version = 1,
         string? location = null,
-        string? relocation = null)
+        string? relocation = null,
+        bool dayEnd = false)
         => new(
             id,
             version,
@@ -301,7 +437,9 @@ internal static class DramaFixtures
                 Milestones: milestones ?? [],
                 ClosesBasins: closesBasins,
                 Location: location,
-                Relocation: relocation));
+                Relocation: relocation,
+                // STEP 10: the night-closing declaration, absent on every beat that does not declare it.
+                DayEnd: dayEnd ? true : null));
 
     internal static StoryletRole Role(string name, string eligibility = "true", bool renders = true, int order = 0)
         => new(name, eligibility, renders, order);
@@ -334,8 +472,10 @@ internal static class DramaFixtures
         BoundaryScope? scope = null,
         IReadOnlyList<string>? tags = null,
         string? predicate = null,
-        IReadOnlyList<string>? lexicon = null)
-        => new(id, new BoundaryRule(scope ?? new GlobalBoundaryScope(), kind, tags, predicate, lexicon));
+        IReadOnlyList<string>? lexicon = null,
+        string? clause = null,
+        string? sex = null)
+        => new(id, new BoundaryRule(scope ?? new GlobalBoundaryScope(), kind, tags, predicate, lexicon, clause, sex));
 
     internal static FactTypeEntry MakeFactType(
         string id,

@@ -350,7 +350,7 @@ ArcRecognizer {
   roles: { name: string, eligibility: Cel<bool> }[]
   milestones: { id: string, label: string, repeatable: bool, factPattern: Cel<bool> }[]
   episode?: { start: string /*milestone id*/, end: Cel<bool> }                    // re-entrant episodes
-  basins: { id: string, label: string, ending: string /*O-15 ending id*/, predicate: Cel<bool>, closingTags: string[] }[]   // >= 2
+  basins: { id: string, label: string, ending: string /*O-15 ending id*/, predicate: Cel<bool>, closingTags: string[], ambient?: bool }[]   // >= 2; ambient defaults false (terminal)
   unnamedBasin: { label: string, closingTags: string[] }                          // required (O-15)
 }
 
@@ -359,7 +359,8 @@ ReasonDefinition {
   entry: Cel<bool>, exit: Cel<bool>                   // different predicates = hysteresis (A-24)
   progress: { factTypeId: string, condition?: Cel<bool>, amount: Cel<decimal> }[]
   driftPerHour?: Cel<decimal>
-  crossingSupport: Cel<decimal>                       // 0..1, read by crossing propensities while active
+  // 2026-11-23: `crossingSupport` is REMOVED. No runtime read it (crossing propensity is the state-driven resistance
+  // gate), so the field was dead config; the operator deleted it rather than keep a mechanism the engine does not have.
 }
 
 DriftRule {

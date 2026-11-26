@@ -21,11 +21,13 @@ namespace DreamGenClone.Web.Application.RolePlay.Drama.Journal;
 /// the scene render produced none), its covert segments, and its private monologue — attributed to that character.
 /// </para>
 /// </summary>
-public sealed record TranscriptLine(string? ClockLabel, string? Granularity, TranscriptEntry? Entry)
+public sealed record TranscriptLine(string? ClockLabel, string? Granularity, TranscriptEntry? Entry, int? StepIndex = null)
 {
-    public static TranscriptLine ForMarker(string clockLabel, string? granularity) => new(clockLabel, granularity, null);
+    public static TranscriptLine ForMarker(string clockLabel, string? granularity, int stepIndex)
+        => new(clockLabel, granularity, null, stepIndex);
 
-    public static TranscriptLine ForEntry(TranscriptEntry entry) => new(null, null, entry);
+    public static TranscriptLine ForEntry(TranscriptEntry entry, int stepIndex)
+        => new(null, null, entry, stepIndex);
 }
 
 /// <summary>The journal-to-transcript projection the Drama workspace renders.</summary>
@@ -63,7 +65,8 @@ public static class DramaTranscriptBuilder
             var clockEnd = RequireClockEnd(step);
             lines.Add(TranscriptLine.ForMarker(
                 FormatInstant(WorldAdvancer.InstantOf(timeframe, new WorldClock(clockEnd))),
-                GranularityLabel(step.InputJson)));
+                GranularityLabel(step.InputJson),
+                step.StepIndex));
 
             var rendersJson = step.RendersJson;
             if (rendersJson is null)
@@ -73,6 +76,19 @@ public static class DramaTranscriptBuilder
                     throw new DramaConfigurationException(
                         "DRAMA-JRN-001",
                         $"Committed Moment step {step.StepIndex} has no RendersJson.");
+                }
+
+                // STEP 11 — THE CHOOSER: a PASSED activity is one sentence and no positions. It is prose the reader sees
+                // (the montage the beat chose instead of a scene), so it becomes the step's narrative entry; a SKIP wrote
+                // none and leaves only the clock marker.
+                if (step.Kind == DramaStepKind.Montage
+                    && plan.ArenaChoice?.Card.Prose is { Length: > 0 } sentence)
+                {
+                    lines.Add(TranscriptLine.ForEntry(new TranscriptEntry(
+                        $"{step.StepIndex}:narrative",
+                        NarrativeActorName,
+                        TranscriptEntryKind.Narrative,
+                        [new TranscriptSegment(sentence, TranscriptSegmentStyle.Normal)]), step.StepIndex));
                 }
 
                 continue;
@@ -91,7 +107,7 @@ public static class DramaTranscriptBuilder
                     $"{step.StepIndex}:narrative",
                     NarrativeActorName,
                     TranscriptEntryKind.Narrative,
-                    [new TranscriptSegment(narrative, TranscriptSegmentStyle.Normal)])));
+                    [new TranscriptSegment(narrative, TranscriptSegmentStyle.Normal)]), step.StepIndex));
                 hasReaderText = true;
             }
 
@@ -120,7 +136,7 @@ public static class DramaTranscriptBuilder
                     $"{step.StepIndex}:{position.AgentId}",
                     agent.DisplayName,
                     kind,
-                    segments)));
+                    segments), step.StepIndex));
                 hasReaderText = true;
             }
 
@@ -154,6 +170,25 @@ public static class DramaTranscriptBuilder
 
         var clockEnd = RequireClockEnd(committedSteps[^1]);
         return FormatInstant(WorldAdvancer.InstantOf(timeframe, new WorldClock(clockEnd)));
+    }
+
+    /// <summary>
+    /// The step's world-time span, each instant formatted the way the transcript's clock markers format one: "Day N,
+    /// HH:MM → Day N, HH:MM". A step whose ClockStart was not journaled shows its end alone — the honest reading of what
+    /// the step recorded, not a substituted value. The workspace's step details popup shows it beside the step's ids.
+    /// </summary>
+    public static string ClockSpan(DramaStepRecord step, TimeframeProfile timeframe)
+    {
+        ArgumentNullException.ThrowIfNull(step);
+        ArgumentNullException.ThrowIfNull(timeframe);
+
+        var end = FormatInstant(WorldAdvancer.InstantOf(timeframe, new WorldClock(RequireClockEnd(step))));
+        if (step.ClockStart is not { } start)
+        {
+            return end;
+        }
+
+        return FormatInstant(WorldAdvancer.InstantOf(timeframe, new WorldClock(start))) + " → " + end;
     }
 
     /// <summary>

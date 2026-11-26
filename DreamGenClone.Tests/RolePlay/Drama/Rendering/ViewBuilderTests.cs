@@ -22,6 +22,36 @@ public sealed class ViewBuilderTests
     };
 
     [Fact]
+    public void Displayed_PrivateFact_IsPerceivedByTheWifeAndOtherMan_NotTheHusband()
+    {
+        // The display act's fact names exactly the wife and the other man on the Private channel. Private perceivers are
+        // the agents its args name, so the husband present in the same room has no line for it: he is blind to the act
+        // while the other man's view carries it.
+        var state = PartyState(stepIndex: 2, clockMinute: 300);
+        var displayed = FactAt(
+            "f-display",
+            "displayed",
+            FactChannels.Private,
+            clockMinute: 295,
+            stepIndex: 2,
+            ("a", "becky"),
+            ("b", "dean"),
+            ("what", "flash.tits"),
+            ("deniability", "unmistakable"),
+            ("aim", "direct"));
+
+        var views = Build(state, [Position("becky"), Position("dean"), Position("ken")], [displayed]);
+
+        var becky = views.Single(view => view.AgentId == "becky");
+        var dean = views.Single(view => view.AgentId == "dean");
+        var ken = views.Single(view => view.AgentId == "ken");
+
+        Assert.Contains(becky.PerceivedHistory, segment => IsFact(segment, "f-display"));
+        Assert.Contains(dean.PerceivedHistory, segment => IsFact(segment, "f-display"));
+        Assert.DoesNotContain(ken.PerceivedHistory, segment => IsFact(segment, "f-display"));
+    }
+
+    [Fact]
     public void Covert_IsAbsentFromANonNoticingObserversView()
     {
         var state = PartyState(stepIndex: 2, clockMinute: 300);
@@ -320,6 +350,69 @@ public sealed class ViewBuilderTests
 
         // The thought he had in the kitchen is memory, not a second present location; it stays in the history.
         Assert.Contains(dean.PerceivedHistory, segment => IsFact(segment, "f-dean-kitchen"));
+    }
+
+    /// <summary>
+    /// S4b (2026-11-20): the cover-change is a ROOM-VISIBLE event while the cover itself stays private. A concealed
+    /// watcher in the room sees them go under the table (the Public `cover-change` is in his history) and still cannot
+    /// see them under it (the Private `cover` is not his, and the pair are absent from his PRESENT). That is the
+    /// near-miss hook, without making the pair's cover transparent.
+    /// </summary>
+    [Fact]
+    public void AConcealedWatcher_SeesTheCoverTaken_ButNotThePairUnderIt()
+    {
+        var concealed = FactAt(
+            "f-concealed",
+            "concealed",
+            FactChannels.Private,
+            clockMinute: 280,
+            stepIndex: 2,
+            ("agent", "ken"),
+            ("cover", "dark"));
+        var cover = FactAt(
+            "f-cover",
+            "cover",
+            FactChannels.Private,
+            clockMinute: 290,
+            stepIndex: 3,
+            ("a", "becky"),
+            ("b", "dean"),
+            ("kind", "table"));
+        var coverChange = FactAt(
+            "f-cover-change",
+            "cover-change",
+            FactChannels.Public,
+            clockMinute: 290,
+            stepIndex: 3,
+            ("a", "becky"),
+            ("b", "dean"),
+            ("to", "table"),
+            ("how", "taken"));
+
+        var state = DramaFixtures.State(
+            agents:
+            [
+                DramaFixtures.Agent("becky", "wife"),
+                DramaFixtures.Agent("dean", "other"),
+                DramaFixtures.Agent("ken", "husband"),
+            ],
+            facts: [concealed, cover, coverChange],
+            stepIndex: 3,
+            clockMinute: 300);
+
+        var views = Build(state, [Position("ken"), Position("becky")], []);
+        var ken = views.Single(view => view.AgentId == "ken");
+        var becky = views.Single(view => view.AgentId == "becky");
+
+        // He sees the cover taken...
+        Assert.Contains(ken.PerceivedHistory, segment => IsFact(segment, "f-cover-change"));
+        // ...but not the fact of the cover, and neither of the pair is in his PRESENT while it holds.
+        Assert.DoesNotContain(ken.PerceivedHistory, segment => IsFact(segment, "f-cover"));
+        Assert.DoesNotContain(ken.Present, present => present.AgentId == "becky" || present.AgentId == "dean");
+
+        // The pair's own PRESENT stays clean: Becky is with Dean under the cover, and the concealed watcher is not named.
+        Assert.Contains(becky.Present, present => present.AgentId == "dean");
+        Assert.DoesNotContain(becky.Present, present => present.AgentId == "ken");
     }
 
     private static IReadOnlyList<ActorView> Build(

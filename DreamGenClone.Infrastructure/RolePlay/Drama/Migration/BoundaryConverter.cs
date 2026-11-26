@@ -21,6 +21,54 @@ public static class BoundaryConverter
 {
     private const string NoSameSexEntryId = "boundary.no-same-sex";
 
+    /// <summary>
+    /// BOUNDARY-PROSE (2026-11-22): the no-same-sex rule's concrete must-not clause. The tag filter only blocks
+    /// storylets carrying the tag; this is the half the WRITER is told and the verifier/extraction match. One constant,
+    /// written into every same-sex rule's payload, so the shipped rule and an operator's "gay" deal-breaker state the
+    /// same prohibition in the same words.
+    /// </summary>
+    private const string SameSexClause =
+        "any contact or kiss between two men; a man's mouth on another man's mouth or body";
+
+    /// <summary>
+    /// BOUNDARY-PROSE (2026-11-22): the concrete contact constructions the deterministic matcher flags when two men are
+    /// the participants. Bare body-part nouns and bare touch verbs are deliberately absent: "a man's mouth" in a
+    /// non-contact sentence and a platonic "hand on the shoulder" are permitted by the rule's own description, so only an
+    /// intimate contact construction counts. Verb forms are listed explicitly (the payload is data, not a stemmer).
+    /// </summary>
+    private static readonly IReadOnlyList<string> SameSexLexicon =
+    [
+        "kiss", "kissed", "kisses", "kissing",
+        "mouth on", "mouth against", "mouth met", "mouths met",
+        "lips on", "lips against", "lips met", "lips pressed",
+        "tongue on", "tongue against", "tongues met",
+        "caress", "caressed", "fondle", "fondled", "grope", "groped", "groping",
+        "ground against",
+    ];
+
+    /// <summary>Whether a rule is the no-same-sex prohibition, from its name/keywords (the free-form and catalog paths).</summary>
+    private static bool IsSameSex(params string?[] values)
+    {
+        foreach (var value in values)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                continue;
+            }
+
+            var normalized = value.Trim().ToLowerInvariant();
+            if (normalized.Contains("same-sex", StringComparison.Ordinal)
+                || normalized.Contains("same sex", StringComparison.Ordinal)
+                || normalized.Contains("gay", StringComparison.Ordinal)
+                || normalized.Contains("homosexual", StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public static async Task<IReadOnlyList<ContentPackEntry>> ConvertAsync(SqliteConnection connection, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(connection);
@@ -45,7 +93,9 @@ public static class BoundaryConverter
             BoundaryKind.Tag,
             Tags: ["same-sex"],
             Predicate: null,
-            Lexicon: null);
+            Lexicon: SameSexLexicon,
+            Clause: SameSexClause,
+            Sex: BoundaryRule.SameSex);
 
         return new ContentPackEntry(
             CatalogKinds.BoundaryRule,
@@ -74,12 +124,17 @@ public static class BoundaryConverter
                 var freeDescription = string.IsNullOrWhiteSpace(preference.Description)
                     ? $"Hard deal-breaker '{preference.Name}' (blocked content tags: {freeSlug})."
                     : preference.Description;
+                // BOUNDARY-PROSE (2026-11-22): a free-form same-sex/gay deal-breaker is the SAME prohibition as the
+                // primer rule, so it carries the same clause, lexicon and pair constraint; the tag filter stays as it was.
+                var freeSameSex = IsSameSex(preference.Name, preference.Description, freeSlug);
                 var freePayload = new BoundaryRule(
                     new GlobalBoundaryScope(),
                     BoundaryKind.Tag,
                     Tags: freeTags,
                     Predicate: null,
-                    Lexicon: null);
+                    Lexicon: freeSameSex ? SameSexLexicon : null,
+                    Clause: freeSameSex ? SameSexClause : null,
+                    Sex: freeSameSex ? BoundaryRule.SameSex : null);
                 entries.Add(new ContentPackEntry(
                     CatalogKinds.BoundaryRule,
                     $"boundary.deal-breaker.{freeSlug}",
@@ -105,12 +160,16 @@ public static class BoundaryConverter
                     $"BoundaryConverter: ThemeCatalog#{entry.Id} ('{entry.Label}') has no keywords for the HardDealBreaker boundary.");
             }
 
+            // BOUNDARY-PROSE (2026-11-22): the same prohibition when the catalog row names the same-sex theme.
+            var catalogSameSex = IsSameSex(preference.Name, preference.Description, entry.Label, string.Join(" ", entry.Keywords));
             var payload = new BoundaryRule(
                 new GlobalBoundaryScope(),
                 BoundaryKind.Tag,
                 Tags: entry.Keywords,
                 Predicate: null,
-                Lexicon: null);
+                Lexicon: catalogSameSex ? SameSexLexicon : null,
+                Clause: catalogSameSex ? SameSexClause : null,
+                Sex: catalogSameSex ? BoundaryRule.SameSex : null);
 
             string description;
             if (string.IsNullOrWhiteSpace(preference.Description))

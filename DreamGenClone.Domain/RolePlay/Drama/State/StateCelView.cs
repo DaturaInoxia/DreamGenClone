@@ -46,6 +46,8 @@ public sealed class StateCelView : ICelState
 
     public int ClockMinute => _state.Clock.Minute;
 
+    public int StepIndex => _state.StepIndex;
+
     public decimal AgentDimension(string agentId, string dimension)
     {
         var agent = RequireAgent(agentId);
@@ -66,6 +68,32 @@ public sealed class StateCelView : ICelState
         }
 
         return value;
+    }
+
+    /// <summary>MULTIPLE OTHER MEN: the non-throwing dyad read for the selector's binding preference.</summary>
+    public bool TryDyadDimension(string a, string b, string dimension, out decimal value)
+    {
+        if (DimensionRegistry.IsSymmetricDyadDimension(dimension)
+            && _state.Dyads.TryGetValue(CoupleKey(a, b), out var ordered)
+            && ordered.Dims.TryGetValue(dimension, out value))
+        {
+            return true;
+        }
+
+        if (_state.Dyads.TryGetValue($"{a}|{b}", out var directed)
+            && directed.Dims.TryGetValue(dimension, out value))
+        {
+            return true;
+        }
+
+        if (_state.Dyads.TryGetValue($"{b}|{a}", out var reversed)
+            && reversed.Dims.TryGetValue(dimension, out value))
+        {
+            return true;
+        }
+
+        value = 0m;
+        return false;
     }
 
     public object CoupleItem(string a, string b, string item, string? partner)
@@ -215,6 +243,8 @@ public sealed class StateCelView : ICelState
 
         return matches;
     }
+
+    public IReadOnlyList<Fact> AllFacts() => _state.Facts;
 
     public bool IsPresent(string agentId) => _state.Agents.TryGetValue(agentId, out var agent) && agent.LocationId is not null;
 

@@ -13,7 +13,9 @@
     B-170 T-S2-55 / EDITORS-S2 section 4.2: the engine choice and the Drama session step. The engine choice is required and
     starts unselected (nothing is preselected). With Drama chosen, the Drama step is pre-filled from the scenario's
     ScenarioSetup and EngineSettings.sessionDefaults and every value shows its source (A-20): Scenario, Engine default, or
-    Your choice once the operator changes it. A scenario whose setup is missing or invalid blocks creation with the named
+    Your choice once the operator changes it. The step also offers each character's personality and sexual-self preset;
+    a chosen preset is recorded on the session and applied when the genesis draft is built, so the next step shows the
+    values it derives. A scenario whose setup is missing or invalid blocks creation with the named
     diagnostic and a link to the scenario editor's Drama card. The legacy wizard is untouched: this component only offers
     the engine cards and, for Drama, the session it writes before the genesis review (T-S2-56).
 *@
@@ -115,22 +117,27 @@
                         </div>
                     }
 
-                    <h6 class="mt-1">Tendencies</h6>
+                    <h6 class="mt-1">Themes</h6>
                     <p class="small text-muted">
-                        The scenario's enabled tendencies and their weights; influence is capped by the engine settings.
+                        Every theme is tested against the live state each beat, and the cast decides which one runs.
                     </p>
                     @if (_tendencies.Count == 0)
                     {
                         <div class="alert alert-info py-2 small">
-                            The scenario setup enables no tendency. The session runs without a tendency bias.
+                            Themes emerge from the cast; there is nothing to choose.
                         </div>
                     }
                     else
                     {
+                        <p class="small text-muted">
+                            This scenario declares an <span class="badge bg-secondary">optional</span> starting lean. It
+                            never gates a theme: each row is a small nudge on the spark, and a theme the list omits is
+                            still tested every beat.
+                        </p>
                         <table class="table table-sm align-middle">
                             <thead>
                                 <tr>
-                                    <th scope="col">Tendency</th>
+                                    <th scope="col">Theme <span class="badge bg-secondary">Optional</span></th>
                                     <th scope="col">Weight</th>
                                     <th scope="col">Source</th>
                                 </tr>
@@ -156,17 +163,22 @@
                     }
 
                     <div class="row g-3 mt-1">
-                        <div class="col-12 col-md-4">
-                            <label class="form-label small fw-semibold">Tendency influence</label>
-                            <input type="number" class="form-control form-control-sm" step="0.01" min="0"
-                                   max="@_options.TendencyInfluenceCap.ToString(CultureInfo.InvariantCulture)"
-                                   value="@_tendencyInfluence.ToString(CultureInfo.InvariantCulture)"
-                                   @onchange="OnTendencyInfluenceChanged" />
-                            <div class="form-text">
-                                0 to @_options.TendencyInfluenceCap.ToString(CultureInfo.InvariantCulture).
-                                <span class="badge @SourceClass(_tendencyInfluenceSource)">@SourceLabel(_tendencyInfluenceSource)</span>
+                        @if (_tendencies.Count > 0)
+                        {
+                            <div class="col-12 col-md-4">
+                                <label class="form-label small fw-semibold">
+                                    Theme influence <span class="badge bg-secondary">Optional</span>
+                                </label>
+                                <input type="number" class="form-control form-control-sm" step="0.01" min="0"
+                                       max="@_options.TendencyInfluenceCap.ToString(CultureInfo.InvariantCulture)"
+                                       value="@_tendencyInfluence.ToString(CultureInfo.InvariantCulture)"
+                                       @onchange="OnTendencyInfluenceChanged" />
+                                <div class="form-text">
+                                    0 to @_options.TendencyInfluenceCap.ToString(CultureInfo.InvariantCulture).
+                                    <span class="badge @SourceClass(_tendencyInfluenceSource)">@SourceLabel(_tendencyInfluenceSource)</span>
+                                </div>
                             </div>
-                        </div>
+                        }
                         <div class="col-12 col-md-4">
                             <label class="form-label small fw-semibold">Crossing propensity scale</label>
                             <input type="number" class="form-control form-control-sm" step="0.01" min="0"
@@ -257,6 +269,45 @@
                         </div>
                     </div>
 
+                    <h6 class="mt-4">Character presets</h6>
+                    <p class="small text-muted">
+                        Fix a character's personality or sexual-self preset for this session. Left on "Genesis draws", the
+                        seed picks from the character's weighted options as before; a chosen preset is applied when the
+                        genesis draft is built, so the next step already shows the values it derives.
+                    </p>
+                    @foreach (var character in _options.CastPresets)
+                    {
+                        <div class="border rounded p-2 mb-2">
+                            <div class="fw-semibold">@character.DisplayName</div>
+                            <div class="row g-2 mt-1">
+                                <div class="col-12 col-md-6">
+                                    <label class="form-label small mb-0">Personality preset</label>
+                                    <select class="form-select form-select-sm"
+                                            value="@PresetValue(_personalityPreset, character.AgentId)"
+                                            @onchange="@(args => OnPersonalityPresetChanged(character, args))">
+                                        <option value="">(Genesis draws)</option>
+                                        @foreach (var preset in character.Personality)
+                                        {
+                                            <option value="@preset.PresetId">@preset.Label</option>
+                                        }
+                                    </select>
+                                </div>
+                                <div class="col-12 col-md-6">
+                                    <label class="form-label small mb-0">Sexual-self preset</label>
+                                    <select class="form-select form-select-sm"
+                                            value="@PresetValue(_sexualSelfPreset, character.AgentId)"
+                                            @onchange="@(args => OnSexualSelfPresetChanged(character, args))">
+                                        <option value="">(Genesis draws)</option>
+                                        @foreach (var preset in character.SexualSelf)
+                                        {
+                                            <option value="@preset.PresetId">@preset.Label</option>
+                                        }
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+                    }
+
                     <h6 class="mt-4">Genesis</h6>
                     <div class="form-check">
                         <input class="form-check-input" type="radio" name="drama-genesis-mode" id="genesis-review"
@@ -337,6 +388,8 @@
 
     private readonly List<DramaTendencyOption> _tendencies = [];
     private readonly List<DramaCastControlOption> _cast = [];
+    private readonly Dictionary<string, string> _personalityPreset = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _sexualSelfPreset = new(StringComparer.Ordinal);
     private string? _personaAgentId;
     private decimal _tendencyInfluence;
     private DramaOptionSource _tendencyInfluenceSource = DramaOptionSource.Default;
@@ -401,6 +454,8 @@
         _createErrorMessage = null;
         _tendencies.Clear();
         _cast.Clear();
+        _personalityPreset.Clear();
+        _sexualSelfPreset.Clear();
         _personaAgentId = null;
         _pin = null;
         _autoPlay = false;
@@ -579,6 +634,55 @@
         _personaAgentId = string.IsNullOrWhiteSpace(value) ? null : value;
     }
 
+    private void OnPersonalityPresetChanged(DramaCastPresetOptions character, ChangeEventArgs args)
+        => SetPreset(_personalityPreset, character.AgentId, args.Value?.ToString());
+
+    private void OnSexualSelfPresetChanged(DramaCastPresetOptions character, ChangeEventArgs args)
+        => SetPreset(_sexualSelfPreset, character.AgentId, args.Value?.ToString());
+
+    private static void SetPreset(Dictionary<string, string> selections, string agentId, string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            selections.Remove(agentId);
+            return;
+        }
+
+        selections[agentId] = value;
+    }
+
+    private static string PresetValue(IReadOnlyDictionary<string, string> selections, string agentId)
+        => selections.TryGetValue(agentId, out var value) ? value : string.Empty;
+
+    /// <summary>
+    /// B-193 8.2: the creation step's preset choices, keyed by agent. Only an explicitly chosen layer is recorded; an
+    /// agent left on "Genesis draws" is absent, so the seed keeps drawing its preset as before.
+    /// </summary>
+    private IReadOnlyDictionary<string, SessionPresetOverride>? BuildPresetOverrides()
+    {
+        if (_options is null)
+        {
+            return null;
+        }
+
+        var result = new SortedDictionary<string, SessionPresetOverride>(StringComparer.Ordinal);
+        foreach (var character in _options.CastPresets)
+        {
+            _personalityPreset.TryGetValue(character.AgentId, out var personality);
+            _sexualSelfPreset.TryGetValue(character.AgentId, out var sexualSelf);
+            if (string.IsNullOrEmpty(personality) && string.IsNullOrEmpty(sexualSelf))
+            {
+                continue;
+            }
+
+            result[character.AgentId] = new SessionPresetOverride(
+                string.IsNullOrEmpty(personality) ? null : personality,
+                string.IsNullOrEmpty(sexualSelf) ? null : sexualSelf);
+        }
+
+        return result.Count == 0 ? null : result;
+    }
+
     private async Task CreateAsync()
     {
         if (_options is null)
@@ -603,7 +707,8 @@
                 _personaAgentId,
                 _arrangement,
                 _genesisMode,
-                _autoPlay);
+                _autoPlay,
+                BuildPresetOverrides());
 
             // The Drama setup's cast/opening/tendencies stay authored; the locations are projected from the current
             // scenario-linked asset tree and snapshotted on the session, so the next session sees edits without

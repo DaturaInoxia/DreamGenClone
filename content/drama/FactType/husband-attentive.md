@@ -14,5 +14,5 @@ The husband gives the wife focused attention the scene shows: asks about her, wa
 
 ## Payload
 ```json
-{"category":"LoadBearing","observability":"Interpretive","outcomeClass":"Perception","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).disposition.conscience, 2)"],"influence":[],"milestoneCandidate":false,"extractionHint":"The husband gives the wife focused attention the scene shows: asks about her, watches her, chooses her over the room. Not routine co-presence or a single kind line."}
+{"category":"LoadBearing","observability":"Interpretive","outcomeClass":"Perception","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true}],"effects":["add(agent(a).disposition.conscience, 2)"],"influence":[],"milestoneCandidate":false,"extractionHint":"The husband gives the wife focused attention the scene shows: asks about her, watches her, chooses her over the room. Not routine co-presence or a single kind line.","genesisProposable":true}
 ```

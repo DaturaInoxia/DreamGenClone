@@ -3637,6 +3637,15 @@ static string QuoteIdentifier(string identifier)
 
 static string FindDatabasePath()
 {
+    // A harness run keeps its own database copy under <out>/working/session.db. DREAMGEN_DB points this tool at such a
+    // copy (read-only unless the command is one of the explicit read-write commands) so a run's journaled prompts can be
+    // inspected without copying it over the development database.
+    var overridePath = Environment.GetEnvironmentVariable("DREAMGEN_DB");
+    if (!string.IsNullOrWhiteSpace(overridePath))
+    {
+        return overridePath;
+    }
+
     for (var current = new DirectoryInfo(Directory.GetCurrentDirectory()); current is not null; current = current.Parent)
     {
         var candidate = Path.Combine(current.FullName, "DreamGenClone.Web", "data", "dreamgenclone.dev.db");

@@ -21,7 +21,13 @@ public static class KnowledgeFactTypeConverter
         IReadOnlyList<FactArg> Args,
         IReadOnlyList<FactInfluence> Influence,
         IReadOnlyList<string> Effects,
-        PresenceEffect? PresenceEffect = null);
+        PresenceEffect? PresenceEffect = null,
+        /// <summary>
+        /// GENESIS-PROPOSABLE (2026-11-24): true only for a fact a genesis backstory may assert about a character's
+        /// history. The two social texture facts below are the only ones in this converter; every knowledge, presence,
+        /// ladder and bookkeeping type stays false.
+        /// </summary>
+        bool GenesisProposable = false);
 
     private static readonly IReadOnlyList<FactSpec> Specs =
     [
@@ -31,26 +37,51 @@ public static class KnowledgeFactTypeConverter
             + "promise. Not small talk, and not a request for a small favour."),
         Disclosure("lied", "A character tells a lie about something that matters: the affair, where they were, who they "
             + "were with. Not a social fib, a joke, or a lie of omission."),
+        // THE CHEATING GRADIENT (2026-11-23): the three knowledge facts a betrayal moves through carry the weight of what
+        // was actually done (`gravity` 1-100, `band` contact/hands/mouth/sex, `what` in plain words). The engine stamps
+        // them at commit (BetrayalPass), so her confession and his discovery read "a blowjob" (45) rather than the binary
+        // "cheated", and the arc's consummation milestone can read the sex band. Optional: a discovery of something that
+        // is not a betrayal carries none of them.
         Disclosure("confessed", "A character admits the affair, a betrayal, or what they did, to the person it touches. "
-            + "Not an apology for a small fault, and not a partial admission that keeps the core hidden."),
+            + "Not an apology for a small fault, and not a partial admission that keeps the core hidden. "
+            + "gravity/band/what record how much of a betrayal it was.", BetrayalArguments()),
         Disclosure("feigns-innocence", "A character who knows something acts as if they do not: denies it, plays dumb, or "
             + "asks a question whose answer they already have. Not genuinely not knowing."),
         Perception("noticed", "A character perceives a sign that something is wrong or hidden: a mark, a lie slipping, a "
             + "mood that does not fit. Not an ordinary glance, and not a conclusion drawn without a sign."),
-        Perception("suspected", "A character forms a specific suspicion about another and acts on it: a pointed "
-            + "question, a story checked, a watch kept. Not vague unease, and not a suspicion already confirmed."),
+        // S4 (SCENE-FRAMING DESIGN D.2/D.3): a suspicion records HOW it was formed, because a glimpse, a sound, hearsay and
+        // an excuse that does not add up are not worth the same. The confidence is scored from it at commit
+        // (EvidenceScale); a suspicion always scores BELOW a discovery, which is what lets a suspecting husband keep the
+        // story going (path vii). Values: saw | heard | told | found-evidence | cover-failure | excuse.
+        new("suspected", FactCategory.LoadBearing, OutcomeClass.Perception,
+            "A character forms a specific suspicion about another and acts on it: a pointed question, a story checked, a "
+            + "watch kept. `how` is the evidence it was formed from: `saw` (a partial sighting), `heard` (a sound), `told` "
+            + "(hearsay), `found-evidence` (a photograph, a receipt), `cover-failure` (a cover was not where it should "
+            + "have been), `excuse` (a story that does not add up). Not vague unease, and not a suspicion already "
+            + "confirmed.",
+            [Agent("a"), Agent("b"), new FactArg("how", FactArgType.Text, false)],
+            [new FactInfluence("a", [Believe("suspected")])],
+            []),
         Perception("discovered", "A character learns a specific hidden fact (the affair, a lie, who was where) from "
-            + "evidence, a witness, or being caught. Not learning ordinary news, and not merely suspecting."),
-        Perception("hides-knows", "A character who knows a specific hidden fact acts to conceal that knowledge: hides "
-            + "evidence, deflects a direct question, or lies about what they saw. Not someone who has merely not said it "
-            + "yet."),
+            + "evidence, a witness, or being caught. Not learning ordinary news, and not merely suspecting. "
+            + "gravity/band/what record how much of a betrayal he learned about.", BetrayalArguments()),
+        // S4: `hides-knows` is the pack's pretence fact, and every shipped `believe(...)` passed `pretence: ''`, so the
+        // field the prompt renders was never populated (AWARENESS-PROFILES-FIT D.8). The pretence is what this fact MEANS,
+        // so it is spelled here once instead of being left to each caller.
+        new("hides-knows", FactCategory.LoadBearing, OutcomeClass.Perception,
+            "A character who knows a specific hidden fact acts to conceal that knowledge: hides evidence, deflects a "
+            + "direct question, or lies about what they saw. Not someone who has merely not said it yet.",
+            [Agent("a"), Agent("b")],
+            [new FactInfluence("a", [Believe("hides-knows", "he knows and shows nothing")])],
+            []),
         Perception("alibi-believed", "A character's account of where they were is accepted as true by the person who "
             + "doubted it (a is the one who believes it, b the one whose account it is). Not a story merely told, and not "
             + "one still in question."),
         Perception("alibi-doubted", "A character's account of where they were is questioned: the listener does not "
             + "believe it (a is the one who doubts it, b the one whose account it is). Not a story already accepted."),
         Perception("evidence-found", "A character finds physical or documentary evidence bearing on the affair or a lie: "
-            + "a message, a receipt, a photograph, a mark. Not an object merely present in the room."),
+            + "a message, a receipt, a photograph, a mark. Not an object merely present in the room. "
+            + "gravity/band/what record how much of a betrayal the evidence proves.", BetrayalArguments()),
         Presence("arrived", "A character enters the scene's location on the page: walks in, comes through the door, joins "
             + "the people already there. Not a room being described, a door closing, or someone who was already present."),
         Presence("left", "A character exits the scene's location on the page: walks out, drives away, is gone when the "
@@ -110,9 +141,9 @@ public static class KnowledgeFactTypeConverter
             [new FactArg("code", FactArgType.Text, true)],
             [],
             []),
-        Texture("drink-taken", "A character has had another drink.", "add(agent(a).affect.intoxication, 15)"),
+        Texture("drink-taken", "A character has had another drink.", "add(agent(a).affect.intoxication, 15)", proposable: true),
         Texture("game-played", "A party game was played.", "add(agent(a).need.attention, 5)"),
-        Texture("danced", "A character danced.", "add(agent(a).affect.arousal, 5)"),
+        Texture("danced", "A character danced.", "add(agent(a).affect.arousal, 5)", proposable: true),
         Texture("stepped-out", "A character stepped outside for air.", "add(agent(a).affect.tension, -5)"),
     ];
 
@@ -187,7 +218,10 @@ public static class KnowledgeFactTypeConverter
             ["mutual-engagement"] = "Two or more characters are both actively involved in the same intimate act, and the "
                 + "prose shows each one's participation. Not one character acting while the other merely allows it.",
             ["near-discovery"] = "The affair or a betrayal is nearly exposed: someone almost sees, hears, or walks in on "
-                + "it and the moment passes. Not an actual discovery, and not a risk that exists only in someone's mind.",
+                + "it and the moment passes. Not an actual discovery, and not a risk that exists only in someone's mind. "
+                + "a is the person who nearly found out, b the one nearly caught. Fill `how` with the evidence: `saw` (he "
+                + "glimpsed them), `heard` (a sound through a wall or a door), `told` (someone said something), or "
+                + "`found-evidence` (a mark, a receipt, a photograph).",
             ["no-exclusion"] = "Everyone present in an intimate scene takes part and the prose shows it; no one is left "
                 + "watching from outside. Not mere physical presence in the room.",
             ["orgasm"] = "A character reaches orgasm in the scene and the prose shows it. Not arousal without release.",
@@ -317,7 +351,8 @@ public static class KnowledgeFactTypeConverter
             spec.Influence,
             MilestoneCandidate: spec.Category == FactCategory.LoadBearing,
             ExtractionHint: spec.Description,
-            PresenceEffect: spec.PresenceEffect);
+            PresenceEffect: spec.PresenceEffect,
+            GenesisProposable: spec.GenesisProposable);
 
         return new ContentPackEntry(
             CatalogKinds.FactType,
@@ -332,23 +367,60 @@ public static class KnowledgeFactTypeConverter
     private static FactArg Agent(string name) => new(name, FactArgType.Agent, true);
 
     /// <summary>
-    private static FactSpec Disclosure(string id, string description) => new(
-        id,
-        FactCategory.LoadBearing,
-        OutcomeClass.Disclosure,
-        description,
-        [Agent("a"), Agent("b")],
-        [new FactInfluence("b", [Believe(id)])],
-        []);
+    /// <summary>
+    /// THE CHEATING GRADIENT: the optional record on the three knowledge facts a betrayal moves through. `gravity` is the
+    /// authored weight of the act (1-100), `band` its reading (contact / hands / mouth / sex) and `what` the act in plain
+    /// words ("a handjob", "a blowjob", "intercourse"). All three are optional: a discovery that is not about a betrayal
+    /// carries none, and a fact written by a fixture keeps its two-agent shape.
+    /// </summary>
+    private static IReadOnlyList<FactArg> BetrayalArguments() =>
+    [
+        new FactArg("gravity", FactArgType.Number, false),
+        new FactArg("band", FactArgType.Text, false),
+        new FactArg("what", FactArgType.Text, false),
+    ];
 
-    private static FactSpec Perception(string id, string description) => new(
-        id,
-        FactCategory.LoadBearing,
-        OutcomeClass.Perception,
-        description,
-        [Agent("a"), Agent("b")],
-        [new FactInfluence("a", [Believe(id)])],
-        []);
+    private static FactSpec Disclosure(
+        string id,
+        string description,
+        IReadOnlyList<FactArg>? extraArgs = null)
+    {
+        var args = new List<FactArg> { Agent("a"), Agent("b") };
+        if (extraArgs is not null)
+        {
+            args.AddRange(extraArgs);
+        }
+
+        return new FactSpec(
+            id,
+            FactCategory.LoadBearing,
+            OutcomeClass.Disclosure,
+            description,
+            args,
+            [new FactInfluence("b", [Believe(id)])],
+            []);
+    }
+
+    private static FactSpec Perception(
+        string id,
+        string description,
+        IReadOnlyList<FactArg>? extraArgs = null)
+    {
+        var args = new List<FactArg> { Agent("a"), Agent("b") };
+        if (extraArgs is not null)
+        {
+            args.AddRange(extraArgs);
+        }
+
+        return new FactSpec(
+            id,
+            FactCategory.LoadBearing,
+            OutcomeClass.Perception,
+            description,
+            args,
+            [new FactInfluence("a", [Believe(id)])],
+            []);
+    }
 
     /// <summary>
     /// A presence fact (ARCHITECTURE-V2 section 16.1 rule 4, amended 2026-11-10). The effect is declared per type so the
@@ -375,15 +447,24 @@ public static class KnowledgeFactTypeConverter
                 + "the type moves, arrives or departs its agent (ARCHITECTURE-V2 section 16.1 rule 4)."),
         });
 
-    private static FactSpec Texture(string id, string description, string effect) => new(
+    private static FactSpec Texture(string id, string description, string effect, bool proposable = false) => new(
         id,
         FactCategory.Texture,
         OutcomeClass.Crossing,
         description,
         [Agent("a")],
         [],
-        [effect]);
+        [effect],
+        GenesisProposable: proposable);
 
-    private static string Believe(string factTypeId)
-        => $"believe(perceiver, fact('{factTypeId}', {{a: a, b: b}}), value: true, confidence: 0.7, level: 2, pretence: '')";
+    /// <summary>
+    /// The <c>believe(...)</c> influence every knowledge fact carries. The declared confidence/level is the CONTENT's
+    /// fallback; the engine overrides both at commit from the perceived fact's evidence (the fact's own <c>how</c>
+    /// argument when it records one, otherwise its observability: an Observable fact is believed at 0.9/level 2, an
+    /// Interpretive reading at 0.6/level 1) and stamps the source fact and about-agent there, so the beliefs are not one
+    /// constant proposition per holder (AWARENESS-PROFILES-FIT section 1; S4's <see cref="EvidenceScale"/>).
+    /// </summary>
+    private static string Believe(string factTypeId, string pretence = "")
+        => $"believe(perceiver, fact('{factTypeId}', {{a: a, b: b}}), value: true, confidence: 0.7, level: 2, "
+            + $"pretence: '{pretence}')";
 }

@@ -137,6 +137,17 @@ public sealed class ReviewDeckMapperTests
         Assert.Equal(SceneImageStatus.Complete, mapped.ExecutionStatus);
     }
 
+    [Fact]
+    public void MapStudio_CarriesTheSeedTheSamplerActuallyUsed()
+    {
+        var image = Complete("attempt-3", "group-1");
+        image.Seed = 424242;
+
+        var mapped = ReviewDeckMapper.MapStudio(image, isApproved: false);
+
+        Assert.Equal(424242, mapped.Seed);
+    }
+
     private static SceneImageRecord Complete(string id, string groupId) => new()
     {
         Id = id,

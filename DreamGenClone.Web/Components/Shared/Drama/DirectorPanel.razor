@@ -17,6 +17,32 @@
     </dl>
 
     <details class="mt-2">
+        <summary>Truth (omniscient) — who the engine knows was where</summary>
+        @if (View.TruthPresence.Count == 0)
+        {
+            <div class="text-muted">-</div>
+        }
+        else
+        {
+            <ul class="list-unstyled mb-0">
+                @foreach (var truth in View.TruthPresence)
+                {
+                    <li>
+                        <strong>@truth.DisplayName</strong>
+                        <span class="text-muted">(@truth.AgentId)</span>
+                        · at @Dash(truth.LocationId)
+                        @if (truth.Concealed)
+                        {
+                            <span class="badge text-bg-warning">concealed: @(truth.Cover ?? "cover")</span>
+                        }
+                    </li>
+                }
+            </ul>
+            <div class="text-muted">This block is the truth, for the operator only. A character's prompt carries that character's belief, never this.</div>
+        }
+    </details>
+
+    <details class="mt-2">
         <summary>Candidates (@View.Candidates.Count) — ranked by salience</summary>
         @if (View.Candidates.Count == 0)
         {

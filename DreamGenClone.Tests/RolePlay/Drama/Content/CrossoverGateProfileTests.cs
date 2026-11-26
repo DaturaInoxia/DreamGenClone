@@ -342,6 +342,16 @@ public sealed class CrossoverGateProfileTests
             0));
         var propensity = Assert.Single(resolved.Checks).Propensity.Raw;
 
+        // MULTIPLE OTHER MEN (2026-11-23): the Party casts two suitors and a pool beat may bind either. The trace's
+        // "other" is the suitor who is actually in her room (else the first one), so exposure is measured against HER
+        // exposure, not a fixed agent id.
+        var poolLocations = state.Agents.Values
+            .Where(agent => DramaRoles.IsOtherMan(agent.Role))
+            .Select(agent => agent.LocationId)
+            .ToList();
+        var otherLocation = poolLocations.FirstOrDefault(location => string.Equals(location, wife.LocationId, StringComparison.Ordinal))
+            ?? state.Agents[DeanAgent].LocationId;
+
         return new BeatTrace(
             beat,
             clockMinute,
@@ -354,7 +364,7 @@ public sealed class CrossoverGateProfileTests
             Dim(wife, "sex.libido"),
             propensity,
             wife.LocationId,
-            state.Agents[DeanAgent].LocationId);
+            otherLocation);
     }
 
     private static decimal Dim(AgentRuntime agent, string path)

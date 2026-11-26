@@ -176,7 +176,10 @@ public sealed record ImageGenerationInputDetails(
             string.IsNullOrWhiteSpace(image.ModelIdentifier) ? image.RequestedModelId : image.ModelIdentifier,
             string.IsNullOrWhiteSpace(image.ImageSize) ? ReadString(settings, "ImageSize") : image.ImageSize,
             string.IsNullOrWhiteSpace(image.NegativePromptSnapshot) ? null : image.NegativePromptSnapshot,
-            ReadLong(settings, "Seed"),
+            // The row's own Seed column is the number the sampler ACTUALLY received (pinned or drawn once by the
+            // renderer). The settings snapshot is the fallback for a row written before that column existed, where an
+            // operator-pinned seed was the only record; it is never a substitute for the real one.
+            image.Seed ?? ReadLong(settings, "Seed"),
             ReadBindings(image.AppliedReferenceBindingsJson),
             // A rendered image's pose travels in its settings as a stored ControlNet skeleton, with no library preset
             // behind it: the preset id is what an asset render records, and inventing one here would name a preset the

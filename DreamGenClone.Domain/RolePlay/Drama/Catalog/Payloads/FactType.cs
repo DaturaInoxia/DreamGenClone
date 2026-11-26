@@ -23,6 +23,17 @@ public sealed record FactInfluence(string Perceiver, IReadOnlyList<string> Effec
 /// <c>PayloadSchemaValidator</c> requires it to be coherent with the type's category and outcome class when it is
 /// declared, and the serializer omits it when absent so an undeclared type's payload shape does not change.
 /// </para>
+/// <para>
+/// <b><c>GenesisProposable</c> (GENESIS-PROPOSABLE, 2026-11-24).</b> Genesis may propose only the fact types that describe
+/// a character's HISTORY — how a man comes across, what the marriage has been like, what she has wanted — never the
+/// engine's own bookkeeping (<c>lovers-before</c>, <c>theme-window</c>, <c>theme-ignited</c>, <c>betrayal-act</c>,
+/// <c>group-scene</c>, <c>facade-*</c>, …) and never an in-scene event the extraction model or a storylet writes. The
+/// flag defaults to false, so every engine-written and every in-scene type is filtered out of the proposal surface
+/// without an edit; the handful of history types opt in where they are generated. The serializer omits a false value, so
+/// the 137 existing payloads that do not opt in keep their exact shape. <c>PayloadSchemaValidator</c> refuses a
+/// proposable type that names no character (no Agent argument <c>a</c> or <c>b</c>) or that declares a presence effect:
+/// history does not move anybody.
+/// </para>
 /// </summary>
 public sealed record FactType(
     FactCategory Category,
@@ -35,4 +46,7 @@ public sealed record FactType(
     string ExtractionHint,
     [property: System.Text.Json.Serialization.JsonIgnore(
         Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    PresenceEffect? PresenceEffect = null);
+    PresenceEffect? PresenceEffect = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(
+        Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    bool GenesisProposable = false);

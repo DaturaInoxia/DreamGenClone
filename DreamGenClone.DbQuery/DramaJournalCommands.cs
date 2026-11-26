@@ -192,7 +192,9 @@ internal static class DramaJournalCommands
                     belief.Confidence,
                     belief.Level,
                     belief.Pretence,
-                    step.StepIndex);
+                    step.StepIndex,
+                    belief.AboutAgentId,
+                    belief.SourceFactId);
             }
         }
 
@@ -259,9 +261,9 @@ internal static class DramaJournalCommands
             insert.Parameters.AddWithValue("$believedValue", Convert.ToInt32(belief.BelievedValue));
             insert.Parameters.AddWithValue("$confidence", belief.Confidence.ToString(CultureInfo.InvariantCulture));
             insert.Parameters.AddWithValue("$level", belief.Level);
-            insert.Parameters.AddWithValue("$aboutAgentId", DBNull.Value);
+            insert.Parameters.AddWithValue("$aboutAgentId", SqlValue(belief.AboutAgentId));
             insert.Parameters.AddWithValue("$pretence", belief.Pretence);
-            insert.Parameters.AddWithValue("$sourceFactId", DBNull.Value);
+            insert.Parameters.AddWithValue("$sourceFactId", SqlValue(belief.SourceFactId));
             insert.Parameters.AddWithValue("$stepIndex", belief.StepIndex);
             await insert.ExecuteNonQueryAsync();
         }
@@ -527,7 +529,9 @@ internal static class DramaJournalCommands
         decimal Confidence,
         int Level,
         string Pretence,
-        int StepIndex);
+        int StepIndex,
+        string? AboutAgentId,
+        string? SourceFactId);
 
     private sealed record DbSnapshot(int StepIndex, string StateHash, string StateJson);
 

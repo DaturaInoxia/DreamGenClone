@@ -16,6 +16,57 @@ public static class ArcRecognizerConverter
     private const string Other = "other";
     private const string Husband = "husband";
 
+    /// <summary>
+    /// TERMINAL BASINS NEED SUBSTANCE (2026-11-22): the rung evidence the end state must carry. The ladder's own
+    /// <c>CrossingBeats</c> table is the source (<see cref="AgendaStoryletConverter.CrossingRungCodes"/> is the same
+    /// ordered list the agenda beats use), so a later rung-set change moves both readers together.
+    /// <para>
+    /// <b>Two floors, because "early kiss" is not "a crossing".</b> The affair and sanctioned arcs use <c>1c</c> (the
+    /// first rung that is a real act rather than pre-touch tension), which is what their own crossing/confession gates
+    /// already call a crossing. The DISCOVERY arc uses <c>2b</c>: the measured live session
+    /// <c>196885ea-62e0-4b99-ae43-601882928e4c</c> landed <c>1c</c> and <c>1d</c> (steps 4 and 5) and then a prose
+    /// <c>discovered</c> on the husband's confrontation (step 6). A <c>1c</c> floor would still close that exact night on
+    /// <c>confronted</c>, which is the defect this change exists to remove — the "early kiss" the husband confronts is
+    /// 1c/1d. <c>2b</c> is the arc's own <c>crossing</c> milestone ("A crossing": 2b or betrayal-committed), so the
+    /// substance bar is the milestone the arc already names, not a second invented threshold.
+    /// </para>
+    /// </summary>
+    private static readonly string AffairCrossing = CrossingFrom("1c");
+
+    /// <summary>The discovery arc's deeper crossing bar (see <see cref="AffairCrossing"/>): 2b or deeper.</summary>
+    private static readonly string DiscoveryCrossing = CrossingFrom("2b");
+
+    /// <summary>
+    /// What a discovery must have BESIDES the knowledge fact. A <c>discovered</c>/<c>hides-knows</c> fact is a claim
+    /// about what the husband knows; on its own it can be written by one confrontation beat over a kiss (the measured
+    /// defect). Substance is evidence he could have learned it from: something physical (<c>evidence-found</c>), his own
+    /// sustained attention (<c>noticed</c>), a near miss (<c>near-discovery</c>), a betrayal, or a real crossing at
+    /// <c>2b</c> or deeper. The facts are bound husband→wife so a background guest's <c>noticed</c> does not satisfy it.
+    /// </summary>
+    private static readonly string DiscoverySubstance =
+        "("
+        + Fact("evidence-found", Husband, Wife)
+        + " or " + Fact("noticed", Husband, Wife)
+        + " or " + Fact("near-discovery", Husband, Wife)
+        + " or " + Fact("betrayal-committed", Wife, Other)
+        + " or " + DiscoveryCrossing
+        // THE CHEATING GRADIENT (2026-11-23): a betrayal ACT is substance in its own right, and it is read by how much of
+        // one it was - a discovery about hands or a mouth closes without needing a ladder rung, and the band is the
+        // record of what he actually learned. Added to the old bars (never replacing them), so no discovery that used to
+        // count stops counting.
+        + " or " + BetrayalBand("hands")
+        + " or " + BetrayalBand("mouth")
+        + " or " + BetrayalBand("sex")
+        + ")";
+
+    /// <summary>
+    /// THE CHEATING GRADIENT (2026-11-23): the committed act record at one band. The band is derived from the authored
+    /// weight by the commit-stage pass (contact &lt; 25, hands 25-44, mouth 45-79, sex 80+), so a reader that says "a real
+    /// intimate act" cannot drift from the weight the act was authored with.
+    /// </summary>
+    private static string BetrayalBand(string band)
+        => $"exists(fact('betrayal-act', {{a: wife, band: '{band}'}}))";
+
     public static async Task<IReadOnlyList<ContentPackEntry>> ConvertAsync(SqliteConnection connection, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(connection);
@@ -50,6 +101,11 @@ public static class ArcRecognizerConverter
             Milestone("first-private-moment", "A first private moment", false, Fact("stepped-out", Wife, Other)),
             Milestone("first-kiss", "A first kiss", false, Intimacy("1c")),
             Milestone("crossing", "A crossing", false, Any(Intimacy("2b"), Fact("betrayal-committed", Wife, Other))),
+            // THE CHEATING GRADIENT (2026-11-23): the arc distinguishes what a blowjob is from what intercourse is. A
+            // hand/oral act is a crossing (the milestone above); INTERCOURSE is the sex band (betrayal weight 80), and this
+            // milestone is the record that the affair was consummated. Additive: an old night without the new fact reads
+            // exactly as before.
+            Milestone("consummation", "They have sex", false, BetrayalBand("sex")),
             Milestone("repeat", "They do it again", true, "count(fact('intimacy-step', {a: wife, b: other})) >= 2"),
             Milestone("lie", "A lie to the husband", true, Any(Fact("lied", Wife, Husband), Fact("excuse-cover", Wife, Husband))),
             Milestone("confession", "A confession", false, Fact("confessed", Wife, Husband)),
@@ -68,23 +124,39 @@ public static class ArcRecognizerConverter
 
         var basins = new[]
         {
-            // A fling ENDS: it needs the fling to have begun (exactly one step) and then a stretch of the night with no
-            // further step - the `since` age over every intimacy-step for the pair (no `code`, so any rung counts), not
-            // the number of steps. `count == 1` alone fired on the first step, i.e. on the fling starting. The count also
-            // keeps a three-step affair on `hidden-ongoing` (the next basin) instead of ending it here.
+            // A fling ENDS: the fling must have REACHED A CROSSING and then the night must go on without another step.
+            // TERMINAL BASINS NEED SUBSTANCE (2026-11-22): the old `count == 1 and since(...) >= 180` fired on a single
+            // pre-touch rung (live session d28f74fa ended after one `ladder.1a`), and it cannot be repaired by adding a
+            // crossing to `count == 1`: reaching 1c on the ladder needs 1a and 1b to have landed, so the only one-step
+            // state is an EARLY rung. The count was a proxy for "the fling began"; the crossing is the real "began", and
+            // `since` over every intimacy-step is the real "ended" (no `code`: any later rung resets the lull). A
+            // three-step affair that is still going therefore stays in `hidden-ongoing` (below, ambient); one that has
+            // stopped for the threshold is a fling that ended, however many rungs it reached first.
             Basin("fling-ended", "A fling that ends", "ending.fling-ended",
-                "count(fact('intimacy-step', {a: wife, b: other})) == 1 "
-                + "and since(fact('intimacy-step', {a: wife, b: other}), none: 9999) >= 180"),
+                AffairCrossing
+                + " and since(fact('intimacy-step', {a: wife, b: other}), none: 9999) >= 180"),
+            // TERMINAL BASINS NEED SUBSTANCE: attachment is a genesis reading with no writer in a night (the measurement
+            // test pins that), so this basin is already unreachable by play; it still must not claim a fling that never
+            // crossed. Same crossing bar as fling-ended.
             Basin("feelings", "He catches feelings", "ending.feelings",
-                "agent(other).disposition.attachment >= 60"),
-            Basin("hidden-ongoing", "Hidden ongoing affair", "ending.hidden-ongoing",
-                "count(fact('intimacy-step', {a: wife, b: other})) >= 3"),
+                "agent(other).disposition.attachment >= 60 and " + AffairCrossing),
             // She RECOMMITS: there must be something to recommit from. `count >= 2` is the recognizer's own `repeat`
             // milestone ("They do it again"); one warm marital beat alone (wife.couple-time writes loyalty-reaffirmed)
             // ended the night before the affair had any substance.
+            // TERMINAL BASINS NEED SUBSTANCE (2026-11-22): `count >= 2` counts ANY two rungs and does NOT mean two
+            // crossings (1a+1b are both pre-touch; the predicate test pins that). The explicit crossing is the missing
+            // half. This basin is placed BEFORE `hidden-ongoing`: a recommitment is a TERMINAL ending, and the ambient
+            // ongoing state (count >= 3) would otherwise mask it — a four-step affair with a reaffirmation named
+            // `hidden-ongoing` in the inspector and could never surface `recommits` at all.
             Basin("recommits", "She recommits", "ending.recommits",
                 "count(fact('intimacy-step', {a: wife, b: other})) >= 2 "
+                + "and " + AffairCrossing + " "
                 + "and exists(fact('loyalty-reaffirmed', {a: wife, b: husband}))"),
+            // COMPLETION-TERMINAL (2026-11-22): hidden-ongoing is an AMBIENT state, not an ending. A three-step affair
+            // that is still going is where the arc RESTS; the night ends when the span ends, not because the affair is
+            // hidden and ongoing. Live session 8cc80afd closed at beat 7 on this basin with only the affair instantiated.
+            Basin("hidden-ongoing", "Hidden ongoing affair", "ending.hidden-ongoing",
+                "count(fact('intimacy-step', {a: wife, b: other})) >= 3", ambient: true),
         };
 
         return Entry("arc.affair", "The affair (wife x other man)",
@@ -123,10 +195,19 @@ public static class ArcRecognizerConverter
 
         var basins = new[]
         {
+            // TERMINAL BASINS NEED SUBSTANCE (2026-11-22): the bare `discovered` fact is what ONE confrontation beat can
+            // write over a kiss (live session 196885ea-62e0-4b99-ae43-601882928e4c: 1a/1b/1c/1d at steps 2-5, prose
+            // `discovered` at step 6, closing on `confronted`). The discovery must now carry evidence the husband could
+            // have learned it from (DiscoverySubstance; the crossing floor there is 2b because 1c/1d is the measured
+            // "early kiss"). `discovered` alone and `discovered` over a kiss are both false; evidence/notice/near-miss
+            // or a real crossing still closes it.
             Basin("confronted", "Discovered and confronted", "ending.confronted",
-                "exists(fact('discovered', {a: husband, b: wife}))"),
+                "exists(fact('discovered', {a: husband, b: wife})) and " + DiscoverySubstance),
+            // Likewise for the pretence: knowing and hiding it needs the same substance. `hides-knows` is written in
+            // both directions by content; the predicate names the husband→wife direction (he knows and hides), so the
+            // wife's concealment (`{a: wife, b: husband}`) does not satisfy it.
             Basin("pretends", "He discovers and pretends not to know", "ending.pretends",
-                "exists(fact('hides-knows', {a: husband, b: wife}))"),
+                "exists(fact('hides-knows', {a: husband, b: wife})) and " + DiscoverySubstance),
         };
 
         return Entry("arc.discovery", "Discovery (husband x wife x other man)",
@@ -148,6 +229,13 @@ public static class ArcRecognizerConverter
             Milestone("husband-allows", "The husband allows it", false, "agent(husband).disposition.compersion >= 60"),
             Milestone("first-sanctioned", "A first sanctioned night", false, Fact("consensual-contact", Wife, Other)),
             Milestone("husband-joins", "The husband joins in", false, Fact("shared-pleasure", Husband, Wife)),
+            // HUSBAND-DISPOSITION (2026-11-21): the arc now sees the husband ENABLING it and the husband TAKING the sting
+            // of it. Both are milestones, not basins: an arc instance exists from the moment he facilitates, but no ending
+            // is decided by these facts (see the basins below, which still need a real sanctioned contact).
+            Milestone("husband-facilitates", "The husband makes it happen", false,
+                "exists(fact('facilitated', {a: husband}))"),
+            Milestone("husband-humiliated", "The husband takes the sting of it", true,
+                "exists(fact('humiliation', {b: husband}))"),
             // W4: the stag/ threesome theme facts had no consumer. They ARE the shared arrangement's phases: mutual
             // engagement, the husband's arousal, the exclusion he feels, and the no-exclusion afterwards.
             Milestone("shared", "They share it", false,
@@ -167,12 +255,16 @@ public static class ArcRecognizerConverter
             // `open` after the other man's refusal, with no sanctioned contact at all. The arrangement is open once
             // something has actually happened under the sanction (`first-sanctioned`); when he joins in, the next basin
             // names the ending instead.
+            // TERMINAL BASINS NEED SUBSTANCE (2026-11-22): consent facts are records of permission/arrangement, not of a
+            // crossing. A consensual-contact or shared-pleasure fact with only pre-touch rungs is not an arrangement
+            // that happened; both basins now require a real crossing (1c or deeper, the same bar the affair arc uses).
             Basin("open", "An open arrangement", "ending.open",
                 "agent(husband).disposition.compersion >= 60 "
                 + "and exists(fact('consensual-contact', {a: wife, b: other})) "
-                + "and not exists(fact('shared-pleasure', {a: husband, b: wife}))"),
+                + "and not exists(fact('shared-pleasure', {a: husband, b: wife})) "
+                + "and " + AffairCrossing),
             Basin("joins", "The husband joins in", "ending.joins",
-                "exists(fact('shared-pleasure', {a: husband, b: wife}))"),
+                "exists(fact('shared-pleasure', {a: husband, b: wife})) and " + AffairCrossing),
         };
 
         return Entry("arc.sanctioned", "A sanctioned arrangement (couple x other man)",
@@ -209,8 +301,8 @@ public static class ArcRecognizerConverter
     private static Milestone Milestone(string id, string label, bool repeatable, string factPattern)
         => new(id, label, repeatable, factPattern);
 
-    private static Basin Basin(string id, string label, string ending, string predicate)
-        => new(id, label, ending, predicate, ["closing:" + id]);
+    private static Basin Basin(string id, string label, string ending, string predicate, bool ambient = false)
+        => new(id, label, ending, predicate, ["closing:" + id], ambient);
 
     private static string Fact(string factTypeId, string a, string b)
         => $"exists(fact('{factTypeId}', {{a: {a}, b: {b}}}))";
@@ -220,6 +312,27 @@ public static class ArcRecognizerConverter
         => $"exists(fact('{factTypeId}', {{a: {a}}}))";
 
     private static string Any(params string[] disjuncts) => string.Join(" or ", disjuncts);
+
+    /// <summary>
+    /// The CEL disjunction over the pair's landed rungs at or after <paramref name="firstRung"/>. The rung set is
+    /// <see cref="AgendaStoryletConverter.CrossingRungCodes"/> — the same ordered 1c..8g list the agenda beats' crossing
+    /// evidence uses — so the recognizer and the storylet gates cannot drift. The codes are enumerated because CEL has
+    /// no ordered string comparison; <paramref name="firstRung"/> is compared with the same ordinal order the ladder
+    /// uses everywhere else.
+    /// </summary>
+    private static string CrossingFrom(string firstRung)
+    {
+        var parts = new List<string>();
+        foreach (var code in AgendaStoryletConverter.CrossingRungCodes)
+        {
+            if (string.CompareOrdinal(code, firstRung) >= 0)
+            {
+                parts.Add(Intimacy(code));
+            }
+        }
+
+        return "(" + string.Join(" or ", parts) + ")";
+    }
 
     private static string Intimacy(string code)
         => $"exists(fact('intimacy-step', {{a: wife, b: other, code: '{code}'}}))";

@@ -94,7 +94,9 @@ public sealed class PackSeedingTests
 
         Assert.NotNull(options);
         Assert.NotEmpty(options.AgentControl);
-        Assert.NotEmpty(options.Tendencies);
+        // THEME-MODEL MIGRATION (2026-11-24, changed expectation): the Party declares no tendencies; the empty list is the
+        // model's base mode and the session is still creatable (BuildSettings carries an empty TendencySetting list).
+        Assert.Empty(options.Tendencies);
     }
 
     [Fact]
@@ -453,9 +455,11 @@ var settings = DramaSessionCreation.BuildSettings(
         }
     }
 
-    // A genesis proposal for the REAL Party cast (Becky/Dean/Ken's scenario ids), both open pairs named.
+    // A genesis proposal for the REAL Party cast (Becky/Dean/Ken's scenario ids plus the pack-authored second suitor
+    // `other2`), all five open pairs named: each suitor to her, each suitor to the husband, and the two suitors to each
+    // other (the rivalry dyad).
     internal const string RealGenesisProposal = """"""
-        {"origins":[{"a":"4a3e7417-119a-4a86-a1b0-2284f9032d0b","b":"a9e0782a-137e-4016-8e9c-d99fdc16a94e","originTypeId":"origin.husband-best-friend","rationale":"They met through Ken years ago."},{"a":"e5043e83-e414-4ced-9f79-239623df0ab3","b":"a9e0782a-137e-4016-8e9c-d99fdc16a94e","originTypeId":"origin.friends-husband","rationale":"Ken counts him a friend."}],"backstory":[],"couples":[],"climate":"A quiet party with old friends and one unresolved history."}
+        {"origins":[{"a":"4a3e7417-119a-4a86-a1b0-2284f9032d0b","b":"a9e0782a-137e-4016-8e9c-d99fdc16a94e","originTypeId":"origin.husband-best-friend","rationale":"They met through Ken years ago."},{"a":"e5043e83-e414-4ced-9f79-239623df0ab3","b":"a9e0782a-137e-4016-8e9c-d99fdc16a94e","originTypeId":"origin.friends-husband","rationale":"Ken counts him a friend."}],"backstory":[],"couples":[],"climate":"A quiet party with old friends and a man circling the host's wife."}
         """""";
 
     [Fact]
