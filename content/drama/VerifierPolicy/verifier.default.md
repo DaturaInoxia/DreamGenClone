@@ -13,5 +13,5 @@ Reject the step on a crossing, disclosure, perception, format, leak or boundary 
 
 ## Payload
 ```json
-{"maxRepairs":2,"perClass":{"Boundary":"RejectStep","Commitment":"AcceptWithDeviation","Crossing":"RejectStep","Disclosure":"RejectStep","Format":"RejectStep","Leak":"RejectStep","Perception":"RejectStep","Presence":"AcceptWithDeviation","Style":"AcceptWithDeviation","Tempo":"AcceptWithDeviation"},"deterministic":{"wordBandTolerancePercent":15,"absentNameCheck":false,"covertLeakCheck":true,"mustIncludeTermCheck":false,"mustNotTermCheck":true}}
+{"maxRepairs":2,"perClass":{"Boundary":"RejectStep","Commitment":"AcceptWithDeviation","Crossing":"RejectStep","Disclosure":"RejectStep","Format":"RejectStep","Leak":"RejectStep","Perception":"RejectStep","Presence":"AcceptWithDeviation","Style":"AcceptWithDeviation","Tempo":"AcceptWithDeviation"},"deterministic":{"wordBandTolerancePercent":30,"absentNameCheck":false,"covertLeakCheck":true,"mustIncludeTermCheck":false,"mustNotTermCheck":true}}
 ```

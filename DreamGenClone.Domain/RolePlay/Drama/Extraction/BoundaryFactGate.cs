@@ -62,20 +62,22 @@ public static class BoundaryFactGate
         ArgumentNullException.ThrowIfNull(agents);
 
         var knownSex = BoundarySexes.Of(agents);
-        var maleAgents = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        // B13 (2026-11-26, session f04216cc): the pair test used to collect MEN only, so a woman-woman contact had no matcher
+        // and a charged Becky/Dana exchange recorded `forbidden-touch` and published. The gate now carries every agent's sex and
+        // asks the pair question the rule actually asks: are these two participants of the SAME sex?
+        var sexes = new SortedDictionary<string, bool>(StringComparer.Ordinal);
+        var names = new SortedDictionary<string, string>(StringComparer.Ordinal);
         foreach (var agent in knownSex)
         {
-            if (agent.Male)
-            {
-                maleAgents[agent.AgentId] = agent.DisplayName;
-            }
+            sexes[agent.AgentId] = agent.Male;
+            names[agent.AgentId] = agent.DisplayName;
         }
 
         var kept = new List<ExtractedFact>(facts.Count);
         var rejected = new List<BoundaryFactRejection>();
         foreach (var fact in facts)
         {
-            var rejection = RejectOne(fact, rules, knownSex, maleAgents);
+            var rejection = RejectOne(fact, rules, knownSex, sexes, names);
             if (rejection is null)
             {
                 kept.Add(fact);
@@ -92,7 +94,8 @@ public static class BoundaryFactGate
         ExtractedFact fact,
         IReadOnlyList<BoundaryRuleEntry> rules,
         IReadOnlyList<BoundaryAgent> knownSex,
-        IReadOnlyDictionary<string, string> maleAgents)
+        IReadOnlyDictionary<string, bool> sexes,
+        IReadOnlyDictionary<string, string> names)
     {
         if (!ContactFactTypes.Contains(fact.FactTypeId))
         {
@@ -119,15 +122,16 @@ public static class BoundaryFactGate
                     + "commit.");
             }
 
-            // (2) The recorded pair is two men.
-            var pair = SameSexPair(fact, maleAgents);
+            // (2) The recorded pair is two participants of the SAME sex. B13: this used to collect MEN only, so a woman-woman
+            // contact had no matcher and a charged Becky/Dana exchange recorded `forbidden-touch` and published.
+            var pair = SameSexPair(fact, sexes, names);
             if (pair is not null)
             {
                 return new BoundaryFactRejection(
                     fact,
                     rule.Id,
                     $"{Code} boundaryViolated: the prose fact '{fact.FactTypeId}' for agent '{fact.AgentId}' records a "
-                    + $"contact between two men ({pair}), which hard boundary rule '{rule.Id}' forbids. The claim is a "
+                    + $"contact between {pair}, which hard boundary rule '{rule.Id}' forbids. The claim is a "
                     + "deviation, not state: it is refused and journaled, and the plan's own facts still commit.");
             }
         }
@@ -135,28 +139,38 @@ public static class BoundaryFactGate
         return null;
     }
 
-    private static string? SameSexPair(ExtractedFact fact, IReadOnlyDictionary<string, string> maleAgents)
+    private static string? SameSexPair(
+        ExtractedFact fact,
+        IReadOnlyDictionary<string, bool> sexes,
+        IReadOnlyDictionary<string, string> names)
     {
-        var men = new List<string>(2);
+        var participants = new List<string>(2);
         foreach (var value in fact.Args.Values)
         {
-            if (value is not string agentId || !maleAgents.ContainsKey(agentId))
+            if (value is not string agentId
+                || !sexes.ContainsKey(agentId)
+                || participants.Contains(agentId, StringComparer.Ordinal))
             {
                 continue;
             }
 
-            if (!men.Contains(agentId, StringComparer.Ordinal))
-            {
-                men.Add(agentId);
-            }
+            participants.Add(agentId);
         }
 
-        if (men.Count < 2)
+        if (participants.Count < 2)
         {
             return null;
         }
 
-        men.Sort(StringComparer.Ordinal);
-        return string.Join(" and ", men.Select(id => $"'{maleAgents[id]}' ({id})"));
+        var male = sexes[participants[0]];
+        if (participants.Any(agentId => sexes[agentId] != male))
+        {
+            // A mixed-sex pair is not this rule's business.
+            return null;
+        }
+
+        participants.Sort(StringComparer.Ordinal);
+        var who = male ? "two men" : "two women";
+        return who + ": " + string.Join(" and ", participants.Select(id => $"'{names[id]}' ({id})"));
     }
 }

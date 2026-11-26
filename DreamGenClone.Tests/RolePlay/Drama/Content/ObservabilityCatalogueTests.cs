@@ -84,9 +84,11 @@ public sealed class ObservabilityCatalogueTests
         // and `activity-skipped` (Texture/Observable: it did not happen, with the chooser's reason). Both are Texture, so
         // the load-bearing count stays 82 and the texture count moves 53 -> 55 — 135 -> 137. Neither is interpretive (a
         // montage is an event the evening contains, not a reading of a scene).
-        Assert.Equal(137, payloads.Count);
+        // B10 + B4 + B5 + D-063: intention, missed, the om family vocabulary, and husband-stance.
+        Assert.Equal(145, payloads.Count);
         Assert.All(payloads.Values, payload => Assert.NotNull(payload.Observability));
-        Assert.Equal(82, payloads.Values.Count(payload => payload.Category == FactCategory.LoadBearing));
+        // B10 + B4 + B5 + D-063: all load-bearing, including husband-stance.
+        Assert.Equal(90, payloads.Values.Count(payload => payload.Category == FactCategory.LoadBearing));
         Assert.Equal(55, payloads.Values.Count(payload => payload.Category == FactCategory.Texture));
     }
 

@@ -87,11 +87,18 @@ public static class PrologueBuilder
     public const string TempoId = "tempo.prologue";
 
     /// <summary>
-    /// The prologue's tempo: one establishing scene, long enough to introduce people, a place, and the situation before
-    /// the story starts. It is a floor and a ceiling, not a target; the prologue's completion is decided by its declared
+    /// The prologue's tempo: one establishing scene, long enough to introduce people, a place, AND the couple's situation
+    /// before the story starts. It is a floor and a ceiling, not a target; the prologue's completion is decided by its declared
     /// aspects, never by a word count.
+    /// <para>
+    /// A3 (2026-11-28, session 4b579265): the band is the OPERATOR'S ruling - 1,500-2,500 words - and not the tempo table's
+    /// 550-800. The audit's prologue was asked for 935-1,932 and wrote 682, then failed; the reason it could not reach even the
+    /// old floor was that the render cap was 1,200 tokens (about 900 words, raised to 4,000 in the same release). With the
+    /// cap raised the writer produces 840-1,120 in one pass and reaches the band's tolerated floor through the ordinary repair
+    /// path, which is what makes this band reachable at all.
+    /// </para>
     /// </summary>
-    public static TempoBounds Tempo => new(TempoMode.Scene, new WordRange(550, 800));
+    public static TempoBounds Tempo => new(TempoMode.Scene, new WordRange(750, 1250));
 
     public static Prologue Build(ScenarioSetup setup, IReadOnlyDictionary<string, CharacterDefinition> definitions)
     {

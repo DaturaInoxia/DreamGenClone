@@ -451,6 +451,12 @@ public static class StoryletSelector
     /// <summary>The eligibility failure a candidate earns when the husband is due and it does not bind him.</summary>
     public const string HusbandDueFailure = "husband:due";
 
+    /// <summary>B10: the fact type a stated intention is committed as.</summary>
+    public const string IntentionFactType = "intention";
+
+    /// <summary>The named refusal a beat that does not bind a live stated intention carries.</summary>
+    public const string IntentionFailure = "intention:due";
+
     public const string ArrivalReservedFailure = "arrival:reserved";
 
     /// <summary>
@@ -663,6 +669,12 @@ public static class StoryletSelector
         // before anti-repetition. A beat forced due is not displaced by the recency window - it is the beat the night needs.
         ApplyRecentRepeatExclusion(evaluations, request);
 
+        // B10 (2026-11-28, session 4b579265): A STATED INTENTION IS DUE. Beat 8 ended with Becky saying she would choose - but
+        // after she had pushed him - and beat 9 never bound Ken, never staged the push, and returned her to the other men. The
+        // intention is now a committed `intention` fact (pack: FactType/intention), and while it is live - committed on the
+        // immediately previous step - a beat that binds the person it names is preferred over one that does not.
+        ApplyStatedIntention(evaluations, request);
+
         // THE FINISH-VARIATION PASS (2026-11-21 night): the same finish variant may not repeat within a scene while
         // another admitted variant is available, and a repeated landing place is excluded while another place is
         // available. It runs after the continuity pass (which may already have removed ordinary candidates) and before
@@ -871,6 +883,60 @@ public static class StoryletSelector
     /// only thing the night could play: a repeat is bad, a step that cannot select is worse.
     /// </para>
     /// </summary>
+    /// <summary>
+    /// B10 (2026-11-28, session 4b579265): the newest live <c>intention</c> fact names a person the next beat should reach. The
+    /// pass prefers a candidate that binds that agent, by the same guarded rule as the husband rotation: it never empties the
+    /// pool, so a night whose only drawable content does not bind them plays on rather than dying with DRAMA-SEL-001.
+    /// </summary>
+    private static void ApplyStatedIntention(List<Evaluation> evaluations, SelectionRequest request)
+    {
+        var target = StatedIntention.Target(request.State, request.StepIndex);
+        if (target is null)
+        {
+            return;
+        }
+
+        var alternative = false;
+        foreach (var evaluation in evaluations)
+        {
+            if (evaluation.Report.Eligible && evaluation.Report.Salience > 0m && BindsAgent(evaluation, target))
+            {
+                alternative = true;
+                break;
+            }
+        }
+
+        if (!alternative)
+        {
+            return;
+        }
+
+        for (var index = 0; index < evaluations.Count; index++)
+        {
+            var evaluation = evaluations[index];
+            if (!evaluation.Report.Eligible || BindsAgent(evaluation, target))
+            {
+                continue;
+            }
+
+            Exclude(evaluations, index, IntentionFailure);
+        }
+    }
+
+    /// <summary>Whether the evaluated candidate fills any role with the named agent.</summary>
+    private static bool BindsAgent(Evaluation evaluation, string agentId)
+    {
+        foreach (var pair in evaluation.Bindings)
+        {
+            if (string.Equals(pair.Value, agentId, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private static void ApplyRecentRepeatExclusion(List<Evaluation> evaluations, SelectionRequest request)
     {
         if (request.Recent is not { Count: > 0 })

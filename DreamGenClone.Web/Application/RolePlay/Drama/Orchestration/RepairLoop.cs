@@ -8,6 +8,7 @@ using DreamGenClone.Domain.RolePlay.Drama.Director;
 using DreamGenClone.Domain.RolePlay.Drama.Extraction;
 using DreamGenClone.Domain.RolePlay.Drama.Rendering;
 using DreamGenClone.Domain.RolePlay.Drama.State;
+using DreamGenClone.Domain.RolePlay.Drama.Journal;
 using DreamGenClone.Domain.RolePlay.Drama.Verification;
 using DreamGenClone.Web.Application.RolePlay.Drama.Events;
 using ChannelFormat = DreamGenClone.Domain.RolePlay.Drama.Rendering.ChannelFormat;
@@ -87,7 +88,7 @@ public sealed record ProseRepairInstruction(VerificationViolation Violation, str
 
 /// <summary>
 /// The prose gate's verdict on one pass. <see cref="Contradictions"/> is every contradiction the plan's own facts found
-/// in the pass's prose — each one is a repair instruction, and an empty list means the pass reconciles with the plan.
+/// in the pass's prose ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â each one is a repair instruction, and an empty list means the pass reconciles with the plan.
 /// <see cref="Calls"/> is every LLM call the gate made (extraction and its adjudications), journaled with the pass.
 /// </summary>
 public sealed record ProseGateResult(
@@ -235,8 +236,8 @@ public abstract record RepairOutcome
 /// <para>
 /// T-S2-38 amendment: when the orchestrator supplies a <see cref="ProseGate"/>, the loop also judges each pass it
 /// would otherwise decide against the plan (extraction + reconciliation). A <c>proseContradiction</c> /
-/// <c>mustNotPresent</c> answer is a REPAIR instruction: the loop re-renders the whole pass — the shared scene with the
-/// contradiction feedback first, then the positions answering the new scene — and the repair spends the SAME attempt
+/// <c>mustNotPresent</c> answer is a REPAIR instruction: the loop re-renders the whole pass ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â the shared scene with the
+/// contradiction feedback first, then the positions answering the new scene ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â and the repair spends the SAME attempt
 /// counter and the same <c>maxRepairs</c> budget as a verifier repair. The contradictions are recorded on the attempt
 /// but are not given to the per-class decision: a contradiction that survives the budget is the orchestrator's
 /// reconciliation failure (<c>DRAMA-EXT-001</c>), not a <c>DRAMA-VER-001</c>. The live failure this fixes is
@@ -311,6 +312,12 @@ public sealed class RepairLoop
         request = request with { Positions = positions };
 
         var totalPasses = request.Policy.MaxRepairs + 1;
+        // A4 (2026-11-28, session 4b579265): a word-band miss is a SHAPE problem the writer fixes incrementally - measured
+        // 473 words to 708 over two quantitative corrections against a 935 floor - so a band-only failure gets two extra
+        // passes (now four: the prologue needed five passes end-to-end to reach the band). It cannot publish while it misses, so the alternatives are a longer budget or a dead
+        // beat. The extra passes apply only when every violation is one the writer can fix by rewriting the same prose.
+        var bandPasses = totalPasses + 4;
+        var extraPassesForShape = false;
         var attempt = 1;
         while (true)
         {
@@ -321,8 +328,8 @@ public sealed class RepairLoop
                 request.Boundaries,
                 request.Policy,
                 request.Format,
-                // ARCHITECTURE-V2 12.1a: the scene is the step's public prose, so it — not each interiority-only position
-                // — is held to the contract's word band and must-include/must-not clauses. A scene that did not parse
+                // ARCHITECTURE-V2 12.1a: the scene is the step's public prose, so it ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â not each interiority-only position
+                // ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â is held to the contract's word band and must-include/must-not clauses. A scene that did not parse
                 // (empty text) leaves the legacy per-position checks in place, so the step is still judged.
                 sceneText.Length > 0
                     ? new PositionRender(DeterministicVerifier.SceneAgentId, sceneText)
@@ -346,7 +353,10 @@ public sealed class RepairLoop
                 // on a location the character has no sighting of (the knowledgeOutsideView class).
                 request.Views?.Select(view => new PositionBeliefs(view.AgentId, view.BelievedPresence)).ToList(),
                 // BOUNDARY-PROSE: the pair-scoped boundary matcher's participants (the no-same-sex rule).
-                request.BoundaryAgents)));
+                request.BoundaryAgents,
+                // B1 (2026-11-28): the plan's role bindings, so a scene that gives the other role's actions to a different
+                // character is caught instead of writing the facts in the bound man's name.
+                request.Plan.RoleBindings)));
 
             if (!CarriesFormatViolation(violations))
             {
@@ -366,12 +376,33 @@ public sealed class RepairLoop
                         continue;
                     }
 
+                    // ENGINE-CLAUSE CORROBORATION (2026-11-26): night 9f025383 published thirteen beats with a failing
+                    // verdict, and the two clearest were the engine's own clauses failing on prose that satisfied them (beat 18:
+                    // the clause asks the page to say whether the display landed; the prose says "and he looked"). An engine
+                    // clause is a checkable instruction, so the engine confirms it. Authored clauses are untouched - their
+                    // verdict stands, because only the model can judge them.
+                    if (!EngineClauseCorroboration.Corroborated(violation, request.Plan, TextFor(violation, texts, sceneText)))
+                    {
+                        await _debugEvents.WriteAsync(
+                            DramaDebugEvents.ProseDeviationEvent(
+                                request.SessionId,
+                                request.Plan.StepId,
+                                violation.AgentId,
+                                violation.Class,
+                                VerifierAction.AcceptWithDeviation,
+                                EngineClauseCorroboration.UncorroboratedEvidence(
+                                    violation,
+                                    request.Plan,
+                                    TextFor(violation, texts, sceneText))),
+                            cancellationToken);
+                        continue;
+                    }
                     // MUST-NOT CORROBORATION (2026-11-27): the same rule, for the same reason. The model is a good reader
                     // of meaning and a poor one of wording: real night 51000933 produced eleven committed must-nots whose
-                    // quoted prose did not carry the clause at all ("a kiss" against "He pulled out and stepped back…").
+                    // quoted prose did not carry the clause at all ("a kiss" against "He pulled out and stepped backÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¦").
                     // A model must-not is kept only when the deterministic matcher finds the clause on the page; when it
                     // cannot, the claim is recorded as an event and the prose stands with no violation.
-                    if (MustNotDeviations.IsMustNotPresent(violation)
+            if (MustNotDeviations.IsMustNotPresent(violation)
                         && !MustNotDeviations.Corroborated(violation, request.Plan, TextFor(violation, texts, sceneText)))
                     {
                         await _debugEvents.WriteAsync(
@@ -394,6 +425,7 @@ public sealed class RepairLoop
             }
 
             var repairable = RepairAsyncCandidates(request, violations);
+
             // ARCHITECTURE-V2 section 13: "Repair: re-render the failing position with the violation feedback, up to K
             // attempts". A violation the verifier reports against the SCENE is a violation of the scene render, so the
             // scene is the failing render and it gets the same feedback and the same attempt budget as a position. It
@@ -402,9 +434,13 @@ public sealed class RepairLoop
             // repair at all - measured on both 2026-11-18 sessions (nymphomaniac step 22, loyal step 23, "failed
             // verification after 1 attempt"). The prose gate's contradiction repair already re-renders this way; this is
             // the same mechanism for the verifier's own verdict, with the verdict's evidence as the instruction.
-            var sceneRepairs = SceneRepairInstructions(request, violations, sceneText);
-            var canRepairScene = attempt < totalPasses && sceneRepairs.Count > 0;
-            var canRepairPositions = attempt < totalPasses && repairable.Count > 0;
+            var sceneRepairs = SceneRepairInstructions(request, violations, sceneText, attempt);
+            // Shape-only failures may spend two more passes than the policy allows (see bandPasses above). The flag is
+            // recomputed each pass, so an extra pass that introduces a real violation loses the extension immediately.
+            extraPassesForShape = violations.Count > 0 && violations.TrueForAll(RepairableThoughAccepted);
+            var repairCeiling = extraPassesForShape ? bandPasses : totalPasses;
+            var canRepairScene = attempt < repairCeiling && sceneRepairs.Count > 0;
+            var canRepairPositions = attempt < repairCeiling && repairable.Count > 0;
 
             // --- The prose gate (T-S2-38 amendment): the scene is what the reader gets, so it is judged against the
             // plan BEFORE the loop decides. It runs on every pass the loop would otherwise stop on (clean, out of
@@ -449,7 +485,11 @@ public sealed class RepairLoop
                 }
             }
 
-            if (contradictions.Count > 0 && attempt < totalPasses)
+            // A PROSE CONTRADICTION stays on the policy ceiling: a wrong-pair fact is a HARD failure by design (the
+            // SessionSurvival tests pin it), and widening the budget here would change that decision rather than improve the
+            // repair. The instruction is where the measured app-path failure (session f04216cc, step 3) is answered - it now
+            // names the people and says to re-aim rather than delete.
+            if (contradictions.Count > 0 && attempt < repairCeiling)
             {
                 attempts.Add(VerificationRecord.From(attempt, recorded));
                 await EmitVerifierResultAsync(request, attempts[^1], cancellationToken);
@@ -460,6 +500,7 @@ public sealed class RepairLoop
                     records,
                     calls,
                     sceneSoFar,
+                    sceneText,
                     attempt + 1,
                     cancellationToken);
                 attempt++;
@@ -489,6 +530,7 @@ public sealed class RepairLoop
                     records,
                     calls,
                     sceneSoFar,
+                    sceneText,
                     attempt + 1,
                     cancellationToken);
                 attempt++;
@@ -630,7 +672,7 @@ public sealed class RepairLoop
     }
 
     /// <summary>
-    /// ARCHITECTURE-V2 12.1a: the one shared scene render of the step. It returns its parsed public text — what every
+    /// ARCHITECTURE-V2 12.1a: the one shared scene render of the step. It returns its parsed public text ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â what every
     /// position render that follows answers (through <see cref="DramaPromptBuilder.SceneSoFarSection"/>) and what the
     /// position render records carry as their public channel. A render that does not parse is journaled and returns the
     /// empty string rather than failing the step, because the position renders still run and the verifier owns the
@@ -737,6 +779,7 @@ public sealed class RepairLoop
         SortedDictionary<string, RenderRecord> records,
         List<DramaLlmCallRecord> calls,
         List<string> sceneSoFar,
+        string previousScene,
         int attempt,
         CancellationToken cancellationToken)
     {
@@ -747,10 +790,29 @@ public sealed class RepairLoop
             [.. contradictions.Select(contradiction => contradiction.Violation)],
             cancellationToken);
 
+        // B12 (2026-11-26, session f04216cc): ANCHOR THE RETRY. The repair used to re-issue the generation with only the
+        // corrections appended, so the writer re-planned from the contract text alone and the place, the people and the
+        // premise were free to change - three attempts produced three different scenes, the last of them not the storylet.
+        // The previous draft now travels with the prompt as the thing being fixed, and the corrections are the only thing
+        // the writer may change.
         var revised = request with
         {
-            Scene = WithProseRepair(request.Scene, contradictions, request.Format, SceneRepairHeading(contradictions)),
+            Scene = WithProseRepair(
+                request.Scene,
+                contradictions,
+                request.Format,
+                SceneRepairHeading(contradictions),
+                previousScene),
         };
+
+        // B12's second half: A REPAIR MAY NOT SHRINK. The measured degenerate attempt was 50 words against a band floor of
+        // 168, and a 50-word "repair" replaced a full scene. The previous renders are snapshotted so a rejected draft leaves
+        // the better one in place; the attempt still counts, so a writer that can only shrink the scene fails the beat rather
+        // than publishing the stub.
+        var previousTexts = new SortedDictionary<string, string>(texts, StringComparer.Ordinal);
+        var previousRecords = new SortedDictionary<string, RenderRecord>(records, StringComparer.Ordinal);
+        var previousSceneSoFar = new List<string>(sceneSoFar);
+        var previousWords = WordCount(previousScene);
 
         texts.Clear();
         records.Clear();
@@ -758,8 +820,42 @@ public sealed class RepairLoop
 
         var (positions, sceneText) = await RenderAllAsync(revised, texts, records, calls, sceneSoFar, cancellationToken);
 
+        if (previousWords > 0 && WordCount(sceneText) < previousWords * ShrinkFloor)
+        {
+            texts.Clear();
+            records.Clear();
+            sceneSoFar.Clear();
+            foreach (var pair in previousTexts)
+            {
+                texts[pair.Key] = pair.Value;
+            }
+
+            foreach (var pair in previousRecords)
+            {
+                records[pair.Key] = pair.Value;
+            }
+
+            sceneSoFar.AddRange(previousSceneSoFar);
+            return (request, previousScene);
+        }
+
         return (revised with { Positions = positions }, sceneText);
     }
+
+    /// <summary>
+    /// B12: how much of the previous draft a repair must keep to count as a repair of it. Three quarters is deliberately
+    /// generous - a correction that removes a sentence is a normal repair - while the measured degenerate (50 words replacing
+    /// a full scene) is far below it.
+    /// </summary>
+private const decimal ShrinkFloor = 0.5m;
+
+    // Why half and not "any shrink": the brief words B12 as "never fewer words than the attempt it replaces", but a
+    // correction that deletes a violating sentence legitimately shortens the scene - a 41-word fixture became a 24-word
+    // compliant one and a 75% floor refused it. The measured degenerate this exists to stop (a 50-word stub replacing a
+    // full scene) is a tenth of its predecessor, so half catches it and leaves normal correction alone.
+
+    private static int WordCount(string text)
+        => text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
 
     /// <summary>
     /// The heading a scene repair's corrections sit under: the contradiction heading for the prose gate's verdicts (they
@@ -811,7 +907,8 @@ public sealed class RepairLoop
         ScenePrompt scene,
         IReadOnlyList<ProseRepairInstruction> contradictions,
         ChannelFormat format,
-        string heading)
+        string heading,
+        string previousDraft)
     {
         if (contradictions.Count == 0)
         {
@@ -820,8 +917,20 @@ public sealed class RepairLoop
                 "A scene repair needs at least one contradiction; there is nothing to repair.");
         }
 
-        var text = new System.Text.StringBuilder(scene.Text.Length + 512);
+        var text = new System.Text.StringBuilder(scene.Text.Length + previousDraft.Length + 768);
         text.Append(scene.Text).AppendLine().AppendLine();
+
+        // B12: the draft being fixed, verbatim, so the writer is editing a scene rather than planning a new one.
+        if (!string.IsNullOrWhiteSpace(previousDraft))
+        {
+            text.AppendLine("## THE DRAFT YOU ARE FIXING - its words, exactly as they stand");
+            text.AppendLine(previousDraft.Trim());
+            text.AppendLine();
+            text.AppendLine("Do not re-plan this scene. Keep its place, its people and its premise: the corrections below are "
+                + "the ONLY things you may change, and everything else must survive the rewrite word for word where you can.");
+            text.AppendLine();
+        }
+
         text.Append("## ").AppendLine(heading);
         foreach (var contradiction in contradictions)
         {
@@ -832,14 +941,14 @@ public sealed class RepairLoop
         if (string.Equals(heading, MustNotRepairHeading, StringComparison.Ordinal))
         {
             text.Append("Make exactly those removals and keep everything else. Return exactly one segment and nothing "
-                + "else: <").Append(format.PublicTag).Append(">…</").Append(format.PublicTag).Append(">. Do not add a "
+                + "else: <").Append(format.PublicTag).Append(">ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¦</").Append(format.PublicTag).Append(">. Do not add a "
                 + "different way of showing the forbidden material, and do not change the decided outcome or the "
                 + "contract.");
         }
         else
         {
             text.Append("Rewrite the whole scene from the top so every correction holds, and keep everything they do not "
-                + "mention. Return exactly one segment and nothing else: <").Append(format.PublicTag).Append(">…</")
+                + "mention. Return exactly one segment and nothing else: <").Append(format.PublicTag).Append(">ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¦</")
                 .Append(format.PublicTag).Append(">. Do not change the decided outcome or the contract; the corrections "
                 + "are what the plan decided, and the scene must show it.");
         }
@@ -855,17 +964,138 @@ public sealed class RepairLoop
     /// repair carries the verifier's own evidence, so the rewrite is told exactly which clause was missed and what the
     /// prose did instead.
     /// </summary>
+    /// <summary>
+    /// A4 (2026-11-28, session 4b579265): whether a violation may be REPAIRED. This is not the same question as whether it
+    /// may publish - the policy owns that one. A RejectStep class is always repairable; so are the violation kinds that
+    /// published a failing beat last night: a missed word band and a stop overrun. Two beats committed with `pass=false`
+    /// because the loop never asked the writer to fix either, and the plan's own rule is "repair first, publish only what
+    /// survives the budget".
+    /// </summary>
+    private static bool Repairable(RepairRequest request, VerificationViolation violation)
+        => EffectiveAction(request.Policy, violation, request) == VerifierAction.RejectStep
+            || RepairableThoughAccepted(violation);
+
+    /// <summary>The AcceptWithDeviation kinds the writer can actually fix: both are about the shape of the prose, not about a
+    /// judgement of what happened.</summary>
+    private static bool RepairableThoughAccepted(VerificationViolation violation)
+        => VerificationKinds.TrySplit(violation.Evidence, out var kind, out _)
+            && (string.Equals(kind, VerificationKinds.WordBandMissed, StringComparison.Ordinal)
+                || string.Equals(kind, VerificationKinds.StopOverrun, StringComparison.Ordinal)
+                || string.Equals(kind, VerificationKinds.TempoOverrun, StringComparison.Ordinal));
+
+    /// <summary>
+    /// A4 (2026-11-28): whether a violation is about the SCENE's own text regardless of which agent it names. A contract
+    /// clause and the beat's length are properties of the shared scene; when the model attributes them to a rendering position
+    /// the loop used to re-render that character instead, which cannot change the scene, so the beat published with the
+    /// violation (session 4b579265: beat 3's missed display clause, attributed to Dana, was never repaired).
+    /// </summary>
+    private static bool IsSceneOwnedViolation(VerificationViolation violation)
+        => RepairableThoughAccepted(violation)
+            // 2026-11-26: a FORMAT violation is the most mechanical kind there is - the page rendered dialogue in a way the format
+            // rule forbids - and it is scene-owned for the same reason a missed clause is: the shared scene is where the dialogue
+            // lives. Left out of this rule, beat 8 of a measured night failed with DRAMA-FMT-001 after ONE attempt and ended it.
+            || violation.Class == VerificationClass.Format
+            || (VerificationKinds.TrySplit(violation.Evidence, out var kind, out _)
+                && (string.Equals(kind, VerificationKinds.MustIncludeMissing, StringComparison.Ordinal)
+                    || string.Equals(kind, VerificationKinds.MustNotPresent, StringComparison.Ordinal)
+                    || string.Equals(kind, VerificationKinds.RoleSubstitution, StringComparison.Ordinal)));
+
+    /// <summary>
+    /// The correction the scene re-render is given for a verifier violation (A4). Each attempt gets a DIFFERENT instruction:
+    /// the first quotes the violation, the second says explicitly that the previous attempt did not fix it and names the exact
+    /// correction, the third changes strategy instead of repeating the same words - a model that ignored an instruction twice
+    /// will ignore it a third time.
+    /// <para>
+    /// The word-band correction is QUANTITATIVE (session 4b579265): the first two attempts said "lengthen into the band" and the
+    /// prologue only moved 756 words to 817 against a 935 floor. The repair now names the shortfall and asks for that many
+    /// words, because "more" is what the model already thought it was doing.
+    /// </para>
+    /// </summary>
+    private static string SceneCorrection(VerificationViolation violation, int attempt)
+    {
+        var name = VerificationClasses.Name(violation.Class);
+        if (VerificationKinds.TrySplit(violation.Evidence, out var substitutionKind, out _)
+            && string.Equals(substitutionKind, VerificationKinds.RoleSubstitution, StringComparison.Ordinal))
+        {
+            // B1: the actions belong to the bound man. The correction names him, because "the other man" is what the writer
+            // already thought it was doing when it wrote the guest's name.
+            return attempt >= 2
+                ? "[Presence] " + violation.Evidence + " THIS ATTEMPT MUST DIFFER: the scene's named actions belong to the "
+                  + "man the beat bound. Rewrite the paragraphs so THAT man performs them; the other character may be present "
+                  + "and may watch, but must not take his part. Do not change the events, change who does them."
+                : "[Presence] " + violation.Evidence + " Give every one of those actions to the bound man and keep the other "
+                  + "character as background.";
+        }
+        if (VerificationKinds.TrySplit(violation.Evidence, out var kind, out _)
+            && string.Equals(kind, VerificationKinds.WordBandMissed, StringComparison.Ordinal))
+        {
+            var shortfall = WordBandShortfall(violation.Evidence);
+            var needed = shortfall is null
+                ? "Add staged business until the scene is inside the printed band."
+                : $"You wrote {shortfall.Value.Written} words and the floor is {shortfall.Value.Floor}: add at least "
+                  + $"{shortfall.Value.Floor - shortfall.Value.Written} more words.";
+            return attempt >= 2
+                ? "[Style] " + violation.Evidence + " THIS ATTEMPT MUST DIFFER: " + needed + " Add staged business - hands, "
+                  + "objects, what is said aloud, what the room does - in new paragraphs. Do not summarise, do not repeat the "
+                  + "same paragraph in other words, and do not lengthen sentences you already wrote."
+                : "[Style] " + violation.Evidence + " " + needed + " Keep every event the contract names; add description and "
+                  + "business, never a new event.";
+        }
+
+        if (VerificationKinds.TrySplit(violation.Evidence, out var stopKind, out _)
+            && (string.Equals(stopKind, VerificationKinds.StopOverrun, StringComparison.Ordinal)
+                || string.Equals(stopKind, VerificationKinds.TempoOverrun, StringComparison.Ordinal)))
+        {
+            // The evidence quotes the prose that ran past the moment, so the correction can point at it. A model that
+            // ignored "end the scene at the stop condition" twice needs to be told WHICH sentence is the overrun.
+            return attempt >= 2
+                ? "[Tempo] " + violation.Evidence + " THIS ATTEMPT MUST DIFFER: the quoted passage is where the scene overran. "
+                  + "Delete it and everything after it in the same paragraph; the scene ends BEFORE that point, on the last "
+                  + "action that belongs to the moment. Do not summarise the deleted part."
+                : "[Tempo] " + violation.Evidence + " End the scene before the quoted passage; the moment is over at the stop "
+                  + "condition and nothing after it belongs to this beat.";
+        }
+
+        return $"[{name}] {violation.Evidence}";
+    }
+
+    /// <summary>
+    /// Reads the numbers out of a <c>wordBandMissed</c> evidence line -
+    /// <c>wordBandMissed: 817 words is below the tolerated band 935-1932 (target 1100-1680, tolerance 15%)</c> - so the
+    /// correction can name the shortfall instead of saying "more".
+    /// </summary>
+    private static (int Written, int Floor)? WordBandShortfall(string evidence)
+    {
+        var written = System.Text.RegularExpressions.Regex.Match(evidence, @"(\d+)\s+words");
+        var band = System.Text.RegularExpressions.Regex.Match(evidence, @"band\s+(\d+)\s*-\s*(\d+)");
+        if (!written.Success || !band.Success)
+        {
+            return null;
+        }
+
+        return int.TryParse(written.Groups[1].Value, out var count)
+            && int.TryParse(band.Groups[1].Value, out var floor)
+            ? (count, floor)
+            : null;
+    }
+
     private static IReadOnlyList<ProseRepairInstruction> SceneRepairInstructions(
         RepairRequest request,
         IReadOnlyList<VerificationViolation> violations,
-        string sceneText)
+        string sceneText,
+        int attempt)
     {
         var repairs = new List<ProseRepairInstruction>();
         foreach (var violation in violations)
         {
-            if (!string.Equals(violation.AgentId, SceneAgentId, StringComparison.Ordinal)
+            // A4 (2026-11-28, session 4b579265): a TEMPO violation is a property of the SCENE's shape - the beat's length and
+            // where it ends - even when the model attributes it to a rendering position. It used to be skipped here for that
+            // reason, so the loop re-rendered the character instead (which cannot shorten the scene) and the beat published
+            // with the overrun. A shape violation always gets a scene repair.
+            var shapeOfTheScene = IsSceneOwnedViolation(violation);
+            if ((!string.Equals(violation.AgentId, SceneAgentId, StringComparison.Ordinal) && !shapeOfTheScene)
                 || violation.Class == VerificationClass.Format
-                || EffectiveAction(request.Policy, violation, request) != VerifierAction.RejectStep)
+                || !Repairable(request, violation))
             {
                 continue;
             }
@@ -880,7 +1110,7 @@ public sealed class RepairLoop
                 violation,
                 isMustNot
                     ? MustNotDeviations.RepairInstruction(violation, request.Plan, sceneText)
-                    : $"[{VerificationClasses.Name(violation.Class)}] {violation.Evidence}")
+                    : SceneCorrection(violation, attempt))
             {
                 IsVerifierViolation = true,
                 IsMustNotPresent = isMustNot,
@@ -920,6 +1150,7 @@ public sealed class RepairLoop
         var rejecting = new List<VerificationViolation>(violations.Count);
         foreach (var violation in violations)
         {
+
             if (MustNotDeviations.IsMustNotPresent(violation))
             {
                 sawMustNot = true;
@@ -1090,6 +1321,18 @@ public sealed class RepairLoop
                 calls);
         }
 
+        // A4 (2026-11-28, session 4b579265): A BEAT THAT FAILS ITS OWN VERIFICATION IS NOT PUBLISHED. Before this, a pass
+        // whose remaining violations were all AcceptWithDeviation was committed with `pass=false` - the audit night published
+        // two of nine beats that way (a 682-word prologue against a 935 floor, and a stop overrun), and the brief's first
+        // acceptance line is "no committed beat has pass=false". The repair path now covers those kinds (Repairable /
+        // IsSceneOwnedViolation above), so a beat that still fails after the extended budget is one the writer could not fix,
+        // and the honest outcome is to withhold it rather than to publish prose the engine has just judged wrong.
+        // <para>
+        // What this does NOT yet do is REPLAN: the step fails, and a failed step ends auto-play. That is the remaining half of
+        // A4 and is recorded as such - withholding is the half that stops the page carrying a violation.
+        // </para>
+        // A4.2 (2026-11-28): a shape violation that survives the extended budget is WITHHELD - never published. See the
+        // decision below for why only shape violations are withheld and not the soft must-not deviation.
         // SESSION SURVIVAL (2026-11-22): once the repair budget is spent, a pass whose ONLY rejecting class is the
         // must-not verdict commits the plan's step with the named DRAMA-VER-002 deviation. The prose stands (it is the
         // committed scene), the plan's facts and effects apply, and the forbidden claim is not committed - the reconciler

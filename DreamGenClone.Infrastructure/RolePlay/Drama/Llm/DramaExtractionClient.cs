@@ -279,6 +279,20 @@ public sealed class DramaExtractionClient : IDramaExtractionClient
 
             if (AdjudicationPromptTemplate.ParseVerdict(verdict.Content) is false)
             {
+                // B8 (2026-11-28, session 4b579265): the adjudicator refused claims the prose plainly shows - `courted`
+                // ("You look better than fine"), `moved`, `husband-neglect-felt` - and each refusal loses the event for the
+                // dyad and the theme layer for the rest of the night. The two cases the brief separates:
+                //   * the fact names a ROLE this agent cannot hold  -> refuse (that is B1's job, and it is checked by the
+                //     fact type's own role semantics, not here);
+                //   * the fact is a QUALITATIVE observation the prose supports -> accept at LOWER confidence, never discard.
+                // Only the qualitative kinds take the second path, so the guard that stopped a poker rule from reading as a
+                // disclosure keeps working for the load-bearing ones.
+                if (IsQualitative(fact.FactTypeId))
+                {
+                    confirmed.Add(fact with { Confidence = fact.Confidence * QualitativeConfidenceScale });
+                    continue;
+                }
+
                 discarded.Add(new ExtractionDiscard(
                     null,
                     fact.AgentId,
@@ -298,6 +312,36 @@ public sealed class DramaExtractionClient : IDramaExtractionClient
         => string.Equals(fact.Provenance, FactProvenance.Operator, StringComparison.Ordinal)
             ? "operator extraction"
             : "prose extraction";
+
+    /// <summary>
+    /// B8 (2026-11-28): the QUALITATIVE fact kinds an adjudicator refusal may not lose. These describe what the prose plainly
+    /// showed - a courtship, a notice, a man's attention or neglect, a movement - and none of them decides an outcome, so
+    /// keeping them at reduced confidence costs nothing and keeps the dyad and the theme layer informed. The load-bearing
+    /// kinds (crossings, disclosures) are not here: for those the adjudicator's refusal still discards the claim, which is the
+    /// guard SESSION SURVIVAL installed.
+    /// </summary>
+    private static readonly IReadOnlySet<string> QualitativeFactTypes = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "courted",
+        "noticed",
+        "asked",
+        "watched",
+        "moved",
+        "husband-attentive",
+        "husband-neglect-felt",
+        "attentive",
+        // B4/B10 (2026-11-28): the offer that landed on nobody, and the intention a character SAID OUT LOUD. Both are things
+        // the page plainly shows, and a refused verdict on either loses the record the night needs; the first measured run
+        // with both fact types present discarded one of each.
+        "missed",
+        "intention",
+    };
+
+    private static bool IsQualitative(string factTypeId) => QualitativeFactTypes.Contains(factTypeId);
+
+    /// <summary>How much of a refused claim's confidence survives. A refusal means the reader was unsure, not that the claim
+    /// is false, so the fact keeps a third of its weight: enough to be recorded, too little to drive a decision alone.</summary>
+    private const decimal QualitativeConfidenceScale = 0.33m;
 
     private sealed record ConfirmedExtraction(
         IReadOnlyList<ExtractedFact> Facts,
@@ -340,8 +384,32 @@ public sealed class DramaExtractionClient : IDramaExtractionClient
             return string.Join("\n\n", parts);
         }
 
+        // B4 (2026-11-28, session 4b579265): an OBSERVATION is on the page even when the act is covert. A `watched` fact means
+        // "he looked, and she did not know" - the looking is public prose, and the covertness is about who noticed, not about
+        // where the evidence lies. Grounding it against the position's covert text alone discarded a true claim whose quoted
+        // sentence was in the scene ("Dean had turned from the table... and he looked"), which lost the gaze from the state.
+        if (ObservableFactTypes.Contains(fact.FactTypeId) && !string.IsNullOrWhiteSpace(request.SceneText))
+        {
+            return string.IsNullOrWhiteSpace(position.CovertPrivateText)
+                ? request.SceneText
+                : request.SceneText + "\n\n" + position.CovertPrivateText;
+        }
+
         return position.CovertPrivateText;
     }
+
+    /// <summary>
+    /// B4: the fact kinds whose ACTION is visible on the page even when the channel is covert. Their evidence may be grounded
+    /// in the shared scene, because the observation is what the reader saw; whether the target noticed it is a separate
+    /// question, carried by the fact's own args (observer, target).
+    /// </summary>
+    private static readonly IReadOnlySet<string> ObservableFactTypes = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "watched",
+        "seen",
+        "noticed",
+        "husband-attentive",
+    };
 
     private async Task<(string Content, DramaLlmCallRecord Call)> CallAsync(
         ExtractionRequest request,

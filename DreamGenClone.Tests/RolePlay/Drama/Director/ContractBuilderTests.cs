@@ -625,11 +625,65 @@ public sealed class ContractBuilderTests
         var becky = positions.Single(position => position.AgentId == "becky");
         Assert.Contains(
             ken.Contract.MustInclude,
-            clause => clause.Contains("arrives in this scene", StringComparison.Ordinal)
+            clause => clause.Contains("comes into this scene", StringComparison.Ordinal)
                 && clause.Contains("Ken", StringComparison.Ordinal));
         Assert.DoesNotContain(
             becky.Contract.MustInclude,
-            clause => clause.Contains("arrives in this scene", StringComparison.Ordinal));
+            clause => clause.Contains("comes into this scene", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// B2 (2026-11-28, session 4b579265): an act whose own clause says the character STAYS cannot also be told to stage an
+    /// arrival. Beat 6 carried both - "show him not moving while the room moves around him" and "Ken arrives in this scene" -
+    /// and the writer obeyed the arrival, replaying the party arrival six beats after the prologue staged it.
+    /// </summary>
+    [Fact]
+    public void Build_AddsNoArrivalClauseToAnActThatSaysTheCharacterStays()
+    {
+        var storylet = DramaFixtures.MakeStorylet(
+            "world.movement.stays-in-conversation",
+            roles: [DramaFixtures.Role("husband"), DramaFixtures.Role("wife", order: 1)],
+            contract: new StoryletContract(
+                ["The husband stays where he is, held by the conversation he is in: show him not moving."],
+                [],
+                "nothing",
+                [],
+                null));
+
+        var positions = Build(storylet, arrived: ["ken"]).Positions;
+
+        foreach (var position in positions)
+        {
+            Assert.DoesNotContain(
+                position.Contract.MustInclude,
+                clause => clause.Contains("comes into this scene", StringComparison.Ordinal));
+        }
+    }
+
+    /// <summary>
+    /// B2 part three: a man already in the house does not arrive at the party a second time. The clause says the move is room
+    /// to room, and never uses the word "arrives", which is what the writer read as a party arrival.
+    /// </summary>
+    [Fact]
+    public void Build_AnAgentAlreadyInTheHouse_GetsARoomToRoomClause()
+    {
+        var storylet = DramaFixtures.MakeStorylet(
+            "world.movement.join-the-room",
+            roles: [DramaFixtures.Role("husband"), DramaFixtures.Role("wife", order: 1)]);
+
+        var positions = Build(
+            storylet,
+            agentNames: new SortedDictionary<string, string>(StringComparer.Ordinal) { ["ken"] = "Ken" },
+            arrived: ["ken"],
+            alreadyInTheHouse: ["ken"]).Positions;
+
+        var ken = positions.Single(position => position.AgentId == "ken");
+        var clause = Assert.Single(
+            ken.Contract.MustInclude,
+            candidate => candidate.Contains("from elsewhere in the house", StringComparison.Ordinal));
+        Assert.Contains("coming to the house again", clause, StringComparison.Ordinal);
+        Assert.Contains("already here", clause, StringComparison.Ordinal);
+        Assert.DoesNotContain("arrives", clause, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -643,7 +697,7 @@ public sealed class ContractBuilderTests
         {
             Assert.DoesNotContain(
                 position.Contract.MustInclude,
-                clause => clause.Contains("arrives in this scene", StringComparison.Ordinal));
+                clause => clause.Contains("comes into this scene", StringComparison.Ordinal));
         }
     }
 
@@ -654,7 +708,8 @@ public sealed class ContractBuilderTests
         int rung = 2,
         IReadOnlyList<string>? boundaryRuleIds = null,
         IReadOnlyDictionary<string, string>? agentNames = null,
-        IReadOnlyList<string>? arrived = null)
+        IReadOnlyList<string>? arrived = null,
+        IReadOnlyCollection<string>? alreadyInTheHouse = null)
         => ContractBuilder.Build(new ContractRequest(
             storylet,
             Bindings,
@@ -667,5 +722,6 @@ public sealed class ContractBuilderTests
             DramaFixtures.Settings().AgentControl,
             agentNames,
             null,
-            arrived));
+            arrived,
+            AlreadyInTheHouseAgentIds: alreadyInTheHouse));
 }

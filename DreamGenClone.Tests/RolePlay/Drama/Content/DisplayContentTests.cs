@@ -179,6 +179,25 @@ public sealed class DisplayContentTests
             payload.Args.Select(arg => arg.Name).ToArray());
     }
 
+    /// <summary>
+    /// B6 (2026-11-28, session 4b579265): `display.kneel` was the one act of twelve with no concrete reveal - it said only "close
+    /// enough to be looked at". A display has to name ONE thing that is revealed plus the innocent reading of the same movement,
+    /// or the writer invents both.
+    /// </summary>
+    [Fact]
+    public void Kneel_CarriesAConcreteRevealAndAnInnocentReading()
+    {
+        var kneel = Assert.Single(
+            Storylets().Values,
+            payload => payload.Contract.MustInclude.Any(
+                clause => clause.Contains("could have been only the way she knelt", StringComparison.Ordinal)));
+
+        var clause = Assert.Single(kneel.Contract.MustInclude);
+        Assert.Contains("neckline", clause, StringComparison.Ordinal);
+        Assert.Contains("aimed at him", clause, StringComparison.Ordinal);
+        Assert.DoesNotContain("close enough to be looked at", clause, StringComparison.Ordinal);
+    }
+
     private static string Deniability(Storylet payload)
     {
         var effect = Assert.Single(payload.Effects, candidate => candidate.Contains("fact('displayed'", StringComparison.Ordinal));

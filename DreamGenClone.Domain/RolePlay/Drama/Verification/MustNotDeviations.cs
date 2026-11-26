@@ -105,6 +105,16 @@ public static class MustNotDeviations
     }
 
     /// <summary>
+    /// A4.3: whether a must-not clause is of the HARD class. Content marks it with a leading <c>[hard]</c>, which the
+    /// ContractBuilder strips before the writer sees the clause - the marker exists for the verifier, not for the prose.
+    /// </summary>
+    public static bool HardClass(string clause)
+        => clause.TrimStart().StartsWith(HardClassMarker, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The content marker that puts a clause in the hard class.</summary>
+    public const string HardClassMarker = "[hard]";
+
+    /// <summary>
     /// BOUNDARY-STYLE CORROBORATION (2026-11-27). A must-not verdict from the MODEL is kept only when the deterministic
     /// matcher confirms the clause is actually on the page; the deterministic verifier's own verdicts are self-confirming.
     /// <para>
@@ -136,6 +146,16 @@ public static class MustNotDeviations
 
         var clauses = plan.Positions.Count > 0 ? plan.Positions[0].Contract.MustNot : [];
         if (clauses.Count == 0)
+        {
+            return true;
+        }
+
+        // A4.3 (2026-11-28, session 4b579265): THE HARD CLASS. A clause like "a stranger watching", "she must not know" or
+        // "no climax" names an ABSENCE, so the word matcher can never confirm it is on the page - and an unconfirmed model
+        // verdict is dropped, which means the clause is never enforced at all. For these the model's verdict STANDS without
+        // keyword corroboration: it is the only reader that can judge an absence, and the operator's ruling is that a hard
+        // must-not is published with a deviation rather than silently ignored.
+        if (clauses.Any(HardClass))
         {
             return true;
         }

@@ -107,7 +107,8 @@ public sealed class ConsequenceWiringTests
         // STAG START FIX (2026-11-24): `stag.propose` adds one focus act, no check, so 277 -> 278.
         // THEME-MODEL MIGRATION (2026-11-24): the three deleted families' fifteen chain entries (five each) are removed,
         // and no act is removed or added, so 278 -> 263 and the falls-flat count is unchanged.
-        Assert.Equal(263, storylets.Count);
+        // B5 (2026-11-28): +3 falls-flat outcomes - om.flirt, om.leading-question, om.proposition.
+        Assert.Equal(266, storylets.Count);
 
         var empty = new List<string>();
         var fallsFlat = 0;
@@ -138,7 +139,9 @@ public sealed class ConsequenceWiringTests
         // no check), so the live pack has 69. STAG COMPLETE (2026-11-23) adds one (`stag.after`), so 70.
         // THEME-MODEL MIGRATION (2026-11-24): the three deleted families' fifteen chain situations (-15) are removed, and
         // no surviving act is removed or added, so 72 -> 57. Every remaining falls-flat branch still writes a fact.
-        Assert.Equal(57, fallsFlat);
+        // B5 (2026-11-28): +3 - om.flirt, om.leading-question and om.proposition each carry an authored falls-flat
+        // branch that writes advance-refused.
+        Assert.Equal(60, fallsFlat);
         Assert.True(empty.Count == 0, "falls-flat outcomes with no fact: " + string.Join(", ", empty));
     }
 

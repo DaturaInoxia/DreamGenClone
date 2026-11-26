@@ -209,11 +209,19 @@ public sealed record SceneBrief(
             .AppendLine();
 
         text.Append("This beat: ").Append(Density).Append(". ");
-        text.Append(BudgetMax >= 8
-            ? "The beat budget is narrative, not a stopwatch: cover as much of the encounter as fits in this beat, and "
-              + "let the encounter take the story time it takes however many beats it is cut into."
-            : "Cover as much of the encounter as fits in this beat; the encounter keeps its own story time however many "
-              + "beats it is played in.");
+        // A2 (2026-11-28, session 4b579265): the budget sentence used to print on EVERY beat, so a non-encounter frame said
+        // "cover as much of the encounter as fits in this beat; the encounter keeps its own story time" two lines above "This
+        // beat is not an encounter". Two consecutive sentences cannot both be true, and the writer read the first one. The
+        // sentence is now part of the encounter half only.
+        if (SceneNumber > 0)
+        {
+            text.Append(BudgetMax >= 8
+                ? "The beat budget is narrative, not a stopwatch: cover as much of the encounter as fits in this beat, and "
+                  + "let the encounter take the story time it takes however many beats it is cut into."
+                : "Cover as much of the encounter as fits in this beat; the encounter keeps its own story time however many "
+                  + "beats it is played in.");
+        }
+
         text.AppendLine();
 
         // NO ENCOUNTER FRAME OUTSIDE AN OPEN SCENE (D-015, 2026-11-28). `SceneNumber > 0` means the pair are already in an
@@ -227,8 +235,11 @@ public sealed record SceneBrief(
         if (SceneNumber <= 0)
         {
             text.AppendLine(
-                "This beat is not an encounter: no private moment is open between them yet. Play the beat the contract "
-                + "names and what the place and the company make of it; do not open an encounter the beat did not ask for.");
+                // A2: the word itself is forbidden on this path. "This beat is not an encounter" still told the writer
+                // what an encounter was, and the audit test is `^(?!.*\bencounter\b)` on the whole prompt - the frame must
+                // read as a beat, not as a refusal of a different kind of beat.
+                "This beat opens nothing between them yet: no private moment is open. Play the beat the contract names and "
+                + "what the place and the company make of it; do not stage more than it asks for.");
         }
         else
         {

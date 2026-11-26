@@ -20,6 +20,32 @@ public sealed class DramaWorkspaceContractTests
     private static readonly string CssPath = Path.Combine(
         TestRepositoryRoot.Find(), "DreamGenClone.Web", "wwwroot", "css", "drama-workspace.css");
 
+    private static readonly string PlayBarPath = Path.Combine(
+        TestRepositoryRoot.Find(), "DreamGenClone.Web", "Components", "Shared", "Drama", "DramaPlayBar.razor");
+
+    private static string ReadPlayBar() => File.ReadAllText(PlayBarPath);
+
+    private static string ReadPlayBarMarkup()
+    {
+        var source = ReadPlayBar();
+        var codeStart = source.IndexOf("@code", StringComparison.Ordinal);
+        Assert.True(codeStart > 0, "DramaPlayBar must keep its logic in an @code block (razor style reference).");
+        return source[..codeStart];
+    }
+
+    private static int CountOccurrences(string text, string value)
+    {
+        var count = 0;
+        var index = 0;
+        while ((index = text.IndexOf(value, index, StringComparison.Ordinal)) >= 0)
+        {
+            count++;
+            index += value.Length;
+        }
+
+        return count;
+    }
+
     /// <summary>
     /// The razor comment that opens the page's identifier surface. Everything before it must keep naming beats and
     /// people; everything after it is the step details popup and may display the raw journal ids.
@@ -73,9 +99,84 @@ public sealed class DramaWorkspaceContractTests
         Assert.Contains("@inject IDramaSessionService Drama", source, StringComparison.Ordinal);
         Assert.Contains("Drama.PlayStepAsync(sessionId, _granularity)", source, StringComparison.Ordinal);
         Assert.Contains("drama-granularity", source, StringComparison.Ordinal);
-        Assert.Contains("Applies to the next beat only", source, StringComparison.Ordinal);
-        Assert.Contains("DramaAutoPlay.RunAsync(Drama, sessionId, _autoPlaySteps)", source, StringComparison.Ordinal);
-        Assert.Contains("Auto-play @_autoPlaySteps steps", source, StringComparison.Ordinal);
+        Assert.Contains("DramaAutoPlay.RunAsync(Drama, sessionId, count)", source, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DramaWorkspace_ThePlayBarIsTheSharedComponentAtTheTopAndTheBottom()
+    {
+        var markup = ReadMarkup();
+
+        // One bar component, two placements (operator request 2026-11-25): both bind the same host state, so a change
+        // made in either bar is the change both bars show, and each placement carries its own element ids.
+        Assert.Equal(2, CountOccurrences(markup, "<DramaPlayBar"));
+        foreach (var placement in new[] { "drama-granularity", "drama-granularity-bottom" })
+        {
+            Assert.Contains($"GranularityId=\"{placement}\"", markup, StringComparison.Ordinal);
+        }
+
+        foreach (var placement in new[] { "drama-autoplay-count", "drama-autoplay-count-bottom" })
+        {
+            Assert.Contains($"CountId=\"{placement}\"", markup, StringComparison.Ordinal);
+        }
+
+        // Both instances read and write the same state: the Detail choice and the typed beat count, the same events.
+        Assert.Equal(2, CountOccurrences(markup, "Granularity=\"_granularity\""));
+        Assert.Equal(2, CountOccurrences(markup, "GranularityChanged=\"SetGranularity\""));
+        Assert.Equal(2, CountOccurrences(markup, "AutoPlayCountText=\"_autoPlayCountText\""));
+        Assert.Equal(2, CountOccurrences(markup, "AutoPlayCountTextChanged=\"OnAutoPlayCountTextChanged\""));
+        Assert.Equal(2, CountOccurrences(markup, "PlayStep=\"PlayStepAsync\""));
+        Assert.Equal(2, CountOccurrences(markup, "AutoPlay=\"AutoPlayAsync\""));
+    }
+
+    [Fact]
+    public void DramaPlayBar_IsTheBarTheWorkspaceShowsTwice()
+    {
+        var markup = ReadPlayBarMarkup();
+
+        // The Detail select for the NEXT beat only, Play step, and Auto-Play with the operator's typed beat count.
+        Assert.Contains(">Detail</label>", markup, StringComparison.Ordinal);
+        Assert.Contains("Applies to the next beat only", markup, StringComparison.Ordinal);
+        Assert.Contains("Play step", markup, StringComparison.Ordinal);
+        Assert.Contains("Auto-Play", markup, StringComparison.Ordinal);
+
+        // The count is the operator's typed number (operator request 2026-11-25): the box is the count's only source,
+        // an invalid box disables the button and says why, and it goes through CommittedTextInput so typing into it is
+        // safe while a step renders (the caret rule).
+        Assert.Contains(">Beats</label>", markup, StringComparison.Ordinal);
+        Assert.Contains("<CommittedTextInput", markup, StringComparison.Ordinal);
+        Assert.Contains("type=\"number\"", markup, StringComparison.Ordinal);
+        Assert.Contains("min=\"1\"", markup, StringComparison.Ordinal);
+        Assert.Contains("Live=\"@AutoPlayCountText\"", markup, StringComparison.Ordinal);
+        Assert.Contains("LiveChanged=\"AutoPlayCountTextChanged\"", markup, StringComparison.Ordinal);
+        Assert.Contains("Auto-Play runs this many beats.", markup, StringComparison.Ordinal);
+        Assert.Contains("Enter a whole number of beats (1 or more).", markup, StringComparison.Ordinal);
+        Assert.Contains("disabled=\"@(!CanPlay || !AutoPlayCountValid)\"", markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DramaPlayBar_TheDetailSelectFailsFastAndNeverDefaults()
+    {
+        var source = ReadPlayBar();
+
+        // The select's value comes from the options the bar itself renders, so anything else is a bug in the bar and
+        // is reported - not silently played as the old fallback default.
+        Assert.Contains("Enum.TryParse", source, StringComparison.Ordinal);
+        Assert.Contains("not a DramaGranularity value", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("nameof(DramaGranularity.Normal)", source, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DramaWorkspace_AutoPlayRunsTheBeatsTheOperatorTypesInTheNumberBox()
+    {
+        var source = ReadPage();
+
+        // The host owns the count: it starts at 12, it is the count's only source, and an unparseable box disables
+        // Auto-Play instead of running with a substituted number.
+        Assert.Contains("private string _autoPlayCountText = \"12\";", source, StringComparison.Ordinal);
+        Assert.Contains("AutoPlayCountValid=\"@(_autoPlayCount is not null)\"", source, StringComparison.Ordinal);
+        Assert.Contains("_autoPlayCount is not { } count", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("_autoPlayCount ??", source, StringComparison.Ordinal);
     }
 
     [Fact]

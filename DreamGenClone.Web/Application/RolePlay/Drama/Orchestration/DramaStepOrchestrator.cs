@@ -699,6 +699,26 @@ public sealed partial class DramaStepOrchestrator
                 bindings[pair.Key] = pair.Value;
             }
 
+            // B7 (2026-11-28, session 4b579265): THE OPENING DESCRIBES THIS COUPLE. The prologue is derived from the scenario
+            // setup, which is shared by every session of that scenario, so on its own it can only ever state a template - and
+            // the audit read two opposite casts and found the same arrival-only opening ("sex 0, bed 0, tired 0, years 0,
+            // desire 0"). The state the genesis seed decided is read here, per session, and added as a must-include so the
+            // verifier enforces it rather than the prompt hoping for it.
+            var openingSituation = OpeningSituation.Clause(driftState, bindings);
+            if (openingSituation is not null)
+            {
+                storylet = storylet with
+                {
+                    Payload = storylet.Payload with
+                    {
+                        Contract = storylet.Payload.Contract with
+                        {
+                            MustInclude = [.. storylet.Payload.Contract.MustInclude, openingSituation],
+                        },
+                    },
+                };
+            }
+
             // BOUNDARY-PROSE (2026-11-22): the prologue is rendered prose too, so it carries every rule in force
             // (Global always, scoped when matched) - not only the scenario's own declared list. The measured session
             // 196885ea opened on this exact path with an empty declaration, and the prologue is where a closing
@@ -943,6 +963,32 @@ public sealed partial class DramaStepOrchestrator
             maritalRoomRisk,
             sceneCondition);
 
+        // B10 (2026-11-28, session 4b579265): THE HAND-OFF. If the previous beat stated an intention and this beat cannot bind
+        // the person it names, the page must show the intention being abandoned - a thread that simply stops reads as an error
+        // rather than as a choice. Selection already journals the refusal (intention:due); this is the clause that makes the
+        // page say it.
+        var intentionTarget = StatedIntention.Target(driftCel, journal.StepIndex);
+        if (intentionTarget is not null && !BindingsInclude(bindings, intentionTarget))
+        {
+            var name = driftState.Agents.TryGetValue(intentionTarget, out var declarer) ? declarer.DisplayName : intentionTarget;
+            storylet = storylet with
+            {
+                Payload = storylet.Payload with
+                {
+                    Contract = storylet.Payload.Contract with
+                    {
+                        MustInclude = [.. storylet.Payload.Contract.MustInclude, StatedIntention.AbandonClause(name)],
+                    },
+                },
+            };
+        }
+
+        // D-063 (2026-11-26): the claim mode is planned from HER readings, the arrangement and the live themes - never from a
+        // trope. Only the two acts that put the decision on the page carry it.
+        var claimPlan = storylet.Id is "om.claim" or "wife.test-him"
+            ? ClaimModes.Compute(ClaimModeReadings(driftState, bindings, catalog.Setup.Arrangement))
+            : null;
+
         var contracts = ContractBuilder.Build(new ContractRequest(
             storylet,
             bindings,
@@ -979,7 +1025,16 @@ public sealed partial class DramaStepOrchestrator
             OtherManNames: OtherManNames(driftState),
             // THE CHEATING GRADIENT (2026-11-23): her night's highest betrayal weight and the act it was, so a confession
             // or a discovery beat names what actually happened ("a blowjob") instead of the binary "cheated".
-            Betrayal: BetrayalHistory.Of(driftState, bindings)));
+            Betrayal: BetrayalHistory.Of(driftState, bindings),
+            // B2 (2026-11-28, session 4b579265): who has already arrived somewhere in this session. A beat that brings one
+            // of them into a room stages a MOVE, never a second party arrival - the audit night replayed the prologue's
+            // arrival at beat 6, bag in hand and the front door not yet shut, an hour after it happened.
+            AlreadyInTheHouseAgentIds: AgentsAlreadyArrived(driftState),
+            // B5 REGISTER: the om family speaks in his voice, resolved from his own dimensions at plan time.
+            Agents: driftState.Agents,
+            // D-063: a claim beat carries the mode her own numbers reach and the disposition note those numbers imply.
+            ClaimDisposition: claimPlan?.DispositionNote,
+            ClaimPlannedMode: claimPlan is null ? null : ClaimModes.Tag(claimPlan.Planned)));
 
         // The prologue's declared aspects are must-include clauses for the writer. A re-issued prologue asks only for
         // the aspects its earlier beats did not establish: the storylet carries every declared aspect, and this replaces
@@ -1048,6 +1103,29 @@ public sealed partial class DramaStepOrchestrator
 
         // --- Stage 5: views and prompts. ---
         journal.Stage = "views";
+
+        // B3 (2026-11-28, session 4b579265): THE MAP AND THE PAGE. A beat whose bound cast is mostly somewhere else, and which
+        // brings nobody there, is planned from a place the cast has left - the audit read beat 6 with Ken "elsewhere" although
+        // beats 3-5 had put him in the game room. It is journaled by name; nothing is moved.
+        var spreadFromScene = LocationAgreement.Disagree(
+            [.. plan.Positions.Select(position => position.AgentId)],
+            plan.SceneLocationId,
+            CommittedLocations(driftState),
+            arrivedAgentIds);
+        var locationDeviations = new List<ProseDeviation>();
+        if (spreadFromScene.Count > 0)
+        {
+            locationDeviations.Add(new ProseDeviation(
+                    plan.Positions[0].AgentId,
+                    VerificationClass.Presence,
+                    VerifierAction.AcceptWithDeviation,
+                    LocationAgreement.Evidence(
+                        spreadFromScene,
+                        plan.SceneLocationId,
+                        CommittedLocations(driftState),
+                        AgentDisplayNames(driftState))));
+        }
+
         // The place comes from the plan and nowhere else: the render-time derivation from the initiator's current
         // location (the pre-amendment ResolveSceneLocation) is what let a beat be written in a room the state never
         // recorded (ARCHITECTURE-V2 section 16.1 rule 1).
@@ -1139,6 +1217,12 @@ public sealed partial class DramaStepOrchestrator
             if (outcome is RepairOutcome.AcceptedWithDeviation acceptedDeviationOutcome)
             {
                 verifierDeviations = acceptedDeviationOutcome.Deviations;
+            }
+
+            // B3: the place disagreement is a property of the PLAN, so it is journaled whatever the render did.
+            if (locationDeviations.Count > 0)
+            {
+                verifierDeviations = [.. verifierDeviations, .. locationDeviations];
             }
 
             if (outcome is RepairOutcome.Rejected rejected)
@@ -3073,6 +3157,103 @@ public sealed partial class DramaStepOrchestrator
     /// contract builder's "which suitor this beat is about" clause. Two or more emits the clause; one leaves the contract
     /// exactly as it was.
     /// </summary>
+    /// <summary>
+    /// B2 (2026-11-28): every agent who already holds an <c>arrived</c> fact in this session. The arrival clause uses it to
+    /// tell a first arrival from a move inside the house, so a beat cannot re-stage the party arrival the prologue already
+    /// played.
+    /// </summary>
+    /// <summary>
+    /// D-063: the state the claim-mode policy reads - her six dimensions, the arrangement, the live theme flags and the husband's
+    /// recorded stance. An absent reading is 0, which the policy treats as "no evidence for that mode", never as a default.
+    /// </summary>
+    private static ClaimModeInput ClaimModeReadings(
+        DramaState state,
+        IReadOnlyDictionary<string, string> bindings,
+        string? arrangement)
+    {
+        var wife = bindings.TryGetValue(DramaRoles.Wife, out var wifeId)
+            && state.Agents.TryGetValue(wifeId, out var her)
+            ? her
+            : null;
+        var husband = bindings.TryGetValue(DramaRoles.Husband, out var husbandId)
+            && state.Agents.TryGetValue(husbandId, out var him)
+            ? him
+            : null;
+
+        decimal Read(AgentRuntime? agent, string dimension)
+            => agent is not null && agent.Dims.TryGetValue(dimension, out var value) ? value : 0m;
+
+        var stance = "unaware";
+        foreach (var fact in state.Facts)
+        {
+            if (string.Equals(fact.FactTypeId, "husband-stance", StringComparison.Ordinal)
+                && fact.Args.TryGetValue("stance", out var recorded)
+                && recorded is string tag)
+            {
+                stance = tag;
+            }
+        }
+
+        var themes = state.Facts.Any(fact => fact.FactTypeId.StartsWith("theme.", StringComparison.Ordinal));
+        _ = husband;
+        return new ClaimModeInput(
+            Conscience: Read(wife, "disposition.conscience"),
+            BoundaryFirmness: Read(wife, "disposition.boundaryFirmness"),
+            Attachment: Read(wife, "disposition.attachment"),
+            Receptivity: Read(wife, "disposition.receptivity"),
+            Exhibitionism: Read(wife, "disposition.exhibitionism"),
+            Libido: Read(wife, "sex.libido"),
+            Arrangement: arrangement,
+            FacadeThemeLive: themes,
+            StagThemeLive: themes,
+            HusbandWatches: string.Equals(stance, "watches", StringComparison.Ordinal),
+            HusbandJoins: string.Equals(stance, "joins", StringComparison.Ordinal));
+    }
+    /// <summary>Each agent's committed location, for the place-agreement check.</summary>
+    private static IReadOnlyDictionary<string, string?> CommittedLocations(DramaState state)
+    {
+        var locations = new SortedDictionary<string, string?>(StringComparer.Ordinal);
+        foreach (var pair in state.Agents)
+        {
+            locations[pair.Key] = pair.Value.LocationId;
+        }
+
+        return locations;
+    }
+
+    /// <summary>Whether any role in the plan is bound to the agent.</summary>
+    private static bool BindingsInclude(IReadOnlyDictionary<string, string> bindings, string agentId)
+    {
+        foreach (var pair in bindings)
+        {
+            if (string.Equals(pair.Value, agentId, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static IReadOnlyCollection<string> AgentsAlreadyArrived(DramaState state)
+    {
+        var arrived = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var fact in state.Facts)
+        {
+            if (!string.Equals(fact.FactTypeId, "arrived", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (fact.Args.TryGetValue("a", out var who) && who is string agentId && !string.IsNullOrWhiteSpace(agentId))
+            {
+                arrived.Add(agentId);
+            }
+        }
+
+        return arrived;
+    }
+
     private static IReadOnlyList<string> OtherManNames(DramaState state)
     {
         var others = new List<AgentRuntime>(2);
@@ -3418,6 +3599,7 @@ public sealed partial class DramaStepOrchestrator
         // is a deviation, never a failed step: the plan's own facts still commit and the prose still stands. This is the
         // same survival rule as DRAMA-VER-002 / DRAMA-EXT-011.
         var boundaryGate = BoundaryFactGate.Reject(facts, catalog.BoundaryRules, state.Agents.Values);
+        var boundaryBreaches = new List<ProseRepairInstruction>();
         if (boundaryGate.Rejected.Count > 0)
         {
             facts = boundaryGate.Kept;
@@ -3433,6 +3615,26 @@ public sealed partial class DramaStepOrchestrator
                     VerificationClass.Boundary,
                     VerifierAction.AcceptWithDeviation,
                     rejection.Reason));
+
+                // B13 (2026-11-26, session f04216cc): dropping the claim was only half the job. The beat's prose still staged
+                // the act - Becky and Dana, `forbidden-touch` recorded, rule `boundary.no-same-sex` in force - and the step
+                // published. A breach is now a REPAIR the writer must make, and a breach that survives the repair budget is a
+                // step failure (the gate's instructions are the loop's contradictions, so an unfixed one ends as
+                // DRAMA-EXT-001 with no facts and no prose committed). Withholding is B13's own requirement: a beat that stages
+                // a declared boundary breach does not get published.
+                boundaryBreaches.Add(new ProseRepairInstruction(
+                    new VerificationViolation(
+                        rejection.Fact.AgentId,
+                        VerificationClass.Boundary,
+                        $"boundaryFactBreach: the prose recorded '{rejection.Fact.FactTypeId}' ({rejection.Fact.AgentId}) "
+                        + $"under hard boundary rule '{rejection.RuleId}'. {rejection.Reason}"),
+                    $"the scene stages '{rejection.Fact.FactTypeId}', which hard boundary rule '{rejection.RuleId}' forbids "
+                    + "outright. SURGICAL FIX: remove the act itself - no line may show it, and the beat must be staged "
+                    + "without it. Do not move it to another pair, do not make it a near miss, and keep every other line of "
+                    + "the scene.")
+                {
+                    IsVerifierViolation = true,
+                });
             }
         }
 
@@ -3624,6 +3826,20 @@ public sealed partial class DramaStepOrchestrator
             }
         }
 
+        // B9 (2026-11-28, session 4b579265): a falls-flat outcome writes `advance-refused` whether or not the page staged an
+        // attempt. The fold drops it when the prose shows no advance, so the arcs do not read a rebuff nobody saw.
+        var advance = AdvanceCorroboration.Fold(facts, state.Facts);
+        facts = advance.Facts;
+        foldDeviationsToAdd.AddRange(advance.Deviations);
+        foreach (var droppedAdvance in advance.Dropped)
+        {
+            discards.Add(new ExtractionDiscard(
+                null,
+                droppedAdvance.AgentId,
+                droppedAdvance.FactTypeId,
+                AdvanceCorroboration.Code + " advanceNotAttempted: dropped by the plan-effect corroboration."));
+        }
+
         var fold = FinishAliasFolder.Fold(
             facts,
             FinishAliasFolder.PlansFinish(storylet.Payload.Effects, committedOutcomeEffects),
@@ -3700,6 +3916,10 @@ public sealed partial class DramaStepOrchestrator
                 contradiction.Violation,
                 ContradictionInstruction(contradiction, state, storylet.Payload)));
         }
+
+        // B13: a boundary breach is a contradiction like any other - the writer is told to remove the act, and an unfixed
+        // breach ends the step rather than publishing it.
+        instructions.AddRange(boundaryBreaches);
 
         // D-001: the outrun is a repair like any other contradiction, and it goes LAST so the plan's own decided
         // contradictions are answered first on the same re-render.
@@ -3789,10 +4009,18 @@ public sealed partial class DramaStepOrchestrator
             case ProseContradictionShape.PairRule:
             {
                 var prosePair = string.Join(", ", PlannedFactPairs.PairAgents(contradiction.Fact));
+                // Naming the people matters: "rewrite the lines that move the fact to the wrong pair" leaves the writer guessing
+                // whether to delete the move or re-aim it. The measured failure (session f04216cc, step 3) staged the beat's
+                // desire-spoken on a background guest while the beat is between the bound pair, and two repair attempts did not
+                // settle it. So the instruction says who the beat is between, that the other person is not a party to it, and
+                // that the move is RE-AIMED rather than removed.
                 return $"the scene showed '{contradiction.Fact.FactTypeId}' for {prosePair}, but this beat's own "
                     + $"'{contradiction.Fact.FactTypeId}' is between {contradiction.PlannedPair}: the beat's fact cannot "
-                    + "be written for another pair. Rewrite exactly the lines that move the fact to the wrong pair; keep "
-                    + "everything they do not mention, and change nothing else.";
+                    + "be written for another pair. SURGICAL FIX, not a rewrite: this beat is between "
+                    + $"{contradiction.PlannedPair}. If anyone else is in the scene, they are present and nobody's - the move "
+                    + $"is aimed at {contradiction.PlannedPair} and it is them who answers, so re-aim the sentence(s) that "
+                    + $"carry '{contradiction.Fact.FactTypeId}' at that person instead of deleting the moment. Keep everything "
+                    + "they do not mention, and change nothing else.";
             }
 
             default:
@@ -4344,6 +4572,12 @@ public sealed partial class DramaStepOrchestrator
         }
 
         journal.Journaled = true;
+
+        // B12.4 (2026-11-26, session f04216cc): A FAILED STEP STORES NO PROSE. The measured failure wrote 5,304 characters into
+        // RendersJson with an empty FactsJson, so the transcript carried a beat that never happened - and the operator's log
+        // calls it out as a trap for anything that reads the transcript. The guarantee is enforced here, at the one place every
+        // failure path passes through, rather than trusted to each caller.
+        journal.RendersJson = null;
 
         var step = new DramaStepRecord(
             journal.StepId,

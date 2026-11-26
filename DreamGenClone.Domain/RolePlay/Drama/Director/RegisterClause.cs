@@ -1,0 +1,70 @@
+using DreamGenClone.Domain.RolePlay.Drama.State;
+
+namespace DreamGenClone.Domain.RolePlay.Drama.Director;
+
+/// <summary>
+/// B5 (2026-11-28, session 4b579265, `OM-FAMILY-DESIGN` section 4): THE REGISTER. The same move reads differently from a
+/// dominant man, a charmer, an awkward man and a vulnerable one, and a clause that says only "he proposes" leaves the writer to
+/// invent the voice. The register is resolved HERE, from the other man's own dimensions, and written into the contract as one
+/// instruction.
+/// <para>
+/// It is deliberately dimension-driven rather than preset-driven: the preset picks the starting numbers, and the numbers are what
+/// the night actually has by the time the beat runs (a vulnerable man who has been landing all night is not a vulnerable man by
+/// beat 20). Reading the preset would make the register a label; reading the dimensions makes it a state.
+/// </para>
+/// </summary>
+public static class RegisterClause
+{
+    /// <summary>The om acts whose clause names a register.</summary>
+    public static bool Applies(string storyletId)
+        => storyletId is "om.proposition" or "om.flirt" or "om.leading-question" or "om.claim";
+
+    /// <summary>
+    /// The one-line register instruction for the man who is speaking, or null when the state carries no reading for him (a
+    /// fixture, a half-built state) - a man with no numbers gets no invented voice.
+    /// </summary>
+    public static string? Of(AgentRuntime? other)
+    {
+        if (other is null)
+        {
+            return null;
+        }
+
+        var assertiveness = Dimension(other, "disposition.assertiveness");
+        var selfRegard = Dimension(other, "disposition.selfRegard");
+        var sexualConfidence = Dimension(other, "sex.sexualConfidence");
+        var confidence = Dimension(other, "affect.confidence");
+
+        // Assertiveness decides the SHAPE of the ask; the self-regard family decides whether it costs him anything. The order is
+        // the design's own order, most assertive first.
+        if (assertiveness >= 65m)
+        {
+            return "HOW HE ASKS - declarative: he says the thing plainly and then waits. No hedging, no second sentence that "
+                + "softens it, no question mark where a statement belongs. His certainty is the pressure.";
+        }
+
+        if (assertiveness >= 45m)
+        {
+            return "HOW HE ASKS - oblique but unmistakable: he makes it a question she can answer without admitting anything - "
+                + "the door is open and named only by the way he leaves it open. Charming, never blunt.";
+        }
+
+        if (selfRegard >= 50m || sexualConfidence >= 55m)
+        {
+            return "HOW HE ASKS - honest and exposed: he says it knowing it costs him something, and the page shows the cost - "
+                + "a beat too long, a hand he does not know what to do with. Not confident, not fumbling: brave.";
+        }
+
+        if (confidence < 40m || assertiveness < 25m)
+        {
+            return "HOW HE ASKS - fumbled: half-said, corrected once or twice, then said again worse. He may be rescued by her or "
+                + "not at all, and the failure is in the saying, never in what he meant.";
+        }
+
+        return "HOW HE ASKS - too fast and too much: he says it before she is ready, walks it back, and tries a second time with "
+            + "less. The eagerness is the register.";
+    }
+
+    private static decimal Dimension(AgentRuntime agent, string dimension)
+        => agent.Dims.TryGetValue(dimension, out var value) ? value : 0m;
+}

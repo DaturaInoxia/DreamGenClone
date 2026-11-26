@@ -776,13 +776,18 @@ public static class SceneBriefBuilder
             }
         }
 
-        // D-016 (2026-11-28): "You believe you are ALONE here" contradicts the PRESENT section that lists the pair — two
-        // people are in the room, so the character is not alone, and the audit caught the frame saying both. The claim
-        // that survives is the one the list supports: nobody ELSE is in this room.
-        return others.Count == 0
-            ? "You believe no one else is in this room."
-            : "You believe you are not alone: " + string.Join(", ", others)
-              + (others.Count == 1 ? " is here with you." : " are here with you.");
+        // A1/A5 (2026-11-28, session 4b579265): THE HEADER IS NOT ADDRESSED TO ONE PERSON. The prompt is a SCENE with
+        // several people in it, and `## PRESENT` already names them, so any sentence built around "you" and "alone" is a
+        // claim the same frame contradicts — first "you are alone" (D-016's round), then "no one else is in this room"
+        // (beat 1 of the audit session: PRESENT listed Becky AND Ken under exactly that line). It is now a neutral list
+        // that cannot imply an absent principal, and it is OMITTED entirely when the pair are the only people present,
+        // because then `## PRESENT` has already said everything true.
+        return others.Count switch
+        {
+            0 => string.Empty,
+            1 => "Also here: " + others[0] + ".",
+            _ => "Also here: " + string.Join(", ", others) + ".",
+        };
     }
 
     private static IReadOnlyList<string> Notes(LocationDefinition place, SceneFrame frame)

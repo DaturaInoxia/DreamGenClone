@@ -256,27 +256,20 @@
         @if (_autoPlayStoppedAtLimit)
         {
             <div class="alert alert-warning">
-                Auto-play stopped at the @(_autoPlaySteps)-step limit before the session completed.
+                Auto-play stopped at the @(_autoPlayRunCount)-beat limit before the session completed.
             </div>
         }
 
-        <div class="d-flex gap-2 mb-3">
-            <div class="d-flex align-items-center gap-2 mb-2">
-    <label class="form-label mb-0" for="drama-granularity">Detail</label>
-    <select id="drama-granularity" class="form-select form-select-sm w-auto"
-            value="@_granularity" disabled="@(!CanPlay)"
-            @onchange="e => _granularity = Enum.Parse<DramaGranularity>(e.Value?.ToString() ?? nameof(DramaGranularity.Normal))">
-        <option value="@DramaGranularity.Collapse">Collapse - resolve the scene in one beat</option>
-        <option value="@DramaGranularity.Normal">Normal - the scene at its own stepping</option>
-        <option value="@DramaGranularity.PlayOut">Play out - one small turning point per beat</option>
-    </select>
-    <span class="form-text mb-0">Applies to the next beat only.</span>
-</div>
-<button class="btn btn-primary" disabled="@(!CanPlay)" @onclick="PlayStepAsync">Play step</button>
-            <button class="btn btn-outline-primary" disabled="@(!CanPlay)" @onclick="AutoPlayAsync">
-                Auto-play @_autoPlaySteps steps
-            </button>
-        </div>
+        <DramaPlayBar CanPlay="CanPlay"
+                      Granularity="_granularity"
+                      GranularityChanged="SetGranularity"
+                      AutoPlayCountText="_autoPlayCountText"
+                      AutoPlayCountTextChanged="OnAutoPlayCountTextChanged"
+                      AutoPlayCountValid="@(_autoPlayCount is not null)"
+                      PlayStep="PlayStepAsync"
+                      AutoPlay="AutoPlayAsync"
+                      GranularityId="drama-granularity"
+                      CountId="drama-autoplay-count" />
 
         <h2 class="h6 text-uppercase text-muted">The night at a glance</h2>
         @if (_night is { } nightBoard)
@@ -335,6 +328,19 @@
                 }
             </div>
         }
+
+        @* The same bar at the bottom of the page (operator request 2026-11-25): both placements bind the same state,
+           so a change made in either bar is the change both bars show. Each placement carries its own element ids. *@
+        <DramaPlayBar CanPlay="CanPlay"
+                      Granularity="_granularity"
+                      GranularityChanged="SetGranularity"
+                      AutoPlayCountText="_autoPlayCountText"
+                      AutoPlayCountTextChanged="OnAutoPlayCountTextChanged"
+                      AutoPlayCountValid="@(_autoPlayCount is not null)"
+                      PlayStep="PlayStepAsync"
+                      AutoPlay="AutoPlayAsync"
+                      GranularityId="drama-granularity-bottom"
+                      CountId="drama-autoplay-count-bottom" />
 
         @* IDENTIFIER SURFACE (operator request 2026-11-24): the step details popup is the one region of this page that
            displays raw journal ids — the session and step ids the operator copies when asking an agent to investigate a
@@ -414,7 +420,17 @@
     private string? _clockLabel;
     private IReadOnlyList<CastPlace> _castPlaces = [];
     private IReadOnlyList<string> _scenePlaces = [];
-    private int _autoPlaySteps;
+    /// <summary>
+    /// The number of beats Auto-Play runs, as the operator typed it. The box starts at 12 (operator request
+    /// 2026-11-25) and the typed value is the count's only source — the engine catalog's autoPlay.maxSteps no longer
+    /// drives this button; the orchestrator's own play-to-end loop remains that cap's one consumer. A reload never
+    /// resets the box: it is the operator's standing choice for the page, not session state.
+    /// </summary>
+    private string _autoPlayCountText = "12";
+    /// <summary>The parsed beat count, or null while the box does not hold a whole number of beats (1 or more).</summary>
+    private int? _autoPlayCount = 12;
+    /// <summary>The count the running or last auto-play actually used, so the limit alert reports what ran.</summary>
+    private int _autoPlayRunCount;
     private bool _busy;
     private Timer? _busyTimer;
     private int _busySeconds;
@@ -537,18 +553,38 @@
         }
     }
 
+    /// <summary>
+    /// The typed beat count: stored live and parsed immediately, so the Auto-Play button is enabled only while the box
+    /// holds a whole number of beats (1 or more). The commit callback points at the same method because the component
+    /// re-reports the text on a commit too (autofill, paste); parsing twice costs nothing.
+    /// </summary>
+    private void OnAutoPlayCountTextChanged(string? text)
+    {
+        _autoPlayCountText = text ?? string.Empty;
+        _autoPlayCount = int.TryParse(_autoPlayCountText, out var count) && count >= 1 ? count : null;
+    }
+
+    /// <summary>
+    /// The play bar's Detail choice for the NEXT beat only; the host state both bars read. The bar parses the select's
+    /// own value and fails fast on anything else, so the handler only ever sees a real <see cref="DramaGranularity"/>.
+    /// </summary>
+    private void SetGranularity(DramaGranularity granularity) => _granularity = granularity;
+
     private async Task AutoPlayAsync()
     {
-        if (!CanPlay)
+        if (!CanPlay || _autoPlayCount is not { } count)
         {
             return;
         }
+
+        // The limit alert reports the count this run actually used, not whatever the box holds when it ends.
+        _autoPlayRunCount = count;
 
         BeginBusy();
         StateHasChanged();
         try
         {
-            var result = await DramaAutoPlay.RunAsync(Drama, sessionId, _autoPlaySteps);
+            var result = await DramaAutoPlay.RunAsync(Drama, sessionId, count);
             await LoadAsync();
 
             _autoPlayCompleted = result.Completed;
@@ -711,14 +747,10 @@
 
         var catalog = await CatalogBuilder.LoadAsync(_record, settings);
         _catalog = catalog;
-        _autoPlaySteps = catalog.Engine.AutoPlay.MaxSteps;
-        if (_autoPlaySteps < 1)
-        {
-            throw new DramaConfigurationException(
-                "DRAMA-CFG-002",
-                $"Kind='{CatalogKinds.EngineSettings}', EntryId='engine' field 'autoPlay.maxSteps': "
-                + $"{_autoPlaySteps} must be at least 1.");
-        }
+
+        // The page's auto-play count is the operator's typed number (the Beats box), not this catalog's
+        // autoPlay.maxSteps: the orchestrator's own play-to-end loop remains that configured cap's one consumer and
+        // keeps its DRAMA-CFG-002 validation there.
 
         var session = await SessionStore.LoadRolePlaySessionAsync(sessionId);
         if (session is null)

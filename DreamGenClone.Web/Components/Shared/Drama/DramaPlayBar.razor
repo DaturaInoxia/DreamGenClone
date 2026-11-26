@@ -1,0 +1,105 @@
+@using DreamGenClone.Domain.RolePlay.Drama.State
+
+@*
+    T-S2-58: the step-running bar the Drama workspace shows at the top and the bottom of the page (operator request
+    2026-11-25): the Detail select for the NEXT beat only, Play step, and Auto-Play with the operator's beat count.
+
+    One bar, two placements: the host binds both instances to the same state, so the two bars always read the same
+    Detail and the same beat count, and a change made in either bar updates the other on the host's next render. The
+    beat-count box goes through CommittedTextInput so typing into it is safe while a step renders (the caret rule),
+    and each placement passes its own element ids because two boxes must not share one id.
+
+    The bar holds no behavior of its own: Play step and Auto-Play raise events, Detail and the count raise change
+    events, and disabled state is a parameter. The workspace owns what they do.
+*@
+<div class="d-flex flex-wrap gap-2 mb-3">
+    <div class="d-flex align-items-center gap-2 mb-2">
+        <label class="form-label mb-0" for="@GranularityId">Detail</label>
+        <select id="@GranularityId" class="form-select form-select-sm w-auto"
+                value="@Granularity" disabled="@(!CanPlay)"
+                @onchange="OnGranularityChanged">
+            <option value="@DramaGranularity.Collapse">Collapse - resolve the scene in one beat</option>
+            <option value="@DramaGranularity.Normal">Normal - the scene at its own stepping</option>
+            <option value="@DramaGranularity.PlayOut">Play out - one small turning point per beat</option>
+        </select>
+        <span class="form-text mb-0">Applies to the next beat only.</span>
+    </div>
+    <button class="btn btn-primary" disabled="@(!CanPlay)" @onclick="PlayStep">
+        Play step
+    </button>
+    <div class="d-flex align-items-center gap-2 mb-2">
+        <label class="form-label mb-0" for="@CountId">Beats</label>
+        <CommittedTextInput id="@CountId" class="form-control form-control-sm w-auto"
+                            type="number" min="1" step="1"
+                            Live="@AutoPlayCountText"
+                            LiveChanged="AutoPlayCountTextChanged"
+                            Committed="AutoPlayCountTextChanged"
+                            disabled="@(!CanPlay)" />
+        <span class="form-text mb-0">Auto-Play runs this many beats.</span>
+        @if (!AutoPlayCountValid)
+        {
+            <span class="form-text mb-0 text-danger">Enter a whole number of beats (1 or more).</span>
+        }
+    </div>
+    <button class="btn btn-outline-primary" disabled="@(!CanPlay || !AutoPlayCountValid)" @onclick="AutoPlay">
+        Auto-Play
+    </button>
+</div>
+
+@code {
+    /// <summary>Whether a step may be started now: false while a step runs or the session cannot play.</summary>
+    [Parameter, EditorRequired]
+    public bool CanPlay { get; set; }
+
+    /// <summary>The operator's Detail choice for the NEXT beat only; the host owns it and both bars show it.</summary>
+    [Parameter, EditorRequired]
+    public DramaGranularity Granularity { get; set; }
+
+    /// <summary>Raised when a bar's Detail select changes; the host assigns the choice both bars then read.</summary>
+    [Parameter]
+    public EventCallback<DramaGranularity> GranularityChanged { get; set; }
+
+    /// <summary>The operator's typed beat count as text; the host owns it and both bars show it.</summary>
+    [Parameter, EditorRequired]
+    public string AutoPlayCountText { get; set; } = string.Empty;
+
+    /// <summary>Raised on every keystroke of a bar's count box and again on a commit (autofill, paste).</summary>
+    [Parameter, EditorRequired]
+    public EventCallback<string?> AutoPlayCountTextChanged { get; set; }
+
+    /// <summary>Whether the count box holds a whole number of beats (1 or more); false disables Auto-Play and the bar says why.</summary>
+    [Parameter, EditorRequired]
+    public bool AutoPlayCountValid { get; set; }
+
+    /// <summary>Raised when a bar's Play step button is clicked.</summary>
+    [Parameter, EditorRequired]
+    public EventCallback PlayStep { get; set; }
+
+    /// <summary>Raised when a bar's Auto-Play button is clicked; the host reads the count it owns.</summary>
+    [Parameter, EditorRequired]
+    public EventCallback AutoPlay { get; set; }
+
+    /// <summary>The Detail select's element id; the top and the bottom bar must not share one.</summary>
+    [Parameter, EditorRequired]
+    public string GranularityId { get; set; } = string.Empty;
+
+    /// <summary>The count box's element id; the top and the bottom bar must not share one.</summary>
+    [Parameter, EditorRequired]
+    public string CountId { get; set; } = string.Empty;
+
+    /// <summary>
+    /// The Detail select's own value: it comes from the options this bar renders, so anything else is a bug in the
+    /// bar itself and is reported, never defaulted around.
+    /// </summary>
+    private async Task OnGranularityChanged(ChangeEventArgs args)
+    {
+        var value = args.Value?.ToString();
+        if (value is null || !Enum.TryParse(value, out DramaGranularity granularity))
+        {
+            throw new InvalidOperationException(
+                $"The Detail select produced '{value ?? "(null)"}', which is not a DramaGranularity value.");
+        }
+
+        await GranularityChanged.InvokeAsync(granularity);
+    }
+}

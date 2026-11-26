@@ -318,7 +318,9 @@ public static class BoundaryProseMatcher
                 return false;
             }
 
-            return sameSex ? @from.Male && to.Male : @from.Male != to.Male;
+            // B13 (2026-11-26): the same-sex rule asked "are both men?", so a woman-woman contact matched nothing. It asks the
+            // rule's real question now: the same sex, either sex.
+            return sameSex ? from.Male == to.Male : from.Male != to.Male;
         }
 
         // A plural male pair immediately before the contact ("the two men kissed") has no object cue of its own; it is

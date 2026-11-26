@@ -55,6 +55,7 @@ public sealed record ContractRequest(
     /// deliberate choice with consequences, not a private room like any other.
     /// </summary>
     bool MaritalRoomRisk = false,
+
     /// <summary>
     /// 2026-11-21: the authored label of the place the most recent encounter happened in (the newest <c>scene-open</c>'s
     /// <c>loc</c>). A beat that carries her confession gets a grounding clause naming it, so a confession cannot invent
@@ -87,7 +88,20 @@ public sealed record ContractRequest(
     /// happened — "a blowjob", not "cheating" — instead of writing the binary disclosure. Null means the caller does not
     /// run the scale (a fixture, a preview) and every contract is exactly as it was before this release.
     /// </summary>
-    BetrayalRecord? Betrayal = null);
+    BetrayalRecord? Betrayal = null,
+    /// <summary>
+    /// B2 (2026-11-28, session 4b579265): the bound agents who ALREADY arrived at the house earlier in the night. A beat that
+    /// brings one of them into a room must stage a move from elsewhere in the house, never a second party arrival - the audit
+    /// night replayed the prologue's arrival at beat 6, bag in hand and front door not yet shut, an hour after it happened.
+    /// Appended LAST so every positional caller keeps its meaning.
+    /// </summary>
+    IReadOnlyCollection<string>? AlreadyInTheHouseAgentIds = null,
+    /// <summary>B5: the agents' live runtimes, so a spoken move carries the register its own state implies. Appended LAST.</summary>
+    IReadOnlyDictionary<string, AgentRuntime>? Agents = null,
+    /// <summary>D-063: the one-line disposition note for a claim beat, from ClaimModes. Null for every other beat.</summary>
+    string? ClaimDisposition = null,
+    /// <summary>D-063: the mode the plan intends her to reach, written into the clause so the page shows a choice.</summary>
+    string? ClaimPlannedMode = null);
 
 /// <summary>The positions of one step, ordered by the storylet's role order.</summary>
 public sealed record ContractSet(IReadOnlyList<PositionPlan> Positions);
@@ -159,7 +173,23 @@ public static class ContractBuilder
             //     Perception or Presence branch;
             //   - the raw action is never asserted beside a failure (the attempt's qualified form is what is issued).
             var mustInclude = new List<string>();
-            var mustNot = new List<string>(storylet.Contract.MustNot);
+            // A4.3 (2026-11-28): the hard-class marker belongs to the verifier, not to the writer - the clause reaches the page
+            // without it and stays recognisable to the corroboration rule.
+            var mustNot = new List<string>(
+                storylet.Contract.MustNot.Select(StripHardClassMarker));
+
+            // B4 (2026-11-28, session 4b579265): A DISPLAY IS AN OFFER, AND THE PAGE MUST SAY WHETHER IT LANDED. Beat 5 staged
+            // `display.flash.ass` aimed at Dean, the prose said Dean "did not look up", and the state recorded the display as
+            // seen. Every display act now carries the sentence that makes the page answer the question, so the extraction can
+            // report `missed` instead of a gaze nobody made. It is one clause for the whole family rather than twelve content
+            // edits, because it is a property of what a display IS.
+            if (request.Storylet.Id.StartsWith("display.", StringComparison.Ordinal))
+            {
+                AddDistinct(
+                    mustInclude,
+                    "State whether it landed: if the person it is aimed at does not look, was turned away, or was not there to "
+                    + "see it, the page says so plainly and does NOT say he saw it.");
+            }
             // S2: the frame's enforceable half. A place's limit that only the writer knows is worthless (SCENE-FRAMING
             // A.6), so the brief's must-not clauses join the storylet's own before the contradiction guard runs. They are
             // never removed by that guard: it only removes a prohibition whose fact types the landed branch establishes,
@@ -324,6 +354,22 @@ public static class ContractBuilder
                 AddDistinct(mustNot, ExclusivePairProhibition);
             }
 
+            // B13 ROOT CAUSE (2026-11-26, session f04216cc): THE OTHER MAN WAS ONLY NAMED WHEN THERE WERE TWO SUITORS. In a
+            // one-other session `fling.approach` asked for "a man she has never had and makes the first move" with no name in
+            // it, and the writer sent her to a background guest (Dana) instead of the bound man - then kept the facts pointing
+            // at Dean, so the page and the state disagreed and a same-sex boundary was crossed on the way.
+            // The pairing clause below is not a fix for that beat: it is the contract telling every beat of this kind WHO the
+            // other man is, that he is the one she wants, and that anyone else in the room is not a party to it. That is the
+            // level the defect lives at, and it is why no repair instruction is needed to prevent it.
+            if (storylet.ExclusivePair is not true
+                && DramaRoles.OtherBindings(request.Bindings).Count > 0
+                && !storylet.Tags.Contains(HumiliationTag, StringComparer.Ordinal)
+                && BeatIsAboutTheOtherMan(request.Storylet))
+            {
+                AddDistinct(mustInclude, TheOtherManIsTheTargetClause(request));
+                AddDistinct(mustNot, OtherManImpersonationProhibition);
+            }
+
             // GROUP SCENES: the participant's own clauses. `group` is null for every ordinary beat, so no existing
             // contract changes.
             if (group is { } scene && scene.ParticipantAgentIds.Contains(agentId, StringComparer.Ordinal))
@@ -385,13 +431,22 @@ public static class ContractBuilder
             // clause ever asked them to go anywhere.
             var arrived = request.ArrivedAgentIds is not null
                 && request.ArrivedAgentIds.Contains(agentId, StringComparer.Ordinal);
-            if (arrived && storylet.Relocation is not null && request.RelocationApplied)
+            // B2 (2026-11-28): an act whose own must-include says the character STAYS cannot also be told to stage their
+            // arrival - the two clauses contradicted each other in one contract ("show him not moving while the room moves
+            // around him" beside "Ken arrives in this scene during the beat"), and the writer obeyed the arrival.
+            var staysPut = SaysStaysPut(storylet.Contract);
+            if (arrived && !staysPut && storylet.Relocation is not null && request.RelocationApplied)
             {
                 AddDistinct(mustInclude, RelocationClause(NameOf(request, role.Name), request.SceneLocationLabel));
             }
-            else if (arrived)
+            else if (arrived && !staysPut)
             {
-                AddDistinct(mustInclude, ArrivalClause(NameOf(request, role.Name)));
+                AddDistinct(
+                    mustInclude,
+                    ArrivalClause(
+                        NameOf(request, role.Name),
+                        request.AlreadyInTheHouseAgentIds is not null
+                        && request.AlreadyInTheHouseAgentIds.Contains(agentId, StringComparer.Ordinal)));
             }
 
             var covertActions = new List<string>();
@@ -448,6 +503,40 @@ public static class ContractBuilder
             // participants' contracts. A non-participant witness gets null on all three, which is the truth about his
             // beat: he is not in the room and the group's limits are not his to satisfy.
             var inGroup = group is { } g && g.ParticipantAgentIds.Contains(agentId, StringComparer.Ordinal);
+
+            // D-063 (2026-11-26): THE MODE AND THE DISPOSITION. A claim beat is where she decides what to do about her husband,
+            // and the measured night recorded only `decided{answer: agreed}` - the choice itself was never a value, so the prose
+            // could not be held to one. The plan now states the mode she should reach and the one line her own numbers imply,
+            // so the writer stops making an appetite wife hesitate for permission and stops giving a loyal wife a decision she
+            // has not made.
+            if (string.Equals(request.Storylet.Id, "om.claim", StringComparison.Ordinal)
+                || string.Equals(request.Storylet.Id, "wife.test-him", StringComparison.Ordinal))
+            {
+                if (!string.IsNullOrWhiteSpace(request.ClaimDisposition))
+                {
+                    AddDistinct(mustInclude, request.ClaimDisposition);
+                }
+
+                if (!string.IsNullOrWhiteSpace(request.ClaimPlannedMode))
+                {
+                    AddDistinct(mustInclude, ClaimModeClause(request.ClaimPlannedMode));
+                }
+            }
+
+            // B5 REGISTER (2026-11-28, session 4b579265): the om family's moves are spoken, and HOW he speaks them is a state
+            // reading, not a writer choice. The clause lands on the position of the man doing the asking, resolved from his own
+            // assertiveness and self-regard.
+            if (RegisterClause.Applies(request.Storylet.Id)
+                && request.Bindings.TryGetValue(DramaRoles.Other, out var speakerId)
+                && string.Equals(speakerId, agentId, StringComparison.Ordinal))
+            {
+                var register = RegisterClause.Of(
+                    request.Agents is not null && request.Agents.TryGetValue(agentId, out var speaker) ? speaker : null);
+                if (register is not null)
+                {
+                    AddDistinct(mustInclude, register);
+                }
+            }
 
             var contract = new BeatContract(
                 agentId,
@@ -1194,6 +1283,18 @@ public static class ContractBuilder
         return $"What {subject} does: {text}. {outcome}";
     }
 
+    /// <summary>A4.3: removes the leading hard-class marker from a clause before it is rendered to the writer.</summary>
+    private static string StripHardClassMarker(string clause)
+    {
+        var trimmed = clause.TrimStart();
+        if (!trimmed.StartsWith(MustNotDeviations.HardClassMarker, StringComparison.OrdinalIgnoreCase))
+        {
+            return clause;
+        }
+
+        return trimmed[MustNotDeviations.HardClassMarker.Length..].TrimStart();
+    }
+
     private static void AddDistinct(List<string> target, string clause)
     {
         if (string.IsNullOrWhiteSpace(clause))
@@ -1830,6 +1931,78 @@ public static class ContractBuilder
     public const string HumiliationTag = "content:humiliate";
 
     /// <summary>
+    /// D-063: the one line that makes the mode visible on the page. It names the choice in the vocabulary the <c>decided</c>
+    /// fact uses, so the extraction has something concrete to record and the reader can see what she decided.
+    /// </summary>
+    private static string ClaimModeClause(string plannedMode) => plannedMode switch
+    {
+        "secret" => "The choice she makes is SECRET: she arranges to be alone with him behind her husband's back, and the page "
+            + "shows her making that arrangement - where and for how long - not merely wanting it.",
+        "facade" => "The choice she makes is a FACADE: she tells her husband something true that hides the intent, and the page "
+            + "shows the true thing she says and what it conceals.",
+        "permitted" => "The choice she makes is PERMITTED: she acts on an arrangement her husband has actually given, and the page "
+            + "shows her relying on it rather than asking again.",
+        "include" => "The choice she makes is to INCLUDE him: she brings her husband in, and the page shows her doing it.",
+        "test-him" => "The choice she makes is to TEST HIM: she puts the advance to her husband to see what he does with it, and "
+            + "the page shows his one concrete response.",
+        _ => "The choice she makes is to REFUSE, and the page shows her doing it and what it costs her.",
+    };
+
+    /// <summary>
+    /// B13 (2026-11-26, session f04216cc): whether this beat is ABOUT the other man - the families where he is the object of
+    /// the beat rather than a bystander. A beat that merely has him present (a confrontation, a husband beat) keeps its own
+    /// subject and must not be told he is the man she wants.
+    /// </summary>
+    private static bool BeatIsAboutTheOtherMan(StoryletEntry storylet)
+    {
+        foreach (var family in OtherManBeatPrefixes)
+        {
+            if (storylet.Id.StartsWith(family, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        foreach (var tag in storylet.Payload.Tags)
+        {
+            if (string.Equals(tag, "agenda:pursue", StringComparison.Ordinal)
+                || tag.StartsWith("theme:", StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>The storylet-id families whose subject is the other man.</summary>
+    private static readonly string[] OtherManBeatPrefixes = ["ladder.", "fling.", "om.", "display.", "theme."];
+
+    /// <summary>
+    /// B13: the positive half of the single-other-man binding. It names him, says he is the one she is drawn to, and says
+    /// everyone else in the room is background. Without this the writer is free to aim the beat at any present character, which
+    /// is how a background guest came to receive a beat that was written for the bound man.
+    /// </summary>
+    private static string TheOtherManIsTheTargetClause(ContractRequest request)
+    {
+        var bound = DramaRoles.OtherBindings(request.Bindings);
+        var names = string.Join(
+            " and ",
+            bound.Select(pair => NameOf(request, pair.Key)));
+        return $"In this beat the other man is {names}, and he is who this beat is about: she is drawn to HIM, so her "
+            + $"attention, her words and everything the beat stages are aimed at {names} and at nobody else. Anyone else in "
+            + "the room is background - present, not a party - and takes no part in it.";
+    }
+
+    /// <summary>
+    /// B13: the forbidden half. A background guest receiving her attention, or another man taking the bound man's part, is the
+    /// defect this addresses - it is an ABSENCE, so it belongs on the must-not channel.
+    /// </summary>
+    public const string OtherManImpersonationProhibition =
+        "her attention or the beat's move given to someone other than the other man (a background guest, a bystander, or "
+        + "another man taking his part)";
+
+    /// <summary>
     /// COHESION STAGE 1, defect 2: the positive half of the humiliation binding. It names all three by display name and
     /// states which man the humiliation belongs to, so the writer cannot hand the humiliation to the other man while the
     /// husband takes the lover's part. The clause is a scene event ("the three are in the room together when this
@@ -1934,9 +2107,37 @@ public static class ContractBuilder
     /// as staged action ("comes to her", "walks in") rather than a state ("is in the room"), because the movement is
     /// committed with the beat and the reader must see it happen rather than infer a teleport.
     /// </summary>
-    private static string ArrivalClause(string name)
-        => $"{name} arrives in this scene during the beat: show the approach and the moment of arriving, not {name} "
-            + "already in place.";
+    /// <summary>
+    /// B2 (2026-11-28): whether this act tells the reader the character does NOT move. A "stays" beat and an arrival clause
+    /// inside one contract contradict each other, and the writer obeys the arrival - measured at beat 6 of the audit night,
+    /// where a stay-in-the-conversation act carried both and the prose staged an arrival.
+    /// </summary>
+    private static bool SaysStaysPut(StoryletContract contract)
+    {
+        foreach (var clause in contract.MustInclude)
+        {
+            if (clause.Contains("stays", StringComparison.OrdinalIgnoreCase)
+                || clause.Contains("not moving", StringComparison.OrdinalIgnoreCase)
+                || clause.Contains("does not move", StringComparison.OrdinalIgnoreCase)
+                || clause.Contains("stays put", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static string ArrivalClause(string name, bool alreadyInTheHouse)
+        // B2 (2026-11-28, session 4b579265): the clause used to say the bare word "arrives", and the writer rendered it as a
+        // PARTY arrival - "Ken stood at the mouth of the living room with his bag still in his hand, the front door not yet
+        // shut behind him" - an hour after the prologue had already staged exactly that. It now says which kind of arrival it
+        // is and never uses the word, which is what the writer read as "arriving at the party".
+        => alreadyInTheHouse
+            ? $"{name} comes into this room from elsewhere in the house during the beat: show the walk and the moment of "
+                + $"stepping in, not {name} already in place, and not {name} coming to the house again - they are already here."
+            : $"{name} comes into this scene during the beat: show the approach and the moment of entering, not {name} "
+                + "already in place.";
 
     /// <summary>
     /// The must-include clause for a character a RELOCATING beat takes somewhere else (a storylet that declares

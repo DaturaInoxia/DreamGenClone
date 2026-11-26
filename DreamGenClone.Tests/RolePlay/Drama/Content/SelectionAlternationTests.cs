@@ -206,6 +206,57 @@ public sealed class SelectionAlternationTests
         return recent;
     }
 
+    // ── B10: a stated intention is due on the next beat ─────────────────────────────────────────────────────
+
+    /// <summary>
+    /// B10 (2026-11-28, session 4b579265): beat 8 ended with Becky saying she would choose - but after she had pushed him - and
+    /// beat 9 never bound Ken, never staged the push, and returned her to the other men. While a live `intention` fact names a
+    /// person, a beat that binds them is preferred over one that does not.
+    /// </summary>
+    [Fact]
+    public void StatedIntention_PrefersTheBeatThatBindsThePersonItNames()
+    {
+        var outcome = Select(
+            [
+                Storylet("ladder.probe", tags: ["ladder", "agenda:intimacy"], roles: ["wife", "other"]),
+                Storylet("facilitate.probe", tags: ["content:facilitate", "agenda:couple-time"], roles: ["wife", "husband"]),
+            ],
+            Recent(1, SceneThread.Social),
+            intentionTarget: Husband);
+
+        var chosen = Assert.IsType<SelectionResult>(outcome.Result);
+        Assert.Equal("facilitate.probe", chosen.Storylet.Id);
+        Assert.Contains(
+            StoryletSelector.IntentionFailure,
+            Assert.Single(outcome.Report.Candidates, candidate => candidate.StoryletId == "ladder.probe").Failed);
+    }
+
+    [Fact]
+    public void StatedIntention_KeepsTheOnlyBeatThereIs()
+    {
+        // Nothing available binds the person the intention names: the night plays on rather than dying with DRAMA-SEL-001.
+        var outcome = Select(
+            [Storylet("ladder.probe", tags: ["ladder", "agenda:intimacy"], roles: ["wife", "other"])],
+            Recent(1, SceneThread.Social),
+            intentionTarget: Husband);
+
+        Assert.IsType<SelectionResult>(outcome.Result);
+    }
+
+    [Fact]
+    public void NoLiveIntention_ChangesNothing()
+    {
+        var outcome = Select(
+            [
+                Storylet("ladder.probe", tags: ["ladder", "agenda:intimacy"], roles: ["wife", "other"]),
+                Storylet("facilitate.probe", tags: ["content:facilitate", "agenda:couple-time"], roles: ["wife", "husband"]),
+            ],
+            Recent(1, SceneThread.Social));
+
+        var chosen = Assert.IsType<SelectionResult>(outcome.Result);
+        Assert.NotNull(chosen.Storylet.Id);
+    }
+
     // ── D-048's second half: the same beat does not come round twice in a row ─────────────────────────────────
 
     /// <summary>
@@ -302,10 +353,31 @@ public sealed class SelectionAlternationTests
     private static SelectionOutcome Select(
         IReadOnlyList<StoryletEntry> storylets,
         IReadOnlyList<RecentBeat> recent,
-        IReadOnlyList<AgentRuntime>? agents = null)
+        IReadOnlyList<AgentRuntime>? agents = null,
+        string? intentionTarget = null)
     {
         var cast = agents ?? Agents();
         var state = DramaFixtures.State(agents: cast);
+        if (intentionTarget is not null)
+        {
+            // B10: a live intention committed on the immediately previous step (step 2 sees step 1).
+            state = DramaFixtures.State(
+                agents: cast,
+                facts:
+                [
+                    DramaFixtures.MakeFact(
+                        "test:intention",
+                        StoryletSelector.IntentionFactType,
+                        clockMinute: 10,
+                        args:
+                        [
+                            ("a", (object)Wife),
+                            ("b", (object)intentionTarget),
+                            ("what", (object)"she said she would push him first"),
+                        ]),
+                ]);
+        }
+
         var view = DramaFixtures.View(state);
         var intentions = IntentionCalculator.Compute(cast, storylets, view);
 

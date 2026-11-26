@@ -172,11 +172,11 @@ public sealed class HusbandApproachTests
         var kenPosition = plan.Positions.Single(position => string.Equals(position.AgentId, KenAgent, StringComparison.Ordinal));
         Assert.Contains(
             kenPosition.Contract.MustInclude,
-            clause => clause.Contains("arrives in this scene", StringComparison.Ordinal));
+            clause => clause.Contains("comes into this scene", StringComparison.Ordinal));
         var beckyPosition = plan.Positions.Single(position => string.Equals(position.AgentId, BeckyAgent, StringComparison.Ordinal));
         Assert.DoesNotContain(
             beckyPosition.Contract.MustInclude,
-            clause => clause.Contains("arrives in this scene", StringComparison.Ordinal));
+            clause => clause.Contains("comes into this scene", StringComparison.Ordinal));
 
         // The scene render was issued the arrival as part of the beat, not as a state the writer has to assume.
         var issued = harness.Sink.Events.Single(record =>
@@ -185,7 +185,7 @@ public sealed class HusbandApproachTests
             && string.Equals(record.ActorName, KenAgent, StringComparison.Ordinal));
         using (var metadata = JsonDocument.Parse(issued.MetadataJson))
         {
-            Assert.Contains("arrives in this scene", metadata.RootElement.GetProperty("contract").GetString()!, StringComparison.Ordinal);
+            Assert.Contains("comes into this scene", metadata.RootElement.GetProperty("contract").GetString()!, StringComparison.Ordinal);
         }
 
         // The movement commits with the beat: he is in the kitchen now, and the journal's moves delta says so.

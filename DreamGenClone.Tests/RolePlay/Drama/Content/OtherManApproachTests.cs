@@ -184,11 +184,11 @@ public sealed class OtherManApproachTests
         var deanPosition = plan.Positions.Single(position => string.Equals(position.AgentId, DeanAgent, StringComparison.Ordinal));
         Assert.Contains(
             deanPosition.Contract.MustInclude,
-            clause => clause.Contains("arrives in this scene", StringComparison.Ordinal));
+            clause => clause.Contains("comes into this scene", StringComparison.Ordinal));
         var beckyPosition = plan.Positions.Single(position => string.Equals(position.AgentId, BeckyAgent, StringComparison.Ordinal));
         Assert.DoesNotContain(
             beckyPosition.Contract.MustInclude,
-            clause => clause.Contains("arrives in this scene", StringComparison.Ordinal));
+            clause => clause.Contains("comes into this scene", StringComparison.Ordinal));
 
         var issued = harness.Sink.Events.Single(record =>
             record.EventKind == "DramaContractIssued"
@@ -197,7 +197,7 @@ public sealed class OtherManApproachTests
         using (var metadata = JsonDocument.Parse(issued.MetadataJson))
         {
             Assert.Contains(
-                "arrives in this scene",
+                "comes into this scene",
                 metadata.RootElement.GetProperty("contract").GetString()!,
                 StringComparison.Ordinal);
         }

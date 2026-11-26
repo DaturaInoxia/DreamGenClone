@@ -110,7 +110,13 @@ public sealed record DeterministicVerifyRequest(
     /// no-same-sex rule only flags a contact term that joins two men). Null means the sexes are unknown, so a pair-scoped
     /// rule cannot produce a hit; the pair-agnostic lexicon rules are judged exactly as before.
     /// </summary>
-    IReadOnlyList<BoundaryAgent>? BoundaryAgents = null);
+    IReadOnlyList<BoundaryAgent>? BoundaryAgents = null,
+    /// <summary>
+    /// B1 (2026-11-28, session 4b579265): the plan's role-to-agent bindings, so the verifier can notice ROLE SUBSTITUTION -
+    /// a scene where the beat's `other` role was bound to one agent and the prose gives his actions to another present
+    /// character. Appended, never inserted: every positional caller keeps its meaning.
+    /// </summary>
+    IReadOnlyDictionary<string, string>? RoleBindings = null);
 
 /// <summary>
 /// B-170 T-S2-37 / ARCHITECTURE-V2 section 13: the deterministic verifier. Per rendering position it checks the channel
@@ -269,6 +275,9 @@ public static class DeterministicVerifier
                 // the covered pair), so a concealed agent who is one of the scene's staging positions is legitimate
                 // there. A concealed agent who is NOT part of the beat - the hidden watcher - must never be named.
                 CheckAbsentAgents(SceneAgentId, sceneChannels.Public, request.Presence, request.BoundAgentIds, violations);
+            // B1 (2026-11-28): the scene must be about the men the beat bound. Session 4b579265 beat 9 bound Dean as the
+            // other man, gave every courtship action to Marcus, and the facts were written for Dean.
+            CheckRoleSubstitution(SceneAgentId, sceneChannels.Public, request, violations);
             }
 
             // ARCHITECTURE-V2 section 16.1 rule 5 (amended 2026-11-10): the scene happens at the plan's recorded
@@ -418,6 +427,126 @@ public static class DeterministicVerifier
         => new(
             (int)(target.Min * (100m - tolerancePercent) / 100m),
             (int)(target.Max * (100m + tolerancePercent) / 100m));
+
+    /// <summary>
+    /// B1 (2026-11-28, session 4b579265): ROLE SUBSTITUTION. The beat binds its 'other' role to one man; the prose gives the
+    /// courtship to another present character; the facts then follow the BOUND agent, so the state records an advance the bound
+    /// man never made. Measured in session 4b579265 beat 9: bound Dean, the prose named Marcus nine times and Dean four, and
+    /// asked / courted / seduction-push / forbidden-touch were all written for Dean.
+    /// <para>
+    /// The rule is deliberately narrow, because a scene naturally names whoever it is about: it fires only when the plan bound
+    /// the 'other' role, that man is PRESENT, one other present non-principal character is named at least twice, and that
+    /// character is named strictly more often than the bound man. It reads names, never meaning, so it cannot judge a scene in
+    /// which both men act - it catches the case where the bound man is a bystander in his own beat.
+    /// </para>
+    /// </summary>
+    private static void CheckRoleSubstitution(
+        string agentId,
+        string sceneText,
+        DeterministicVerifyRequest request,
+        List<VerificationViolation> violations)
+    {
+        if (request.RoleBindings is null || sceneText.Length == 0)
+        {
+            return;
+        }
+
+        if (!request.RoleBindings.TryGetValue(DramaRoles.Other, out var boundOtherId)
+            || string.IsNullOrWhiteSpace(boundOtherId))
+        {
+            return;
+        }
+
+        AgentPresence? boundOther = null;
+        foreach (var agent in request.Presence)
+        {
+            if (string.Equals(agent.AgentId, boundOtherId, StringComparison.Ordinal))
+            {
+                boundOther = agent;
+                break;
+            }
+        }
+
+        if (boundOther is null || !boundOther.Present || string.IsNullOrWhiteSpace(boundOther.DisplayName))
+        {
+            return;
+        }
+
+        var boundMentions = Mentions(sceneText, boundOther.DisplayName);
+        AgentPresence? usurper = null;
+        var usurperMentions = 0;
+        foreach (var agent in request.Presence)
+        {
+            if (string.Equals(agent.AgentId, boundOtherId, StringComparison.Ordinal)
+                || !agent.Present
+                || string.IsNullOrWhiteSpace(agent.DisplayName)
+                || IsBoundRole(agent.AgentId, request))
+            {
+                continue;
+            }
+
+            var mentions = Mentions(sceneText, agent.DisplayName);
+            if (mentions >= 2 && mentions > boundMentions && mentions > usurperMentions)
+            {
+                usurper = agent;
+                usurperMentions = mentions;
+            }
+        }
+
+        if (usurper is null)
+        {
+            return;
+        }
+
+        violations.Add(new VerificationViolation(
+            agentId,
+            VerificationClass.Presence,
+            VerificationKinds.Evidence(
+                VerificationKinds.RoleSubstitution,
+                $"the beat bound {boundOther.DisplayName} as the other man, but the scene names {usurper.DisplayName} "
+                + $"{usurperMentions} time(s) and {boundOther.DisplayName} {boundMentions}: the actions this beat stages belong "
+                + "to the bound man, and the facts are written in his name.")));
+    }
+
+    /// <summary>Whole-word, case-insensitive count of a display name in the scene.</summary>
+    private static int Mentions(string text, string name)
+    {
+        var count = 0;
+        var index = 0;
+        while ((index = text.IndexOf(name, index, StringComparison.OrdinalIgnoreCase)) >= 0)
+        {
+            var beforeOk = index == 0 || !char.IsLetterOrDigit(text[index - 1]);
+            var afterIndex = index + name.Length;
+            var afterOk = afterIndex >= text.Length || !char.IsLetterOrDigit(text[afterIndex]);
+            if (beforeOk && afterOk)
+            {
+                count++;
+            }
+
+            index = afterIndex;
+        }
+
+        return count;
+    }
+
+    private static bool IsBoundRole(string agentId, DeterministicVerifyRequest request)
+    {
+        if (request.RoleBindings is null)
+        {
+            return false;
+        }
+
+        foreach (var pair in request.RoleBindings)
+        {
+            if (string.Equals(pair.Value, agentId, StringComparison.Ordinal)
+                && !string.Equals(pair.Key, DramaRoles.Other, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     private static void CheckCovertChannels(
         string agentId,

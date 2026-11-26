@@ -80,6 +80,70 @@ public sealed class DramaExtractionClientTests
         Assert.Equal(FactProvenance.Prose, fact.Provenance);
     }
 
+    /// <summary>
+    /// B8 (2026-11-28, session 4b579265): the adjudicator refused `courted` three times on plain courtship, and each refusal
+    /// lost the event for the dyad and the theme layer. A QUALITATIVE claim survives a refusal at reduced confidence; a
+    /// load-bearing one still dies, because that is the guard SESSION SURVIVAL installed against a poker rule reading as a
+    /// disclosure.
+    /// </summary>
+    [Fact]
+    public async Task Extract_RefusedQualitativeClaim_IsKeptAtLowerConfidence()
+    {
+        const string courted = """
+            {"facts":[
+              {"agentId":"becky","factTypeId":"courted","plannedCheckId":null,
+               "args":{"a":"dean","b":"becky"},"channel":"Public","confidence":0.8,
+               "evidenceSpan":"nobody notices her hand resting on the green felt"}
+            ]}
+            """;
+        var completion = new ScriptedCompletionClient(courted, ProseClaimRefuted);
+        var client = new DramaExtractionClient(completion, new FixedModelResolver(AppFunction.DramaExtraction));
+
+        var result = await client.ExtractAsync(Request(extraFactTypeId: "courted"));
+
+        var fact = Assert.Single(result.Facts);
+        Assert.Equal("courted", fact.FactTypeId);
+        Assert.True(fact.Confidence < 0.8m, $"the kept claim must lose confidence, got {fact.Confidence}");
+        Assert.Empty(result.Discarded);
+    }
+
+    /// <summary>
+    /// B4 (2026-11-28, session 4b579265): a Covert `watched` claim whose evidence is in the SCENE was discarded as ungrounded,
+    /// and the gaze left the state. The looking is on the page; only whether the target noticed is covert. The claim is now
+    /// grounded in the scene as well as the position text.
+    /// </summary>
+    [Fact]
+    public async Task Extract_CovertObservationQuotingTheScene_IsGrounded()
+    {
+        const string watched = """
+            {"facts":[
+              {"agentId":"becky","factTypeId":"watched","plannedCheckId":null,
+               "args":{"a":"ken","b":"becky"},"channel":"Covert","confidence":0.7,
+               "evidenceSpan":"Nobody notices her hand resting on the green felt"}
+            ]}
+            """;
+        var completion = new ScriptedCompletionClient(watched, ProseClaimConfirmed);
+        var client = new DramaExtractionClient(completion, new FixedModelResolver(AppFunction.DramaExtraction));
+
+        var result = await client.ExtractAsync(Request(extraFactTypeId: "watched"));
+
+        var fact = Assert.Single(result.Facts);
+        Assert.Equal("watched", fact.FactTypeId);
+        Assert.Empty(result.Discarded);
+    }
+
+    [Fact]
+    public async Task Extract_RefusedCrossingClaim_IsStillDiscarded()
+    {
+        var completion = new ScriptedCompletionClient(ProseOnlyFacts, ProseClaimRefuted);
+        var client = new DramaExtractionClient(completion, new FixedModelResolver(AppFunction.DramaExtraction));
+
+        var result = await client.ExtractAsync(Request());
+
+        Assert.Empty(result.Facts);
+        Assert.Single(result.Discarded);
+    }
+
     [Fact]
     public async Task Extract_OperatorPosition_CarriesOperatorProvenance()
     {
@@ -249,6 +313,7 @@ public sealed class DramaExtractionClientTests
     private static ExtractionRequest Request(
         bool operatorControl = false,
         bool textureFactType = false,
+        string? extraFactTypeId = null,
         string? renderText = null,
         string? scene = null,
         string? publicText = null,
@@ -259,6 +324,10 @@ public sealed class DramaExtractionClientTests
         var texture = DramaVerifyFixtures.FactType("fact.texture", null, FactCategory.Texture);
 
         var factTypes = new List<FactTypeEntry> { crossing, perception };
+        if (extraFactTypeId is not null)
+        {
+            factTypes.Add(DramaVerifyFixtures.FactType(extraFactTypeId, OutcomeClass.Perception));
+        }
         if (textureFactType)
         {
             factTypes.Add(texture);

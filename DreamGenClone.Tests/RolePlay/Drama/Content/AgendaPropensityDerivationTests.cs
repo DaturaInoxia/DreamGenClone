@@ -134,7 +134,8 @@ public sealed class AgendaPropensityDerivationTests
                     || entry.EntryId.StartsWith("bg.", StringComparison.Ordinal)))
             .ToList();
 
-        Assert.Equal(29, storylets.Count);
+        // B5 (2026-11-28): +3 - om.flirt, om.leading-question, om.proposition.
+        Assert.Equal(32, storylets.Count);
         var checkedBeats = 0;
         foreach (var entry in storylets)
         {
@@ -185,7 +186,7 @@ public sealed class AgendaPropensityDerivationTests
             checkedBeats++;
         }
 
-        Assert.Equal(29, checkedBeats);
+        Assert.Equal(32, checkedBeats);
     }
 
     /// <summary>The five beats the design brief names, with the event each enacts and the terms that implies.</summary>

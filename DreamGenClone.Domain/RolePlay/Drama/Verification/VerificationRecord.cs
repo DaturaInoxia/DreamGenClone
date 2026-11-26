@@ -51,6 +51,12 @@ public static class VerificationKinds
 
     public const string MustNotPresent = "mustNotPresent";
 
+    /// <summary>
+    /// B1 (2026-11-28): the prose gave a bound role's actions to a different present character. The facts then follow the
+    /// bound agent, so the state records a courtship the bound man never performed.
+    /// </summary>
+    public const string RoleSubstitution = "roleSubstitution";
+
     public const string AbsentAgentNamed = "absentAgentNamed";
 
     /// <summary>
@@ -162,6 +168,7 @@ public static class VerificationKinds
         UnknownCovertAction,
         MustIncludeMissing,
         MustNotPresent,
+        RoleSubstitution,
         AbsentAgentNamed,
         RoleOffStage,
         BoundaryHit,

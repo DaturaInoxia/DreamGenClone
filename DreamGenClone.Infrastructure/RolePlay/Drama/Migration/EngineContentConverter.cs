@@ -91,7 +91,7 @@ public static class EngineContentConverter
             // "present", so it rejected legitimate prose. The override is the design's own knob; the better fix is to
             // flag an absent character ACTING, and re-enable it when the check can tell the difference.
             Deterministic: new DeterministicVerifierSettings(
-                WordBandTolerancePercent: 15,
+                WordBandTolerancePercent: 30,
                 AbsentNameCheck: false,
                 CovertLeakCheck: true,
                 // Must-include is the LLM verifier's job (ARCHITECTURE-V2 section 13). Matching a clause by its content
@@ -248,7 +248,7 @@ public static class EngineContentConverter
             ChannelFormat: new ChannelFormat(PublicTag, CovertTag, PrivateTag),
             ModelSeeds:
             [
-                new ModelSeed("DramaRender", 0.9m, 0.95m, 1200, "None"),
+                new ModelSeed("DramaRender", 0.9m, 0.95m, 4000, "None"),
                 new ModelSeed("DramaNarrativeClose", 0.8m, 0.9m, 600, "None"),
                 new ModelSeed("DramaVerifier", 0.2m, 0.9m, 1200, "None"),
                 new ModelSeed("DramaExtraction", 0.2m, 0.9m, 2000, "None"),

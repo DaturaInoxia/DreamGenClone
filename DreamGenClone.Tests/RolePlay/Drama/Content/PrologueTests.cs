@@ -515,8 +515,11 @@ public sealed class PrologueTests
 
         Assert.Equal("DRAMA-PRO-001", exception.Code);
         Assert.Contains("6 beat(s)", exception.Message, StringComparison.Ordinal);
-        Assert.Contains("'arrival'", exception.Message, StringComparison.Ordinal);
-        Assert.Contains("'situation'", exception.Message, StringComparison.Ordinal);
+        // B7 (2026-11-28): the scenario declares only the two aspects that carry the marriage. "arrival" and "situation" were
+        // removed because four arrival clauses out-competed the one state-derived clause and the opening stayed a template
+        // about bags and coats.
+        Assert.DoesNotContain("'arrival'", exception.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("'situation'", exception.Message, StringComparison.Ordinal);
         Assert.Contains("'relationship'", exception.Message, StringComparison.Ordinal);
         Assert.Contains("'wants'", exception.Message, StringComparison.Ordinal);
     }

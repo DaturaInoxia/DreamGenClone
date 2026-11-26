@@ -350,7 +350,7 @@ public sealed class RelocationTests
 
     /// <summary>
     /// A relocating beat asks the writer to stage the LEAVING and the walk to the place by name, for every position the
-    /// beat moves. It replaces the generic "X arrives in this scene" clause: a relocation is a decision and a walk, and a
+    /// beat moves. It replaces the generic "X comes into this scene" clause: a relocation is a decision and a walk, and a
     /// scene that opens with the pair already alone in another room has skipped the only visible part of it.
     /// </summary>
     [Fact]
@@ -387,7 +387,7 @@ public sealed class RelocationTests
                     && clause.Contains("show the leaving", StringComparison.Ordinal));
             Assert.DoesNotContain(
                 position.Contract.MustInclude,
-                clause => clause.Contains("arrives in this scene", StringComparison.Ordinal));
+                clause => clause.Contains("comes into this scene", StringComparison.Ordinal));
         }
     }
 
@@ -423,11 +423,11 @@ public sealed class RelocationTests
         var dean = positions.Positions.Single(position => position.AgentId == "dean");
         Assert.Contains(
             dean.Contract.MustInclude,
-            clause => clause.Contains("Dean arrives in this scene", StringComparison.Ordinal));
+            clause => clause.Contains("Dean comes into this scene", StringComparison.Ordinal));
         var becky = positions.Positions.Single(position => position.AgentId == "becky");
         Assert.DoesNotContain(
             becky.Contract.MustInclude,
-            clause => clause.Contains("arrives in this scene", StringComparison.Ordinal));
+            clause => clause.Contains("comes into this scene", StringComparison.Ordinal));
     }
 
     /// <summary>
@@ -462,7 +462,7 @@ public sealed class RelocationTests
         var dean = positions.Positions.Single(position => position.AgentId == "dean");
         Assert.Contains(
             dean.Contract.MustInclude,
-            clause => clause.Contains("Dean arrives in this scene", StringComparison.Ordinal));
+            clause => clause.Contains("Dean comes into this scene", StringComparison.Ordinal));
         Assert.DoesNotContain(
             dean.Contract.MustInclude,
             clause => clause.Contains("goes to Guest room", StringComparison.Ordinal));

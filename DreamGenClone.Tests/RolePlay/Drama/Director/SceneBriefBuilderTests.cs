@@ -176,28 +176,63 @@ public sealed class SceneBriefBuilderTests
         Assert.Contains("Nothing yet", brief.Render());
     }
 
+    /// <summary>
+    /// A2 (2026-11-28, session 4b579265): a beat with no scene open prints NONE of the encounter frame - not the budget
+    /// sentence, not the acts, not the undress limit, and not even the word. Beat 1 of the audit session carried
+    /// "cover as much of the encounter as fits in this beat; the encounter keeps its own story time" two lines above
+    /// "This beat is not an encounter", which is two contradictory sentences in one prompt.
+    /// </summary>
+    [Fact]
+    public void AnOrdinaryBeat_NeverMentionsAnEncounter()
+    {
+        var brief = Build(GuestRoom, Party(), Pacing(DramaGranularity.Normal), sceneNumber: 0);
+
+        var text = brief.Render();
+
+        Assert.DoesNotContain("encounter", text, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Undress limit", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Possible here", text, StringComparison.Ordinal);
+        Assert.Contains("no private moment is open", text, StringComparison.Ordinal);
+    }
+
+    /// <summary>And an OPEN scene still carries the budget sentence, or the writer loses the pacing instruction.</summary>
+    [Fact]
+    public void AnOpenScene_CarriesTheBudgetSentence()
+    {
+        var text = Build(GuestRoom, Party(), Pacing(DramaGranularity.Normal), sceneNumber: 1).Render();
+
+        Assert.Contains("story time", text, StringComparison.Ordinal);
+    }
+
     // ── The belief header may not contradict PRESENT ───────────────────────────────────────────────────────
 
     /// <summary>
-    /// D-016 (2026-11-28): with only the pair present, the header must NOT say the character is "alone" — the PRESENT
-    /// section on the same frame lists two people, so the audit's frame contradicted itself. The claim that survives is
-    /// the one the list supports.
+    /// A1/A5 (2026-11-28, session 4b579265): the header is a NEUTRAL list and never a claim about who is absent. Session
+    /// 4b579265 beat 1 printed "You believe no one else is in this room" on a frame whose `## PRESENT` listed Becky AND Ken;
+    /// beat 4 printed "You believe you are not alone: Marcus is here with you" on a scene that also held Dean and Ken, so the
+    /// principals read as absent.
     /// </summary>
     [Fact]
-    public void BeliefHeader_WithNobodyButThePair_ClaimsNoOneElse_NotAlone()
+    public void BeliefHeader_WithNobodyButThePair_PrintsNothingAtAll()
     {
         var brief = Build(GuestRoom, Party(), Pacing(DramaGranularity.Normal));
 
-        Assert.Equal("You believe no one else is in this room.", brief.BeliefHeader);
+        Assert.Equal(string.Empty, brief.BeliefHeader);
         Assert.DoesNotContain("alone", brief.BeliefHeader, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("no one else", brief.BeliefHeader, StringComparison.OrdinalIgnoreCase);
     }
 
-    [Fact]
-    public void BeliefHeader_NamesExactlyTheVisiblePresentOthers_AndNobodyElse()
+    [Theory]
+    [InlineData(new[] { "Graham" }, "Also here: Graham.")]
+    [InlineData(new[] { "Graham", "Marcus" }, "Also here: Graham, Marcus.")]
+    [InlineData(new[] { "Graham", "Marcus", "Priya" }, "Also here: Graham, Marcus, Priya.")]
+    public void BeliefHeader_NamesEveryVisiblePresentOther_AndNeverClaimsSolitude(string[] present, string expected)
     {
-        var brief = Build(GuestRoom, Party(), Pacing(DramaGranularity.Normal), presentNames: ["Graham"]);
+        var brief = Build(GuestRoom, Party(), Pacing(DramaGranularity.Normal), presentNames: present);
 
-        Assert.Equal("You believe you are not alone: Graham is here with you.", brief.BeliefHeader);
+        Assert.Equal(expected, brief.BeliefHeader);
+        Assert.DoesNotContain("alone", brief.BeliefHeader, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("no one else", brief.BeliefHeader, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("Ken", brief.BeliefHeader, StringComparison.Ordinal);
     }
 
@@ -282,7 +317,8 @@ public sealed class SceneBriefBuilderTests
         Assert.DoesNotContain("Undress limit:", frame, StringComparison.Ordinal);
         Assert.DoesNotContain("Finishes this place permits:", frame, StringComparison.Ordinal);
         Assert.DoesNotContain("Cover here:", frame, StringComparison.Ordinal);
-        Assert.Contains("not an encounter", frame, StringComparison.Ordinal);
+        // A2: the phrase itself is gone from the non-scene path, so the word cannot appear anywhere in the prompt.
+        Assert.Contains("no private moment is open", frame, StringComparison.Ordinal);
     }
 
     /// <summary>The other half: an OPEN scene keeps the whole frame — the budget, the acts, the limits of the place.</summary>
@@ -295,7 +331,7 @@ public sealed class SceneBriefBuilderTests
         Assert.Contains("Possible here:", frame, StringComparison.Ordinal);
         Assert.Contains("Undress limit:", frame, StringComparison.Ordinal);
         Assert.Contains("Cover here:", frame, StringComparison.Ordinal);
-        Assert.DoesNotContain("not an encounter", frame, StringComparison.Ordinal);
+        Assert.DoesNotContain("no private moment is open", frame, StringComparison.Ordinal);
     }
 
     private static SceneBrief Build(

@@ -96,39 +96,36 @@ public sealed class SceneWordBandTests
             DramaStepHarness.RenderText,
             DramaStepHarness.VerifierPass,
             DramaStepHarness.ExtractionEmpty,
+            DramaStepHarness.CloseText,
+            // A4: a word-band overrun is REPAIRABLE now, so the scene is re-rendered once before the step decides. The extra
+            // answer is the repair render; without it the fixture exhausts its script on the repair (not on the behaviour).
+            DramaStepHarness.RenderText,
             DramaStepHarness.CloseText);
 
         // 1,500 words is past the two-position band (1-1320 at the harness tempo 1-500 and 20% tolerance).
         harness.Completion.UseScene("<public>" + DramaVerifyFixtures.Words(1500) + "</public>");
 
         var result = await harness.Orchestrator.PlayStepAsync(DramaStepHarness.SessionId);
-        Assert.True(
-            result.Status == DramaStepStatus.Committed,
-            $"{result.FailureCode}: {result.FailureMessage}");
 
-        var step = Assert.Single(await harness.Db.Journal.LoadCommittedStepsAsync(DramaStepHarness.SessionId));
-        var plan = JsonSerializer.Deserialize<StepPlan>(step.PlanJson!, DramaJson.Options);
-        Assert.NotNull(plan);
-        Assert.Equal(2, plan!.Positions.Count);
+        // A4 (2026-11-28): a word-band overrun is REPAIRED and, if it survives the budget, WITHHELD - never published. This
+        // fixture pins the scene with UseScene, so the repair cannot lengthen or shorten it and the step must be withheld.
+        // The assertion used to be "committed with the overrun journaled"; that is the behaviour A4 removes.
+        Assert.NotEqual(DramaStepStatus.Committed, result.Status);
+        Assert.Contains(VerificationKinds.StopOverrun, result.FailureMessage!, StringComparison.Ordinal);
 
-        // The band both halves must agree on, from the plan's positions and the harness policy tolerance.
-        var band = ContractBuilder.SceneWordBand(plan.Positions, tolerancePercent: 20);
-
-        var scenePrompt = Assert.Single(
-            harness.Completion.Requests,
-            request => request.System.StartsWith(DramaScenePromptBuilder.SceneTemplate, StringComparison.Ordinal));
-        Assert.Contains($"Words: {band.Min}-{band.Max}", scenePrompt.User, StringComparison.Ordinal);
-
-        using var verification = JsonDocument.Parse(step.VerificationJson!);
-        var stopOverrun = verification.RootElement.GetProperty("attempts")
-            .EnumerateArray()
-            .SelectMany(attempt => attempt.GetProperty("violations").EnumerateArray())
-            .Single(violation => violation.GetProperty("evidence").GetString()!
-                .StartsWith(VerificationKinds.StopOverrun + ": ", StringComparison.Ordinal));
-        Assert.Contains(
-            $"tolerated band {band.Min}-{band.Max}",
-            stopOverrun.GetProperty("evidence").GetString()!,
-            StringComparison.Ordinal);
+        // The property this fixture exists for: the band the PROMPT states is the band the VERIFIER enforces. It reads the
+        // numbers out of the prompt and looks for the same numbers in the failure, which is stronger than recomputing them -
+        // and it survives a withheld step, which keeps no committed plan row (A4).
+        var scenePrompts = harness.Completion.Requests
+            .Where(request => request.System.StartsWith(DramaScenePromptBuilder.SceneTemplate, StringComparison.Ordinal))
+            .ToList();
+        Assert.NotEmpty(scenePrompts);
+        var stated = System.Text.RegularExpressions.Regex.Match(scenePrompts[0].User, @"Words: (\d+)-(\d+)");
+        Assert.True(stated.Success, "the scene prompt states no word band: " + scenePrompts[0].User);
+        Assert.All(
+            scenePrompts,
+            prompt => Assert.Contains($"Words: {stated.Groups[1].Value}-{stated.Groups[2].Value}", prompt.User, StringComparison.Ordinal));
+        Assert.Contains($"tolerated band {stated.Groups[1].Value}-{stated.Groups[2].Value}", result.FailureMessage!, StringComparison.Ordinal);
     }
 
     private static IReadOnlyList<PositionPlan> ThreePositions()
