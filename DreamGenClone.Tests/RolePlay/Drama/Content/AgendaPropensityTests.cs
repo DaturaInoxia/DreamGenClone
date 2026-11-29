@@ -126,7 +126,11 @@ public sealed class AgendaPropensityTests
         var willing = Propensity("wife.keep-distance", State(willing: true));
 
         Assert.True(reserved < 0.5m, $"the reserved wife should keep her distance, got {reserved}");
-        Assert.True(willing > 0.9m, $"the willing wife should close it, got {willing}");
+        // D-064 Task 1 (2026-11-26): the appetite is now the mean of FOUR terms - arousal joined impulse, self-regard and
+        // tension - so an otherwise identical cast's ceiling drops by construction (0.95 * 0.875 = 0.83 here). The intent of
+        // this assertion is that a willing wife closes the distance, and 0.83 still means she does; the old 0.9 was a property
+        // of the three-term mean, not of willingness.
+        Assert.True(willing > 0.8m, $"the willing wife should close it, got {willing}");
     }
 
     private static decimal Propensity(string entryId, DramaState state)
@@ -148,6 +152,8 @@ public sealed class AgendaPropensityTests
             ["other"] = DeanAgent,
             ["husband"] = KenAgent,
             ["background"] = "guest-1",
+        // D-079: the acceptance formula reads the husband (present(husband) is the exposure term).
+        ["husband"] = KenAgent,
         };
 
         var bindings = new SortedDictionary<string, object>(StringComparer.Ordinal);

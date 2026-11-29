@@ -453,6 +453,51 @@ public static class PayloadSchemaValidator
             }
         }
 
+        // D-123 (2026-11-28): the beat's stop point. Unknown values are rejected by name, because an ignored
+        // finish-in-act would silently be verified as a stop-at-act beat.
+        if (!StoryletStopPoints.IsKnown(p.StopPoint))
+        {
+            throw Invalid(
+                kind,
+                entryId,
+                "stopPoint",
+                $"'{p.StopPoint}' is not a known stop point; expected '{StoryletStopPoints.StopAtAct}' or "
+                + $"'{StoryletStopPoints.FinishInAct}'.");
+        }
+        // D-123 (2026-11-28): an act's MECHANICS, as data. Six optional strings; at least one must be present and none may be
+        // blank - a declared-but-empty mechanics object would compose a clause with nothing in it.
+        if (p.Mechanics is not null)
+        {
+            var declared = 0;
+            foreach (var (field, value) in new[]
+                     {
+                         ("mechanics.hands", p.Mechanics.Hands),
+                         ("mechanics.body", p.Mechanics.Body),
+                         ("mechanics.sound", p.Mechanics.Sound),
+                         ("mechanics.response", p.Mechanics.Response),
+                         ("mechanics.pacing", p.Mechanics.Pacing),
+                         ("mechanics.stopHint", p.Mechanics.StopHint),
+                     })
+            {
+                if (value is null)
+                {
+                    continue;
+                }
+
+                RequireString(kind, entryId, field, value);
+                declared++;
+            }
+
+            if (declared == 0)
+            {
+                throw Invalid(
+                    kind,
+                    entryId,
+                    "mechanics",
+                    "declares no elements; give at least one of hands, body, sound, response, pacing, stopHint.");
+            }
+        }
+
         // THE PARTY AS CONCURRENT ARENAS (2026-11-23): the arena is the scenario-relative SCENE declaration for content
         // shared by every scenario. It names an activity arena, not a place, so the cross-check is "some scenario's
         // schedule declares this arena" (CatalogValidator, which sees both). A beat has one destination: arena, location

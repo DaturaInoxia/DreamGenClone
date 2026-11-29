@@ -158,6 +158,9 @@ public sealed class FinishWillingGateTests
         state.SetAgentDimension(Other, "disposition.receptivity", 64.62m);
         state.SetAgentDimension(Other, "sex.stamina", 100m);
         state.SetAgentDimension(Other, "sex.ejaculationIntensity", 100m);
+        // D-136a (2026-11-29): a finish of HIS now reads HIS readiness (45 + 0.35 * stamina); the fixture's states are
+        // about her willingness, so his own state is pinned at the edge rather than left at the default.
+        state.SetAgentDimension(Other, "affect.arousal", 90m);
 
         if (withAct)
         {

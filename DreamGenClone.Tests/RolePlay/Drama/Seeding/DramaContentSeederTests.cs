@@ -2,6 +2,7 @@ using DreamGenClone.Application.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Infrastructure.RolePlay.Drama.Catalog;
 using DreamGenClone.Infrastructure.RolePlay.Drama.Seeding;
+using DreamGenClone.Tests.Architecture;
 using DreamGenClone.Tests.RolePlay.Drama.Persistence;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -119,6 +120,98 @@ public sealed class DramaContentSeederTests
     private static DramaContentSeeder CreateSeeder(DramaTestDb db)
         => new(db.Catalog, db.PackState, db.PersistenceOptions, NullLogger<DramaContentSeeder>.Instance);
 
+    /// <summary>
+    /// D-077 (2026-11-26): THE SEEDER MUST NOT WRITE WHAT IT CANNOT READ BACK. One bad enum value used to seed clean and take the
+    /// whole pack down at the next load, with nothing naming the file. This pack carries a valid entry and an invalid one; the seed
+    /// must refuse the whole pack, name the entry, and store nothing - not the good entry either.
+    /// </summary>
+    [Fact]
+    public async Task AnInvalidPayload_IsRefusedAtSeedTime_AndNothingIsWritten()
+    {
+        var db = await DramaTestDb.CreateAsync();
+        var dir = CreateContentPack();
+        try
+        {
+            await InsertRolePlayGenerationAsync(db);
+            Directory.CreateDirectory(Path.Combine(dir, "FactType"));
+            File.WriteAllText(
+                Path.Combine(dir, "FactType", "bad.enum.md"),
+                ContentPackFormat.WriteEntry(new ContentPackEntry(
+                    "FactType",
+                    "bad.enum",
+                    "Global",
+                    "Bad enum",
+                    "A fact type whose outcome class does not exist",
+                    "- generated: test",
+                    """
+                    {"category":"LoadBearing","observability":"Observable","outcomeClass":"Movement","args":[],"effects":[],"influence":[],"milestoneCandidate":false,"extractionHint":"never"}
+                    """)));
+
+            var exception = await Assert.ThrowsAsync<DramaConfigurationException>(
+                () => CreateSeeder(db).SeedAsync(dir));
+
+            Assert.Equal("DRAMA-SEED-004", exception.Code);
+            Assert.Contains("bad.enum", exception.Message, StringComparison.Ordinal);
+            Assert.Contains("outcomeClass", exception.Message, StringComparison.Ordinal);
+
+            // Nothing stored: not the invalid entry, and not the two valid ones that came before it in the directory.
+            Assert.Empty(await db.Catalog.GetHistoryAsync("FactType", "bad.enum"));
+            Assert.Empty(await db.Catalog.GetHistoryAsync("Storylet", "s.one"));
+            Assert.Empty(await db.Catalog.GetHistoryAsync("Storylet", "s.two"));
+            Assert.Null(await db.PackState.GetAsync(PackId));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// D-077 (2026-11-26): PRUNE WHAT CANNOT BE READ. A row seeded before a schema tightened - or a retired row left behind - is
+    /// invisible until the next load and then takes the pack down. Re-seeding must remove it, not leave it for the loader.
+    /// </summary>
+    [Fact]
+    public async Task ARowWhosePayloadNoLongerValidates_IsPrunedOnTheNextSeed()
+    {
+        var db = await DramaTestDb.CreateAsync();
+        var dir = CreateContentPack();
+        try
+        {
+            await InsertRolePlayGenerationAsync(db);
+            var seeder = CreateSeeder(db);
+            await seeder.SeedAsync(dir);
+
+            // Corrupt the stored row the way a tightened schema would: the file is fine, the row is not.
+            await using (var connection = db.OpenConnection())
+            {
+                await connection.OpenAsync();
+                await using var command = connection.CreateCommand();
+                command.CommandText = """
+                    UPDATE DramaCatalogEntries
+                    SET PayloadJson = '{"category":"LoadBearing","observability":"Observable","outcomeClass":"Nonsense"}'
+                    WHERE Kind = 'Storylet' AND EntryId = 's.two';
+                    """;
+                await command.ExecuteNonQueryAsync();
+            }
+
+            await seeder.SeedAsync(dir);
+
+            Assert.Empty(await db.Catalog.GetHistoryAsync("Storylet", "s.two"));
+            Assert.NotEmpty(await db.Catalog.GetHistoryAsync("Storylet", "s.one"));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    /// <summary>D-077: a payload from the shipped pack, so a fixture seeds something the engine can read back.</summary>
+    private static string PayloadOf(string entryId)
+    {
+        var file = Path.Combine(TestRepositoryRoot.Find(), "content", "drama", "Storylet", entryId + ".md");
+        return ContentPackFormat.ReadEntry(File.ReadAllText(file)).PayloadJson;
+    }
+
     private static string CreateContentPack()
     {
         var dir = Path.Combine(Path.GetTempPath(), "drama-content-" + Guid.NewGuid().ToString("N"));
@@ -128,15 +221,19 @@ public sealed class DramaContentSeederTests
             Path.Combine(dir, "pack.json"),
             ContentPackFormat.WriteManifest(new ContentPackManifest(PackId, "1.0.0", "2026-11-03T00:00:00Z", 2, "ignored")));
 
+        // D-077 (2026-11-26): these fixtures used to write `{"payload":1}` - payloads the engine cannot read back, which is
+        // exactly what the seeder now refuses. A seeding fixture must carry a payload that could actually be seeded, so these
+        // two entries reuse a shipped storylet's payload verbatim.
+        var storyletPayload = PayloadOf("world.gather");
         File.WriteAllText(
             Path.Combine(dir, "Storylet", "s.one.md"),
             ContentPackFormat.WriteEntry(new ContentPackEntry(
-                "Storylet", "s.one", "Global", "One", "Description one", "- generated: test", "{\"payload\":1}")));
+                "Storylet", "s.one", "Global", "One", "Description one", "- generated: test", storyletPayload)));
 
         File.WriteAllText(
             Path.Combine(dir, "Storylet", "s.two.md"),
             ContentPackFormat.WriteEntry(new ContentPackEntry(
-                "Storylet", "s.two", "Global", "Two", "Description two", "- generated: test", "{\"payload\":2}")));
+                "Storylet", "s.two", "Global", "Two", "Description two", "- generated: test", storyletPayload)));
 
         return dir;
     }

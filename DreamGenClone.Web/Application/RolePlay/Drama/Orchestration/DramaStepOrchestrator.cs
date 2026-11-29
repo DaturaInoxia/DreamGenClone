@@ -440,6 +440,13 @@ public sealed partial class DramaStepOrchestrator
         // STEP 10: the declared night skip this beat's advance applied (0 unless the previous beat was the pack's bedtime
         // beat in a multi-day span). A closing step is an epilogue and advances nothing, so it skips nothing.
         var nightSkip = 0;
+        // TIME-SYSTEM-DESIGN section 4.1 (D-006, Phase A): the band this beat's elapsed was chosen inside and the source
+        // that chose it. Recorded with the plan so "why did the clock move 36 minutes" is journaled, not inferred. Phase A
+        // records the existing mechanism unchanged (a uniform draw inside the played storylet's duration+gap); Phase B
+        // replaces the draw with the close's own time cue.
+        var advanceBandMin = 0;
+        var advanceBandMax = 0;
+        var timeSource = TimeSource.None;
 
         // --- Stage 0: advance the clock (WorldAdvancer). A closing step is an epilogue: it does not advance it. ---
         if (closing)
@@ -460,6 +467,10 @@ public sealed partial class DramaStepOrchestrator
             // drift), and the commit sees the day boundary crossed and journals the close and the open. A single-night
             // span returns 0 here and nothing about the Party changes.
             nightSkip = DayCycle.NightSkipMinutes(catalog.Timeframe, head);
+            // The band is the advance's own: the played storylet's duration plus its declared gap. It is journaled with the
+            // beat precisely so a "moment" that took 36 minutes is visible as a wide band rather than an unexplained jump.
+            advanceBandMin = advanceDuration.Scene.Min + advanceDuration.Gap.Min;
+            advanceBandMax = advanceDuration.Scene.Max + advanceDuration.Gap.Max;
             var advance = WorldAdvancer.Advance(
                 head.Clock,
                 advanceTempoId,
@@ -474,6 +485,7 @@ public sealed partial class DramaStepOrchestrator
             journal.Draws.Add(advance.Draw);
             clockEnd = advance.ClockEnd.Minute;
             journal.ClockEnd = clockEnd;
+            timeSource = nightSkip > 0 ? TimeSource.Skip : TimeSource.Draw;
 
             await _debugEvents.WriteAsync(
                 DramaDebugEvents.WorldAdvancedEvent(
@@ -580,6 +592,24 @@ public sealed partial class DramaStepOrchestrator
                 arenaGap = ArenaChooser.Gap(catalog.Setup.Activities, liveArenas);
             }
         }
+
+        // TIME-SYSTEM-DESIGN section 4.1 (Phase A): the beat's time record. A montage's elapsed is the declared window the
+        // chooser jumped the clock to, not a draw inside a storylet band, so its band is the elapsed itself and its source
+        // says montage. Everything else keeps the source the advance decided (draw, or skip for the night between days).
+        if (montage)
+        {
+            timeSource = TimeSource.Montage;
+            advanceBandMin = clockEnd - clockStart;
+            advanceBandMax = clockEnd - clockStart;
+        }
+
+        var beatTime = new BeatTime(
+            clockEnd - clockStart,
+            advanceBandMin,
+            advanceBandMax,
+            timeSource,
+            null,
+            nightSkip);
 
         // --- Stage 1: drift, then derived intentions from each agent's own state. ---
         journal.Stage = "drift";
@@ -929,6 +959,17 @@ public sealed partial class DramaStepOrchestrator
                     storylet.Payload,
                     bindings,
                     ScenePrivacyOf(catalog.Setup.Locations, sceneLocation)));
+        // D-122 (2026-11-28): AN ACT'S CEILING IS ITS OWN CODE. A storylet's band is wider than the act it performs (a `2a`
+        // act with a [2,4] band), so a private room resolved a 2a beat at rung 4 and the prompt then printed a rung-4 heat
+        // ceiling with rung-4 style text on a 2a act - the writer obeyed the style and landed 3a/4a/5a (session 65f7ef4d,
+        // beat 13). For a LADDER act the resolved rung is clamped to the number of its own intimacy-step code. A non-act beat
+        // is untouched, and a finish is untouched because finishing IS the top of the ladder.
+        var actCeiling = ActRungs.CeilingOf(storylet.Payload);
+        if (actCeiling is { } ceiling && intensity.Rung > ceiling)
+        {
+            var atCeiling = catalog.IntensityRungs.FirstOrDefault(rungDef => rungDef.Rung == ceiling)?.Payload;
+            intensity = atCeiling is null ? intensity : intensity with { Rung = ceiling, Definition = atCeiling };
+        }
 
         // The recorded place's authored label, for the contract's relocation clause (a beat that takes the pair
         // somewhere private stages the walk to that place by name; ARCHITECTURE-V2 section 16.1 rule 3).
@@ -988,6 +1029,11 @@ public sealed partial class DramaStepOrchestrator
         var claimPlan = storylet.Id is "om.claim" or "wife.test-him"
             ? ClaimModes.Compute(ClaimModeReadings(driftState, bindings, catalog.Setup.Arrangement))
             : null;
+
+        // D-064 part 5: her state in words, for the writer. Computed from the drift state the beat is being planned against, so
+        // what the prompt says is what the gate and the effects read.
+        var moodNotes = AffectMoodNotes(driftState, bindings);
+
 
         var contracts = ContractBuilder.Build(new ContractRequest(
             storylet,
@@ -1080,7 +1126,14 @@ public sealed partial class DramaStepOrchestrator
             arenaChoice,
             // THE CHOOSER'S NO-DECISION RECORD: set only when the chooser had nothing to judge, so an ordinary beat with
             // no verdict carries its named cause (no schedule / nothing open / nothing left to decide).
-            arenaGap);
+            arenaGap,
+            // TIME-SYSTEM-DESIGN (D-006 Phase A): the elapsed minutes, the band and the source, journaled with the decision
+            // that produced them. Phase A changes no behaviour; it makes the per-beat spread visible.
+            beatTime,
+            // D-123 (2026-11-28): the beat declared stop point travels with the plan, so the verifier and the rung check honour
+            // the beat that was planned instead of inferring it from the prose.
+            // D-123 A3 (2026-11-28, operator ruling): THE ACT PERMITS, THE PLAN CHOOSES.
+            StopPoint: DecideStopPoint(storylet, driftState, bindings));
         journal.Plan = plan;
 
         foreach (var check in checks.Checks)
@@ -1172,6 +1225,11 @@ public sealed partial class DramaStepOrchestrator
         // can fail the step; this state is the LAST pass the gate judged, which is the pass that commits (or the pass
         // the original DRAMA-EXT-001 failure names).
         ProseGateState? gate = null;
+        // D-122 change 4 (2026-11-28): the LAST attempt's verification record is the authoritative pass value for the rung, so
+        // it is threaded into the commit explicitly rather than inferred from deviations. Declared here because the commit stage is
+        // outside the render block.
+        var proseVerified = true;
+
         // SESSION SURVIVAL (2026-11-22): the named deviations the repair loop committed with when its only rejecting
         // class was the verifier's mustNotPresent. Declared outside the render block because the reconciliation stage
         // (a later block) is what writes them into the committed step's journal.
@@ -1192,7 +1250,7 @@ public sealed partial class DramaStepOrchestrator
                     catalog.BoundaryRules,
                     catalog.Policy,
                     format,
-                    BuildScenePrompt(catalog, plan, presence, driftState, sceneLocation, opening, sceneMemory, closing, presetNotes),
+                    BuildScenePrompt(catalog, plan, presence, driftState, sceneLocation, opening, sceneMemory, closing, presetNotes, moodNotes),
                     Gate: (pass, ct) => RunProseGateAsync(
                         sessionId,
                         journal.StepId,
@@ -1213,6 +1271,10 @@ public sealed partial class DramaStepOrchestrator
 
             journal.Attempts.AddRange(outcome.Attempts);
             journal.Calls.AddRange(outcome.Calls);
+            // D-122 change 4: the last attempt's own verification record decides whether the rung is earned.
+            // D-122 change 4 (2026-11-28, operator): NO ATTEMPTS MEANS NOT VERIFIED. A path that commits without a verdict did not
+            // earn the rung, so the default is false rather than true.
+            proseVerified = outcome.Attempts.Count > 0 && outcome.Attempts[^1].Pass;
 
             if (outcome is RepairOutcome.AcceptedWithDeviation acceptedDeviationOutcome)
             {
@@ -1556,7 +1618,9 @@ public sealed partial class DramaStepOrchestrator
                 liveArenas,
                 // STEP 10: the night's sleep this beat's advance applied (0 for an ordinary beat), so the day boundary's
                 // journal line can say the day ended on the night rather than on the clock's own end.
-                nightSkip),
+                nightSkip,
+                // D-122 change 4: the last attempt's verification record, so the rung is earned rather than assumed.
+                Verified: proseVerified),
             acceptedProseFacts);
 
         // ARCHITECTURE-V2 section 16.1 rule 6 (added 2026-11-10, widened 2026-11-17): a committed state must never leave
@@ -2173,7 +2237,8 @@ public sealed partial class DramaStepOrchestrator
         bool isPrologue,
         SceneMemory? memory,
         bool isClosing,
-        IReadOnlyDictionary<string, IReadOnlyList<string>> presetNotes)
+        IReadOnlyDictionary<string, IReadOnlyList<string>> presetNotes,
+        IReadOnlyDictionary<string, string> moodNotes)
     {
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(plan);
@@ -2219,7 +2284,9 @@ public sealed partial class DramaStepOrchestrator
             memory,
             isClosing,
             plan.Brief,
-            presetNotes));
+            presetNotes,
+            // D-064 part 5: her state in words (AffectMood). Empty for a caller with no state to describe.
+            moodNotes));
     }
 
     /// <summary>The fact types only the escalation families may write: a prose-originated rung or finish is a bypass.</summary>
@@ -3209,6 +3276,23 @@ public sealed partial class DramaStepOrchestrator
             HusbandWatches: string.Equals(stance, "watches", StringComparison.Ordinal),
             HusbandJoins: string.Equals(stance, "joins", StringComparison.Ordinal));
     }
+    /// <summary>D-064 part 5: each bound principal's state in one line (AffectMood), for the prompt.</summary>
+    private static IReadOnlyDictionary<string, string> AffectMoodNotes(
+        DramaState state,
+        IReadOnlyDictionary<string, string> bindings)
+    {
+        var notes = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        foreach (var agentId in bindings.Values.Distinct(StringComparer.Ordinal))
+        {
+            if (state.Agents.TryGetValue(agentId, out var agent))
+            {
+                notes[agentId] = AffectMood.Sentence(agent);
+            }
+        }
+
+        return notes;
+    }
+
     /// <summary>Each agent's committed location, for the place-agreement check.</summary>
     private static IReadOnlyDictionary<string, string?> CommittedLocations(DramaState state)
     {
@@ -3720,8 +3804,11 @@ public sealed partial class DramaStepOrchestrator
                     // BIND THE WRITER (D-001): a deeper rung than the beat's own is the one case the repair loop can
                     // actually fix, because it can tell the writer where the scene should have stopped. A same-rung
                     // difference (4a planned, 4b written) is not an escalation and is left as the plain deviation.
+                    // D-123 (2026-11-28): a FINISH-IN-ACT plan runs past the act by design, so landing the orgasm is not an
+                    // outrun. A stop-at-act plan keeps the check, which is what keeps the two stop points distinguishable.
                     if (rungOutrun is null
                         && planned is not null
+                        && !string.Equals(plan.StopPoint, StoryletStopPoints.FinishInAct, StringComparison.Ordinal)
                         && IsRungOutrun(planned, landed))
                     {
                         rungOutrun = new ProseRepairInstruction(
@@ -3828,6 +3915,28 @@ public sealed partial class DramaStepOrchestrator
 
         // B9 (2026-11-28, session 4b579265): a falls-flat outcome writes `advance-refused` whether or not the page staged an
         // attempt. The fold drops it when the prose shows no advance, so the arcs do not read a rebuff nobody saw.
+        // D-063 Q3 (2026-11-26): her SECRET choice commits a pair-level secret-meeting, so discovery risk is computable from the
+        // state instead of waiting for a later beat to stage the hiding. See SecretMeeting for why this is not `concealed`.
+        var secretMeetings = SecretMeeting.Fold(facts, state.Facts);
+        if (secretMeetings.Count > 0)
+        {
+            facts = [.. facts, .. secretMeetings];
+        }
+
+        // D-076 (2026-11-26): a movement may not contradict the close that bound the pair. Beat 9 of a0be8977 ended with him
+        // following her by the hand and the extraction recorded him moving to another room, so the next beat wrote her alone.
+        var movement = MovementIntegrity.Fold(facts, state.Facts);
+        foreach (var (droppedMovement, leader, reason) in movement.Dropped)
+        {
+            discards.Add(new ExtractionDiscard(
+                null,
+                droppedMovement.AgentId,
+                droppedMovement.FactTypeId,
+                MovementIntegrity.Code + " movedAgainstClose: " + reason + "."));
+        }
+
+        facts = movement.Facts;
+
         var advance = AdvanceCorroboration.Fold(facts, state.Facts);
         facts = advance.Facts;
         foldDeviationsToAdd.AddRange(advance.Deviations);
@@ -5047,5 +5156,42 @@ public sealed partial class DramaStepOrchestrator
         public int? ClockEnd { get; set; }
 
         public bool Journaled { get; set; }
+    }
+    /// <summary>
+    /// D-123 A3 (2026-11-28, operator ruling): THE ACT PERMITS, THE PLAN CHOOSES. An act that declares <c>finish-in-act</c> only
+    /// says it CAN finish; the plan picks finish-in-act when this scene has not finished yet (D-121 one-finish rule read at plan
+    /// time) and she is at the top of the encounter. Otherwise the same act plays as stop-at-act, so a second or a mid-encounter
+    /// pounding beat is not automatically a climax.
+    /// </summary>
+    private static string DecideStopPoint(
+        StoryletEntry storylet,
+        DramaState state,
+        IReadOnlyDictionary<string, string> bindings)
+    {
+        if (!string.Equals(storylet.Payload.StopPoint, StoryletStopPoints.FinishInAct, StringComparison.Ordinal))
+        {
+            return StoryletStopPoints.StopAtAct;
+        }
+
+        // world.scene.number is count(fact('scene-open')) at read time (DimensionRegistry), so a finish is "this scene" when its
+        // stamped scene equals that count.
+        var sceneNumber = state.Facts.Count(fact => string.Equals(fact.FactTypeId, "scene-open", StringComparison.Ordinal));
+        var finishedThisScene = state.Facts.Any(fact =>
+            string.Equals(fact.FactTypeId, "finish", StringComparison.Ordinal)
+            && fact.Args.TryGetValue("scene", out var scene)
+            && Convert.ToDecimal(scene, System.Globalization.CultureInfo.InvariantCulture) == sceneNumber);
+        if (finishedThisScene)
+        {
+            return StoryletStopPoints.StopAtAct;
+        }
+
+        if (!bindings.TryGetValue("wife", out var wifeId)
+            || !state.Agents.TryGetValue(wifeId, out var wife))
+        {
+            return StoryletStopPoints.StopAtAct;
+        }
+
+        decimal? arousal = wife.Dims.TryGetValue("affect.arousal", out var value) ? value : null;
+        return StopPointPolicy.Decide(storylet.Payload.StopPoint, finishedThisScene, arousal);
     }
 }

@@ -98,8 +98,8 @@ public sealed class PackCatalogValidationTests
         var entries = LoadPack().ToList();
         var index = entries.FindIndex(entry =>
             string.Equals(entry.Kind, CatalogKinds.Storylet, StringComparison.Ordinal)
-            && string.Equals(entry.EntryId, "ladder.1a", StringComparison.Ordinal));
-        Assert.True(index >= 0, "the pack must carry ladder.1a");
+            && string.Equals(entry.EntryId, "act.kiss", StringComparison.Ordinal));
+        Assert.True(index >= 0, "the pack must carry act.kiss");
 
         var storylet = Assert.IsType<Storylet>(entries[index].Payload);
         var tampered = storylet with

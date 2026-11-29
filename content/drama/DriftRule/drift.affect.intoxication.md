@@ -13,5 +13,5 @@ Drink wears off over the evening.
 
 ## Payload
 ```json
-{"owner":"Agent","applies":"true","perHour":["add(agent(self).affect.intoxication, -1)"]}
+{"owner":"Agent","applies":"true","perHour":["add(agent(self).affect.intoxication, -5)"]}
 ```

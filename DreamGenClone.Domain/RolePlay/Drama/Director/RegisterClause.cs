@@ -39,8 +39,12 @@ public static class RegisterClause
         // the design's own order, most assertive first.
         if (assertiveness >= 65m)
         {
-            return "HOW HE ASKS - declarative: he says the thing plainly and then waits. No hedging, no second sentence that "
-                + "softens it, no question mark where a statement belongs. His certainty is the pressure.";
+            // D-070 (2026-11-26): "no question mark where a statement belongs" was read by the writer as "never ask", so an act
+            // whose whole clause is "He asks ONE question" came back with a statement - and, worse, with a named act. The register
+            // describes the TONE of the ask; the beat's own clause decides whether there is an ask at all.
+            return "HOW HE ASKS - declarative in tone: he says the thing plainly and then waits. No hedging, no second "
+                + "sentence that softens it. When the beat's clause says he ASKS, it is still a question put to her - ask it "
+                + "plainly, but the question mark stays. His certainty is the pressure.";
         }
 
         if (assertiveness >= 45m)

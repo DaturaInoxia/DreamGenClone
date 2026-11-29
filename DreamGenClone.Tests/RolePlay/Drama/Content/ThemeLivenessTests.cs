@@ -360,7 +360,12 @@ public sealed class ThemeLivenessTests
                 ["concealment"] = 10m,
                 ["opportunity"] = 50m,
             });
-        var state = DramaFixtures.State(agents: agents, dyads: [dyad]);
+        // D-115 (2026-11-28): the display acts are legal only where the husband cannot see them, so these fixtures - which keep the
+        // cast in one room - hide the wife. Without it the display is correctly ineligible and the ordinary beat wins.
+        var state = DramaFixtures.State(
+            agents: agents,
+            dyads: [dyad],
+            facts: [DramaFixtures.MakeFact("hidden-wife", "concealed", 100, ("agent", "becky"), ("cover", "curtain"))]);
         var view = DramaFixtures.View(state);
         var intentions = IntentionCalculator.Compute(agents, storylets, view);
 

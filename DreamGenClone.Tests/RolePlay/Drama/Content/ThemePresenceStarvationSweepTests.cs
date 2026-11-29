@@ -247,16 +247,12 @@ public sealed class ThemePresenceStarvationSweepTests
                 result.Beats == Beats,
                 $"{result.Cast.Name}: only {result.Beats} beats played, not {Beats}");
 
-            // SPARK PRESENCE FIX: the awakening exception is a STATE gate, not a presence gate. The devoted wife's
-            // awakening acts are refused by their own `need.sexual >= 55`, `need.toGive >= 34`, `need.climax >= 34/50`,
-            // `standards <= 66` and `need.novelty >= 50` floors; those are genuinely about the cast, and the capability
-            // gate is right to refuse the family. The presence fix is measured on the other seven casts; this cast's
-            // starvation is the content caveat recorded in the previous calibration section, not a presence failure.
+            // D-087 (2026-11-27): AWAKENING IS DISABLED IN THE PACK, so its spark is never tested - by design, not by
+            // starvation. The sweep measures presence for the EIGHT enabled families; the awakening cast is kept in the table as
+            // a control: it must also see zero, which is what proves the disable reaches ignition on a real pack.
             if (string.Equals(result.Cast.Name, "awakening", StringComparison.Ordinal))
             {
-                Assert.True(
-                    intended.Admissible >= 1,
-                    $"{result.Cast.Name}: the awakening spark was not tested at all ({intended.Admissible} beats)");
+                Assert.Equal(0, intended.Admissible);
                 continue;
             }
 

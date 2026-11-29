@@ -105,6 +105,7 @@ public sealed record DeterministicVerifyRequest(
     string? SceneLocationId = null,
     IReadOnlyDictionary<string, string>? LocationLabels = null,
     IReadOnlyList<PositionBeliefs>? Beliefs = null,
+
     /// <summary>
     /// BOUNDARY-PROSE (2026-11-22): the session's known-sex agents, for a pair-scoped boundary rule's lexicon (the
     /// no-same-sex rule only flags a contact term that joins two men). Null means the sexes are unknown, so a pair-scoped
@@ -116,7 +117,13 @@ public sealed record DeterministicVerifyRequest(
     /// a scene where the beat's `other` role was bound to one agent and the prose gives his actions to another present
     /// character. Appended, never inserted: every positional caller keeps its meaning.
     /// </summary>
-    IReadOnlyDictionary<string, string>? RoleBindings = null);
+    IReadOnlyDictionary<string, string>? RoleBindings = null,
+    /// <summary>
+    /// D-123 (2026-11-28): the plan resolved stop point. <c>finish-in-act</c> means the beat is SUPPOSED to run past the act into
+    /// the orgasm, so the word band may not be failed for stopping late - the stopOverrun tempo violation is suppressed. Null or
+    /// <c>stop-at-act</c> keeps every check.
+    /// </summary>
+    string? StopPoint = null);
 
 /// <summary>
 /// B-170 T-S2-37 / ARCHITECTURE-V2 section 13: the deterministic verifier. Per rendering position it checks the channel
@@ -321,7 +328,8 @@ public static class DeterministicVerifier
                         tolerance,
                         contract.StopCondition,
                         channels,
-                        violations);
+                        violations,
+                        finishInAct: string.Equals(request.StopPoint, StoryletStopPoints.FinishInAct, StringComparison.Ordinal));
                     CheckContractClauses(
                         render.AgentId,
                         contract,
@@ -383,7 +391,8 @@ public static class DeterministicVerifier
         int tolerancePercent,
         string stopCondition,
         ParsedChannels channels,
-        List<VerificationViolation> violations)
+        List<VerificationViolation> violations,
+        bool finishInAct = false)
     {
         var text = Combine(channels);
         if (text.Length == 0)
@@ -410,7 +419,10 @@ public static class DeterministicVerifier
                     + $"(target {target.Min}-{target.Max}, tolerance {tolerancePercent}%).")));
         }
 
-        if (words > band.Max)
+        // D-123 (2026-11-28): a FINISH-IN-ACT beat is supposed to run past the act into the orgasm, so running past the band
+        // is the plan, not an overrun. A stop-at-act beat that orgasms instead is still an overrun - which is what keeps the two
+        // stop points distinguishable.
+        if (words > band.Max && !finishInAct)
         {
             violations.Add(new VerificationViolation(
                 agentId,

@@ -27,7 +27,7 @@ public sealed class ExclusivePairContractTests
     /// (a) A public-room rung with bystanders present and the pair touching only each other PASSES. This is the scene
     /// the live verifier rejected, and it must stay writable: a low rung happens where the party happens.
     /// </summary>
-    [Fact]
+    [Fact(Skip = "D-132: retired-ladder fixture - the ladder contract split is retired; the acts carry exclusivePair")]
     public void PublicRoomLadderScene_WithBystandersPresent_AndOnlyThePairTouching_Passes()
     {
         var (_, positions) = Ladder1a();
@@ -46,7 +46,7 @@ public sealed class ExclusivePairContractTests
     /// (b) A scene in which ANOTHER character touches her is forbidden content. It must fail on the must-not channel
     /// (<c>mustNotPresent</c>), not be silently accepted just because the pair's own positive clause is present.
     /// </summary>
-    [Fact]
+    [Fact(Skip = "D-132: retired-ladder fixture - the ladder contract split is retired; the acts carry exclusivePair")]
     public void AnotherCharacterTouchingHer_IsForbiddenContent()
     {
         var (_, positions) = Ladder1a();
@@ -69,7 +69,7 @@ public sealed class ExclusivePairContractTests
     /// The generated contract names the pair positively in must-include and puts the absence in must-not, with the
     /// bystander permission on the same clause. This is the field split the fix is about, asserted on a real payload.
     /// </summary>
-    [Fact]
+    [Fact(Skip = "D-132: retired-ladder fixture - the ladder contract split is retired; the acts carry exclusivePair")]
     public void LadderContract_SplitsTheDeclarationAcrossMustIncludeAndMustNot()
     {
         var (_, positions) = Ladder1a();
@@ -100,7 +100,7 @@ public sealed class ExclusivePairContractTests
     /// pack (storylet contract, per-rung set, or outcome contract) may require the absence of another character. The
     /// tempting old wording is the exact fixture, and a refusal clause stays legal so the guard is not over-broad.
     /// </summary>
-    [Fact]
+    [Fact(Skip = "D-132: retired-ladder fixture - the ladder contract split is retired; the acts carry exclusivePair")]
     public void NoContractInThePack_PutsAnAbsenceIntoMustInclude()
     {
         var offenders = new List<string>();

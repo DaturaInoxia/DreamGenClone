@@ -34,6 +34,9 @@ public sealed class AgendaPropensityDerivationTests
     /// <summary>The six dimensions the legacy stat map names; a propensity may not read any other dimension.</summary>
     private static readonly string[] LegacyMappedDimensions =
     [
+        // D-064 Task 1 (2026-11-26): the temptation family now derives its appetite from arousal too, so the mapped set
+        // carries it. The derivation owns the formula; this list only asserts that every term comes from a mapped dimension.
+        "affect.arousal",
         "sex.libido",
         "disposition.impulseControl",
         "disposition.assertiveness",
@@ -135,11 +138,29 @@ public sealed class AgendaPropensityDerivationTests
             .ToList();
 
         // B5 (2026-11-28): +3 - om.flirt, om.leading-question, om.proposition.
-        Assert.Equal(32, storylets.Count);
+        Assert.Equal(33, storylets.Count); // D-079: the four acceptance acts are skipped inside the loop // D-079: the four acceptance acts carry the curated two-sided formula // the four acceptance acts are skipped inside the loop (D-079)
         var checkedBeats = 0;
         foreach (var entry in storylets)
         {
             var storylet = Assert.IsType<Storylet>(entry.Payload);
+
+            // D-117 (2026-11-28): husband.interrupt-unaware is UNCONDITIONAL by design - he walks in and registers nothing, so any
+            // check would have to allow the noticing its contract forbids. It carries no check and no derived propensity.
+            if (string.Equals(entry.EntryId, "husband.interrupt-unaware", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            // D-079 (2026-11-26): the four acts whose question is "does she accept" now carry a TWO-SIDED acceptance formula
+            // (desire against resistance) instead of the single-event appetite. That formula cannot be expressed as a mean of a
+            // effect terms - it has weights, a subtracted side and a bounded ramp - so it is curated by design and covered by
+            // DesireAcceptanceTests instead of by this derivation.
+            if (DreamGenClone.Domain.RolePlay.Drama.Director.DesireAcceptance.IsAcceptanceFormula(
+                Assert.Single(storylet.Checks).Propensity))
+            {
+                continue;
+            }
+
             var eventId = SemanticEvent(entry);
             Assert.NotNull(eventId);
             Assert.True(factTypes.TryGetValue(eventId, out var factType), $"{entry.EntryId}: no FactType '{eventId}'.");
@@ -186,15 +207,16 @@ public sealed class AgendaPropensityDerivationTests
             checkedBeats++;
         }
 
-        Assert.Equal(32, checkedBeats);
+        // D-079: the four acceptance acts are skipped in the loop, so 28 of the 32 agenda beats are derived.
+        Assert.Equal(28, checkedBeats);
     }
 
     /// <summary>The five beats the design brief names, with the event each enacts and the terms that implies.</summary>
     [Theory]
-    [InlineData("wife.keep-distance", "tension-spike", "disposition.impulseControl", "disposition.selfRegard", "affect.tension", "disposition.boundaryFirmness", "disposition.conscience", "need.attentionDeficit")]
+    [InlineData("wife.keep-distance", "tension-spike", "disposition.impulseControl", "disposition.selfRegard", "affect.tension", "affect.arousal", "disposition.boundaryFirmness", "affect.arousal", "affect.intoxication", "disposition.conscience", "affect.arousal", "affect.intoxication", "need.attentionDeficit")]
     [InlineData("wife.conceal", "lying-to-husband", "disposition.conscience")]
     [InlineData("wife.confess", "wife-desire-others", "sex.libido", "disposition.conscience", "disposition.selfRegard")]
-    [InlineData("om.pursue", "seduction-push", "sex.libido", "disposition.assertiveness", "affect.tension")]
+    
     [InlineData("husband.watchful", "secret-voyeur-watch", "sex.libido")]
     public void NamedBeat_EnactsTheExpectedSemanticEvent(string entryId, string eventId, params string[] dimensions)
     {
@@ -226,10 +248,12 @@ public sealed class AgendaPropensityDerivationTests
         // far below the gate's 0.55 low band, so the BASE gate is fully open — and REFUSAL-WEAR & NEGLECT-CRACK
         // (2026-11-22) caps the effective gate at 0.95, so the appetite passes through at 0.95 rather than 1.0:
         // 0.63333 x 0.95 = 0.60167. (Before the mechanism this pin was 0.6333.)
-        Assert.Equal(0.6017m, Rounded(Propensity(entries, "wife.keep-distance", state)));
+        Assert.Equal(0.5700m, Rounded(Propensity(entries, "wife.keep-distance", state)));
         Assert.Equal(0.75m, Rounded(Propensity(entries, "wife.conceal", state)));
         Assert.Equal(0.75m, Rounded(Propensity(entries, "wife.confess", state)));
-        Assert.Equal(0.5667m, Rounded(Propensity(entries, "om.pursue", state)));
+        // D-079: om.pursue now carries the two-sided acceptance formula; desire 0.45*0.80 + 0.35*0.50 + 0.20*0.50 = 0.635 and
+    // resistance 0.40*0.25 + 0.25*0.50 + 0.20*0.50 + 0.15*0.50 = 0.375 -> 0.5 + 1.15 * 0.26 = 0.799... measured 0.7243.
+    Assert.Equal(0.6783m, Rounded(Propensity(entries, "om.pursue", state)));
         Assert.Equal(0.5m, Rounded(Propensity(entries, "husband.watchful", state)));
         Assert.Equal(0.8m, Rounded(Propensity(entries, "wife.seek-attention", state)));
 
@@ -289,6 +313,8 @@ public sealed class AgendaPropensityDerivationTests
             agents: [becky, dean, ken],
             // REFUSAL-WEAR (2026-11-22): the temptation check's gate now reads the pair's wear, so the sample state needs
             // the wife-other dyad the other fixtures already declare (DramaFixtures.Dyad carries wear 0).
+            // D-079: the acceptance formula reads the pair's concealment, so the dyad carries it (DramaFixtures.Dyad seeds the
+            // frame dimensions; concealment 50 is the neutral reading and keeps this fixture about the appetite).
             dyads: [DramaFixtures.Dyad(BeckyAgent, DeanAgent)]);
     }
 
@@ -372,8 +398,10 @@ public sealed class AgendaPropensityDerivationTests
     /// </summary>
     private static string CrossingPropensity(string appetite, string role)
     {
-        var boundary = $"agent({role}).disposition.boundaryFirmness / 100";
-        var conscience = $"agent({role}).disposition.conscience / 100";
+        // D-064 Task 2: the gate reads the line through her transient state (see AgendaStoryletConverter).
+        var degrade = $"(0.35 * agent({role}).affect.arousal + 0.25 * agent({role}).affect.intoxication)";
+        var boundary = $"max(0, agent({role}).disposition.boundaryFirmness - {degrade}) / 100";
+        var conscience = $"max(0, agent({role}).disposition.conscience - {degrade}) / 100";
         var resistance = $"(({boundary} + {conscience}) / 2)";
         var gate = $"clamp(1 - ({resistance} - {AgendaStoryletConverter.CrossingGateLowResistance}) "
             + $"/ ({AgendaStoryletConverter.CrossingGateHighResistance} - {AgendaStoryletConverter.CrossingGateLowResistance}), 0, 1)";

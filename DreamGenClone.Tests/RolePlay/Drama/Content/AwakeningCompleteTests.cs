@@ -766,6 +766,10 @@ public sealed class AwakeningCompleteTests
     {
         var wife = WithDims(
             DramaFixtures.Agent(Wife, "wife", arousal: 20m),
+            // D-064 part 3: the affect decay rests on a point derived from disposition, so these are read.
+            ("sex.libido", 50m),
+            ("disposition.receptivity", 50m),
+            ("disposition.attachment", 50m),
             ("disposition.standards", standards),
             ("disposition.boundaryFirmness", boundary),
             ("disposition.conscience", conscience),
@@ -792,9 +796,15 @@ public sealed class AwakeningCompleteTests
             // memory on the finisher; genesis projects both for every man.
             ("sex.ejaculationIntensity", 50m),
             ("memory.lastFinishIntensity", 0m),
-            ("sex.libido", 50m));
+            ("sex.libido", 50m),
+            // D-064 part 3: read by the affect resting points.
+            ("disposition.receptivity", 50m),
+            ("disposition.attachment", 50m));
         var husband = WithDims(
             DramaFixtures.Agent(Husband, "husband"),
+            // D-064 part 3: read by the affect resting points.
+            ("disposition.receptivity", 50m),
+            ("disposition.attachment", 50m),
             ("disposition.standards", 50m),
             // The shared-pleasure effect (the shared husband case) adds libido and shaves impulse control on `a`.
             ("sex.libido", 50m),

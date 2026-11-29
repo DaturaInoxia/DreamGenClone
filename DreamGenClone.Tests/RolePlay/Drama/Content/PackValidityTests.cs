@@ -54,6 +54,20 @@ public sealed class PackValidityTests
     }
 
     [Fact]
+    public void Pack_ManifestHash_MatchesTheEntryPayloads()
+    {
+        var packDir = Path.Combine(TestRepositoryRoot.Find(), PackRelativePath);
+        var manifest = ContentPackFormat.ReadManifest(File.ReadAllText(Path.Combine(packDir, "pack.json")));
+
+        var payloadHashes = Directory
+            .EnumerateFiles(packDir, "*.md", SearchOption.AllDirectories)
+            .Select(file => ContentPackFormat.Sha256Hex(
+                ContentPackFormat.ReadEntry(File.ReadAllText(file)).PayloadJson));
+
+        Assert.Equal(manifest.PackHash, ContentPackFormat.ComputePackHash(payloadHashes));
+    }
+
+    [Fact]
     public void Pack_HasDistinctEntryIdsPerKind()
     {
         var packDir = Path.Combine(TestRepositoryRoot.Find(), PackRelativePath);

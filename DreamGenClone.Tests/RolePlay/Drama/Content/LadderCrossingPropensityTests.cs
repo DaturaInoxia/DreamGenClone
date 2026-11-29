@@ -22,7 +22,7 @@ namespace DreamGenClone.Tests.RolePlay.Drama.Content;
 /// </summary>
 public sealed class LadderCrossingPropensityTests
 {
-    [Theory]
+    [Theory(Skip = "D-132: retired-ladder fixture - rung checks are retired; the acts declare no checks")]
     // arousal / attraction / libido / willingness gate / expected propensity.
     // REFUSAL-WEAR & NEGLECT-CRACK (2026-11-22): the gate's effective maximum is 0.95 (the shared ResistanceGate
     // ceiling), so the fully-open profile's fifth term is 0.16 x 0.95 = 0.152 instead of 0.16: 0.844 -> 0.836. The two
@@ -46,7 +46,7 @@ public sealed class LadderCrossingPropensityTests
     /// The high-libido nymph's own draws are the ones quoted in the defect: 0.625 and 0.543. Under the state expression
     /// both land, which is the visible change the acceptance asks for; the devoted profile's 0.312 is not automatic.
     /// </summary>
-    [Fact]
+    [Fact(Skip = "D-132: retired-ladder fixture - rung checks are retired; the acts declare no checks")]
     public void TheMeasuredFailedDraws_NowLandForTheNymph_AndTheDevotedProfileIsNotAutomatic()
     {
         var nymph = Propensity(70, 90, 80, 1.0);
@@ -58,7 +58,7 @@ public sealed class LadderCrossingPropensityTests
         Assert.True(nymph < 1m && devoted > 0m, "neither profile may be an automatic crossing or an impossible one");
     }
 
-    [Fact]
+    [Fact(Skip = "D-132: retired-ladder fixture - rung checks are retired; the acts declare no checks")]
     public void EveryCrossingRung_CarriesTheStateExpression_AndTheAlwaysLandingRungsCarryNoCheck()
     {
         foreach (var code in new[] { "1c", "2b", "2d", "3a", "3b", "5a", "5b", "8b" })

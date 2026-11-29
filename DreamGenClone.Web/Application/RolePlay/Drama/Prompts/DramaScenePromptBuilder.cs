@@ -38,7 +38,14 @@ public sealed record ScenePromptRequest(
     /// description instead of the catalogue menu of candidates; a caller with no genesis seed (tests) leaves it null and
     /// the block keeps the candidate menu.
     /// </summary>
-    IReadOnlyDictionary<string, IReadOnlyList<string>>? PresetNotes = null);
+    IReadOnlyDictionary<string, IReadOnlyList<string>>? PresetNotes = null,
+    /// <summary>
+    /// D-064 part 5 (2026-11-26): agent id to a one-line description of her state in WORDS (AffectMood). The prompt carried no
+    /// affect at all before this, so the prose could not reflect a state that parts 1-4 made move; a number would not have
+    /// helped either, because a novelist cannot write from "arousal 63". Appended LAST so every positional caller keeps its
+    /// meaning. Null or empty renders no section rather than an invented one.
+    /// </summary>
+    IReadOnlyDictionary<string, string>? MoodNotes = null);
 
 /// <summary>
 /// The most recent committed prose, for continuity. <see cref="Scene"/> is what the previous scene established and
@@ -281,9 +288,39 @@ public static class DramaScenePromptBuilder
 
         sections.Add(new PromptSection(DramaPromptSection.Self, "PRESENT", cast.ToString().TrimEnd(), request.Settings.SectionBudgets.Self));
 
+        // D-064 part 5: HER STATE RIGHT NOW, in words. Only present when the caller supplies it, so a fixture or a preview
+        // renders exactly what it did before.
+        if (request.MoodNotes is { Count: > 0 })
+        {
+            var mood = new System.Text.StringBuilder();
+            foreach (var pair in request.MoodNotes)
+            {
+                if (string.IsNullOrWhiteSpace(pair.Value))
+                {
+                    continue;
+                }
+
+                mood.AppendLine(pair.Value.Trim());
+            }
+
+            if (mood.Length > 0)
+            {
+                sections.Add(new PromptSection(
+                    DramaPromptSection.Self,
+                    "HER STATE RIGHT NOW",
+                    mood.ToString().TrimEnd(),
+                    request.Settings.SectionBudgets.Self));
+            }
+        }
+
         // The contract's format lines: the must-include clauses say what happens, these two say how the reader must be
         // able to follow it. They are scene-only (the character renders write no dialogue and establish no place).
-        var contractText = ContractBuilder.Render(request.Contract).TrimEnd()
+        // D-068 (2026-11-26, session a0be8977): TWO WORD TARGETS IN ONE PROMPT. This line rendered the contract, whose
+        // WordTarget is the PER-POSITION target (the prologue's 750-1250), while the style section below printed the band the
+        // verifier actually enforces (1050-3354). The writer aimed at 750-1250, wrote 759-802 on seven attempts, and every one
+        // was rejected for missing a number it had never been given. The scene's length is stated ONCE, in the style section,
+        // from the band the verifier reads - so the contract is rendered here without its word line.
+        var contractText = ContractBuilder.Render(request.Contract, includeWordTarget: false).TrimEnd()
             + Environment.NewLine
             + "Format: every line of dialogue names its speaker in the sentence itself (\"Ken said\"); the scene opens by "
             + "establishing, in one clause, who is present and where they are.";
@@ -620,10 +657,13 @@ public static class DramaScenePromptBuilder
         // print it, so the writer aimed at an invisible number and the verified band was computed somewhere it could not
         // see. The deterministic verifier reads exactly this band (ContractBuilder.SceneWordBand + the policy tolerance),
         // and a caller with no band to give passes the contract's own target, so the two can never disagree.
-        body.Append("Words: ").Append(wordTarget.Min.ToString(CultureInfo.InvariantCulture)).Append('-')
-            .Append(wordTarget.Max.ToString(CultureInfo.InvariantCulture))
-            .AppendLine(" - the length of the scene you write. The minimum is a floor: a scene under it is rejected, "
-                + "however good the prose. The maximum is a ceiling: going over it is rejected too.");
+        // D-059 (2026-11-26): ONE printed target, and no threat. The band is still enforced as a deviation (never a re-render),
+        // but the prompt says what to aim for and what happens when it comes up short, which is a note rather than a rejection.
+        body.Append("Length: aim for about ")
+            .Append(((wordTarget.Min + wordTarget.Max) / 2).ToString(CultureInfo.InvariantCulture))
+            .Append(" words (the scene stays acceptable from ").Append(wordTarget.Min.ToString(CultureInfo.InvariantCulture))
+            .Append(" to ").Append(wordTarget.Max.ToString(CultureInfo.InvariantCulture))
+            .AppendLine("). A scene that comes up short because the beat is complete is fine; padding it is not.");
 
         // The operator's two readability requirements, restated where the style directives live so the scene writer sees
         // them beside the voice and heat rules, not only in the system block.

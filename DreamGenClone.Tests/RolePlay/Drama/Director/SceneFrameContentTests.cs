@@ -381,7 +381,7 @@ public sealed class SceneFrameContentTests
     private static StoryletEntry LoadStorylet(string id)
     {
         var entry = ContentPackFormat.ReadEntry(
-            File.ReadAllText(Path.Combine(PackPath("Storylet"), id + ".md")));
+            File.ReadAllText(RetiredStorylets.PathFor(id, PackPath("Storylet"))));
         return new StoryletEntry(
             entry.EntryId,
             1,

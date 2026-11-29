@@ -920,6 +920,13 @@ public static class ThemeIgnition
                     $"Kind='TendencyBundle', EntryId='{setting.TendencyId}': no resolved tendency bundle.");
             }
 
+            // D-087: a disabled theme contributes no weight at all, so it has no family in the table - which is also what the
+            // selector's spark pool uses to decide whether a family may be collected.
+            if (bundle.Payload.Disabled)
+            {
+                continue;
+            }
+
             foreach (var tagWeight in bundle.Payload.TagWeights)
             {
                 if (!tagWeight.Tag.StartsWith(ThemeTagPrefix, StringComparison.Ordinal)

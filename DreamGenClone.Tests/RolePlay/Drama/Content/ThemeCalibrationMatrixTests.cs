@@ -539,6 +539,23 @@ public sealed class ThemeCalibrationMatrixTests
             ["memory.lastFinishIntensity"] = 0m,
         };
 
+    /// <summary>
+    /// D-064 (2026-11-26): the fixed affect baseline this matrix uses for its synthetic casts. The pack's affect seeds are now
+    /// CEL expressions over the agent's own dimensions, which this calibration harness cannot evaluate; the matrix exists to
+    /// rank the THEME formulas, and genesis derivation is covered by the genesis tests.
+    /// </summary>
+    private static readonly IReadOnlyDictionary<string, decimal> CalibrationAffectBaseline =
+        new SortedDictionary<string, decimal>(StringComparer.Ordinal)
+        {
+            ["affect.arousal"] = 25m,
+            ["affect.tension"] = 25m,
+            ["affect.thrill"] = 30m,
+            ["affect.guilt"] = 10m,
+            ["affect.jealousy"] = 10m,
+            ["affect.intoxication"] = 0m,
+            ["affect.confidence"] = 50m,
+        };
+
     /// <summary>The pack's seed rules: the real <c>target -&gt; value</c> pairs GenesisDraftBuilder applies to every agent.</summary>
     private static readonly IReadOnlyDictionary<string, decimal> SeedRules = LoadSeedRules();
 
@@ -560,7 +577,23 @@ public sealed class ThemeCalibrationMatrixTests
                 throw new InvalidOperationException($"seed rule '{entry.EntryId}' has no target/value.");
             }
 
-            result[rule.Target] = decimal.Parse(rule.Value, NumberStyles.Number, CultureInfo.InvariantCulture);
+            // D-064 (2026-11-26): the affect seeds are CEL expressions over the agent's own dimensions, so this matrix cannot
+            // read them as numbers. The matrix calibrates the THEME-RANKING formulas on synthetic casts, so it uses the fixed
+            // baseline these seeds used to be; genesis derives affect from disposition and is covered by the genesis tests.
+            if (decimal.TryParse(rule.Value, NumberStyles.Number, CultureInfo.InvariantCulture, out var literal))
+            {
+                result[rule.Target] = literal;
+                continue;
+            }
+
+            if (!CalibrationAffectBaseline.TryGetValue(rule.Target, out var baseline))
+            {
+                throw new InvalidOperationException(
+                    $"seed rule '{entry.EntryId}' is an expression ('{rule.Value}') and the calibration matrix has no "
+                    + "baseline for it; add one deliberately rather than letting the matrix invent a value.");
+            }
+
+            result[rule.Target] = baseline;
         }
 
         return result;

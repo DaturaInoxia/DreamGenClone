@@ -1,0 +1,19 @@
+---
+kind: Storylet
+entryId: act.manual.mutual
+scope: Global
+title: act.manual.mutual
+---
+
+## Description
+One act, one beat: both hands at once â€” his between her legs while hers are on him.
+
+**The ladder is the acts.** This act writes `intimacy-step` code `1c` and raises her arousal, so the next act's willingness gate opens. The acts are the cycle; her line decides how far round it she gets.
+
+## Source
+- generated: B-170 ACT-CATALOGUE (2026-11-27)
+
+## Payload
+```json
+{"initiator":{"role":"wife","world":null},"intention":{"predicate":"agent(wife).affect.arousal \u003E= 10","strength":"agent(wife).affect.arousal"},"roles":[{"name":"wife","eligibility":"true","renders":true,"order":0},{"name":"other","eligibility":"true","renders":true,"order":1}],"preconditions":"present(wife) and present(other) and together(wife, other) and agent(wife).affect.arousal \u003E= min(50 * (0.5 \u002B ((agent(wife).disposition.boundaryFirmness / 100 \u002B agent(wife).disposition.conscience / 100) / 2)), 92) and not exists(fact(\u0027boundary-asserted\u0027, {a: wife, b: other, scene: world.scene.number}))","interest":"clamp(20 \u002B 40 * (agent(wife).affect.arousal / 100) \u002B 16 * (agent(wife).disposition.exhibitionism / 100) \u002B 12 * (location(wife).privacy / 100) \u002B 10 * (agent(wife).sex.libido / 100) \u002B 24, 0, 100)","duration":{"min":5,"max":20},"tempo":"tempo.steady","gap":{"min":0,"max":0},"relocation":"private-if-needed","exclusivePair":true,"intensityBand":{"min":3,"max":4},"cooldown":{"minutes":null,"steps":1,"scope":"Storylet"},"milestones":[],"closesBasins":[],"tags":["ladder","content:om","agenda:pursue"],"checks":[],"effects":["fact(\u0027intimacy-step\u0027, {a: wife, b: other, code: \u00273c\u0027, scene: world.scene.number}, channel: \u0027Private\u0027)","add(agent(wife).affect.arousal, 13)","add(agent(wife).affect.thrill, 6)","add(agent(wife).affect.tension, 3)","add(agent(wife).disposition.boundaryFirmness, -0.5)","add(agent(other).affect.arousal, 7)","add(agent(other).affect.tension, 3)"],"mechanics":{"hands":"her hand round him and his hand between her legs at the same time, both of them working","body":"face to face or side by side, close enough to breathe each other","sound":"two sets of breathing going ragged, the wet sounds of both","response":"she matches his pace and loses hers when he changes","pacing":"matched at first, then racing each other","stopHint":"before either finishes"},"contract":{"mustInclude":["Both hands at once \u00e2\u20ac\u201d his between her legs while hers are on him.","She is a willing participant \u00e2\u20ac\u201d this is not done to her, she is in it.","The beat ends on this act, not on the next one: one act per beat."],"mustNot":["a fade to black or a cut away before the act is on the page","a new act starting in this beat"],"stopCondition":"the act is on the page and finished","covertActions":[],"mustIncludeByRung":null}}
+```

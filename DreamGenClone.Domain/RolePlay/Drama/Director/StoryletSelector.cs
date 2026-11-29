@@ -1371,13 +1371,44 @@ public static class StoryletSelector
             // One capability answer per family per beat: the probe re-evaluates an act, so it is not paid twice for two
             // sparks that share a family (never shipped) or for the same family across a multi-spark pool.
             var capability = new SortedDictionary<string, ActCapability>(StringComparer.Ordinal);
+            // D-087: the families this session may not ignite, taken from the bundles that declare themselves disabled.
+            var disabledFamilies = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var bundle in request.Tendencies)
+            {
+                if (!bundle.Payload.Disabled)
+                {
+                    continue;
+                }
+
+                foreach (var tagWeight in bundle.Payload.TagWeights)
+                {
+                    // ONLY THE POSITIVE TAGS ARE THE BUNDLE'S OWN THEMES. A bundle also carries a NEGATIVE weight against the
+                    // themes it competes with (awakening is `theme:exhibitionism -0.3`), and treating those as disabled switched
+                    // exhibitionism off as collateral - its spark vanished from the pool and its acts were admissible 0/30.
+                    if (tagWeight.Weight <= 0m)
+                    {
+                        continue;
+                    }
+
+                    if (tagWeight.Tag.StartsWith("theme:", StringComparison.Ordinal) && tagWeight.Tag.Length > 6)
+                    {
+                        disabledFamilies.Add(tagWeight.Tag[6..]);
+                    }
+                }
+            }
+
             var sparks = new List<SparkCandidate>();
             foreach (var index in themeIndices)
             {
                 var evaluation = evaluations[index];
                 var payload = evaluation.Storylet.Payload;
                 var family = ThemeIgnition.FamilyOf(payload);
-                if (family is null || !string.Equals(payload.ThemeStage, "spark", StringComparison.Ordinal))
+                // D-087: a DISABLED bundle's family may not be collected as a spark. The test is the bundle's own flag, not the
+                // weight table: a session that declares no tendencies has an empty table (every theme weighs zero) and every
+                // theme must still emerge from the cast, so keying this on the table would have switched the whole night off.
+                if (family is null
+                    || !string.Equals(payload.ThemeStage, "spark", StringComparison.Ordinal)
+                    || disabledFamilies.Contains(family))
                 {
                     continue;
                 }
@@ -2398,6 +2429,14 @@ public static class StoryletSelector
         }
 
         var failed = new List<string>();
+
+        // D-122 change 5 (2026-11-28): MONOTONIC WITHIN A SCENE, AND A FINISH CLOSES THE LADDER - delegated to LadderPolicy, which
+        // is unit-tested on its own. Scene-context callers only; a fixture with no scene has nothing to be monotonic inside.
+        if (LadderGate(entry, request) is { } ladderFailure)
+        {
+            failed.Add(ladderFailure);
+        }
+
         var boundaryIds = new List<string>();
         var intentionStrength = WorldIntentionStrength;
         string? sceneLocationId = null;
@@ -3431,4 +3470,71 @@ public static class StoryletSelector
 
     private static DramaConfigurationException ConfigError(string reason)
         => new("DRAMA-CFG-002", reason);
+    /// <summary>
+    /// D-122 change 5 (2026-11-28): the ladder is MONOTONIC inside a scene. The highest <c>intimacy-step</c> recorded in this
+    /// scene is the anchor; a ladder act is eligible only at <c>anchor + 1</c>. A <c>finish</c> closes the ladder: no act or finish
+    /// may follow it in the same scene. Null means the candidate is not on the ladder at all, or it is the next rung.
+    /// </summary>
+    /// <summary>
+    /// D-122 change 5: reads this scene's recorded rungs and hands the decision to <see cref="LadderPolicy"/> (which is unit-tested
+    /// on its own, so the monotonic rule cannot drift from the selector).
+    /// </summary>
+    private static string? LadderGate(StoryletEntry entry, SelectionRequest request)
+    {
+        var storylet = entry.Payload;
+        var isFinish = storylet.Tags.Contains("finish", StringComparer.Ordinal);
+        var isLadder = storylet.Tags.Contains("ladder", StringComparer.Ordinal);
+        if (!isFinish && !isLadder)
+        {
+            return null;
+        }
+
+        // The rule is about a SCENE THAT IS OPEN: a fixture with no scene, or a context that is not open, has no encounter to be
+        // monotonic inside, so the gate does not apply - the same boundary the other scene-scoped rules use.
+        if (request.Scene is not { IsOpen: true })
+        {
+            return null;
+        }
+
+        var facts = request.State.AllFacts();
+        var sceneNumber = facts.Count(fact => string.Equals(fact.FactTypeId, "scene-open", StringComparison.Ordinal));
+
+        var sceneFinished = facts.Any(fact =>
+            string.Equals(fact.FactTypeId, "finish", StringComparison.Ordinal)
+            && SceneOf(fact) is { } scope
+            && scope == sceneNumber);
+
+        var recorded = new List<string>();
+        foreach (var fact in facts)
+        {
+            if (!string.Equals(fact.FactTypeId, "intimacy-step", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (SceneOf(fact) is { } factScene && factScene != sceneNumber)
+            {
+                continue;
+            }
+
+            if (fact.Args.TryGetValue("code", out var value) && value is string text)
+            {
+                recorded.Add(text);
+            }
+        }
+
+        return LadderPolicy.Deny(IntimacyCode(storylet), recorded, sceneFinished, isFinish);
+    }
+    private static int? SceneOf(Fact fact)
+        => fact.Args.TryGetValue("scene", out var value)
+            && decimal.TryParse(Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture), out var scene)
+                ? (int)scene
+                : null;
+
+    /// <summary>
+    /// The act's own intimacy-step code (2e), or null when it writes none. Delegates to <see cref="ActRungs.CodeOf"/> so the
+    /// gate and the ceiling cannot disagree: this method used to carry a second copy of the extraction whose regex captured
+    /// only the digit, so every act reached LadderPolicy as "1" and was denied with "anchor 1c, expected 1d".
+    /// </summary>
+    private static string? IntimacyCode(Storylet storylet) => ActRungs.CodeOf(storylet);
 }

@@ -31,6 +31,7 @@ public sealed record CommitInput(
     string SceneLocationId,
     Func<string> NextFactId,
     IReadOnlyList<string>? WithheldOutcomeCheckIds = null,
+
     string? SceneSatiety = null,
     /// <summary>
     /// THEMES-IGNITE (2026-11-21): engine effects the director adds to the beat (the <c>theme-ignited</c> fact). They are
@@ -51,7 +52,14 @@ public sealed record CommitInput(
     /// <see cref="WorldAdvancer.Advance"/> (the plan's ClockStart..ClockEnd already contains it), carried here only so the
     /// day boundary's journal line can say WHY the day ended (<c>night</c> versus the clock's own end).
     /// </summary>
-    int NightSkipMinutes = 0);
+    int NightSkipMinutes = 0,
+    /// <summary>
+    /// D-122 change 4 (2026-11-28): THE LAST ATTEMPT VERIFIED. Threaded from the repair loop's final verification record rather
+    /// than inferred, because the rung is written by the generic effect executor from the storylet's own effects and the committer
+    /// never mentions <c>intimacy-step</c> itself. When false the executor skips <c>fact('intimacy-step', ...)</c> - the page
+    /// happened, the rung was not earned - and every other effect still applies. Default true keeps every older caller identical.
+    /// </summary>
+    bool Verified = true);
 
 /// <summary>One entry of the ordered commit log, so the fixed ARCH-7 order is observable and testable.</summary>
 public sealed record CommitStep(string Stage, string Detail);
@@ -232,6 +240,15 @@ public static class StateCommitter
         var effects = new List<CelExpression>();
         foreach (var source in input.Storylet.Payload.Effects)
         {
+            // D-122 change 4 (2026-11-28): THE RUNG IS EARNED, NOT ASSUMED. A beat whose last attempt did not verify must not
+            // write an intimacy-step: the page happened (every other effect still applies), the rung did not. Without this the
+            // failed beat anchors the chain at the act's low code, which is exactly why the sequence repeated instead of climbing.
+            if (!input.Verified && source.Contains("intimacy-step", StringComparison.Ordinal))
+            {
+                steps.Add(new CommitStep("effects", "rung-not-verified"));
+                continue;
+            }
+
             effects.Add(CelParser.Parse(source));
         }
 
@@ -246,6 +263,14 @@ public static class StateCommitter
             var outcome = FindOutcome(input.Storylet, check);
             foreach (var source in outcome.Effects)
             {
+                // D-122 change 4: the same gate on the OUTCOME branch - an act may write its rung from the committed outcome rather
+                // than the storylet-level effects, and the rung is not earned either way when the last attempt did not verify.
+                if (!input.Verified && source.Contains("intimacy-step", StringComparison.Ordinal))
+                {
+                    steps.Add(new CommitStep("effects", $"rung-not-verified:{check.CheckId}"));
+                    continue;
+                }
+
                 effects.Add(CelParser.Parse(source));
             }
 
@@ -830,6 +855,16 @@ public static class StateCommitter
                 endsEncounter = true;
                 break;
             }
+        }
+
+        // D-123 A3 (2026-11-28): a FINISH-IN-ACT plan ends the encounter where it runs to the orgasm, with the very flag the
+        // finish family's outcome sets - the plan asked for the finish and the finish fact landed, so the scene closes exactly
+        // once. A stop-at-act plan never takes this path, so it keeps its own ending.
+        if (!endsEncounter
+            && string.Equals(input.Plan.StopPoint, StoryletStopPoints.FinishInAct, StringComparison.Ordinal)
+            && newFacts.Any(fact => string.Equals(fact.FactTypeId, "finish", StringComparison.Ordinal)))
+        {
+            endsEncounter = true;
         }
 
         var boundary = SceneBoundary.Apply(new SceneBoundaryRequest(

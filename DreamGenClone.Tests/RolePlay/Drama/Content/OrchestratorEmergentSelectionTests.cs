@@ -71,8 +71,9 @@ public sealed class OrchestratorEmergentSelectionTests
 
         // Every shipped family's spark is tested with no tendency selected: the pool is every theme bundle. THEME-MODEL
         // MIGRATION (2026-11-24, changed expectation): the model's NINE themes, not the twelve legacy families.
-        Assert.Equal(9, highSparks.Count);
-        Assert.Equal(9, lowSparks.Count);
+        // D-087: awakening is disabled in the pack, so the pool is the other EIGHT families (it was nine).
+        Assert.Equal(8, highSparks.Count);
+        Assert.Equal(8, lowSparks.Count);
         var highExhibition = Assert.Single(highSparks, spark => spark.Theme == "exhibitionism");
         var lowExhibition = Assert.Single(lowSparks, spark => spark.Theme == "exhibitionism");
 
@@ -113,7 +114,8 @@ public sealed class OrchestratorEmergentSelectionTests
 
         Assert.Empty(run.Tendencies);
         Assert.NotNull(run.Plan.Ignition);
-        Assert.Equal(9, run.Plan.Ignition!.Sparks.Count);
+        // D-087: the enabled families only - awakening is disabled in the pack, leaving eight.
+        Assert.Equal(8, run.Plan.Ignition!.Sparks.Count);
         var exhibition = Assert.Single(run.Plan.Ignition.Sparks, spark => spark.Theme == "exhibitionism");
         Assert.True(
             exhibition.Blocked is null or "already-live",

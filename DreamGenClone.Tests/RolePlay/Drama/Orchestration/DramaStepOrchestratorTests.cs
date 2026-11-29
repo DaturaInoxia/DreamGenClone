@@ -170,6 +170,19 @@ public sealed class DramaStepOrchestratorTests
         Assert.True(head!.Clock.Minute > 0, "stage 0 must advance the clock before the step commits.");
         Assert.Equal(2, head.StepIndex);
 
+        // TIME-SYSTEM-DESIGN section 4.1 (D-006 Phase A): the beat journals its elapsed minutes, the band they were drawn
+        // inside, the source that chose them and the declared skip (none here), so the clock's movement is a decision on
+        // the record and never an unexplained jump. `draw` is the pre-existing mechanism Phase A records without changing.
+        var plan = JsonDocument.Parse(step.PlanJson!).RootElement;
+        var time = plan.GetProperty("time");
+        Assert.Equal(head.Clock.Minute - step.ClockStart!.Value, time.GetProperty("elapsedMinutes").GetInt32());
+        Assert.Equal("Draw", time.GetProperty("source").GetString());
+        Assert.True(
+            time.GetProperty("bandMax").GetInt32() >= time.GetProperty("bandMin").GetInt32(),
+            "the recorded band must be a real band: min <= max.");
+        Assert.Equal(0, time.GetProperty("skipMinutes").GetInt32());
+        Assert.Equal(JsonValueKind.Null, time.GetProperty("cue").ValueKind);
+
         Assert.Contains(harness.Sink.Events, e => e.EventKind == "DramaStepCommitted");
 
         // scene + render + verifier + close + extraction.

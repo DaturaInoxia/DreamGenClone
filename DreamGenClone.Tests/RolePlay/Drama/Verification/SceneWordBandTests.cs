@@ -107,25 +107,34 @@ public sealed class SceneWordBandTests
 
         var result = await harness.Orchestrator.PlayStepAsync(DramaStepHarness.SessionId);
 
-        // A4 (2026-11-28): a word-band overrun is REPAIRED and, if it survives the budget, WITHHELD - never published. This
-        // fixture pins the scene with UseScene, so the repair cannot lengthen or shorten it and the step must be withheld.
-        // The assertion used to be "committed with the overrun journaled"; that is the behaviour A4 removes.
-        Assert.NotEqual(DramaStepStatus.Committed, result.Status);
-        Assert.Contains(VerificationKinds.StopOverrun, result.FailureMessage!, StringComparison.Ordinal);
+        // D-059 / D-068 (2026-11-26): LENGTH NEVER FAILS A BEAT. The assertion used to be "a surviving overrun is withheld" (A4);
+        // the audit night showed what that costs - seven renders of a prologue that was inside the target it had been printed -
+        // so a length-only miss is now ACCEPTED with the measured count journaled as a deviation, and the band is stated once.
+        Assert.True(result.Status == DramaStepStatus.Committed, $"status {result.Status}: {result.FailureCode} {result.FailureMessage}");
+        Assert.DoesNotContain(VerificationKinds.StopOverrun, result.FailureMessage ?? string.Empty, StringComparison.Ordinal);
 
-        // The property this fixture exists for: the band the PROMPT states is the band the VERIFIER enforces. It reads the
-        // numbers out of the prompt and looks for the same numbers in the failure, which is stronger than recomputing them -
-        // and it survives a withheld step, which keeps no committed plan row (A4).
+        // The property this fixture exists for: the band the PROMPT states is the band the VERIFIER reports, so the writer can
+        // never be judged against a number it was not given.
         var scenePrompts = harness.Completion.Requests
             .Where(request => request.System.StartsWith(DramaScenePromptBuilder.SceneTemplate, StringComparison.Ordinal))
             .ToList();
         Assert.NotEmpty(scenePrompts);
-        var stated = System.Text.RegularExpressions.Regex.Match(scenePrompts[0].User, @"Words: (\d+)-(\d+)");
-        Assert.True(stated.Success, "the scene prompt states no word band: " + scenePrompts[0].User);
+        var stated = System.Text.RegularExpressions.Regex.Match(
+            scenePrompts[0].User,
+            @"Length: aim for about (\d+) words \(the scene stays acceptable from (\d+) to (\d+)\)");
+        Assert.True(stated.Success, "the scene prompt states no length: " + scenePrompts[0].User);
+
+        // Every attempt states the same numbers, and the range in the prompt is the range the verifier enforces.
         Assert.All(
             scenePrompts,
-            prompt => Assert.Contains($"Words: {stated.Groups[1].Value}-{stated.Groups[2].Value}", prompt.User, StringComparison.Ordinal));
-        Assert.Contains($"tolerated band {stated.Groups[1].Value}-{stated.Groups[2].Value}", result.FailureMessage!, StringComparison.Ordinal);
+            prompt => Assert.Contains(
+                $"from {stated.Groups[2].Value} to {stated.Groups[3].Value}",
+                prompt.User,
+                StringComparison.Ordinal));
+        Assert.Contains(
+            $"tolerated band {stated.Groups[2].Value}-{stated.Groups[3].Value}",
+            Assert.Single(await harness.Db.Journal.LoadCommittedStepsAsync(DramaStepHarness.SessionId)).VerificationJson ?? string.Empty,
+            StringComparison.Ordinal);
     }
 
     private static IReadOnlyList<PositionPlan> ThreePositions()

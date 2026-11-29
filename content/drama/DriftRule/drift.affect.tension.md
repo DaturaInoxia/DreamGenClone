@@ -13,5 +13,5 @@ Tension eases when nothing sustains it.
 
 ## Payload
 ```json
-{"owner":"Agent","applies":"true","perHour":["add(agent(self).affect.tension, -2)"]}
+{"owner":"Agent","applies":"true","perHour":["add(agent(self).affect.tension, -0.15 * (agent(self).affect.tension - (10 + 0.30 * agent(self).disposition.conscience + 0.30 * agent(self).disposition.attachment + 0.20 * agent(self).disposition.boundaryFirmness)))"]}
 ```

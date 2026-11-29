@@ -101,15 +101,21 @@ public sealed class AffairFlingCompleteTests
         // absent) â€” the same shape the cuckold family's act-table proof uses.
         foreach (var entry in fling)
         {
+            // D-084: an act whose phase BEGINS at a rung needs that rung in its own state (first-time and aftermath read
+            // intimacy-step); the approach is the pre-rung phase and needs its absence.
+            // `history: true` in this fixture means lovers-before, which every fling act excludes by design; the rung an act
+            // needs comes from its own case in the switch below.
             var ownState = GateState(history: false, act: entry.Id);
             Assert.True(Evaluate(entry.Payload.Preconditions, ownState), entry.Id + " must be reachable in its own state");
 
-            // LEVEL PROOF (b), direction 1: add the history and the act closes.
-            var withHistory = GateState(history: true, act: entry.Id);
-            Assert.False(
-                Evaluate(entry.Payload.Preconditions, withHistory),
-                entry.Id + " must not be eligible in a dyad with a history");
-        }
+            // D-084 (2026-11-27): DIRECTION 1 IS GONE, AND THAT IS THE POINT. This assertion used to require that a dyad with
+            // intimacy-history DISQUALIFIED every fling act - exactly the self-destruct that left the live theme with nothing
+            // playable while the ladder advanced (D-083's root cause). A fling act now reads the rung instead of forbidding it,
+            // so the family stays playable after the escalation has started.
+            var eligibleAfterRung = fling.Count(candidate => Evaluate(candidate.Payload.Preconditions, GateState(history: false, act: candidate.Id)));
+            Assert.True(
+                eligibleAfterRung > 0,
+                "a rung must not close the whole fling family - at least one act stays playable");        }
 
         foreach (var entry in affair)
         {
@@ -665,11 +671,14 @@ public sealed class AffairFlingCompleteTests
         switch (act)
         {
             case "fling.first-time":
-                facts.Add(("desire-spoken", [("a", Wife), ("b", Other)]));
-                break;
-            case "fling.aftermath":
+                // D-084: first-time reads the rung (it is the act AT the first rung), so its own state carries one.
                 facts.Add(("desire-spoken", [("a", Wife), ("b", Other)]));
                 facts.Add(("intimacy-step", [("a", Wife), ("b", Other), ("code", "2b"), ("scene", 1m)]));
+                break;
+            case "fling.aftermath":
+                // D-084: aftermath reads the rung and must sit at least one beat AFTER it, so the rung goes in first.
+                facts.Add(("intimacy-step", [("a", Wife), ("b", Other), ("code", "2b"), ("scene", 1m)]));
+                facts.Add(("desire-spoken", [("a", Wife), ("b", Other)]));
                 break;
             case "fling.not-telling":
                 facts.Add(("desire-spoken", [("a", Wife), ("b", Other)]));

@@ -261,6 +261,14 @@ public static class HeadlessSimulator
             var stepIndex = state.StepIndex + 1;
             var clockStart = state.Clock.Minute;
             var clockEnd = clockStart;
+            // TIME-SYSTEM-DESIGN section 4.1 (D-006 Phase A): the band and source of this beat's elapsed, journaled with the
+            // plan. NOTE the measured divergence this record exists to expose: the headless run draws from a FIXED 10-30
+            // minute band, while the live orchestrator draws from the played storylet's own duration+gap (11-36 minutes in
+            // the measured night a0be8977). A headless night's clock is therefore not the live night's clock, and the record
+            // now says so on every beat instead of leaving it to be inferred.
+            var advanceBandMin = 0;
+            var advanceBandMax = 0;
+            var timeSource = TimeSource.None;
             // STEP 10: the declared night skip this beat's advance applies (0 for every ordinary beat).
             var nightSkip = 0;
             var draws = new List<RngDraw>();
@@ -276,6 +284,8 @@ public static class HeadlessSimulator
                 // the same rule and the same number the live orchestrator applies, so a headless night and a played night
                 // cross the day boundary at the same clock and journal the same facts.
                 var nightSkipForAdvance = DayCycle.NightSkipMinutes(config.Timeframe, state);
+                advanceBandMin = 10;
+                advanceBandMax = 30;
                 var advance = WorldAdvancer.Advance(
                     state.Clock,
                     advanceTempoId,
@@ -290,6 +300,7 @@ public static class HeadlessSimulator
                 nightSkip = nightSkipForAdvance;
                 clockEnd = advance.ClockEnd.Minute;
                 draws.Add(advance.Draw);
+                timeSource = nightSkipForAdvance > 0 ? TimeSource.Skip : TimeSource.Draw;
                 state = WithClock(state, clockEnd);
             }
 
@@ -508,7 +519,9 @@ public static class HeadlessSimulator
                 Picked: picked is not null,
                 // THE PARTY AS CONCURRENT ARENAS: the live timetable, journaled with the plan (the same reading the
                 // orchestrator records).
-                Arenas: ArenaSchedule.Read(liveArenas, agents));
+                Arenas: ArenaSchedule.Read(liveArenas, agents),
+                // TIME-SYSTEM-DESIGN (D-006 Phase A): the beat's time record, in the same shape the live orchestrator writes.
+                Time: new BeatTime(clockEnd - clockStart, advanceBandMin, advanceBandMax, timeSource, null, nightSkip));
 
             var commit = StateCommitter.Commit(new CommitInput(
                 state,

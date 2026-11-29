@@ -9,7 +9,7 @@ title: Cuckold
 She takes another man and excludes him — made to watch, wait, listen, or be told afterwards.
 
 ## Source
-- legacy: RPThemes#theme-model-2026-11-24 (theme threesome-exclusion (THEME-MODEL.md §1-§2 and §6))
+- legacy: RPThemes#theme-model-2026-11-24 (theme threesome (THEME-MODEL.md §1-§2 and §6))
 - generated: theme-conversion (B-170 THEME-MODEL migration: nine themes)
 
 ## Payload

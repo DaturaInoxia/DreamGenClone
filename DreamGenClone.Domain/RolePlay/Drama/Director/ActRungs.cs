@@ -1,0 +1,113 @@
+using System.Text.RegularExpressions;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+
+namespace DreamGenClone.Domain.RolePlay.Drama.Director;
+
+/// <summary>
+/// D-122 (2026-11-28): AN ACT'S CEILING IS ITS OWN CODE. A storylet's <c>intensityBand</c> is wider than the act it performs - a
+/// <c>2a</c> act is authored inside a [2,4] band - so resolving the beat's rung inside the band used to run a <c>2a</c> act at rung
+/// 4, and the prompt then printed a rung-4 heat ceiling with rung-4 style text on it. The writer obeyed the style and landed
+/// 3a/4a/5a (session 65f7ef4d beat 13).
+/// <para>
+/// The act's own <c>intimacy-step</c> code is the declaration of how far it goes (<c>2a</c> -> 2). That number is the ceiling for a
+/// ladder act. A <c>finish</c> has no ceiling: finishing IS the top of the ladder, so it is left alone.
+/// </para>
+/// </summary>
+public static class ActRungs
+{
+    /// <summary>
+    /// The act's own intimacy-step code (<c>2e</c>), or null when the beat writes no rung. The register table reads its family
+    /// from this; the ceiling reads its number.
+    /// </summary>
+    public static string? CodeOf(Storylet payload)
+    {
+        ArgumentNullException.ThrowIfNull(payload);
+
+        foreach (var effect in payload.Effects)
+        {
+            var match = Regex.Match(effect, "code:\\s*'(\\d[a-z])'");
+            if (match.Success)
+            {
+                return match.Groups[1].Value;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// THE ORDERED LADDER, exactly one code per step: <c>1a</c> .. <c>8g</c>. D-122 change 5's "one rung above" is the next CODE in
+    /// this list, not the next number - <c>2a</c> -> <c>2b</c> is one rung, and treating <c>2b</c>/<c>2d</c>/<c>2e</c> as the same
+    /// "rung 2" would skip three of them.
+    /// </summary>
+    public static readonly IReadOnlyList<string> Order =
+    [
+        "1a", "1b", "1c", "1d", "1e", "1f", "1g",
+        "2a", "2b", "2c", "2d", "2e",
+        "3a", "3b", "3c",
+        "4a", "4b", "4c", "4d",
+        "5a", "5b",
+        "6a", "6b",
+        "7a", "7b",
+        "8a", "8b", "8c", "8d", "8e", "8f", "8g",
+    ];
+
+    /// <summary>The next code after <paramref name="recorded"/>, or the first code when nothing is recorded yet.</summary>
+    public static string? NextAfter(string? recorded)
+    {
+        if (string.IsNullOrWhiteSpace(recorded))
+        {
+            return Order[0];
+        }
+
+        for (var i = 0; i < Order.Count; i++)
+        {
+            if (string.Equals(Order[i], recorded, StringComparison.Ordinal))
+            {
+                return i + 1 < Order.Count ? Order[i + 1] : null;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>The index of a code in <see cref="Order"/>, or -1 when it is not a ladder code.</summary>
+    public static int IndexOf(string? code)
+    {
+        if (string.IsNullOrWhiteSpace(code))
+        {
+            return -1;
+        }
+
+        for (var i = 0; i < Order.Count; i++)
+        {
+            if (string.Equals(Order[i], code, StringComparison.Ordinal))
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+    /// <summary>The rung number an act's own code names, or null when the beat is not a ladder act or is a finish.</summary>
+    public static int? CeilingOf(Storylet payload)
+    {
+        ArgumentNullException.ThrowIfNull(payload);
+
+        if (payload.Tags.Contains("finish", StringComparer.Ordinal))
+        {
+            return null;
+        }
+
+        foreach (var effect in payload.Effects)
+        {
+            var match = Regex.Match(effect, "code:\\s*'(\\d)[a-z]'");
+            if (match.Success && int.TryParse(match.Groups[1].Value, out var rung))
+            {
+                return rung;
+            }
+        }
+
+        return null;
+    }
+}

@@ -3,6 +3,7 @@ using DreamGenClone.Application.RolePlay.Drama;
 using DreamGenClone.Components.Shared.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+using DreamGenClone.Domain.RolePlay.Drama.World;
 using DreamGenClone.Infrastructure.RolePlay.Drama.Catalog;
 using DreamGenClone.Tests.Architecture;
 using DreamGenClone.Web.Application.RolePlay.Drama.Journal;
@@ -95,6 +96,33 @@ public sealed class DramaNightViewTests
     }
 
     [Fact]
+    public void Builder_JournalsEachBeatElapsedAndTheNightTimeLedger()
+    {
+        var night = BuildNight();
+
+        // The ledger: 17 + 58 + 14 = 89 minutes over the three committed beats, and the extremes named.
+        Assert.Equal(89, night.TotalMinutes);
+        Assert.Equal(14, night.FastestMinutes);
+        Assert.Equal(58, night.SlowestMinutes);
+        Assert.Equal("89 min over 3 beats; fastest 14, slowest 58", night.TimeLedgerLine);
+
+        // A recorded beat: the elapsed comes from the journal row (clockStart..clockEnd); the band and the source come from
+        // the plan's own time record, so the page explains the 17 minutes instead of only stating them.
+        var recorded = Assert.IsType<NightBeatView>(night.ForBeat(3));
+        Assert.Equal(17, recorded.Time.ElapsedMinutes);
+        Assert.Equal(TimeSource.Draw, recorded.Time.Record!.Source);
+        Assert.Equal(15, recorded.Time.Record.BandMin);
+        Assert.Equal(40, recorded.Time.Record.BandMax);
+        Assert.Equal("+17 min (draw 15-40)", recorded.Time.Line);
+
+        // An older plan with no time record still shows its minutes and says the source was not recorded: an absent
+        // optional field is a reading, never a fabricated source.
+        var unrecorded = Assert.IsType<NightBeatView>(night.ForBeat(4));
+        Assert.Null(unrecorded.Time.Record);
+        Assert.Equal("+58 min (unrecorded source)", unrecorded.Time.Line);
+    }
+
+    [Fact]
     public async Task SessionCard_RendersTheThemeAndActivityCounters()
     {
         var html = await RenderAsync<DramaNightPanel>(new Dictionary<string, object?>
@@ -112,6 +140,9 @@ public sealed class DramaNightViewTests
         Assert.Contains("played 1", html, StringComparison.Ordinal);
         Assert.Contains("passed 1", html, StringComparison.Ordinal);
         Assert.Contains("montages 1", html, StringComparison.Ordinal);
+        // TIME-SYSTEM-DESIGN 4.3: the night's own time ledger is on the session card, beside the theme and activity ones.
+        Assert.Contains("data-time-ledger", html, StringComparison.Ordinal);
+        Assert.Contains("89 min over 3 beats", html, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -139,6 +170,10 @@ public sealed class DramaNightViewTests
         Assert.Contains("opp .5", html, StringComparison.Ordinal);
         Assert.Contains("score .61", html, StringComparison.Ordinal);
         Assert.Contains("data-beat-verdict=\"play\"", html, StringComparison.Ordinal);
+        // TIME-SYSTEM-DESIGN 4.1: the beat's elapsed and its source sit on the block beside the clock.
+        Assert.Contains("data-beat-time", html, StringComparison.Ordinal);
+        // The renderer encodes the leading "+" as an entity, so the assertion names the encoded form.
+        Assert.Contains("&#x2B;17 min (draw 15-40)", html, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -237,6 +272,9 @@ public sealed class DramaNightViewTests
       "storyletId": "stag.propose", "storyletVersion": 1, "sceneLocationId": "living-room",
       "arrivedAgentIds": [], "roleBindings": {}, "checks": [], "positions": [], "rung": 2,
       "tempoId": "tempo.steady", "draws": [],
+      "time": {
+        "elapsedMinutes": 17, "bandMin": 15, "bandMax": 40, "source": "Draw", "cue": null, "skipMinutes": 0
+      },
       "ignition": {
         "stepIndex": 3,
         "sparks": [],

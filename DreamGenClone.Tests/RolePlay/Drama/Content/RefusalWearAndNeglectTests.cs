@@ -73,7 +73,10 @@ public sealed class RefusalWearAndNeglectTests
         var committed = Commit(before, storylet, Refused("falls-flat"));
         var propensityAfter = Propensity(committed.State, storylet);
 
-        Assert.Equal(0m, propensityBefore); // the devoted wife's gate is shut and the appetite is finite
+        // D-064 Task 2 (2026-11-26): the devoted wife''s gate is no longer EXACTLY shut - the line is read through her
+        // transient state (arousal, intoxication), so a sober early beat opens it by a few hundredths. What matters here is
+        // that she is well below the crossing threshold before the refusal and above zero after it.
+        Assert.True(propensityBefore is > 0m and < 0.2m, $"the devoted wife started at {propensityBefore}, not a shut gate");
         Assert.True(propensityAfter > 0m, $"the refusal did not reach the shipped propensity: {propensityAfter}");
     }
 

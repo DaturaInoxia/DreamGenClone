@@ -811,8 +811,14 @@ public static class AgendaStoryletConverter
         ArgumentException.ThrowIfNullOrWhiteSpace(role);
         ArgumentException.ThrowIfNullOrWhiteSpace(partner);
 
-        var boundary = $"agent({role}).disposition.boundaryFirmness / 100";
-        var conscience = $"agent({role}).disposition.conscience / 100";
+        // D-064 Task 2 (2026-11-26): RESISTANCE MUST BE REACHABLE. The gate compared the raw line against a fixed band, so a
+        // devoted wife (boundary 90, conscience 95) sat at resistance exactly 0 and her ceiling was appetite x 0.65 - she could
+        // not cross however the night went. The line is now read through her CURRENT state: arousal and intoxication erode it,
+        // transiently, so she starts the next night at her seeded line. Both terms are 0-100, so the degradation is a few points
+        // for a sober early beat and most of the line for a late, aroused one.
+        var degrade = $"(0.35 * agent({role}).affect.arousal + 0.25 * agent({role}).affect.intoxication)";
+        var boundary = $"max(0, agent({role}).disposition.boundaryFirmness - {degrade}) / 100";
+        var conscience = $"max(0, agent({role}).disposition.conscience - {degrade}) / 100";
         var resistance = $"(({boundary} + {conscience}) / 2)";
         var gate = $"clamp(1 - ({resistance} - {CrossingGateLowResistance}) "
             + $"/ ({CrossingGateHighResistance} - {CrossingGateLowResistance}), 0, 1)";

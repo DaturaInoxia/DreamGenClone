@@ -53,6 +53,25 @@ public static class FinishStoryletConverter
     /// <summary>An anorgasmic character is not written to climax (A.5).</summary>
     internal const decimal HerOrgasmicCapacityFloor = 20m;
 
+    // ── D-136a (2026-11-29): HIS STATE IN THE FINISH FAMILY ──────────────────────────────────────────────────────
+    // The finish family's own gate has always read HER arousal/thrill. The man's readiness (FINISH-SYSTEM-DESIGN A.4)
+    // was designed but never wired: until D-136a no finish precondition read his arousal, and no finish effect moved it.
+
+    /// <summary>
+    /// FINISH-SYSTEM-DESIGN A.4's "his readiness": a high-stamina man needs more arousal to be at the edge, a low-stamina
+    /// one needs less. It is a READ, not a stored dimension — arousal is the state, stamina is the body property.
+    /// </summary>
+    internal const string HisReadinessExpression =
+        "agent(other).affect.arousal >= 45 + 0.35 * agent(other).sex.stamina";
+
+    /// <summary>His arousal/tension on a finish of HIS (the release is the peak; the refractory is the fact/beats gate).</summary>
+    internal const decimal HisFinishArousal = 4m;
+    internal const decimal HisFinishTension = 2m;
+
+    /// <summary>His arousal/tension on a finish of HERS (he is heated by it; he has not released).</summary>
+    internal const decimal HerFinishHisArousal = 6m;
+    internal const decimal HerFinishHisTension = 4m;
+
     /// <summary>The leadership floors the ladder's own willingness gate uses (LadderConverter's constants, verbatim).</summary>
     internal const string ResistanceLow = "0.40";
     internal const string ResistanceHigh = "0.80";
@@ -306,6 +325,12 @@ public static class FinishStoryletConverter
         }
         else
         {
+            // D-136a (2026-11-29): HIS READINESS. No finish of his is offered unless his own arousal is at the edge for
+            // his body (FINISH-SYSTEM-DESIGN A.4). This is the read the act family's `add(agent(other).affect.arousal, n)`
+            // writes arm: before D-136a his arousal had no writer after genesis, so the predicate would have been dead.
+            sb.Append(" and ");
+            sb.Append(HisReadinessExpression);
+
             // THE REFRACTORY (2026-11-21, the every-rung climax defect). A man who has just finished needs a recovery
             // before the finish family may write his next one; the number of BEATS is his own sex.recovery, not a
             // duration. `beats_since` is the non-temporal twin of `since` (one committed step = one beat), so the
@@ -473,6 +498,10 @@ public static class FinishStoryletConverter
             $"fact('finish', {{{string.Join(", ", args)}}}, channel: 'Public')",
             $"set(agent({finisher}).memory.lastFinishIntensity, {band})",
             $"set({dyad}, max({dyad}, {band}))",
+            // D-136a (2026-11-29): the man is a live state channel on a finish too. On his own finish the release is
+            // the peak; on hers he is heated by it and has not released. Both writes target `other`, the bound male role.
+            $"add(agent({Other}).affect.arousal, {MigrationCommon.FormatDecimal(isHer ? HerFinishHisArousal : HisFinishArousal)})",
+            $"add(agent({Other}).affect.tension, {MigrationCommon.FormatDecimal(isHer ? HerFinishHisTension : HisFinishTension)})",
         ];
     }
 

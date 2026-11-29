@@ -108,7 +108,9 @@ public sealed class ConsequenceWiringTests
         // THEME-MODEL MIGRATION (2026-11-24): the three deleted families' fifteen chain entries (five each) are removed,
         // and no act is removed or added, so 278 -> 263 and the falls-flat count is unchanged.
         // B5 (2026-11-28): +3 falls-flat outcomes - om.flirt, om.leading-question, om.proposition.
-        Assert.Equal(266, storylets.Count);
+        // D-132 (2026-11-29): 265 is the storylet entry count now - 32 ladder rungs retired (D-089) and 31 acts added, which is
+        // exactly the file count under content/drama/Storylet. The constant was 271 before the retirement.
+        Assert.Equal(265, storylets.Count);
 
         var empty = new List<string>();
         var fallsFlat = 0;
@@ -140,8 +142,8 @@ public sealed class ConsequenceWiringTests
         // THEME-MODEL MIGRATION (2026-11-24): the three deleted families' fifteen chain situations (-15) are removed, and
         // no surviving act is removed or added, so 72 -> 57. Every remaining falls-flat branch still writes a fact.
         // B5 (2026-11-28): +3 - om.flirt, om.leading-question and om.proposition each carry an authored falls-flat
-        // branch that writes advance-refused.
-        Assert.Equal(60, fallsFlat);
+        // branch that writes advance-refused. D-063: +1 - claim.test-him writes a husband-stance.
+        Assert.Equal(61, fallsFlat);
         Assert.True(empty.Count == 0, "falls-flat outcomes with no fact: " + string.Join(", ", empty));
     }
 
@@ -305,9 +307,10 @@ public sealed class ConsequenceWiringTests
         }
 
         var husband = audit.ByFamily["husband"];
-        if (husband.Consequential < 6 || husband.Total != 8)
+        // D-117 added husband.interrupt-unaware: the husband family is nine entries, eight of them consequential.
+        if (husband.Consequential < 7 || husband.Total != 9)
         {
-            misses.Add($"husband family {husband.Consequential}/{husband.Total} (bar 6/8)");
+            misses.Add($"husband family {husband.Consequential}/{husband.Total} (bar 7/9)");
         }
 
         Assert.True(

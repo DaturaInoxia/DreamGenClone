@@ -158,7 +158,15 @@ public static class DramaKindDescriptors
                 TagsField("tags", "Tags", "Vocabulary tags used by tendencies to bias selection.", "flirtation,public"),
                 TextField("location", "Location", "The place this beat happens in, from the scenario's locations (the Scenario Setup's Places). Leave empty and the beat happens where its initiator is. A declared place that the scenario does not have fails the step by name, and every bound role must already be there (or the storylet is ineligible).", "garden", false),
                 TextField("relocation", "Relocation", "A destination POLICY the engine resolves against the scenario's places, instead of the place id above (only 'private' exists: the beat happens in the scenario's most private place and takes its bound roles there, staging the walk). Use it for content shared by every scenario, which cannot name a place id. Leave empty normally; 'location' and 'relocation' are mutually exclusive.", "private", false),
-                BoolField("exclusivePair", "Exclusive pair", "When true the beat's intimacy belongs to its two rendering roles and nobody else: the contract names the pair for the writer, and a prose fact about another pair is a contradiction. Use it on any beat whose intimacy must not be handed to another present character.", "true", false),
+                // D-123 A1 (2026-11-28): the act's mechanics and the beat's stop point are payload properties, so the editor must
+                // offer a field for each - the descriptor field set is asserted to match the payload type exactly.
+                TextField("mechanics.hands", "Mechanics: hands", "What the hands do in this act, in words. The contract composes it with the per-character bodies.", "her hand wrapped round his shaft", false),
+                TextField("mechanics.body", "Mechanics: bodies", "Where the bodies are and what they are doing, in words.", "she sits at his hip, her other hand braced on his thigh", false),
+                TextField("mechanics.sound", "Mechanics: sound", "What it sounds like.", "the wet slide of her fist, his breath catching", false),
+                TextField("mechanics.response", "Mechanics: response", "How the other body answers.", "he thickens in her hand", false),
+                TextField("mechanics.pacing", "Mechanics: pacing", "How it builds.", "slow to start, then steady", false),
+                TextField("mechanics.stopHint", "Mechanics: stop hint", "The line the prose must stop at.", "the moment he is close but not finished", false),
+                TextField("stopPoint", "Stop point", "stop-at-act (default) or finish-in-act: the plan decides whether this beat runs to the orgasm.", "stop-at-act", false),                BoolField("exclusivePair", "Exclusive pair", "When true the beat's intimacy belongs to its two rendering roles and nobody else: the contract names the pair for the writer, and a prose fact about another pair is a contradiction. Use it on any beat whose intimacy must not be handed to another present character.", "true", false),
                 TextField("contract.mustIncludeByRung", "Hints by rung", "Optional per-rung instruction sets, as JSON keyed by rung (1..5): {\"3\": [\"...\"], \"4\": [\"...\"]}. A clause written for rung 2 overrides a rung-4 directive in practice, so a beat whose band spans registers should declare what the writer must deliver at each one. Leave empty to use the single mustInclude list.", "{\"4\": [\"the act itself, in plain words\"]}", false)),
             Section("What can happen", "Outcomes are decided before prose. Each check names its class, subject, and propensity; each outcome carries its effects and prose contract.",
                 ListField("checks", "Checks", "One row per check. A storylet with no checks still renders its contract.", "Check",
@@ -444,7 +452,9 @@ public static class DramaKindDescriptors
                     NumberField("weight", "Weight", "The salience multiplier; 1 leaves the storylet unchanged.", "1.5", true, 0m, 10m))),
             Section("Recognizers and distinction", "The recognizers a tendency cares about, and the note that tells two tendencies apart in the same scenario.",
                 PickerListField("recognizers", "Recognizers", "Arc recognizers whose basins this tendency is judged by (headless what-if shows the difference).", "arc.affair", CatalogKinds.ArcRecognizer),
-                TextField("scenarioDistinction", "Scenario distinction", "How this tendency differs from the others in the same scenario, in plain words.", "This one keeps the affair brief rather than public.", false))
+                // D-087 (2026-11-28): a bundle can be switched off by the pack (the awakening bundle is), so the editor must offer
+                // the property the payload carries.
+                BoolField("disabled", "Disabled", "True hides this tendency bundle from ignition and selection. Use it to retire a bundle without deleting its content.", "false", false),                TextField("scenarioDistinction", "Scenario distinction", "How this tendency differs from the others in the same scenario, in plain words.", "This one keeps the affair brief rather than public.", false))
         ],
         [DramaPreviewKinds.HeadlessWhatIf],
         ["tendency.brief-disappearance", "tendency.public-facade"]);

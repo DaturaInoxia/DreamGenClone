@@ -16,7 +16,15 @@ public sealed record CastMember(
     bool Principal,
     IReadOnlyList<PropositionSeed> StatedFacts,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    bool Voyeur = false);
+    bool Voyeur = false,
+    /// <summary>
+    /// D-123 (2026-11-28): the character's body IN WORDS, projected once at session creation from the profile's own strings and
+    /// snapshotted here so the prompt's BODIES IN THIS SCENE block is deterministic for the life of the session and cannot drift
+    /// with a later profile edit. Null means the character authored no body words: the block then prints no line for them and
+    /// the prompt invents nothing.
+    /// </summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? Body = null);
 
 /// <summary>B-170 DATA-MODEL 3.2 <c>ScenarioSetup.pairs</c> (absent origin = genesis proposes it).</summary>
 public sealed record PairDefinition(string A, string B, string? OriginTypeId, IReadOnlyList<PropositionSeed> StatedFacts);

@@ -208,6 +208,8 @@ public sealed class DramaPromptBuilderTests
                 DramaPromptSection.Anchor,
                 DramaPromptSection.Self,
                 DramaPromptSection.Location,
+                // D-123 (2026-11-28): the bodies block, between the place and the contract.
+                DramaPromptSection.Bodies,
                 DramaPromptSection.History,
                 DramaPromptSection.Beliefs,
                 DramaPromptSection.Contract,
@@ -731,5 +733,34 @@ public sealed class DramaPromptBuilderTests
         }
 
         return new Fact(factId, factTypeId, values, "Engine", channel, true, clockMinute, stepIndex, false, null, null);
+    }
+    /// <summary>
+    /// D-123 (2026-11-28): THE BODIES IN THIS SCENE block. It sits between LOCATION AND PRESENT AGENTS and CONTRACT, prints one
+    /// line per present character from the body snapshotted at session creation, prints NOTHING for a character with no body
+    /// words, and never prints a raw number.
+    /// </summary>
+    [Fact]
+    public void BodiesInScene_PrintsPresentBodiesAndNothingForACharacterWithoutData()
+    {
+        var setup = DramaFixtures.Setup() with
+        {
+            Cast =
+            [
+                new CastMember("becky", "Becky", "character.becky", "wife", CastControl.Engine, true, [], Body: "endowment length Long, girth Thick"),
+                new CastMember("ken", "Ken", "character.ken", "husband", CastControl.Engine, true, [], Body: null),
+            ],
+        };
+
+        var prompt = DramaPromptBuilder.Build(Request(View("becky", setup: setup), Contract("becky")));
+        var text = string.Join("\n", prompt.Sections.Select(section => section.Heading + "\n" + section.Body));
+
+        Assert.Contains("BODIES IN THIS SCENE", text, StringComparison.Ordinal);
+        // The self line reads "You (role):", the same convention the present list uses.
+        Assert.Contains("You (wife): endowment length Long", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Ken (husband):", text, StringComparison.Ordinal);
+
+        var bodies = text.IndexOf("BODIES IN THIS SCENE", StringComparison.Ordinal);
+        Assert.True(text.IndexOf("LOCATION AND PRESENT AGENTS", StringComparison.Ordinal) < bodies);
+        Assert.True(text.IndexOf("\nCONTRACT", StringComparison.Ordinal) > bodies);
     }
 }

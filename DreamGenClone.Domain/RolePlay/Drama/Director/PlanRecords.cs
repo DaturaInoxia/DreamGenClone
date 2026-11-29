@@ -191,7 +191,21 @@ public sealed record StepPlan(
     /// — so "arenaChoice is null" always has a named cause on the plan instead of being silent. Null on a beat the chooser
     /// was never asked about (the prologue, a closing, a plan written before this field).
     /// </summary>
-    ArenaGap? ArenaGap = null);
+    ArenaGap? ArenaGap = null,
+    /// <summary>
+    /// TIME-SYSTEM-DESIGN (D-006, Phase A): how long this beat took and WHY — the elapsed minutes, the band they were chosen
+    /// inside, the source (<c>draw</c> today; <c>prose</c>/<c>midpoint</c>/<c>clamped</c> once the close's cue is read), any
+    /// cue phrase, and a declared skip. Plan data, so the night board and a replay read the same record the engine acted on
+    /// instead of re-deriving a duration from a storylet that may have changed version. Null only for a plan written before
+    /// the record existed (and for the genesis row), which is exactly the no-record default.
+    /// </summary>
+    BeatTime? Time = null,
+    /// <summary>
+    /// D-123 (2026-11-28): THE RESOLVED STOP POINT of this beat (<c>stop-at-act</c> | <c>finish-in-act</c>), copied from the
+    /// storylet when the plan is built. Plan data, so the verifier and the rung check honour the beat that was planned rather than
+    /// inferring it from the prose. A plan written before the field existed (and the genesis row) reads as <c>stop-at-act</c>.
+    /// </summary>
+    string StopPoint = StoryletStopPoints.StopAtAct);
 
 /// <summary>
 /// B-170 DATA-MODEL section 8 <c>EligibilityReport.candidates</c>: one gathered candidate with every salience term and

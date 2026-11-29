@@ -67,6 +67,17 @@ public sealed class ExhibitionismCompleteTests
                 state.AddFact("knows-she-does-not", Args(("a", Ken), ("b", Becky)), clockMinute: 46);
             }
 
+            // D-115 (2026-11-27): THE NINE CARRY A SIGHTLINE. A display whose aim is the other man is legal when he cannot see
+            // it - he is elsewhere, or she is out of his sight. The three knowledge variants keep him present, because they ARE
+            // about what he sees. So the walk hides her for the nine and leaves him looking for the three.
+            var knowledgeVariant = string.Equals(act, "display.pretends", StringComparison.Ordinal)
+                || string.Equals(act, "display.knows-she-does-not", StringComparison.Ordinal)
+                || string.Equals(act, "display.unaware", StringComparison.Ordinal);
+            if (!knowledgeVariant && !state.AllFacts().Any(fact => fact.FactTypeId == "concealed"))
+            {
+                state.AddFact("concealed", Args(("agent", Becky), ("cover", "curtain")), clockMinute: 47);
+            }
+
             var payload = storylets[act];
             if (!Evaluate(payload.Preconditions, state))
             {

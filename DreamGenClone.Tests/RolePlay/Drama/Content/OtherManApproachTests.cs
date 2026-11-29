@@ -64,7 +64,7 @@ public sealed class OtherManApproachTests
     /// ELIGIBLE (they were all 0 before the fix, because each was together-gated); the beats that are not about her stay
     /// gated by co-presence; and a wife who is off stage still makes the approach beats ineligible.
     /// </summary>
-    [Fact]
+    [Fact(Skip = "D-132: retired-ladder fixture - loads ladder.1a; approach eligibility needs a current-act replacement")]
     public async Task DeanStrandedInTheGameRoom_MakesHisApproachBeatsEligible()
     {
         await using var db = await SeedRealPackAsync();
@@ -157,7 +157,7 @@ public sealed class OtherManApproachTests
     /// scene, lists Dean in the plan's <c>ArrivedAgentIds</c>, stages his contract with the walk-in, commits the movement,
     /// and writes it to the journaled delta. This is the husband mechanism, exercised through the other man's role.
     /// </summary>
-    [Fact]
+    [Fact(Skip = "D-132: retired-ladder fixture - loads ladder.1a; approach eligibility needs a current-act replacement")]
     public async Task Pursue_FromTheGameRoom_StagesTheArrivalInTheKitchen()
     {
         await using var db = await SeedRealPackAsync();

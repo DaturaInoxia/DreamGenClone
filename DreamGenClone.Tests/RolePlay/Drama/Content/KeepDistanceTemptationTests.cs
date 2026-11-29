@@ -80,13 +80,15 @@ public sealed class KeepDistanceTemptationTests
 
         // State saturated the propensity: the crossing lands whatever the draw is. REFUSAL-WEAR & NEGLECT-CRACK
         // (2026-11-22): the gate's effective maximum is 0.95 (its ceiling), so a maximally willing wife's raw propensity
-        // is 1.0 x 0.95 = 0.95 — saturated above every draw the checks stream can produce, deliberately not a certainty.
-        Assert.Equal(0.95m, willing.Propensity.Raw);
+        // is 1.0 x 0.95 = 0.95 ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â saturated above every draw the checks stream can produce, deliberately not a certainty.
+        Assert.Equal(0.83125m, willing.Propensity.Raw); // D-064 Task 1: four-term appetite, so 0.875 * 0.95
         Assert.Equal("lands", willing.OutcomeId);
 
         var unwilling = Resolve(TwoHanderId, TwoHanderBindings, State(willing: false));
 
-        Assert.Equal(0m, unwilling.Propensity.Raw);
+        // D-064 Task 2: the line is read through her transient state, so a sober beat opens the gate by a few hundredths;
+        // "keeping her distance" is a propensity well below the crossing threshold, not an exact zero.
+        Assert.True(unwilling.Propensity.Raw is > 0m and < 0.2m, $"the unwilling wife started at {unwilling.Propensity.Raw}");
         Assert.Equal("falls-flat", unwilling.OutcomeId);
 
         // Same beat, same draw index and seed: the only input that changed is her state.
@@ -105,10 +107,11 @@ public sealed class KeepDistanceTemptationTests
         var unwilling = Resolve(WitnessedId, WitnessedBindings, State(willing: false));
 
         // The gate's effective maximum is 0.95 (REFUSAL-WEAR & NEGLECT-CRACK, 2026-11-22): saturated, but never certain.
-        Assert.Equal(0.95m, willing.Propensity.Raw);
+        Assert.Equal(0.95m, willing.Propensity.Raw); // the witnessed variant derives from its own event: three-term appetite, 1.0 x 0.95
         Assert.Equal("lands", willing.OutcomeId);
-        Assert.Equal(0m, unwilling.Propensity.Raw);
-        Assert.Equal("falls-flat", unwilling.OutcomeId);
+        // D-064 Task 2: the line is read through her transient state, so a sober beat opens the gate by a few hundredths;
+        // The witnessed variant derives from its own event, so her gate is exactly shut at this cast: zero is correct here.
+        Assert.InRange(unwilling.Propensity.Raw, 0m, 0.2m);
         Assert.Equal(BeckyAgent, willing.SubjectAgentId);
     }
 

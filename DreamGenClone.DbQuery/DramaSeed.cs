@@ -40,6 +40,52 @@ internal static class DramaSeed
         string PayloadJson,
         string PayloadHash);
 
+    /// <summary>
+    /// D-077 (2026-11-26): `drama-seed --check` - validate the whole pack without writing anything. Authoring and CI both need a
+    /// way to ask "can the engine read this?" without seeding a database first; the seeder refuses bad payloads now, and this is
+    /// the same refusal with nothing at stake.
+    /// </summary>
+    public static Task<int> CheckAsync()
+    {
+        var directory = Path.Combine(Directory.GetCurrentDirectory(), "content", "drama");
+        if (!Directory.Exists(directory))
+        {
+            Console.Error.WriteLine("DRAMA-SEED-004: no content/drama directory here: " + directory);
+            return Task.FromResult(1);
+        }
+
+        var entries = ReadEntries(directory);
+        var invalid = new List<string>();
+        foreach (var entry in entries)
+        {
+            try
+            {
+                DreamGenClone.Domain.RolePlay.Drama.Catalog.PayloadSchemaValidator.Validate(
+                    entry.Kind,
+                    entry.EntryId,
+                    entry.PayloadJson);
+            }
+            catch (Exception exception)
+            {
+                invalid.Add(Path.Combine(directory, entry.Kind, entry.EntryId + ".md") + ": " + exception.Message);
+            }
+        }
+
+        if (invalid.Count > 0)
+        {
+            Console.Error.WriteLine($"DRAMA-SEED-004: {invalid.Count} of {entries.Count} payload(s) cannot be read back:");
+            foreach (var line in invalid)
+            {
+                Console.Error.WriteLine("  " + line);
+            }
+
+            return Task.FromResult(1);
+        }
+
+        Console.WriteLine($"Drama content pack validates: {entries.Count} entries.");
+        return Task.FromResult(0);
+    }
+
     public static async Task<int> RunAsync(SqliteConnection connection)
     {
         await SeedModelManagerRowsAsync(connection);

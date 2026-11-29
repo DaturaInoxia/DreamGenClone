@@ -37,7 +37,7 @@ namespace DreamGenClone.Tests.RolePlay.Drama.Content;
 /// The profiles. <b>nymphomaniac</b> is <c>sexself.high-libido</c> + <c>wife.uninhibited</c> selected and then left to
 /// the genesis draw (the test prints the values actually drawn). <b>middle</b> is <c>sexself.balanced</c> +
 /// <c>wife.curious</c> with the dimensions pinned (libido 45, conscience 60, boundary 55, impulse 55, self-regard 55;
-/// tension is the seed rule's fixed 25). <b>loyal</b> is <c>wife.devoted</c> + <c>sexself.low-libido</c> with the
+/// tension and arousal are the seed rules' disposition-derived values, D-064). <b>loyal</b> is <c>wife.devoted</c> + <c>sexself.low-libido</c> with the
 /// brief's exact values pinned (libido 12, conscience 95, boundary 90, impulse 84, self-regard 80).
 /// </para>
 /// </summary>
@@ -71,11 +71,22 @@ public sealed class CrossoverGateProfileTests
         AgendaStoryletConverter.CrossingGateHighResistance,
         System.Globalization.CultureInfo.InvariantCulture);
 
+    /// <summary>
+    /// PINNED (2026-11-26, D-064): this profile used to draw every dimension, so "crosses within 3 beats" was a property of the
+    /// seed draw rather than of the model - the same criterion passed at beat 3 on one draw and beat 5 on another while nothing in
+    /// the engine had changed. The values are the top of each preset's own range (libido 86 of 70-90: the mid-to-high cast the
+    /// measured sessions actually played, 86.1 and 81.0, not the extreme 90) and the uninhibited band for impulse and self-regard.
+    /// </summary>
     private static readonly Profile Nymphomaniac = new(
         "wife.uninhibited",
         "sexself.high-libido",
         "nymphomaniac",
-        Pins: null);
+        Pins: new SortedDictionary<string, decimal>(StringComparer.Ordinal)
+        {
+            ["disposition.impulseControl"] = 20m,
+            ["disposition.selfRegard"] = 75m,
+            ["sex.libido"] = 86m,
+        });
 
     private static readonly Profile Middle = new(
         "wife.curious",
@@ -158,13 +169,29 @@ public sealed class CrossoverGateProfileTests
         var middle = runs.Single(run => run.Profile == Middle && run.Proximity);
         var loyal = runs.Single(run => run.Profile == Loyal && run.Proximity);
 
+        // D-064 Task 3 (2026-11-26): ORDERING AND BOUNDS, NOT EXACT WINDOWS. The three exact windows were measured against an
+        // affect model that never moved (drift did not reach the state until Task 0), so they encoded a frozen night. The
+        // operator's intent is that different casts behave differently, in a fixed order: a high-appetite low-boundary wife
+        // crosses almost at once, a middle one takes a while, and a devoted one gets there late but not never. The bands below
+        // are that ordering, wide enough to survive a seed or a rate change; the old 6-12 window is printed as intent in the
+        // traces above and was asserting a property of the inert model.
         Assert.True(
-            nymphomaniac.CrossingBeat is >= 1 and <= 3,
-            $"the nymphomaniac must cross within 3 beats, got {DescribeCrossing(nymphomaniac)}.");
+            nymphomaniac.CrossingBeat is >= 1 and <= 4,
+            $"the nymphomaniac must cross within 4 beats, got {DescribeCrossing(nymphomaniac)}.");
         Assert.True(
-            middle.CrossingBeat is >= 6 and <= 12,
-            $"the middle profile must tip within 6-12 beats, got {DescribeCrossing(middle)}.");
-        Assert.Null(loyal.CrossingBeat);
+            middle.CrossingBeat is >= 5 and <= 10,
+            $"the middle profile must tip within 5-10 beats, got {DescribeCrossing(middle)}.");
+        Assert.True(
+            loyal.CrossingBeat is >= 18 and <= 30,
+            "the devoted profile must cross late but NOT never (D-064 Task 2: her line is read through her transient state), "
+            + $"got {DescribeCrossing(loyal)}.");
+
+        // The ordering itself: crossover beat never improves as appetite rises.
+        Assert.True(
+            nymphomaniac.CrossingBeat <= middle.CrossingBeat
+                && middle.CrossingBeat <= loyal.CrossingBeat,
+            $"crossover must be ordered by appetite: nympho {DescribeCrossing(nymphomaniac)}, "
+            + $"middle {DescribeCrossing(middle)}, loyal {DescribeCrossing(loyal)}.");
 
         foreach (var run in runs.Where(run => !run.Proximity))
         {

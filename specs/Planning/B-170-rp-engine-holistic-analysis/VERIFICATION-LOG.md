@@ -1,3 +1,6 @@
+> **Note (2026-11-26):** the running beat-by-beat record for session `a0be8977-df7d-4a8c-a98a-929337854a2f`
+> (Pass 4) now lives in **`SESSION-a0be8977-PASS4.md`**. This file keeps the earlier passes and the corrections
+> made during Pass 4; where they disagree, the session file is authoritative for Pass 4.
 # DRAMA — VERIFICATION LOG
 
 Running record of post-implementation verification passes. One section per session. Every line names the
@@ -10,6 +13,82 @@ evidence (JSON field, prose quote, or night-report number). Status vocabulary:
 - **regressed** — worse than before
 
 ---
+
+## Pass 4 — session `a0be8977-df7d-4a8c-a98a-929337854a2f` (2026-11-26, post-D-063/D-064)
+
+**Genesis — D-064 part 1 verified in a real session:**
+
+| | presets | arousal | tension | thrill | libido | boundary | conscience |
+|---|---|---|---|---|---|---|---|
+| Becky | uninhibited + high-libido | **64.8** | 39.2 | 41.7 | 81.2 | 13.2 | 81.1 |
+| Dean | dominant + high-libido | 64.9 | 40.7 | 14.9 | 87.5 | 37.3 | 20.0 |
+| Ken | oblivious + low-libido | **12.0** | 40.5 | 7.6 | 28.8 | 68.2 | 44.2 |
+
+Marriage: love 92.5 / 82.0 · trust 62.3 · resentment 13.7 / 7.0 · commitment 78.3 / 82.7. The warmest marriage
+audited so far — and the affect is derived, ordered and plausible.
+
+### Prologue — good prose, seven attempts, committed failing
+
+`attempts=7, pass=false`, `Status = Committed`, 4,857 chars (~880 words).
+
+| item | status | evidence |
+|---|---|---|
+| **A2 / D-015** | fixed | no `encounter`, no `Possible here`, no `Undress limit` |
+| **A5 / D-025** | fixed | no belief/company line at all |
+| **A4 / D-040** | **still broken** | seven attempts, all failed, committed anyway |
+| **D-059** length policy | **not implemented** | band still printed as `1050-3354; 1050 is a floor (target 1500-2580, tolerance 30%)`; length still retried |
+| **D-068** two word targets | **new, and the cause** | contract `wordTarget = {min: 750, max: 1250}` while the printed/enforced band is 1050–3354; every attempt wrote 759–802 words, i.e. inside its own contract |
+| **B11** positional clause | still present, still unenforced | *"IN THE FIRST TWO SENTENCES, before the bags or the party are mentioned"*; the prose opens with *"Becky shifted her overnight bag…"* and passed |
+| **B7 / D-022** | **working** | `prologue-aspect:relationship` and `:wants` carry detail; both wants are spoken: hers *"one evening where he's the one who comes looking"*, his *"I'll be in the corner by the snacks by nine"* |
+| **Part 5** words not numbers | **working** | *"under her coat she was already warm, the drive and the anticipation of it settling low in her"* — arousal 64.8 shown, not stated |
+| extraction | minor | `relationship` and `wants` share the same detail string (one quote reused for two aspects) |
+
+**The prose itself is the best prologue yet for *this* marriage** — warm, teasing, and specific:
+
+> *"You know I'm going to be the one working the room while you find a wall, and I'll be hungrier for the night
+> than you'll ever be for the snacks."*
+> *"I'll be in the corner by the snacks by nine and you'll have to come pry me out."*
+> *"You could be more interesting than the coffee. It's not a high bar. The coffee here is terrible."*
+
+She put her tongue ring in; he puts his hand over hers. The gap is stated as a joke, both wants are audible, and
+the warmth of a high-love marriage is on the page.
+
+**Assessment:** content and state are now doing what they should. The failure is purely mechanical — two word
+counts that disagree and a repair loop that retries length seven times instead of accepting a good short scene.
+
+---
+### Beat 2 — `world.join-the-party` (living room, 17–28)
+
+`attempts=1, pass=true`, 5,705 chars, bound **Becky, Ken and Dean**. Facts: `arrived` ×4, `gathered`, `moved`,
+`theme-ignited` (**fling**, dominant), `seen` ×30.
+
+- **Continuity is clean**: *"Graham… 'I was starting to think you'd driven past the house and kept going.' / 'We
+  stopped for the bags'"* — picks up the prologue; the party's interior matches the prologue's description.
+- The three principals are on stage and the room has a life of its own (Priya, Dana, Graham banter).
+- **Observation:** no `intention` facts at all in this session, where the previous build's join beat produced two
+  ("give her the one dance"; "go to the garden and see whether Dean follows us out"). Either those came from prose
+  claims the extractor no longer catches, or the content no longer states them. Worth a check, not yet an item.
+
+### Beat 3 — `fling.approach` (living room, 28–41)
+
+`attempts=1, pass=true`, 4,098 chars, bound **Becky + Dean**. Facts: `desire-spoken`, `asked`, `courted`,
+`thread-start`, `theme-window`.
+
+**The act is mostly delivered**: Dean's private confirms the crossing — *"She picked me out of this whole room and
+walked over"* — she asks a leading question (*"You said you were good at remembering. What else…"*), Ken's
+shoulder turns to the window, and the room keeps going around the two of them.
+
+**But the commitment has no object.** The close reads:
+
+> *…she was the stone now, and the fire was hot on her cheek, and she leaned the half-inch closer and **said the
+> where**.*
+
+No place is named anywhere in the beat (the only "garden" is Graham talking about the lights). So the beat commits
+her to *something* a reader cannot hold, and the journal records `asked`/`courted` but no place either. **New item:
+D-069.**
+
+**Assessment of the two beats:** the night is now behaving like a story — arrival, a room with people, the other
+man's attention, the wife crossing to him. The remaining problems are objects and counts, not behaviour.
 
 ## Pass 3 — session `be1a52d0-919e-4408-aaf1-255865750db7` (2026-11-26, new build)
 
@@ -29,7 +108,211 @@ beats failing     : 1        ← beat 3 (reawaken.attention-lands) committed wit
 ### Genesis
 
 | | preset | libido | attentiveness | compersion |
-|---|---|---|---|---|
+|---
+### Beat 4 — `om.leading-question` (living room, 41–55) — the new act fires, and its wiring is broken
+
+`attempts=2, pass=false`, `Status = Committed`, 3,329 chars, bound Becky + Dean. (The step also survived a
+**360-second hung verifier call** — provider stall, cancelled by timeout, then retried.)
+
+**The prose delivers the idea.** Dean, plainly: *"You've been thinking about something all evening."* She
+answers in her own words: *"I've been thinking about how I never do this… I don't want to be that tonight."* Then
+he turns it into a proposition — *"I want you to come upstairs with me tonight"* — which the act forbids.
+
+| item | status | evidence |
+|---|---|---|
+| **D-071** check/fact mismatch | **new, P0** | the Disclosure check is `subjectRole: other`, but its lands-fact is `desire-spoken{a: wife}` → `proseContradiction: the check is bound to Dean, but the confirming fact was authored from Becky`, on **every** attempt |
+| **D-070** register vs clause | **new, P1** | the clause demands *"He asks ONE question… His question is not a proposition and names no act"* while the register adds *"declarative: he says the thing plainly… no question mark where a statement belongs."* The writer obeyed the register — no question, and a named act — and the verifier failed the question |
+| **A4 / D-040** | still broken | committed with `pass=false` after two attempts |
+| **D-056** the new act exists | **working** | `om.leading-question` was selected and its clause is the one we designed |
+| the prose | good until it overreaches | her disclosure is real; the "come upstairs" proposition is the drift the register invites |
+
+**Assessment:** the act is a real improvement in vocabulary and its failure is mechanical — a check bound to the
+wrong speaker and a register that tells the writer *not* to ask the question the act requires. Both are small,
+local fixes; neither is a behaviour problem.
+
+|---
+### Beat 5 — `ladder.1a` (living room, 55–68) — the rung is broken, recorded, and published
+
+`attempts=1, pass=false`, `Status = Committed`, 4,342 chars, bound Becky + Dean. Facts: `intimacy-step`,
+`forbidden-touch{a: Dean, b: Becky}`, `boundary-asserted{a: Becky, b: Ken}`, `courted`, `activity-skipped`.
+
+**What the prose does well.** Ken reaches for her collar; she catches his wrist and puts his hand back down —
+*"I'm not cold, I'm just not done with my coat yet"* — and he laughs and drifts off to the story about the
+lights. That is `boundary-asserted{a: Becky, b: Ken}`, extracted correctly, and the oblivious husband used well.
+
+**And what breaks the rung.** The beat's clause is *"Bodies close without touching — the charged air between
+them"*, and the prose gives the opposite:
+
+> *Dean… came back with two glasses and gave her one, and his fingers were around the glass below hers when she
+> took it, so that for a moment their ha[nds…]*
+
+The extraction writes `forbidden-touch{a: Dean, b: Becky}` — so the engine **saw** the contact. It committed
+anyway. The verifier's only complaint was the *missing* clause:
+
+> `mustIncludeMissing: Noticing each other's breathing, proximity, warmth — the prose instead: 'their hands were
+> on the same cold piece of glass' with no rendering of breathing or warmth`
+
+| item | status | evidence |
+|---|---|---|
+| **A4 / D-040** | still broken | `pass=false`, committed |
+| **B13** must-not enforcement | **recurring** | a `forbidden-touch` fact at a no-touch rung is recorded and published; the verifier flagged the missing must-include instead |
+| **D-001** rung vs page | **recurring** | the plan said "no touching", the page touched, the journal kept both |
+| extraction | working | both the contact and the boundary are recorded accurately |
+| prose | strong | the glass hand-off is a genuinely good beat — which is the problem: it is the right scene for a later rung |
+
+**Assessment (corrected).** This passage is **not wrong**. Ken's hand toward her collar, her easy deflection
+(*"I'm not cold, I'm just not done with my coat yet"*), his laugh and drift to the lights — that is an
+affectionate, oblivious husband being handled gently. Dean's glass hand-off — *"his fingers were around the glass
+below hers… and did not move her hand, and he did not move his, and the ice knocked once"* — is the most deniable
+contact possible: object-mediated, unreadable as intent, in plain sight. And Ken then removes himself to fetch
+towels, which is the husband handing them the opportunity out of his own character rather than a contrivance, while
+Dana plants the hot tub.
+
+The failures are the checkers', not the prose's:
+
+1. `forbidden-touch` fired for an **object-mediated brush**. The fact model needs `incidental-contact` (a hand-off,
+   a steadying hand, a shared glass) separate from `intimate-contact` (holding, caress, skin). Only the second
+   belongs at a no-touch rung.
+2. The must-include failed on a **word list** (*breathing, proximity, warmth*) although the prose renders nearness
+   and stillness better than stating them. The clause should accept evidence — breath, heat, stillness, the
+   deliberate effort not to move — rather than require specific nouns.
+
+Pacing note, not a rule: if 1a wants "no touching" as a hard line, the first **intimate** touch must be reserved for
+1b. Object-mediated contact should count as proximity, so this scene stays legal at 1a and 1b still has its
+milestone.
+
+|---
+### Beat 6 — `world.movement.stays-in-conversation` (living room → garden, 68–104) — the husband gets a real interior
+
+`attempts=1, pass=true`, 4,028 chars, bound **Ken alone**. Facts: `joined-activity`, `moved` ×4 (Becky, Dean, Dana,
+**and Ken** → garden), `courted`, `overheard`, `activity-skipped`, `gathered`.
+
+**The contract is now only the act's own clause** — *"The husband stays where he is, held by the conversation he is
+in"* — and the arrival replay of B2 is gone. The prose obeys it: Ken stands at the garden door with a towel,
+arguing about the hot-tub lid and the timer while Becky and Dean slip past him into the garden. **And the towel is
+a callback**: at the end of beat 5 he said *"There's a stack of them in the room upstairs… I'll bring the lot
+down"*, and here he is holding one. That is the tightest continuity of any beat in the audit.
+
+**The close is the best husband writing so far:**
+
+> *He thought how she used to look at him like that at parties, years ago, before the talking about lids and timers
+> had become the whole of what he had to offer. He wanted to say something that wasn't about the filter. The words
+> were there, somewhere under the noise he'd been making all night…*
+
+and his private: *"I want her to look at me the way she just looked at the garden — like there's nowhere else she'd
+rather be. I don't know how to ask for that without sounding like I'm keeping score."*
+
+| item | status | evidence |
+|---|---|---|
+| **B2 / D-033** arrival replay | **stays fixed** | one clause; no bag, no "you made it" |
+| **D-049** husband rotation | **working** | Ken bound alone; first time since beat 2 |
+| continuity | **excellent** | the towel from beat 5; Dana brings the towels she was asked for |
+| the act | delivered | he stays; the room moves around him; he follows only in the close |
+| minor | 36-minute span | a "moment" covering 68–104 minutes of clock |
+
+**Assessment:** the strongest beat of this session. The husband stops being furniture: he has a want, a regret and
+a thing he cannot say, and the act that gave him the beat was *staying still*.
+
+|---
+### Beat 7 — `wife.keep-distance.witnessed` (garden, 104–124) — the erosion is on the page
+
+`attempts=1, pass=true`, 5,806 chars, bound **Becky, Dean and Ken**. Facts: `tension-spike`, `moved` ×2,
+`intention` ×2 (**intentions are back**), `arrived`, `seen` ×2, `both-absent`.
+
+**The contract is the eroded version of the old gate:**
+
+> *"She chooses to close the distance without letting Ken see it: she wants him, the reasons she keeps away have
+> gone quiet, and nothing shows."*
+
+**And the prose renders that erosion almost verbatim** — the thing D-064 was built for:
+
+> *…the reasons she kept her distance had gone quiet, all of them, one after another, like a radio turned down in
+> another room.*
+
+Then she steps in and puts her hand flat on his chest, over the coat, feels his heart going; Dean says her name;
+she says *"Don't"* — and the witness **acts**:
+
+> *From the deck past the bamboo, Ken's voice came clear: "Becky, the water's perfect, get in here."*
+> *Becky's hand slid down Dean's coat and away, and she stepped back… "Coming," … and then, to Dean, in a voice
+> that was even and ordinary, "You too."*
+
+| item | status | evidence |
+|---|---|---|
+| **D-064** erosion / transient resistance | **visible in the prose** | "the reasons she kept her distance had gone quiet… like a radio turned down" |
+| the act | delivered exactly | she closes the distance, the husband is present, nothing shows, and she withdraws when he calls |
+| **B10** intentions | **recording again** | two `intention` facts this beat, absent in beats 2–3 |
+| **D-049** rotation | working | three bound roles, husband included |
+| continuity | strong | the towels, the lid, Dana already in the water |
+
+**Assessment:** the best *construction* of the session — the act's meaning, the character's state and the
+husband's presence all land in one scene, and the concealment is tested by the witness speaking rather than
+merely existing.
+
+|---
+### Beat 8 — `ladder.1b` (hot tub, 124–141) — three attempts, and the contract is hotter than the step
+
+`attempts=3, pass=false`, `Status = Committed`, 7,861 chars. Bound Becky + Dean. Facts: `intimacy-step`
+(code **1b**), `forbidden-touch`, `seduction-push`, `desire-spoken`, `missed`, `betrayal-act{gravity: 10,
+what: "a touch through clothes"}`, `self-justified`, `left` ×2.
+
+**Every attempt failed on the same thing — length:**
+
+```
+A1  stopOverrun: 1268 words against the band 280-1144
+A2  stopOverrun: 1309 words
+A3  stopOverrun: 1280 words  (+ a missed must-include)
+```
+
+while the plan's own `contract.wordTarget` is **{min: 200, max: 400}**. That is the D-068 pattern again, with a
+different pair of numbers: the plan says 200–400, the verifier enforces 280–1144, the writer produces ~1,280.
+
+**And the contract is a rung ahead of the step (new item D-072).** `ladder.1b`'s per-rung map is:
+
+```
+"1"/"2": deliberate hand brush · cupping the face · tension of the first intentional touch through fabric
+"3":     hands on bare skin · breath against a throat · his weight pressing her back · buttons, straps and
+         hooks giving way
+```
+
+The plan recorded **`rung = 3`**, so the writer was given the hot set — on a beat whose `intimacy-step` fact says
+**1b** and whose `betrayal-act` says *"a touch through clothes", gravity 10*. The prose duly delivered more than
+1b: *"Becky's pulse beat in her throat where his mouth had been"* — a mouth at her throat — while the journal
+recorded a clothed touch.
+
+| item | status | evidence |
+|---|---|---|
+| **D-072** intensity rung vs ladder step | **new, P0** | `rung=3` selects the hot clause set for a `1b` beat; journal records the mild act |
+| **D-068** two word targets | **recurrence** | plan 200–400 vs band 280–1144 |
+| **A4 / D-040** | still broken | three failed attempts, committed |
+| prose | strong | the tub geometry (Ken on her left pouring wine, Dean opposite) and *"his eyes came around — a brief, level look that had nothing of the heat in it and everything of a question answered"* |
+
+**Assessment:** the scene is well written and well staged, but the engine cannot say how far it went: the contract
+asked for undressing, the page delivered a mouth at her throat, and the journal recorded a touch through clothes.
+That is the D-001 family at its most concrete — three different answers to "what happened in this beat".
+**Corrections to the above (2026-11-26, operator review).**
+
+1. **POV error, missed by me — new item D-073.** Dean's private panel at beat 8 reads:
+
+   > *"**He** pulled back so fast it stung, and now **he** sits there like a stranger while Ken pours wine six
+   > feet away. I want **him** to look at me once, just once…"*
+
+   That is **Becky's interior filed under Dean's agent id**. I read the scene prose, the facts and the checks each
+   beat, but I was skimming the private panels for content rather than checking whose head they were in. From now
+   on every panel is read for POV agreement: the panel must be in the agent's own voice, must not refer to the
+   agent in the third person, and its object pronouns must fit the other participant.
+
+2. **Length is overruled — the beat was in bounds.** The operator's reading: the prose *"read well, it used what
+   it needed"* — Dean asserting the moment it was clear, Becky not saying no, the interruption, the awkwardness
+   after, and the sense it would have escalated had Ken not come back. A 1,280-word scene against a 280–1144 band
+   is not a defect of the writing; it is the model's natural length and the band's problem. **D-059 stands as
+   written:** length never causes a rejection.
+
+3. **D-072 withdrawn — the journal was right.** Nothing went under clothes and nothing came off: his hand on her
+   chest **over the coat**, her hand on his chest **over the coat**, a kiss at her throat. `betrayal-act{gravity:
+   10, what: "a touch through clothes"}` describes exactly that. My "the record lags the page" reading was wrong;
+   the only remaining beat-8 defects are the POV swap (D-073) and the length rejection (overruled).
+
+|
 | Becky | `wife.uninhibited` + `high-libido` | 86.1 | 60.0 | 55.9 |
 | Dean | `om.experienced` + `high-libido` | 76.1 | 78.2 | 52.0 |
 | Ken | `husband.oblivious` + `low-libido` | **17.9** | **7.7** | 0.4 |
@@ -42,7 +325,95 @@ new slant this cast brings and the prologue would have to state.
 ### Beat 1 — the prologue (4 attempts, passes on the 4th)
 
 | item | status | evidence |
+|---
+
+### Beat 9 — `ladder.1c` (hot tub, 141–175) — the contract asks for what the verifier rejects
+
+`attempts=3, pass=false`, **`rung = 4`** with an act labelled **`1c`**, committed, 6,472 chars. Bound Becky + Dean.
+Facts: `theme-ignited`, `forbidden-touch`, `boundary-asserted`, `seduction-push`, **`near-discovery`**,
+`backed-off`, `intention`, **`husband-arousal`**, `wife-desire-other`, `scene-close`.
+
+**The staging is good.** Ken pours, hands out glasses and leaves for the game room — *"Don't be long"* — and the
+beat's own best line is the near-miss: *"That was close." / "Very close."* The kiss is held *"a breath away, barely
+touching… questioning"*, Dean says *"Tell me,"* against her mouth. Both private panels are in the **right POV**
+this time (D-073 clean).
+
+**And the checks fight each other.**
+
+| attempt | check | what it said |
 |---|---|---|
+| 1 | `ladderRungOutrun` | *the prose landed rung '5a' on a beat whose own rung is '1c'* — because his fingers reached the edge of her suit |
+| 2 | `mustIncludeMissing` | *"What the act is, in plain words — his hand between her legs, the wet of her"* — because the prose had not gone far enough |
+| 3 | same | same |
+
+The contract itself contains the intensity-4 clauses (*"his hand between her legs"*, *"her fingers closed round the
+hard length of him"*, *"no fade and no cut away"*) — so attempt 1 is failed **for obeying the contract**, and
+attempts 2–3 are failed for a *different* clause the same contract contains. No draft can satisfy both.
+
+**New item: D-074** — the contract text is chosen by the plan's intensity (`rung = 4`) while the verifier judges
+against the act's ladder code (`1c`). One source of truth is needed; the acceptance is that a beat's contract can
+never contain a clause its own verifier rejects.
+
+**Assessment:** the prose is in bounds and well staged; the engine's two rungs make the beat impossible. This is
+the clearest case in the whole audit of a beat failing for the engine's contradiction rather than the writing.
+**Operator review of beats 8–9 (the repetition).**
+
+The two beats are the same beat. Same place (hot tub), same pair, same shape — the husband nearby, the two of them
+close because they are alone, the husband returning or almost returning — and the clock gives them **17 + 34 = 51
+minutes** for a conversation, a near-kiss and a kiss. It reads as five minutes, and the second beat feels like the
+first.
+
+The prose itself says so: Dean's private at beat 9 — *"Ken's gone twice now and come back twice, and the third
+time he won't."* A character is commenting on a repetition the engine produced.
+
+Logged as **D-075**: a place/scene budget (no two consecutive beats in the same place with the same pair and the
+same interruption), beat duration derived from the prose (D-006), and no consecutive near-misses.
+
+Also found while checking: at beat 9 the facts record `moved{Dean → game-room}` and `moved{Becky → garden}` while
+the close has them both still in the tub — *"Not here," she said, and her hand… found him hard under the water*.
+D-029/D-001 recurrence.
+|---
+
+### Beat 10 — `world.movement.wife-garden` (garden, 175–200) — the breath beat
+
+`attempts=1, pass=true`, 2,350 chars (**~250 words**), bound **Becky alone**. Facts: `joined-activity`,
+`left-activity`, `scene-beat`, `theme-window`, `moved`.
+
+**The contract is delivered exactly:** *"She leaves the room she was in and goes out into the garden for the air:
+show the leaving and the cold outside, and that nobody follows her out at once."* She crosses the flagstones in a
+towel, the cold hits the wet of her shoulders, the garden door stays shut, and the footsteps go *away* toward the
+house. The solo private is in the right POV and is the best line of the beat:
+
+> *"I came out here to be followed, and nobody came. That should sting more than it does — but the cold on my skin
+> is honest, and I want one more minute of it before I have to decide what kind of night this is."*
+
+| item | status | evidence |
+|---|---|---|
+| the act | delivered | leaving, cold, nobody follows; a genuine breath after the near-miss |
+| **D-073** POV | clean | one panel, Becky's own voice |
+| rotation | working | solo beat, no pair, no husband — the cast breathes |
+| **length** | **passes** | ~250 words inside its own target 200–400, accepted on attempt 1 — the short path is not punished |
+| **D-006** time | **worse evidence** | **25 minutes** of clock for a walk to a fountain and three minutes of standing still |
+
+**Assessment:** a good, quiet beat that does what a movement act should — changes the room, gives the character a
+private moment, and lets the night breathe. It also sharpens D-006: this is the clearest case of an advance with
+nothing to justify it (the prose stages perhaps three minutes; the clock gives twenty-five).
+**Continuity check against beats 8–9 (operator prompt — my earlier read was in isolation).**
+
+The beat satisfies its own contract but **contradicts the previous beat's close**, which I had not checked:
+
+| beat | last line / fact |
+|---|---|
+| 9 close | *"…she turned and went along the boards toward the far gate with her towel clutched against her… and she did not look back to see if he followed, because the water running off her legs and the gravel under her feet and **the sound of his steps behind her on the boards** told her everything she needed."* |
+| 9 facts | `moved{Dean → game-room}`, `moved{Becky → garden}` — **the journal says Dean went to the game room**, while the close has him following her out |
+| 10 opening | *"Behind her the garden door stayed shut. **Nobody came out after her.**"* |
+| 10 facts | `moved{Becky → garden}`; the footsteps at the end go *away* toward the house |
+
+So the reader is told in one beat that he is behind her, and in the next that nobody followed — with no bridge. Either
+he followed as far as the trellis and stopped, or she told him not to, and the beat must say so. **D-076** is the
+guard for this: a beat must reconcile with the previous beat's close (who was where, who was following whom), and
+the journal's movement facts must agree with the close they came from (D-029 recurrence at beat 9).
+|---|
 | **A4 / D-040** never publish a failed opening | **FIXED for this beat** | `attempts=4, pass=1`; the beat committed only when it passed. (Beat 3 still committed with `pass=0` — see below.) |
 | **A3 / D-017** band | **working** | attempts 1–3 missed the floor (785, ~820, 831 words); attempt 4 passed. The repair **grew** the prose instead of shrinking it — the opposite of the old behaviour |
 | **A1 / D-016** | **FIXED** | no belief header |

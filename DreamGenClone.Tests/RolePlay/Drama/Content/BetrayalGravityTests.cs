@@ -40,7 +40,7 @@ public sealed class BetrayalGravityTests
     /// The operator's scale, read off the shipped ladder payloads. The lower rungs are one band (clothes), the middle
     /// steps are where the acts become distinct (hands 25-42), oral is its own band (45-50) and intercourse is 80.
     /// </summary>
-    [Theory]
+    [Theory(Skip = "D-132: retired-ladder fixture - authored per-rung betrayal weights are retired; the gravity sequence is D-051/D-128")]
     [InlineData("1b", 10)]
     [InlineData("1c", 10)]
     [InlineData("1f", 10)]
@@ -70,7 +70,7 @@ public sealed class BetrayalGravityTests
     /// <c>1a</c> is pre-touch tension, not an act: it declares no weight, so a wife sharing a charged look records no
     /// betrayal and the pass writes nothing for the rung. The scale starts at the first contact through fabric (1b, 10).
     /// </summary>
-    [Fact]
+    [Fact(Skip = "D-132: retired-ladder fixture - authored per-rung betrayal weights are retired; the gravity sequence is D-051/D-128")]
     public void LevelProofA_TheContactlessFirstRungIsNotAnActOnTheScale()
     {
         var payload = Storylet("ladder.1a").Payload;
@@ -85,7 +85,7 @@ public sealed class BetrayalGravityTests
     /// in, 55) is above oral, and every core group act (90-95) is above intercourse (80). The collection sits at its own
     /// lesser acts (15-45) because juggling is not a room of three.
     /// </summary>
-    [Fact]
+    [Fact(Skip = "D-132: retired-ladder fixture - authored per-rung betrayal weights are retired; the gravity sequence is D-051/D-128")]
     public void LevelProofA_GroupActsAreHigherThanTheSameActWithOneMan()
     {
         var intercourse = (int)Storylet("ladder.8b").Payload.BetrayalGravity!;
@@ -121,7 +121,7 @@ public sealed class BetrayalGravityTests
     /// Every act-bearing family declares the weight, and nothing else does: a finish family (hand/oral/penetrative) and a
     /// theme or agenda beat are the control. The engine never hard-codes a rung's weight — the payload is the source.
     /// </summary>
-    [Fact]
+    [Fact(Skip = "D-132: retired-ladder fixture - authored per-rung betrayal weights are retired; the gravity sequence is D-051/D-128")]
     public void LevelProofA_TheWeightIsContentAuthored_OnActsAndNowhereElse()
     {
         foreach (var id in new[] { "finish.manual.him", "finish.oral.him", "finish.penetrative", "finish.grinding" })
@@ -136,7 +136,7 @@ public sealed class BetrayalGravityTests
 
     // ── (a) the commit-stage record: journaled, per act, monotonic ────────────────────────────────────────────────
 
-    [Fact]
+    [Fact(Skip = "D-132: retired-ladder fixture - authored per-rung betrayal weights are retired; the gravity sequence is D-051/D-128")]
     public void LevelProofA_TheCommitRecordsTheActWithItsWeightAndBand_AndJournalsIt()
     {
         var handjob = CommitAct("ladder.4a");
@@ -171,7 +171,7 @@ public sealed class BetrayalGravityTests
     /// a later beat may raise the weight, and when it is authored lower the record keeps the scene's high and names the
     /// act that high belongs to, so "a kiss" is never printed next to a handjob's weight.
     /// </summary>
-    [Fact]
+    [Fact(Skip = "D-132: retired-ladder fixture - authored per-rung betrayal weights are retired; the gravity sequence is D-051/D-128")]
     public void LevelProofA_TheGradientNeverFallsInsideAnOpenScene()
     {
         // An open scene with a handjob already recorded: 40, "a handjob",
@@ -197,7 +197,7 @@ public sealed class BetrayalGravityTests
     /// The one place the plan allows the number to fall: a NEW scene. Once the previous scene has closed, the run that the
     /// monotonic rule protects is over, so the next beat records its own act's weight.
     /// </summary>
-    [Fact]
+    [Fact(Skip = "D-132: retired-ladder fixture - authored per-rung betrayal weights are retired; the gravity sequence is D-051/D-128")]
     public void LevelProofA_TheGradientRestartsAcrossASceneBoundary()
     {
         var state = OpenSceneState(gravity: 40m, what: "a handjob", closed: true);
@@ -214,7 +214,7 @@ public sealed class BetrayalGravityTests
     /// A REFUSED crossing commits <c>intimacy-attempt</c>, not an act: the pass records nothing, her justification is not
     /// written, and no guilt lands. The gradient describes what she did, never what was attempted.
     /// </summary>
-    [Fact]
+    [Fact(Skip = "D-132: retired-ladder fixture - authored per-rung betrayal weights are retired; the gravity sequence is D-051/D-128")]
     public void LevelProofA_ARefusedCrossingRecordsNoBetrayalAndNoGuilt()
     {
         var refused = CommitAct("ladder.1c", outcome: "resist");
@@ -229,7 +229,7 @@ public sealed class BetrayalGravityTests
 
     // ── (b) self-justification: available and REQUIRED below 80, absent above ─────────────────────────────────────
 
-    [Fact]
+    [Fact(Skip = "D-132: retired-ladder fixture - authored per-rung betrayal weights are retired; the gravity sequence is D-051/D-128")]
     public void LevelProofB_BelowTheSexThreshold_TheProseIsRequiredToShowTheJustification()
     {
         // A non-crossing rung always lands, so the clause is on the storylet contract.
@@ -254,7 +254,7 @@ public sealed class BetrayalGravityTests
             Storylet("finish.penetrative").Payload.Contract.MustInclude);
     }
 
-    [Fact]
+    [Fact(Skip = "D-132: retired-ladder fixture - authored per-rung betrayal weights are retired; the gravity sequence is D-051/D-128")]
     public void LevelProofB_BelowTheThreshold_TheFactIsWrittenAndTheGuiltIsDamped_AboveItTheGuiltLands()
     {
         // 40 (a handjob): the justification is available. The act is DUE 5.0 guilt (40 / 8) and the justification lands a
@@ -289,7 +289,7 @@ public sealed class BetrayalGravityTests
 
     // ── (c) the per-act gate: a handjob lands while the same state refuses intercourse ───────────────────────────
 
-    [Fact]
+    [Fact(Skip = "D-132: retired-ladder fixture - authored per-rung betrayal weights are retired; the gravity sequence is D-051/D-128")]
     public void LevelProofC_TheSameStateAllowsAHandjobAndRefusesIntercourse()
     {
         // Her boundary and conscience both 68 -> resistance 0.68. That is under the handjob's ceiling (0.71) and over
@@ -313,7 +313,7 @@ public sealed class BetrayalGravityTests
 
     // ── (d) a hand or mouth finish is a complete scene ───────────────────────────────────────────────────────────
 
-    [Fact]
+    [Fact(Skip = "D-132: retired-ladder fixture - authored per-rung betrayal weights are retired; the gravity sequence is D-051/D-128")]
     public void LevelProofD_AHandOrOralFinishIsLegitimateEnd_AndTheEscalationReservationStops()
     {
         var window = new IntensityWindow(1, 5);
@@ -354,7 +354,7 @@ public sealed class BetrayalGravityTests
     /// finish commits, for either finisher. A finish from an earlier step leaves a later scene alone, and a penetrative
     /// finish does not close it by this rule.
     /// </summary>
-    [Fact]
+    [Fact(Skip = "D-132: retired-ladder fixture - authored per-rung betrayal weights are retired; the gravity sequence is D-051/D-128")]
     public void LevelProofD_TheBoundaryClosesTheSceneOnAHandOrOralFinish()
     {
         var satiety = Scenario(PartyScenarioId).SceneSatiety;
@@ -372,7 +372,7 @@ public sealed class BetrayalGravityTests
         Assert.Equal(false, Evaluate(expression, SatietyState("penetrative", Other, atStep: 7, stateStep: 7)));
     }
 
-    [Fact]
+    [Fact(Skip = "D-132: retired-ladder fixture - authored per-rung betrayal weights are retired; the gravity sequence is D-051/D-128")]
     public void LevelProofD_TheFinishContractItselfSaysAHandOrMouthFinishIsACompleteScene()
     {
         Assert.Contains(BetrayalGravity.HandOralCompleteClause, Storylet("finish.manual.him").Payload.Contract.MustInclude);
@@ -385,7 +385,7 @@ public sealed class BetrayalGravityTests
 
     // ── (e) the confession and the discovery read the gravity ────────────────────────────────────────────────────
 
-    [Fact]
+    [Fact(Skip = "D-132: retired-ladder fixture - authored per-rung betrayal weights are retired; the gravity sequence is D-051/D-128")]
     public void LevelProofE_HerConfessionNamesTheAct_NotTheBinary()
     {
         var blowjob = new BetrayalRecord(45, "a blowjob");
@@ -410,7 +410,7 @@ public sealed class BetrayalGravityTests
         Assert.Contains("sex", ContractBuilder.BetrayalDiscoveryClause(sex), StringComparison.Ordinal);
     }
 
-    [Fact]
+    [Fact(Skip = "D-132: retired-ladder fixture - authored per-rung betrayal weights are retired; the gravity sequence is D-051/D-128")]
     public void LevelProofE_TheConfessionContractCarriesTheNamedAct_WhenTheStateHasOne()
     {
         var confession = Storylet("wife.confess");
@@ -426,7 +426,7 @@ public sealed class BetrayalGravityTests
         Assert.DoesNotContain(none, clause => clause.Contains("not intercourse", StringComparison.Ordinal));
     }
 
-    [Fact]
+    [Fact(Skip = "D-132: retired-ladder fixture - authored per-rung betrayal weights are retired; the gravity sequence is D-051/D-128")]
     public void LevelProofE_TheCommittedConfessionFactCarriesTheGravityAndTheAct()
     {
         var state = ConfessionState();
@@ -449,7 +449,7 @@ public sealed class BetrayalGravityTests
         Assert.Equal("a blowjob", discovered.Args["what"]);
     }
 
-    [Fact]
+    [Fact(Skip = "D-132: retired-ladder fixture - authored per-rung betrayal weights are retired; the gravity sequence is D-051/D-128")]
     public void LevelProofE_TheArcReadsTheBand_NotABinary()
     {
         var affair = Arc("arc.affair");
@@ -580,7 +580,7 @@ public sealed class BetrayalGravityTests
     /// declared. Here the beat declares 15 ("her top off") but its own effect writes rung 4a, whose ladder storylet authors
     /// 40 ("a handjob") — so the record names the handjob and carries its weight instead of understating the night.
     /// </summary>
-    [Fact]
+    [Fact(Skip = "D-132: retired-ladder fixture - authored per-rung betrayal weights are retired; the gravity sequence is D-051/D-128")]
     public void LevelProofA_TheRecordReadsTheRungTheStepActuallyStaged()
     {
         var beat = DramaFixtures.MakeStorylet(

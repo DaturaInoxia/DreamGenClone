@@ -324,7 +324,8 @@ public sealed class StateCommitterTests
         StepPlan? plan = null,
         IReadOnlyList<ResolvedNoticing>? noticing = null,
         string sceneLocationId = DramaFixtures.LivingRoom,
-        IReadOnlyList<Fact>? proseFacts = null)
+        IReadOnlyList<Fact>? proseFacts = null,
+        bool verified = true)
     {
         var resolved = storylet ?? Storylet();
         var resolvedPlan = plan ?? DramaFixtures.Plan("ladder.2b", checks: [Crossed()]);
@@ -347,7 +348,8 @@ public sealed class StateCommitterTests
             DramaFixtures.LocationMap(),
             new RecentBeatWindow(0m, new HashSet<string>(StringComparer.Ordinal)),
             sceneLocationId,
-            DramaFixtures.FactIds()),
+            DramaFixtures.FactIds(),
+            Verified: verified),
             proseFacts ?? []);
     }
 
@@ -430,4 +432,73 @@ public sealed class StateCommitterTests
                 ],
                 false,
                 "test fact"));
+
+    /// <summary>
+    /// D-122 change 4 (2026-11-28): THE RUNG IS EARNED, NOT ASSUMED. A beat whose last attempt did not verify writes no
+    /// intimacy-step - the page happened, the rung did not - and every other effect of the beat still applies. A verified beat
+    /// writes its own code. Without this the failed beat anchors the chain at the act's low code, which is why the sequence
+    /// repeated instead of climbing (session 65f7ef4d).
+    /// </summary>
+    [Fact]
+    public void Commit_DoesNotWriteTheRung_WhenTheLastAttemptDidNotVerify()
+    {
+        var failed = Commit(verified: false);
+
+        Assert.DoesNotContain(failed.NewFacts, fact => fact.FactTypeId == "intimacy-step");
+        // The page still happened: the beat's other effects apply (the storylet-level attention delta commits as usual).
+        Assert.Equal(55m, failed.State.Agents["becky"].Dims["need.attention"]);
+        Assert.Contains(failed.Steps, step => step.Stage == "effects" && step.Detail.StartsWith("rung-not-verified", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Commit_WritesItsOwnCode_WhenTheLastAttemptVerified()
+    {
+        var passed = Commit(verified: true);
+
+        var rung = Assert.Single(passed.NewFacts.Where(fact => fact.FactTypeId == "intimacy-step"));
+        Assert.Equal("2b", rung.Args["code"]);
+    }
+
+    /// <summary>
+    /// D-122 change 4 (2026-11-28, operator): FINISH-IN-ACT IS THE EARNED EVENT. An unverified beat writes no rung, but a beat that
+    /// lands the FINISH must still record it - the finish is the event, and skipping it would strand the closure. This is the
+    /// finish-in-act shape: the rung is skipped, the finish applies.
+    /// </summary>
+    [Fact]
+    public void Commit_SkipsTheRungButKeepsTheFinish_OnAnUnverifiedFinishInActBeat()
+    {
+        var storylet = Storylet(
+            effects:
+            [
+                "fact('intimacy-step', {a: wife, b: other, code: '8g'}, channel: 'Private')",
+                "fact('finish', {a: other, b: wife, act: 'intercourse', position: 'Pounding'}, channel: 'Public')",
+            ],
+            checks: []);
+
+        var result = Commit(
+            storylet: storylet,
+            plan: DramaFixtures.Plan("ladder.2b", checks: []),
+            factTypes: [IntimacyStepFactType(), FinishFactType()],
+            verified: false);
+
+        Assert.DoesNotContain(result.NewFacts, fact => fact.FactTypeId == "intimacy-step");
+        Assert.Contains(result.NewFacts, fact => fact.FactTypeId == "finish");
+    }
+
+    private static FactTypeEntry FinishFactType()
+        => new("finish", new FactType(
+            Category: FactCategory.Texture,
+            Observability: FactObservability.Observable,
+            OutcomeClass: OutcomeClass.Crossing,
+            Args:
+            [
+                new FactArg("a", FactArgType.Agent, true),
+                new FactArg("b", FactArgType.Agent, true),
+                new FactArg("act", FactArgType.Tag, false),
+                new FactArg("position", FactArgType.Tag, false),
+            ],
+            Effects: [],
+            Influence: [],
+            MilestoneCandidate: false,
+            ExtractionHint: string.Empty));
 }

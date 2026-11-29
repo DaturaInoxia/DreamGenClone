@@ -115,14 +115,33 @@ public sealed record NightVerdictView(
 }
 
 /// <summary>
-/// ONE COMMITTED BEAT of the operator's night view: the beat number, its kind, the clock it ended at, and the two records
-/// that were invisible before — the theme reading and the timetable reading (the live arenas, the chooser's verdict or the
-/// explicit no-decision record). The transcript beside it keeps the prose; this block is the engine's decision.
+/// ONE BEAT'S TIME (TIME-SYSTEM-DESIGN section 4.1, D-006 Phase A): the elapsed minutes the journal row recorded
+/// (<c>clockStart..clockEnd</c>) and the plan's own time record — the band it was chosen inside, the source, any cue and
+/// any declared skip. The elapsed comes from the ROW (the journal's fact); the record only explains it, so an older plan
+/// with no time record still shows its minutes and says the source was not recorded.
+/// </summary>
+public sealed record NightTimeView(int ElapsedMinutes, BeatTime? Record)
+{
+    /// <summary>
+    /// The one display line: <c>+17 min (draw 15-40)</c> for a recorded beat, <c>+17 min (unrecorded source)</c> for a plan
+    /// written before the record existed.
+    /// </summary>
+    public string Line => Record is null
+        ? "+" + ElapsedMinutes.ToString(CultureInfo.InvariantCulture) + " min (unrecorded source)"
+        : Record.Describe(ElapsedMinutes);
+}
+
+/// <summary>
+/// ONE COMMITTED BEAT of the operator's night view: the beat number, its kind, the clock it ended at, the time it took and
+/// why, and the two records that were invisible before — the theme reading and the timetable reading (the live arenas, the
+/// chooser's verdict or the explicit no-decision record). The transcript beside it keeps the prose; this block is the
+/// engine's decision.
 /// </summary>
 public sealed record NightBeatView(
     int Beat,
     string Kind,
     string Clock,
+    NightTimeView Time,
     NightThemeView? Theme,
     IReadOnlyList<NightArenaView> Arenas,
     NightVerdictView? Verdict,
@@ -153,7 +172,15 @@ public sealed record DramaNightView(
     int Montages,
     int NoActivityDueBeats,
     IReadOnlyList<NightCountView> Verdicts,
-    IReadOnlyList<NightBeatView> BeatRows)
+    IReadOnlyList<NightBeatView> BeatRows,
+    /// <summary>
+    /// TIME-SYSTEM-DESIGN section 4.3 (D-006 Phase A): the night's own time ledger — the sum of the committed beats'
+    /// elapsed minutes and the fastest/slowest beat. Derived from the journal rows the board already reads, never from a
+    /// model or a re-selection.
+    /// </summary>
+    int TotalMinutes = 0,
+    int FastestMinutes = 0,
+    int SlowestMinutes = 0)
 {
     /// <summary>
     /// The theme summary line: <c>ignitions 1; acts 2 (stag-vixen 2); duds 1; exhausted 0; decayed 0; no-act refusals 0</c>.
@@ -197,6 +224,32 @@ public sealed record DramaNightView(
                 + "; deviated " + CountOf(counts, ArenaCard.VerdictLabel(ArenaVerdict.Deviate))
                 + "; no activity due " + NoActivityDueBeats.ToString(CultureInfo.InvariantCulture)
                 + "; montages " + Montages.ToString(CultureInfo.InvariantCulture);
+        }
+    }
+
+    /// <summary>
+    /// THE TIME LEDGER (TIME-SYSTEM-DESIGN section 4.3, D-006 Phase A): the night's total story time, the beat count, and
+    /// the extreme beats — <c>89 min over 3 beats; fastest 14, slowest 58</c>. It is the one line that makes "175 minutes
+    /// for a story that reads as an hour" visible on the operator's page instead of only in a table someone built by hand.
+    /// </summary>
+    public string TimeLedgerLine
+    {
+        get
+        {
+            if (Beats == 0)
+            {
+                return "no committed beat yet";
+            }
+
+            var beats = Beats == 1 ? "1 beat" : Beats.ToString(CultureInfo.InvariantCulture) + " beats";
+            var text = TotalMinutes.ToString(CultureInfo.InvariantCulture) + " min over " + beats;
+            if (Beats > 1)
+            {
+                text += "; fastest " + FastestMinutes.ToString(CultureInfo.InvariantCulture)
+                    + ", slowest " + SlowestMinutes.ToString(CultureInfo.InvariantCulture);
+            }
+
+            return text;
         }
     }
 
@@ -265,6 +318,10 @@ public static class DramaNightViewBuilder
         var refusals = 0;
         var montages = 0;
         var noActivityDue = 0;
+        // TIME-SYSTEM-DESIGN 4.3: the ledger's running terms.
+        var totalMinutes = 0;
+        var fastestMinutes = int.MaxValue;
+        var slowestMinutes = 0;
 
         foreach (var step in committedSteps)
         {
@@ -282,6 +339,19 @@ public static class DramaNightViewBuilder
             }
 
             var clockEnd = step.ClockEnd.Value;
+            // The elapsed is the ROW's own arithmetic (clockStart..clockEnd) — the journal's fact, not a re-derivation.
+            var elapsed = step.ClockStart is { } clockStart ? clockEnd - clockStart : plan.Time?.ElapsedMinutes ?? 0;
+            totalMinutes += elapsed;
+            if (elapsed < fastestMinutes)
+            {
+                fastestMinutes = elapsed;
+            }
+
+            if (elapsed > slowestMinutes)
+            {
+                slowestMinutes = elapsed;
+            }
+
             var theme = ThemeOf(plan);
             if (theme is not null)
             {
@@ -349,6 +419,7 @@ public static class DramaNightViewBuilder
                 step.StepIndex,
                 step.Kind.ToString(),
                 FormatClock(WorldAdvancer.InstantOf(timeframe, new WorldClock(clockEnd))),
+                new NightTimeView(elapsed, plan.Time),
                 theme,
                 ArenasOf(plan, labels),
                 verdict,
@@ -379,7 +450,10 @@ public static class DramaNightViewBuilder
             montages,
             noActivityDue,
             verdictViews,
-            rows);
+            rows,
+            totalMinutes,
+            rows.Count == 0 ? 0 : fastestMinutes,
+            slowestMinutes);
     }
 
     /// <summary>The theme reading of one beat, or null when the plan carries no ignition report at all.</summary>

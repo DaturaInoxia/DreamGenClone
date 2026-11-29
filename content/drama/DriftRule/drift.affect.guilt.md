@@ -13,5 +13,5 @@ Guilt fades slowly unless something reinforces it.
 
 ## Payload
 ```json
-{"owner":"Agent","applies":"true","perHour":["add(agent(self).affect.guilt, -0.5)"]}
+{"owner":"Agent","applies":"true","perHour":["add(agent(self).affect.guilt, -0.1)"]}
 ```

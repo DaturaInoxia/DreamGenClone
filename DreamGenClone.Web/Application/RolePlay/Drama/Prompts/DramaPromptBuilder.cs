@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using DreamGenClone.Domain.RolePlay.Drama;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
 using DreamGenClone.Domain.RolePlay.Drama.Journal;
@@ -29,6 +30,7 @@ public enum DramaPromptSection
     Frame,
     Self,
     Location,
+    Bodies,
     History,
     Beliefs,
     Contract,
@@ -113,6 +115,7 @@ public static class DramaPromptBuilder
     private const string SystemHeading = "SYSTEM";
     private const string SelfHeading = "SELF";
     private const string LocationHeading = "LOCATION AND PRESENT AGENTS";
+    private const string BodiesHeading = "BODIES IN THIS SCENE";
     private const string HistoryHeading = "PERCEIVED HISTORY";
     private const string BeliefsHeading = "RELEVANT BELIEFS";
     private const string ContractHeading = "CONTRACT";
@@ -155,6 +158,7 @@ public static class DramaPromptBuilder
 
         Add(sections, DramaPromptSection.Self, SelfHeading, SelfBody(request.View.Self), budgets);
         Add(sections, DramaPromptSection.Location, LocationHeading, LocationBody(request.View), budgets);
+        Add(sections, DramaPromptSection.Bodies, BodiesHeading, BodiesBody(request.View), budgets);
         Add(sections, DramaPromptSection.History, HistoryHeading, HistoryBody(request.View, budgets.History), budgets);
         Add(sections, DramaPromptSection.Beliefs, BeliefsHeading, BeliefsBody(request.View), budgets);
         Add(sections, DramaPromptSection.Contract, ContractHeading, ContractBody(request.Contract, request.Rung), budgets);
@@ -325,6 +329,7 @@ public static class DramaPromptBuilder
             DramaPromptSection.Frame => "frame",
             DramaPromptSection.Self => "self",
             DramaPromptSection.Location => "location",
+            DramaPromptSection.Bodies => "bodies",
             DramaPromptSection.History => "history",
             DramaPromptSection.Beliefs => "beliefs",
             DramaPromptSection.Contract => "contract",
@@ -346,6 +351,8 @@ public static class DramaPromptBuilder
             DramaPromptSection.Frame => budgets.Frame,
             DramaPromptSection.Self => budgets.Self,
             DramaPromptSection.Location => budgets.Location,
+            // D-123: the bodies block is short, one line per present character, and rides the location budget.
+            DramaPromptSection.Bodies => budgets.Location,
             DramaPromptSection.History => budgets.History,
             DramaPromptSection.Beliefs => budgets.Beliefs,
             DramaPromptSection.Contract => budgets.Contract,
@@ -561,6 +568,60 @@ public static class DramaPromptBuilder
         return body.ToString().TrimEnd();
     }
 
+    /// <summary>
+    /// D-123 (2026-11-28): THE BODIES IN THIS SCENE block. One line per present character, in words, from the body the cast
+    /// snapshot carries (projected at session creation from the profile's own strings). The self line falls back to the nearest
+    /// authored level of the seeded band when the profile is empty; a character with neither gets NO line, because the block's
+    /// job is to describe the bodies in the room, not to invent them. It never prints a number.
+    /// </summary>
+    private static string BodiesBody(ActorView view)
+    {
+        var body = new StringBuilder();
+
+        foreach (var member in view.Setup.Cast)
+        {
+            var isSelf = string.Equals(member.AgentId, view.AgentId, StringComparison.Ordinal);
+            var isPresent = isSelf
+                || view.Present.Any(present => string.Equals(present.AgentId, member.AgentId, StringComparison.Ordinal));
+            if (!isPresent)
+            {
+                continue;
+            }
+
+            var line = member.Body;
+            if (string.IsNullOrWhiteSpace(line) && isSelf)
+            {
+                line = SelfBandFallback(view);
+            }
+
+            if (string.IsNullOrWhiteSpace(line))
+            {
+                continue;
+            }
+
+            body.Append(isSelf ? "You (" : member.DisplayName + " (")
+                .Append(member.Role)
+                .Append("): ")
+                .AppendLine(line);
+        }
+
+        return body.ToString().TrimEnd();
+    }
+
+    private static string? SelfBandFallback(ActorView view)
+    {
+        var profileWords = new Dictionary<string, string?>(StringComparer.Ordinal);
+        var bands = new Dictionary<string, decimal>(StringComparer.Ordinal);
+        foreach (var (_, dimension) in CharacterBodyProjection.Lines)
+        {
+            if (view.Self.Dims.TryGetValue(dimension, out var value))
+            {
+                bands[dimension] = value;
+            }
+        }
+
+        return CharacterBodyProjection.Line(profileWords, bands);
+    }
     private static string LocationBody(ActorView view)
     {
         var body = new StringBuilder();

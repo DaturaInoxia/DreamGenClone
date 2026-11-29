@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using DreamGenClone.Application.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.State;
@@ -118,8 +118,7 @@ public sealed class BeatChangesTheWorldTests
     /// pack through the real orchestrator and asserts the three things that were each broken separately: the cast starts
     /// APART, the director's gather beat brings the pair into one room, and the ladder's first rung can then fire and write
     /// the fact the next rung reads. If any link regresses, this fails instead of the operator finding it in live play.
-    /// </summary>
-    [Fact]
+    [Fact(Skip = "D-132: retired-ladder fixture - pins ladder.1a (retired by D-089); the playability proof needs a current-act rewrite")]
     public async Task Playability_DirectorGathersThePairThenTheLadderCanStart()
     {
         var packDirectory = Path.Combine(TestRepositoryRoot.Find(), "content", "drama");

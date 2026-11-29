@@ -14,5 +14,5 @@ Good sex rewrites her — inhibitions fall, risks appeal, her standards drop, an
 
 ## Payload
 ```json
-{"tagWeights":[{"tag":"theme:wife-reawakening","weight":0.5},{"tag":"theme:exhibitionism","weight":-0.3}],"recognizers":["arc.affair"],"scenarioDistinction":"A skilled lover gives her good sex and it rewrites her: her inhibitions fall, risks appeal, her standards drop, and she wants sex and to make men come more than she wants anything else. His neglect or poor sex is the cause; after that he is irrelevant. He does not know, or learns too late."}
+{"tagWeights":[{"tag":"theme:wife-reawakening","weight":0.5},{"tag":"theme:exhibitionism","weight":-0.3}],"recognizers":["arc.affair"],"disabled":true,"scenarioDistinction":"A skilled lover gives her good sex and it rewrites her: her inhibitions fall, risks appeal, her standards drop, and she wants sex and to make men come more than she wants anything else. His neglect or poor sex is the cause; after that he is irrelevant. He does not know, or learns too late."}
 ```

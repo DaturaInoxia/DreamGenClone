@@ -7,6 +7,9 @@
     <summary>
         <span class="fw-semibold">Beat @Beat.Beat</span>
         <span class="text-muted">@Beat.Kind · @Beat.Clock</span>
+        @* TIME-SYSTEM-DESIGN 4.1 (D-006): how long the beat took, and the source that decided it. A jump must never be
+           silent, so this badge sits on the summary line where the clock is read. *@
+        <span class="badge text-bg-light ms-1" data-beat-time>@Beat.Time.Line</span>
         @if (Beat.Verdict is { } badge)
         {
             <span class="badge text-bg-secondary ms-1" data-beat-verdict="@badge.Verdict">@badge.Verdict</span>

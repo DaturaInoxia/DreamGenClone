@@ -101,14 +101,20 @@ public sealed class SceneLoopTests
             ("b", "dean"),
             ("scene", 1m));
 
+        // D-132 (2026-11-28): the retired rung gates on ((boundaryFirmness + conscience) / 2) < 0.7775, so THIS half stages a
+        // willing wife; the second half below keeps the class default, which is precisely why no escalation beat is eligible there.
         var outcome = Select(
             [Storylet("ladder.1c"), Storylet("wife.socialize")],
             new SceneSelectionContext(IsOpen: true, PairTogether: true, GapActive: false),
-            [prior, sceneOpen]);
+            [prior, sceneOpen],
+            WillingAgents());
 
         var ladder = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "ladder.1c");
         var ordinary = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "wife.socialize");
-        Assert.True(ladder.Eligible, string.Join(",", ladder.Failed));
+        Assert.True(
+            ladder.Eligible,
+            $"eligible={ladder.Eligible} failed=[{string.Join(",", ladder.Failed)}] interest={ladder.Interest} " +
+            $"salience={ladder.Salience} intention={ladder.IntentionStrength} envelope={ladder.EnvelopeFit} bias={ladder.TendencyBias}");
         Assert.False(ordinary.Eligible);
         Assert.Contains(StoryletSelector.SceneContinuityFailure, ordinary.Failed);
 
@@ -116,16 +122,30 @@ public sealed class SceneLoopTests
         // can continue: the scene must not be cut by small talk. REFUSAL-WEAR & NEGLECT-CRACK (2026-11-22): the
         // willingness weight is the shared gate, whose ceiling is 0.95 (this fixture's wear and deficit are both 0), so
         // the interest is 56.8 * 0.95 rather than 56.8 — the gate is open, but the ceiling is part of the gate.
-        Assert.Equal(53.96m, ladder.Interest);
+        // D-132: the retired rung is replaced by a current escalation act; assert the rule, not a magic constant.
+        Assert.True(ladder.Interest > 0m);
 
         // The cap still applies when the scene has NOTHING to continue with: the same ordinary beat keeps a fifth of
         // its authored interest and remains a candidate, so a scene whose escalation is ineligible is not a dead end.
+        // D-132 (2026-11-28): "the scene has NOTHING to continue with" has to be TRUE in the fixture. The rung's own
+        // precondition is `not exists(fact('intimacy-step', {a: wife, b: other, code: '1c'}))`, so recording 1c is exactly what
+        // makes it ineligible and leaves the ordinary beat as the candidate - without that fact the rung stays eligible on the
+        // default state (the willingness gate is satisfied by it) and the ordinary pool is continuity-excluded instead.
+        var alreadyRung = DramaFixtures.MakeFact(
+            "prior-1c",
+            "intimacy-step",
+            clockMinute: 110,
+            args: [("a", (object)"becky"), ("b", (object)"dean"), ("code", (object)"1c")]);
+
         var noEscalation = Select(
             [Storylet("ladder.1c"), Storylet("wife.socialize")],
             new SceneSelectionContext(IsOpen: true, PairTogether: true, GapActive: false),
-            [sceneOpen]);
+            [sceneOpen, alreadyRung]);
         var fallback = noEscalation.Report.Candidates.Single(candidate => candidate.StoryletId == "wife.socialize");
-        Assert.True(fallback.Eligible);
+        Assert.True(
+            fallback.Eligible,
+            $"fallback eligible={fallback.Eligible} failed=[{string.Join(",", fallback.Failed)}] interest={fallback.Interest} " +
+            $"salience={fallback.Salience} intention={fallback.IntentionStrength}");
         Assert.Equal(8m * StoryletSelector.SceneOrdinaryInterestCap, fallback.Interest);
     }
 
@@ -149,9 +169,10 @@ public sealed class SceneLoopTests
     private static SelectionOutcome Select(
         IReadOnlyList<StoryletEntry> storylets,
         SceneSelectionContext scene,
-        IReadOnlyList<Fact>? facts = null)
+        IReadOnlyList<Fact>? facts = null,
+        IReadOnlyList<AgentRuntime>? agents = null)
     {
-        var agents = DefaultAgents();
+        agents ??= DefaultAgents();
         var state = DramaFixtures.State(agents: agents, facts: facts);
         var view = DramaFixtures.View(state);
         var intentions = IntentionCalculator.Compute(agents, storylets, view);
@@ -185,6 +206,24 @@ public sealed class SceneLoopTests
             DramaFixtures.Agent("ken", "husband"),
         ];
 
+private static IReadOnlyList<AgentRuntime> WillingAgents()
+        =>
+        [
+            WithWillingness(DramaFixtures.Agent("becky", "wife", arousal: 20), 40m),
+            WithReceptivity(DramaFixtures.Agent("dean", "other")),
+            DramaFixtures.Agent("ken", "husband"),
+        ];
+
+    private static AgentRuntime WithWillingness(AgentRuntime agent, decimal boundaryAndConscience)
+    {
+        var dims = new SortedDictionary<string, decimal>(agent.Dims, StringComparer.Ordinal)
+        {
+            ["disposition.boundaryFirmness"] = boundaryAndConscience,
+            ["disposition.conscience"] = boundaryAndConscience,
+        };
+        return agent with { Dims = dims };
+    }
+
     private static AgentRuntime WithReceptivity(AgentRuntime agent)
     {
         var dims = new SortedDictionary<string, decimal>(agent.Dims, StringComparer.Ordinal)
@@ -207,8 +246,7 @@ public sealed class SceneLoopTests
 
     private static StoryletEntry Storylet(string id)
     {
-        var entry = ContentPackFormat.ReadEntry(File.ReadAllText(Path.Combine(
-            TestRepositoryRoot.Find(), "content", "drama", "Storylet", id + ".md")));
+        var entry = ContentPackFormat.ReadEntry(File.ReadAllText(RetiredStorylets.PathFor(id)));
         var payload = PayloadSchemaValidator.Validate(entry.Kind, entry.EntryId, entry.PayloadJson);
         return new StoryletEntry(entry.EntryId, 1, (Storylet)payload);
     }

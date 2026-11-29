@@ -100,7 +100,18 @@ public sealed class DramaGenesisService
         // B-193 8.2: a preset chosen on the session-creation step is the session's configuration, so the draft the next
         // step shows is built from it. The repair re-derives the preset-drawn stats exactly as a review-screen preset
         // change does, so the values previewed after creation are the values step 0 will carry.
+        var beforeOverrides = draft;
         draft = ApplyPresetOverrides(snapshot.Input, draft, settings);
+        if (!ReferenceEquals(beforeOverrides, draft))
+        {
+            // D-064: a preset override re-samples the preset-drawn dimensions, so the affect seeds have to run again or the
+            // session starts with affect derived from a cast it no longer has (measured: libido 47.67 at seed time, 81.34 at
+            // play). The seed's own agents are the input; the rules and their provenance are the same ones.
+            draft = draft with
+            {
+                Seed = GenesisDraftBuilder.ReapplyAffectSeeds(snapshot.Input, draft.Seed),
+            };
+        }
 
         var stepId = GenesisStepId(sessionId);
         var request = new DramaGenesisProposalRequest(
@@ -278,6 +289,65 @@ public sealed class DramaGenesisService
                 snapshot.Input,
                 seed,
                 DeserializeSeed(existing.SeedJson, sessionId));
+
+            // D-064 (2026-11-26): the re-derivation above re-samples the preset-drawn dimensions, so an affect seed that was
+            // derived from those dimensions is now derived from values the agent no longer has (measured: libido 47.67 at seed
+            // time, 81.34 at play). Re-apply the affect seeds to the re-derived values.
+            seed = GenesisDraftBuilder.ReapplyAffectSeeds(snapshot.Input, seed);
+        }
+        else
+        {
+            // D-064 (2026-11-26): the same rule when the operator edits a DIMENSION directly (the review screen allows it, and
+            // the measured crossover suite pins a cast that way). An affect seed derived from libido/receptivity/attachment is
+            // stale the moment one of those changes, so it is re-applied - except for an affect dimension the edit set itself,
+            // which is the operator's explicit choice and is kept.
+            var previous = DeserializeSeed(existing.SeedJson, sessionId);
+            var explicitlyEdited = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var agent in seed.Agents)
+            {
+                var before = previous.Agents.FirstOrDefault(candidate => candidate.AgentId == agent.AgentId);
+                if (before is null)
+                {
+                    continue;
+                }
+
+                foreach (var pair in agent.Dimensions)
+                {
+                    if (pair.Key.StartsWith("affect.", StringComparison.Ordinal)
+                        && (!before.Dimensions.TryGetValue(pair.Key, out var oldValue) || oldValue != pair.Value))
+                    {
+                        explicitlyEdited.Add(agent.AgentId + "|" + pair.Key);
+                    }
+                }
+            }
+
+            seed = GenesisDraftBuilder.ReapplyAffectSeeds(snapshot.Input, seed);
+            if (explicitlyEdited.Count > 0)
+            {
+                var restored = new List<AgentSeed>(seed.Agents.Count);
+                foreach (var agent in seed.Agents)
+                {
+                    var before = previous.Agents.FirstOrDefault(candidate => candidate.AgentId == agent.AgentId);
+                    if (before is null)
+                    {
+                        restored.Add(agent);
+                        continue;
+                    }
+
+                    var dimensions = new SortedDictionary<string, decimal>(agent.Dimensions, StringComparer.Ordinal);
+                    foreach (var pair in before.Dimensions)
+                    {
+                        if (explicitlyEdited.Contains(agent.AgentId + "|" + pair.Key))
+                        {
+                            dimensions[pair.Key] = pair.Value;
+                        }
+                    }
+
+                    restored.Add(agent with { Dimensions = dimensions });
+                }
+
+                seed = seed with { Agents = restored };
+            }
         }
 
         GenesisValidator.Validate(snapshot.Input, seed, allowOpenPairs: true);

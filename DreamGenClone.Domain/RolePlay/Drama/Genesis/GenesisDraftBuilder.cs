@@ -711,6 +711,42 @@ public static class GenesisDraftBuilder
 
     // --- step 5: need / affect start values. ---
 
+    /// <summary>
+    /// D-064 (2026-11-26): SEED AFFECT FROM THE FINAL DIMENSIONS, NOT THE PRE-PRESET ONES. Measured: the arousal rule read
+    /// libido 47.67 at seed time and the session ran with 81.34, because a preset override re-samples the preset-drawn
+    /// dimensions AFTER the seed rules have run - so an affect value derived from disposition was derived from a cast that no
+    /// longer exists. This re-applies the affect seeds to the seed's own agents, and the caller runs it once the preset
+    /// re-derivation is finished.
+    /// </summary>
+    public static GenesisSeed ReapplyAffectSeeds(GenesisInput input, GenesisSeed seed)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        ArgumentNullException.ThrowIfNull(seed);
+
+        var agents = new SortedDictionary<string, AgentSeed>(StringComparer.Ordinal);
+        foreach (var agent in seed.Agents)
+        {
+            agents[agent.AgentId] = agent;
+        }
+
+        var celState = new GenesisCelState(input.Setup, input.Session);
+        foreach (var pair in agents)
+        {
+            celState.Agents[pair.Key] = pair.Value;
+        }
+
+        var provenance = new SortedDictionary<string, GenesisProvenance>(seed.Provenance, StringComparer.Ordinal);
+        ApplySeedRules(input, agents, celState, provenance, GenesisRuleKind.AffectSeed);
+
+        var ordered = new List<AgentSeed>(seed.Agents.Count);
+        foreach (var agent in seed.Agents)
+        {
+            ordered.Add(agents[agent.AgentId]);
+        }
+
+        return seed with { Agents = ordered, Provenance = provenance };
+    }
+
     private static void ApplySeedRules(
         GenesisInput input,
         SortedDictionary<string, AgentSeed> agents,

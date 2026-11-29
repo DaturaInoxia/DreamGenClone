@@ -229,6 +229,10 @@ internal static class DramaFixtures
                 // REFUSAL-WEAR (2026-11-22): the pair's wear exists on every fixture dyad (the gate reads it) and is 0,
                 // so no fixture's gate moves until a test writes a refusal.
                 ["refusalWear"] = 0m,
+                // D-079 (2026-11-26): the acceptance formula reads the pair's concealment as its exposure term, so every fixture
+                // dyad carries it. 50 is neutral: half-hidden, which neither adds nor removes pressure on its own.
+                ["concealment"] = 50m,
+                ["opportunity"] = 50m,
             });
 
     internal static CoupleRuntime Couple(string a, string b, decimal frequency = 30m)

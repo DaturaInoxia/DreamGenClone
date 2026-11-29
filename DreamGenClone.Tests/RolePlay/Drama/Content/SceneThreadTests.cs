@@ -505,8 +505,7 @@ public sealed class SceneThreadTests
 
     private static StoryletEntry LoadStorylet(string entryId)
     {
-        var entry = ContentPackFormat.ReadEntry(File.ReadAllText(Path.Combine(
-            TestRepositoryRoot.Find(), "content", "drama", "Storylet", entryId + ".md")));
+        var entry = ContentPackFormat.ReadEntry(File.ReadAllText(RetiredStorylets.PathFor(entryId)));
         var payload = PayloadSchemaValidator.Validate(entry.Kind, entry.EntryId, entry.PayloadJson);
         return new StoryletEntry(entry.EntryId, 1, Assert.IsType<Storylet>(payload));
     }

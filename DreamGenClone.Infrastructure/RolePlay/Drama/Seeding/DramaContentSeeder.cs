@@ -79,6 +79,13 @@ public sealed class DramaContentSeeder
         var manifest = ContentPackFormat.ReadManifest(await File.ReadAllTextAsync(manifestPath, cancellationToken));
 
         var entries = ReadEntries(dramaContentDirectory);
+
+        // D-077 (2026-11-26): VALIDATE BEFORE WRITING. The seeder used to store whatever JSON it found, including payloads the
+        // engine cannot deserialise - one bad enum value (`outcomeClass: "Movement"`) was written to the row, the pack seeded
+        // "clean", and the failure surfaced at the next load instead, where it took the whole pack down. A payload that cannot
+        // be read back is not content: it is refused here, before any row is touched, with the file and the field named.
+        ValidateEntries(dramaContentDirectory, entries);
+
         var payloadHashes = new List<string>(entries.Count);
         foreach (var entry in entries)
         {
@@ -237,6 +244,35 @@ public sealed class DramaContentSeeder
         return Convert.ToInt64(await command.ExecuteScalarAsync(cancellationToken)) > 0;
     }
 
+    /// <summary>
+    /// D-077: schema-check every payload in the pack before a single row is written. The validator names the kind, the entry and
+    /// the offending FIELD; this adds the file, because the person who has to fix it is looking at a directory of markdown.
+    /// </summary>
+    private static void ValidateEntries(string dramaContentDirectory, IReadOnlyList<ContentPackEntry> entries)
+    {
+        var problems = new List<string>();
+        foreach (var entry in entries)
+        {
+            try
+            {
+                DreamGenClone.Domain.RolePlay.Drama.Catalog.PayloadSchemaValidator.Validate(entry.Kind, entry.EntryId, entry.PayloadJson);
+            }
+            catch (DramaConfigurationException exception)
+            {
+                var file = Path.Combine(dramaContentDirectory, entry.Kind, entry.EntryId + ".md");
+                problems.Add($"{file}: {exception.Message}");
+            }
+        }
+
+        if (problems.Count > 0)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-SEED-004",
+                "the content pack contains " + problems.Count + " payload(s) that cannot be read back, so nothing was seeded:"
+                + Environment.NewLine + string.Join(Environment.NewLine, problems));
+        }
+    }
+
     private static IReadOnlyList<ContentPackEntry> ReadEntries(string dramaContentDirectory)
     {
         var results = new List<ContentPackEntry>();
@@ -277,6 +313,39 @@ public sealed class DramaContentSeeder
                 {
                     var entryId = reader.GetString(0);
                     if (!keep.Contains(entryId))
+                    {
+                        stale.Add(entryId);
+                    }
+                }
+            }
+
+            // D-077 (2026-11-26): PRUNE WHAT CANNOT BE READ, not only what is gone. A retired row - or a row seeded before a schema
+            // tightened - is invisible until the next load, and then it takes the whole pack down. "No longer in the pack" and "no
+            // longer valid" are the same kind of stale: both must go, or the versioning that makes retiring safe also makes the
+            // damage permanent.
+            await using (var invalid = connection.CreateCommand())
+            {
+                invalid.CommandText =
+                    "SELECT EntryId, PayloadJson FROM DramaCatalogEntries WHERE Kind = $kind AND Origin = $origin;";
+                invalid.Parameters.AddWithValue("$kind", group.Key);
+                invalid.Parameters.AddWithValue("$origin", DramaCatalogOrigin.ContentPack.ToString());
+                await using var reader = await invalid.ExecuteReaderAsync(cancellationToken);
+                while (await reader.ReadAsync(cancellationToken))
+                {
+                    var entryId = reader.GetString(0);
+                    if (stale.Contains(entryId))
+                    {
+                        continue;
+                    }
+
+                    try
+                    {
+                        DreamGenClone.Domain.RolePlay.Drama.Catalog.PayloadSchemaValidator.Validate(
+                            group.Key,
+                            entryId,
+                            reader.GetString(1));
+                    }
+                    catch (DramaConfigurationException)
                     {
                         stale.Add(entryId);
                     }

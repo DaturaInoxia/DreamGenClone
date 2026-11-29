@@ -391,4 +391,29 @@ public sealed class DeterministicVerifierTests
             boundaries ?? [],
             policy ?? DramaVerifyFixtures.Policy(),
             DramaVerifyFixtures.Format));
+
+    /// <summary>
+    /// D-123 (2026-11-28): a FINISH-IN-ACT plan is supposed to run past the act into the orgasm, so the same long render that is a
+    /// stopOverrun for a stop-at-act beat is not one for it. Both halves are asserted here, because the pair is the whole point:
+    /// the flag suppresses the overrun only when the plan says the beat runs to the finish.
+    /// </summary>
+    [Fact]
+    public void FinishInAct_RunsPastTheBandWithoutAStopOverrun_AndStopAtActStillFails()
+    {
+        var longRender = "<public>" + DramaVerifyFixtures.Words(200) + "</public>";
+
+        var stopAtAct = Verify(Contract(), longRender);
+        Assert.Contains(stopAtAct, violation => violation.Evidence.StartsWith("stopOverrun: ", StringComparison.Ordinal));
+
+        var finishInAct = DeterministicVerifier.Verify(new DeterministicVerifyRequest(
+            [DramaVerifyFixtures.Position(Contract().AgentId, Contract(), AgentControl.Engine)],
+            [new PositionRender(Contract().AgentId, longRender)],
+            DramaVerifyFixtures.Presence(),
+            [],
+            DramaVerifyFixtures.Policy(),
+            DramaVerifyFixtures.Format,
+            StopPoint: StoryletStopPoints.FinishInAct));
+
+        Assert.DoesNotContain(finishInAct, violation => violation.Evidence.StartsWith("stopOverrun: ", StringComparison.Ordinal));
+    }
 }

@@ -234,7 +234,9 @@ public sealed partial class DramaStepOrchestrator
                         opening,
                         BuildSceneMemory(before, stepIndex),
                         journal.Kind == DramaStepKind.Closing,
-                        presetNotes),
+                        presetNotes,
+                        // D-064 part 5: the retry renders under the same state description as the first pass.
+                        AffectMoodNotes(driftState, plan.RoleBindings)),
                     Gate: (pass, ct) => RunProseGateAsync(
                         sessionId,
                         stepId,

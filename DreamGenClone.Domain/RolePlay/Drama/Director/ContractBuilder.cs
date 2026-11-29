@@ -319,6 +319,18 @@ public static class ContractBuilder
                 AddDistinct(mustInclude, request.SceneCondition);
             }
 
+            // D-123 (2026-11-28): THE ACT'S MECHANICS, COMPOSED. Identity line + mechanics + "use the bodies as described" + stop
+            // line. The clause never names a body: the per-character bodies are the prompt's BODIES IN THIS SCENE block, so the
+            // same act reads correctly for every cast, and the clause cannot tell the writer to do something the bodies make
+            // impossible.
+            // D-123 C (2026-11-28, operator ruling): the clause composes for EVERY physical beat - an act or a finish - not only
+            // one that declares mechanics. A finish carries no mechanics and its clause must still exist, carry the bodies
+            // sentence and end on its own "It ends ...". Mechanics are the optional half, not the gate.
+            if (storylet.Mechanics is { } mechanics || IsPhysicalBeat(storylet))
+            {
+                AddDistinct(mustInclude, PhysicalClause(storylet, storylet.Mechanics));
+            }
+
             // 2026-11-21, defect 3(b): a beat that plans her confession tells the writer to ground it in the recorded
             // encounter - the place and the act that actually happened - so the page cannot move it to another room.
             if (PlansConfession(storylet))
@@ -535,6 +547,15 @@ public static class ContractBuilder
                 if (register is not null)
                 {
                     AddDistinct(mustInclude, register);
+
+                    // D-070 (2026-11-26): the register and the act's own clause disagreed in so many words - the act said "He asks
+                    // ONE question... names no act" and the register said "no question mark where a statement belongs", so the
+                    // writer obeyed the register and produced a statement naming the act (Pass 4, beat 4). The precedence is
+                    // stated in the same block, once, so a writer reading the two clauses in sequence is told which one governs.
+                    AddDistinct(
+                        mustInclude,
+                        "Where this beat's own clause says what he must say or do - ask one question, name no act, say it plainly - "
+                        + "THAT clause wins. The register above describes the tone of it, never whether it happens.");
                 }
             }
 
@@ -1295,6 +1316,120 @@ public static class ContractBuilder
         return trimmed[MustNotDeviations.HardClassMarker.Length..].TrimStart();
     }
 
+    /// <summary>
+    /// D-123 (2026-11-28): the act's mechanics, composed as ONE clause so the writer reads it as a single instruction. The
+    /// identity line names the act (its authored <c>betrayalWhat</c> when it has one, else its title), the mechanics say what
+    /// hands/body/sound/response/pacing are, the bodies sentence points at the prompt's per-character block, and the stop line
+    /// ends it. No body is ever named here - that is the block's job, per character.
+    /// </summary>
+    /// <summary>
+    /// D-123 A1 (2026-11-28): the act''s identity, never empty. `betrayalWhat` is the authored one-word act when the storylet
+    /// declares it; the acts do NOT (that was the empty "The act is ." the handoff caught), so the identity falls back to the
+    /// act''s own first must-include - the sentence that describes the beat - and only then to its id. Tests that assert the
+    /// clause contains its six mechanics cannot see an empty first sentence, which is why this is a chain with a guaranteed
+    /// non-empty tail rather than a single lookup.
+    /// </summary>
+    private static string IdentityOf(Storylet storylet)
+    {
+        if (!string.IsNullOrWhiteSpace(storylet.BetrayalWhat))
+        {
+            return storylet.BetrayalWhat.Trim();
+        }
+
+        foreach (var clause in storylet.Contract.MustInclude)
+        {
+            if (!string.IsNullOrWhiteSpace(clause))
+            {
+                return clause.Trim().TrimEnd('.').Trim();
+            }
+        }
+
+        return "the act";
+    }
+    /// <summary>
+    /// D-123 A1/C (2026-11-28): the composed physical clause for an act OR a finish. Identity line, the mechanics when the beat
+    /// declares any, the bodies sentence ALWAYS, and a stop line - the mechanics' stopHint, else the beat's own "It ends ..."
+    /// (a finish's ending), else its stopCondition. Mechanics are the optional half, never the gate.
+    /// </summary>
+    public static string PhysicalClause(Storylet storylet, StoryletMechanics? mechanics)
+    {
+        var parts = new List<string>();
+        foreach (var (label, value) in new[]
+                 {
+                     ("hands", mechanics?.Hands),
+                     ("bodies", mechanics?.Body),
+                     ("sound", mechanics?.Sound),
+                     ("her response", mechanics?.Response),
+                     ("pacing", mechanics?.Pacing),
+                 })
+        {
+            if (!string.IsNullOrWhiteSpace(value))
+            {
+                parts.Add(label + ": " + value!.Trim());
+            }
+        }
+
+        var clause = new StringBuilder();
+        // A label, not a sentence: the acts' identity is their own description sentence, which often ends in a phrase like
+        // "in plain words", so "The act is ... in plain words." read as broken English when printed end to end (D-123 A1).
+        clause.Append("The act: ").Append(IdentityOf(storylet)).Append('.');
+        if (parts.Count > 0)
+        {
+            clause.Append(" Its mechanics: ").Append(string.Join("; ", parts)).Append('.');
+        }
+
+
+
+        // D-123 C: the bodies sentence is ALWAYS present on a physical clause, mechanics or not.
+        clause.Append(" Use the bodies as described in BODIES IN THIS SCENE - for each character present, as that block states "
+            + "them - and do not invent a body that is not described there.");
+
+        // D-122 operator refinement (2026-11-28): THE REGISTER COMES FROM THE CODE'S FAMILY, NOT THE CLAMPED RUNG. A 2e act clamped
+        // to rung 2 still has to be written as explicit touching - rung 2's own text is what made night e3dd3480's clamped act read
+        // tame. The ceiling is the code's number; the register is the family row; one input each.
+        if (ActRegisters.RegisterOf(ActRungs.CodeOf(storylet)) is { } register)
+        {
+            clause.Append(" Write it at this register: ").Append(register).Append('.');
+        }
+        var stopLine = !string.IsNullOrWhiteSpace(mechanics?.StopHint)
+            ? mechanics!.StopHint!.Trim()
+            : FinishStopLine(storylet) ?? storylet.Contract.StopCondition;
+        if (!string.IsNullOrWhiteSpace(stopLine))
+        {
+            clause.Append(" Stop at: ").Append(stopLine.Trim().TrimEnd('.').Trim()).Append('.');
+        }
+
+        return clause.ToString();
+    }
+
+    /// <summary>The older name, kept for callers that have the mechanics in hand.</summary>
+    public static string MechanicsClause(Storylet storylet, StoryletMechanics mechanics)
+        => PhysicalClause(storylet, mechanics);
+
+    /// <summary>
+    /// A finish's own stop line: the clause that says where it ends ("It ends inside her ...", "It ends, and where ..."). It is the
+    /// finish's authored ending, so it is read rather than replaced by a mechanics stopHint - which a finish does not have.
+    /// </summary>
+    private static string? FinishStopLine(Storylet storylet)
+    {
+        foreach (var clause in storylet.Contract.MustInclude)
+        {
+            if (clause.TrimStart().StartsWith("It ends", StringComparison.OrdinalIgnoreCase))
+            {
+                return clause.Trim();
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// D-123 C: a PHYSICAL beat - one that stages bodies doing something. The escalation acts and the finish family are the two
+    /// families that do; agenda, world and theme framing beats do not and get no physical clause.
+    /// </summary>
+    public static bool IsPhysicalBeat(Storylet storylet)
+        => storylet.Tags.Contains("ladder", StringComparer.Ordinal)
+        || storylet.Tags.Contains("finish", StringComparer.Ordinal);
     private static void AddDistinct(List<string> target, string clause)
     {
         if (string.IsNullOrWhiteSpace(clause))

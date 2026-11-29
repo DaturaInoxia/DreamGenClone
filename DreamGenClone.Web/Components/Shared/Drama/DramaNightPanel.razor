@@ -15,6 +15,13 @@
         <span class="ms-1">@Night.ActivitySummaryLine</span>
     </div>
 
+    @* TIME-SYSTEM-DESIGN 4.3 (D-006): the night's own ledger — how many minutes the nine beats actually consumed, and the
+       extreme beats. The problem this exists to expose is a night that reads as an hour and journals 175 minutes. *@
+    <div class="mt-1" data-time-ledger>
+        <span class="fw-semibold">Time</span>
+        <span class="ms-1">@Night.TimeLedgerLine</span>
+    </div>
+
     <div class="text-muted mt-1">
         Each beat's block under its clock marker shows the theme that ignited, acted or was released there, the arenas that
         were live and the chooser's verdict or its explicit no-decision record.

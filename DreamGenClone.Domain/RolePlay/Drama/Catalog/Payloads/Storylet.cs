@@ -51,6 +51,20 @@ public sealed record StoryletContract(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     IReadOnlyDictionary<int, IReadOnlyList<string>>? MustIncludeByRung = null);
 
+/// <summary>
+/// D-123 (2026-11-28): an act's MECHANICS - what the beat's hands, bodies, sound, response and pacing actually are, and the
+/// line it must stop at. Six optional strings; every one is optional because a beat may have mechanics for its hands and
+/// nothing to say about pacing. They are DATA on the storylet, not prose in the contract, so the contract builder can compose
+/// them with the per-character bodies in the scene.
+/// </summary>
+public sealed record StoryletMechanics(
+    string? Hands = null,
+    string? Body = null,
+    string? Sound = null,
+    string? Response = null,
+    string? Pacing = null,
+    string? StopHint = null);
+
 /// <summary>B-170 DATA-MODEL 3.2 <c>Storylet.cooldown.scope</c>: <c>Storylet | Binding | { tag: string }</c>.</summary>
 [JsonConverter(typeof(CooldownScopeJsonConverter))]
 public abstract record CooldownScope;
@@ -145,6 +159,23 @@ public static class StoryletRelocations
 /// Absent in serialized form when not declared, so an entry without one keeps its payload shape.
 /// </para>
 /// </summary>
+/// <summary>
+/// D-123 (2026-11-28): the values <see cref="Storylet.StopPoint"/> accepts.
+/// </summary>
+public static class StoryletStopPoints
+{
+    /// <summary>Stop before the orgasm: the beat ends at the act.</summary>
+    public const string StopAtAct = "stop-at-act";
+
+    /// <summary>Run to the orgasm: the beat writes the finish and ends the encounter.</summary>
+    public const string FinishInAct = "finish-in-act";
+
+    /// <summary>True for a declared value; null or blank resolves to <see cref="StopAtAct"/>.</summary>
+    public static bool IsKnown(string? stopPoint)
+        => string.IsNullOrWhiteSpace(stopPoint)
+        || string.Equals(stopPoint, StopAtAct, StringComparison.Ordinal)
+        || string.Equals(stopPoint, FinishInAct, StringComparison.Ordinal);
+}
 public sealed record Storylet(
     StoryletInitiator Initiator,
     StoryletIntention? Intention,
@@ -282,7 +313,25 @@ public sealed record Storylet(
     /// <c>world</c>-initiated beat may declare it — a character's action does not end the calendar.
     /// </summary>
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    bool? DayEnd = null);
+    bool? DayEnd = null,
+    /// <summary>
+    /// D-123 (2026-11-28): THE ACT'S MECHANICS, AS DATA. An act's contract could only ever describe what hands and bodies do in
+    /// generic words, because one storylet is shared by every cast - so the clause either contradicted the bodies in the scene or
+    /// said nothing. The six optional strings are the beat's own mechanics: what the hands do, what the bodies do, what it
+    /// sounds like, how she responds, the pacing, and the line the prose must stop at. The clause never names a body; the
+    /// BODIES IN THIS SCENE prompt block supplies the per-character bodies, and the contract builder composes
+    /// "identity line + mechanics + use the bodies as described + stop line" so the two halves cannot disagree.
+    /// </summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    StoryletMechanics? Mechanics = null,
+    /// <summary>
+    /// D-123 (2026-11-28): THE STOP POINT, declared by the beat. <c>stop-at-act</c> (the default for every beat that does not say
+    /// otherwise) stops before the orgasm; <c>finish-in-act</c> runs to it, writes the <c>finish</c> fact and ends the encounter
+    /// the same way the finish family does. The plan records the resolved value, so the verifier and the rung check can honour it
+    /// rather than infer it from the prose.
+    /// </summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? StopPoint = null);
 
 /// <summary>
 /// W7 Option A payload converter for <see cref="Storylet.Interest"/>: accepts the constant form (a JSON number) or the

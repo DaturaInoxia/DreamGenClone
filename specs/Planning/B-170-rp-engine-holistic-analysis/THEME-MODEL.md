@@ -21,6 +21,29 @@ what the night is actually about. Nothing here is implemented; it is the model t
 
 ---
 
+## 1b. Implemented ids — the pack uses these names (2026-11-27)
+
+The nine themes below are implemented in the pack. **Four carry a legacy id**: the migration kept the bundle, spark, acts and
+ignition and did not rename the strings, and nothing in the engine compares an id to this document. Read the right-hand column
+as the real name when you are looking at content, tests or facts.
+
+| # | theme (this document) | implemented id |
+|---|---|---|
+| 1 | Exhibitionism | `exhibitionism` |
+| 2 | Under his nose | **`public-facade`** |
+| 3 | The Affair | `affair` |
+| 4 | The Fling | `fling` |
+| 5 | Awakening | **`wife-reawakening`** — **disabled in the pack** (`"disabled": true`, D-087) |
+| 6 | Stag | **`stag-vixen`** |
+| 7 | Cuckold | **`threesome-exclusion`** — its ten acts are the `humiliate.*` family |
+| 8 | Competition | `competition` |
+| 9 | The Collection | `collection` |
+
+**A rename is cosmetic and is NOT planned.** It would touch ~331 test files and 223 content files to change strings the engine
+never compares. The one substantive item is a *separate* threesome theme (a threesome that may or may not take the cuckold path),
+which is new content, not a rename.
+
+---
 ## 2. The nine themes
 
 | # | theme | what it is | wife component | husband component | he knows | lean |

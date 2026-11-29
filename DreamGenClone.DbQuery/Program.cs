@@ -144,7 +144,8 @@ try
         "import-layout" => await SpatialLayoutCommands.ImportAsync(
             connection, RequireArgument(args, 1, "sheet.json")),
         // B-170: the Drama content seeder (T-S2-15). Read-write; idempotent; same behavior as the Web startup seeder.
-        "drama-seed" => await DramaSeed.RunAsync(connection),
+        "drama-seed" when args.Contains("--check", StringComparer.OrdinalIgnoreCase) => await DramaSeed.CheckAsync(),
+            "drama-seed" => await DramaSeed.RunAsync(connection),
         // B-170 T-S2-40: journal inspection and rebuild. drama-replay exits non-zero on DRAMA-JRN-001;
         // drama-rebuild-projections is the only read-write command of the four.
         "drama-steps" => await DramaJournalCommands.RunStepsAsync(

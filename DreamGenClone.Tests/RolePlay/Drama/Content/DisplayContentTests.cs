@@ -162,7 +162,11 @@ public sealed class DisplayContentTests
             Assert.Contains("agent(wife).disposition.exhibitionism", payload.Interest, StringComparison.Ordinal);
             Assert.Contains("agent(other).affect.arousal", payload.Interest, StringComparison.Ordinal);
             Assert.Contains("dyad(wife, other).concealment", payload.Interest, StringComparison.Ordinal);
-            Assert.Contains("present(husband)", payload.Preconditions, StringComparison.Ordinal);
+            // D-115: the nine carry the sightline (he cannot see it), the three knowledge variants keep him present.
+            Assert.True(
+                payload.Preconditions.Contains("(not sees(husband, wife) or hidden(wife))", StringComparison.Ordinal)
+                || payload.Preconditions.Contains("present(husband)", StringComparison.Ordinal),
+                $"{act}: no sightline clause");
         }
     }
 

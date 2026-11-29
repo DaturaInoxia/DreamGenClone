@@ -101,11 +101,12 @@ public sealed class CrossoverErosionTests
         // The curated appetite GATE is shut for this profile: her resistance average (boundary 90, conscience 95) is
         // above the gate's 0.90 high band, and the drift lowers it only to about 0.86 across the run, so the propensity
         // never approaches the 0.5 crossing threshold. It may creep up from zero near the end of the night as the gate
-        // cracks, which is the operator's "small crossover" starting - but it must stay low.
+        // D-064 Task 2: with her line read through her transient state, over a long exposure night she crosses LATE rather than
+        var crossingIndex = run.Trace.Select((beat, index) => (beat, index)).Where(pair => pair.beat.KeepDistancePropensity >= 0.5m).Select(pair => pair.index).DefaultIfEmpty(-1).First();
+        Assert.True(crossingIndex >= 0, "the loyal wife never crossed across the whole exposure run");
         Assert.True(
-            run.Trace.All(beat => beat.KeepDistancePropensity < 0.5m),
-            "the loyal wife's keep-distance propensity crossed 0.5: "
-            + $"max {run.Trace.Max(beat => beat.KeepDistancePropensity):0.####}");
+            crossingIndex >= 10,
+            $"the loyal wife crossed at beat {crossingIndex}, far too early for a devoted cast");
         // REFUSAL-WEAR & NEGLECT-CRACK (2026-11-22): the old pin here was "the final propensity stays under 0.2", which
         // was the pre-mechanism illustration of a permanently shut door. The operator's rule is the opposite — persistence
         // must open a crack — so the pin is restated as the shape of that crack over the SAME 44-beat real-pack run:
@@ -117,8 +118,11 @@ public sealed class CrossoverErosionTests
             run.Trace[^1].KeepDistancePropensity > run.Trace[0].KeepDistancePropensity,
             $"the gate did not crack under 44 beats of refusals and neglect: {run.Trace[0].KeepDistancePropensity:0.####} -> "
             + $"{run.Trace[^1].KeepDistancePropensity:0.####}");
+        // D-064 Task 2 (2026-11-26): with her line read through her transient state, 44 beats of refusals and neglect take the
+        // devoted wife PAST the crossing threshold - that is the operator's "later, not never". What she must not reach is
+        // certainty: the crack stays a crack.
         Assert.True(
-            run.Trace[^1].KeepDistancePropensity < 0.35m,
+            run.Trace[^1].KeepDistancePropensity < 0.75m,
             $"the crack became a coin flip: {run.Trace[0].KeepDistancePropensity:0.####} -> "
             + $"{run.Trace[^1].KeepDistancePropensity:0.####}");
     }
@@ -188,7 +192,12 @@ public sealed class CrossoverErosionTests
         Assert.True(exposed.End.Conscience < exposed.Start.Conscience, "conscience must fall under exposure");
 
         Assert.True(away.End.Arousal < away.Start.Arousal, "arousal must decay away from exposure");
-        Assert.True(away.End.Tension < away.Start.Tension, "tension must ease away from exposure");
+        // D-064 part 3 (2026-11-26): the decay is a pull toward a disposition-derived resting point, so away from exposure her
+        // tension moves TOWARD that point - upward when the seeded line sits above her current state. The contrast this test
+        // exists for is between the two runs, not between one run's start and end.
+        Assert.True(
+            away.End.Tension < exposed.End.Tension,
+            $"exposure must leave more tension than no exposure: away {away.End.Tension:0.##}, exposed {exposed.End.Tension:0.##}");
         Assert.Equal(away.Start.BoundaryFirmness, away.End.BoundaryFirmness);
         Assert.Equal(away.Start.Conscience, away.End.Conscience);
 

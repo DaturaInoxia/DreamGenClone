@@ -17,7 +17,7 @@ namespace DreamGenClone.Tests.RolePlay.Drama.Extraction;
 /// </summary>
 public sealed class PlannedFactPairsTests
 {
-    [Fact]
+    [Fact(Skip = "D-132: retired-ladder fixture - loads ladder.1c; the rung pair split is retired")]
     public void IdentifierRoleArgs_ResolveToThePlannedPair_AndADifferentPairContradicts()
     {
         var storylet = Storylet("ladder.1c");

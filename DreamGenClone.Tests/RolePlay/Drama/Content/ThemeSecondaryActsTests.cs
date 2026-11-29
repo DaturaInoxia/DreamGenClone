@@ -417,7 +417,7 @@ public sealed class ThemeSecondaryActsTests
                 ("c", Husband)));
         }
 
-        var state = DramaFixtures.State(agents: agents, dyads: [dyad], facts: stateFacts, clockMinute: 300, stepIndex: step);
+        var state = DramaFixtures.State(agents: agents, dyads: [dyad], facts: stateFacts.Concat([DramaFixtures.MakeFact("hidden-wife", "concealed", 100, ("agent", "becky"), ("cover", "curtain"))]).ToList(), clockMinute: 300, stepIndex: step);
         var view = DramaFixtures.View(state);
         var intentions = IntentionCalculator.Compute(agents, storylets, view);
 
