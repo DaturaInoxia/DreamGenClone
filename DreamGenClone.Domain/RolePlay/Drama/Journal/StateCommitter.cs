@@ -338,6 +338,9 @@ public static class StateCommitter
         // LocationId null by omission, and prose may not take a principal out of the story even explicitly. This is the
         // defect cause (a) of session 2922374f, where moved/arrived/left carried no effects and the committer only moved
         // agents for MoveUpdate, so the prose relocated everyone and the state never did. ---
+        // THE PLACEMENT THE BEAT ITSELF MADE (2026-11-30, session 2ba96e0f beat 15) is snapshotted before the presence
+        // stage, because a prose presence move may not undo a gather the same beat declared; see the filter below.
+        var placedLocations = new SortedDictionary<string, string?>(workingLocations, StringComparer.Ordinal);
         var presence = PresenceResolver.Apply(
             newFacts,
             workingLocations,
@@ -347,13 +350,42 @@ public static class StateCommitter
             // The runtime agent carries the setup's cast[].principal flag (GenesisStateBuilder copies it), so the
             // commit boundary can answer "is this principal?" without reaching back into the scenario setup.
             agentId => input.State.Agents.TryGetValue(agentId, out var agent) && agent.Principal);
-        if (presence.Moves.Count > 0)
+
+        // --- Stage 1d: a prose movement may not undo the gather the beat declared (2026-11-30, session 2ba96e0f). ---
+        // The measured beat wrote `gathered(wife, other, husband)` and its own placement put all three in the living room;
+        // the prose's presence facts then moved the wife and the husband to the game room and left the other man behind.
+        // The journal asserted a gather the location map denied, `together(wife, other)` is location equality, and all 30
+        // act storylets were refused `preconditions` for the next 13 beats. The rule is the file's established shape
+        // (MovementIntegrity, the principal-off-stage guard): the CONTRADICTING PROSE MOVEMENT is discarded, not the
+        // authored placement. Only a step that gathered the agents first can trigger it, and a beat whose own effects
+        // already split them cannot: the reference they are held to is the map as the beat left it.
+        var gathered = GatheredIntegrity.Filter(newFacts, placedLocations, presence.Moves);
+        if (gathered.Dropped.Count > 0)
         {
-            moves.AddRange(presence.Moves);
-            foreach (var move in presence.Moves)
+            workingLocations.Clear();
+            foreach (var pair in placedLocations)
+            {
+                workingLocations[pair.Key] = pair.Value;
+            }
+
+            foreach (var move in gathered.Kept)
+            {
+                workingLocations[move.AgentId] = move.LocationId;
+            }
+        }
+
+        if (gathered.Kept.Count > 0)
+        {
+            moves.AddRange(gathered.Kept);
+            foreach (var move in gathered.Kept)
             {
                 steps.Add(new CommitStep("presence", move.LocationId is null ? $"{move.AgentId}:off-stage" : $"{move.AgentId}:{move.LocationId}"));
             }
+        }
+
+        foreach (var move in gathered.Dropped)
+        {
+            steps.Add(new CommitStep("presence-rejected", $"{GatheredIntegrity.Code}:{move.AgentId}"));
         }
 
         if (presence.Rejections.Count > 0)

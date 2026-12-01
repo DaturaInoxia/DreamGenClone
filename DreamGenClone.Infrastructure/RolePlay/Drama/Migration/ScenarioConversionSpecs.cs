@@ -200,115 +200,14 @@ internal static class ScenarioConversionSpecs
                 ],
                 Stated: null),
         ],
+        // OPERATOR RULING B (2026-11-30): the Asset Manager location node is the single author of a Drama place. The
+        // nine linked places' prose and affordances moved onto the asset rows (the bridge already carried the prose; a
+        // one-time data migration carried the affordances from the last pack that authored them); the pack's locations[]
+        // keeps only drama-only places from now on, and The Party authors none, so this list is empty. The schedule
+        // below still names Drama places by id - DramaLocationsProjector validates them against the projected asset
+        // set at session creation and fails by name.
         Locations:
-        [
-            new("living-room", "Living room", "living-room", 20m, ["kitchen", "hallway", "garden"],
-                "The party's centre: a long low room with a fireplace at one end and the good sofa angled at the other, "
-                + "glass-topped tables pushed against the walls to make space. Lamps rather than overhead light, so the "
-                + "corners go soft and the middle of the room is bright. You can hear the kitchen through the serving hatch "
-                + "and the garden through the French doors, which stand open all evening. Everyone drifts through here; "
-                + "conversations overlap and no one is ever quite alone.",
-                Surfaces: ["floor", "seat", "table", "wall"],
-                UndressLimit: "none",
-                Facilities: [],
-                Sound: "carries",
-                WalkIn: true,
-                Opportunity: "brief",
-                OwnerRole: "shared"),
-            new("kitchen", "Kitchen", "kitchen", 15m, ["living-room"],
-                "Bright, tiled and working, with the party's evidence piled everywhere: bottles in ranks on the counter, "
-                + "a sink of glasses nobody has washed, the good gin already gone. The extractor fan hums under the talk. "
-                + "It is a room people come into for a reason and stay in to talk, and the serving hatch makes every word "
-                + "carry into the living room next door.",
-                Surfaces: ["counter", "floor", "wall"],
-                UndressLimit: "none",
-                Facilities: ["water"],
-                Sound: "carries",
-                WalkIn: true,
-                Opportunity: "brief",
-                OwnerRole: "shared"),
-            new("game-room", "Game room", "game-room", 25m, ["living-room", "hallway"],
-                "A billiard table under a low brass lamp against the wall, a dartboard, two deep armchairs, and a bar the "
-                + "host has stocked too well. The lamp lays a bright ellipse over the green felt and leaves the rest of the "
-                + "room in warm gloom. The cue rests in its rack and the windows are black. The door to the hallway does not "
-                + "shut properly, and the click of balls carries.",
-                Surfaces: ["table", "seat", "floor", "wall"],
-                UndressLimit: "partial",
-                Facilities: [],
-                Sound: "carries",
-                WalkIn: true,
-                Opportunity: "some",
-                OwnerRole: "shared"),
-            new("guest-room", "Guest room", "guest-room", 75m, ["hallway"],
-                "The room they are staying in: a low double bed with the covers already turned back, two overnight bags "
-                + "open on the luggage rack, a chair by the window with clothes laid over it. The window sticks and has to "
-                + "be pushed, and the latch has never quite held. The hallway light shows under the door, and though the "
-                + "party is only a wall away it arrives as a hum rather than as words. The one room in the house whose door "
-                + "you would close.",
-                Surfaces: ["bed", "wall", "floor", "seat"],
-                UndressLimit: "full",
-                Facilities: ["mirror", "lock"],
-                Sound: "muffled",
-                WalkIn: true,
-                Opportunity: "long",
-                OwnerRole: "husband-wife"),
-            new("hot-tub", "Hot tub", "hot-tub", 85m, ["garden"],
-                "Sunken into the decking at the far end of the garden, steam coming off it in slow ropes. The jets tick over "
-                + "and the water smells faintly of the chemicals. Dark outside the circle of the tub itself, the house a lit "
-                + "rectangle at the other end of the lawn. The most private place on the property, and the hardest to reach "
-                + "without being seen leaving.",
-                Surfaces: ["water", "ledge", "floor"],
-                UndressLimit: "partial",
-                Facilities: ["water"],
-                Sound: "carries",
-                WalkIn: false,
-                Opportunity: "some",
-                OwnerRole: "shared"),
-            new("garden", "Garden", "garden", 90m, ["living-room", "hot-tub"],
-                "Gravel, a lit path, a trellis that needs cutting back, and the cold coming up off the ground now the sun "
-                + "has gone. A bench under the tree and the smoke of the firepit where someone gave up lighting it. The "
-                + "music from the living room is thinner out here, and the nearest thing to a private conversation is the "
-                + "corner by the trellis where the path light does not reach.",
-                Surfaces: ["bench", "tree", "floor", "wall"],
-                UndressLimit: "full",
-                Facilities: [],
-                Sound: "carries",
-                WalkIn: false,
-                Opportunity: "long",
-                OwnerRole: "shared"),
-            new("hallway", "Hallway", "hallway", 10m, ["living-room", "game-room", "guest-room"],
-                "The spine of the house: narrow, carpeted, one lamp burning low at the far end, coats heaped on the newel "
-                + "post. Every door on this floor opens off it, so it is where two people most often find themselves alone "
-                + "for a moment without meaning to. It smells faintly of the garden coming in through the front door.",
-                Surfaces: ["wall", "floor"],
-                UndressLimit: "none",
-                Facilities: [],
-                Sound: "carries",
-                WalkIn: true,
-                Opportunity: "brief",
-                OwnerRole: "shared"),
-            // The two other places the scenario row itself links (the Den and the Bunkies). Their prose is the row's, read
-            // through legacyLocationId; S2 authors their affordances like every other place. Bunkie One/Two/Three are
-            // child asset spaces of the Bunkies and have no authored place, so they are not Drama places.
-            new("den", "The Den", "92ae907b-2411-436f-ae99-7637dfefe4ec", 80m, ["hallway"],
-                null,
-                Surfaces: ["bed", "seat", "floor", "wall"],
-                UndressLimit: "full",
-                Facilities: ["lock"],
-                Sound: "muffled",
-                WalkIn: true,
-                Opportunity: "long",
-                OwnerRole: "other"),
-            new("bunkies", "The Bunkies", "f3d6db69-2ee8-4cf3-938d-f0684e146029", 85m, ["garden"],
-                null,
-                Surfaces: ["bed", "floor", "wall", "bench"],
-                UndressLimit: "full",
-                Facilities: ["lock"],
-                Sound: "muffled",
-                WalkIn: true,
-                Opportunity: "long",
-                OwnerRole: "none"),
-        ],
+        [],
         Environments:
         [
             // S2 (SCENE-FRAMING DESIGN E.1(b)). The FIRST match in declaration order wins; the last entry is the default
@@ -484,93 +383,13 @@ internal static class ScenarioConversionSpecs
                 // override the drawn preset's frequency and sex-life type (GEN-007).
                 new CoupleStated("deadBedroom", 12m)),
         ],
+        // OPERATOR RULING B (2026-11-30): the Asset Manager location node is the single author of a Drama place. The
+        // nine linked places' affordances moved onto the asset rows (a one-time data migration reading the last pack
+        // that carried them); the pack's locations[] keeps only drama-only places from now on, and the Campground
+        // authors none, so this list is empty. Start presence below still names Drama places by id -
+        // DramaLocationsProjector validates them against the projected asset set at session creation and fails by name.
         Locations:
-        [
-            // The descriptions are the scenario row's own prose, read by legacyLocationId; only the engine-facing
-            // privacy and adjacency are authored here. The trailer pair face each other across open grass, so each is
-            // adjacent to the other and to the park's shared places.
-            new("hiking-shelter", null, "474f618a-b2b5-4d03-9adc-086fb87b9221", 88m,
-                ["bathhouse", "beach", "trailer-home"], null,
-                Surfaces: ["bench", "floor", "wall"],
-                UndressLimit: "full",
-                Facilities: [],
-                Sound: "quiet",
-                WalkIn: false,
-                Opportunity: "long",
-                OwnerRole: "none"),
-            new("trailer-home", null, "c93ac681-3530-4216-a5de-f04546cb5a28", 90m,
-                ["trailer-other", "showers", "fire-pit", "shed", "activity-area"], null,
-                Surfaces: ["bed", "seat", "floor", "wall"],
-                UndressLimit: "full",
-                Facilities: ["mirror", "lock"],
-                Sound: "muffled",
-                WalkIn: true,
-                Opportunity: "long",
-                OwnerRole: "husband-wife"),
-            new("trailer-other", null, "5d7e2ecb-c6d3-4e07-84e7-ef9871973e53", 90m,
-                ["trailer-home", "showers", "fire-pit", "shed", "activity-area"], null,
-                Surfaces: ["bed", "seat", "floor", "wall"],
-                UndressLimit: "full",
-                Facilities: ["mirror", "lock"],
-                Sound: "muffled",
-                WalkIn: true,
-                Opportunity: "long",
-                OwnerRole: "other"),
-            new("bathhouse", null, "0009064f-4678-47e3-be9c-57354398685f", 92m,
-                ["trailer-home", "hiking-shelter"], null,
-                Surfaces: ["counter", "wall", "floor"],
-                UndressLimit: "partial",
-                Facilities: ["water", "shower", "mirror", "lock"],
-                Sound: "muffled",
-                WalkIn: true,
-                Opportunity: "some",
-                OwnerRole: "shared"),
-            new("showers", null, "47a84ff1-1dc9-460e-a536-114afb0eac74", 75m,
-                ["trailer-home", "trailer-other", "activity-area", "fire-pit"], null,
-                Surfaces: ["wall", "floor", "bench"],
-                UndressLimit: "partial",
-                Facilities: ["water", "shower"],
-                Sound: "muffled",
-                WalkIn: true,
-                Opportunity: "some",
-                OwnerRole: "shared"),
-            new("beach", null, "f62ef93dba6b7d550f80cb50af99691a", 30m,
-                ["trailer-home", "hiking-shelter", "activity-area"], null,
-                Surfaces: ["sand", "water"],
-                UndressLimit: "full",
-                Facilities: ["water"],
-                Sound: "carries",
-                WalkIn: true,
-                Opportunity: "long",
-                OwnerRole: "shared"),
-            new("shed", null, "f2895a25a3d890d6cb03381a3908385b", 70m,
-                ["trailer-home", "trailer-other", "activity-area"], null,
-                Surfaces: ["floor", "wall", "bench"],
-                UndressLimit: "partial",
-                Facilities: ["lock"],
-                Sound: "quiet",
-                WalkIn: true,
-                Opportunity: "long",
-                OwnerRole: "none"),
-            new("fire-pit", null, "d17ebfb57bffa2233b91b0403331a367", 10m,
-                ["showers", "activity-area", "trailer-home"], null,
-                Surfaces: ["bench", "floor", "grass"],
-                UndressLimit: "none",
-                Facilities: [],
-                Sound: "carries",
-                WalkIn: true,
-                Opportunity: "brief",
-                OwnerRole: "shared"),
-            new("activity-area", null, "839dfcb797c0f798776df658dd77f088", 10m,
-                ["showers", "fire-pit", "beach", "trailer-home"], null,
-                Surfaces: ["floor", "grass", "seat", "table"],
-                UndressLimit: "none",
-                Facilities: [],
-                Sound: "carries",
-                WalkIn: true,
-                Opportunity: "brief",
-                OwnerRole: "shared"),
-        ],
+        [],
         StartPresence:
         [
             new(CampgroundBeckyAgent, "trailer-home"),

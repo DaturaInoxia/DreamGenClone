@@ -1,6 +1,7 @@
 using System.Text.Json;
 using DreamGenClone.Domain.RolePlay;
 using DreamGenClone.Domain.RolePlay.Drama;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Web.Domain.Scenarios;
 
@@ -8,13 +9,16 @@ namespace DreamGenClone.Web.Application.RolePlay.Drama;
 
 /// <summary>
 /// Builds a session's Drama locations from the live scenario-linked <see cref="SceneAsset"/> tree. This is the
-/// bridge's only location reader: the active <see cref="ScenarioSetup"/> remains the authored source for cast,
-/// opening, tendencies and drama-only places, while asset-backed locations come from the Asset Manager.
+/// bridge's only location reader, and - since operator ruling B (2026-11-30) - the asset row is the SINGLE AUTHOR of
+/// a Drama place: prose, voyeur prose, privacy, adjacency, the six place affordances and the owner role all come
+/// from the Asset Manager node. The active <see cref="ScenarioSetup"/> remains the authored source for cast,
+/// opening, tendencies and drama-only places (which have no asset row); it no longer co-authors asset-backed places.
 ///
 /// <para>
 /// The projection is run once at session creation and the result is snapshotted on the session, so later asset
 /// edits affect only the next session. Every required value is explicit or derived by a documented rule; a missing
-/// asset node, blank prose or duplicate Drama id is a named <c>DRAMA-CFG-002</c> failure, never a silent omission.
+/// asset node, blank prose, a missing place affordance or duplicate Drama id is a named <c>DRAMA-CFG-002</c>
+/// failure, never a silent omission.
 /// </para>
 /// </summary>
 public static class DramaLocationsProjector
@@ -64,9 +68,6 @@ public static class DramaLocationsProjector
             .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
 
         var linkedIds = new HashSet<string>(StringComparer.Ordinal);
-        // The nodes the SCENARIO links directly, as opposed to descendant asset spaces discovered below them. Only a
-        // directly linked place must be authored in the setup; a descendant with no authored place is not a Drama place.
-        var directlyLinked = new HashSet<string>(StringComparer.Ordinal);
         foreach (var location in scenario.Locations)
         {
             if (string.IsNullOrWhiteSpace(location.LocationNodeId))
@@ -82,7 +83,6 @@ public static class DramaLocationsProjector
             }
 
             linkedIds.Add(node.Id);
-            directlyLinked.Add(node.Id);
         }
 
         // Include every descendant of a linked node: sub-spaces are part of the scenario's place even though they are
@@ -152,28 +152,15 @@ public static class DramaLocationsProjector
             }
 
             idByNodeId[node.Id] = id;
-            // S2 (SCENE-FRAMING DESIGN E.1(a)): the place's six affordances are AUTHORED on the setup's location payload,
-            // not on the asset tree; the projection carries them across. The setup is the scenario's authored list of
-            // places, so an asset node with no authored counterpart is not a Drama place at all and is not projected - a
-            // descendant asset space (a bunkie inside a linked camping area) has no privacy, no affordances and no start
-            // presence. An asset location the SCENARIO ITSELF links, however, must be authored: a linked place with no
-            // affordances is a named failure, because the brief must never read a defaulted surface or undress limit.
-            var authored = AuthoredLocation(baseSetup, id, node.ScenarioLocationId);
-            if (authored is null)
-            {
-                if (directlyLinked.Contains(node.Id))
-                {
-                    throw ConfigError(
-                        $"Asset location '{node.Id}' ('{node.Name}') is linked by the scenario and projects to Drama location "
-                        + $"'{id}', which the authored ScenarioSetup does not describe; its place affordances (surfaces, "
-                        + "undressLimit, facilities, sound, walkIn, opportunity) have no author. Add the location to the "
-                        + "scenario's setup with its affordances.");
-                }
-
-                continue;
-            }
-
-            projected.Add(new LocationDefinition(
+            // OPERATOR RULING B (2026-11-30): the Asset Manager row is the SINGLE AUTHOR of a Drama place. The six
+            // affordances and the owner role are read from the asset node exactly like the prose, the privacy and the
+            // adjacency; the authored ScenarioSetup no longer co-authors a place (its locations[] keeps only
+            // drama-only places, which have no asset row). Sub-rooms (descendants of a linked node) project exactly
+            // like directly linked places and carry the same required fields: authoring the place once in Location
+            // Studio is the only step - no scenario-list or pack change is needed. A place that is missing an
+            // affordance fails the projection by name; a defaulted affordance is a place the brief silently
+            // mis-reads, so there is no default.
+            var place = new LocationDefinition(
                 id,
                 LabelFor(node, byId, nameCounts),
                 node.ScenarioLocationId,
@@ -183,16 +170,27 @@ public static class DramaLocationsProjector
                 string.IsNullOrWhiteSpace(node.VoyeurNarrativeDescription)
                     ? null
                     : node.VoyeurNarrativeDescription.Trim(),
-                Surfaces: authored.Surfaces,
-                UndressLimit: authored.UndressLimit,
-                Facilities: authored.Facilities,
-                Sound: authored.Sound,
-                WalkIn: authored.WalkIn,
-                Opportunity: authored.Opportunity,
-                // 2026-11-21: whose room the place is. It is authored on the setup like the six affordances, and the
-                // resolved setup snapshot (which is what a session runs against) must carry it: without the copy every
-                // projected place was "unowned" and the escalation's suitability ranking silently fell back to privacy.
-                OwnerRole: authored.OwnerRole));
+                Surfaces: ParseDramaList(node.DramaSurfacesJson, node, id, "surfaces"),
+                UndressLimit: node.DramaUndressLimit,
+                Facilities: ParseDramaList(node.DramaFacilitiesJson, node, id, "facilities"),
+                Sound: node.DramaSound,
+                WalkIn: node.DramaWalkIn,
+                Opportunity: node.DramaOpportunity,
+                // 2026-11-21: whose room the place is. Authored on the asset row like the six affordances (operator
+                // ruling B): the resolved setup snapshot carries it, and the escalation's suitability ranking never
+                // silently falls back to privacy for an unowned place.
+                OwnerRole: node.DramaOwnerRole);
+
+            // THE ONE affordance rule set (shared with the pack validator,
+            // PayloadSchemaValidator.ValidatePlaceAffordanceSet): presence and vocabulary are checked once, and the
+            // diagnostic names the asset node and the place id it projects to.
+            PayloadSchemaValidator.ValidatePlaceAffordanceSet(
+                $"Drama place '{id}' (location asset '{node.Id}', '{node.Name.Trim()}')",
+                place,
+                (field, reason) => ConfigError(
+                    $"Location asset '{node.Id}' ('{node.Name.Trim()}') projects Drama place '{id}': {field} {reason}"));
+
+            projected.Add(place);
         }
 
         // Explicit adjacency or the parent/children tree. The engine does not consume adjacency yet; carrying it keeps
@@ -254,6 +252,27 @@ public static class DramaLocationsProjector
             }
         }
 
+        // OPERATOR RULING B (2026-11-30): the schedule's place check lives here now. The pack's locations[] no longer
+        // carries the asset-backed places a schedule names (the asset tree owns them), so the pack validator cannot
+        // see the place set; the projection builds it from the linked assets and fails an arena that names a place the
+        // scenario does not have by name - a schedule that cannot happen is a load failure, not a silent dead entry.
+        if (baseSetup.Activities is not null)
+        {
+            for (var i = 0; i < baseSetup.Activities.Count; i++)
+            {
+                var arena = baseSetup.Activities[i];
+                if (ids.Contains(arena.LocationId))
+                {
+                    continue;
+                }
+
+                throw ConfigError(
+                    $"The scenario's activity '{arena.Id}' (activities[{i}]) names Drama place '{arena.LocationId}', "
+                    + "which the current scenario asset set does not contain. Link the place's location asset to the "
+                    + "scenario, or correct the schedule.");
+            }
+        }
+
         if (!string.IsNullOrWhiteSpace(baseSetup.OpeningLocationId)
             && !projected.Any(location =>
                 string.Equals(location.LegacyLocationId, baseSetup.OpeningLocationId, StringComparison.Ordinal)))
@@ -267,37 +286,27 @@ public static class DramaLocationsProjector
     }
 
     /// <summary>
-    /// The authored setup location a projected asset location maps onto: by Drama id first (the asset's
-    /// <c>DramaLocationId</c> is the authored id), then by the scenario location id it carries
-    /// (<see cref="LocationDefinition.LegacyLocationId"/>). Null means the setup does not describe this place at all.
+    /// Parses a Drama list column (surfaces, facilities) from a location asset. Null or blank stays null - "not
+    /// authored" - and the shared affordance rule set fails the place by name; an authored empty list is a real value
+    /// (a corridor offers nothing). Unreadable JSON is a named failure, never an ignored column.
     /// </summary>
-    private static LocationDefinition? AuthoredLocation(
-        ScenarioSetup baseSetup,
-        string dramaId,
-        string? scenarioLocationId)
+    private static IReadOnlyList<string>? ParseDramaList(string? json, SceneAsset node, string id, string field)
     {
-        foreach (var location in baseSetup.Locations)
-        {
-            if (string.Equals(location.Id, dramaId, StringComparison.Ordinal))
-            {
-                return location;
-            }
-        }
-
-        if (string.IsNullOrWhiteSpace(scenarioLocationId))
+        if (string.IsNullOrWhiteSpace(json))
         {
             return null;
         }
 
-        foreach (var location in baseSetup.Locations)
+        try
         {
-            if (string.Equals(location.LegacyLocationId, scenarioLocationId, StringComparison.Ordinal))
-            {
-                return location;
-            }
+            return JsonSerializer.Deserialize<List<string>>(json);
         }
-
-        return null;
+        catch (JsonException exception)
+        {
+            throw ConfigError(
+                $"Location asset '{node.Id}' ('{node.Name.Trim()}') authors Drama {field} for place '{id}' as JSON the "
+                + $"projection cannot read: {exception.Message}");
+        }
     }
 
     private static IReadOnlyList<string>? ParseAdjacent(string? json)    {

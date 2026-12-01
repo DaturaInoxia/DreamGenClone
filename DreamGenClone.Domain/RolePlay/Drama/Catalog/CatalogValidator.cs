@@ -89,6 +89,10 @@ public static class CatalogValidator
                     case CatalogKinds.VerifierPolicy:
                     case CatalogKinds.EngineSettings:
                         break; // indexed nowhere: no cross-entry rule reads these kinds.
+                    // D-142: the scene-kind table is read by the brief, not by any cross-entry rule, so it is indexed
+                    // nowhere here. The step catalog requires all four kinds at load.
+                    case CatalogKinds.ActSituation:
+                        break;
                     case CatalogKinds.FactType:
                         Add(_factTypes, entry);
                         break;
@@ -992,18 +996,15 @@ public static class CatalogValidator
             for (var i = 0; i < s.BoundaryRuleIds.Count; i++)
                 RequireEntry(_boundaryRules, CatalogKinds.ScenarioSetup, id, $"boundaryRuleIds[{i}]", s.BoundaryRuleIds[i], "boundary rule");
 
-            // THE PARTY AS CONCURRENT ARENAS (2026-11-23): every arena names a declared place, and every expected role is
-            // either a cast role or the one ambient role the engine resolves (`guests` -> the background cast). An arena
-            // in a place the scenario does not have, or one expecting a role nobody can fill, would silently never be
-            // populated — a schedule that cannot happen.
+            // THE PARTY AS CONCURRENT ARENAS (2026-11-23; the place check moved to the projection 2026-11-30, operator
+            // ruling B): every expected role is either a cast role or the one ambient role the engine resolves
+            // (`guests` -> the background cast); one expecting a role nobody can fill would silently never be
+            // populated — a schedule that cannot happen. The PLACE half of the check now lives in
+            // DramaLocationsProjector: the pack's locations[] no longer carries the asset-backed places a schedule
+            // names (the asset tree owns them), so the pack validator cannot see the place set — the projection, which
+            // builds the set from the linked assets, fails fast by name there instead.
             if (s.Activities is not null)
             {
-                var places = new HashSet<string>(StringComparer.Ordinal);
-                foreach (var location in s.Locations)
-                {
-                    places.Add(location.Id);
-                }
-
                 var castRoles = new HashSet<string>(StringComparer.Ordinal);
                 foreach (var member in s.Cast)
                 {
@@ -1013,15 +1014,6 @@ public static class CatalogValidator
                 for (var i = 0; i < s.Activities.Count; i++)
                 {
                     var arena = s.Activities[i];
-                    if (!places.Contains(arena.LocationId))
-                    {
-                        throw ConfigError(
-                            "V-013",
-                            CatalogKinds.ScenarioSetup,
-                            id,
-                            $"activities[{i}].locationId",
-                            $"'{arena.LocationId}' is not a location the scenario declares.");
-                    }
 
                     for (var j = 0; j < arena.ExpectedRoles.Count; j++)
                     {

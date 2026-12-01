@@ -147,7 +147,7 @@ public sealed class SceneFrameContentTests
     public void Contract_EveryFrameClauseLandsInEveryPositionsMustNot()
     {
         var brief = BuildBrief();
-        var storylet = LoadStorylet("finish.grinding");
+        var storylet = LoadStorylet("finish.him");
         var contracts = ContractBuilder.Build(new ContractRequest(
             storylet,
             new SortedDictionary<string, string>(StringComparer.Ordinal)
@@ -183,7 +183,7 @@ public sealed class SceneFrameContentTests
     [InlineData(SceneBriefBuilder.FullyNakedClause, "By the time the water settled they were fully naked.")]
     [InlineData(SceneBriefBuilder.OverheardClause, "Someone heard, out in the corridor.")]
     [InlineData(SceneBriefBuilder.PlainSightClause, "They were in plain sight of the open door.")]
-    [InlineData(SceneBriefBuilder.InsideFinishClause, "It ended with him spilling inside her.")]
+    [InlineData("spilling inside her", "It ended with him spilling inside her.")]
     public void EachFrameClause_IsRejectedByTheDeterministicVerifier(string clause, string violatingScene)
     {
         // SCENE-FRAMING A.6 and §F.2's verification: the frame's clauses are REAL must-nots, not suggestions. The
@@ -218,7 +218,6 @@ public sealed class SceneFrameContentTests
                 SceneBriefBuilder.FullyNakedClause,
                 SceneBriefBuilder.OverheardClause,
                 SceneBriefBuilder.PlainSightClause,
-                SceneBriefBuilder.InsideFinishClause,
             ],
             wordMin: 1,
             wordMax: 400);
@@ -347,7 +346,7 @@ public sealed class SceneFrameContentTests
             environment,
             new PacingBudget(
                 DramaGranularity.Normal, new BeatRange(4, 8), new BeatRange(2, 3), PacingDensity.Scene, 1.0m),
-            [LoadStorylet("finish.grinding"), LoadStorylet("finish.penetrative")],
+            [LoadStorylet("finish.him"), LoadStorylet("finish.her")],
             ["becky", "dean"],
             [],
             HasOpenScene: true,
@@ -355,7 +354,8 @@ public sealed class SceneFrameContentTests
             BeatsCommittedInScene: 1,
             Rung: 3,
             CoverKind: null,
-            PairConcealed: false));
+            PairConcealed: false,
+            Situation: new ActSituation(ActSituationKind.Open, 0, false, 0)));
     }
 
     private static string PackPath(string directory)

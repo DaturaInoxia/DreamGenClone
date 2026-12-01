@@ -277,10 +277,52 @@ public sealed class SceneBoundaryTests
         Assert.Equal(2m, Assert.Single(sceneTwo.StepFacts).Args["scene"]);
     }
 
+    /// <summary>
+    /// SHE REFUSED, THE ENCOUNTER ENDS (2026-11-29, operator session 25b8846b): a boundary assertion closes the scene as a
+    /// DECLARED end, in the same step. It used to only sit in the acts' preconditions, scoped to
+    /// <c>scene: world.scene.number</c> — the count of scene OPENS — so the closed scene's assertion kept matching every
+    /// later beat, every act stayed ineligible, and no act could open the next scene: the session was locked until a
+    /// non-ladder fling beat happened to write a rung. Both a boundary assertion and a refused advance close it.
+    /// </summary>
     [Fact]
-    public void ADiscovery_ClosesOnInterruption_AndADeclaredEndClosesAsDeclared()
+    public void ABoundaryAssertion_ClosesTheEncounterAsDeclared()
     {
         var opened = Apply([Fact("f1", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1a"))]);
+        Assert.True(opened.NewFacts.Any(fact => fact.FactTypeId == SceneBoundary.OpenFactType));
+
+        // The act that opened the scene is still in progress: the close must end it too.
+        var openAct = Fact(
+            "f-act",
+            "act-in-progress",
+            ("a", Wife),
+            ("b", Other),
+            ("code", "1a"),
+            ("what", "a kiss"),
+            ("started", 1m),
+            ("scene", 1m));
+
+        var refused = Apply(
+            [Fact("f2", SceneBoundary.BoundaryAssertedFactType, ("a", Wife), ("b", Other))],
+            prior: [.. opened.NewFacts, openAct]);
+
+        var close = Assert.Single(refused.NewFacts, fact => fact.FactTypeId == SceneBoundary.CloseFactType);
+        Assert.Equal(SceneBoundary.DeclaredReason, close.Args["reason"]);
+
+        // The act record a close ends is written as well: the open act is over, not still happening.
+        var actClose = Assert.Single(refused.NewFacts, fact => fact.FactTypeId == "act-closed");
+        Assert.Equal("scene-closed", actClose.Args["how"]);
+
+        // The same for a refused advance.
+        var advanceRefused = Apply(
+            [Fact("f3", SceneBoundary.AdvanceRefusedFactType, ("a", Wife), ("b", Other))],
+            prior: [.. opened.NewFacts, openAct]);
+        var refusedClose = Assert.Single(advanceRefused.NewFacts, fact => fact.FactTypeId == SceneBoundary.CloseFactType);
+        Assert.Equal(SceneBoundary.DeclaredReason, refusedClose.Args["reason"]);
+    }
+
+    [Fact]
+    public void ADiscovery_ClosesOnInterruption_AndADeclaredEndClosesAsDeclared()
+    {        var opened = Apply([Fact("f1", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1a"))]);
 
         var discovered = Apply(
             [Fact("f2", SceneBoundary.DiscoveredFactType, ("a", Wife), ("b", Other))],

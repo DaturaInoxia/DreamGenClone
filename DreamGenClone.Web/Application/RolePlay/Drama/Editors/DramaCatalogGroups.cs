@@ -109,6 +109,8 @@ public static class DramaCatalogGroups
                 CatalogKinds.TempoBounds,
                 // S2: the pacing table sits with the other world/engine tunables (it is a Global kind with no storylet).
                 CatalogKinds.PacingBudget,
+                // D-142: the scene-kind table sits beside it — the other Global table the brief reads.
+                CatalogKinds.ActSituation,
                 CatalogKinds.IntensityRung,
                 CatalogKinds.WritingStyle,
             ]),

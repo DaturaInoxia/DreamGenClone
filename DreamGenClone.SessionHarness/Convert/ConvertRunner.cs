@@ -267,7 +267,12 @@ internal static class ConvertRunner
     // eight legacy tendencies become the nine themes at equal weight. FactType: a `genesisProposable` flag (default false,
     // omitted when false) marks the 14 history types genesis may propose and filters every engine/in-scene type out of the
     // proposal surface. Entries: 675 - 15 chain - 3 deleted bundles + 4 new bundles = 661.
-    private const string PackVersion = "1.6.27";
+    // 1.9.1 (2026-11-30, D-147, operator ruling "do 1"): `brief.slip-away` is an engine-authored move - the payload
+    // declares the `private-if-needed` relocation, so the plan resolves the destination and carries the arrival and the
+    // contract no longer orders the writer to invent a door on the room she leaves (measured: session 5e926fee step 4
+    // wrote a living-room door and lock the place record does not have). The must-include names the destination only by
+    // what the engine resolves.
+    private const string PackVersion = "1.9.1";
 
     internal static async Task<ConvertResult> RunAsync(string sourceDb, string outDir, CancellationToken ct)
     {
@@ -321,7 +326,10 @@ internal static class ConvertRunner
         // the twelve storylets are generated from the same metadata table.
         entries.AddRange(await FinishVocabularyConverter.ConvertAsync(connection, ct).ConfigureAwait(false));
         entries.AddRange(FinishFactTypeConverter.Convert());
-        entries.AddRange(FinishStoryletConverter.Convert());
+        // D-146 (2026-11-30): the per-act finish storylets are RETIRED. The finish is the two renderers + the move catalog
+        // (`finish-locations`), and regenerating the twelve would resurrect the model D-146 removed. The converter stays in
+        // the tree for the record; it is simply not run.
+        // entries.AddRange(FinishStoryletConverter.Convert());
         // S1b: the first content writers of `cover` / `concealed` (the concealment path the `unobservable` gate reads).
         entries.AddRange(ConcealmentStoryletConverter.Convert());
         // DISPLAY-ACTS (2026-11-21): exhibitionism's focus acts and the `displayed` fact they write (Private: the wife and

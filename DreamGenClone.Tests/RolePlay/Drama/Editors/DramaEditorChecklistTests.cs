@@ -27,8 +27,9 @@ public sealed class DramaEditorChecklistTests
     [Fact]
     public void EveryCatalogKind_HasADescriptor()
     {
-        // 22 kinds from DATA-MODEL 3.2 plus S2's PacingBudget (SCENE-FRAMING DESIGN E.1(c)).
-        Assert.Equal(23, CatalogKindNames.Count);
+        // 22 kinds from DATA-MODEL 3.2 plus S2's PacingBudget (SCENE-FRAMING DESIGN E.1(c)) plus D-142's ActSituation
+        // (spec v2 §1/§7, operator choice (a) 2026-11-29: the scene-kind table is its own kind beside the pacing table).
+        Assert.Equal(24, CatalogKindNames.Count);
         var registered = DramaKindDescriptors.All.Keys.OrderBy(name => name, StringComparer.Ordinal).ToList();
         Assert.Equal(CatalogKindNames, registered);
     }

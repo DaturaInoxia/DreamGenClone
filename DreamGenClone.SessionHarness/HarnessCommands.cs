@@ -113,6 +113,16 @@ internal static class HarnessCommands
         return 0;
     }
 
+    /// <summary>
+    /// Rebuilds the pack manifest from the directory (see <see cref="PackManifest"/>). The pack id comes from the
+    /// existing pack.json unless the operator passes one.
+    /// </summary>
+    internal static async Task<int> RunPackManifestAsync(PackManifestCommand command, CancellationToken cancellationToken)
+    {
+        return await PackManifest.RunAsync(command.Dir, command.Version, command.PackId, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
     internal static async Task<int> RunHeadlessAsync(HeadlessCommand command, CancellationToken cancellationToken)
     {
         var report = await HeadlessRunner.RunAsync(

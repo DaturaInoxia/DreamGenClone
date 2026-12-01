@@ -838,7 +838,9 @@ public sealed class SceneAssetRepository : ISceneAssetRepository, ILocationImage
                 IsContainerOnly, ViewDescriptorJson, BodyView, BodyState,
                 ParentAssetId, ScenarioLocationId, ScenarioId,
                 LocationNodeKind, NarrativeDescription, PathHints, VoyeurNarrativeDescription, VoyeurImagePrompt,
-                SortOrder, DramaInclude, DramaLocationId, DramaPrivacy, DramaAdjacentJson, WardrobeHints)
+                SortOrder, DramaInclude, DramaLocationId, DramaPrivacy, DramaAdjacentJson,
+                DramaSurfacesJson, DramaUndressLimit, DramaFacilitiesJson, DramaSound, DramaWalkIn,
+                DramaOpportunity, DramaOwnerRole, WardrobeHints)
             VALUES (
                 $id, $name, $kind, $status, $prompt, $sourceAssetId, $modelSnapshotJson, $fileRelativePath,
                 $mediaType, $width, $height, $byteLength, $sha256, $faceView, $identityPackId, $characterProfileId,
@@ -850,7 +852,9 @@ public sealed class SceneAssetRepository : ISceneAssetRepository, ILocationImage
                 $isContainerOnly, $viewDescriptorJson, $bodyView, $bodyState,
                 $parentAssetId, $scenarioLocationId, $scenarioId,
                 $locationNodeKind, $narrativeDescription, $pathHints, $voyeurNarrativeDescription, $voyeurImagePrompt,
-                $sortOrder, $dramaInclude, $dramaLocationId, $dramaPrivacy, $dramaAdjacentJson, $wardrobeHints);
+                $sortOrder, $dramaInclude, $dramaLocationId, $dramaPrivacy, $dramaAdjacentJson,
+                $dramaSurfacesJson, $dramaUndressLimit, $dramaFacilitiesJson, $dramaSound, $dramaWalkIn,
+                $dramaOpportunity, $dramaOwnerRole, $wardrobeHints);
             """;
         command.Parameters.AddWithValue("$id", asset.Id.Trim());
         command.Parameters.AddWithValue("$name", asset.Name ?? string.Empty);
@@ -893,6 +897,15 @@ public sealed class SceneAssetRepository : ISceneAssetRepository, ILocationImage
         command.Parameters.AddWithValue("$dramaLocationId", (object?)asset.DramaLocationId ?? DBNull.Value);
         command.Parameters.AddWithValue("$dramaPrivacy", (object?)asset.DramaPrivacy ?? DBNull.Value);
         command.Parameters.AddWithValue("$dramaAdjacentJson", (object?)asset.DramaAdjacentJson ?? DBNull.Value);
+        command.Parameters.AddWithValue("$dramaSurfacesJson", (object?)asset.DramaSurfacesJson ?? DBNull.Value);
+        command.Parameters.AddWithValue("$dramaUndressLimit", (object?)asset.DramaUndressLimit ?? DBNull.Value);
+        command.Parameters.AddWithValue("$dramaFacilitiesJson", (object?)asset.DramaFacilitiesJson ?? DBNull.Value);
+        command.Parameters.AddWithValue("$dramaSound", (object?)asset.DramaSound ?? DBNull.Value);
+        command.Parameters.AddWithValue(
+            "$dramaWalkIn",
+            asset.DramaWalkIn is null ? DBNull.Value : (object)(asset.DramaWalkIn.Value ? 1 : 0));
+        command.Parameters.AddWithValue("$dramaOpportunity", (object?)asset.DramaOpportunity ?? DBNull.Value);
+        command.Parameters.AddWithValue("$dramaOwnerRole", (object?)asset.DramaOwnerRole ?? DBNull.Value);
         command.Parameters.AddWithValue(
             "$wardrobeHints",
             asset.WardrobeHints is null ? DBNull.Value : (object)(int)asset.WardrobeHints.Value);
@@ -1092,8 +1105,9 @@ public sealed class SceneAssetRepository : ISceneAssetRepository, ILocationImage
     }
 
     /// <summary>
-    /// Writes the explicit Drama-location metadata for one asset. A narrow UPDATE: these are gameplay/authoring values
-    /// the operator owns, and an unrelated asset save must not erase them.
+    /// Writes the explicit Drama-location metadata for one asset, including the six place affordances and the owner
+    /// role (operator ruling B, 2026-11-30: the asset row is the single author of a Drama place). A narrow UPDATE:
+    /// these are gameplay/authoring values the operator owns, and an unrelated asset save must not erase them.
     /// </summary>
     public async Task SetDramaLocationMetadataAsync(
         string assetId,
@@ -1101,6 +1115,13 @@ public sealed class SceneAssetRepository : ISceneAssetRepository, ILocationImage
         string? dramaLocationId,
         int? dramaPrivacy,
         string? dramaAdjacentJson,
+        string? dramaSurfacesJson,
+        string? dramaUndressLimit,
+        string? dramaFacilitiesJson,
+        string? dramaSound,
+        bool? dramaWalkIn,
+        string? dramaOpportunity,
+        string? dramaOwnerRole,
         CancellationToken cancellationToken = default)
     {
         Require(assetId, "Asset id");
@@ -1120,6 +1141,13 @@ public sealed class SceneAssetRepository : ISceneAssetRepository, ILocationImage
                 DramaLocationId = $dramaLocationId,
                 DramaPrivacy = $dramaPrivacy,
                 DramaAdjacentJson = $dramaAdjacentJson,
+                DramaSurfacesJson = $dramaSurfacesJson,
+                DramaUndressLimit = $dramaUndressLimit,
+                DramaFacilitiesJson = $dramaFacilitiesJson,
+                DramaSound = $dramaSound,
+                DramaWalkIn = $dramaWalkIn,
+                DramaOpportunity = $dramaOpportunity,
+                DramaOwnerRole = $dramaOwnerRole,
                 UpdatedUtc = $updatedUtc
             WHERE Id = $id;
             """;
@@ -1127,6 +1155,15 @@ public sealed class SceneAssetRepository : ISceneAssetRepository, ILocationImage
         command.Parameters.AddWithValue("$dramaLocationId", (object?)dramaLocationId ?? DBNull.Value);
         command.Parameters.AddWithValue("$dramaPrivacy", (object?)dramaPrivacy ?? DBNull.Value);
         command.Parameters.AddWithValue("$dramaAdjacentJson", (object?)dramaAdjacentJson ?? DBNull.Value);
+        command.Parameters.AddWithValue("$dramaSurfacesJson", (object?)dramaSurfacesJson ?? DBNull.Value);
+        command.Parameters.AddWithValue("$dramaUndressLimit", (object?)dramaUndressLimit ?? DBNull.Value);
+        command.Parameters.AddWithValue("$dramaFacilitiesJson", (object?)dramaFacilitiesJson ?? DBNull.Value);
+        command.Parameters.AddWithValue("$dramaSound", (object?)dramaSound ?? DBNull.Value);
+        command.Parameters.AddWithValue(
+            "$dramaWalkIn",
+            dramaWalkIn is null ? DBNull.Value : (object)(dramaWalkIn.Value ? 1 : 0));
+        command.Parameters.AddWithValue("$dramaOpportunity", (object?)dramaOpportunity ?? DBNull.Value);
+        command.Parameters.AddWithValue("$dramaOwnerRole", (object?)dramaOwnerRole ?? DBNull.Value);
         command.Parameters.AddWithValue("$updatedUtc", DateTime.UtcNow.ToString("O"));
         command.Parameters.AddWithValue("$id", assetId.Trim());
         if (await command.ExecuteNonQueryAsync(cancellationToken) != 1)
@@ -1610,6 +1647,15 @@ public sealed class SceneAssetRepository : ISceneAssetRepository, ILocationImage
             ,DramaAdjacentJson = reader.IsDBNull(57) ? null : reader.GetString(57)
             // B-196: the wardrobe item's fixed garment-hint bitmask, appended last in AssetSelectColumns order.
             ,WardrobeHints = reader.IsDBNull(58) ? null : (WardrobeGarmentHint)reader.GetInt32(58)
+            // Drama place affordances (operator ruling B, 2026-11-30): appended after WardrobeHints, in
+            // AssetSelectColumns order — the ordinal reader appends, it never inserts.
+            ,DramaSurfacesJson = reader.IsDBNull(59) ? null : reader.GetString(59)
+            ,DramaUndressLimit = reader.IsDBNull(60) ? null : reader.GetString(60)
+            ,DramaFacilitiesJson = reader.IsDBNull(61) ? null : reader.GetString(61)
+            ,DramaSound = reader.IsDBNull(62) ? null : reader.GetString(62)
+            ,DramaWalkIn = reader.IsDBNull(63) ? null : reader.GetInt32(63) != 0
+            ,DramaOpportunity = reader.IsDBNull(64) ? null : reader.GetString(64)
+            ,DramaOwnerRole = reader.IsDBNull(65) ? null : reader.GetString(65)
         };
     }
 
@@ -1629,7 +1675,8 @@ public sealed class SceneAssetRepository : ISceneAssetRepository, ILocationImage
         ParentAssetId, ScenarioLocationId, ScenarioId,
         LocationNodeKind, NarrativeDescription, PathHints, VoyeurNarrativeDescription, VoyeurImagePrompt,
         SortOrder, DramaInclude, DramaLocationId, DramaPrivacy, DramaAdjacentJson,
-        WardrobeHints
+        WardrobeHints, DramaSurfacesJson, DramaUndressLimit, DramaFacilitiesJson, DramaSound,
+        DramaWalkIn, DramaOpportunity, DramaOwnerRole
         """;
 
     private const string ImageSelectSql = """
@@ -1913,6 +1960,13 @@ public sealed class SceneAssetRepository : ISceneAssetRepository, ILocationImage
                 DramaLocationId     TEXT NULL,
                 DramaPrivacy        INTEGER NULL,
                 DramaAdjacentJson   TEXT NULL,
+                DramaSurfacesJson   TEXT NULL,
+                DramaUndressLimit   TEXT NULL,
+                DramaFacilitiesJson TEXT NULL,
+                DramaSound          TEXT NULL,
+                DramaWalkIn         INTEGER NULL,
+                DramaOpportunity    TEXT NULL,
+                DramaOwnerRole      TEXT NULL,
                 ErrorMessage       TEXT NULL,
                 CreatedUtc         TEXT NOT NULL,
                 StartedUtc         TEXT NULL,
@@ -1967,7 +2021,16 @@ public sealed class SceneAssetRepository : ISceneAssetRepository, ILocationImage
             ("DramaPrivacy", "ALTER TABLE SceneAssets ADD COLUMN DramaPrivacy INTEGER NULL"),
             ("DramaAdjacentJson", "ALTER TABLE SceneAssets ADD COLUMN DramaAdjacentJson TEXT NULL"),
             // B-196: the wardrobe item's fixed garment-hint bitmask (its own column, never PathHints).
-            ("WardrobeHints", "ALTER TABLE SceneAssets ADD COLUMN WardrobeHints INTEGER NULL")
+            ("WardrobeHints", "ALTER TABLE SceneAssets ADD COLUMN WardrobeHints INTEGER NULL"),
+            // Drama place affordances (operator ruling B, 2026-11-30): the six affordances + the owner role live on
+            // the asset row; null means "not authored" and the projection fails fast by name, never a default.
+            ("DramaSurfacesJson", "ALTER TABLE SceneAssets ADD COLUMN DramaSurfacesJson TEXT NULL"),
+            ("DramaUndressLimit", "ALTER TABLE SceneAssets ADD COLUMN DramaUndressLimit TEXT NULL"),
+            ("DramaFacilitiesJson", "ALTER TABLE SceneAssets ADD COLUMN DramaFacilitiesJson TEXT NULL"),
+            ("DramaSound", "ALTER TABLE SceneAssets ADD COLUMN DramaSound TEXT NULL"),
+            ("DramaWalkIn", "ALTER TABLE SceneAssets ADD COLUMN DramaWalkIn INTEGER NULL"),
+            ("DramaOpportunity", "ALTER TABLE SceneAssets ADD COLUMN DramaOpportunity TEXT NULL"),
+            ("DramaOwnerRole", "ALTER TABLE SceneAssets ADD COLUMN DramaOwnerRole TEXT NULL")
         })
         {
             await using var check = connection.CreateCommand();

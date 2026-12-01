@@ -1,4 +1,4 @@
-using DreamGenClone.Domain.RolePlay.Drama.Catalog;
+﻿using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 
@@ -158,6 +158,12 @@ internal sealed class PartyPack
         foreach (var (id, payload) in DramaFixtures.PacingBudgets())
         {
             seeds.Add(new HeadlessCatalogSeed(CatalogKinds.PacingBudget, id, "Global", payload));
+        }
+
+        // D-142: the scene-kind table.
+        foreach (var (id, payload) in DramaFixtures.ActSituations())
+        {
+            seeds.Add(new HeadlessCatalogSeed(CatalogKinds.ActSituation, id, "Global", payload));
         }
 
         return new PartyPack(
@@ -416,3 +422,4 @@ internal sealed class PartyPack
         return state with { SessionId = SessionId };
     }
 }
+

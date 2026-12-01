@@ -29,10 +29,12 @@ public sealed class SceneLoopTests
         Assert.Equal(0, ladder.Cooldown.Steps);
         Assert.IsType<StoryletScope>(ladder.Cooldown.Scope);
 
-        foreach (var id in new[] { "finish.grinding", "finish.penetrative.her", "finish.oral.him.comply" })
+        // The renderers (2026-11-30, D-146) carry a STORYLET-scoped recovery cooldown — two steps, so he does not come twice
+        // in a row — and never a scene-scoped one: a scene must not be blocked by a cooldown between beats.
+        foreach (var id in new[] { "finish.him", "finish.her" })
         {
             var finish = Storylet(id).Payload;
-            Assert.Equal(0, finish.Cooldown.Steps);
+            Assert.True(finish.Cooldown.Steps is >= 0 and <= 2, $"{id} cooldown steps {finish.Cooldown.Steps}");
             Assert.IsType<StoryletScope>(finish.Cooldown.Scope);
         }
     }

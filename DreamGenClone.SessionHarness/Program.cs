@@ -20,6 +20,7 @@ internal static class HarnessEntryPoint
                 LegacyCommand legacy => HarnessCommands.RunLegacyAsync(repoRoot, legacy, CancellationToken.None).GetAwaiter().GetResult(),
                 V1Command v1 => HarnessCommands.RunV1Async(repoRoot, v1, CancellationToken.None).GetAwaiter().GetResult(),
                 ConvertCommand convert => HarnessCommands.RunConvertAsync(convert, CancellationToken.None).GetAwaiter().GetResult(),
+                PackManifestCommand packManifest => HarnessCommands.RunPackManifestAsync(packManifest, CancellationToken.None).GetAwaiter().GetResult(),
                 HeadlessCommand headless => HarnessCommands.RunHeadlessAsync(headless, CancellationToken.None).GetAwaiter().GetResult(),
                 DramaCommand drama => HarnessCommands.RunDramaAsync(repoRoot, drama, CancellationToken.None).GetAwaiter().GetResult(),
                 DramaCreateCommand dramaCreate => HarnessCommands.RunDramaCreateAsync(repoRoot, dramaCreate, CancellationToken.None).GetAwaiter().GetResult(),

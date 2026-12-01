@@ -14,5 +14,5 @@ Two or three men courting her at once — she has not chosen.
 
 ## Payload
 ```json
-{"tagWeights":[{"tag":"theme:competition","weight":0.5},{"tag":"theme:collection","weight":-0.3}],"recognizers":["arc.discovery"],"scenarioDistinction":"Two or three men court her at once and she has not chosen: her appetite, attention need and indecision meet a husband who is unaware, amused or threatened. He does not know."}
+{"tagWeights":[{"tag":"theme:competition","weight":0.5},{"tag":"theme:collection","weight":-0.3}],"recognizers":["arc.discovery"],"scenarioDistinction":"Two or three men court her at once and she has not chosen: her appetite, attention need and indecision meet a husband who is unaware, amused or threatened. He does not know.","disabled":false}
 ```

@@ -11,7 +11,9 @@ namespace DreamGenClone.Tests.RolePlay.Drama;
 /// <summary>
 /// The Drama location bridge: asset-backed locations are projected from the scenario-linked tree every time a new
 /// session is created. The tests pin the membership rule (linked nodes + descendants), the prose/voyeur source, the
-/// explicit metadata precedence, the documented defaults, and the fail-fast cases.
+/// explicit metadata precedence, the documented defaults, and the fail-fast cases. OPERATOR RULING B (2026-11-30):
+/// the asset row is the SINGLE AUTHOR of a Drama place - the six affordances and the owner role are read from the
+/// asset, a missing one fails by name (never a default), and sub-rooms project without setup authoring.
 /// </summary>
 public sealed class DramaLocationsProjectorTests
 {
@@ -91,20 +93,22 @@ public sealed class DramaLocationsProjectorTests
     }
 
     /// <summary>
-    /// 2026-11-21: the resolved setup a session actually runs against must carry the authored OWNER, or the escalation's
-    /// suitability ranking silently falls back to privacy. The measured harness run of the 1.5.3 pack projected every
-    /// place with <c>ownerRole: null</c> and the ladder relocated to the garden — exactly the pre-fix privacy pick.
+    /// 2026-11-21: the resolved setup a session actually runs against must carry the place's OWNER, or the escalation's
+    /// suitability ranking silently falls back to privacy. OPERATOR RULING B (2026-11-30): the owner is authored on the
+    /// ASSET ROW like the six affordances - the authored setup no longer co-authors a place, so the projection is the
+    /// only path an owner takes from the asset tree into the session.
     /// </summary>
     [Fact]
-    public async Task ProjectAsync_CarriesTheAuthoredPlaceOwner()
+    public async Task ProjectAsync_CarriesThePlaceOwnerFromTheAssetRow()
     {
         var scenario = Scenario(
             Location("loc-guest", "Guest room", "node-guest"),
             Location("loc-living", "Living", "node-living"));
         var assets = new[]
         {
-            Node("node-guest", "Guest room", dramaId: "guest-room", narrative: "Their room."),
-            Node("node-living", "Living", dramaId: "living-room", narrative: "A room."),
+            Node("node-guest", "Guest room", dramaId: "guest-room", narrative: "Their room.",
+                ownerRole: "husband-wife", undressLimit: "full", opportunity: "long"),
+            Node("node-living", "Living", dramaId: "living-room", narrative: "A room.", ownerRole: "shared"),
         };
 
         var resolved = await DramaLocationsProjector.ProjectAsync(
@@ -128,17 +132,7 @@ public sealed class DramaLocationsProjectorTests
 
         var resolved = await DramaLocationsProjector.ProjectAsync(
             scenario,
-            DramaFixtures.Setup() with
-            {
-                Locations =
-                [
-                    .. DramaFixtures.Setup().Locations,
-                    new LocationDefinition(
-                        "secret", "Secluded Room", null, 90m, [], "A private room.",
-                        Surfaces: ["bed", "wall", "floor"], UndressLimit: "full", Facilities: ["lock"],
-                        Sound: "quiet", WalkIn: true, Opportunity: "long"),
-                ],
-            },
+            DramaFixtures.Setup(),
             new StubAssets(assets));
 
         Assert.Equal(90m, resolved.Locations[0].Privacy);
@@ -186,6 +180,79 @@ public sealed class DramaLocationsProjectorTests
         Assert.Contains("no Drama locations", exception.Message, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// OPERATOR RULING B (2026-11-30) reverses the S2-19 descendant gate: a sub-room of a linked place projects
+    /// WITHOUT setup authoring. Authoring the place once in Location Studio is the only step - the pack's locations[]
+    /// carries only drama-only places, and a descendant with authored affordances is a Drama place.
+    /// </summary>
+    [Fact]
+    public async Task ProjectAsync_ProjectsASubRoomWithoutSetupAuthoring()
+    {
+        var scenario = Scenario(Location("loc-living", "Living", "node-living"));
+        var assets = new[]
+        {
+            Node("node-living", "Living", dramaId: "living-room", narrative: "A room."),
+            Node("node-pantry", "Pantry", parent: "node-living", dramaId: "pantry",
+                narrative: "A shallow room off the kitchen."),
+        };
+
+        var resolved = await DramaLocationsProjector.ProjectAsync(
+            scenario,
+            DramaFixtures.Setup(),
+            new StubAssets(assets));
+
+        Assert.Equal(2, resolved.Locations.Count);
+        var pantry = resolved.Locations.Single(location => location.Id == "pantry");
+        Assert.Equal("wall", pantry.Surfaces[0]);
+        Assert.Equal("none", pantry.UndressLimit);
+        Assert.Equal("shared", pantry.OwnerRole);
+    }
+
+    /// <summary>
+    /// OPERATOR RULING B (2026-11-30): the six affordances are REQUIRED on the asset row. A place missing one fails
+    /// the projection by name - never a default - so the operator knows exactly which row to author in Location
+    /// Studio before the next session can be created.
+    /// </summary>
+    [Fact]
+    public async Task ProjectAsync_FailsWhenTheAssetAuthorsNoSurfaces()
+    {
+        var scenario = Scenario(Location("loc-living", "Living", "node-living"));
+        var assets = new[]
+        {
+            Node("node-living", "Living", dramaId: "living-room", narrative: "A room.", surfacesJson: null),
+        };
+
+        var exception = await Assert.ThrowsAsync<DramaConfigurationException>(() =>
+            DramaLocationsProjector.ProjectAsync(scenario, DramaFixtures.Setup(), new StubAssets(assets)));
+
+        Assert.Equal("DRAMA-CFG-002", exception.Code);
+        Assert.Contains("surfaces", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("node-living", exception.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// OPERATOR RULING B (2026-11-30): the schedule's place check lives in the projection (the pack cannot see the
+    /// asset tree). An activity that names a place the projected set does not contain fails session creation by name.
+    /// </summary>
+    [Fact]
+    public async Task ProjectAsync_FailsWhenAnActivityNamesAnUnknownPlace()
+    {
+        var scenario = Scenario(Location("loc-living", "Living", "node-living"));
+        var assets = new[] { Node("node-living", "Living", dramaId: "living-room", narrative: "A room.") };
+        var setup = DramaFixtures.Setup() with
+        {
+            StartPresence = [],
+            Activities = [new ActivityArena("drinks", "Drinks", "ballroom", 0, 60, ["wife"], ["social"], 1m)],
+        };
+
+        var exception = await Assert.ThrowsAsync<DramaConfigurationException>(() =>
+            DramaLocationsProjector.ProjectAsync(scenario, setup, new StubAssets(assets)));
+
+        Assert.Equal("DRAMA-CFG-002", exception.Code);
+        Assert.Contains("drinks", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("ballroom", exception.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void PrivacyFromPathHints_UsesTheDocumentedPrecedence()
     {
@@ -225,7 +292,17 @@ public sealed class DramaLocationsProjectorTests
         string? voyeur = null,
         string? scenarioLocationId = null,
         int? privacy = null,
-        LocationPathHint? hints = null) => new()
+        LocationPathHint? hints = null,
+        // OPERATOR RULING B (2026-11-30): the six affordances + the owner role are part of the asset row. The defaults
+        // are a generic public place; a test that cares about a specific value passes it explicitly, and the
+        // missing-affordance failures are pinned by their own tests below.
+        string? surfacesJson = "[\"wall\", \"floor\"]",
+        string? undressLimit = "none",
+        string? facilitiesJson = "[]",
+        string? sound = "carries",
+        bool? walkIn = true,
+        string? opportunity = "brief",
+        string? ownerRole = "shared") => new()
     {
         Id = id,
         Name = name,
@@ -237,6 +314,13 @@ public sealed class DramaLocationsProjectorTests
         DramaLocationId = dramaId,
         DramaPrivacy = privacy,
         DramaAdjacentJson = null,
+        DramaSurfacesJson = surfacesJson,
+        DramaUndressLimit = undressLimit,
+        DramaFacilitiesJson = facilitiesJson,
+        DramaSound = sound,
+        DramaWalkIn = walkIn,
+        DramaOpportunity = opportunity,
+        DramaOwnerRole = ownerRole,
         LocationNodeKind = parent is null ? LocationNodeKind.Location : LocationNodeKind.SubSpace,
         NarrativeDescription = narrative,
         VoyeurNarrativeDescription = voyeur,

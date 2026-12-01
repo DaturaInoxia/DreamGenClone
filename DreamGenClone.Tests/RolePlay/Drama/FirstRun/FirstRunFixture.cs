@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using DreamGenClone.Application.Abstractions;
 using DreamGenClone.Application.RolePlay.Drama;
 using DreamGenClone.Domain.ModelManager;
@@ -377,6 +377,12 @@ internal static class FirstRunFixture
         {
             await SeedAsync(db, CatalogKinds.PacingBudget, id, payload, "Global");
         }
+
+        // D-142: the scene-kind table (a step cannot classify its scene without it).
+        foreach (var (id, payload) in DramaFixtures.ActSituations())
+        {
+            await SeedAsync(db, CatalogKinds.ActSituation, id, payload, "Global");
+        }
         await SeedAsync(db, CatalogKinds.VerifierPolicy, VerifierPolicyId, VerifierPolicy(), "Global");
 
         for (var rung = 1; rung <= 5; rung++)
@@ -572,3 +578,4 @@ internal sealed class FirstRunHarness : IAsyncDisposable
 
     public ValueTask DisposeAsync() => Db.DisposeAsync();
 }
+

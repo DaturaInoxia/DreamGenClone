@@ -611,3 +611,40 @@ locations and the profile-derived voyeur flag. The old Campground session refere
 (`d6cbaa86…`) therefore still has its 9-location legacy snapshot. Becky and Dean have no encounter
 profile in this pass.
 
+
+
+---
+
+## 13. Operator ruling B (2026-11-30): the Asset Manager is the single author of a Drama place
+
+D-134 measured the split authority this plan built (asset prose/privacy/adjacency vs authored setup affordances/owner
+role, with nothing reconciling them) and the operator ruled the asset row is the single author. What changed on top of
+the section 1 implementation:
+
+- **The asset row carries the six affordances and the owner role** (`SceneAssets.DramaSurfacesJson`,
+  `DramaUndressLimit`, `DramaFacilitiesJson`, `DramaSound`, `DramaWalkIn`, `DramaOpportunity`, `DramaOwnerRole`).
+  Location Studio's Drama card edits all of them. The projection reads them with fail-fast named errors
+  (`DRAMA-CFG-002` naming the asset node), sharing the pack validator's one affordance rule set
+  (`PayloadSchemaValidator.ValidatePlaceAffordanceSet`). Sub-rooms (descendants of a linked node) project exactly like
+  directly linked places - the S2-19 authored-place gate is gone, so authoring a place once in Location Studio is the
+  only step (the editing workflow in section 1 is true again, verbatim).
+- **The pack's locations[] is drama-only only.** The Party and the Campground author no drama-only places, so both
+  ScenarioSetup payloads carry `"locations": []`. The arena and start-presence place checks moved to the projection
+  (V-013's place half, `BuildActivities`' check, `BuildPresence`'s membership), which is the only code that sees the
+  asset tree.
+- **The one-time data migration** (`dotnet run --project DreamGenClone.DbQuery -- drama-location-affordances`,
+  idempotent, takes an online backup first): the 18 linked rows got their values from the last pack that authored
+  them; the 15 un-authored sub-rooms inherited their nearest complete ancestor. The projection itself never defaults.
+- **The editing workflow for a place is unchanged from section 1** - edit the asset, the next new session uses it -
+  with one addition: a NEW place or sub-room needs its affordances authored on the row (Location Studio), or the next
+  session creation fails by name telling the operator exactly which row is incomplete. That failure is the design, not
+  an error.
+- **The manifest tool**: the pack directory is the union of converter output and 55 authored entries the converters
+  never emit; the manifest is now rebuilt from the directory by
+  `dotnet run --project DreamGenClone.SessionHarness -- pack-manifest --dir content/drama --version <v>` (reads and
+  validates every entry, the converter's own count/hash recipe) - pack manifests are never hand-maintained again.
+  Pack at this ruling: `drama-core@1.9.0`.
+
+Follow-up in flight at the time of writing: the content-test suite's migration to the projected-setup pattern (the
+tests read runnable setups; under B they must run the projection the app runs - `DramaPartyAssets` in the test project
+carries both scenarios' trees). The full record: DRAMA-BACKLOG D-134 (Update 2026-11-30).

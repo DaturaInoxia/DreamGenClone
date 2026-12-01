@@ -77,39 +77,12 @@ public sealed class ScenarioSetupConverterTests
         Assert.Equal(420, activities.Single(activity => activity.Id == "breakfast").OpenMinute);
         Assert.Equal(540, activities.Single(activity => activity.Id == "breakfast").CloseMinute);
 
-        // S2 (SCENE-FRAMING DESIGN E.1(a)): every place carries its six authored affordances. A spec-authored place.
-        Assert.Equal(9, setup.Locations.Count);
-        var guestRoom = setup.Locations.Single(location => location.Id == "guest-room");
-        Assert.Equal(["bed", "wall", "floor", "seat"], guestRoom.Surfaces);
-        Assert.Equal("full", guestRoom.UndressLimit);
-        Assert.Equal(["mirror", "lock"], guestRoom.Facilities);
-        Assert.Equal("muffled", guestRoom.Sound);
-        Assert.True(guestRoom.WalkIn);
-        Assert.Equal("long", guestRoom.Opportunity);
-
-        // The row-authored places keep the row's own label and prose AND carry the spec's six affordances: updating the
-        // row shape for S2 must not turn the Den and the Bunkies into description-less places.
-        var den = setup.Locations.Single(location => location.Id == "den");
-        Assert.Equal(DenLocationId, den.LegacyLocationId);
-        Assert.Equal("The Den — Other Man's Overnight Room", den.Label);
-        Assert.Equal(DenDescription, den.Description);
-        Assert.Equal(["bed", "seat", "floor", "wall"], den.Surfaces);
-        Assert.Equal("full", den.UndressLimit);
-        Assert.Equal(["lock"], den.Facilities);
-        Assert.Equal("muffled", den.Sound);
-        Assert.True(den.WalkIn);
-        Assert.Equal("long", den.Opportunity);
-
-        var bunkies = setup.Locations.Single(location => location.Id == "bunkies");
-        Assert.Equal(BunkiesLocationId, bunkies.LegacyLocationId);
-        Assert.Equal("Bunkie's — Tiny Cabins on the Property", bunkies.Label);
-        Assert.Equal(BunkiesDescription, bunkies.Description);
-        Assert.Equal(["bed", "floor", "wall", "bench"], bunkies.Surfaces);
-        Assert.Equal("full", bunkies.UndressLimit);
-        Assert.Equal(["lock"], bunkies.Facilities);
-        Assert.Equal("muffled", bunkies.Sound);
-        Assert.True(bunkies.WalkIn);
-        Assert.Equal("long", bunkies.Opportunity);
+        // OPERATOR RULING B (2026-11-30): the pack's locations[] carries only DRAMA-ONLY places, and The Party authors
+        // none — the nine linked places (guest room, Den, Bunkies and the rest) are authored on their Asset Manager
+        // location rows and projected at session creation. The affordance round-trip is pinned in
+        // DramaLocationsProjectorTests; the one-time data migration copied the previously spec-authored values onto
+        // the asset rows.
+        Assert.Empty(setup.Locations);
 
         // S2 (SCENE-FRAMING DESIGN E.1(b)): the environment declarations travel with the setup, in declaration order
         // (first match wins), and the always-matching default is the LAST one.
@@ -289,11 +262,10 @@ public sealed class ScenarioSetupConverterTests
         Assert.Contains(setup.Cast, member => member.DisplayName == "Marnie" && member.Role == "background");
         Assert.Contains(setup.Cast, member => member.DisplayName == "Ron" && member.Role == "background");
 
-        Assert.Equal(9, setup.Locations.Count);
-        var trailer = setup.Locations.Single(location => location.Id == "trailer-home");
-        Assert.Equal("Husband and Wife Trailer", trailer.Label);
-        Assert.Equal("A single-wide trailer with thin walls and a rattling window unit.", trailer.Description);
-        Assert.Equal(trailerId, trailer.LegacyLocationId);
+        // OPERATOR RULING B (2026-11-30): the Campground's nine linked places are authored on their Asset Manager
+        // location rows and projected at session creation; the pack's locations[] carries only drama-only places and
+        // the Campground authors none. The place round-trip is pinned in DramaLocationsProjectorTests.
+        Assert.Empty(setup.Locations);
 
         Assert.Equal("trailer-home", setup.StartPresence.Single(presence => presence.AgentId == beckyId).LocationId);
         Assert.Equal("trailer-other", setup.StartPresence.Single(presence => presence.AgentId == deanId).LocationId);

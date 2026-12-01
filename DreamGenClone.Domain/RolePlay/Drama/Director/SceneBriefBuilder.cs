@@ -35,9 +35,6 @@ public static class SceneBriefBuilder
     /// <summary>The must-not clause when the pair are in plain sight with no cover in force.</summary>
     public const string PlainSightClause = "in plain sight";
 
-    /// <summary>The must-not clause when the willingness model admits an inside finish the place forbids.</summary>
-    public const string InsideFinishClause = "spilling inside her";
-
     public static SceneBrief Build(SceneFrame frame)
     {
         ArgumentNullException.ThrowIfNull(frame);
@@ -46,6 +43,16 @@ public static class SceneBriefBuilder
         ArgumentNullException.ThrowIfNull(frame.Environment);
         ArgumentNullException.ThrowIfNull(frame.Pacing);
         ArgumentNullException.ThrowIfNull(frame.AdmittedStorylets);
+
+        // D-142 (spec v2 §1/§2): the scene kind is a derived, per-beat reading, not a default. A frame without it is the
+        // one thing this builder cannot guess — the act-in-progress rule and the face/clause scoping are keyed on it.
+        if (frame.Situation is null)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"SceneFrame for place '{frame.Place.Id}': no ActSituation row. The scene kind is derived from journal facts "
+                + "every beat (D-142 spec v2 §2) and the brief has no fallback for it.");
+        }
 
         var place = frame.Place;
         var environment = frame.Environment;
@@ -112,7 +119,9 @@ public static class SceneBriefBuilder
         var (recording, recordingDetail) = Recording(frame.Facts, frame.PrincipalAgentIds);
 
         // ── Willingness: the ADMITTED set, read out of the storylets the selector already admitted (never re-evaluated). ──
-        var admitted = ReadAdmitted(frame.AdmittedStorylets);
+        var admitted = frame.FinishMoves is { Count: > 0 } moves
+            ? ReadAdmitted(moves)
+            : ReadAdmitted(frame.AdmittedStorylets);
         var placeActs = FrameBands.ActFamilies
             .Where(act => FrameBands.Hosts(place, limit, act))
             .ToList();
@@ -123,9 +132,9 @@ public static class SceneBriefBuilder
             .ToList();
 
         var (allowedPositions, excludedPositions) = Positions(place, limit, admitted.Positions);
-        var (allowedFinishes, excludedFinishes, insideExcluded) = Finishes(place, limit, opportunity, admitted.Finishes);
+        var (allowedFinishes, excludedFinishes) = Finishes(place, limit, admitted.Finishes);
 
-        var clauses = Clauses(limit, audibility, discretion, plainSight && !frame.PairConcealed, insideExcluded);
+        var clauses = Clauses(limit, audibility, discretion, plainSight && !frame.PairConcealed);
 
         // STEP 10: the day summaries the committed facts carry. Empty on a single-chapter span (the Party has no day
         // facts), so the frame is unchanged for every pre-existing scenario and fixture.
@@ -181,7 +190,9 @@ public static class SceneBriefBuilder
             recordingDetail,
             frame.MaritalRoomRisk,
             frame.ThemeCondition,
-            days);
+            days,
+            // D-142: the derived scene kind, carried into the plan so the contract, the prompt and a replay read one value.
+            frame.Situation);
     }
 
     // ── Environment selection ────────────────────────────────────────────────────────────────────────────────
@@ -238,6 +249,27 @@ public static class SceneBriefBuilder
     /// <c>finish</c> effect. This is a READ of the gate's output: no precondition is evaluated here and no tier is
     /// computed, so the brief cannot disagree with the selector about who is willing.
     /// </summary>
+    /// <summary>
+    /// THE ADMITTED SET FROM THE MOVE CATALOG (2026-11-30, D-146): the acts each move can follow, its landing place, and no
+    /// position (positions are a finishing-beat concept the move catalog does not carry; the brief prints none).
+    /// </summary>
+    private static Admitted ReadAdmitted(IReadOnlyList<FinishMove> moves)
+    {
+        var acts = new List<string>();
+        var finishes = new List<string>();
+        foreach (var move in moves)
+        {
+            foreach (var act in move.Acts)
+            {
+                Add(acts, act);
+            }
+
+            Add(finishes, move.Key);
+        }
+
+        return new Admitted(acts, [], finishes, ["move-catalog"]);
+    }
+
     private static Admitted ReadAdmitted(IReadOnlyList<StoryletEntry> storylets)
     {
         var acts = new List<string>();
@@ -476,34 +508,20 @@ public static class SceneBriefBuilder
         return (allowed, excluded);
     }
 
-    private static (IReadOnlyList<string> Allowed, IReadOnlyList<string> Excluded, bool InsideExcluded) Finishes(
+    private static (IReadOnlyList<string> Allowed, IReadOnlyList<string> Excluded) Finishes(
         LocationDefinition place,
         UndressLimit limit,
-        OpportunityBand opportunity,
         IReadOnlyList<string> admitted)
     {
         var allowed = new List<string>();
         var excluded = new List<string>();
-        var insideExcluded = false;
-        // S3 (the window's one enforceable clause): an inside finish needs a moment afterwards to deal with it. When the
-        // window is brief, a place that would otherwise host one is forbidden it — regardless of whether the willingness
-        // model happened to admit an inside finish on THIS beat, because the window is a property of the situation and a
-        // must-not is a prohibition, not a projection. This is the one reading that changes the contract mid-scene.
-        if (opportunity < OpportunityBand.Some && FrameBands.HostsFinish(place, limit, "Creampie", out _))
-        {
-            insideExcluded = true;
-        }
 
+        // NO LANDING IS FORBIDDEN BY THE MOMENT (2026-11-30, operator: remove it). S3's "a brief window forbids an inside
+        // finish, there is no time to deal with the aftermath" was the last rule of this class: it made a twenty-minute
+        // window carry a must-not about where he could come. The window is a duration the writer paces; it is not a
+        // prohibition, and the mess is part of the scene rather than a reason to ban it.
         foreach (var finish in admitted)
         {
-            if (FrameBands.InsideFinishLocations.Contains(finish, StringComparer.Ordinal)
-                && opportunity < OpportunityBand.Some)
-            {
-                excluded.Add($"{finish} (there is no time to deal with the aftermath)");
-                insideExcluded = true;
-                continue;
-            }
-
             if (FrameBands.HostsFinish(place, limit, finish, out var reason))
             {
                 allowed.Add(finish);
@@ -511,13 +529,9 @@ public static class SceneBriefBuilder
             }
 
             excluded.Add($"{finish} ({reason})");
-            if (FrameBands.InsideFinishLocations.Contains(finish, StringComparer.Ordinal))
-            {
-                insideExcluded = true;
-            }
         }
 
-        return (allowed, excluded, insideExcluded);
+        return (allowed, excluded);
     }
 
     private static string WhyNotAct(LocationDefinition place, UndressLimit limit, string act)
@@ -726,8 +740,7 @@ public static class SceneBriefBuilder
         UndressLimit limit,
         SoundBand audibility,
         DiscretionLevel discretion,
-        bool plainSight,
-        bool insideExcluded)
+        bool plainSight)
     {
         var clauses = new List<string>(4);
         if (limit == UndressLimit.None)
@@ -747,11 +760,6 @@ public static class SceneBriefBuilder
         if (plainSight)
         {
             clauses.Add(PlainSightClause);
-        }
-
-        if (insideExcluded)
-        {
-            clauses.Add(InsideFinishClause);
         }
 
         return clauses;

@@ -359,9 +359,11 @@ public interface ISceneAssetService
             $"'{nameof(SetSortOrderAsync)}' is not implemented by {GetType().Name}, so this asset's order cannot be saved.");
 
     /// <summary>
-    /// Writes the explicit Drama-location metadata for one location node: inclusion, stable Drama id, 0–100 privacy
-    /// and a JSON array of adjacent Drama ids. The shape is the projection's input; missing values are real states
-    /// (null id/privacy/adjacency) resolved by the projection rules, never invented here.
+    /// Writes the explicit Drama-location metadata for one location node: inclusion, stable Drama id, 0–100 privacy,
+    /// a JSON array of adjacent Drama ids and — since operator ruling B (2026-11-30) — the six place affordances
+    /// (surfaces, undress limit, facilities, sound, walk-in, opportunity) and the owner role. The shape is the
+    /// projection's input; missing values are real states (null) resolved by the projection rules, never invented
+    /// here — a Drama-included place that is missing one fails the projection by name.
     /// </summary>
     Task<SceneAsset> SetDramaLocationMetadataAsync(
         string assetId,
@@ -369,6 +371,13 @@ public interface ISceneAssetService
         string? dramaLocationId,
         int? dramaPrivacy,
         string? dramaAdjacentJson,
+        string? dramaSurfacesJson,
+        string? dramaUndressLimit,
+        string? dramaFacilitiesJson,
+        string? dramaSound,
+        bool? dramaWalkIn,
+        string? dramaOpportunity,
+        string? dramaOwnerRole,
         CancellationToken cancellationToken = default)
         => throw new NotSupportedException(
             $"'{nameof(SetDramaLocationMetadataAsync)}' is not implemented by {GetType().Name}, so this asset's Drama metadata cannot be saved.");

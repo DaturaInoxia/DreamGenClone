@@ -14,5 +14,5 @@ She displays to entice him — the flash, the bend, the deliberate show.
 
 ## Payload
 ```json
-{"tagWeights":[{"tag":"theme:exhibitionism","weight":0.5},{"tag":"theme:public-facade","weight":-0.3}],"recognizers":["arc.affair","arc.discovery"],"scenarioDistinction":"The wife displays to entice a man while her husband is present and not looking: her exhibitionism, thrill and self-regard meet his inattention. The display itself is the act, and her husband does not perceive it."}
+{"tagWeights":[{"tag":"theme:exhibitionism","weight":0.5},{"tag":"theme:public-facade","weight":-0.3}],"recognizers":["arc.affair","arc.discovery"],"scenarioDistinction":"The wife displays to entice a man while her husband is present and not looking: her exhibitionism, thrill and self-regard meet his inattention. The display itself is the act, and her husband does not perceive it.","disabled":false}
 ```

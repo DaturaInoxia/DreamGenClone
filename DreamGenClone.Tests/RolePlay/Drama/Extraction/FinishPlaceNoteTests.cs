@@ -59,45 +59,6 @@ public sealed class FinishPlaceNoteTests
         Assert.Empty(fold.Facts);
         var superseded = Assert.Single(fold.Superseded);
         Assert.Contains("the prose landed 'On Stomach'", superseded.Reason, StringComparison.Ordinal);
-        Assert.Contains("IS an admitted alternative", superseded.Reason, StringComparison.Ordinal);
-        Assert.Contains(FinishAliasFolder.SupersededByPlanCode, superseded.Reason, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void TheRealFinishBeatCarriesThePlaceAndTheClauseTheNoteReads()
-    {
-        var storylet = Load("finish.grinding");
-
-        Assert.Equal("On Thighs", PlannedPlace(storylet));
-        var clause = FinishAliasFolder.ContractLocationClause(storylet.Payload.Contract);
-        Assert.NotNull(clause);
-        Assert.Contains("it may instead end", clause, StringComparison.Ordinal);
-
-        // The pack's own alternatives are admitted; a place the clause never names is not.
-        Assert.True(FinishAliasFolder.IsAdmittedAlternative("On Stomach", clause));
-        Assert.True(FinishAliasFolder.IsAdmittedAlternative("On Pussy", clause));
-        Assert.True(FinishAliasFolder.IsAdmittedAlternative("Pull-out", clause));
-        Assert.False(FinishAliasFolder.IsAdmittedAlternative("On Tits", clause));
-    }
-
-    [Fact]
-    public void EveryFinishStoryletThatAdmitsAlternatives_IsReadableByTheNote()
-    {
-        var directory = Path.Combine(TestRepositoryRoot.Find(), "content", "drama", "Storylet");
-        var withOptions = 0;
-        foreach (var file in Directory.EnumerateFiles(directory, "finish.*.md").Order(StringComparer.Ordinal))
-        {
-            var storylet = Load(Path.GetFileNameWithoutExtension(file));
-            var place = PlannedPlace(storylet);
-            Assert.False(string.IsNullOrWhiteSpace(place), $"{storylet.Id} must plan a place");
-            if (FinishAliasFolder.ContractLocationClause(storylet.Payload.Contract) is not null)
-            {
-                withOptions++;
-            }
-        }
-
-        // The seam is real only where the contract admits alternatives; the render that proves it uses one of these.
-        Assert.True(withOptions >= 6, $"only {withOptions} finish storylet(s) declare 'it may instead end' alternatives");
     }
 
     private static ExtractedFact Fact(string type, params (string Key, string Value)[] args)

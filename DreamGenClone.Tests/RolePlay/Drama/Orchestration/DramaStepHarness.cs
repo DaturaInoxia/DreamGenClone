@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using DreamGenClone.Application.Abstractions;
 using DreamGenClone.Application.RolePlay.Drama;
 using DreamGenClone.Domain.ModelManager;
@@ -309,6 +309,12 @@ internal sealed class DramaStepHarness : IAsyncDisposable
             catalog.AddPayload(CatalogKinds.PacingBudget, id, "Global", payload);
         }
 
+        // D-142: the scene-kind table. The brief cannot classify a scene without it (no code fallback).
+        foreach (var (id, payload) in DramaFixtures.ActSituations())
+        {
+            catalog.AddPayload(CatalogKinds.ActSituation, id, "Global", payload);
+        }
+
         for (var rung = 1; rung <= 5; rung++)
         {
             catalog.AddPayload(
@@ -587,3 +593,4 @@ internal sealed class RecordingHarnessSink : IRolePlayDebugEventSink
         return Task.CompletedTask;
     }
 }
+

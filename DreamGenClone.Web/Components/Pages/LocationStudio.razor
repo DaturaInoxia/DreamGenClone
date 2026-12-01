@@ -2,6 +2,7 @@
 @rendermode InteractiveServer
 @using DreamGenClone.Domain.RolePlay
 @using DreamGenClone.Domain.RolePlay.Spatial
+@using DreamGenClone.Domain.RolePlay.Drama.Director
 @using DreamGenClone.Domain.ModelManager
 @using DreamGenClone.Infrastructure.Configuration
 @using DreamGenClone.Web.Application.RolePlay
@@ -307,6 +308,75 @@
                         <label class="form-label small fw-semibold" for="drama-adjacent">Adjacent Drama ids</label>
                         <input id="drama-adjacent" class="form-control form-control-sm mb-2" @bind="_dramaAdjacent"
                                placeholder="hallway, kitchen" />
+                        <hr class="my-3" />
+                        <div class="small fw-semibold mb-1">Place affordances</div>
+                        <div class="form-text mb-2">
+                            Required for a Drama-included place (operator ruling B, 2026-11-30): the next Drama
+                            session reads them from this row and fails by name when one is missing — blank is
+                            "not authored", never a default.
+                        </div>
+                        <label class="form-label small fw-semibold" for="drama-surfaces">Surfaces (comma separated)</label>
+                        <CommittedTextInput id="drama-surfaces" class="form-control form-control-sm mb-2"
+                                            Live="@_dramaSurfaces" LiveChanged="args => _dramaSurfaces = args"
+                                            placeholder="bed, wall, floor" />
+                        <label class="form-label small fw-semibold" for="drama-undress">Undress limit</label>
+                        <select id="drama-undress" class="form-select form-select-sm mb-2" @bind="_dramaUndressLimit">
+                            <option value="">Not authored</option>
+                            @foreach (var value in UndressLimitValues)
+                            {
+                                <option value="@value">@value</option>
+                            }
+                        </select>
+                        <label class="form-label small fw-semibold" for="drama-facilities">Facilities (comma separated)</label>
+                        <CommittedTextInput id="drama-facilities" class="form-control form-control-sm mb-2"
+                                            Live="@_dramaFacilities" LiveChanged="args => _dramaFacilities = args"
+                                            placeholder="water, lock" disabled="@_dramaFacilitiesNone" />
+                        <div class="form-check mb-2">
+                            <input class="form-check-input" type="checkbox" id="drama-facilities-none" @bind="_dramaFacilitiesNone" />
+                            <label class="form-check-label small" for="drama-facilities-none">
+                                This place offers nothing (author an empty list)
+                            </label>
+                        </div>
+                        <div class="row g-2">
+                            <div class="col-sm-6">
+                                <label class="form-label small fw-semibold" for="drama-sound">Sound</label>
+                                <select id="drama-sound" class="form-select form-select-sm mb-2" @bind="_dramaSound">
+                                    <option value="">Not authored</option>
+                                    @foreach (var value in SoundBandValues)
+                                    {
+                                        <option value="@value">@value</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="col-sm-6">
+                                <label class="form-label small fw-semibold" for="drama-walkin">Walk-in</label>
+                                <select id="drama-walkin" class="form-select form-select-sm mb-2" @bind="_dramaWalkIn">
+                                    <option value="">Not authored</option>
+                                    <option value="yes">yes</option>
+                                    <option value="no">no</option>
+                                </select>
+                            </div>
+                            <div class="col-sm-6">
+                                <label class="form-label small fw-semibold" for="drama-opportunity">Opportunity</label>
+                                <select id="drama-opportunity" class="form-select form-select-sm mb-2" @bind="_dramaOpportunity">
+                                    <option value="">Not authored</option>
+                                    @foreach (var value in OpportunityBandValues)
+                                    {
+                                        <option value="@value">@value</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="col-sm-6">
+                                <label class="form-label small fw-semibold" for="drama-owner">Whose room</label>
+                                <select id="drama-owner" class="form-select form-select-sm mb-2" @bind="_dramaOwnerRole">
+                                    <option value="">Not authored</option>
+                                    @foreach (var value in OwnerRoleValues)
+                                    {
+                                        <option value="@value">@value</option>
+                                    }
+                                </select>
+                            </div>
+                        </div>
                         <button class="btn btn-sm btn-outline-primary" @onclick="SaveDramaAsync" disabled="@_busy">
                             Save Drama metadata
                         </button>
@@ -343,13 +413,33 @@
     private string? _status;
     private string? _loadError;
 
-    // Drama location bridge: the explicit metadata the next Drama session projects. Every value is optional; the
-    // projection applies the documented defaults for a blank id/privacy/adjacency.
+    // Drama location bridge: the explicit metadata the next Drama session projects. Id/privacy/adjacency are optional
+    // with documented derivation rules; the six place affordances and the owner role (operator ruling B, 2026-11-30)
+    // are REQUIRED on a Drama-included place - blank is "not authored" and the projection fails by name, never a
+    // default. The facilities-none flag authors the deliberate empty list ("[]") for a place that offers nothing.
     private bool _dramaInclude = true;
     private string? _dramaLocationId;
     private int? _dramaPrivacy;
     private string? _dramaAdjacent;
     private string? _dramaStatus;
+    private string? _dramaSurfaces;
+    private string? _dramaUndressLimit;
+    private string? _dramaFacilities;
+    private bool _dramaFacilitiesNone;
+    private string? _dramaSound;
+    private string? _dramaWalkIn;
+    private string? _dramaOpportunity;
+    private string? _dramaOwnerRole;
+
+    // The picker vocabularies come from the Domain enums the projection validates against (FrameBands' bands are
+    // case-insensitive enum names, lowercase in the payload); the owner vocabulary is AffairPlacement's.
+    private static readonly string[] UndressLimitValues =
+        Enum.GetNames<UndressLimit>().Select(n => n.ToLowerInvariant()).ToArray();
+    private static readonly string[] SoundBandValues =
+        Enum.GetNames<SoundBand>().Select(n => n.ToLowerInvariant()).ToArray();
+    private static readonly string[] OpportunityBandValues =
+        Enum.GetNames<OpportunityBand>().Select(n => n.ToLowerInvariant()).ToArray();
+    private static readonly string[] OwnerRoleValues = ["husband-wife", "other", "shared", "none"];
 
     // B-169 vantages (flag-gated).
     private bool _vantagePickerEnabled;
@@ -401,7 +491,20 @@
             _dramaInclude = _asset.DramaInclude;
             _dramaLocationId = _asset.DramaLocationId;
             _dramaPrivacy = _asset.DramaPrivacy;
-            _dramaAdjacent = FormatAdjacent(_asset.DramaAdjacentJson);
+            _dramaAdjacent = FormatDramaList(_asset.DramaAdjacentJson);
+            _dramaSurfaces = FormatDramaList(_asset.DramaSurfacesJson);
+            _dramaUndressLimit = _asset.DramaUndressLimit;
+            _dramaFacilities = FormatDramaList(_asset.DramaFacilitiesJson);
+            _dramaFacilitiesNone = string.Equals(_asset.DramaFacilitiesJson?.Trim(), "[]", StringComparison.Ordinal);
+            _dramaSound = _asset.DramaSound;
+            _dramaWalkIn = _asset.DramaWalkIn switch
+            {
+                null => null,
+                true => "yes",
+                false => "no",
+            };
+            _dramaOpportunity = _asset.DramaOpportunity;
+            _dramaOwnerRole = _asset.DramaOwnerRole;
 
             _parent = string.IsNullOrWhiteSpace(_asset.ParentAssetId)
                 ? null
@@ -505,8 +608,10 @@
     }
 
     /// <summary>
-    /// Saves the explicit Drama-location metadata. A blank id/privacy/adjacency is a real state the projection resolves
-    /// with its documented rules; this form does not invent a value the operator did not enter.
+    /// Saves the explicit Drama-location metadata, including the six place affordances and the owner role (operator
+    /// ruling B, 2026-11-30). A blank id/privacy/adjacency is a real state the projection resolves with its documented
+    /// rules; a blank affordance is "not authored" and the next Drama session fails by name — this form does not
+    /// invent a value the operator did not enter.
     /// </summary>
     private async Task SaveDramaAsync()
     {
@@ -524,7 +629,14 @@
                 _dramaInclude,
                 _dramaLocationId,
                 _dramaPrivacy,
-                SerializeAdjacent(_dramaAdjacent));
+                SerializeDramaList(_dramaAdjacent),
+                SerializeDramaList(_dramaSurfaces),
+                string.IsNullOrWhiteSpace(_dramaUndressLimit) ? null : _dramaUndressLimit.Trim(),
+                _dramaFacilitiesNone ? "[]" : SerializeDramaList(_dramaFacilities),
+                string.IsNullOrWhiteSpace(_dramaSound) ? null : _dramaSound.Trim(),
+                string.IsNullOrWhiteSpace(_dramaWalkIn) ? null : _dramaWalkIn == "yes",
+                string.IsNullOrWhiteSpace(_dramaOpportunity) ? null : _dramaOpportunity.Trim(),
+                string.IsNullOrWhiteSpace(_dramaOwnerRole) ? null : _dramaOwnerRole.Trim());
             _dramaStatus = "Drama metadata saved. The next Drama session will project it.";
             await LoadAsync();
         }
@@ -539,10 +651,10 @@
     }
 
     /// <summary>
-    /// Displays the stored JSON array as the operator-facing comma list. Malformed stored JSON is shown as-is rather
-    /// than silently discarded; a save then rewrites it canonically.
+    /// Displays a stored Drama JSON array as the operator-facing comma list (adjacent ids, surfaces, facilities).
+    /// Malformed stored JSON is shown as-is rather than silently discarded; a save then rewrites it canonically.
     /// </summary>
-    private static string? FormatAdjacent(string? json)
+    private static string? FormatDramaList(string? json)
     {
         if (string.IsNullOrWhiteSpace(json))
         {
@@ -560,8 +672,11 @@
         }
     }
 
-    /// <summary>Writes the comma list as the canonical JSON array the projection reads; blank means "derive".</summary>
-    private static string? SerializeAdjacent(string? commaSeparated)
+    /// <summary>
+    /// Writes the comma list as the canonical JSON array the projection reads. Blank means the column's null state:
+    /// "derive from the tree" for adjacency, "not authored" for the affordances — the projection names the difference.
+    /// </summary>
+    private static string? SerializeDramaList(string? commaSeparated)
     {
         if (string.IsNullOrWhiteSpace(commaSeparated))
         {

@@ -6,7 +6,7 @@ title: The Party timeframe
 ---
 
 ## Description
-Day 0 early evening (19:00) to day 1 late morning (11:00), closing at the end: one night, one chapter. The night's HORIZON is the breakfast slot (07:00): when the clock reaches it the engine takes the closing storylet, so the night ends at breakfast rather than playing on to the span end with nothing left on the timetable. The intensity envelope permits rungs 1-2 while the party fills, up to 4 through the evening, every rung through the night, and back to 1-2 in the morning; it permits and never commands.
+Day 0 early evening (19:00) to day 1 late morning (11:00), closing at the end: one night, one chapter. The night's horizon is the breakfast slot (07:00), where the engine takes the closing storylet. The intensity envelope permits rungs 1-2 while the party fills, up to 4 through the evening, every rung through the night, and back to 1-2 in the morning; it permits and never commands.
 
 ## Source
 - generated: CONTENT-S2.md (TimeframeProfile timeframe.the-party)

@@ -27,7 +27,7 @@ public sealed class ActRungCeilingTests
     [Fact]
     public void AFinish_HasNoCeiling_BecauseFinishingIsTheTopOfTheLadder()
     {
-        Assert.Null(ActRungs.CeilingOf(Payload("finish.penetrative.her"))) ;
+        Assert.Null(ActRungs.CeilingOf(Payload("finish.her")));
     }
 
     [Fact]
@@ -69,7 +69,7 @@ public sealed class ActRungCeilingTests
     [Fact]
     public void AFinishAndANonAct_HaveNoRegister()
     {
-        Assert.Null(ActRungs.CodeOf(Payload("finish.penetrative.her")));
+        Assert.Null(ActRungs.CodeOf(Payload("finish.her")));
         Assert.Null(ActRegisters.RegisterOf(ActRungs.CodeOf(Payload("wife.keep-distance"))));
     }
 }

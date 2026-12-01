@@ -55,6 +55,7 @@ public static class DramaKindDescriptors
         Add(descriptors, TimeframeProfile());
         Add(descriptors, TempoBounds());
         Add(descriptors, PacingBudget());
+        Add(descriptors, ActSituation());
         Add(descriptors, VerifierPolicy());
         Add(descriptors, TendencyBundle());
         Add(descriptors, EngineSettings());
@@ -411,8 +412,30 @@ public static class DramaKindDescriptors
         [DramaPreviewKinds.ResolvedValue],
         ["pacing.normal", "pacing.play-out", "pacing.collapse"]);
 
-    private static DramaKindDescriptor VerifierPolicy() => new(
-        CatalogKinds.VerifierPolicy,
+    /// <summary>
+    /// D-142 (spec v2 §1/§7): the scene-kind table. Four rows, one per kind, and the entry's id must agree with the kind
+    /// it declares (the validator enforces that; the editor shows both so the operator sees the binding).
+    /// </summary>
+    private static DramaKindDescriptor ActSituation() => new(
+        CatalogKinds.ActSituation,
+        "Act situation",
+        "The four kinds of scene an act can happen in (facade, brief, private, open): the act beats the kind allows before "
+        + "a finish is promoted, whether it may promote one, and the privacy it needs. The row is read per beat; it never "
+        + "gates an act.",
+        typeof(PayloadTypes.ActSituation),
+        [
+            Section("The kind", "The derivation is exhaustive and ordered: cover or slip-away = brief; a private place with nobody else = private; the husband present = facade; everything else = open.",
+                EnumField<PayloadTypes.ActSituationKind>("kind", "Kind", "Facade, Brief, Private or Open. The entry id must be 'actsituation.' + this value in lower case.", "Brief")),
+            Section("The budget", "A promotion, never a gate: the matching finish keeps its own eligibility, and the budget only decides which beat it is promoted on.",
+                NumberField("actBudget", "Act budget", "Act beats this kind of scene allows before the matching finish is promoted (0 = never promotes). Bounded 0-6.", "2", true, 0m, 6m),
+                BoolField("finishAllowed", "Finish allowed", "Whether this kind may promote a finish at all. False for facade and open; when false the budget must be 0.", "true")),
+            Section("The place", "Only the private kind reads this: the pair are private at or above the floor, and nobody else may be present.",
+                NumberField("privacyFloor", "Privacy floor", "The location privacy a scene of this kind needs, 0-100. Read by the private derivation only.", "67", true, 0m, 100m)),
+        ],
+        [DramaPreviewKinds.ResolvedValue],
+        ["actsituation.facade", "actsituation.brief", "actsituation.private", "actsituation.open"]);
+
+    private static DramaKindDescriptor VerifierPolicy() => new(        CatalogKinds.VerifierPolicy,
         "Verifier policy",
         "The repair limit, the acceptance policy per violation class, and the deterministic checks.",
         typeof(PayloadTypes.VerifierPolicy),

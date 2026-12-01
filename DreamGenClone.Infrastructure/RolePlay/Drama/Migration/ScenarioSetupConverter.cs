@@ -128,7 +128,7 @@ public static class ScenarioSetupConverter
         var opening = SelectOpening(spec.ScenarioId, row);
         var cast = BuildCast(spec, row);
         var locations = BuildLocations(spec, row);
-        var presence = BuildPresence(spec, cast, locations);
+        var presence = BuildPresence(spec, cast);
         var premise = BuildPremise(spec, row);
 
         // THE ARRIVAL PROLOGUE (2026-11-23): the authored opening text can be overridden by the spec, because the legacy
@@ -321,6 +321,13 @@ public static class ScenarioSetupConverter
         return cast;
     }
 
+    /// <summary>
+    /// OPERATOR RULING B (2026-11-30): the pack's locations[] carries only DRAMA-ONLY places - places with no asset
+    /// row. Asset-backed places (everything The Party and the Campground link) are authored on their Asset Manager
+    /// location nodes and projected by DramaLocationsProjector; they are no longer converted into the pack. A spec
+    /// that authors a drama-only place still authors all six affordances and the owner role (RequireAffordance below):
+    /// a drama-only place has no asset to carry them.
+    /// </summary>
     private static IReadOnlyList<LocationDefinition> BuildLocations(ScenarioConversionSpec spec, ScenarioRow row)
     {
         var legacyLocations = row.Locations;
@@ -401,9 +408,11 @@ public static class ScenarioSetupConverter
     }
 
     /// <summary>
-    /// THE PARTY AS CONCURRENT ARENAS (2026-11-23): the authored activity schedule. A spec with none produces a null
-    /// list (the field is absent from the payload), and a spec that authors a place or a role the setup does not have is
-    /// a named failure: a schedule that names a room nobody can stand in is worse than no schedule.
+    /// THE PARTY AS CONCURRENT ARENAS (2026-11-23). A spec with none produces a null list (the field is absent from the
+    /// payload). A spec that authors a ROLE the cast does not have is a named failure here; a schedule that names a
+    /// PLACE the scenario does not have is the projection's to catch (operator ruling B, 2026-11-30: the converter
+    /// cannot see the linked assets, so DramaLocationsProjector validates each activity's place against the projected
+    /// asset set at session creation and fails by name).
     /// </summary>
     private static IReadOnlyList<ActivityArena>? BuildActivities(ScenarioConversionSpec spec)
     {
@@ -420,20 +429,17 @@ public static class ScenarioSetupConverter
             castRoles.Add(EngineRoleOf(member));
         }
 
-        var places = new HashSet<string>(spec.Locations.Select(location => location.Id), StringComparer.Ordinal);
+        // OPERATOR RULING B (2026-11-30): the arena's PLACE is no longer checkable here. The places are the asset
+        // tree's to declare now - the pack's locations[] carries only drama-only places - and the converter cannot
+        // see the linked assets. DramaLocationsProjector validates every activity's place against the projected asset
+        // set at session creation and fails by name (DRAMA-CFG-002). The ROLE half of the check stays: the cast is
+        // pack-authored, so a schedule expecting a role nobody can fill is still a conversion failure.
         foreach (var activity in spec.Activities)
         {
             if (!ids.Add(activity.Id))
             {
                 throw ConfigError(
                     $"scenario '{spec.ScenarioId}' declares activity '{activity.Id}' more than once.");
-            }
-
-            if (!places.Contains(activity.LocationId))
-            {
-                throw ConfigError(
-                    $"scenario '{spec.ScenarioId}' schedules activity '{activity.Id}' in '{activity.LocationId}', which "
-                    + "the setup does not declare.");
             }
 
             foreach (var role in activity.ExpectedRoles)
@@ -532,15 +538,16 @@ public static class ScenarioSetupConverter
 
     /// <summary>
     /// Start presence for every cast member. Every member must have a place (the prologue resolves its principals'
-    /// start locations) and every place must be one of the setup's locations; a missing or dangling binding is a named
-    /// failure rather than a session that opens with nobody in the room.
+    /// start locations). OPERATOR RULING B (2026-11-30): the places are the asset tree's to declare now - the pack's
+    /// locations[] carries only drama-only places - so the membership check that used to live here moved to the
+    /// projection, which builds the real place set from the linked assets and fails by name (DRAMA-CFG-002) when a
+    /// presence id names a place the scenario does not have. The cast checks stay: duplicate presence entries and
+    /// cast members with no start place are pack-authored facts.
     /// </summary>
     private static IReadOnlyList<Presence> BuildPresence(
         ScenarioConversionSpec spec,
-        IReadOnlyList<CastMember> cast,
-        IReadOnlyList<LocationDefinition> locations)
+        IReadOnlyList<CastMember> cast)
     {
-        var locationIds = new HashSet<string>(locations.Select(location => location.Id), StringComparer.Ordinal);
         var castIds = new HashSet<string>(cast.Select(member => member.AgentId), StringComparer.Ordinal);
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var result = new List<Presence>(cast.Count);
@@ -557,13 +564,6 @@ public static class ScenarioSetupConverter
                 throw ConfigError(
                     $"scenario '{spec.ScenarioId}' declares start presence for '{item.AgentId}', which is not a cast "
                     + "member.");
-            }
-
-            if (!locationIds.Contains(item.LocationId))
-            {
-                throw ConfigError(
-                    $"scenario '{spec.ScenarioId}' starts agent '{item.AgentId}' at '{item.LocationId}', which the "
-                    + "setup does not declare.");
             }
 
             result.Add(new Presence(item.AgentId, item.LocationId));

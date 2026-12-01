@@ -1,0 +1,706 @@
+using System.Text.Json;
+using DreamGenClone.Domain.RolePlay.Drama;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+using DreamGenClone.Domain.RolePlay.Drama.Cel;
+using DreamGenClone.Domain.RolePlay.Drama.Director;
+using DreamGenClone.Domain.RolePlay.Drama.Journal;
+using DreamGenClone.Domain.RolePlay.Drama.Social;
+using DreamGenClone.Domain.RolePlay.Drama.State;
+using DreamGenClone.Web.Application.RolePlay.Drama.Events;
+using StoryletEntry = DreamGenClone.Domain.RolePlay.Drama.Catalog.StoryletEntry;
+
+namespace DreamGenClone.Tests.RolePlay.Drama.Director;
+
+/// <summary>
+/// D-142 (spec v2 §1–§10): THE SCENE KIND, THE ACT IN PROGRESS, AND THE ACT BUDGET. The ten tests of §10, plus the
+/// derivation's own table (spec §2) and the schema's fail-fast rules. Every test names the spec section it pins.
+/// <para>
+/// The point of the suite is the three-way disagreement that produced the defect (session 7ad52cbb): the act's own "one
+/// act per beat" rule, the continuity the writer was never told to keep, and the finish the brief could not promote. None
+/// of the three is a prose question — all three are state, and they are pinned here.
+/// </para>
+/// </summary>
+public sealed class D142ActSituationTests
+{
+    private const string Wife = "becky";
+    private const string Other = "dean";
+    private const string Husband = "ken";
+
+    private static readonly ActSituationTable Table = ActSituationTable.From(
+        DramaFixtures.ActSituations().ToDictionary(pair => pair.Id, pair => pair.Payload, StringComparer.Ordinal));
+
+    // ── §2: the derivation ─────────────────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// §10.4 <c>Open_IsTheComplement</c>: the four kinds are exhaustive and ordered. Each row is a reading that must win
+    /// (or lose) against the others, and `open` is what remains when nothing narrower applies.
+    /// </summary>
+    [Fact]
+    public void Open_IsTheComplement()
+    {
+        // Nothing in force, a public place, no husband: the complement.
+        Assert.Equal(
+            ActSituationKind.Open,
+            ActSituationDerivation.Derive(Table, new ActSituationFacts(
+                CoverInForce: false, SlippedAway: false, LocationPrivacy: 20m, NobodyElsePresent: false, HusbandPresent: false)));
+
+        // A cover in force wins over everything, even her husband across the room.
+        Assert.Equal(
+            ActSituationKind.Brief,
+            ActSituationDerivation.Derive(Table, new ActSituationFacts(
+                CoverInForce: true, SlippedAway: false, LocationPrivacy: 20m, NobodyElsePresent: false, HusbandPresent: true)));
+
+        // A slip-away the return has not superseded is the same window.
+        Assert.Equal(
+            ActSituationKind.Brief,
+            ActSituationDerivation.Derive(Table, new ActSituationFacts(
+                CoverInForce: false, SlippedAway: true, LocationPrivacy: 90m, NobodyElsePresent: true, HusbandPresent: false)));
+
+        // A private place with only the two of them: private, even with nobody in particular to perform for.
+        Assert.Equal(
+            ActSituationKind.Private,
+            ActSituationDerivation.Derive(Table, new ActSituationFacts(
+                CoverInForce: false, SlippedAway: false, LocationPrivacy: 90m, NobodyElsePresent: true, HusbandPresent: false)));
+
+        // A private place with the husband in it is NOT private: he is present.
+        Assert.Equal(
+            ActSituationKind.Facade,
+            ActSituationDerivation.Derive(Table, new ActSituationFacts(
+                CoverInForce: false, SlippedAway: false, LocationPrivacy: 90m, NobodyElsePresent: false, HusbandPresent: true)));
+
+        // A public place with the husband in it: facade.
+        Assert.Equal(
+            ActSituationKind.Facade,
+            ActSituationDerivation.Derive(Table, new ActSituationFacts(
+                CoverInForce: false, SlippedAway: false, LocationPrivacy: 20m, NobodyElsePresent: false, HusbandPresent: true)));
+
+        // The private floor is the row's, not a code constant: 66 is open here because the floor is 67.
+        Assert.Equal(
+            ActSituationKind.Open,
+            ActSituationDerivation.Derive(Table, new ActSituationFacts(
+                CoverInForce: false, SlippedAway: false, LocationPrivacy: 66m, NobodyElsePresent: true, HusbandPresent: false)));
+    }
+
+    /// <summary>
+    /// §10.5 <c>MidSceneChange_RecomputesTheKindAndBudget</c>: the same facts except one reading changed produce a
+    /// different kind and therefore a different budget — nothing is cached, which is what makes a mid-scene change a new
+    /// kind on the next beat.
+    /// </summary>
+    [Fact]
+    public void MidSceneChange_RecomputesTheKindAndBudget()
+    {
+        var privateFacts = new ActSituationFacts(
+            CoverInForce: false, SlippedAway: false, LocationPrivacy: 90m, NobodyElsePresent: true, HusbandPresent: false);
+        var before = ActSituationDerivation.Resolve(Table, privateFacts);
+        Assert.Equal(ActSituationKind.Private, before.Kind);
+        Assert.Equal(3, before.ActBudget);
+        Assert.True(before.FinishAllowed);
+
+        // The cover is taken mid-scene (a table, a door): the SAME place is now a brief window with a brief's budget.
+        var after = ActSituationDerivation.Resolve(Table, privateFacts with { CoverInForce = true });
+        Assert.Equal(ActSituationKind.Brief, after.Kind);
+        Assert.Equal(2, after.ActBudget);
+        Assert.True(after.FinishAllowed);
+
+        // The husband walks in: the scene is a facade, and a facade never promotes a finish.
+        var facade = ActSituationDerivation.Resolve(Table, privateFacts with { HusbandPresent = true, NobodyElsePresent = false });
+        Assert.Equal(ActSituationKind.Facade, facade.Kind);
+        Assert.Equal(0, facade.ActBudget);
+        Assert.False(facade.FinishAllowed);
+    }
+
+    /// <summary>
+    /// §10.9 <c>Facade_NeverFinishes</c> (already true by content): the authored rows say a facade and an open scene carry
+    /// no act budget and no finish, so the promotion cannot fire there whatever the state does.
+    /// </summary>
+    [Fact]
+    public void Facade_NeverFinishes()
+    {
+        foreach (var kind in new[] { ActSituationKind.Facade, ActSituationKind.Open })
+        {
+            var row = Table.Of(kind);
+            Assert.Equal(0, row.ActBudget);
+            Assert.False(row.FinishAllowed, $"{kind} may not promote a finish.");
+        }
+
+        foreach (var kind in new[] { ActSituationKind.Brief, ActSituationKind.Private })
+        {
+            var row = Table.Of(kind);
+            Assert.True(row.ActBudget > 0);
+            Assert.True(row.FinishAllowed);
+        }
+    }
+
+    // ── §3/§8: the clause rule and its per-position scoping ───────────────────────────────────────────────────────
+
+    /// <summary>
+    /// §10.1 <c>OpenAct_SuppressesTheOneActClause_AndReplacesIt</c>: the contradiction case. While an act is open, the
+    /// act's own "one act per beat" sentence and its "a new act starting" prohibition are gone from the contract, and the
+    /// continuity clause is in their place — on the wife's and the other man's positions.
+    /// </summary>
+    [Fact]
+    public void OpenAct_SuppressesTheOneActClause_AndReplacesIt()
+    {
+        var storylet = ActStorylet();
+        var open = new OpenAct(Wife, Other, "3a", "her hand on his cock", StartedStep: 2, Scene: 1);
+
+        var contract = Build(storylet, open).Positions.Single(position => position.AgentId == Wife).Contract;
+
+        Assert.DoesNotContain(ContractBuilder.OneActClause, contract.MustInclude);
+        Assert.DoesNotContain(ContractBuilder.NewActProhibition, contract.MustNot);
+        Assert.Contains(
+            contract.MustInclude,
+            clause => clause.StartsWith(ContractBuilder.ContinuityClauseBody, StringComparison.Ordinal));
+
+        // The named clause names the act in progress — the open record's own words.
+        Assert.Contains(contract.MustInclude, clause => clause.Contains("her hand on his cock", StringComparison.Ordinal));
+
+        // And with no act open, the act's own rule is untouched: the pre-D-142 contract, byte for byte.
+        var unopened = Build(storylet, open: null).Positions.Single(position => position.AgentId == Wife).Contract;
+        Assert.Contains(ContractBuilder.OneActClause, unopened.MustInclude);
+        Assert.Contains(ContractBuilder.NewActProhibition, unopened.MustNot);
+        Assert.DoesNotContain(
+            unopened.MustInclude,
+            clause => clause.StartsWith(ContractBuilder.ContinuityClauseBody, StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// §10.6 <c>HusbandPosition_NeverReceivesTheNamedAct</c>: the husband's position carries the soft clause and never the
+    /// act's name or its mechanics. A facade beat binds him, so this is the position that must not be told what he cannot
+    /// know.
+    /// </summary>
+    [Fact]
+    public void HusbandPosition_NeverReceivesTheNamedAct()
+    {
+        var storylet = DramaFixtures.MakeStorylet(
+            "publicfacade.slip-aside",
+            tags: ["ladder", "agenda:pursue"],
+            roles:
+            [
+                DramaFixtures.Role("wife", order: 0),
+                DramaFixtures.Role("other", order: 1),
+                DramaFixtures.Role("husband", order: 2),
+            ],
+            effects: [$"fact('intimacy-step', {{a: wife, b: other, code: '3a', scene: world.scene.number}})"],
+            contract: new StoryletContract(
+                [ContractBuilder.OneActClause],
+                [ContractBuilder.NewActProhibition],
+                "stop at the act",
+                []));
+
+        var open = new OpenAct(Wife, Other, "3a", "her hand on his cock", StartedStep: 2, Scene: 1);
+        var positions = Build(storylet, open).Positions;
+
+        foreach (var position in positions)
+        {
+            var all = string.Join("\n", position.Contract.MustInclude);
+            if (position.AgentId == Husband)
+            {
+                Assert.Contains(ContractBuilder.HusbandContinuityClause, position.Contract.MustInclude);
+                Assert.DoesNotContain("her hand on his cock", all, StringComparison.Ordinal);
+                Assert.DoesNotContain(ContractBuilder.ContinuityClauseBody, all, StringComparison.Ordinal);
+            }
+            else
+            {
+                Assert.Contains(ContractBuilder.ContinuityClauseBody, all, StringComparison.Ordinal);
+                Assert.DoesNotContain(ContractBuilder.HusbandContinuityClause, position.Contract.MustInclude);
+            }
+        }
+    }
+
+    /// <summary>
+    /// §8: the dressing is derived from the PLACE (its label and the audibility the brief read), never a fixed "party
+    /// audible" phrase. A quiet room and a place the party carries into are written differently, and both name the place.
+    /// </summary>
+    [Fact]
+    public void ContinuityDressing_IsDerivedFromThePlace_NotFixedWords()
+    {
+        var storylet = ActStorylet();
+        var open = new OpenAct(Wife, Other, "3a", "her hand on his cock", StartedStep: 2, Scene: 1);
+
+        var quiet = ContinuityFor(storylet, open, placeLabel: "The Den", audibility: "quiet");
+        Assert.Contains("The Den", quiet, StringComparison.Ordinal);
+        Assert.Contains("quiet", quiet, StringComparison.Ordinal);
+        Assert.DoesNotContain("audible", quiet, StringComparison.OrdinalIgnoreCase);
+
+        var carrying = ContinuityFor(storylet, open, placeLabel: "The Garden", audibility: "carries");
+        Assert.Contains("The Garden", carrying, StringComparison.Ordinal);
+        Assert.Contains("audible", carrying, StringComparison.OrdinalIgnoreCase);
+
+        // The indoor phrase never reaches the garden: the two dressings are not the same sentence with a swapped noun.
+        Assert.NotEqual(quiet, carrying);
+    }
+
+    // ── §9: the record ────────────────────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// §10.7 <c>GroupScene_RecordsTheActingPair</c>: the record carries its subject args, so a group scene names WHOSE act
+    /// is open. A second pair's record does not close the first one's.
+    /// </summary>
+    [Fact]
+    public void GroupScene_RecordsTheActingPair()
+    {
+        const string Sam = "sam";
+        var facts = new List<Fact>
+        {
+            InProgress(Wife, Other, "3a"),
+            InProgress(Sam, "dana", "2e"),
+        };
+
+        var hers = ActContinuity.Open(facts, Wife, Other);
+        Assert.NotNull(hers);
+        Assert.Equal("3a", hers!.Code);
+
+        var groupPair = ActContinuity.Open(facts, Sam, "dana");
+        Assert.NotNull(groupPair);
+        Assert.Equal("2e", groupPair!.Code);
+
+        // Closing one pair's act leaves the other's open: the record is per pair, not a single global slot.
+        facts.Add(Closed(Wife, Other, "3a", ActContinuity.EscalatedHow));
+        Assert.Null(ActContinuity.Open(facts, Wife, Other));
+        Assert.NotNull(ActContinuity.Open(facts, Sam, "dana"));
+
+        // And the pair is matched in either order: a group act may name the same two people its own way round.
+        Assert.NotNull(ActContinuity.Open(facts, "dana", Sam));
+    }
+
+    // ── §4/§5: the budget promotion ───────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// §10.2 <c>BudgetSpent_PromotesTheMatchingFinish</c>: on a budget-spent beat the eligible finish is the top-ranked
+    /// candidate. Acceptance asserts RANKING (finding 2/3), and the multiplier is the product the spec fixes:
+    /// <see cref="StoryletSelector.FinishAtCeilingInterestMultiplier"/> × <see cref="StoryletSelector.BudgetFinishBonus"/>,
+    /// applied BELOW the intensity ceiling (LadderDepth 1 &lt; ceiling 5) — Amendment 1.
+    /// </summary>
+    [Fact]
+    public void BudgetSpent_PromotesTheMatchingFinish()
+    {
+        var outcome = SelectBrief(spent: true, finishEligible: true);
+
+        var finish = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "finish.manual.her");
+        var act = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "act.manual.her");
+
+        Assert.True(finish.Eligible, $"finish ineligible: [{string.Join(", ", finish.Failed)}]");
+        Assert.Equal(
+            10m * StoryletSelector.FinishAtCeilingInterestMultiplier * StoryletSelector.BudgetFinishBonus,
+            finish.Interest);
+        Assert.True(
+            finish.Salience > act.Salience,
+            $"the promoted finish must outrank the rung: finish {finish.Salience} vs act {act.Salience}");
+
+        Assert.NotNull(outcome.Result!.Budget);
+        Assert.True(outcome.Result!.Budget!.Spent);
+        Assert.True(outcome.Result!.Budget!.FinishPromoted);
+        Assert.Equal("brief", outcome.Result!.Budget!.ActKind);
+        Assert.Equal(2, outcome.Result!.Budget!.ActBudget);
+        Assert.Equal(2, outcome.Result!.Budget!.ActsLanded);
+
+        // The multiplier is applied ONCE: the ceiling term is not stacked on top of it even when both could apply.
+        var atCeiling = SelectBrief(spent: true, finishEligible: true, ladderDepth: 5);
+        var ceilingFinish = atCeiling.Report.Candidates.Single(candidate => candidate.StoryletId == "finish.manual.her");
+        Assert.Equal(finish.Interest, ceilingFinish.Interest);
+    }
+
+    /// <summary>
+    /// §10.3 <c>BudgetSpent_NoEligibleFinish_ClosesWithTheReturn</c>: the budget cannot make an ineligible finish
+    /// eligible (finding 2). With no eligible finish the promotion reports that it promoted nothing — the brief closes with
+    /// the return (spec §4) — and selection still succeeds on the rung.
+    /// </summary>
+    [Fact]
+    public void BudgetSpent_NoEligibleFinish_ClosesWithTheReturn()
+    {
+        var outcome = SelectBrief(spent: true, finishEligible: false);
+
+        var finish = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "finish.manual.her");
+        Assert.False(finish.Eligible);
+        Assert.Equal(0m, finish.Interest);
+
+        Assert.NotNull(outcome.Result!.Budget);
+        Assert.True(outcome.Result!.Budget!.Spent);
+        Assert.False(outcome.Result!.Budget!.FinishPromoted);
+
+        // The beat is not a finish: the rung is what happens, and the return will close the act (recorded, not a failure).
+        Assert.NotNull(outcome.Result);
+        Assert.Equal("act.manual.her", outcome.Result!.Storylet.Id);
+    }
+
+    /// <summary>
+    /// §10.8 <c>BudgetFinishExemption_IsOncePerScene</c>: the first budget-spent beat exempts the eligible finish from the
+    /// escalation reservation; a scene that has already finished has nothing to exempt, and the ladder gate refuses a
+    /// second finish anyway (`ladder:closed-by-finish`). Both halves are asserted.
+    /// </summary>
+    [Fact]
+    public void BudgetFinishExemption_IsOncePerScene()
+    {
+        // The first budget-spent beat of the scene, on a reservation beat (3 of 3): the finish is NOT excluded.
+        // The rung outdraws the finish BEFORE the bonus (interest 1000 vs 10), so this beat is exactly the case the exemption
+        // exists for: the reservation would exclude the finish, and the budget-spent exemption is what keeps it.
+        var first = SelectBrief(spent: true, finishEligible: true, beatsInScene: 3, finishesInScene: [], actInterest: "1000");
+        Assert.NotNull(first.Result!.Budget);
+        Assert.True(first.Result!.Budget!.FinishExempted, "the budget-spent finish must be exempt from the reservation");
+        var firstFinish = first.Report.Candidates.Single(candidate => candidate.StoryletId == "finish.manual.her");
+        Assert.True(firstFinish.Eligible);
+        Assert.DoesNotContain(StoryletSelector.EscalationReservedFailure, firstFinish.Failed);
+
+        // A scene that has ALREADY finished (the context's committed finishes list is not empty): the exemption is spent.
+        // The same rung outdraws the same finish, and this time nothing keeps it — it is excluded with the reservation.
+        var second = SelectBrief(
+            spent: true,
+            finishEligible: true,
+            beatsInScene: 6,
+            finishesInScene: [new SceneFinish(Other, Wife, "On Thighs")],
+            actInterest: "1000");
+        Assert.NotNull(second.Result!.Budget);
+        Assert.False(second.Result!.Budget!.FinishExempted);
+        var secondFinish = second.Report.Candidates.Single(candidate => candidate.StoryletId == "finish.manual.her");
+        Assert.Contains(StoryletSelector.EscalationReservedFailure, secondFinish.Failed);
+    }
+
+    /// <summary>
+    /// §10.10: the debug event carries the id, the kind, the budget and the acts landed, and the plan carries the same
+    /// record — the per-beat budget decision is a journal line, not an inference.
+    /// </summary>
+    [Fact]
+    public void BudgetEvent_CarriesTheKindBudgetAndActsLanded()
+    {
+        var promotion = new BudgetPromotion(
+            ActKind: "brief", ActBudget: 2, ActsLanded: 3, Spent: true, FinishAllowed: true, FinishPromoted: true, FinishExempted: true);
+
+        var record = DramaDebugEvents.BudgetSpentEvent("session-1", "step-7", 7, promotion);
+
+        Assert.Equal(DramaDebugEvents.BudgetSpent, record.EventKind);
+        Assert.Equal("step-7", record.CorrelationId);
+        Assert.Contains("brief", record.Summary, StringComparison.Ordinal);
+
+        using var metadata = JsonDocument.Parse(record.MetadataJson);
+        var root = metadata.RootElement;
+        Assert.Equal(7, root.GetProperty("stepIndex").GetInt32());
+        Assert.Equal("brief", root.GetProperty("actKind").GetString());
+        Assert.Equal(2, root.GetProperty("actBudget").GetInt32());
+        Assert.Equal(3, root.GetProperty("actsLanded").GetInt32());
+        Assert.True(root.GetProperty("spent").GetBoolean());
+        Assert.True(root.GetProperty("finishPromoted").GetBoolean());
+        Assert.True(root.GetProperty("finishExempted").GetBoolean());
+    }
+
+    // ── §1/§7: the schema's fail-fast rules ───────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// §1: the kind's payload is validated by name. A row that breaks a rule is refused with the kind, the entry and the
+    /// field — never defaulted. Missing fields are refused by the required-property contract.
+    /// </summary>
+    [Fact]
+    public void ActSituation_IsRefusedWhenARuleIsBroken()
+    {
+        // Wrong entry id for the kind: the table is read by kind, so the id and the kind must agree.
+        var wrongId = Assert.Throws<DramaConfigurationException>(() =>
+            PayloadSchemaValidator.Validate(
+                CatalogKinds.ActSituation,
+                "actsituation.open",
+                """{"kind":"Brief","actBudget":2,"finishAllowed":true,"privacyFloor":0}"""));
+        Assert.Equal("DRAMA-SEED-001", wrongId.Code);
+        Assert.Contains("Field='kind'", wrongId.Message, StringComparison.Ordinal);
+
+        // A budget outside 0..6.
+        var budget = Assert.Throws<DramaConfigurationException>(() =>
+            PayloadSchemaValidator.Validate(
+                CatalogKinds.ActSituation,
+                "actsituation.brief",
+                """{"kind":"Brief","actBudget":7,"finishAllowed":true,"privacyFloor":0}"""));
+        Assert.Contains("Field='actBudget'", budget.Message, StringComparison.Ordinal);
+
+        // A privacy floor outside 0..100.
+        var floor = Assert.Throws<DramaConfigurationException>(() =>
+            PayloadSchemaValidator.Validate(
+                CatalogKinds.ActSituation,
+                "actsituation.private",
+                """{"kind":"Private","actBudget":3,"finishAllowed":true,"privacyFloor":101}"""));
+        Assert.Contains("Field='privacyFloor'", floor.Message, StringComparison.Ordinal);
+
+        // A finish with no act budget could never be eligible: a finish needs the matching act's rung.
+        var incoherent = Assert.Throws<DramaConfigurationException>(() =>
+            PayloadSchemaValidator.Validate(
+                CatalogKinds.ActSituation,
+                "actsituation.open",
+                """{"kind":"Open","actBudget":0,"finishAllowed":true,"privacyFloor":0}"""));
+        Assert.Contains("Field='finishAllowed'", incoherent.Message, StringComparison.Ordinal);
+
+        // A MISSING field is refused rather than defaulted to 0/false.
+        Assert.ThrowsAny<DramaConfigurationException>(() =>
+            PayloadSchemaValidator.Validate(
+                CatalogKinds.ActSituation,
+                "actsituation.brief",
+                """{"kind":"Brief","finishAllowed":true,"privacyFloor":0}"""));
+    }
+
+    /// <summary>§1/§7: all four rows are authored in the pack and the table is total.</summary>
+    [Fact]
+    public void ThePackAuthorsAllFourRows_AndTheTableIsTotal()
+    {
+        Assert.Equal(4, DramaFixtures.ActSituations().Count);
+        foreach (var kind in Enum.GetValues<ActSituationKind>())
+        {
+            var row = Table.Of(kind);
+            Assert.Equal(kind, row.Kind);
+            Assert.Equal(ActSituation.EntryIdOf(kind), ActSituation.EntryIdOf(row.Kind));
+        }
+
+        // A table missing a kind is a configuration error, not a default.
+        var missing = DramaFixtures.ActSituations()
+            .Where(pair => pair.Payload.Kind != ActSituationKind.Private)
+            .ToDictionary(pair => pair.Id, pair => pair.Payload, StringComparer.Ordinal);
+        var error = Assert.Throws<DramaConfigurationException>(() => ActSituationTable.From(missing));
+        Assert.Contains("actsituation.private", error.Message, StringComparison.Ordinal);
+    }
+
+    // ── fixtures ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+    private static StoryletEntry ActStorylet()
+        => DramaFixtures.MakeStorylet(
+            "act.manual.him",
+            tags: ["ladder", "agenda:pursue"],
+            roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)],
+            preconditions: "true",
+            interest: "10",
+            effects: [$"fact('intimacy-step', {{a: wife, b: other, code: '3a', scene: world.scene.number}})"],
+            contract: new StoryletContract(
+                [ContractBuilder.OneActClause, "Her hand on his cock, opening him, taking him out."],
+                [ContractBuilder.NewActProhibition],
+                "stop at the act",
+                []));
+
+    private static ContractSet Build(StoryletEntry storylet, OpenAct? open, SceneBrief? brief = null)
+        => ContractBuilder.Build(new ContractRequest(
+            storylet,
+            new SortedDictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["wife"] = Wife,
+                ["other"] = Other,
+                ["husband"] = Husband,
+            },
+            [],
+            [],
+            DramaFixtures.Tempo(),
+            "tempo.steady",
+            2,
+            [],
+            DramaFixtures.Settings().AgentControl,
+            new SortedDictionary<string, string>(StringComparer.Ordinal)
+            {
+                [Wife] = "Becky",
+                [Other] = "Dean",
+                [Husband] = "Ken",
+            },
+            SceneLocationLabel: "The Den",
+            Brief: brief,
+            ActInProgress: open));
+
+    private static string ContinuityFor(StoryletEntry storylet, OpenAct open, string placeLabel, string audibility)
+    {
+        var brief = BriefWith(audibility);
+        var request = new ContractRequest(
+            storylet,
+            new SortedDictionary<string, string>(StringComparer.Ordinal) { ["wife"] = Wife, ["other"] = Other },
+            [],
+            [],
+            DramaFixtures.Tempo(),
+            "tempo.steady",
+            2,
+            [],
+            DramaFixtures.Settings().AgentControl,
+            SceneLocationLabel: placeLabel,
+            Brief: brief,
+            ActInProgress: open);
+
+        var clause = ContractBuilder.ContinuityClause(open, request);
+        Assert.Equal(clause, request.Brief!.Render().Length > 0 ? clause : clause);
+        return clause;
+    }
+
+    /// <summary>A real brief (the builder's own output) with the audibility the test wants, for the dressing. The place is
+    /// an authored den so the builder can read every affordance a place must declare.</summary>
+    private static SceneBrief BriefWith(string audibility)
+    {
+        var place = new LocationDefinition(
+            "den",
+            "The Den",
+            "den",
+            90m,
+            ["living-room"],
+            "A snug room off the hall, the door shut, the party on the other side of it.",
+            Surfaces: ["sofa", "wall", "floor"],
+            UndressLimit: "full",
+            Facilities: ["lock"],
+            Sound: "muffled",
+            WalkIn: true,
+            Opportunity: "long");
+        var environment = new ScenarioEnvironment("party", "The party", "high", "critical", "long", "true");
+        var setup = new ScenarioSetup(
+            "timeframe.test",
+            "style.test",
+            [],
+            [],
+            [],
+            null,
+            [place],
+            [],
+            [],
+            [],
+            [],
+            null,
+            "A party in a house, on the night it begins.",
+            Environments: [environment],
+            DefaultEnvironmentId: environment.Id);
+
+        var brief = SceneBriefBuilder.Build(new SceneFrame(
+            setup,
+            place,
+            environment,
+            DramaFixtures.PacingBudgets().Single(pair => pair.Id == "pacing.normal").Payload,
+            [],
+            [Wife, Other],
+            [],
+            false,
+            0,
+            0,
+            2,
+            null,
+            false,
+            Situation: new ActSituation(ActSituationKind.Private, 3, true, 67)));
+
+        return brief with { Audibility = audibility };
+    }
+
+    /// <summary>
+    /// A brief-scene selection: an act already landed (3b), the budget spent or not, and a finish whose eligibility the
+    /// test decides. The blend is a real <c>SelectionRequest</c> over the fixture catalog, so the ranking asserted is the
+    /// draw's own ranking.
+    /// </summary>
+    private static SelectionOutcome SelectBrief(
+        bool spent,
+        bool finishEligible,
+        int beatsInScene = 4,
+        int ladderDepth = 1,
+        IReadOnlyList<SceneFinish>? finishesInScene = null,
+        string actInterest = "10")
+    {
+        var act = DramaFixtures.MakeStorylet(
+            "act.manual.her",
+            tags: ["ladder", "agenda:pursue"],
+            roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)],
+            preconditions: "true",
+            interest: actInterest,
+            effects: [$"fact('intimacy-step', {{a: wife, b: other, code: '3c', scene: world.scene.number}})"],
+            contract: new StoryletContract([], [], "stop at the act", []));
+
+        var finish = DramaFixtures.MakeStorylet(
+            "finish.manual.her",
+            tags: ["finish", "agenda:intimacy"],
+            roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)],
+            preconditions: finishEligible ? "true" : "false",
+            interest: "10",
+            checks: []);
+
+        var facts = new List<Fact>
+        {
+            DramaFixtures.MakeFact("open", "scene-open", clockMinute: 100, args: [("a", (object)Wife), ("b", (object)Other), ("scene", (object)1m)]),
+            DramaFixtures.MakeFact("step", "intimacy-step", clockMinute: 110, args: [("a", (object)Wife), ("b", (object)Other), ("code", (object)"3b"), ("scene", (object)1m)]),
+        };
+
+        var agents = new List<AgentRuntime>
+        {
+            WithWillingness(DramaFixtures.Agent(Wife, "wife", arousal: 70m), 40m),
+            DramaFixtures.Agent(Other, "other"),
+            DramaFixtures.Agent(Husband, "husband"),
+        };
+        var state = DramaFixtures.State(agents: agents, facts: facts);
+        var view = DramaFixtures.View(state);
+        var storylets = new List<StoryletEntry> { act, finish };
+
+        var scene = new SceneSelectionContext(IsOpen: true, PairTogether: true, GapActive: false)
+        {
+            SceneNumber = 1,
+            BeatsInScene = beatsInScene,
+            LadderDepth = ladderDepth,
+            Finishes = finishesInScene ?? [],
+            ActKind = "brief",
+            ActBudget = 2,
+            ActFinishAllowed = true,
+            ActsLanded = spent ? 2 : 1,
+        };
+
+        return StoryletSelector.TrySelect(new SelectionRequest(
+            storylets,
+            agents,
+            IntentionCalculator.Compute(agents, storylets, view),
+            view,
+            new SortedDictionary<string, Cooldown>(StringComparer.Ordinal),
+            Array.Empty<BoundaryRuleEntry>(),
+            Array.Empty<TendencyBundleEntry>(),
+            DramaFixtures.Settings(),
+            1m,
+            new IntensityWindow(1, 5),
+            DramaFixtures.ScenarioId,
+            PickedStoryletId: null,
+            2,
+            42UL,
+            0,
+            0,
+            DramaFixtures.Locations(),
+            scene));
+    }
+
+    private static AgentRuntime WithWillingness(AgentRuntime agent, decimal boundaryAndConscience)
+    {
+        var dims = new SortedDictionary<string, decimal>(agent.Dims, StringComparer.Ordinal)
+        {
+            ["disposition.boundaryFirmness"] = boundaryAndConscience,
+            ["disposition.conscience"] = boundaryAndConscience,
+        };
+        return agent with { Dims = dims };
+    }
+
+    private static Fact InProgress(string a, string b, string code)
+        => new(
+            $"f-{a}-{b}-{code}",
+            ActContinuity.InProgressFactType,
+            new SortedDictionary<string, object>(StringComparer.Ordinal)
+            {
+                ["a"] = a,
+                ["b"] = b,
+                ["code"] = code,
+                ["what"] = "the act",
+                ["started"] = 2m,
+                ["scene"] = 1m,
+            },
+            "Engine",
+            "Private",
+            Truth: true,
+            ClockMinute: 100,
+            StepIndex: 2,
+            IsMilestone: false,
+            PlannedCheckId: null,
+            EvidenceSpan: null);
+
+    private static Fact Closed(string a, string b, string code, string how)
+        => new(
+            $"c-{a}-{b}-{code}",
+            ActContinuity.ClosedFactType,
+            new SortedDictionary<string, object>(StringComparer.Ordinal)
+            {
+                ["a"] = a,
+                ["b"] = b,
+                ["code"] = code,
+                ["how"] = how,
+                ["scene"] = 1m,
+            },
+            "Engine",
+            "Private",
+            Truth: true,
+            ClockMinute: 120,
+            StepIndex: 3,
+            IsMilestone: false,
+            PlannedCheckId: null,
+            EvidenceSpan: null);
+}

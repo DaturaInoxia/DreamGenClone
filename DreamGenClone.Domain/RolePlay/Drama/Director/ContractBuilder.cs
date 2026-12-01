@@ -55,6 +55,12 @@ public sealed record ContractRequest(
     /// deliberate choice with consequences, not a private room like any other.
     /// </summary>
     bool MaritalRoomRisk = false,
+    /// <summary>
+    /// FINISH-LOCATIONS IS THE FINISH (2026-11-30): the ending the engine selected from the move catalog. When set, the scene
+    /// section states where it lands and how she takes it — the beat itself carries no place, so without this the writer has
+    /// to invent one, which is exactly the drift the per-act finish beats encoded.
+    /// </summary>
+    FinishChoice? Finish = null,
 
     /// <summary>
     /// 2026-11-21: the authored label of the place the most recent encounter happened in (the newest <c>scene-open</c>'s
@@ -101,7 +107,15 @@ public sealed record ContractRequest(
     /// <summary>D-063: the one-line disposition note for a claim beat, from ClaimModes. Null for every other beat.</summary>
     string? ClaimDisposition = null,
     /// <summary>D-063: the mode the plan intends her to reach, written into the clause so the page shows a choice.</summary>
-    string? ClaimPlannedMode = null);
+    string? ClaimPlannedMode = null,
+    /// <summary>
+    /// D-142 spec v2 §3/§8: the act the scene has open, read from committed state by the caller
+    /// (<see cref="ActContinuity.Open"/>). While it is set, an ACT beat's own "one act per beat" sentence and its "a new
+    /// act starting" prohibition are the contradiction the spec resolves: they are suppressed and replaced by the
+    /// continuity clause — named for the wife/other positions, soft (never naming the act) for the husband's. Null means no
+    /// act is open, so every contract is exactly as it was before this input existed.
+    /// </summary>
+    OpenAct? ActInProgress = null);
 
 /// <summary>The positions of one step, ordered by the storylet's role order.</summary>
 public sealed record ContractSet(IReadOnlyList<PositionPlan> Positions);
@@ -183,8 +197,41 @@ public static class ContractBuilder
             // seen. Every display act now carries the sentence that makes the page answer the question, so the extraction can
             // report `missed` instead of a gaze nobody made. It is one clause for the whole family rather than twelve content
             // edits, because it is a property of what a display IS.
-            if (request.Storylet.Id.StartsWith("display.", StringComparison.Ordinal))
+            // FINISH-LOCATIONS IS THE FINISH (2026-11-30): the engine selected the move, so the page states it — where it
+            // lands, how she takes it, whether she willed it or he took it. The beat has no place of its own by design.
+            if (request.Finish is { } finish)
             {
+                var where = finish.Move.Key;
+                AddDistinct(
+                    mustInclude,
+                    finish.Overridden
+                        ? $"The finish: he comes {where}. He took it rather than asked — his control is '{finish.Control}', and "
+                          + $"she reads as '{finish.Receptivity}' while it happens; the page does not pretend she wanted it."
+                        : $"The finish: he comes {where}, with his control '{finish.Control}' and her answer '{finish.Receptivity}'.");
+                AddDistinct(
+                    mustNot,
+                    "a different landing than the one the ending names, or her reaction contradicting the register given");
+            }
+
+            // NO UNDEMANDED ENDING (2026-11-30, session 5e926fee): the writer staged his orgasm on two ACT beats whose own
+            // contracts asked for the act and nothing more — "the beat ends on this act" and a stop hint are notes the model
+            // does not obey. On every beat that is NOT the ending renderer the prohibition is now explicit AND enforceable:
+            // the blunt sentence is the instruction the writer reads, the short phrases are what the deterministic verifier
+            // matches (S2-11: a rule sentence is dead weight, a forbidden phrase fires).
+            if (request.Finish is null)
+            {
+                AddDistinct(
+                    mustNot,
+                    "Do NOT write his orgasm in this beat. He does not come, cum, ejaculate, finish or spill here: the beat "
+                    + "stops with the act still in progress, and his ending is a separate beat with its own instruction.");
+
+                foreach (var phrase in FinishingPhrases)
+                {
+                    AddDistinct(mustNot, phrase);
+                }
+            }
+
+            if (request.Storylet.Id.StartsWith("display.", StringComparison.Ordinal))            {
                 AddDistinct(
                     mustInclude,
                     "State whether it landed: if the person it is aimed at does not look, was turned away, or was not there to "
@@ -296,6 +343,28 @@ public static class ContractBuilder
                 foreach (var clause in storylet.Contract.MustInclude)
                 {
                     AddDistinct(mustInclude, clause);
+                }
+            }
+
+            // D-142 spec v2 §3: THE ONE-ACT CONTRADICTION, RESOLVED. While an act is open, an act beat would carry both the
+            // act's own "one act per beat" sentence and the continuity instruction — two clauses that cannot both be
+            // obeyed, which is exactly how "Dean touches her breasts while Becky is still giving him a handjob" reached the
+            // page (session 7ad52cbb). The suppression is keyed on the OPEN ACT'S CODE, not on a free-text match: the beat
+            // is an act beat when the storylet writes a ladder code, and an act is open when the state says so. The two
+            // authored sentences are removed by their exact text (the pack's own words) and the continuity clause takes
+            // their place, scoped per position: the wife and the other man read the act's name, the husband never does.
+            if (request.ActInProgress is { } openAct && ActRungs.CodeOf(storylet) is not null)
+            {
+                var open = openAct;
+                mustInclude.RemoveAll(clause => string.Equals(clause.Trim(), OneActClause, StringComparison.Ordinal));
+                mustNot.RemoveAll(clause => string.Equals(clause.Trim(), NewActProhibition, StringComparison.Ordinal));
+                if (IsHusbandPosition(request, agentId))
+                {
+                    AddDistinct(mustInclude, HusbandContinuityClause);
+                }
+                else
+                {
+                    AddDistinct(mustInclude, ContinuityClause(open, request));
                 }
             }
 
@@ -1883,6 +1952,77 @@ public static class ContractBuilder
     public const string ContinueEncounterClause =
         "Continue the encounter already open: this beat is the next part of the same act, not a cut back to the party "
         + "and not a restart of the moment.";
+
+    /// <summary>
+    /// D-142 spec v2 §3: the sentence every ladder act authors as its must-include, and the prohibition it authors
+    /// beside it. They are the "one act per beat" rule and they are what makes an act read as independent. While an act is
+    /// OPEN they are suppressed (removed by these exact texts) and <see cref="ContinuityClauseBody"/> takes their place.
+    /// The constants live here so the builder and the tests cannot drift from the pack's own wording.
+    /// </summary>
+    /// <summary>
+    /// THE ONE-ACT CLAUSE, UNAMBIGUOUS (2026-12-01, operator: *"could be interpreted as the sex scene ends in this beat so
+    /// add orgasms"*). The old wording — "the beat ends on this act, not on the next one" — reads like a scene ending, and the
+    /// writer resolved it by giving the beat an orgasm (measured in session 5e926fee, twice). It now says what it means: one
+    /// act per beat, the beat does NOT end the encounter, and his finish belongs to a different beat.
+    /// </summary>
+    public const string OneActClause =
+        "This beat stages this act and no other: do not start a second act in it. The encounter is NOT over — this beat does "
+        + "not end it, and it does not include his orgasm. The act continues past this beat; his finish is a separate beat.";
+
+    /// <summary>The phrases the deterministic verifier matches when a non-ending beat stages his orgasm (2026-11-30).</summary>
+    public static readonly IReadOnlyList<string> FinishingPhrases =
+    [
+        "he comes", "he cums", "he ejaculates", "his orgasm", "he finishes inside", "he finishes on", "he spills",
+    ];
+
+    /// <summary>D-142: the "a new act starting" prohibition an act authors, suppressed while an act is open.</summary>
+    public const string NewActProhibition = "a new act starting in this beat";
+
+    /// <summary>
+    /// D-142 spec v2 §3: what replaces the one-act rule while an act is open. Additive in the sense that it forbids a
+    /// different act and a stop; it never demands a new act, so it is a promotion/continuation rule, not a script (I-18).
+    /// </summary>
+    public const string ContinuityClauseBody =
+        "This beat continues the act in progress, or escalates it. It does not start a different act and it does not stop "
+        + "the open one. It also does not include his orgasm: the encounter is not over, and his finish is a separate beat.";
+
+    /// <summary>
+    /// D-142 spec v2 §8: the husband's position never receives the act's name — he is not a party to it and the beat is a
+    /// display to him, so his clause is the soft one. Tested by `HusbandPosition_NeverReceivesTheNamedAct`.
+    /// </summary>
+    public const string HusbandContinuityClause =
+        "Something is being kept from you; do not name it.";
+
+    /// <summary>
+    /// D-142 spec v2 §8: the named continuity clause for the wife and the other man — the open act's own words, then the
+    /// dressing derived from the PLACE (its label and the audibility the brief read), never a fixed "the party audible"
+    /// phrase. A garden or a corridor therefore reads its own way.
+    /// </summary>
+    public static string ContinuityClause(OpenAct open, ContractRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(open);
+        ArgumentNullException.ThrowIfNull(request);
+
+        var place = string.IsNullOrWhiteSpace(request.SceneLocationLabel) ? "this place" : request.SceneLocationLabel!;
+        var audibility = request.Brief?.Audibility;
+        var dressing = audibility switch
+        {
+            "carries" => "The party is audible from " + place + ", so keep the sound of it in the prose.",
+            "muffled" => "The party is a muffled noise out past " + place + ".",
+            "quiet" => "Nothing of the party reaches " + place + "; the room is quiet.",
+            _ => "The party is somewhere behind " + place + "; keep the room and the party both in the prose.",
+        };
+
+        return ContinuityClauseBody + " The act is " + open.What + ". " + dressing;
+    }
+
+    /// <summary>
+    /// True when this rendering position is her husband's. The role binding is the truth (a facade beat binds the husband
+    /// role); it is not a name match and it is not the spouse map, which pairs him with her rather than marking the beat.
+    /// </summary>
+    private static bool IsHusbandPosition(ContractRequest request, string agentId)
+        => request.Bindings.TryGetValue(DramaRoles.Husband, out var husband)
+            && string.Equals(husband, agentId, StringComparison.Ordinal);
 
     /// <summary>
     /// The marital room's door/risk REQUIREMENT (split 2026-11-21 night). The place ranking chooses the marriage bed only

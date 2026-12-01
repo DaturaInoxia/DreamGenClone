@@ -129,6 +129,17 @@ reversible delete after a backup, and regenerate. (Incident: a duplicate-looking
 mapping, and the correct fix was the generator.) Never add another author's violation to a debt list; fix it or report
 it.
 
+## Character-driven outcomes program (operator direction, 2026-11-29)
+
+`specs/Planning/B-170-rp-engine-holistic-analysis/CHARACTER-DRIVEN-OUTCOMES-PLAN.md` is the binding program plan for
+cast parity and outcome variety (wife, husband, other man, second other man; the divergence instruments; click
+calibration; the funnel audit). Its **RULING LOG (§5)** is the authority for what the operator has already decided —
+never re-ask a ruled question — and its **DECISION QUEUE (§5)** is what the operator must still choose: present those
+options with pros/cons and a recommendation in outcome language, and never decide one yourself. The plan is the
+approval unit: once a step's rulings are taken, execute it end-to-end and report once. The plan's §7 SESSION LOG is
+the cross-session resume point: read its tail before starting, and append your entry (done / evidence / unproven /
+next) in the same pass before reporting — not logged = not done.
+
 ## Also obey
 
 `.github/copilot-instructions.md` (RP-engine change gate, never kill the web app, no `git restore`, tests green,

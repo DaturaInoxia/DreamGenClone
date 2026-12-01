@@ -5662,6 +5662,72 @@ them — and the watcher has no identity to be known by.
 deliberate authored choice, not an accident.
 ---
 
+## D-140 — The CAST must shape the night (operator correction, 2026-11-29)
+
+**Operator, verbatim:** *"you are taking my expectation too literally and now baking it into the engine. I meant this is
+one possible outcome of what may happen, not change the code to make what I described happen. I am trying to emphasize
+that the wife and husband and other man characters should shape it, and a wife who is uninhibited and high libido is
+essentially guaranteed to go to erotic acts."*
+
+**So the item is not "scene shapes".** A facade flash, a brief handjob, a long private scene are *possible* outcomes —
+they must emerge from the cast, not be authored as the session's shape. The defect is that the cast's dimensions barely
+move the outcome.
+
+**The root cause is in the design, not in the ladder.** D-088's gate is:
+
+```
+arousal >= min(base * (0.5 + (boundary + conscience)/2), 92)
+```
+
+with the design note *"every act reachable for every seed"*. That sentence is the bug: a ±50% multiplier on the base
+means a reserved, low-libido wife and an uninhibited, high-libido wife have nearly the same reachable set, and an
+arousal of 66 clears almost every base. Her dimensions change the *threshold* by a few points; they should change the
+*ladder she can reach at all* and the *likelihood* of each act.
+
+**What must change.**
+
+1. **A hard band, not a soft multiplier.** Her `boundaryFirmness`, `conscience`, `libido` and `uninhibited` preset decide
+   the **highest tier she can reach in this night** (e.g. a reserved/low-libido wife: 1–2; uninhibited/high-libido:
+   1–8), not merely a threshold scaled by ±50%. The band is a night-level draw from her dimensions, journaled.
+2. **Propensity per act reads the cast.** The weight of `act.manual.him` must rise with her libido and her arousal and
+   fall with her boundary; the other man's assertiveness/experience must raise approach/pursuit weights; the husband's
+   perceptiveness must raise the interruption risk. Today `om.proposition` has a two-sided formula but the acts
+   themselves are flat.
+3. **The ladder must not override her.** With a high band, an act at 3a can be the *first* act of a scene (no forced
+   1x opener). With a low band, the 5x+ acts are never eligible even at arousal 100.
+4. **The same preset may still differ night to night** (draws, the other man, the husband) — variation, not a script.
+
+**Correction (2026-11-29, operator ruling):** the item is **willingness to cheat**, not a cap on the act. Stage A: will
+she cross — a threshold on `boundaryFirmness`, `conscience`, `attachment` against temptation (his pursuit, her arousal,
+alcohol, erosion, the husband's distance). A devoted wife has the **highest threshold** but **can decide to cheat and
+have sex** — once crossed, the whole menu is open. Stage B: **arousal and situation** decide the act (high arousal +
+private → the bold act; public → the facade; low → the build). Her signature is the **cost** (guilt, secrecy,
+aftermath), not a limit. The "hard band / base + 1 ceiling" reading is withdrawn — see `MATRIX-SEX-SCENES.md` §7.1.
+**Acceptance (the real test):** two seeds, same scenario and profile: an uninhibited + high-libido wife reaches an
+erotic act (3a or higher) early and often; a reserved + low-libido wife does not get past the warm-up. Same cast,
+different nights → different shapes, not the same ladder.
+
+## D-139 — the ladder has holes, and strict "next code" dead-ends in them
+
+**Observed:** night `7dc63be0` (seed 51): 40 beats, **2 acts** (`act.neck`, `act.grind.naked`), 38 non-act beats.
+
+**The implemented codes (28 of the 32):**
+
+```
+1a 1b 1c 1d 1e 1f 1g · 2a 2b [2c] 2d 2e [2f] [2g] · 3a 3b 3c · [4a] [4b] 4c
+5a 5b [5c 5d 5e 5f 5g] · 6a 6b [6c 6d 6e 6f 6g] · 7a 7b [7c 7d 7e 7f 7g] · 8a 8b 8c 8d 8e 8f 8g
+```
+`[]` = no act carries that code. Also `act.penetrative.behind` and `bent-over` both carry `7a`.
+
+The holes are **2c, 4a, 4b, 4d**: after `act.undress` (2b) the next code is 2c (no act); after `act.manual.mutual` (3c) it is 4a/4b; after `act.grind.her` (4c) it is 4d. The policy correctly refuses a fallback, so the scene plays non-act beats and the chain never resumes. (Night `7dc63be0` played 2e, whose next code 3a does exist - that night predated the gate fix.)
+
+**The fix (one policy change, no fallback):** the adjacency is defined by the **implemented** set, computed once from
+the catalogue — "the next implemented code above the anchor". No repeat, no backwards, and the *distance* may cross a
+hole; the rule never steps down and never falls back. A test pins it: with the current catalogue, 2e → 3a, 3c → 4c,
+4c → 5a, 6b → 7a, 7b → 8a.
+
+**The alternative is content, not policy:** author acts for 2c, 2f, 2g, 4a, 4b, 5c–g, 6c–g, 7c–g — the proper long-term
+answer if the 32-code ladder is meant to be complete. Record it as the follow-up, not the blocker.
 ## D-136 — what it is, and why it is large (2026-11-29)
 
 **The defect.** The engine's live state channel is the wife's. The dimension registry is role-agnostic and
@@ -6807,7 +6873,7 @@ from this list, not from a re-run.
 
 ## D-134 — The place-description channel contradicts the authored setup and the session's established prose (asset-backed locations)
 
-**P0 · content / projection / prompt · open · found by drama-code-analysis F-001a (prose session `9373e52d` s6; finding file `docs/drama-code-analysis/findings/F-001-unbridged-state-changes.md`)**
+**P0 · content / projection / prompt · landed 2026-11-30 (operator ruling B; prose seam closed, in-session set dressing still open) · found by drama-code-analysis F-001a (prose session `9373e52d` s6; finding file `docs/drama-code-analysis/findings/F-001-unbridged-state-changes.md`)**
 
 `DramaLocationsProjector` takes every asset-backed location's reader-facing description from the Asset Manager
 node's `NarrativeDescription` (its doc comment: "asset-backed locations come from the Asset Manager"), and
@@ -6827,6 +6893,56 @@ validation at session creation when authored and asset descriptions conflict for
 §16.1/§12.3): whether a place's in-session established set dressing may be reconciled into the prompt's PLACE
 text.
 
+**Update 2026-11-30 — operator ruling B (this chat): the Asset Manager is the single author of a Drama place.** The
+split authority the finding measured is dismantled forward-only:
+
+- `DramaLocationsProjector` no longer reads the authored setup for any asset-backed place: the six affordances and
+  the owner role are read from the asset row, each validated by the ONE shared affordance rule set
+  (`PayloadSchemaValidator.ValidatePlaceAffordanceSet` — the same presence/vocabulary rules the pack validator
+  runs, `DRAMA-CFG-002` naming the asset node). The `AuthoredLocation` lookup and the S2-19 authored-place gate are
+  deleted: sub-rooms (descendants of a linked node) project exactly like directly linked places — author the place
+  once in Location Studio; no scenario-list or pack change is needed.
+- `SceneAssets` carries the seven new columns (`DramaSurfacesJson`, `DramaUndressLimit`, `DramaFacilitiesJson`,
+  `DramaSound`, `DramaWalkIn`, `DramaOpportunity`, `DramaOwnerRole`); Location Studio's Drama card edits all of them
+  (pickers for the bands and the owner, `CommittedTextInput` for the two lists, an "offers nothing" flag authoring
+  the deliberate empty facilities list). Saved through `SetDramaLocationMetadataAsync` (seven new arguments across
+  the service chain); persisted via the `DramaAdjacentJson`-precedent additive migration in `SceneAssetRepository`.
+- The pack's `ScenarioSetup.locations[]` carries only drama-only places now (both shipped scenarios author none, so
+  both payloads project `"locations": []`): `ScenarioConversionSpecs` lost the nine authored places per scenario,
+  and `ScenarioSetupConverter.BuildLocations` keeps the six-affordance guard only for the remaining drama-only
+  entries. The arena→place checks (V-013 in `CatalogValidator`, the same check inside `BuildActivities`, and
+  `BuildPresence`'s place membership) moved to the projection, the only code that sees the asset tree
+  (`DRAMA-CFG-002` naming the activity and the place; the cast-role halves stay pack-level).
+- Data migration (one-time, idempotent: `dotnet run --project DreamGenClone.DbQuery -- drama-location-affordances`):
+  copied the affordances + owner role from the ACTIVE ScenarioSetup payloads onto the 18 linked asset rows by Drama
+  id; the 15 un-authored sub-rooms (the three bunkies, the twelve Campground descendants) inherited their nearest
+  complete ancestor's row — a documented one-time data rule, editable in Location Studio; the projection itself
+  never defaults. Verified by re-run (18 skipped, 0 changed) and by inspection (all 12 Party rows carry values, the
+  bunkies inheriting `none`/`full`/`[lock]`/`muffled`/`long`). Pre-write backup:
+  `artifacts/tmp/db-backup-affordances-20261201-021523.db`.
+- Pack: regenerated from the current converters, and the manifest rebuilt over the full directory — the pack is the
+  union of converter output and the 55 authored entries (ActSituation, the act chain, the engine fact types) the
+  converters never emit, and the 1.8.1 manifest had been hand-maintained. New permanent harness command
+  `pack-manifest --dir --version` rebuilds `pack.json` from the entry files (reads and validates every entry, the
+  converter's own count/hash recipe); documented in `tools/drama-conversion/README.md`. Pack `drama-core@1.9.0`.
+- Evidence: `DramaLocationsProjectorTests` 9/9 (asset-sourced affordances, sub-room projection without setup
+  authoring, named failures for a missing surface and for an activity naming an unknown place, drama-only retention,
+  privacy derivation, owner from the asset row); `ScenarioSetupConverterTests` (empty locations asserted),
+  `ConvertCommandTests`, `CatalogValidatorTests`, `PayloadSchemaValidatorTests`,
+  `B168LocationNodePersistenceTests` (affordance round-trip survives an ordinary upsert) green; the solution builds
+  0 errors. The one remaining unvalued Drama-included row (`Trailer Park`, asset `0658bfbe…`, no Drama id) is linked
+  by no scenario and is inert.
+
+**Not closed by this landing:** (1) the content-test migration — every real-pack test that reads a runnable setup
+must run the projection the app runs (`DramaPartyAssets` in the test project carries both scenarios' linked asset
+trees and the projector call; ~35 `Content`/`Awareness` test files still read the pack setup directly or create
+snapshot-less sessions — ~40 failures in the 2026-11-30 run are this shape, mixed in the same suite with the D-146
+session's in-flight finish-model migration); (2) original fix part (3) — whether in-session established set dressing
+may be reconciled into PLACE text — remains an open operator decision; (3) the prose half is closed by REMOVAL (the
+authored setup prose is gone from the pack), so each asset's `NarrativeDescription` is now a place's only prose — if
+the operator wants the garden's authored prose ("Gravel, a lit path, a trellis…") instead of the asset's ("walled
+garden… pergola… hot tub deck"), that is a Location Studio data edit, not code.
+
 **Acceptance.** A new the-party session renders the garden its setup describes; a conflicting asset description
 fails session creation with a named diagnostic; replay and pinned sessions unaffected.
 
@@ -6838,6 +6954,14 @@ fails session creation with a named diagnostic; replay and pinned sessions unaff
 **P0 · content / state / verification · open · found by drama-code-analysis F-001c/d (prose session `9373e52d`
 s7; finding file `docs/drama-code-analysis/findings/F-001-unbridged-state-changes.md`); operator scope ruling
 2026-11-29: garments for characters only — bags and objects are OUT of scope (world objects stay with S5/B-188)**
+
+**Operator scope expansion 2026-11-30 + PLAN: the wardrobe is now also the production studio's source of truth —
+exact clothing and per-article state of dress (underwear/bra worn/not-worn/removed) tracked from the character's
+Asset-Manager wardrobe (B-196 links, RP prose, `WardrobeGarmentHint` scenario matching), engine-invented garments
+allowed and tracked identically, no garment may appear without an explanation, the declared night skip AND
+location-arrival hint mismatch are the two engine-declared re-dress triggers. Plan authored (§25 change request):
+`D135-WARDROBE-STATE-PLAN.md` — all six DECISION QUEUE rulings taken 2026-11-30 (§10 RULING LOG); decision-complete;
+no code touched; awaiting the operator's go-ahead to implement W1–W4.**
 
 No garment state exists anywhere in the chain: no fact type, no verifier class, no prompt channel (probe: the
 session's 36 fact types are presence/perception/social only). So each render free-invents clothing: s1
@@ -7004,3 +7128,581 @@ MATCHING pack hash, the harness commits the prologue and then stops with **empty
 runs). `--check` and the catalog validator both pass. Reverted again; harness confirmed healthy (7 beats). Next diagnostic must be an
 exception hook at the harness entry point (`AppDomain.UnhandledException` + `TaskScheduler.UnobservedTaskException` writing to a file),
 because stderr is empty and the failure is before the journal opens.
+| D-139 | The ladder has **codes with no act**: monotonic gating dead-ends when the next code (2c, 4a, 4b, 4d) has no storylet, so a scene plays two acts and then cannot continue (night `7dc63be0`: 40 beats, 2 acts, 38 non-act) | selection / content | **P0** | open |
+| D-140 | The **cast does not shape the night**: D-088's gate is tuned so "every act is reachable for every seed" (`arousal >= min(base * (0.5 + (boundary + conscience)/2), 92)`), so a reserved low-libido wife and an uninhibited high-libido wife reach almost the same acts — and the ladder then forces the same order. The dimensions must decide the band and the propensities | selection / design | **P0** | open | **Likely resolved by D-141** (the weights were the missing input); re-check on the same night before touching selection.
+| D-141 | The **cheating gradient is in the engine but not in the content**: `BetrayalGravity` (per-act willingness ceiling, `SexThreshold` 80, the resistance curve) exists, but **all 29 acts are missing `betrayalGravity`/`betrayalWhat`** (verified: 0 of 29). The conversion dropped the weights the retired rungs carried, so the ceiling, `BetrayalPass`, `betrayal-act` and the guilt band have nothing to read — D-051/D-128 are its symptoms | content | **P0** | **fixed (content)** — 2026-11-29: `betrayalGravity`/`betrayalWhat` authored on all 29 acts from the operator table, seeded (29 upgraded, pack 1.6.29), verified 29/29 in the catalog. Night pending: does the per-act ceiling gate? |
+| D-142 | **Act-in-progress continuity**: nothing carries "the act is still happening" into the next beat, so his hand on her breast reads as a new act instead of an addition while her hand stays on him. INVESTIGATE FIRST: `SceneThread`/`CohesionContentTests`/`specs/Planning/Done/rp-turn-interaction-cohesion-design.md` may already define this | selection / contract | **P0** | investigate |
+| D-143 | Finish act-code lists are **incomplete/crossed**: `finish.penetrative*` accept 8b-8g but **not 6b (missionary), 7a (behind/bent-over), 7b (standing), 8a (legs-up)**; `finish.grinding*` miss **2e (grind.naked)**; `finish.oral.him*` list penetrative codes 6b/7b and miss 6a; `finish.oral.her` lists 7a. My first reading ("bound to 8b only") was wrong — the OR chains exist | content | **P0** | open |
+## D-142 — Act-in-progress continuity: investigate the existing cohesion design first
+
+**The defect (operator, session `7ad52cbb`):** *"Becky lead Dean away and the manual.him starts… then Dean touches her breasts —
+but Becky is still giving him a handjob. The acts are too independent."* The handjob should lead to a finish or an
+escalation (handjob → blowjob → finish, or → sex → finish), and in a brief sneak-away the finish should land within a
+beat or two.
+
+**Root cause (finish half) — found and fixed in the commit path:** `finish.*` requires the act's
+`intimacy-step{code}`; the act failed verification and the rung was withheld, so the finish could never be eligible.
+Fixed: `rungEarned = verified || actStaged` (`DramaStepOrchestrator` L1286, `Verified:` at L1632).
+
+**Continuity half — investigate before designing.** The codebase already has a cohesion system:
+
+| where | what |
+|---|---|
+| `DreamGenClone.Domain/.../Director/SceneThread.cs` | one thread per scene, `thread-start` / `thread-continue` / `thread-resolve` facts, a kind mapping table |
+| `CohesionContentTests.cs` | the tests for it |
+| `specs/Planning/Done/rp-turn-interaction-cohesion-design.md` | the design |
+| the journals | `thread-start`, `thread-continue`, `thread-resolve` **are firing** in every night |
+
+**Questions the investigation must answer, in order:**
+1. Does the design define an **intimacy/act thread kind** (an act that persists across beats), or only narrative threads?
+2. If yes: does the contract receive it, and does any clause tell the writer "the act is still happening"?
+3. If no: can the smallest correct thing be **one more thread kind** (`intimacy`, keyed on the act code) rather than a new
+   `ActInProgress` contract input?
+4. What clears it — a `finish`, a scene close, an escalation?
+5. Does the current design already own the "one act per beat" rule that conflicts with "continue the act"?
+
+**Only after those are answered:** the change (thread kind or contract input), the clause text, the finish preference
+(the matching finish most interesting within 1–2 beats), and the contract-test updates.
+
+### Themes, threads, and the act — three different things (investigated 2026-11-29)
+
+**Themes are the container of *which beats are available*.** `tendency.public-facade`, `tendency.exhibitionism`,
+`tendency.fling` are `tagWeights` bundles: they promote a tag on storylets (+0.5) and demote another (-0.3), with an arc
+recognizer and a `scenarioDistinction`. They fire `theme-window` facts per beat — so the *situation* persists.
+
+**Threads are the narrative line** (`SceneThread`: `thread-start` / `thread-continue` / `thread-resolve`). They carry
+"the conversation about the marriage", not "her hand is on him".
+
+**The act in progress is neither.** It is physical state: the code that was just done and not yet finished. So the
+answer to *"is this not what the themes are for?"* is: themes decide **whether a handjob is in the room**, threads
+decide **what the scene is about**, and neither says **the handjob is still happening**.
+
+**A concrete theme bug found while answering it:** `tendency.exhibitionism` demotes `theme:public-facade` by **-0.3**,
+and `tendency.public-facade` demotes `theme:exhibitionism` by **-0.3** — yet their `scenarioDistinction`s describe the
+*same* situation (husband present and not looking; the wife displays to entice). They should co-occur (the display is
+the act, the facade is the setting), not suppress each other. This mutual demotion is a candidate cause of "flashing at
+the party with the husband nearby never happens" — logged as D-144.
+**Do not implement this before the investigation is written down** — the whole point is that it may already exist and
+merely not be read/wired.
+| D-144 | Themes suppress the same situation: `tendency.exhibitionism` demotes `theme:public-facade` by -0.3 and vice versa, although both describe the husband-present-not-looking display the operator asked for — the display and the facade should co-occur | selection / theme | **P0** | open |
+
+## D-142 — LANDED (spec v2, operator choice (a): a new `ActSituation` kind), 2026-11-29
+
+**What was built, in the spec's §13 order.** The full record is in `D142-ACT-IN-PROGRESS-SPEC.md` (v2, the implementation
+basis) and `D142-ELIGIBILITY-AUDIT.md` (the audit, EXECUTED this pass). This section is the landing report.
+
+### 0. The eligibility audit ran FIRST (spec §13.1)
+
+`D142-ELIGIBILITY-AUDIT.md` is now a dated artifact, not a template: one row per finish × seed (seeds 11 and 51) for the
+acceptance cast, plus the reserved-wife control. It is generated by
+`D142EligibilityAuditTests` — a real seeded genesis per seed (the wife's presets pinned through the same draft edit the
+review screen makes), the feeding act's effects executed by the production `CelEffects`, and the finish's own
+precondition evaluated by the production `CelEvaluator`. Raw per-seed tables:
+`artifacts/analysis/d142-eligibility-audit/`.
+
+**What it found, and the decision it forces (spec §4):** the four `finish.*.her` variants are reachable one act after the
+act; **none of the eight his-finishes is reachable in a brief**, because his readiness gate is `45 + 0.35·stamina` = 80.0
+for the seeded Dean while one or two acts leave him at 51–60. Decision recorded: **accept no his-finish in a brief**
+(the brief closes with the return); the her-variant is the promoted one. A content change to the readiness gate is named
+but NOT taken — it needs an operator ruling and would change what "he is at the edge" means everywhere. The reserved-wife
+control fails every finish on the willingness clamp `< 0.71`, which is a second, separate finding (D-140's "a threshold
+she can cross" and this hard clamp disagree) — also named, not changed.
+
+### 1. The `ActSituation` kind (spec §1/§7)
+
+| where | what |
+|---|---|
+| `CatalogKinds.ActSituation` | the 24th kind, beside `PacingBudget` (which is untouched: `Mode` stays non-nullable, `SceneBriefBuilder` and `SceneFrameContentTests` unchanged) |
+| `Payloads/ActSituation.cs` | `ActSituationKind` (facade/brief/private/open) + the record; every field `[JsonRequired]`, so a missing field fails the load instead of defaulting to `0`/`false` |
+| `PayloadSchemaValidator` | branch + `ValidateActSituation`: kind defined; **entry id must equal `actsituation.<kind>`**; actBudget `0..6`; privacyFloor `0..100`; `finishAllowed ⇒ actBudget ≥ 1` |
+| `DramaStepCatalog` | `ActSituations` is an `ActSituationTable` built at load; `ActSituationTable.From` fails fast on a missing or mis-named kind |
+| editors | a guided-editor descriptor and the `World` catalog group |
+| `content/drama/ActSituation/*.md` | four rows: facade `0/false/0`, brief `2/true/0`, private `3/true/67`, open `0/false/0`; every file carries I-17 provenance and its plain-language runtime effect |
+
+Pack `drama-core@1.7.0`, final hash `6caf24da…`, 681 entries. Seed: `inserted=4` (the rows), then `inserted=2` (the
+fact types below).
+
+### 2. §1 + §2 + §9 as ONE change
+
+- **The derivation** (`ActSituationDerivation`, `ActSituationFacts`, `ActSituationTable`): pure, per beat, from journal
+  facts only, in spec §2's order — cover-in-force or slip-away ⇒ `brief`; privacy ≥ the private row's floor AND nobody
+  else present ⇒ `private`; husband present ⇒ `facade`; else `open` (the complement). `slipped-away` is "the recorded
+  departure the return has not superseded" (`returned-composed`), the content's own predicate.
+- **`SceneBrief`** carries the derived row (`Situation`, plus `ActKind`/`ActBudget`/`ActFinishAllowed`), prints it in the
+  prompt ("The scene kind: brief — … this kind allows 2 act beats before the matching finish is promoted"), and its
+  accessors THROW when a pre-D-142 plan lacks the row rather than answering `open`.
+- **The record** (`act-in-progress`/`act-closed`, both Texture/Observable, scene-scoped) is written by the ENGINE:
+  `ActContinuity.Effects` appends `act-in-progress{a,b,code,what,started,scene}` when an act lands, `act-closed{how:
+  escalated}` when a deeper act replaces it, `act-closed{how: finished}` on a finish (a finish beat or an act carrying an
+  embedded finish), and `SceneBoundary` appends `act-closed{how: scene-closed|separated}` when a close ends the encounter
+  under an open act. `what` is the act's authored `betrayalWhat` ("her hand on his cock") — never invented.
+
+### 3. The builder: suppression, per-position scoping, place-derived dressing (spec §3/§8)
+
+While an act is open, an act beat's own `"The beat ends on this act, not on the next one: one act per beat."` and its
+`"a new act starting in this beat"` prohibition are REMOVED (by their exact authored text, keyed on the beat being an act
+beat with an open record) and replaced by `ContinuityClauseBody` + the open act's words + a dressing **derived from the
+place label and the brief's audibility** (never fixed "the party audible": a quiet den and a place the party carries into
+read differently). **The husband's position gets only the soft clause** (`"Something is being kept from you; do not name
+it."`) — never the act's name, never its mechanics.
+
+### 4. The selector: the budget promotion, with Amendment 1 (spec §4/§5)
+
+- `BudgetFinishBonus = 1.5m`, beside `FinishAtCeilingInterestMultiplier = 3m`; on a budget-spent beat an eligible finish
+  keeps the PRODUCT (×4.5) **below the ceiling as well as at it**, once, never stacked with the ceiling term.
+- The budget cannot promote an ineligible finish (finding 2): the finish's own gates are untouched, and
+  `BudgetPromotion.FinishPromoted` records whether anything actually was eligible.
+- A budget-spent finish is **exempt from the escalation reservation**, once per scene; the record journals `finishExempted`
+  and the plan carries `Budget`. `DramaBudgetSpent` is the per-beat debug event (id, kind, budget, acts landed, promoted,
+  exempted).
+
+### 5. Evidence
+
+| level | evidence |
+|---|---|
+| unit | `D142ActSituationTests` **13/13** — the ten §10 tests (`OpenAct_SuppressesTheOneActClause_AndReplacesIt`, `BudgetSpent_PromotesTheMatchingFinish`, `BudgetSpent_NoEligibleFinish_ClosesWithTheReturn`, `Open_IsTheComplement`, `MidSceneChange_RecomputesTheKindAndBudget`, `HusbandPosition_NeverReceivesTheNamedAct`, `GroupScene_RecordsTheActingPair`, `BudgetFinishExemption_IsOncePerScene`, `Facade_NeverFinishes`, `BudgetEvent_CarriesTheKindBudgetAndActsLanded`) plus the derivation's table, the place-derived dressing, the schema fail-fast rules and the table's totality |
+| orchestrator | `D142ActRecordIntegrationTests` 1/1 on the REAL pack: `act.kiss` lands → the record is `1c`/“a kiss”/scene 1; `act.neck` closes it `escalated` and opens `1d`; the second beat's contract has NO one-act clause and DOES carry the continuity clause naming the open act |
+| content | `PackValidity`, `PackCatalogValidation`, `PayloadSchemaValidator`, `DramaEditorChecklist` (24 kinds), `PurposeBuiltEditorWiring`, `ObservabilityCatalogue` (151 fact types / 58 texture), `ScenarioScopedKindsSeeded`, `PackSeeding` — **96/96 green**; the drama director/journal/orchestration union **425/425** |
+| real night | see below |
+
+### 6. The nights, and what they can and cannot show
+
+`drama-create`, The Party, seed 51, uninhibited + exhibitionist wife, oblivious husband (the acceptance cast, arousal 63.8,
+thrill 41.4, boundary 0.81, conscience 49.6; Dean arousal 43.8, stamina 100, recovery 100).
+
+| night | session | beats | what it shows |
+|---|---|---|---|
+| unpinned | `368f2886-64bc-4c7d-9952-2dfbc1d0131b` | 40 | the kind is derived on EVERY beat and all four appear: **facade 17, brief 4, private 8, open 6**. **Zero acts landed, zero finishes** — so facade and open meet §11 by construction (contact/display only, no finish), and brief/private cannot be read: the act chain still does not select an act (D-139/D-140/D-141), which is pre-existing and outside D-142 |
+| pinned brief, attempt 1 | `7c1d437e-f998-4d9c-93db-635da21666ec` | 10 then a named failure | the pin `11=brief.slip-away` was ineligible: `failed [presence:other]` — Dean was not in her room. A failed night, not evidence |
+| pinned brief, attempt 2 | `artifacts/analysis/d142-night-brief2` | 7 then a named failure | `8=brief.slip-away` failed `[preconditions]` — the public-facade theme had not ignited by beat 8 |
+| pinned act + cover | `artifacts/analysis/d142-night-cover` | 6 then a named failure | `7=act.kiss` failed `[preconditions, presence:other]` — the prose had moved Dean out of the room |
+
+**The honest conclusion about nights.** D-142's own machinery is proven at unit and orchestrator level on the real pack,
+and the kind derivation is proven per beat in a real night where all four kinds appear. §11's act/finish acceptance for
+`brief` and `private` is only readable once an act is SELECTED in that kind — and an unpinned night still selects no act
+at all, while a pinned act is defeated by the prose-driven presence (`presence:other` in two of the three pinned
+attempts). That is the act-selection gap the backlog already carries (D-139/D-140/D-141/D-088), not a D-142 defect: D-142
+is the machinery that will make the brief's finish land once an act does. **Evidence level: unit + orchestrator on the
+real pack; nights prove the derivation and the two no-act kinds only.**
+
+### 7. Not done / named
+
+- **D-143**'s finish code lists and the `agent(husband).disposition.perceptiveness < 40` display predicate are untouched
+  (operator instruction).
+- **The his-finish readiness gate** is not lowered (see the audit): the brief's his-finishes are accepted as unreachable.
+- **`group-scene` act records** name the acting pair (tested), but the group close only closes the primary pair's record.
+- The **act-selection gap** is unchanged: D-142 gives the engine a correct notion of "the act is still happening"; the
+  night still has to choose to play one.
+
+### 8. SECOND PASS (2026-11-29) — the act chain did not start, and why (measured)
+
+**The operator's challenge was right:** a night in which no act is played is a bug, not a pass. The 40-beat night above
+(`368f2886`) was interrogated from its own journal (`DramaSteps.EligibilityJson`, 29 act candidates evaluated on every
+beat):
+
+| finding | number | journal evidence |
+|---|---|---|
+| acts eligible | **1 of 40 beats** (step 6: 18 acts) | — |
+| acts **drawable** (eligible AND `salience > 0`) | **0 of 40** | — |
+| finish candidates eligible | **0 of 40** (all 12) | a finish needs the matching `intimacy-step`; none existed |
+| why the entry acts were excluded | `theme:reserved:public-facade` at step 8, **all eleven** entry acts (incl. `act.kiss`, `act.gaze`, `act.hand-brush`) | the live theme's act reservation excluded every non-theme candidate, and it re-arms every beat |
+| why the other acts were excluded | `thread:exposure` at step 6 | the scene-thread pass excluded the escalation family, although its own class comment says escalation is exempt |
+| why the band-3+ acts scored zero | `envelopeFit = 0` for the first two hours of story time | `timeframe.the-party`: `0–0.125 → maxRung 2`, and those acts are band 3–5 |
+
+**The fix (three parts, all pinned by tests):**
+1. **The ladder must be able to OPEN its first scene.** The thread pass and the live theme's act reservation may not
+   exclude an eligible escalation beat **while no scene is open** — the escalation reservation that guarantees the ladder
+   its share only runs *inside* an open scene, and no scene can open without a first act. In-scene precedence is untouched
+   (`ThemeLivenessTests` still asserts it; the two theme sweeps pass). Pinned by `EscalationIsNeverExcludedTests` 2/2.
+2. **The act record follows the RUNG.** `act-in-progress`/`act-closed` are now emitted at the commit (not at plan time),
+   gated on `rungEarned`: an act beat whose prose did not earn its `intimacy-step` writes no record at all. Measured on
+   night `75af4199`: the plan-time version wrote `act-in-progress{code:1e, scene:0}` on a beat with no rung, so the next
+   beat was told to continue an act that had never opened a scene.
+3. The two tests that encoded the starvation are updated with the night's evidence
+   (`SceneThreadTests.Selector_ThreadBias_…` for the no-scene fixture; `ThemeLivenessTests` keeps the in-scene rule).
+
+**Night `75af4199` (6 beats, after fix 1, before fix 2) proves the drawing half:** `act.hold` (1e) at step 5 and
+`act.bare-skin` (2a) at step 6 — **acts are drawn and played**, where the earlier 40-beat night drew none. The records
+were written (and, ungated, wrongly: `scene=0`), and both act beats then failed verification on
+**`ladderRungOutrun`** — *"the prose landed rung '2a' on a beat whose own rung is '1e'"*, and *"landed rung '4a'/'3a' on a
+beat whose own rung is '2a'"* — plus a Commitment clause miss. So the rung was withheld, no scene opened, and the night
+then died at step 7 on a pre-existing boundary false positive (`boundary.no-same-sex` firing on *"She kissed me"* in a
+man's POV).
+
+**Night `316170b2-3ad9-4529-ad45-16a602355592` (40 beats, the same build plus fix 2): THE CHAIN RUNS.** 15 act/finish beats,
+12 rungs written, and **3 finishes**. The beat table the operator asked for (from the journal: PlanJson.storyletId,
+VerificationJson.attempts, and the `intimacy-step` and `finish` facts of that step):
+
+| step | beat | attempts | last attempt passed | rung written | finish |
+|---|---|---|---|---|---|
+| 2 | `act.gaze` | 1 | no | 1 | 0 |
+| 5 | `act.hand-brush` | 1 | no | **0** | 0 |
+| 11 | `act.neck` | 3 | no | 1 | 0 |
+| 13 | **`finish.grinding`** | 1 | no | 1 | **1** |
+| 15 | `act.kiss` | 1 | **yes** | 1 | 0 |
+| 21 | `act.touch.clothed` | 7 | no | 1 | 0 |
+| 22 | `act.grind.clothed` | 3 | no | 1 | 0 |
+| 23 | `act.bare-skin` | 3 | no | 1 | 0 |
+| 24 | **`finish.grinding`** | 1 | **yes** | 1 | **1** |
+| 27 | `act.breast` | 7 | no | 1 | 0 |
+| 28 | `act.grind.naked` | 3 | no | **0** | 0 |
+| 30 | `act.grind.naked` | 3 | no | **0** | 0 |
+| 36 | `act.neck` | 2 | **yes** | 1 | 0 |
+| 38 | `act.hold` | 2 | **yes** | 1 | 0 |
+| 39 | `act.touch.clothed` | 2 | **yes** | 1 | 0 |
+| 40 | **`finish.grinding`** | 1 | **yes** | 1 | **1** |
+
+Scenes 1-6 opened, and the record is correct at every transition — including the ones this pass was built for:
+
+```
+step 2  act-in-progress(1a, scene 1, "looking too long")
+step 8  act-closed(1a, how: separated, scene 1)          <- a real separation, not a finish
+step 11 act-in-progress(1d, scene 2, "his mouth on her throat")
+step 13 act-closed(1d, how: finished, scene 2)           <- the finish closes the act it ends
+step 21 act-in-progress(1f, scene 4) / step 22 act-closed(1f, how: escalated) + act-in-progress(1g, scene 4)
+step 24 act-closed(2a, how: finished, scene 4)
+```
+
+So the D-142 machinery is exercised by a night: an act opens a record, a deeper act escalates it, a finish closes it, a
+separation closes it, and the scene kind (facade/brief/private/open) is derived on every beat.
+
+**Night `0a8b2607-ffa7-42ec-b87c-8d7fdb07941c` (40 beats, the FINAL build — bootstrap-scoped exemption): the chain runs
+too.** 8 act beats, 5 rungs, and **2 finishes** (both finish-in-act beats):
+
+| step | beat | attempts | last attempt passed | rung | finish |
+|---|---|---|---|---|---|
+| 5 | `act.hold` (1e) | 1 | yes | 1 | 0 |
+| 6 | `act.touch.clothed` (1f) | 3 | no | 0 | 0 |
+| 20 | `act.breast` (2d) | 3 | no | 0 | 0 |
+| 29 | `act.neck` (1d) | 1 | no | 0 | 0 |
+| 30 | `act.grind.her` (4c) | 3 | no | 1 | **1** |
+| 33 | `act.oral.mutual` (6a) | 1 | yes | 1 | **1** |
+| 35 | `act.bare-skin` (2a) | 7 | no | 1 | 0 |
+| 36 | `act.undress` (2b) | 3 | no | 1 | 0 |
+
+The records again read correctly across scenes 1-5 (`1e` opened then `separated`; `2b` opened at the fling's first
+time then `separated`; `4c`/`6a` opened and closed by their own finish; `2a` escalated by `act.undress`). The
+kind derivation ran on every beat (facade 6, private 8, open 4, brief 22 — the brief section is one long slip-away whose
+return beat never played, a content gap named below).
+
+**Refinement landed from that night (unit-tested, not yet re-nighted):** a finish carried by a COMMITTED OUTCOME branch
+(`act.grind.her`, `act.oral.mutual`) closed its act as `scene-closed`, because `ActContinuity.WritesFinish` reads
+the storylet's own effect list and the finish was on the branch. `SceneBoundary` now reads the STEP'S OWN `finish`
+fact first and writes `how: finished` for it.
+
+**Named content gap (not D-142):** the night's slip-away was never superseded — `returned-composed` never played — so
+the scene kind stayed `brief` from step 18 to the end (22 beats). A brief is supposed to end with the return; the
+return beat exists in the pack but is not reachable for that long, which is worth its own item.
+**Named, not fixed (a quality issue, no longer a blocker):** three act beats earned no rung (5, 28, 30 — `act.hand-brush`
+once, `act.grind.naked` twice), and the writer over-performs: the verifier's `ladderRungOutrun` complains that the
+prose lands a DEEPER rung than the beat's code (`"the prose landed rung '2a' on a beat whose own rung is '1e'"`), and
+some beats take 7 attempts. The rung still lands because `rungEarned = proseVerified || actStaged` (D-122 change 4), so
+the chain advances — but the page and the recorded code disagree about how far the act went, and that is D-122 change 3's
+work, not D-142's.
+
+
+
+
+### 9. THIRD PASS (2026-11-29) — the operator's session `8df71e24`: an act fired and was failed by its own walk clause
+
+**What the session shows:** 9 beats, one act beat (step 3, `act.touch.clothed`, kind `private`, plan place `den`), committed
+`attempts=1, pass=false` on `mustIncludeMissing: "Becky leaves where this beat started and goes to The Den … show the
+leaving, the walk and the moment of arriving there"`. No `intimacy-step`, no `act-in-progress`, no scene: the rung was
+withheld, so the night read as an act-free night even though an act was selected.
+
+**Cause:** six WARM-UP acts carried `relocation: private-if-needed` although their preconditions have no window arm
+(`cover`/`slipped-away`/`privacy >= 50`) — so a clothed touch walked the pair to a bedroom and the contract demanded the
+walk, which the writer dropped. **Rule now pinned:** an act relocates iff its own precondition needs the window.
+`act.bare-skin`, `act.breast`, `act.grind.clothed`, `act.grind.naked`, `act.touch.clothed`, `act.undress` had theirs
+removed; the 3x+ acts keep theirs. Pack `drama-core@1.7.1`, hash `09492271…`.
+
+**Also landed in this pass:** the finish family is restricted to the finish that ends the OPEN act
+(`finish:not-the-open-act`) — the operator's `act.manual.him → finish.manual.him` — and the code lists are read from the
+finish's own preconditions (`FinishCodes`). Tests: `ActRelocationTests` 2/2, `FinishFollowsTheActTests` 3/3,
+`PackValidityTests` 4/4.
+
+**Next action:** the operator runs a session on the rebuilt app (Web DLL rebuilt 2026-11-29 20:12). Watch for: an act
+beat passing on its first or second attempt with NO walk clause on a 1x/2x act; `act-in-progress` in the journal; the next
+act drawn at the next code; and after an `act.manual.*` only `finish.manual.*` in the finish family.
+
+### 10. FOURTH PASS (2026-11-29) — a refusal locked the night; it now ends the encounter
+
+**Operator session** `25b8846b-25e6-47c6-9943-fedf925ec472` (18 beats): the chain worked (1d → 1e → 1f, records correct),
+then a `boundary-asserted` at step 11 made **every act ineligible for the rest of the night** — all 29 candidates failing
+`preconditions` through step 18 — because the guard reads `scene: world.scene.number` (the count of scene OPENS) and a
+close does not advance it. Acts are the only beat that can open a new scene, so the night could not recover; it restarted
+only when `fling.first-time` (not a ladder act) wrote a rung at step 15.
+
+**Fix (operator ruling: "she refused, the encounter ends"):** `SceneBoundary.CloseReason` closes the encounter as
+`declared` when a `boundary-asserted`/`advance-refused` names the pair, and the pack's 41 + 12 guards are scoped to an OPEN
+encounter (`count(scene-open) <= count(scene-close) or not exists(...)`). Pack `drama-core@1.7.2`, hash `5c374d0b…`.
+
+**Tests (targeted only):** `SceneBoundaryTests` 18/18, `RefusalEndsTheEncounterTests` 2/2, `PackValidityTests` 4/4.
+
+**Remaining, named for the next session:** (a) her `displayed` fact is read by nothing in the pack, and there is no act in
+which HE shows himself to her (proposed `act.show.him` at the empty `2c` code); (b) `wife-desire-others` is
+`Interpretive`, so prose-decided desire is withheld and its drift never lands; (c) the prose still moves the pair apart
+between beats (`IgnoreProsePresenceMoves` is the existing switch the app does not set).
+
+**SUPERSEDED (2026-11-29, operator clarification): THE LADDER IS A GUIDE, NOT A SCRIPT.** The operator's ruling: the ladder
+"was never meant to be a strict flow to be followed by every sex scene, it was meant to be a guide for the writers to have
+full picture of what a typical sex scene between 2 couples is, so that not all scenes are written the same by models, it has
+links to stats so inhibited characters do not jump into acts they are not comfortable with."
+
+What that reverses, exactly:
+- `LadderPolicy.Deny` no longer requires the NEXT implemented code. Inside a scene an act may be **any code at or above the
+  deepest code recorded in that scene** — a skip forward is legal, including far ones (1c -> 5b).
+- Still refused, unchanged: a jump **backwards** (`ladder:backwards (anchor X)`, the 65f7ef4d oscillation), a **repeat** of
+  the anchor code (`ladder:repeat (anchor X)`), any act after a finish (`ladder:closed-by-finish`), and a finish before no
+  finish is allowed as before.
+- The comfort rule is the act's OWN gate (arousal vs boundaryFirmness/conscience), not the code order — which is what the
+  operator described as the design.
+- `D-139`'s hole-crossing adjacency logic is obsolete (a skip crosses nothing; the implemented set is no longer consulted).
+  The delegating overload `Deny(..., implementedCodes)` remains for callers, and the `display-answer` exception added earlier
+  the same day is deleted because a forward skip is now legal for every act.
+
+Evidence: `LadderPolicyTests` 8/8 (skip legal, backwards/repeat refused, anchor is the deepest code, finish closes, holes
+irrelevant), `DisplayAnswerTests` 3/3, `PackValidityTests` 4/4, orchestrator suite green. Web rebuilt 2026-11-29 22:24.
+Not yet observed in a night: the risk is the deepest eligible act winning early (D-140's `+ tier*8` interest term), which
+would make scenes samey in a new way; the knob if that appears is a next-rung interest preference (next code x1.0, skip
+x0.75), not a gate. Night evidence is the next action.
+
+## D-145 -- A PROSE MOVE UNDID THE GATHER: all 30 acts refused for 13 beats (session 2ba96e0f, 2026-11-30)
+
+**Observation.** Session `2ba96e0f-bbc9-421c-9a60-75ce1430533e` (24 beats, live web session, head step 23, replayed state
+hash equals the recorded head hash). The act chain fired twice in 24 beats -- `act.bare-skin` rung `2a` at step 7 and
+`act.neck` rung `1d` at step 22 -- and then nothing: `fling.first-time` at step 23 rendered the page but wrote no
+`intimacy-step`, no `finish` and no `act-closed`, so scene 2 stayed open at `1d`.
+
+**Evidence (the act-chain diagnostic, one `DramaActChain` debug event per committed beat).** 20 of 23 committed beats had
+**0 drawable** act candidates of 30. For the 13 consecutive beats 9-21 every act was refused `preconditions`, and the
+failing clause was the same one every time: `together(wife, other)` (`EligibilityJson` step 15: 30/30 candidates,
+`failedClauses: ["together(wife, other)"]`, 0 eligible).
+
+Why: `world.gather-back` (step 15) writes `gathered(wife, other, husband)`, and its own placement did its part -- the
+committed `moves` delta starts with the stage-0 moves `husband -> living-room`, `other -> living-room`. Then the PROSE's
+presence facts moved the wife, the husband and two guests to the game room (`wife -> game-room`, `husband -> game-room`,
+`guest-3`, `guest-1`), and nobody moved the other man. The journal therefore asserted `gathered` while the location map
+said he was in another room. `together()` is location equality (`CelFunctions.Together`), so every act was gated out --
+and the same engine recorded it: `DramaCastIsolated` on steps 11-19, "Dean ... alone in ... for 4 beat(s) ... for 12
+beat(s)".
+
+**Fix landed (the contradicting PROSE move is dropped, the same narrow shape as `MovementIntegrity`).** New
+`DreamGenClone.Domain/RolePlay/Drama/Journal/GatheredIntegrity.cs` + `StateCommitter` stage 1d: the presence stage's
+snapshot is taken BEFORE the prose moves are applied, and a presence move that takes an agent a same-step `gathered`
+fact names out of the room the beat had already placed the group in is discarded (journaled `DRAMA-GATH-001`, the move
+recorded as rejected, nobody moves). Only PRESENCE moves are filtered -- an authored `move()` effect is the beat's
+intent -- and the guard arms only when the beat gathered them first, so a beat whose own moves split the trio (the
+stranded shapes, `HusbandApproachTests`' fixtures) is untouched. Replay needs no new code: the dropped move never
+reaches the delta.
+
+**Two rejected drafts, recorded so they are not re-tried** (both caused real regressions and were caught by
+`HusbandApproachTests` before landing): (a) relocating the stray agent into the modal room -- wrong, because `gathered`
+is an EVENT marker (it gates `world.movement.*`, and a beat may legitimately gather and then walk one of them out in the
+same step); (b) enforcing the gather at A/B against the post-presence map -- the same fixture failed on "expected him
+alone in the hallway". A/B proof: with the hook enabled `HusbandApproachTests` 3/5, disabled 5/5; the shipped scoped
+version 5/5.
+
+**Tests:** `GatheredIntegrityTests` 7/7 (split trio dropped, true gather kept, off-stage drop, authored split arms
+nothing, unnamed agent untouched, unplaced agent arms nothing, non-gather fact) and the A/B-sensitive
+`HusbandApproachTests` 5/5.
+
+**Named, NOT fixed (the second half of the report).** The head beat's remaining blocker is NOT a defect: at step 23 the
+live `fling` theme's reservation was honoured and its `actIds` were `fling.aftermath` and `fling.first-time`
+(`PlanJson.ignition.reservation`), so a theme act WAS drawable and WAS drawn (`picked=false`). The ladder showed 0
+drawable because the theme outranks it by design, and the other 5 candidates were ladder-refused around the `1d` anchor
+(`ladder:backwards x3`, `ladder:repeat x1`, `preconditions x1`). Whether a theme act that cannot end the encounter may
+outrank the ladder INSIDE an open encounter is a design question for the operator, not a bug to patch silently.
+
+**Next action:** a night on the rebuilt app; read the beat AFTER the gather. Expectation: `ActEligible > 0` on that beat
+and the beats after it, `together(wife, other)` no longer failing, and the ladder climbing where it stalled for 13 beats.
+
+---
+
+## D-146 — FINISH-LOCATIONS IS THE FINISH: the move catalog was designed, per-act beats were built instead (2026-11-30)
+
+**Operator direction (verbatim):** *"I though finish-locations was implemented, i did not understand why i needed a finish for
+each act type. It was planned and designed implementation went sideways apparently."* … *"Go"* (delete the per-act beats,
+wire the move catalog).
+
+**The drift, precisely.** `finish-locations` (16 his + 6 hers, each with `Acts:` / `Requires:` / `Tier:` / `Submission:` /
+`Control:`) was authored, seeded and validated by `FinishSystemS1Tests` — and read by nothing that chooses a place. Instead
+twelve `finish.*` storylets were built, one per act family × who × `.comply`, each carrying (a) a code list in its
+precondition, (b) a hard-coded `place` rotation (`count(finish) == 0 → On Stomach, …`), (c) literal
+`willingness`/`control`/`receptivity`. Measured consequence: `finish.grinding` produced 10 of 14 finishes in the dev DB,
+`Pull-out` appeared after a handjob, and `finish.oral.him` could end **penetrative** codes (6b/7b).
+
+**What landed.**
+
+| piece | file |
+|---|---|
+| the move catalog parsed and read (`Acts`, `Requires`, `Tier`, `Submission`, `Control`, `Alias of`) | `Domain/.../Director/FinishMoveSelector.cs` (`FinishVocabulary`) |
+| the selection: act family → hard limits (absolute) → soft limits/submission need the dominance line (assertiveness ≥ hers + 15, arousal ≥ 40, thrill ≥ 35, selfRegard ≥ 40) → highest tier, draw tie-break → register from her state, control from his | `FinishMoveSelector.Select` |
+| the two renderers `finish.him` / `finish.her`, no place, tag `finish-renderer` | `content/drama/Storylet/finish.{him,her}.md` |
+| the engine writes the `finish` fact (`place`, `facial`, `swallow`, `willingness`, `control`, `receptivity`) from the chosen move | `DramaStepOrchestrator.FinishEffectsFor` |
+| the contract states the ending, so the page cannot invent a place | `ContractBuilder` (`ContractRequest.Finish`) |
+| the twelve per-act beats **deleted** and pruned from the catalog | pack `drama-core@1.8.1` (`pruned=12`) |
+| "finishable" rungs now come from the moves' `Acts` (1c–1f are in no family → not finishable) | `StoryletSelector.FinishableCodes` |
+| fixtures without a finish-renderer need no vocabulary (the other session's 78/1 noise) | `DramaStepCatalogBuilder.BuildFinishMoves` |
+
+**Tests:** `FinishMoveSelectorTests` 7/7 (catalog read; act-family filter; hard limit never overridden, aliases covered;
+dominance line and `willingness: comply`; register from her state; soft limit holds until the override; act family per rung).
+Pack validity 8/8. `DramaReplayerTests` and the fixture-based suites are green again after scoping the vocabulary.
+
+**Still to migrate (they assert the deleted model):** `FinishSystemS1Tests`, `D136HisStateTests`, `FinishVariationTests`,
+`FinishPlaceNoteTests`, `ActRungCeilingTests`, `FinishableLastActTests`/`FinishReservationTests` fixtures,
+`RefusalEndsTheEncounterTests`, `SceneThreadTests`, `SceneLoopTests`, `SceneBriefBuilderTests`.
+
+**Cross-reference (other session's D-145):** its symptom "`fling.first-time` rendered but wrote no rung and no act-closed" is
+already addressed here — `fling.first-time` writes the story fact `lovers-before{a,b}` instead of the duplicate `2b` rung, and
+`LadderGate` now gates **any** storylet whose effects write an `intimacy-step`, not only `ladder`-tagged ones.
+
+**Not yet observed in a night.** Next: rebuild, restart, one night — expect the ending beat to name a move from the catalog
+(and a refusal that the old rotation could not express: "he took it" only when the dominance line is met).
+
+### D-146 follow-up — the test migration and the brief's source (2026-11-30, second pass)
+
+Batches 1–8 migrated, each class run on its own (targeted only):
+
+| class | result |
+|---|---|
+| `FinishSystemS1Tests` | 18/18 — renderers only, no place, no code list; the move catalog carries `Acts`/`Tier`/`Submission` |
+| `D136HisStateTests` | 2/2 — both renderers charge both partners; readiness/converter claims gone with the model |
+| `FinishVariationTests` | deleted — the per-act variants with landing places no longer exist |
+| `FinishPlaceNoteTests` | 4/4 — the pure note kept, the pack iterations removed |
+| `ActRungCeilingTests` | 14/14 — asserted on `finish.her` |
+| `FinishableLastActTests`, `FinishReservationTests` | green — fixtures carry `finish-renderer` + the move list |
+| `RefusalEndsTheEncounterTests` | 2/2 — the renderers no longer repeat the act-in-progress check; the move gate owns it |
+| `SceneThreadTests`, `SceneLoopTests`, `SceneBriefBuilderTests`, `SceneFrameContentTests`, `SceneFrameStateTests` | 126/126 |
+| **the whole batch set, one run** | **188/188** |
+
+**The brief's source changed with it.** `SceneBriefBuilder.ReadAdmitted` used to read each finish storylet's own planned
+`finish` effect for the admitted acts/positions/places; the renderers plan none. `SceneFrame` now carries
+`FinishMoves` (set by the orchestrator from `catalog.FinishMoves`) and the brief derives the admitted set from it — acts from
+each move's `Acts`, places from its `Key` — falling back to the storylets' effects only for a frame that passes no moves
+(a fixture). One genuine bug surfaced and was fixed: an inside finish a PLACE cannot host was setting the "window forbids an
+inside finish" flag, so every place that could not host a creampie read as a brief window. The clause now comes from the
+window alone.
+
+**Two build blockers from the concurrent session, unblocked (flagged for review):**
+1. `LocationStudio.razor:522` and `B168LocationNodePersistenceTests` — the extended `SetDramaLocationMetadataAsync`
+   (seven new arguments) had un-updated call sites; the new arguments are passed as `null` until the studio UI exists.
+2. `DbQuery/DramaLocationAffordances.cs:35` — `await connection.BackupDatabase(backup)` does not compile
+   (`Microsoft.Data.Sqlite.BackupDatabase` is synchronous/void); the `await` was dropped.
+
+**REMOVED (2026-11-30, operator): the window's "spilling inside her" must-not.** S3's last frame prohibition — a *brief*
+window forbids an inside finish because "there is no time to deal with the aftermath" — is gone. The operator's ruling:
+the mess is part of the eroticism, and a duration the writer paces is not a prohibition on where he comes.
+
+What changed:
+- `SceneBriefBuilder.Finishes` no longer takes the window and no longer excludes an inside finish; it only records the
+  place's own exclusions (now none, see the S2-10 supersession).
+- `SceneBriefBuilder.Clauses` lost the `insideExcluded` argument and the `InsideFinishClause` constant is deleted.
+- The brief's must-not set is now exactly: `naked` / `fully naked` (undress limit), `someone heard` (sound + critical
+  discretion), `in plain sight` (sightline with no cover). The window still drives the budget, the urgency and the pacer note.
+
+Tests updated: `Clauses_TheHallwayAtAPartyCarriesItsThree`, `Clauses_TheHotTubForbidsFullNudity…`,
+`TheWholeBriefIsRecomputed_WhenTheWindowShrinksMidScene` (no clause in either window), `Finishes…` (all landings allowed);
+the obsolete `ABriefWindow_ForbidsAnInsideFinish…` test is deleted; the verifier proof for the phrase moved to a literal in
+`SceneFrameContentTests` (the phrase is still a forbidden one *if* a contract carries it — the engine just no longer adds it).
+
+**AND: the converter was regenerating the retired twelve.** `ConvertRunner` still called
+`FinishStoryletConverter.Convert()`, and a `convert` run at 21:20 re-created all twelve per-act finish storylets over the
+D-146 deletion. The call is now commented out (the converter stays in the tree for the record, never run); the twelve were
+deleted again and the pack reseeded (`drama-core@1.8.4`). **If anyone runs `convert` again it will no longer resurrect
+them** — but any OTHER converter output it writes is still authoritative, so re-seed after any convert run.
+
+Targeted verification after the change: 132/132 (`FinishSystemS1`, the brief/frame suites, the finish selector/reservation
+set, `D136HisState`, `ActRungCeiling`, pack validity).
+
+## D-147 - The brief-family beats stage where the pair already are while their contract orders a departure: the writer invents room features to bridge it
+
+**P1 - content / placement - landed 2026-11-30, operator ruling "do 1" - found live in session `5e926fee-e0b8-4352-b5a0-fe5284f0b898` step 4 (ruling-B build, pack 1.9.0 at creation; operator report: "the living room does not have a door and lock")**
+
+`brief.slip-away` (a shape shared by `brief.hide-mark` and `brief.return-composed`) declares NO destination - no
+`location`, no `relocation` - so the plan stages the beat wherever the pair already are. Its authored must-include then
+orders: "She leaves the room the party is in without explaining it; the noise of the party stays behind her and the
+corridor (or stair, or garden) is empty; the other man is there, or arrives, and neither of them says why." In the
+observed step the pair were in the living room - the party`s own centre, an open room whose record carries no door to
+the entry and whose facilities list is the deliberately-empty one (no lock) - and the writer satisfied the ordered
+departure by inventing one: "the living-room door shut behind her ... He looked up when the door clicked", moving the
+scene to the hallway (whose record - newel post, narrow carpeted hall, one lamp, stairs - the prose then follows
+faithfully). The map follows the prose (extraction commits the move), so the engine state stays honest; the dishonesty
+is the invented architecture bridging the beat`s contract to its staging. The must-include is byte-identical in the
+pre-ruling pack - this is NOT a ruling-B regression, only made visible by a night read closely.
+
+**Fix options (operator decision - content):**
+1. Author a destination on the family: a `relocation` policy or an explicit semi-private `location`, so the ENGINE
+   carries the arrival in the plan and the contract no longer needs the writer to invent a door.
+2. Reword the must-includes so the beat does not require leaving the staging room (cheaper, but it loses the move).
+3. Accept the prose-level move as by-design (the map follows the prose; `DRAMA-PRES-007` guards principals off-stage)
+   and treat the invented door as writer noise the verifier does not catch today.
+
+**Acceptance.** A new night`s `brief.slip-away` either carries an engine-authored destination in its plan (arrival
+recorded, prose invents no architecture) or stages and closes inside one room; the rendered prose never names a door,
+lock, or partition the place`s record does not carry.
+
+**Related:** D-134 (the place record is now the single authority - ruling B), D-145 (prose-originated moves vs the
+plan), D-146 (pack content lineage - the pack has since been reseeded `drama-core@1.8.4` by the concurrent session).
+**Landing 2026-11-30 (operator ruling "do 1", executed the same evening):** `brief.slip-away` now declares
+`relocation: "private-if-needed"` - the same policy the ladder uses, so the PLAN resolves the destination at selection
+time (the most private place, suppressed with a gather when she is already somewhere private, the bound other man
+arriving), the contract composes the engine's own relocation clause, and the must-include no longer names architecture:
+"She leaves the room the party is in without explaining it; the noise of the party stays behind her and the place she
+stops in is quiet and empty; the other man is there, or arrives, and neither of them says why." The writer follows the
+plan's arrival and the destination's own ## PLACE record; there is no door to invent. `return-composed` and
+`hide-mark` are unchanged on purpose: they gate on co-presence with the husband, so they fire where the pair already
+are and order no departure. Implementation: `ActSpec` gained a `Relocation` field (null for every other focus act) and
+the generator writes it to `Storylet.relocation` (`ThemeFocusActConverter`); no engine code changed - the placement,
+gather and contract machinery is the ladder's existing, tested path. Pack regenerated and reseeded
+`drama-core@1.9.1` (seed report: `upgraded=1` - the one changed entry - `unchanged=703`, `pruned=0`), so new sessions
+from the already-running build get the new beat without a restart. Evidence:
+`ThemeFocusActTests.SlipAway_IsAnEngineAuthoredMove_PrivateIfNeededAndNoInventedArchitecture` (pins the policy, the
+absent `location`, and the must-include's freedom from corridor/stair/door), the full `ThemeFocusActTests` table and
+`RelocationTests` suite green (54/54 targeted). Acceptance outstanding on a night: a new Party session's
+`brief.slip-away` should carry an engine-authored destination in its plan (arrival recorded, the prose invents no
+architecture).
+**FIXED (2026-12-01, session `5e926fee`): the renderer was never eligible while an act was open.** The open-act restriction
+still exempted the retired `finish-generic` tag instead of `finish-renderer`, so every `finish.*` candidate with an act open
+failed `finish:not-the-open-act` — measured on the session's step 15 (`open act 4c`), where the budget was spent and the
+renderer was refused. The reservation then found no reserved finish, did nothing, and the beat played another act; the
+scene closed by separation without an ending. The exemption now keys on `finish-renderer`, and the move catalog's
+`finish:no-permitted-move` is what closes the gate when no landing is permitted. Targeted set 298/298.
+
+Two other findings from the same session, NOT fixed here:
+
+1. **Prose writes its own `finish` facts on act beats.** Steps 18 and 31 carry `finish` facts with `Provenance = Prose` and
+   free-text args — `place: 'inside'` and `place: 'inside-her'`, `act: 'vaginal'`/`'intercourse'` — none of them
+   `finish-locations` keys. They close the ladder (`ladder:closed-by-finish` at step 32) and then the aftermath reads a
+   place that is not in the vocabulary. S1b deliberately allows a prose finish on a non-finish beat; under D-146 the engine
+   is supposed to write the ending, so either the prose fact must be superseded or its place/act must be NORMALISED into the
+   vocabulary. Decision needed.
+2. **An `intimacy-step` lands without an earned rung.** Step 15 wrote `intimacy-step 3a` and a `scene-close`, but no
+   `act-in-progress 3a`: the storylet's own effect writes the rung even when `rungEarned` is false (`ActContinuity` only
+   gates the act RECORD). So a beat whose prose failed verification still advances the ladder. That is the D-122 change 4
+   gap, and it is why the ladder "climbs" on beats the operator never saw an act on.
+
+**FIXED (2026-12-01, operator review of the wording): the one-act clause read as an ENDING.** The clause was
+"The beat ends on this act, not on the next one: one act per beat." — the operator: *"could be interpreted as the sex scene
+ends in this beat so add orgasms"*. That is exactly what the writer did twice in session `5e926fee`. Replaced with
+unambiguous wording:
+
+> "This beat stages this act and no other: do not start a second act in it. The encounter is NOT over — this beat does not
+> end it, and it does not include his orgasm. The act continues past this beat; his finish is a separate beat."
+
+The D-142 continuity clause (what an act-in-progress beat gets instead) now also ends with "It also does not include his
+orgasm: the encounter is not over, and his finish is a separate beat."
+
+And, on every beat that is NOT the ending renderer, the contract now carries **both** halves of the prohibition:
+- the blunt instruction ("Do NOT write his orgasm in this beat. He does not come, cum, ejaculate, finish or spill here: the
+  beat stops with the act still in progress, and his ending is a separate beat with its own instruction.");
+- the enforceable phrases the deterministic verifier matches (`he comes`, `he cums`, `he ejaculates`, `his orgasm`,
+  `he finishes inside`, `he finishes on`, `he spills`) — S2-11's rule: a sentence is a note, a forbidden phrase fires.
+
+**Rung gate (operator-approved #2).** `RungEarned.ActStaged` now also vetoes when a miss **quotes one of the storylet's own
+must-include clauses**, wherever the verifier attributes it. That is the session-15 bug: the ladder's act clause was missed
+on the SCENE position, the scene-position exemption let it pass, and `intimacy-step 3a` landed without the act on the page.
+The orchestrator passes `storylet.Payload.Contract.MustInclude` into the verdict.
+
+Targeted verification: 74/74 (`ContractBuilderTests`, `RungEarnedTests`, `D142ActSituationTests`, `SceneFrameContentTests`,
+`FinishReservationTests`).

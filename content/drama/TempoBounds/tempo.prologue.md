@@ -13,5 +13,5 @@ The prologue: one establishing scene, long enough to introduce the people, the p
 
 ## Payload
 ```json
-{"mode":"Scene","wordTarget":{"min":550,"max":800}}
+{"mode":"Scene","wordTarget":{"min":750,"max":1250}}
 ```

@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using DreamGenClone.Application.Abstractions;
 using DreamGenClone.Application.RolePlay.Drama;
 using DreamGenClone.Components.Shared;
@@ -720,6 +720,12 @@ public sealed class DramaStepOrchestratorTests
             catalog.AddPayload(CatalogKinds.PacingBudget, id, "Global", payload);
         }
 
+        // D-142: the scene-kind table.
+        foreach (var (id, payload) in DramaFixtures.ActSituations())
+        {
+            catalog.AddPayload(CatalogKinds.ActSituation, id, "Global", payload);
+        }
+
         for (var rung = 1; rung <= 5; rung++)
         {
             catalog.AddPayload(
@@ -1023,3 +1029,4 @@ internal sealed class InMemoryDramaCatalogStore : IDramaCatalogStore
         return current;
     }
 }
+

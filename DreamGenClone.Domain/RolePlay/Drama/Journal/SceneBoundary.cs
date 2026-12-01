@@ -215,6 +215,11 @@ public static class SceneBoundary
         // happened in, so "what she did in this scene" is a scene-scoped read like every other act fact.
         "betrayal-act",
         "self-justified",
+        // D-142 (spec v2 §9): the act record belongs to the encounter it happened in. The stamp is what makes "is the act
+        // still open in THIS scene" a scene-scoped read instead of a history of every act of the night, and it is what
+        // gives the record the same scene number the intimacy-step it describes carries.
+        ActContinuity.InProgressFactType,
+        ActContinuity.ClosedFactType,
     };
 
     public static SceneBoundaryResult Apply(SceneBoundaryRequest request)
@@ -432,6 +437,12 @@ public static class SceneBoundary
                 group.Scene,
                 reason,
                 third: group.Third));
+            // D-142: a group encounter is one scene, so its close ends the acting pair's open act exactly as a pair close does.
+            if (SceneClosedActClose(request, group.A, group.B, group.Scene, reason) is { } groupClose)
+            {
+                newFacts.Add(groupClose);
+            }
+
             group.Closes++;
             events.Add(new SceneEvent(
                 CloseFactType,
@@ -458,6 +469,11 @@ public static class SceneBoundary
                 pair.B,
                 pair.Scene,
                 reason));
+            if (SceneClosedActClose(request, pair.A, pair.B, pair.Scene, reason) is { } pairClose)
+            {
+                newFacts.Add(pairClose);
+            }
+
             pair.Closes++;
             events.Add(new SceneEvent(
                 CloseFactType,
@@ -590,6 +606,19 @@ public static class SceneBoundary
         }
 
         if (request.EndsEncounter)
+        {
+            return DeclaredReason;
+        }
+
+        // SHE REFUSED, THE ENCOUNTER ENDS (2026-11-29, operator session 25b8846b): a boundary assertion or a refused
+        // advance is a DECLARED end, not a noise the scene can continue under. It used to only block the acts'
+        // preconditions, and those read `scene: world.scene.number` — the count of scene OPENS — so the assertion still
+        // matched the closed scene, every act stayed ineligible, and no act could open the next scene: the session was
+        // locked until a non-ladder fling beat happened to write a rung and bump the number. The refusal now closes the
+        // encounter in the same step, which is also what the reader sees ("she stopped him; that was the end of it") and
+        // what lets the next act open the next scene.
+        if (AnyNamesPair(request.StepFacts, BoundaryAssertedFactType, pair)
+            || AnyNamesPair(request.StepFacts, AdvanceRefusedFactType, pair))
         {
             return DeclaredReason;
         }
@@ -877,8 +906,80 @@ public static class SceneBoundary
         return fact with { Args = args };
     }
 
-    private static Fact BoundaryFact(
+    /// <summary>
+    /// D-142 (spec v2 §9): the act record a scene close ends. When this step's close takes the encounter away under an open
+    /// act, the act is over — nothing is still happening — so the boundary appends <c>act-closed</c> for the pair, with
+    /// <c>how: separated</c> when the reason was a separation and <c>how: scene-closed</c> for every other reason. It is
+    /// appended AFTER the <c>scene-close</c>, and it reads BOTH the state's facts and this step's, so a beat that closed its
+    /// own act (a finish, an escalation) is already superseded and is not closed twice.
+    /// </summary>
+    private static Fact? SceneClosedActClose(
         SceneBoundaryRequest request,
+        string a,
+        string b,
+        decimal scene,
+        string? closeReason)
+    {
+        var facts = new List<Fact>(request.StateFacts.Count + request.StepFacts.Count);
+        facts.AddRange(request.StateFacts);
+        facts.AddRange(request.StepFacts);
+        var open = ActContinuity.Open(facts, a, b);
+        if (open is null)
+        {
+            return null;
+        }
+
+        var how = string.Equals(closeReason, SeparationReason, StringComparison.Ordinal)
+            ? ActContinuity.SeparatedHow
+            : ActContinuity.SceneClosedHow;
+
+        // A FINISH IN THE SAME STEP IS THE ACT'S END, NOT THE SCENE'S (measured on night 0a8b2607, 2026-11-29: `act.grind.her`
+        // and `act.oral.mutual` carry a finish in a COMMITTED OUTCOME branch, so the orchestrator's own `finished` close
+        // never ran and the boundary wrote `scene-closed` for a beat that had just finished). The step's own facts are the
+        // truth: a `finish` naming this pair means the act ended at its end.
+        foreach (var fact in request.StepFacts)
+        {
+            if (!string.Equals(fact.FactTypeId, FinishFactType, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (fact.Args.TryGetValue("a", out var finisher) && finisher is string first
+                && fact.Args.TryGetValue("b", out var partner) && partner is string second
+                && (IsEitherOrder(first, second, open.A, open.B)))
+            {
+                how = ActContinuity.FinishedHow;
+                break;
+            }
+        }
+
+        return new Fact(
+            request.NextFactId(),
+            ActContinuity.ClosedFactType,
+            new SortedDictionary<string, object>(StringComparer.Ordinal)
+            {
+                ["a"] = open.A,
+                ["b"] = open.B,
+                ["code"] = open.Code,
+                ["how"] = how,
+                ["scene"] = scene,
+            },
+            StateCommitter.Provenance,
+            FactChannels.Private,
+            Truth: true,
+            request.ClockMinute,
+            request.StepIndex,
+            IsMilestone: false,
+            PlannedCheckId: null,
+            EvidenceSpan: null);
+    }
+
+    /// <summary>True when the two names are the pair in either order: the facts of a beat may name them the other way round.</summary>
+    private static bool IsEitherOrder(string first, string second, string a, string b)
+        => (string.Equals(first, a, StringComparison.Ordinal) && string.Equals(second, b, StringComparison.Ordinal))
+            || (string.Equals(first, b, StringComparison.Ordinal) && string.Equals(second, a, StringComparison.Ordinal));
+
+    private static Fact BoundaryFact(        SceneBoundaryRequest request,
         string factTypeId,
         string a,
         string b,
@@ -1073,3 +1174,4 @@ public static class SceneBoundary
         public bool IsOpen => Opens > Closes;
     }
 }
+

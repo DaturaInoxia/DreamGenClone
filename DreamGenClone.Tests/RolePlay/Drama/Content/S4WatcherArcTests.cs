@@ -392,7 +392,8 @@ public sealed class S4WatcherArcTests
             Rung: 2,
             CoverKind: "none",
             PairConcealed: false,
-            Facts: [recorded]);
+            Facts: [recorded],
+            Situation: new ActSituation(ActSituationKind.Open, 0, false, 0));
 
         var brief = SceneBriefBuilder.Build(frame);
 

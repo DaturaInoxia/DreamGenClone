@@ -24,7 +24,7 @@ if (!File.Exists(databasePath))
 // connection level, not merely by convention.
 var rekeyApplies = string.Equals(commandName, "b127-identity-rekey", StringComparison.Ordinal)
     && args.Skip(1).Any(argument => string.Equals(argument, "apply", StringComparison.OrdinalIgnoreCase));
-var connectionMode = rekeyApplies || commandName is "provider-endpoint-update" or "provider-split-model" or "provider-timeout-update" or "provider-api-key-update" or "b100-analyzer-configure" or "b100-analyzer-openrouter-configure" or "biglust-image-configure" or "b137-krea2-configure" or "h3-video-configure" or "qwen21-lora-catalog-configure" or "qwen21-uncensored-configure" or "qwen21-envelope-configure" or "image-editor-family-configure" or "qwen-edit-serverless-configure" or "qwen-edit-local-aio-configure" or "qwen-edit-local-aio-lora-configure" or "qwen-edit-remix-aio-configure" or "qwen-edit-remix-aio-lora-configure" or "api-image-configure" or "api-image-catalog" or "turn-membership-reconcile" or "b100-settle-plan" or "scene-asset-retag" or "set-identity-strength" or "character-figure-update" or "body-axes-migrate" or "local-comfyui-configure" or "modelmanager-import" or "import-layout" or "sql" or "drama-seed" or "drama-rebuild-projections" ? "ReadWrite" : "ReadOnly";
+var connectionMode = rekeyApplies || commandName is "provider-endpoint-update" or "provider-split-model" or "provider-timeout-update" or "provider-api-key-update" or "b100-analyzer-configure" or "b100-analyzer-openrouter-configure" or "biglust-image-configure" or "b137-krea2-configure" or "h3-video-configure" or "qwen21-lora-catalog-configure" or "qwen21-uncensored-configure" or "qwen21-envelope-configure" or "image-editor-family-configure" or "qwen-edit-serverless-configure" or "qwen-edit-local-aio-configure" or "qwen-edit-local-aio-lora-configure" or "qwen-edit-remix-aio-configure" or "qwen-edit-remix-aio-lora-configure" or "api-image-configure" or "api-image-catalog" or "turn-membership-reconcile" or "b100-settle-plan" or "scene-asset-retag" or "set-identity-strength" or "character-figure-update" or "body-axes-migrate" or "local-comfyui-configure" or "modelmanager-import" or "import-layout" or "sql" or "drama-seed" or "drama-rebuild-projections" or "drama-location-affordances" ? "ReadWrite" : "ReadOnly";
 await using var connection = new SqliteConnection($"Data Source={databasePath};Mode={connectionMode}");
 await connection.OpenAsync();
 
@@ -146,6 +146,11 @@ try
         // B-170: the Drama content seeder (T-S2-15). Read-write; idempotent; same behavior as the Web startup seeder.
         "drama-seed" when args.Contains("--check", StringComparer.OrdinalIgnoreCase) => await DramaSeed.CheckAsync(),
             "drama-seed" => await DramaSeed.RunAsync(connection),
+        // OPERATOR RULING B (2026-11-30): copies the six place affordances + the owner role from the ACTIVE
+        // ScenarioSetup pack payloads onto the SceneAssets location rows (the Asset Manager is the single author of a
+        // Drama place). Read-write; idempotent; one transaction. Sub-rooms without authored values inherit their
+        // nearest complete ancestor; the projection itself never defaults.
+        "drama-location-affordances" => await DramaLocationAffordances.RunAsync(connection),
         // B-170 T-S2-40: journal inspection and rebuild. drama-replay exits non-zero on DRAMA-JRN-001;
         // drama-rebuild-projections is the only read-write command of the four.
         "drama-steps" => await DramaJournalCommands.RunStepsAsync(

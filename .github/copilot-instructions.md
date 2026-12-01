@@ -1,5 +1,10 @@
 # DreamGenClone Non-Negotiable Rules
 
+> **Before any Drama-engine work**, read `AGENTS.md` at the repository root, and through it
+> `specs/Planning/B-170-rp-engine-holistic-analysis/HOLISTIC-STATE-2026-11-29.md` (the entry point: state, in-flight
+> work, organised backlog, validation checklist). The page is an index — cite the session id / test / file, never the
+> page, as evidence.
+
 These rules are mandatory for all coding tasks in this repository.
 
 ## Hard Rule: Never Use Git Restore

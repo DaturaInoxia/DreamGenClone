@@ -52,6 +52,45 @@ public sealed record SceneSelectionContext(bool IsOpen, bool PairTogether, bool 
     public IReadOnlyList<SceneFinish> Finishes { get; init; } = [];
 
     /// <summary>
+    /// D-142 (spec v2 §4/§5): the ACTS LANDED in the open scene — the count the scene kind's act budget is measured
+    /// against. It is the number of <c>intimacy-step</c> facts stamped with the open scene, read by the caller from
+    /// committed facts (never a counter). Zero for a caller that does not assemble one, which is the pre-budget selector:
+    /// with <see cref="ActBudget"/> zero the budget never fires.
+    /// </summary>
+    public int ActsLanded { get; init; }
+
+    /// <summary>
+    /// D-142: the act budget of the scene kind in force (<c>ActSituation.actBudget</c>). A promotion, never a gate: it
+    /// cannot make an ineligible finish eligible, and zero means the kind never promotes one.
+    /// </summary>
+    public int ActBudget { get; init; }
+
+    /// <summary>D-142: whether the scene kind may promote a finish at all (<c>ActSituation.finishAllowed</c>).</summary>
+    public bool ActFinishAllowed { get; init; }
+
+    /// <summary>D-142: the scene kind in force, in the design's spelling (<c>facade</c>, <c>brief</c>, <c>private</c>, <c>open</c>).</summary>
+    public string ActKind { get; init; } = "open";
+
+    /// <summary>
+    /// THE FINISH FOLLOWS THE ACT (2026-11-29): the intimacy-step code of the act the scene has OPEN (the newest
+    /// <c>act-in-progress</c> the caller read from committed facts), or null when no act is recorded open. While it is set,
+    /// the finish family is restricted to the finishes whose own code list ends that act — the operator's
+    /// <c>act.manual.him → finish.manual.him</c>. A caller that does not assemble an act record (a fixture, a preview)
+    /// leaves it null, which is the pre-act-record selector: no finish is restricted, exactly as before.
+    /// </summary>
+    public string? OpenActCode { get; init; }
+
+    /// <summary>
+    /// THE ENCOUNTER ENDS ON THE FINISH (2026-11-29, operator: *"the engine needs to keep the next step for the finish … it
+    /// needs to include the finish"*). True when the scene's act budget is spent and NO finish has landed in it, so the beat
+    /// being planned is the one that must end the encounter. While it is true the selector RESERVES the beat for the his-
+    /// finish that ends the open act (no theme, thread, escalation or variety competition), and the orchestrator pins the
+    /// place and refuses prose-originated moves, so the finish cannot become ineligible because the pair drifted into
+    /// different rooms. A caller that does not assemble a budget leaves it false (the pre-reservation selector).
+    /// </summary>
+    public bool FinishPending { get; init; }
+
+    /// <summary>
     /// Derives the selector's scene context from committed facts and the cast. <paramref name="stepIndex"/> is the step
     /// being planned; the gap looks only at the IMMEDIATELY previous step, so it is a one-beat gap rather than a
     /// cooldown. Returns null when the cast has no wife/other pair (the scene loop has nothing to be about).
@@ -301,7 +340,13 @@ public sealed record SelectionRequest(
     /// means the caller supplies no history (a fixture, a preview, the first beat), which turns both passes off — they
     /// have no run to measure.
     /// </summary>
-    IReadOnlyList<RecentBeat>? Recent = null)
+    IReadOnlyList<RecentBeat>? Recent = null,
+    /// <summary>
+    /// FINISH-LOCATIONS IS THE FINISH (2026-11-30): the finishing-move catalog, so a finish-renderer beat is a candidate only
+    /// when a move is permitted in this state (her limits, the act in progress, his intensity). Empty for callers that do not
+    /// assemble one (fixtures, previews), which is the pre-move selector: the renderer is then offered as authored.
+    /// </summary>
+    IReadOnlyList<FinishMove>? FinishMoves = null)
 {
     /// <summary>The scenario's declared places, the one answer existence and adjacency come from.</summary>
     public LocationMap Places { get; } = LocationMap.From(Locations);
@@ -335,7 +380,13 @@ public sealed record SelectionResult(
     /// <summary>THEMES-IGNITE: the engine effects the ignition committed this beat (the <c>theme-ignited</c> fact).</summary>
     IReadOnlyList<string>? IgnitionEffects = null,
     /// <summary>THEMES-IGNITE: the condition a mid-scene transforming ignition adds to the scene brief and contracts.</summary>
-    string? SceneCondition = null);
+    string? SceneCondition = null,
+    /// <summary>
+    /// D-142 spec v2 §5/§10.10: what the scene kind's act budget did on this beat (whether it was spent, whether an
+    /// eligible finish was promoted, and whether the finish was exempted from the escalation reservation). Plan data, so a
+    /// replay and the analyser read the same record the draw used. Null for a pinned beat or a caller with no scene.
+    /// </summary>
+    BudgetPromotion? Budget = null);
 
 /// <summary>
 /// The outcome of one selection attempt: the chosen storylet and its report, or <c>null</c> plus the eligibility
@@ -343,6 +394,22 @@ public sealed record SelectionResult(
 /// <see cref="StoryletSelector.Select"/> turns <c>null</c> back into <c>DRAMA-SEL-001</c>.
 /// </summary>
 public sealed record SelectionOutcome(SelectionResult? Result, EligibilityReport Report);
+
+/// <summary>
+/// D-142 spec v2 §4/§5/§10.10: WHAT THE ACT BUDGET DID ON THIS BEAT, journaled as plan data and emitted as the
+/// <c>budget-spent</c> / <c>budget-finish-exempt</c> debug event. It records the scene kind, the kind's budget, the acts
+/// already landed, and the two decisions the spec separates: whether the budget was SPENT (promotion allowed) and whether
+/// an eligible finish was actually promoted (finding 2: promotion is not eligibility). Nothing here can make an
+/// ineligible finish eligible.
+/// </summary>
+public sealed record BudgetPromotion(
+    string ActKind,
+    int ActBudget,
+    int ActsLanded,
+    bool Spent,
+    bool FinishAllowed,
+    bool FinishPromoted,
+    bool FinishExempted);
 
 /// <summary>
 /// B-170 T-S2-31 / ARCHITECTURE-V2 section 11 items 1-3, 5, 8: the storylet selector. It gathers the candidates, binds
@@ -369,6 +436,42 @@ public static class StoryletSelector
     private const string LadderTag = "ladder";
 
     private const string FinishTag = "finish";
+
+    /// <summary>
+    /// THE FINISH IS HIS ORGASM (2026-11-29, operator): a finish beat that writes <c>finish{a: wife, …}</c> is HER peak, not
+    /// the encounter's end. See <see cref="IsHisFinish"/>.
+    /// </summary>
+    private const string FinishHerTag = "finish-her";
+
+    /// <summary>
+    /// THE GENERIC FINISH (2026-11-29): a finish that ends ANY act — its own precondition requires an act in progress, and
+    /// its place is derived from the act's family. It is the fallback that guarantees every encounter can end; a specific
+    /// finish is preferred whenever one matches the open act (see <see cref="ApplyFinishReservation"/>).
+    /// </summary>
+    private const string GenericFinishTag = "finish-generic";
+
+    /// <summary>
+    /// THE ENCOUNTER ENDS ON THE FINISH (2026-11-29): the named failure a candidate carries when a reserved finish beat
+    /// displaced it. It reads in the eligibility journal exactly like the other pass failures.
+    /// </summary>
+    private const string FinishReservedFailure = "finish:reserved-for-the-encounter";
+
+    /// <summary>
+    /// FINISH-LOCATIONS IS THE FINISH (2026-11-30): the named failure a finish-renderer carries when no finishing move is
+    /// permitted in this state (her limits, the act family, his intensity). It is an eligibility failure, never a penalty.
+    /// </summary>
+    private const string FinishNoPermittedMoveFailure = "finish:no-permitted-move";
+
+    /// <summary>The tag that marks the single ending beat (2026-11-30): the move catalog stages it, not a per-act variant.</summary>
+    private const string FinishRendererTag = "finish-renderer";
+
+    /// <summary>
+    /// THE BUDGET MUST BE SPENDABLE (2026-11-29): the named failure a warm-up act carries on the last act beat the scene's
+    /// budget allows, when a finishable act is available. It reads in the journal exactly like the other pass failures.
+    /// </summary>
+    private const string FinishableLastActFailure = "budget:must-end-finishable";
+
+
 
     /// <summary>
     /// How much of its interest an ORDINARY candidate keeps while a scene is open and the pair are together. The
@@ -420,6 +523,21 @@ public static class StoryletSelector
     /// salience term.
     /// </summary>
     public const decimal FinishAtCeilingInterestMultiplier = 3m;
+
+    /// <summary>
+    /// D-142 spec v2 §5 (Amendment 1, reviewer-required): how much MORE an eligible finish keeps on a beat whose scene
+    /// kind's act budget is spent. It multiplies <see cref="FinishAtCeilingInterestMultiplier"/>, it is never stacked with
+    /// itself, and it applies BELOW the intensity ceiling as well as at it: a brief at depth 1-2 never reaches the window
+    /// ceiling, so a ceiling-only term would be dead code in the promotion's primary case.
+    /// <para>
+    /// <b>I-18 (no script).</b> This is a counter that PROMOTES an already-eligible outcome; it cannot make an ineligible
+    /// finish eligible (the finish's own gates are untouched) and it demands no action. Measured rationale: the audit
+    /// (<c>D142-ELIGIBILITY-AUDIT.md</c>) shows the four <c>finish.*.her</c> variants are eligible a beat after the act,
+    /// while a rung's interest saturates the authored 80 cap — 3x alone loses that draw on the beats the reservation does
+    /// not own, 4.5x wins it on the beat the budget names.
+    /// </para>
+    /// </summary>
+    public const decimal BudgetFinishBonus = 1.5m;
 
     /// <summary>
     /// THE PARTY AS CONCURRENT ARENAS (2026-11-23): the tag a scenario's ARRIVAL beat carries. While a beat carrying it
@@ -474,6 +592,13 @@ public static class StoryletSelector
 
     /// <summary>The named refusal a storylet that was chosen too recently carries.</summary>
     public const string RepeatFailure = "repeat:recent";
+
+    /// <summary>
+    /// THE FINISH FOLLOWS THE ACT (2026-11-29): the named refusal a finish carries when its own code list does not end the
+    /// act recorded open. It is an eligibility failure, not a penalty: a finish that does not end the act on the page is not
+    /// a candidate at all.
+    /// </summary>
+    public const string FinishNotTheOpenActFailure = "finish:not-the-open-act";
 
     /// <summary>
     /// True when at least one role of the storylet is staged by the writer (<see cref="StoryletRole.Renders"/>). A
@@ -598,6 +723,14 @@ public static class StoryletSelector
             reservation = reservation with { Precedence = ThemeIgnition.OverEscalation };
         }
 
+        // THE BUDGET MUST BE SPENDABLE (2026-11-29, operator: "if there is only 3 beats allowed then it needs to escalate
+        // quicker to higher band, handjob, oral, penetrative then there is should be able to orgasm and finish"). A warm-up
+        // act (bare skin 2a, undress 2b, his cock out 2c, her breast 2d) is in NO finish's code list, so a short encounter
+        // that spends its last allowed act on one can never end: the promotion fires and finds nothing (session b0655892
+        // stopped at 2b). The LAST act beat the budget allows must therefore be one a finish can end, whenever such an act
+        // is eligible; otherwise the pass does nothing and the beat plays as before.
+        ApplyFinishableLastAct(evaluations, request);
+
         // THE SCENE CONTINUITY PASS (2026-11-20): while a scene is open, the pair are together, and an escalation beat is
         // actually eligible, the ordinary pool is not merely damped — it is not a candidate. "Runs to a finish or a real
         // interruption" cannot be left to a 3-4% draw when the measured failure was the scene never forming at all; the
@@ -652,7 +785,7 @@ public static class StoryletSelector
         //   - on every beat, while an escalation beat is eligible, every other remaining candidate has its interest
         //     capped at 0.5 (the same kind of cap the ordinary pool gets), so the escalation family keeps a share of the
         //     weighted draw instead of competing 1-against-9.
-        ApplyEscalationShare(evaluations, request, reservation);
+        ApplyEscalationShare(evaluations, request, reservation, out var budgetPromotion);
 
         // ALTERNATION (D-048, 2026-11-26): no more than AlternationRun consecutive beats of one act kind. Measured night
         // 12caf9d3 played EIGHT consecutive ladder beats (19-26) with nothing in selection able to see the run. The cap
@@ -685,6 +818,15 @@ public static class StoryletSelector
         // other pass so nothing can exclude the arrival itself first, and before the report so the beats it displaced are
         // journaled with their named failure. A PINNED beat is an explicit override and is never displaced.
         ApplyArrivalReservation(evaluations, request);
+
+        // THE ENCOUNTER ENDS ON THE FINISH (2026-11-29, operator: "the engine needs to keep the next step for the finish …
+        // it needs to include the finish"). When the scene's act budget is spent and no finish has landed, the beat is
+        // RESERVED: the only candidates left are the his-finish beats that end the open act, and everything else carries
+        // `finish:reserved-for-the-encounter`. No theme, thread, escalation, alternation, rotation or variety pass can take
+        // the beat from it — the encounter cannot simply evaporate without its ending. If no such finish is eligible the
+        // pass changes nothing: a scene whose finish is genuinely blocked (an interruption, a refusal) still ends the way
+        // the state says, and the journal shows which gate refused.
+        ApplyFinishReservation(evaluations, request);
 
 
         var report = new List<EligibilityCandidate>(evaluations.Count);
@@ -815,7 +957,8 @@ public static class StoryletSelector
                 chosen.ArrivedAgentIds,
                 themeReport,
                 effects,
-                ignition.SceneCondition),
+                ignition.SceneCondition,
+                budgetPromotion),
             finalReport);
     }
 
@@ -890,6 +1033,15 @@ public static class StoryletSelector
     /// </summary>
     private static void ApplyStatedIntention(List<Evaluation> evaluations, SelectionRequest request)
     {
+
+        // THE ENCOUNTER ENDS ON THE FINISH (2026-11-29): a reserved ending beat is not another escalation beat of the same
+        // kind, it is the end of the encounter - no exclusion pass may take it. Session 6ba027d3 lost its ending this
+        // way: lternation:escalation refused inish.grinding after two act beats, and the beat went to a slip-aside.
+        if (request.Scene is { FinishPending: true })
+        {
+            return;
+        }
+
         var target = StatedIntention.Target(request.State, request.StepIndex);
         if (target is null)
         {
@@ -939,6 +1091,15 @@ public static class StoryletSelector
 
     private static void ApplyRecentRepeatExclusion(List<Evaluation> evaluations, SelectionRequest request)
     {
+
+        // THE ENCOUNTER ENDS ON THE FINISH (2026-11-29): a reserved ending beat is not another escalation beat of the same
+        // kind, it is the end of the encounter - no exclusion pass may take it. Session 6ba027d3 lost its ending this
+        // way: lternation:escalation refused inish.grinding after two act beats, and the beat went to a slip-aside.
+        if (request.Scene is { FinishPending: true })
+        {
+            return;
+        }
+
         if (request.Recent is not { Count: > 0 })
         {
             return;
@@ -989,6 +1150,15 @@ public static class StoryletSelector
 
     private static void ApplyArrivalReservation(List<Evaluation> evaluations, SelectionRequest request)
     {
+
+        // THE ENCOUNTER ENDS ON THE FINISH (2026-11-29): a reserved ending beat is not another escalation beat of the same
+        // kind, it is the end of the encounter - no exclusion pass may take it. Session 6ba027d3 lost its ending this
+        // way: lternation:escalation refused inish.grinding after two act beats, and the beat went to a slip-aside.
+        if (request.Scene is { FinishPending: true })
+        {
+            return;
+        }
+
         if (request.PickedStoryletId is not null)
         {
             return;
@@ -1050,6 +1220,15 @@ public static class StoryletSelector
     /// </summary>
     private static void ApplyAlternation(List<Evaluation> evaluations, SelectionRequest request)
     {
+
+        // THE ENCOUNTER ENDS ON THE FINISH (2026-11-29): a reserved ending beat is not another escalation beat of the same
+        // kind, it is the end of the encounter - no exclusion pass may take it. Session 6ba027d3 lost its ending this
+        // way: lternation:escalation refused inish.grinding after two act beats, and the beat went to a slip-aside.
+        if (request.Scene is { FinishPending: true })
+        {
+            return;
+        }
+
         if (request.Recent is not { Count: >= AlternationRun } recent)
         {
             return;
@@ -1122,6 +1301,15 @@ public static class StoryletSelector
     /// </summary>
     private static void ApplyHusbandRotation(List<Evaluation> evaluations, SelectionRequest request)
     {
+
+        // THE ENCOUNTER ENDS ON THE FINISH (2026-11-29): a reserved ending beat is not another escalation beat of the same
+        // kind, it is the end of the encounter - no exclusion pass may take it. Session 6ba027d3 lost its ending this
+        // way: lternation:escalation refused inish.grinding after two act beats, and the beat went to a slip-aside.
+        if (request.Scene is { FinishPending: true })
+        {
+            return;
+        }
+
         if (request.Recent is not { Count: >= HusbandRotationBeats } recent)
         {
             return;
@@ -1199,6 +1387,15 @@ public static class StoryletSelector
     /// </summary>
     private static void ApplyFinishVariation(List<Evaluation> evaluations, SelectionRequest request)
     {
+
+        // THE ENCOUNTER ENDS ON THE FINISH (2026-11-29): a reserved ending beat is not another escalation beat of the same
+        // kind, it is the end of the encounter - no exclusion pass may take it. Session 6ba027d3 lost its ending this
+        // way: lternation:escalation refused inish.grinding after two act beats, and the beat went to a slip-aside.
+        if (request.Scene is { FinishPending: true })
+        {
+            return;
+        }
+
         if (request.Scene is not { IsOpen: true } scene || scene.Finishes.Count == 0)
         {
             return;
@@ -1753,6 +1950,18 @@ public static class StoryletSelector
                 continue;
             }
 
+            // THE LADDER MUST BE ABLE TO OPEN ITS FIRST SCENE (D-142 night 368f2886, 2026-11-29): with NO scene open, an
+            // escalation beat is never excluded by the thread. The Stage 2 rule below is right INSIDE a scene - the
+            // every-third-beat escalation reservation then guarantees the ladder its share - but the reservation only runs
+            // in an open scene, and no scene can open without a first act. The measured night: 40 beats, all 29 acts
+            // evaluated every beat, the ladder excluded by `thread:exposure` on the beats where it fit, ZERO acts drawn,
+            // so no scene, so no finish, all night.
+            if (request.Scene is not { IsOpen: true } && IsEscalation(evaluation.Storylet))
+            {
+                survivors++;
+                continue;
+            }
+
             var kind = SceneThread.KindOf(evaluation.Storylet);
             if (kind is null)
             {
@@ -1855,8 +2064,10 @@ public static class StoryletSelector
     private static void ApplyEscalationShare(
         List<Evaluation> evaluations,
         SelectionRequest request,
-        ThemeReservation? themeReservation)
+        ThemeReservation? themeReservation,
+        out BudgetPromotion? budgetPromotion)
     {
+        budgetPromotion = null;
         if (request.PickedStoryletId is not null
             || themeReservation is { Honoured: true }
             || request.Scene is not { IsOpen: true, PairTogether: true } scene
@@ -1865,9 +2076,37 @@ public static class StoryletSelector
             return;
         }
 
+        // D-142 spec v2 §4/§5: THE ACT BUDGET. When the scene kind's budget is spent, the matching finish family is
+        // promoted on this beat whether or not the ladder has reached the ceiling (Amendment 1) — it is a promotion of
+        // an ALREADY ELIGIBLE finish, never an eligibility bypass — and it is exempt from the escalation reservation the
+        // first time in the scene (a finish closes the ladder, so a second exemption could never apply).
+        var budgetSpent = scene.ActBudget > 0
+            && scene.ActFinishAllowed
+            && scene.ActsLanded >= scene.ActBudget;
+        var exemptAvailable = budgetSpent && scene.Finishes.Count == 0;
+        var promoted = false;
+        var exempted = false;
+        if (budgetSpent)
+        {
+            promoted = ApplyFinishAtBudget(evaluations);
+            budgetPromotion = new BudgetPromotion(
+                scene.ActKind,
+                scene.ActBudget,
+                scene.ActsLanded,
+                Spent: true,
+                FinishAllowed: scene.ActFinishAllowed,
+                FinishPromoted: promoted,
+                FinishExempted: false);
+        }
+
         if (EscalationReservationCeilingReached(scene, request.IntensityWindow))
         {
-            ApplyFinishAtCeiling(evaluations);
+            // The ceiling term and the budget term are never stacked: a budget-spent beat already carries the product.
+            if (!budgetSpent)
+            {
+                ApplyFinishAtCeiling(evaluations);
+            }
+
             return;
         }
 
@@ -1912,9 +2151,317 @@ public static class StoryletSelector
                 continue;
             }
 
+            // D-142 Amendment 1: a budget-spent beat's eligible FINISH is exempt from the reservation (once per scene —
+            // a finish closes the ladder, so after one there is nothing left to exempt). The reservation exists to force
+            // variety; the budget is the stronger state signal, and without the exemption the promotion could be excluded
+            // on exactly the beat it is supposed to own.
+            if (exemptAvailable && IsFinishFamily(evaluations[index].Storylet))
+            {
+                exempted = true;
+                continue;
+            }
+
             Exclude(evaluations, index, EscalationReservedFailure);
         }
+
+        if (budgetPromotion is not null)
+        {
+            budgetPromotion = budgetPromotion with { FinishExempted = exempted };
+        }
     }
+
+    /// <summary>
+    /// True when the finish fact names the MAN as the one who came. His finish writes <c>{a: other, b: wife}</c>; hers writes
+    /// <c>{a: wife, b: other}</c>. With no wife bound in the request the check cannot be made and every finish counts as his
+    /// (the pre-2026-11-29 behaviour), so a fixture with no cast is unchanged.
+    /// </summary>
+    public static bool IsHisFinishFact(Fact fact, string? wifeId)
+    {
+        ArgumentNullException.ThrowIfNull(fact);
+
+        if (wifeId is null)
+        {
+            return true;
+        }
+
+        return !(fact.Args.TryGetValue("a", out var a) && a is string who
+            && string.Equals(who, wifeId, StringComparison.Ordinal));
+    }
+
+    /// <summary>The wife's agent id from the request's cast, or null when no agent carries the wife role.</summary>
+    public static string? WifeIdOf(SelectionRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        foreach (var agent in request.Agents)
+        {
+            if (string.Equals(agent.Role, "wife", StringComparison.Ordinal))
+            {
+                return agent.AgentId;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// THE BUDGET MUST BE SPENDABLE (2026-11-29, operator). On the LAST act beat the scene's budget allows
+    /// (<c>ActsLanded + 1 &gt;= ActBudget</c>), an eligible act whose code NO his-finish can end is excluded with
+    /// <c>budget:must-end-finishable</c> — provided a finishable act is eligible. That is what makes a short encounter
+    /// climb fast instead of spending its last beat on "hands on bare skin": the beat that must be the last act is one a
+    /// finish can follow, and the finish reservation then holds the next beat for it.
+    /// <para>
+    /// No finishable act eligible means the pass does NOTHING. A scene whose only legal act is a warm-up still plays it;
+    /// the encounter then ends the way the state says (an interruption, a refusal), and the journal shows why.
+    /// </para>
+    /// </summary>
+    private static void ApplyFinishableLastAct(List<Evaluation> evaluations, SelectionRequest request)
+    {
+        if (request.Scene is not { IsOpen: true } scene || scene.ActBudget <= 0)
+        {
+            return;
+        }
+
+        if (scene.ActsLanded + 1 < scene.ActBudget)
+        {
+            return;
+        }
+
+        var finishable = FinishableCodes(request);
+        if (finishable.Count == 0)
+        {
+            return;
+        }
+
+        var available = false;
+        foreach (var evaluation in evaluations)
+        {
+            if (evaluation.Report.Eligible && evaluation.Report.Salience > 0m
+                && ActRungs.CodeOf(evaluation.Storylet.Payload) is { } code
+                && finishable.Contains(code))
+            {
+                available = true;
+                break;
+            }
+        }
+
+        if (!available)
+        {
+            return;
+        }
+
+        for (var index = 0; index < evaluations.Count; index++)
+        {
+            var evaluation = evaluations[index];
+            if (!evaluation.Report.Eligible
+                || ActRungs.CodeOf(evaluation.Storylet.Payload) is not { } code
+                || finishable.Contains(code))
+            {
+                continue;
+            }
+
+            evaluations[index] = evaluation with
+            {
+                Report = evaluation.Report with
+                {
+                    Eligible = false,
+                    Salience = 0m,
+                    Interest = 0m,
+                    Failed = [.. evaluation.Report.Failed, FinishableLastActFailure],
+                },
+            };
+        }
+    }
+
+    /// <summary>
+    /// The rung codes at least one HIS finish can end — read from the finish storylets' own preconditions
+    /// (<see cref="FinishCodes.Of"/>), which is the same list the finish family gates itself on. A code in this set means
+    /// "an encounter that reaches me can still end"; a code outside it is a warm-up the budget cannot afford to stop on.
+    /// </summary>
+    private static HashSet<string> FinishableCodes(SelectionRequest request)
+    {
+        // THE MOVE CATALOG DECIDES WHAT CAN FINISH (2026-11-30): a rung is finishable when at least one authored move lists
+        // its act family. The 1c-1f warm-ups belong to no family, so they are not finishable — that is the operator's design
+        // (a scene at that band must climb), and it no longer depends on a code list inside a finish beat.
+        var codes = new HashSet<string>(StringComparer.Ordinal);
+        if (request.FinishMoves is not { Count: > 0 } moves)
+        {
+            return codes;
+        }
+
+        foreach (var move in moves)
+        {
+            foreach (var family in move.Acts)
+            {
+                foreach (var code in FinishMoveSelector.CodesOfFamily(family))
+                {
+                    codes.Add(code);
+                }
+            }
+        }
+
+        return codes;
+    }
+
+    /// <summary>
+    /// THE ENCOUNTER ENDS ON THE FINISH (2026-11-29, operator). A reserved beat: while the scene's budget is spent and no
+    /// finish has landed, an eligible his-finish that ends the open act is the ONLY selectable candidate.
+    /// <para>
+    /// It is the strongest form of the D-142 promotion for one beat, and it exists because a ×4.5 interest bonus is still a
+    /// vote in a draw: the encounter could spend its ending on a display, on party chatter, or on a finish that then failed
+    /// because the prose had walked the pair into different rooms. The reservation is state-derived (budget spent + no
+    /// finish), it is released the moment a finish lands, and when nothing eligible remains it does nothing at all.
+    /// </para>
+    /// </summary>
+    private static void ApplyFinishReservation(List<Evaluation> evaluations, SelectionRequest request)
+    {
+        if (request.Scene is not { FinishPending: true })
+        {
+            return;
+        }
+
+        var open = request.Scene.OpenActCode;
+        var reserved = false;
+        var specific = false;
+        foreach (var evaluation in evaluations)
+        {
+            if (IsReservedFinish(evaluation, open))
+            {
+                reserved = true;
+                if (!evaluation.Storylet.Payload.Tags.Contains(GenericFinishTag, StringComparer.Ordinal))
+                {
+                    specific = true;
+                }
+            }
+        }
+
+        // THE SPECIFIC FINISH WINS when it matches: the generic one exists to guarantee an ending, not to replace the
+        // richer authored prose (`finish.manual.him` beats `finish.him` whenever 3a is the open act).
+        if (specific)
+        {
+            for (var index = 0; index < evaluations.Count; index++)
+            {
+                var evaluation = evaluations[index];
+                if (IsReservedFinish(evaluation, open)
+                    && evaluation.Storylet.Payload.Tags.Contains(GenericFinishTag, StringComparer.Ordinal))
+                {
+                    evaluations[index] = evaluation with
+                    {
+                        Report = evaluation.Report with
+                        {
+                            Eligible = false,
+                            Salience = 0m,
+                            Interest = 0m,
+                            Failed = [.. evaluation.Report.Failed, FinishReservedFailure],
+                        },
+                    };
+                }
+            }
+        }
+
+        if (!reserved)
+        {
+            return;
+        }
+
+        for (var index = 0; index < evaluations.Count; index++)
+        {
+            var evaluation = evaluations[index];
+            if (IsReservedFinish(evaluation, open))
+            {
+                continue;
+            }
+
+            if (!evaluation.Report.Eligible)
+            {
+                continue;
+            }
+
+            evaluations[index] = evaluation with
+            {
+                Report = evaluation.Report with
+                {
+                    Eligible = false,
+                    Salience = 0m,
+                    Interest = 0m,
+                    Failed = [.. evaluation.Report.Failed, FinishReservedFailure],
+                },
+            };
+        }
+    }
+
+    /// <summary>An eligible his-finish beat whose own code list ends <paramref name="open"/> (or any his finish when no act
+    /// is recorded open, so a scene that opened on a finish is not blocked by a missing anchor).</summary>
+    private static bool IsReservedFinish(Evaluation evaluation, string? open)
+    {
+        if (!evaluation.Report.Eligible || evaluation.Report.Salience <= 0m)
+        {
+            return false;
+        }
+
+        var entry = evaluation.Storylet;
+        if (!IsFinishFamily(entry) || !IsHisFinish(entry))
+        {
+            return false;
+        }
+
+        // THE RENDERER IS THE ENDING (2026-11-30): it has no code list — the move catalog already decided that a move is
+        // permitted for the open act (that is why it is eligible at all), so it is the reserved ending for any anchor.
+        if (entry.Payload.Tags.Contains(FinishRendererTag, StringComparer.Ordinal))
+        {
+            return true;
+        }
+
+        return open is null || FinishCodes.Ends(entry.Payload, open);
+    }
+
+    /// <summary>
+    /// D-142 spec v2 §5 (Amendment 1): the matching finish keeps
+    /// <see cref="FinishAtCeilingInterestMultiplier"/> x <see cref="BudgetFinishBonus"/> on a budget-spent beat, below the
+    /// ceiling as well as at it. Every eligible finish already MATCHES — its own precondition requires the recorded
+    /// <c>intimacy-step</c> code — so "the matching finish family" is exactly the eligible finish family here.
+    /// </summary>
+    private static bool ApplyFinishAtBudget(List<Evaluation> evaluations)
+    {
+        var promoted = false;
+        var multiplier = FinishAtCeilingInterestMultiplier * BudgetFinishBonus;
+        for (var index = 0; index < evaluations.Count; index++)
+        {
+            var evaluation = evaluations[index];
+            if (!evaluation.Report.Eligible
+                || evaluation.Report.Salience <= 0m
+                || !IsFinishFamily(evaluation.Storylet)
+                // THE FINISH IS HIS ORGASM (2026-11-29, operator): the budget promotes the finish that ENDS the encounter,
+                // and that is the man's. A `.her` beat is her peak inside the encounter, not its end - promoting it would
+                // spend the budget on a beat after which the encounter still has not finished.
+                || !IsHisFinish(evaluation.Storylet))
+            {
+                continue;
+            }
+
+            ScaleInterest(evaluations, index, multiplier);
+            promoted = true;
+        }
+
+        return promoted;
+    }
+
+    /// <summary>
+    /// True when the storylet is a finish whose own fact names the MAN as the one who came — the pack's data, not the id:
+    /// his finishes carry the <c>finish-him</c> tag (they write <c>finish{a: other, b: wife, place: …}</c>), hers carry
+    /// <c>finish-her</c> (<c>finish{a: wife, b: other, type: clitoral}</c>). An untagged finish is treated as his, which is
+    /// what every finish was before the split.
+    /// </summary>
+    public static bool IsHisFinish(StoryletEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+
+        return !entry.Payload.Tags.Contains(FinishHerTag, StringComparer.Ordinal);
+    }
+
+    /// <summary>True when the storylet is a finish-family beat (the bare <c>finish</c> tag).</summary>
+    private static bool IsFinishFamily(StoryletEntry entry)
+        => entry.Payload.Tags.Contains(FinishTag, StringComparer.Ordinal);
 
     /// <summary>
     /// True when the scene's ladder has reached (or passed) the intensity ceiling in force, so the escalation reservation
@@ -2096,7 +2643,7 @@ public static class StoryletSelector
         // 1. The dominant keeps first refusal.
         if (dominant is not null && dominantActs.Count > 0)
         {
-            return Honour(evaluations, dominant, ThemeActReason.Dominant, ThemeSlot.Dominant, dominantActs);
+            return Honour(evaluations, request, dominant, ThemeActReason.Dominant, ThemeSlot.Dominant, dominantActs);
         }
 
         // 2. The secondary may act: the dominant has already acted, or it has no eligible act on this beat.
@@ -2108,7 +2655,7 @@ public static class StoryletSelector
                 var reason = dominant is null || dominantActed
                     ? ThemeActReason.Secondary
                     : ThemeActReason.NoDominantActEligible;
-                return Honour(evaluations, secondary, reason, ThemeSlot.Secondary, secondaryActs);
+                return Honour(evaluations, request, secondary, reason, ThemeSlot.Secondary, secondaryActs);
             }
         }
 
@@ -2296,6 +2843,7 @@ public static class StoryletSelector
     /// </summary>
     private static ThemeReservation Honour(
         List<Evaluation> evaluations,
+        SelectionRequest request,
         LiveTheme theme,
         string reason,
         ThemeSlot slot,
@@ -2311,10 +2859,26 @@ public static class StoryletSelector
 
         for (var index = 0; index < evaluations.Count; index++)
         {
-            if (!reserved.Contains(index))
+            if (reserved.Contains(index))
             {
-                Exclude(evaluations, index, ThemeArc.ReservedFailure(theme.Theme));
+                continue;
             }
+
+            // THE LADDER MUST BE ABLE TO OPEN ITS FIRST SCENE (D-142 night 368f2886, 2026-11-29): with NO scene open, a live
+            // theme's reservation may not exclude an eligible escalation beat. Inside a scene the theme keeps its priority
+            // (the every-third-beat escalation reservation still guarantees the ladder its share), but before the first
+            // act there is no such guarantee, and the reservation re-arms every beat - so excluding the ladder here is not
+            // "one beat for the theme", it is "no act at all". The measured night had all eleven entry acts excluded by
+            // `theme:reserved:public-facade` on the beats where they fit, and zero acts in 40 beats.
+            if (request.Scene is not { IsOpen: true }
+                && evaluations[index].Report.Eligible
+                && evaluations[index].Report.Salience > 0m
+                && IsEscalation(evaluations[index].Storylet))
+            {
+                continue;
+            }
+
+            Exclude(evaluations, index, ThemeArc.ReservedFailure(theme.Theme));
         }
 
         return new ThemeReservation(
@@ -2430,11 +2994,48 @@ public static class StoryletSelector
 
         var failed = new List<string>();
 
+        // WHY (2026-11-29): the false top-level conjuncts behind a `preconditions` failure, so the journal names the gate.
+        IReadOnlyList<string> failedClauses = [];
+
         // D-122 change 5 (2026-11-28): MONOTONIC WITHIN A SCENE, AND A FINISH CLOSES THE LADDER - delegated to LadderPolicy, which
         // is unit-tested on its own. Scene-context callers only; a fixture with no scene has nothing to be monotonic inside.
         if (LadderGate(entry, request) is { } ladderFailure)
         {
             failed.Add(ladderFailure);
+        }
+
+        // THE FINISH FOLLOWS THE ACT (2026-11-29, operator: "act.manual.him -> finish in the next step"). While an act is
+        // recorded open, only the finishes whose own code list ends THAT act are candidates. Without this the draw can end a
+        // handjob with a grinding finish (measured on night 316170b2: `finish.grinding` drawn at step 13 because 1c-1g were
+        // recorded earlier in the scene, while the act open at that moment was 1d) — a finish that is eligible for the
+        // SCENE's history but not for the act on the page.
+        if (request.Scene?.OpenActCode is { Length: > 0 } openCode
+            && storylet.Tags.Contains(FinishTag, StringComparer.Ordinal)
+            // THE RENDERER ENDS ANY ACT (2026-11-29, D-146): it carries no code list, so there is nothing to match against the
+            // open act — the MOVE CATALOG decides whether a landing is permitted, and `finish:no-permitted-move` closes the
+            // gate when it is not. Exempting only the retired 'finish-generic' tag meant the live renderers were refused with
+            // 'finish:not-the-open-act' on every beat with an act open (measured in session 5e926fee: the renderer was never
+            // selectable, so every encounter closed without a finish).
+            && !storylet.Tags.Contains(FinishRendererTag, StringComparer.Ordinal)
+            && !FinishCodes.Ends(storylet, openCode))
+        {
+            failed.Add(FinishNotTheOpenActFailure + " (open act " + openCode + ")");
+        }
+
+        // FINISH-LOCATIONS IS THE FINISH (2026-11-30): a finish-renderer beat is a candidate only when a finishing move is
+        // permitted — its own precondition cannot know her limits or the act family, so the move catalog decides.
+        if (storylet.Tags.Contains(FinishRendererTag, StringComparer.Ordinal)
+            && request.FinishMoves is { Count: > 0 })
+        {
+            var finishRequest = FinishMoveSelector.ForState(
+                agents,
+                request.Scene?.OpenActCode,
+                request.FinishMoves,
+                draw: 0.5);
+            if (finishRequest is null || FinishMoveSelector.TrySelect(finishRequest) is null)
+            {
+                failed.Add(FinishNoPermittedMoveFailure);
+            }
         }
 
         var boundaryIds = new List<string>();
@@ -2483,7 +3084,7 @@ public static class StoryletSelector
                 }
 
                 return new Evaluation(entry, 
-                    new EligibilityCandidate(entry.Id, bindings, false, failed, intentionStrength, 0m, 0m, 0m, 0m),
+                    new EligibilityCandidate(entry.Id, bindings, false, failed, intentionStrength, 0m, 0m, 0m, 0m, failedClauses),
                     bindings,
                     boundaryIds,
                     SceneLocationId: null,
@@ -2517,7 +3118,15 @@ public static class StoryletSelector
 
             if (!holds)
             {
+                // WHY (2026-11-29): "preconditions" alone cannot answer "why is there no orgasm / no act". Name the false
+                // top-level conjuncts in authored order, so the eligibility journal says which gate refused instead of the
+                // bare word. The clause list is bounded (the authored conjunction is short) and it is only computed for a
+                // candidate that already failed, so the selection cost is unchanged for everything eligible.
                 failed.Add("preconditions");
+                failedClauses = SceneTableau.FailingClauses(
+                    CelParser.Parse(storylet.Preconditions),
+                    request.State,
+                    AsBindings(bindings));
             }
 
             boundaryIds.AddRange(EvaluateBoundaries(entry, bindings, agents, request, failed));
@@ -2610,7 +3219,7 @@ public static class StoryletSelector
         if (failed.Count > 0)
         {
             return new Evaluation(entry, 
-                new EligibilityCandidate(entry.Id, bindings, false, failed, intentionStrength, 0m, 0m, 0m, 0m),
+                new EligibilityCandidate(entry.Id, bindings, false, failed, intentionStrength, 0m, 0m, 0m, 0m, failedClauses),
                 bindings,
                 boundaryIds,
                 sceneLocationId,
@@ -2680,7 +3289,8 @@ public static class StoryletSelector
                 interest,
                 envelopeFit,
                 tendencyBias,
-                salience)
+                salience,
+                [])
             {
                 ArenaBias = arenaBias,
             },
@@ -3483,7 +4093,22 @@ public static class StoryletSelector
     {
         var storylet = entry.Payload;
         var isFinish = storylet.Tags.Contains("finish", StringComparer.Ordinal);
+        // THE LADDER GATES ANY BEAT THAT WRITES A RUNG (2026-11-29, operator: "fling.first-time is not a sex act it is a
+        // story fact"). Before this only the `ladder` tag was gated, so any other storylet whose effects wrote an
+        // `intimacy-step` bypassed the monotonic rule — session b0655892 got `2b` twice in one scene, first from
+        // `act.undress` and then from `fling.first-time`.
         var isLadder = storylet.Tags.Contains("ladder", StringComparer.Ordinal);
+        if (!isLadder)
+        {
+            foreach (var effect in storylet.Effects)
+            {
+                if (effect.Contains("intimacy-step", StringComparison.Ordinal))
+                {
+                    isLadder = true;
+                    break;
+                }
+            }
+        }
         if (!isFinish && !isLadder)
         {
             return null;
@@ -3499,10 +4124,17 @@ public static class StoryletSelector
         var facts = request.State.AllFacts();
         var sceneNumber = facts.Count(fact => string.Equals(fact.FactTypeId, "scene-open", StringComparison.Ordinal));
 
+        // THE FINISH IS HIS ORGASM (2026-11-29, operator: "the finish is supposed to be the male orgasm and where he
+        // cums"). The fact's `a` is the one who came — his finishes write `{a: other, b: wife, place: 'On Tits'}`, hers
+        // write `{a: wife, b: other, type: 'clitoral'}` — so only a finish that names the man closes the ladder. Her peak
+        // is a beat inside the encounter, not its end; before this, her `.her` finish closed the scene and the man's orgasm
+        // became unreachable in it.
+        var wifeId = WifeIdOf(request);
         var sceneFinished = facts.Any(fact =>
             string.Equals(fact.FactTypeId, "finish", StringComparison.Ordinal)
             && SceneOf(fact) is { } scope
-            && scope == sceneNumber);
+            && scope == sceneNumber
+            && IsHisFinishFact(fact, wifeId));
 
         var recorded = new List<string>();
         foreach (var fact in facts)
@@ -3523,8 +4155,21 @@ public static class StoryletSelector
             }
         }
 
+        // D-139: the adjacency is the next IMPLEMENTED code. The 32-code order has holes (2c, 4a, 4b, 4d carry no act), so a
+        // strict next-code rule dead-ends in the first hole. The implemented set is the codes the candidate universe carries.
+        var implemented = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var candidate in request.Candidates)
+        {
+            if (ActRungs.CodeOf(candidate.Payload) is { } candidateCode)
+            {
+                implemented.Add(candidateCode);
+            }
+        }
+
         return LadderPolicy.Deny(IntimacyCode(storylet), recorded, sceneFinished, isFinish);
     }
+
+
     private static int? SceneOf(Fact fact)
         => fact.Args.TryGetValue("scene", out var value)
             && decimal.TryParse(Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture), out var scene)

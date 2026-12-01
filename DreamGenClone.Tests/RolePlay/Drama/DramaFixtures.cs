@@ -94,8 +94,20 @@ internal static class DramaFixtures
             DramaGranularity.PlayOut, new BeatRange(8, 32), new BeatRange(1, 1), PacingDensity.Scene, 0.75m)),
     ];
 
-    internal const string ScenarioId = "the-party";
-    internal const string LivingRoom = "living-room";
+    /// <summary>
+    /// D-142 (spec v2 §1/§7): the four scene-kind rows every catalog a step runs against needs. They are the shipped
+    /// authored values (`content/drama/ActSituation/*.md`), reproduced here because a fixture catalog is built in memory
+    /// rather than from the pack.
+    /// </summary>
+    internal static IReadOnlyList<(string Id, ActSituation Payload)> ActSituations() =>
+    [
+        (ActSituation.EntryIdOf(ActSituationKind.Facade), new ActSituation(ActSituationKind.Facade, 0, false, 0)),
+        (ActSituation.EntryIdOf(ActSituationKind.Brief), new ActSituation(ActSituationKind.Brief, 2, true, 0)),
+        (ActSituation.EntryIdOf(ActSituationKind.Private), new ActSituation(ActSituationKind.Private, 3, true, 67)),
+        (ActSituation.EntryIdOf(ActSituationKind.Open), new ActSituation(ActSituationKind.Open, 0, false, 0)),
+    ];
+
+    internal const string ScenarioId = "the-party";    internal const string LivingRoom = "living-room";
     internal const string Kitchen = "kitchen";
     internal const string Garden = "garden";
 

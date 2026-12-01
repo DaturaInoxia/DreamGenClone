@@ -8811,3 +8811,36 @@ principal).
 
 
 
+
+**SUPERSEDED (2026-11-30, operator): the place does not decide the landing.** S2-10's rule — an inside finish needs
+`privacy >= 67` or water AND an undress limit other than none; skin finishes need the undress limit — was removed in two
+steps, both by the operator:
+
+1. *"that is part of erotism"* — the water/privacy requirement for an inside finish. The mess is the point, not a reason to
+   forbid the landing.
+2. *"no reason why needs to be undressed either, can have pants down, dress hiked up"* and *"she could just pull her shirt
+   down and say 'come on my tits' totally in bounds, i dont want to restrict the creativity"* — the undress-limit rule, and
+   then the posture/surface rule.
+
+`FrameBands.HostsFinish` now returns `true` for every landing: the place contributes **nudity, sound and sightline** clauses
+to the writer, and nothing to the choice. What makes a landing plausible is the act that leads to it (a mouth, a hand,
+penetration), her limits, and his control. The one remaining restriction on an inside finish is the WINDOW: a brief window
+still adds the "spilling inside her" must-not, because that is about there being no time, not about cleanliness — kept, and
+flagged for the operator to overrule if they want it gone too.
+
+Tests updated: `AllowedFinishes_AreTheAdmittedSetIntersectedWithThePlace` (skin landings allowed in a hallway now),
+`ABriefWindow_ForbidsAnInsideFinish…` (the window is now the ONLY prohibition, so it applies in the hallway too).
+
+---
+
+## Supersession note (2026-11-30, operator ruling B)
+
+Decision S2-19 (the projector copies the affordances from the authored setup; an asset location the scenario links but
+the setup does not describe is a named failure; a descendant with no authored place is not projected) is superseded by
+the operator's ruling B, same day: the Asset Manager location row is the SINGLE AUTHOR of a Drama place. The six
+affordances and the owner role live on the asset row (required, fail-fast at projection, never defaulted); sub-rooms
+project exactly like directly linked places; the pack's `locations[]` carries only drama-only places; the place halves
+of the arena and start-presence checks moved to the projection. The one-time data migration copied the previously
+setup-authored values onto the asset rows (sub-rooms inherited their nearest complete ancestor). The historical record
+of the S2-19 decision above stands as the state of the world between 2026-11-19 and 2026-11-30. Full record:
+DRAMA-BACKLOG D-134 (Update 2026-11-30) and DRAMA-LOCATION-BRIDGE-PLAN §13.

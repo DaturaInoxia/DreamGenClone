@@ -61,7 +61,17 @@ public sealed class B168LocationNodePersistenceTests
                 dramaInclude: true,
                 "guest-room",
                 75,
-                "[\"hallway\"]");
+                "[\"hallway\"]",
+                // OPERATOR RULING B (2026-11-30): the six place affordances + the owner role are part of the asset
+                // row's Drama metadata and round-trip exactly like id/privacy/adjacency; an ordinary upsert must not
+                // erase them.
+                dramaSurfacesJson: "[\"bed\", \"wall\", \"floor\", \"seat\"]",
+                dramaUndressLimit: "full",
+                dramaFacilitiesJson: "[\"mirror\", \"lock\"]",
+                dramaSound: "muffled",
+                dramaWalkIn: true,
+                dramaOpportunity: "long",
+                dramaOwnerRole: "husband-wife");
 
             var saved = await repository.GetAsync(NodeId);
             Assert.NotNull(saved);
@@ -69,6 +79,13 @@ public sealed class B168LocationNodePersistenceTests
             Assert.Equal("guest-room", saved.DramaLocationId);
             Assert.Equal(75, saved.DramaPrivacy);
             Assert.Equal("[\"hallway\"]", saved.DramaAdjacentJson);
+            Assert.Equal("[\"bed\", \"wall\", \"floor\", \"seat\"]", saved.DramaSurfacesJson);
+            Assert.Equal("full", saved.DramaUndressLimit);
+            Assert.Equal("[\"mirror\", \"lock\"]", saved.DramaFacilitiesJson);
+            Assert.Equal("muffled", saved.DramaSound);
+            Assert.True(saved.DramaWalkIn!.Value);
+            Assert.Equal("long", saved.DramaOpportunity);
+            Assert.Equal("husband-wife", saved.DramaOwnerRole);
 
             var loaded = await repository.GetAsync(NodeId);
             loaded!.Name = "Guest room (renamed)";
@@ -80,6 +97,13 @@ public sealed class B168LocationNodePersistenceTests
             Assert.Equal("guest-room", after.DramaLocationId);
             Assert.Equal(75, after.DramaPrivacy);
             Assert.Equal("[\"hallway\"]", after.DramaAdjacentJson);
+            Assert.Equal("[\"bed\", \"wall\", \"floor\", \"seat\"]", after.DramaSurfacesJson);
+            Assert.Equal("full", after.DramaUndressLimit);
+            Assert.Equal("[\"mirror\", \"lock\"]", after.DramaFacilitiesJson);
+            Assert.Equal("muffled", after.DramaSound);
+            Assert.True(after.DramaWalkIn!.Value);
+            Assert.Equal("long", after.DramaOpportunity);
+            Assert.Equal("husband-wife", after.DramaOwnerRole);
         }
         finally
         {
@@ -96,7 +120,7 @@ public sealed class B168LocationNodePersistenceTests
             await SeedNodeAsync(repository);
 
             var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-                repository.SetDramaLocationMetadataAsync(NodeId, true, "room", 101, null));
+                repository.SetDramaLocationMetadataAsync(NodeId, true, "room", 101, null, null, null, null, null, null, null, null));
 
             Assert.Contains("between 0 and 100", exception.Message, StringComparison.Ordinal);
         }

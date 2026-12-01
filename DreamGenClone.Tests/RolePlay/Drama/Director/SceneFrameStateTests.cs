@@ -93,7 +93,8 @@ public sealed class SceneFrameStateTests
             0,
             3,
             null,
-            false);
+            false,
+            Situation: new ActSituation(ActSituationKind.Open, 0, false, 0));
 
         var brief = SceneBriefBuilder.Build(frame);
 
@@ -164,10 +165,10 @@ public sealed class SceneFrameStateTests
         Assert.Equal("soft", wide.Urgency);
         Assert.Equal("now", narrow.Urgency);
 
-        // The window is a mandatory clause too: an inside finish needs a moment to deal with afterwards, and brief is not.
-        Assert.DoesNotContain(SceneBriefBuilder.InsideFinishClause, wide.MustNotClauses);
-        Assert.Contains(SceneBriefBuilder.InsideFinishClause, narrow.MustNotClauses);
-        Assert.Contains("no time to deal with the aftermath", narrow.Render(), StringComparison.Ordinal);
+        // 2026-11-30 (operator): the window no longer forbids a landing, so the brief carries no inside-finish clause in
+        // either window. The window still changes the budget, the urgency and the pacer note.
+        Assert.Empty(wide.MustNotClauses);
+        Assert.Empty(narrow.MustNotClauses);
     }
 
     [Fact]
@@ -193,21 +194,6 @@ public sealed class SceneFrameStateTests
         Assert.Equal("partial", failedHotTub.UndressLimit);
     }
 
-    [Fact]
-    public void ABriefWindow_ForbidsAnInsideFinish_InAPlaceThatWouldHostOne_EvenWithNothingAdmitted()
-    {
-        // The window's one mandatory clause is a property of the SITUATION, not a projection of this beat's admitted set:
-        // a guest room at a brief window forbids an inside finish whether or not one was on offer.
-        var wide = Build(GuestRoom, Party(), opportunity: 60m);
-        var brief = Build(GuestRoom, Party(), opportunity: 10m);
-
-        Assert.Empty(wide.MustNotClauses);
-        Assert.Contains(SceneBriefBuilder.InsideFinishClause, brief.MustNotClauses);
-
-        // A place that cannot host an inside finish anyway (the hallway) gains nothing from the window rule.
-        var hallway = Build(Hallway, Party(), opportunity: 10m);
-        Assert.DoesNotContain(SceneBriefBuilder.InsideFinishClause, hallway.MustNotClauses);
-    }
 
     // ── The recorded events ─────────────────────────────────────────────────────────────────────────────────
 
@@ -455,7 +441,8 @@ public sealed class SceneFrameStateTests
         IReadOnlyList<StoryletEntry>? admitted = null,
         IReadOnlyList<Fact>? facts = null,
         int openedAtStep = 0,
-        int beatsCommitted = 1)
+        int beatsCommitted = 1,
+        IReadOnlyList<FinishMove>? finishMoves = null)
     {
         var setup = Setup(place, [environment]);
         return SceneBriefBuilder.Build(new SceneFrame(
@@ -476,7 +463,16 @@ public sealed class SceneFrameStateTests
             concealment,
             noise,
             facts,
-            openedAtStep));
+            openedAtStep,
+            Situation: new ActSituation(ActSituationKind.Open, 0, false, 0),
+            // 2026-11-30 (D-146): the brief reads the admitted acts/places from the move catalog. These landings give the
+            // window tests an INSIDE finish to exclude when the moment is brief.
+            FinishMoves: finishMoves ??
+            [
+                new FinishMove("finish-locations", "On Tits", ["manual", "oral", "penetrative", "grinding"], "nothing", 2, false, "him", null, null),
+                new FinishMove("finish-locations", "Creampie", ["penetrative"], "penetration", 3, false, "him", null, null),
+                new FinishMove("finish-locations", "On Thighs", ["manual", "grinding"], "nothing", 1, false, "him", null, null),
+            ]));
     }
 
     private static ScenarioSetup Setup(LocationDefinition place, IReadOnlyList<ScenarioEnvironment> environments)
@@ -542,7 +538,7 @@ public sealed class SceneFrameStateTests
     private static IReadOnlyList<StoryletEntry> AdmittedFinishStorylets()
     {
         var result = new List<StoryletEntry>(2);
-        foreach (var id in new[] { "finish.grinding", "finish.penetrative" })
+        foreach (var id in new[] { "finish.him", "finish.her" })
         {
             result.Add(LoadStorylet(PackFile("Storylet", id + ".md")));
         }

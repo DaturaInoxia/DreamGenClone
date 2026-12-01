@@ -65,6 +65,31 @@ public sealed class ThemeFocusActTests
         { "discovery.the-question", "asked", "noticed" },
     };
 
+    /// <summary>
+    /// D-147 (2026-11-30, operator ruling "do 1"): `brief.slip-away` is an engine-authored move. The payload declares
+    /// the `private-if-needed` relocation, so the PLAN resolves the destination and carries the arrival, and the
+    /// contract needs no invented architecture - measured in session `5e926fee` step 4, where the writer invented a
+    /// living-room door and lock the place record does not have to satisfy "the corridor (or stair, or garden)". The
+    /// must-include now names the destination only by what the engine resolves.
+    /// </summary>
+    [Fact]
+    public void SlipAway_IsAnEngineAuthoredMove_PrivateIfNeededAndNoInventedArchitecture()
+    {
+        var payload = Load("brief.slip-away").Payload;
+
+        // The engine carries the move: the policy resolves the destination (most private, suppressed when she is
+        // already somewhere private, the bound other man gathered in), and the contract's relocation clause is
+        // composed from the plan.
+        Assert.Equal(StoryletRelocations.PrivateIfNeeded, payload.Relocation);
+        Assert.Null(payload.Location);
+
+        // The contract orders the departure without naming architecture that may not exist in the destination.
+        var must = string.Join(";", payload.Contract.MustInclude);
+        Assert.DoesNotContain("corridor", must, StringComparison.Ordinal);
+        Assert.DoesNotContain("stair", must, StringComparison.Ordinal);
+        Assert.DoesNotContain("door", must, StringComparison.Ordinal);
+    }
+
     [Theory]
     [MemberData(nameof(ThemeActs))]
     public void EveryThemeAct_IsTaggedGatedOnTheThemeThatPlaysIt_AndHasNoPhases(

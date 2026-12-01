@@ -1080,3 +1080,220 @@ principal. Those require a full night (20+ beats, ideally to breakfast).
 ## Pass 2 — *(pending: same session extended, or a new full night)*
 
 To be filled with: session id, night report, per-beat findings, and the item statuses above re-scored.
+
+---
+
+## D-142 (spec v2) — built, tested, and one real night (2026-11-29)
+
+**Session ids:** `368f2886-64bc-4c7d-9952-2dfbc1d0131b` (night 1, unpinned, 40 beats, seed 51, The Party,
+wife.uninhibited + sexself.exhibitionist, husband.oblivious). Failed pinned attempts: `7c1d437e-f998-4d9c-93db-635da21666ec`,
+`artifacts/analysis/d142-night-brief2`, `artifacts/analysis/d142-night-cover`.
+
+| item | status | evidence |
+|---|---|---|
+| the scene kind is derived per beat and all four kinds occur | **fixed / working** | night 1: facade 17, brief 4, private 8, open 6 of 40 beats; each beat's plan carries `brief.actKind` and `brief.actBudget` (private 3, brief 2, facade/open 0) |
+| an act's own "one act per beat" rule is replaced while an act is open | **working (unit + orchestrator)** | `OpenAct_SuppressesTheOneActClause_AndReplacesIt`; `D142ActRecordIntegrationTests` on the real pack — `act.kiss` then `act.neck` gives `act-in-progress 1d` after `act-closed 1c how=escalated`, and the second contract has no one-act clause and carries the continuity clause naming "a kiss" |
+| the husband's position never receives the act's name | **working (unit)** | `HusbandPosition_NeverReceivesTheNamedAct` |
+| the act budget promotes the matching finish | **working (unit)** | `BudgetSpent_PromotesTheMatchingFinish`: the eligible finish keeps 10 × 3 × 1.5 = 45 and outranks the rung, below the ceiling |
+| the exemption is once per scene | **working (unit)** | `BudgetFinishExemption_IsOncePerScene` |
+| a budget-spent beat with no eligible finish promotes nothing | **working (unit)** | `BudgetSpent_NoEligibleFinish_ClosesWithTheReturn` |
+| §11 brief acceptance (1–2 acts, then a finish) | **untestable in a night on this build** | night 1 selected **zero acts** in 40 beats; three pinned attempts to force one failed on `presence:other` (twice) and on the public-facade spark (once). Act selection is D-139/D-140/D-141 |
+| §11 private acceptance (3–6 acts then a finish) | **untestable, same cause** | night 1's 8 private beats played display/om/fling prose, no `intimacy-step` |
+| §11 facade acceptance (no finish, husband present) | **passes by construction** | night 1's 17 facade beats: zero acts, zero finishes |
+| §11 open acceptance (contact only, no finish) | **passes by construction** | night 1's 6 open beats: zero acts, zero finishes |
+
+**Honest reading of the night:** the new machinery is correct where it can be exercised (unit and orchestrator on the real
+pack), and the derivation is visible on every beat of a real night. The one thing the night cannot show is the thing the
+spec's acceptance is about — an act actually being played — because on this build the selector still does not choose one.
+That claim is unchanged by D-142 and remains the P0 the backlog already carries.
+
+---
+
+## D-142, second pass — the act chain starts (2026-11-29)
+
+**Sessions:** `368f2886-64bc-4c7d-9952-2dfbc1d0131b` (before), `75af4199-185d-4eb5-beb6-bd05984ebdd0` (6 beats, act drawn),
+`316170b2-3ad9-4529-ad45-16a602355592` (40 beats, chain running), `0a8b2607-ffa7-42ec-b87c-8d7fdb07941c` (40 beats, final build).
+
+| claim | status | evidence |
+|---|---|---|
+| an unpinned night draws no act | **observed (before)** | `368f2886`: 29 act candidates on every beat, eligible on 1, **drawable on 0**; `thread:exposure` (step 6), `theme:reserved:public-facade` on all 11 entry acts (step 8) |
+| the thread may not exclude the ladder with no scene open | **fixed** | `EscalationIsNeverExcludedTests.ALiveSceneThread_NeverExcludesAnEligibleAct`; in-scene Stage 2 behaviour unchanged |
+| a live theme may not exclude the ladder with no scene open | **fixed** | `EscalationIsNeverExcludedTests.ALiveThemeReservation_NeverExcludesAnEligibleAct`; `ThemeLivenessTests` in-scene precedence unchanged; both theme sweeps green |
+| acts are drawn and played in a real night | **fixed, observed** | `316170b2`: 15 act/finish beats, 12 rungs, 3 finishes; `0a8b2607` (final build): 8 act beats, 5 rungs, 2 finishes |
+| the act record follows the rung | **fixed** | `act-in-progress`/`act-closed` emitted at the commit, gated on `rungEarned` (night `75af4199` had shown `scene=0` on a beat with no rung) |
+| a finish inside an act closes it `finished` | **fixed (unit)** | `SceneBoundary` reads the step's own `finish` fact first; not re-nighted yet |
+| every act beat earns its rung | **not fixed** | 3 of 8 act beats in `0a8b2607` and 3 of 15 in `316170b2` earned none; `ladderRungOutrun` and the Commitment clause miss are D-122 change 3 |
+| the scene kind ends its brief window | **content gap** | `0a8b2607`: `slipped-away` was never superseded, so the kind stayed `brief` for 22 beats |
+
+**Honest reading:** the act chain now starts, climbs and finishes in a real night on the shipped build. Two things remain
+named rather than fixed: the over-performing prose (the page goes further than the recorded rung, so some beats take 7
+attempts and some earn no rung — D-122 change 3), and the return beat not being reachable after a long brief (content).
+
+---
+
+## The operator's session 8df71e24 — acts fire, then fail on a walk they never needed (2026-11-29)
+
+**Session:** `8df71e24-d0af-4d33-a698-ed8bd1361054` (9 beats at the time of reading; its plans carry `brief.actKind`, so it
+is on the D-142 build). It contains **one act beat**: step 3, `act.touch.clothed` (kind `private`, plan place `den`).
+
+**Why it did not read as an act.** The beat committed with `attempts=1, pass=false` on one violation:
+`mustIncludeMissing: "Becky leaves where this beat started and goes to The Den — Other Man's Overnight Room during it: show the leaving, the walk and the moment of arriving there"`.
+No `intimacy-step` and no `act-in-progress` fact exists for the session, so the rung was withheld (D-122 change 4) and no
+scene opened — the night played on as non-act beats. The clause came from the act's authored
+`relocation: private-if-needed`: a **clothed touch** relocated the pair from the living room to the den, and the contract
+then required the writer to stage the walk.
+
+**Cause, and the rule that fixes it:** an act must relocate **if and only if its own precondition needs the window**
+(`cover` / `slipped-away` / `privacy >= 50`). The 3x+ acts carry that arm — relocating them is how a private act becomes
+legal — but six warm-ups carried `relocation: private-if-needed` with no window arm: `act.bare-skin`, `act.breast`,
+`act.grind.clothed`, `act.grind.naked`, `act.touch.clothed`, `act.undress`. Their relocation is removed; the 3x+ acts keep
+theirs. Pack `drama-core@1.7.1`, hash `09492271…`, 6 entries upgraded.
+
+**Tests:** `ActRelocationTests` 2/2 (relocation <=> the act's own window arm; the six warm-ups stay in the room and the
+private acts still relocate), `FinishFollowsTheActTests` 3/3 (the finish family is restricted to the finish that ends the
+OPEN act), `PackValidityTests` 4/4 — 9/9.
+
+**Not yet observed:** a night on 1.7.1. The operator runs it.
+
+---
+
+## She refused, the encounter ends — the lock at session 25b8846b (2026-11-29)
+
+**Session:** `25b8846b-25e6-47c6-9943-fedf925ec472` (18 beats). The act chain worked (1d → 1e → 1f, three scenes' worth of
+records), then at step 11 a `boundary-asserted` fact landed and **every act became ineligible for the rest of the night**:
+from step 11 to 18, all 29 act candidates failed `preconditions`, so no act could open the next encounter. The night only
+restarted when `fling.first-time` (not a ladder act) happened to write a rung at step 15 and bump `world.scene.number`.
+
+**Cause.** The acts' guard is `not exists(fact('boundary-asserted', {a: wife, b: other, scene: world.scene.number}))`, and
+`world.scene.number` is the count of scene OPENS. Closing the encounter does not advance that number, so the assertion from
+the closed scene kept matching every later beat — and acts are the only thing that can open a new scene. A closed loop.
+
+**Fix (operator's ruling: "she refused, the encounter ends"):**
+
+1. `SceneBoundary.CloseReason` now closes the pair's encounter as `declared` when the step commits a `boundary-asserted`
+   or an `advance-refused` naming that pair — the refusal ends the encounter in the same step (and ends the open act record
+   `how: scene-closed`).
+2. The 41 `boundary-asserted` guards and the 12 `advance-refused` guards in the pack are now scoped to an OPEN encounter:
+   `(count(scene-open{pair}) <= count(scene-close{pair}) or not exists(...))`. The refusal bites inside the scene she
+   refused; once that scene is closed it is spent, so the next act may open the next encounter.
+
+Pack `drama-core@1.7.2`, hash `5c374d0b…`, 41 entries upgraded.
+
+**Tests (targeted):** `SceneBoundaryTests` 18/18 (`ABoundaryAssertion_ClosesTheEncounterAsDeclared`: a boundary assertion
+and a refused advance each close with reason `declared`, and the open act record closes `scene-closed`),
+`RefusalEndsTheEncounterTests` 2/2 on the real pack's own preconditions (the act is blocked while the encounter is open and
+legal again once it is closed; the same for a finish with `advance-refused`), `PackValidityTests` 4/4.
+
+**Not yet observed:** a night on 1.7.2. Expected: after a refusal the next beat can draw an act again, and the encounter
+that follows is a NEW scene (number advanced), so its ladder may open at any code.
+
+### 11. FIFTH PASS (2026-11-29) — the display now has an answer (`act.show.him`), the ladder lets it play, and a display costs her something
+
+Operator directions, implemented:
+
+1. **`act.show.him`, a rung at `2c`** — the empty slot between her bare skin (2a) and her breasts (2d). Initiated by the
+   other man, gated on `exists(fact(displayed, {a: wife, b: other, what: flash.pussy}))` — only the pussy flash — and it
+   writes `intimacy-step 2c` plus `displayed{a: other, b: wife, what: cock}`. Content: he takes it out, strokes it, she
+   watches / touches herself / puts her hand or mouth to him. No relocation: it plays where they are.
+2. **A display costs her something.** All nine `display.*` acts now write `wife-desire-others{a: wife, b: other}` as an
+   engine effect, so the fact's own drift (`libido +2, conscience −2, selfRegard −2`) lands deterministically instead of
+   being withheld as a prose-decided interpretation. (The extraction rule is unchanged: prose still cannot decide a reading;
+   the engine now decides it because the engine chose the display.)
+3. **No private room, no scene-close for a display** — dropped, per the operator: the place is fine, the encounter begins
+   where they are.
+4. **The ladder exception**: a rung tagged `display-answer` may play from ANY anchor while the display it answers is in
+   force (`LadderPolicy.Deny(..., displayAnswer: true)`), because a display is not a rung and the answer would otherwise
+   have to wait for the code order. A scene a finish closed still refuses it.
+
+Pack `drama-core@1.7.3`, hash `d604f3d3…`, 682 entries (`inserted=1`, `upgraded=9`).
+
+**Tests (targeted):** `DisplayAnswerTests` 3/3 (`act.show.him` exists at 2c with the tag and reads only the flash; the
+ladder allows it from any anchor but never after a finish; the selector offers it only when she has flashed him),
+`PackValidityTests` 4/4, `PackCatalogValidationTests` 4/4, `LadderPolicyTests` + `RefusalEndsTheEncounterTests` green — 21/21.
+
+**Named for the next pass:** after `act.show.him` (2c) the ladder continues to 2d/2e/3a, so "she goes down on him" still
+needs those codes first; if the operator wants the hand/mouth directly from the answer, the next step is a second
+display-answer rung (e.g. 3c or 5b) conditioned on `displayed{what: cock}`.
+
+---
+
+## THE LADDER IS A GUIDE, NOT A SCRIPT (2026-11-29, operator clarification)
+
+**What the operator said:** the ladder was never a strict flow to be followed by every sex scene. It is a guide so the
+writers have the full picture of a typical scene (so models do not all write the same thing), with links to stats so an
+inhibited character does not jump into acts she is not comfortable with.
+
+**What the engine did:** `LadderPolicy` required exactly the NEXT implemented code in a scene, no skips (D-122 change 5 /
+D-139). That is how his display (`2c`) was answered by "his mouth on your breast" (`2d`) instead of "your hand on his
+cock" (`3a`): the natural answer was not the next code.
+
+**What changed:** the code order now ORDERS a scene instead of dictating it.
+
+| rule | before | now |
+|---|---|---|
+| skip forward | refused (`ladder:not-next (anchor 1e, expected 1f)`) | **allowed** (`2c` → `3a`, `1c` → `5b`) — the act's own arousal/boundary gate is the comfort rule |
+| jump back | refused | refused (`ladder:backwards (anchor 2a)`) — going back reads as a reset (session 65f7ef4d) |
+| same code twice | refused | refused (`ladder:repeat (anchor 2a)`) |
+| finish closes the ladder | yes | yes |
+| any act opens a scene | yes | yes |
+
+The strict signature (`Deny(..., implementedCodes)`) is kept as a delegating overload so callers/tests need no churn; the
+implemented set is no longer consulted. The `display-answer` special case added an hour earlier is deleted — a forward skip
+is now legal for every act, which is the same rule without the exception.
+
+**Tests (targeted):** `LadderPolicyTests` 8/8 (skips legal, backwards/repeat refused, anchor is the deepest code, finish
+closes, holes no longer matter), `DisplayAnswerTests` 3/3, orchestrator suite green, `PackValidityTests` 4/4 — 74/74 in the
+targeted set. The one red in the wider targeted run is the pre-existing `ActCycleTests.APublicPlace_AllowsTheActsOnlyInsideAWindow`
+(content drift, unrelated).
+
+**Risk to watch in a night:** with skips legal and D-140's `+ tier*8` interest term, the deepest eligible act can win early,
+which could make scenes jump to penetration and become samey in a new way. If a night shows that, the tuning knob is a
+next-rung interest preference (e.g. the next code keeps ×1.0 and a skip ×0.75) — a guide that guides the draw, not a gate.
+
+## D-134 / operator ruling B — the Asset Manager is the single author of a Drama place (2026-11-30)
+
+**The change:** `DramaLocationsProjector` reads the six place affordances and the owner role from the asset row (one
+shared rule set, `PayloadSchemaValidator.ValidatePlaceAffordanceSet`, fail-fast `DRAMA-CFG-002` naming the node); the
+`AuthoredLocation` lookup and the S2-19 authored-place gate are deleted (sub-rooms project like linked places);
+`SceneAssets` gained `DramaSurfacesJson`/`DramaUndressLimit`/`DramaFacilitiesJson`/`DramaSound`/`DramaWalkIn`/
+`DramaOpportunity`/`DramaOwnerRole` with Location Studio editors; the pack's `locations[]` is drama-only only (both
+shipped setups `[]`) and the arena/presence place checks moved into the projection; a one-time idempotent
+`drama-location-affordances` DbQuery command valued the 18 linked rows (15 sub-rooms inherited their nearest complete
+ancestor; backup taken; re-run verified 0 changes); the pack regenerated with a new `pack-manifest` command that
+rebuilds `pack.json` from the directory (the pack is converter output plus 55 authored entries; the 1.8.1 manifest had
+been hand-maintained) — `drama-core@1.9.0`.
+
+**Verified:** `DramaLocationsProjectorTests` 9/9 (asset-sourced affordances; sub-room projection without setup
+authoring — fails on the pre-ruling code; named failures for a missing surface and an activity naming an unknown
+place; drama-only retention; privacy derivation; owner from the asset row). `ScenarioSetupConverterTests` asserts the
+empty locations. `B168LocationNodePersistenceTests` round-trips all seven columns and survives an ordinary upsert.
+Solution build 0 errors. Dev DB inspection: all 12 Party rows and 9 Campground rows carry values; the bunkies inherit
+`none`/`full`/`[lock]`/`muffled`/`long`; the one unvalued Drama-included row is unlinked and inert. Targeted suite
+(projector, converter, validator, catalog, B168, pack seeding, session creation): 134/134.
+
+**Not proven / open:** (1) the content-test migration — ~35 real-pack test files read the pack setup directly or create
+snapshot-less sessions; under B they must run the projection the app runs (`DramaPartyAssets` helper built; ~40 such
+failures in the 2026-11-30 full run, alongside the concurrent D-146 session's own in-flight reds and its mid-flight
+`SceneBriefBuilder` test migration, which briefly broke the test build and then cleared); a night on the new build is
+still due (the running app is on the pre-ruling build until the operator's next `publish-and-run`). (2) The in-session
+set-dressing decision (D-134 fix part 3) is an operator call, not implemented. (3) The dev DB's active catalog still
+seeds pack 1.6.27; the 1.9.0 pack reaches it at the app's next restart (deliberately not force-seeded, so the running
+old app is not broken mid-session).
+## D-147 - the brief-family slip-away becomes an engine-authored move (2026-11-30, operator ruling "do 1")
+
+**What changed:** `brief.slip-away` declares `relocation: "private-if-needed"`; the must-include drops
+"the corridor (or stair, or garden)" for "the place she stops in is quiet and empty". `ActSpec` gained a `Relocation`
+field in `ThemeFocusActConverter` (null for every other focus act - `return-composed` and `hide-mark` intentionally
+unchanged: they gate on co-presence with the husband and order no departure). No engine code changed - the placement,
+suppressed-relocation gather, arrival and contract-relocation machinery is the ladder's existing tested path.
+
+**Verified:** the regenerated pack entry carries `"relocation":"private-if-needed"` and the reworded must-include;
+`ThemeFocusActTests.SlipAway_IsAnEngineAuthoredMove_PrivateIfNeededAndNoInventedArchitecture` pins the policy, the
+absent `location` and the must-include's freedom from corridor/stair/door; the ThemeFocusAct table and the
+`RelocationTests` suite green (54/54 targeted, 0 failed). Pack `drama-core@1.9.1` seeded into the dev catalog
+(`upgraded=1, unchanged=703, pruned=0`) - new sessions from the running build get the new payload without a restart,
+because the relocation machinery it exercises already ships in that build.
+
+**Still due:** a night - the acceptance is that a new session's slip-away carries the engine-authored destination in
+its plan (arrival recorded) and the prose invents no door, lock or partition. The original defect was measured in
+session `5e926fee` step 4, whose prose wrote a living-room door the place record does not have.

@@ -205,7 +205,14 @@ public sealed record StepPlan(
     /// storylet when the plan is built. Plan data, so the verifier and the rung check honour the beat that was planned rather than
     /// inferring it from the prose. A plan written before the field existed (and the genesis row) reads as <c>stop-at-act</c>.
     /// </summary>
-    string StopPoint = StoryletStopPoints.StopAtAct);
+    string StopPoint = StoryletStopPoints.StopAtAct,
+    /// <summary>
+    /// D-142 (spec v2 §4/§5/§10.10): what the scene kind's ACT BUDGET did on this beat — the kind, the budget, the acts
+    /// already landed, whether the budget was spent, whether an eligible finish was promoted and whether it was exempted
+    /// from the escalation reservation. Plan data, so a replay and the analyser read the same decision the draw used.
+    /// Null for a beat with no open scene or no budget (the prologue, a pinned beat, a pre-D-142 journal).
+    /// </summary>
+    BudgetPromotion? Budget = null);
 
 /// <summary>
 /// B-170 DATA-MODEL section 8 <c>EligibilityReport.candidates</c>: one gathered candidate with every salience term and
@@ -222,7 +229,14 @@ public sealed record EligibilityCandidate(
     decimal Interest,
     decimal EnvelopeFit,
     decimal TendencyBias,
-    decimal Salience)
+    decimal Salience,
+    /// <summary>
+    /// WHY (2026-11-29, operator: "I still do not know which of the four failed"): the FALSE top-level conjuncts of the
+    /// storylet's precondition, in authored order, when <see cref="Failed"/> carries <c>preconditions</c>. Empty for every
+    /// other candidate. This is what makes "the finish was refused" say WHICH gate refused — the readiness arithmetic, the
+    /// unobservable place, the missing act code — instead of the bare predicate name.
+    /// </summary>
+    IReadOnlyList<string> FailedClauses)
 {
     /// <summary>
     /// THE PARTY AS CONCURRENT ARENAS (2026-11-23): the multiplier a live activity arena added to this candidate's

@@ -1,16 +1,29 @@
 namespace DreamGenClone.Domain.RolePlay.Drama.Director;
 
 /// <summary>
-/// D-122 change 5 (2026-11-28): THE LADDER IS MONOTONIC INSIDE A SCENE, AND A FINISH CLOSES IT. The recorded rung is the anchor; the
-/// next act must be exactly the next CODE (2a -> 2b), never the same one, never a lower one, never a skip. Once a finish has landed
-/// in the scene, no act or finish may play again until a new scene-open. When the act at the next rung is not eligible there is no
-/// fallback to a lower rung - the scene plays a non-act beat - which is what produced the oscillation 2a -> 1g -> 2e -> 2b in session
-/// 65f7ef4d.
+/// THE LADDER IS A GUIDE, NOT A SCRIPT (2026-11-29, operator clarification).
+/// <para>
+/// It orders a scene: a typical encounter moves from nearness to skin to hand and mouth to penetration, and the codes exist
+/// so the writer has the whole picture and so an inhibited character's stats keep her out of acts she is not comfortable
+/// with (every act carries its own arousal/boundary gate — that gate, not the code order, is the comfort rule).
+/// </para>
+/// <para>
+/// <b>What was wrong.</b> The engine had turned the guide into a straitjacket: exactly the next code, no skips. That is how
+/// "she showed him her pussy" was answered by "his mouth on your breast" instead of "you take him in your hand" — the
+/// answer's code (3a) was not the next code (2d). The operator's model: the ladder orders, the stats decide.
+/// </para>
+/// <para>
+/// <b>The rule now.</b> Inside a scene an act may be ANY code at or above the deepest one recorded in that scene — a skip
+/// forward is legal, a jump back is not (going back reads as a reset, the oscillation session 65f7ef4d measured), and the
+/// same code twice in one scene is not (that is the repeat the cooldown also suppresses). A finish still closes the ladder,
+/// and a scene a finish closed refuses every act.
+/// </para>
 /// </summary>
 public static class LadderPolicy
 {
     /// <summary>
-    /// The reason a candidate act is not allowed, or null when it is the next rung (or not on the ladder at all).
+    /// The reason a candidate act is not allowed, or null when it is legal (a code at or above the scene's deepest recorded
+    /// code), or not on the ladder at all.
     /// </summary>
     /// <param name="candidateCode">The act's own intimacy-step code (2e), or null when the beat writes no rung.</param>
     /// <param name="recordedCodes">Every intimacy-step code recorded in THIS scene.</param>
@@ -52,19 +65,44 @@ public static class LadderPolicy
             }
         }
 
-        // OPENING A SCENE: with nothing recorded, the whole 1x WARM-UP FAMILY may open - the acts are one register there (look,
-        // hand-brush, hold, kiss, neck, touch through cloth, grinding through cloth), and demanding 1a specifically would make the
-        // gaze the only legal first beat of every scene. From the first recorded rung onward the step is exactly one code.
+        // OPENING A SCENE: any act may open it. The ladder is the ORDER INSIDE a scene, not a gate on its first beat.
         if (anchor is null)
         {
-            return ActRungs.IndexOf(candidateCode) is >= 0 and <= 6
-                ? null
-                : "ladder:not-next (anchor none, expected a 1x warm-up act)";
+            return null;
         }
 
-        var expected = ActRungs.NextAfter(anchor);
-        return string.Equals(candidateCode, expected, StringComparison.Ordinal)
-            ? null
-            : $"ladder:not-next (anchor {anchor}, expected {expected ?? "the top"})";
+        var candidateIndex = ActRungs.IndexOf(candidateCode);
+        if (candidateIndex < 0)
+        {
+            return null;
+        }
+
+        if (candidateIndex == anchorIndex)
+        {
+            return $"ladder:repeat (anchor {anchor})";
+        }
+
+        if (candidateIndex < anchorIndex)
+        {
+            return $"ladder:backwards (anchor {anchor})";
+        }
+
+        // Forward, however far: the act's OWN gate is what decides whether she would, and that gate is its precondition.
+        return null;
+    }
+
+    /// <summary>
+    /// The earlier, strict-next-code signature, kept for the callers that still pass the implemented set. It delegates: the
+    /// implemented set is no longer consulted, because a skip forward is legal.
+    /// </summary>
+    public static string? Deny(
+        string? candidateCode,
+        IEnumerable<string> recordedCodes,
+        bool sceneFinished,
+        bool isFinish,
+        IReadOnlyCollection<string> implementedCodes)
+    {
+        ArgumentNullException.ThrowIfNull(implementedCodes);
+        return Deny(candidateCode, recordedCodes, sceneFinished, isFinish);
     }
 }

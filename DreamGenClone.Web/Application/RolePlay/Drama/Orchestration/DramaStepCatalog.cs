@@ -31,6 +31,17 @@ public sealed record DramaStepCatalog(
     IReadOnlyDictionary<string, TempoBounds> Tempos,
     /// <summary>S2: the pacing table by granularity role (<c>pacing.collapse</c>/<c>pacing.normal</c>/<c>pacing.playout</c>).</summary>
     IReadOnlyDictionary<string, PacingBudget> PacingBudgets,
+    /// <summary>
+    /// D-142 (spec v2 §1/§7): the scene-kind table — the four rows, one per kind, with a fail-fast lookup. The per-beat
+    /// derivation reads the row its kind names and never a code default.
+    /// </summary>
+    ActSituationTable ActSituations,
+    /// <summary>
+    /// FINISH-LOCATIONS IS THE FINISH (2026-11-30): every finishing move authored in <c>finish-locations</c> and
+    /// <c>finish-her-locations</c>, parsed from the pinned vocabularies. The finish selector reads this instead of the
+    /// hard-coded place rotation the twelve per-act finish beats carried; both lists are required.
+    /// </summary>
+    IReadOnlyList<FinishMove> FinishMoves,
     IReadOnlyDictionary<string, string> Voices,
     /// <summary>
     /// B-193 section 4.1-4.6: every pinned <c>CharacterPreset</c>'s authored description, by entry id. The SELF and
@@ -115,6 +126,12 @@ public sealed record DramaStepCatalog(
         DramaGranularity.PlayOut => "pacing.playout",
         _ => "pacing.normal",
     };
+
+    /// <summary>
+    /// D-142 (spec v2 §2/§7): the authored row for one scene kind. The table is built at load and every kind is required
+    /// there, so this is a lookup, not a fallback.
+    /// </summary>
+    public ActSituation SituationOf(ActSituationKind kind) => ActSituations.Of(kind);
 
     /// <summary>The authored voice of a rendering agent's <c>CharacterDefinition</c>.</summary>
     public string RequireVoice(string agentId, string? characterDefinitionId)
@@ -257,8 +274,14 @@ public sealed class DramaStepCatalogBuilder
             }
         }
 
-        var characterEntries = await LoadScopedAsync(CatalogKinds.CharacterDefinition, scenarioId, cancellationToken);
-        RequirePinned(pinned, CatalogKinds.CharacterDefinition, characterEntries.Values);
+        // D-142 (spec v2 §1/§7): the scene-kind table. A Global kind with no storylet, exactly like the pacing table, and
+        // REQUIRED: all four kinds must be authored, because the per-beat derivation has no code fallback for any of them.
+        var situationEntries = await LoadScopedAsync(CatalogKinds.ActSituation, scenarioId, cancellationToken);
+        RequirePinned(pinned, CatalogKinds.ActSituation, situationEntries.Values);
+        // From fails fast on a missing kind (and on an entry whose id and payload kind disagree), so the table is total.
+        var situationTable = ActSituationTable.From(BuildActSituations(situationEntries));
+
+        var characterEntries = await LoadScopedAsync(CatalogKinds.CharacterDefinition, scenarioId, cancellationToken);        RequirePinned(pinned, CatalogKinds.CharacterDefinition, characterEntries.Values);
 
         // The prologue is DERIVED from the scenario's own setup and character definitions (ARCHITECTURE-V2 section 7):
         // it is scheduled as step 1, never drawn, so its beat is injected here instead of being hand-authored content.
@@ -317,6 +340,13 @@ public sealed class DramaStepCatalogBuilder
                 + $"{engine.SnapshotEveryK} must be at least 1.");
         }
 
+        // FINISH-LOCATIONS IS THE FINISH (2026-11-30): the move catalog, parsed once per step from the pinned
+        // vocabularies. Both lists are REQUIRED — the finish selector has no code fallback for a missing move list.
+        var vocabularyEntries = await LoadScopedAsync(CatalogKinds.Vocabulary, scenarioId, cancellationToken);
+        RequirePinned(pinned, CatalogKinds.Vocabulary, vocabularyEntries.Values);
+        var vocabularies = ParseAll<Vocabulary>(CatalogKinds.Vocabulary, vocabularyEntries);
+        var finishMoves = BuildFinishMoves(vocabularies, storyletList);
+
         return new DramaStepCatalog(
             engine,
             setup,
@@ -333,6 +363,8 @@ public sealed class DramaStepCatalogBuilder
             rungList,
             tempoMap,
             pacingMap,
+            situationTable,
+            finishMoves,
             voices,
             presetDescriptions,
             privacy,
@@ -639,8 +671,63 @@ public sealed class DramaStepCatalogBuilder
         return result;
     }
 
-    private static IReadOnlyDictionary<string, string> BuildVoices(SortedDictionary<string, CharacterDefinition> definitions)
+    /// <summary>D-142: the scene-kind table, by entry id, parsed once at load.</summary>
+    private static IReadOnlyDictionary<string, ActSituation> BuildActSituations(
+        SortedDictionary<string, DramaCatalogEntry> entries)
     {
+        var result = new SortedDictionary<string, ActSituation>(StringComparer.Ordinal);
+        foreach (var entry in entries.Values)
+        {
+            result[entry.EntryId] = Parse<ActSituation>(CatalogKinds.ActSituation, entry);
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// THE FINISHING MOVES (2026-11-30): both authored lists, parsed. A missing list is <c>DRAMA-CFG-001</c> — the selector
+    /// cannot offer an ending without it, and a code fallback would be exactly the drift that produced the per-act beats.
+    /// </summary>
+    private static IReadOnlyList<FinishMove> BuildFinishMoves(
+        SortedDictionary<string, Vocabulary> vocabularies,
+        IReadOnlyList<StoryletEntry> storylets)
+    {
+        // A pack that carries the ending renderer MUST carry the move catalog it renders. A fixture with no finish storylet
+        // needs neither, and is the pre-move selector: the requirement is scoped to the pack that uses it, so no fallback
+        // ever invents an ending.
+        var hasRenderer = false;
+        foreach (var storylet in storylets)
+        {
+            if (storylet.Payload.Tags.Contains("finish-renderer", StringComparer.Ordinal))
+            {
+                hasRenderer = true;
+                break;
+            }
+        }
+
+        if (!hasRenderer)
+        {
+            return [];
+        }
+
+        var moves = new List<FinishMove>();
+        foreach (var listId in new[] { FinishVocabulary.HisListId, FinishVocabulary.HerListId })
+        {
+            if (!vocabularies.TryGetValue(listId, out var vocabulary))
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-001",
+                    $"Required catalog entry is missing: Kind='{CatalogKinds.Vocabulary}', EntryId='{listId}'. The finish "
+                    + "selector reads the move catalog; it has no code fallback.");
+            }
+
+            moves.AddRange(FinishVocabulary.Parse(vocabulary));
+        }
+
+        return moves;
+    }
+
+    private static IReadOnlyDictionary<string, string> BuildVoices(SortedDictionary<string, CharacterDefinition> definitions)    {
         var result = new SortedDictionary<string, string>(StringComparer.Ordinal);
         foreach (var pair in definitions)
         {

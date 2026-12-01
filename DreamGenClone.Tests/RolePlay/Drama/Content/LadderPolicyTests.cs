@@ -3,9 +3,11 @@ using DreamGenClone.Domain.RolePlay.Drama.Director;
 namespace DreamGenClone.Tests.RolePlay.Drama.Content;
 
 /// <summary>
-/// D-122 change 5 (2026-11-28): THE LADDER IS MONOTONIC INSIDE A SCENE. Session 65f7ef4d recorded 2a -> 1g -> 2e -> 2b -> 2a -> 3c,
-/// which repeats and goes backwards. The rule is: the next act is exactly the next CODE after the highest recorded in this scene; a
-/// finish closes the ladder; and there is no fallback to a lower rung.
+/// THE LADDER IS A GUIDE, NOT A SCRIPT (2026-11-29, operator clarification). It orders a scene — nearness, skin, hand and
+/// mouth, penetration — and every act's own arousal/boundary gate is the comfort rule; the code order is not. Inside a scene
+/// an act may be ANY code at or above the deepest one recorded: a skip forward is legal (that is how "he shows it" can be
+/// answered by "she takes him in her hand"), a jump back is not (session 65f7ef4d's oscillation), a repeat is not, and a
+/// finish still closes the ladder.
 /// </summary>
 public sealed class LadderPolicyTests
 {
@@ -20,37 +22,42 @@ public sealed class LadderPolicyTests
     }
 
     [Fact]
-    public void AnyWarmUpAct_MayOpenAScene_AndAnythingHigherMayNot()
+    public void AnyAct_MayOpenAScene()
     {
         Assert.Null(LadderPolicy.Deny("1a", [], false, false));
         Assert.Null(LadderPolicy.Deny("1c", [], false, false));
-        Assert.StartsWith("ladder:not-next", LadderPolicy.Deny("2a", [], false, false), StringComparison.Ordinal);
+        Assert.Null(LadderPolicy.Deny("2a", [], false, false)); // D-140: any act may open a scene; the willingness ceiling decides
+        Assert.Null(LadderPolicy.Deny("8g", [], false, false));
     }
 
     [Fact]
-    public void AnActAtTheNextRung_IsAllowed()
+    public void AnActAtOrAboveTheAnchor_IsAllowed_IncludingASkipForward()
     {
+        // The next rung, as the guide suggests.
         Assert.Null(LadderPolicy.Deny("2b", ["2a"], sceneFinished: false, isFinish: false));
-        Assert.Null(LadderPolicy.Deny("3a", ["2a", "2b", "2e"], sceneFinished: false, isFinish: false));
+        // A skip forward: 2a -> 3a, the "he shows it, she takes him in her hand" case.
+        Assert.Null(LadderPolicy.Deny("3a", ["2a"], sceneFinished: false, isFinish: false));
+        // A far skip: 1c -> 5b.
+        Assert.Null(LadderPolicy.Deny("5b", ["1c"], sceneFinished: false, isFinish: false));
     }
 
     [Fact]
-    public void ARepeatedRung_ALowerRung_AndASkip_AreAllRefused()
+    public void ARepeatedRung_AndALowerRung_AreRefused()
     {
         // Repeat.
-        Assert.StartsWith("ladder:not-next", LadderPolicy.Deny("2a", ["2a"], false, false), StringComparison.Ordinal);
+        Assert.StartsWith("ladder:repeat", LadderPolicy.Deny("2a", ["2a"], false, false), StringComparison.Ordinal);
         // Backwards (the 65f7ef4d oscillation).
-        Assert.StartsWith("ladder:not-next", LadderPolicy.Deny("1g", ["2a"], false, false), StringComparison.Ordinal);
-        // Skip (2e would skip 2b+2d).
-        Assert.StartsWith("ladder:not-next", LadderPolicy.Deny("2e", ["2a"], false, false), StringComparison.Ordinal);
+        Assert.StartsWith("ladder:backwards", LadderPolicy.Deny("1g", ["2a"], false, false), StringComparison.Ordinal);
     }
 
     [Fact]
     public void TheHighestRecordedCode_IsTheAnchor_NotTheLastOne()
     {
-        // 2a then 1g recorded (the oscillation): the anchor is 2a, so the next is 2b - a lower rung can never become the anchor.
+        // 2a then 1g recorded (the oscillation): the anchor is 2a, so 2b is forward (allowed) and 2a again is a repeat.
         Assert.Null(LadderPolicy.Deny("2b", ["2a", "1g"], false, false));
-        Assert.StartsWith("ladder:not-next", LadderPolicy.Deny("2a", ["2a", "1g"], false, false), StringComparison.Ordinal);
+        Assert.StartsWith("ladder:repeat", LadderPolicy.Deny("2a", ["2a", "1g"], false, false), StringComparison.Ordinal);
+        // And anything below the anchor is backwards.
+        Assert.StartsWith("ladder:backwards", LadderPolicy.Deny("1f", ["2a", "1g"], false, false), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -65,5 +72,19 @@ public sealed class LadderPolicyTests
     {
         Assert.Null(LadderPolicy.Deny(null, ["2a"], sceneFinished: false, isFinish: true));
         Assert.Null(LadderPolicy.Deny(null, [], sceneFinished: false, isFinish: false));
+    }
+
+    /// <summary>
+    /// The holes in the 32-code order (2c used to be one, 4a/4b/4d still are) no longer need adjacency logic: any forward
+    /// code is legal, so crossing a hole and skipping over an implemented code are the same case.
+    /// </summary>
+    [Fact]
+    public void TheHolesNoLongerMatter_AnyForwardCodeIsLegal()
+    {
+        Assert.Null(LadderPolicy.Deny("2d", ["2b"], false, false));
+        Assert.Null(LadderPolicy.Deny("2c", ["2b"], false, false));
+        Assert.Null(LadderPolicy.Deny("4c", ["3c"], false, false));
+        Assert.Null(LadderPolicy.Deny("5a", ["4c"], false, false));
+        Assert.StartsWith("ladder:backwards", LadderPolicy.Deny("3b", ["4c"], false, false), StringComparison.Ordinal);
     }
 }

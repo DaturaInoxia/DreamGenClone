@@ -14,5 +14,5 @@ She has more than one lover and juggles them.
 
 ## Payload
 ```json
-{"tagWeights":[{"tag":"theme:collection","weight":0.5},{"tag":"theme:competition","weight":-0.3}],"recognizers":["arc.discovery"],"scenarioDistinction":"She has more than one lover and juggles them: appetite, nerve and organisational coldness against a husband who is unaware, or knows and cannot stop it. The collection is not a group scene \u2014 at most one man is ever in her room."}
+{"tagWeights":[{"tag":"theme:collection","weight":0.5},{"tag":"theme:competition","weight":-0.3}],"recognizers":["arc.discovery"],"scenarioDistinction":"She has more than one lover and juggles them: appetite, nerve and organisational coldness against a husband who is unaware, or knows and cannot stop it. The collection is not a group scene \u2014 at most one man is ever in her room.","disabled":false}
 ```

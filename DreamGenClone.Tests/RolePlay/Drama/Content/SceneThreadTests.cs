@@ -26,7 +26,7 @@ public sealed class SceneThreadTests
     [InlineData("facilitate.give-the-room", SceneThread.Facilitate)]
     [InlineData("ladder.1a", SceneThread.Escalation)]
     [InlineData("ladder.5a", SceneThread.Escalation)]
-    [InlineData("finish.oral.him", SceneThread.Escalation)]
+    [InlineData("finish.him", SceneThread.Escalation)]
     [InlineData("wife.keep-distance", SceneThread.Escalation)]
     [InlineData("wife.keep-distance.witnessed", SceneThread.Escalation)]
     [InlineData("om.pursue", SceneThread.Escalation)]
@@ -81,7 +81,7 @@ public sealed class SceneThreadTests
         Assert.Equal(SceneThread.Escalation, SceneThread.KindOf(ladder.Payload, ladder.Id, []));
 
         // The finish is the same thread: it is the END of the escalation, not a different one.
-        var finish = LoadStorylet("finish.oral.him");
+        var finish = LoadStorylet("finish.him");
         Assert.Equal(SceneThread.Escalation, SceneThread.KindOf(finish.Payload, finish.Id, []));
     }
 
@@ -332,13 +332,15 @@ public sealed class SceneThreadTests
         Assert.True(worldRow.Eligible);
         Assert.Equal(10m * SceneThread.WorldInterestCap, worldRow.Interest);
 
-        // STAGE 2: the escalation family is a neighbour like any other while a humiliation thread is live, so it records
-        // the same mismatch failure instead of being exempted. (Stage 1 exempted it "so the scene can always run to its
-        // next rung"; the measured consequence was that no other thread could hold a beat. The reservation is what still
-        // guarantees the ladder its share while the scene is below the band's ceiling.)
+        // STAGE 2 → 2026-11-29 (session 368f2886): the escalation family is NO LONGER a neighbour. Stage 2 made it one,
+        // on the reasoning that "the reservation still guarantees the ladder its share" — but the reservation only runs
+        // inside an OPEN scene, and no scene can open without a first act. The measured night was the proof: 40 beats, all
+        // 29 acts evaluated every beat, the ladder excluded by `thread:exposure` on the beats where it fit, and ZERO acts
+        // drawn, so no scene, so no finish. A narrative thread may decide what the scene is about; it may not make the
+        // physical escalation unplayable. Pinned by `EscalationIsNeverExcludedTests`.
         var ladderRow = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "ladder.9z");
-        Assert.False(ladderRow.Eligible);
-        Assert.Contains(SceneThread.MismatchFailurePrefix + SceneThread.Humiliation, ladderRow.Failed);
+        Assert.True(ladderRow.Eligible, string.Join(",", ladderRow.Failed));
+        Assert.DoesNotContain(SceneThread.MismatchFailurePrefix + SceneThread.Humiliation, ladderRow.Failed);
     }
 
     [Fact]

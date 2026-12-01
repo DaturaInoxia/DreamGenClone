@@ -109,145 +109,57 @@ public sealed class FinishSystemS1Tests
     }
 
     /// <summary>
-    /// Twelve finish storylets (§C.2), each with the willingness tier recorded in its effect, the tag-scoped cooldown on
-    /// the shared <c>finish</c> tag, and the finish contract's four parts.
+    /// THE RENDERERS ARE THE ONLY FINISH BEATS (2026-11-30, D-146). The twelve per-act beats are gone: the ending is one
+    /// beat per subject (`finish.him`, `finish.her`) that carries NO place, NO code list and NO literal register — the move
+    /// catalog and the engine supply those — and the old `place` rotation and the `.comply` twins must not come back.
     /// </summary>
     [Fact]
-    public void TheFinishFamily_IsTwelveStorylets_WithTierAndNoSceneCooldown()
+    public void TheRenderers_AreTheOnlyFinishBeats_AndCarryNoPlaceOrCodeList()
     {
         var storylets = ReadStorylets("finish.");
-        Assert.Equal(12, storylets.Count);
+        Assert.Equal(2, storylets.Count);
+        Assert.Equal(["finish.her", "finish.him"], storylets.Keys.Order(StringComparer.Ordinal));
 
-        var will = 0;
-        var comply = 0;
         foreach (var pair in storylets)
         {
             var payload = pair.Value;
             Assert.Contains("finish", payload.Tags);
-            Assert.Equal(3, payload.IntensityBand.Min);
-            Assert.Equal(4, payload.IntensityBand.Max);
-            // 2026-11-20 scene loop: no cooldown inside an open scene. The old tag-scoped one-beat block is what made a
-            // consecutive escalation impossible; a zero-step storylet-scoped cooldown is the payload's "no block".
-            Assert.Equal(0, payload.Cooldown.Steps);
+            Assert.Contains("finish-renderer", payload.Tags);
+            Assert.Contains(payload.Tags, tag => tag is "finish-him" or "finish-her");
+
+            // No place, no swallow, no register, no code: the engine writes the fact from the selected move.
+            Assert.DoesNotContain(payload.Effects, expression => expression.Contains("fact('finish'", StringComparison.Ordinal));
+            Assert.DoesNotContain("place:", payload.Effects.SingleOrDefault(expression => expression.Contains("fact('finish'")) ?? string.Empty);
+            Assert.DoesNotContain("code: '", payload.Preconditions);
+            // 2026-11-30: the act-in-progress check is the MOVE GATE's (the selector's), not the beat's CEL: a renderer
+            // without a permitted move is ineligible through `finish:no-permitted-move`.
+
             Assert.IsType<StoryletScope>(payload.Cooldown.Scope);
-
-            var effect = payload.Effects.Single(expression => expression.Contains("fact('finish'", StringComparison.Ordinal));
-            if (effect.Contains("willingness: 'comply'", StringComparison.Ordinal))
-            {
-                comply++;
-            }
-            else
-            {
-                Assert.Contains("willingness: 'will'", effect);
-                will++;
-            }
-
-            Assert.Contains(payload.Effects, expression => expression.Contains("memory.lastFinishIntensity", StringComparison.Ordinal));
-            Assert.Contains(payload.Effects, expression => expression.Contains("peakFinishIntensity", StringComparison.Ordinal));
             Assert.NotEmpty(payload.Contract.MustInclude);
-            Assert.Contains(payload.Contract.MustNot, clause => clause.Contains("No other character", StringComparison.Ordinal));
+            Assert.Contains(payload.Contract.MustNot, clause => clause.Contains("a new act starting", StringComparison.Ordinal));
         }
-
-        Assert.Equal(8, will);
-        Assert.Equal(4, comply);
     }
 
     /// <summary>
-    /// Decision 24: destroyed self-regard refuses. Every comply storylet carries the floor, and no will storylet admits a
-    /// submission-flavoured option — the flag is what decides the tier.
+    /// THE MOVE CATALOG CARRIES WHAT THE BEATS USED TO (2026-11-30, D-146): every location entry declares the acts it may
+    /// follow, and every one of those families is one the selector understands (grinding, manual, oral, penetrative). An
+    /// entry whose Acts named anything else would be authored but dead, so it fails here.
     /// </summary>
     [Fact]
-    public void ComplyStorylets_CarryTheSelfRegardFloor_AndWillStorylets_AdmitNoSubmissionOption()
+    public void EveryMove_NamesAFamilyTheEngineUnderstands()
     {
-        var submission = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var listId in new[] { "finish-locations", "finish-her-locations", "finish-positions" })
+        var known = new[] { "grinding", "manual", "oral", "penetrative" };
+        foreach (var listId in new[] { "finish-locations", "finish-her-locations" })
         {
             foreach (var entry in ReadVocabulary(listId).Entries)
             {
-                if (entry.Description.Contains("Submission: yes", StringComparison.Ordinal))
+                var acts = Regex.Match(entry.Description, "Acts: ([^|]+)\\|");
+                Assert.True(acts.Success, $"{listId}#{entry.Key} has no Acts field.");
+                foreach (var act in acts.Groups[1].Value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
                 {
-                    submission.Add(entry.Key);
+                    Assert.Contains(act, known);
                 }
             }
-        }
-
-        Assert.NotEmpty(submission);
-
-        foreach (var pair in ReadStorylets("finish."))
-        {
-            var payload = pair.Value;
-            var effect = payload.Effects.Single(expression => expression.Contains("fact('finish'", StringComparison.Ordinal));
-            var place = Regex.Match(effect, "place: '([^']+)'").Groups[1].Value;
-
-            if (effect.Contains("willingness: 'comply'", StringComparison.Ordinal))
-            {
-                Assert.Contains("agent(wife).disposition.selfRegard >= 40", payload.Preconditions);
-                Assert.Contains("agent(other).disposition.assertiveness >= agent(wife).disposition.assertiveness + 15", payload.Preconditions);
-            }
-            else
-            {
-                Assert.DoesNotContain("agent(wife).disposition.selfRegard >=", payload.Preconditions);
-                Assert.False(submission.Contains(place), $"{pair.Key} is a will-tier storylet but writes submission-flavoured '{place}'.");
-            }
-        }
-    }
-
-    /// <summary>
-    /// Every finish variant writes a <c>position</c> the act can reach (§C.5.1). The position's hosting acts live in its
-    /// vocabulary entry, so this checks the committed payloads against the committed vocabulary — the generator error the
-    /// design names becomes a test failure instead.
-    /// </summary>
-    [Fact]
-    public void EveryFinishVariant_WritesAPositionLegalForItsAct()
-    {
-        var positions = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
-        foreach (var entry in ReadVocabulary("finish-positions").Entries)
-        {
-            var acts = Regex.Match(entry.Description, "Acts: ([^|]+)\\|");
-            Assert.True(acts.Success, $"position '{entry.Key}' has no Acts field.");
-            positions[entry.Key] = acts.Groups[1].Value
-                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .ToList();
-        }
-
-        foreach (var pair in ReadStorylets("finish."))
-        {
-            var effect = pair.Value.Effects.Single(expression => expression.Contains("fact('finish'", StringComparison.Ordinal));
-            var act = Regex.Match(effect, "act: '([^']+)'").Groups[1].Value;
-            var position = Regex.Match(effect, "position: '([^']+)'").Groups[1].Value;
-            Assert.True(positions.ContainsKey(position), $"{pair.Key} writes unknown position '{position}'.");
-            Assert.Contains(act, positions[position]);
-        }
-    }
-
-    /// <summary>
-    /// The six her-locations are all reachable by an S1 family (design C.5 rule ii: every her entry must be reachable or it
-    /// is not authored). <c>His Thigh</c> and <c>Inside Her</c> are why the grinding-her and penetrative-her families
-    /// ship in S1 rather than S3.
-    /// </summary>
-    [Fact]
-    public void EveryHerLocation_IsWrittenByAnS1Family()
-    {
-        var written = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var pair in ReadStorylets("finish."))
-        {
-            var effect = pair.Value.Effects.Single(expression => expression.Contains("fact('finish'", StringComparison.Ordinal));
-            if (effect.Contains("herRegister:", StringComparison.Ordinal))
-            {
-                written.Add(Regex.Match(effect, "place: '([^']+)'").Groups[1].Value);
-            }
-        }
-
-        foreach (var entry in ReadVocabulary("finish-her-locations").Entries)
-        {
-            // Only the primary landing is written by an S1 variant; the others are its admitted alternatives, named in the
-            // contract. A her location no family names at all would be dead content.
-            var named = ReadStorylets("finish.")
-                .Any(pair => pair.Key.Contains(".her", StringComparison.Ordinal)
-                    && pair.Value.Contract.MustInclude.Any(clause => clause.Contains(Noun(entry.Key), StringComparison.OrdinalIgnoreCase)));
-            Assert.True(
-                written.Contains(entry.Key) || named,
-                $"her location '{entry.Key}' is named by no S1 finish storylet.");
         }
     }
 

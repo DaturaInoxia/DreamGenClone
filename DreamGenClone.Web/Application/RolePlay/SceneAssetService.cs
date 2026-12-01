@@ -721,8 +721,10 @@ public sealed class SceneAssetService : ISceneAssetService
     }
 
     /// <summary>
-    /// Writes the explicit Drama-location metadata for one node. The values are the projection's input; this method
-    /// validates the range and delegates the narrow write, so an unrelated asset save cannot erase them.
+    /// Writes the explicit Drama-location metadata for one node, including the six place affordances and the owner
+    /// role (operator ruling B, 2026-11-30: the asset row is the single author of a Drama place). The values are the
+    /// projection's input; this method validates the privacy range and delegates the narrow write, so an unrelated
+    /// asset save cannot erase them. Affordance vocabularies are validated where the place projects, by name.
     /// </summary>
     public async Task<SceneAsset> SetDramaLocationMetadataAsync(
         string assetId,
@@ -730,6 +732,13 @@ public sealed class SceneAssetService : ISceneAssetService
         string? dramaLocationId,
         int? dramaPrivacy,
         string? dramaAdjacentJson,
+        string? dramaSurfacesJson,
+        string? dramaUndressLimit,
+        string? dramaFacilitiesJson,
+        string? dramaSound,
+        bool? dramaWalkIn,
+        string? dramaOpportunity,
+        string? dramaOwnerRole,
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(assetId))
@@ -744,6 +753,13 @@ public sealed class SceneAssetService : ISceneAssetService
             string.IsNullOrWhiteSpace(dramaLocationId) ? null : dramaLocationId.Trim(),
             dramaPrivacy,
             string.IsNullOrWhiteSpace(dramaAdjacentJson) ? null : dramaAdjacentJson.Trim(),
+            string.IsNullOrWhiteSpace(dramaSurfacesJson) ? null : dramaSurfacesJson.Trim(),
+            string.IsNullOrWhiteSpace(dramaUndressLimit) ? null : dramaUndressLimit.Trim(),
+            string.IsNullOrWhiteSpace(dramaFacilitiesJson) ? null : dramaFacilitiesJson.Trim(),
+            string.IsNullOrWhiteSpace(dramaSound) ? null : dramaSound.Trim(),
+            dramaWalkIn,
+            string.IsNullOrWhiteSpace(dramaOpportunity) ? null : dramaOpportunity.Trim(),
+            string.IsNullOrWhiteSpace(dramaOwnerRole) ? null : dramaOwnerRole.Trim(),
             cancellationToken);
 
         return await _repository.GetAsync(assetId, cancellationToken)

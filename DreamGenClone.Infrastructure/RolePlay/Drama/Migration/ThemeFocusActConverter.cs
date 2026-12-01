@@ -210,6 +210,14 @@ public static class ThemeFocusActConverter
         /// </summary>
         string? TagFamily = null,
         /// <summary>
+        /// D-147 (2026-11-30, operator ruling "do 1"): the beat's scene destination POLICY. When set, the payload
+        /// declares <c>relocation</c> and the ENGINE resolves the destination at plan time, carries the arrival and
+        /// composes the contract's relocation clause - the writer never has to invent a door to move the pair out of
+        /// the staging room (measured: session `5e926fee` step 4 wrote a living-room door the place does not have).
+        /// Null (every other focus act): the beat plays where the bound cast already are.
+        /// </summary>
+        string? Relocation = null,
+        /// <summary>
         /// THEME-MODEL MIGRATION: the act belongs to the DISCOVERY BRANCH, not to a theme. It carries no
         /// <c>theme:</c> tag and its precondition has no <c>theme-ignited</c> gate: it is an ordinary beat of whichever
         /// theme is running, eligible from its own state. Only the four <c>discovery.*</c> acts are branch acts.
@@ -236,12 +244,16 @@ public static class ThemeFocusActConverter
                 "add(agent(wife).affect.thrill, 2)",
             ],
             "She leaves the room the party is in without explaining it; the noise of the party stays behind her and the "
-            + "corridor (or stair, or garden) is empty; the other man is there, or arrives, and neither of them says why.",
+            + "place she stops in is quiet and empty; the other man is there, or arrives, and neither of them says why.",
             ["physical contact between her and the other man", "undressing", "the husband noticing her go",
              "any climax or sexual act"],
             "Stop when she is away from the group and the room is behind her.", new IntensityBand(1, 2), 0,
             IntentionPath: "agent(wife).need.novelty",
-            TagFamily: PublicFacade),
+            TagFamily: PublicFacade,
+            // D-147 (operator ruling "do 1"): the engine carries the destination (the most private place, suppressed
+            // when she is already somewhere private, with the other man gathered in), so the contract no longer needs
+            // the writer to invent a door on the room she leaves.
+            Relocation: StoryletRelocations.PrivateIfNeeded),
 
         new("return-composed", BriefDisappearance,
             "She comes back as if nothing happened",
@@ -641,6 +653,8 @@ public static class ThemeFocusActConverter
             Tempo: "tempo.steady",
             Duration: new MinuteRange(5, 15),
             Gap: new MinuteRange(0, 0),
+            // D-147: the spec's destination policy, when the beat is an engine-authored move (slip-away).
+            Relocation: spec.Relocation,
             IntensityBand: spec.Band,
             // The one-per-session rule is the act's own committed fact (`not exists(...)` above), so the cooldown only
             // has to prevent a re-draw inside its own beat. A step block is only used where the spec says so.

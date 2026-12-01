@@ -86,11 +86,14 @@ public sealed class ObservabilityCatalogueTests
         // montage is an event the evening contains, not a reading of a scene).
         // B10 + B4 + B5 + D-063: intention, missed, the om family vocabulary, husband-stance and secret-meeting.
         // D-123: +1 for the `interrupted` fact type the oblivious-husband beat records.
-        Assert.Equal(149, payloads.Count); // +2 D-076: led, following; +1 D-123: interrupted
+        // D-142 (2026-11-29): +2 for the act record — `act-in-progress` and `act-closed`, both Texture/Observable
+        // (engine-written physical state, never extracted, so neither is load-bearing and neither is interpretive).
+        // 149 -> 151 fact types, texture 56 -> 58, load-bearing unchanged at 93.
+        Assert.Equal(151, payloads.Count); // +2 D-076: led, following; +1 D-123: interrupted; +2 D-142: act record
         Assert.All(payloads.Values, payload => Assert.NotNull(payload.Observability));
         // B10 + B4 + B5 + D-063: all load-bearing, including husband-stance and secret-meeting.
         Assert.Equal(93, payloads.Values.Count(payload => payload.Category == FactCategory.LoadBearing)); // +2 D-076
-        Assert.Equal(56, payloads.Values.Count(payload => payload.Category == FactCategory.Texture));
+        Assert.Equal(58, payloads.Values.Count(payload => payload.Category == FactCategory.Texture));
     }
 
     /// <summary>

@@ -14,5 +14,5 @@ She is with another man with his blessing, and it pleases him — he joins, or w
 
 ## Payload
 ```json
-{"tagWeights":[{"tag":"theme:stag-vixen","weight":0.5},{"tag":"theme:threesome-exclusion","weight":-0.3}],"recognizers":["arc.sanctioned"],"scenarioDistinction":"She is with another man with her husband\u0027s blessing, and it pleases him: her openness, trust and appetite meet his compersion and encouragement. He knows and wants it; his voyeurism decides whether he watches or joins."}
+{"tagWeights":[{"tag":"theme:stag-vixen","weight":0.5},{"tag":"theme:threesome-exclusion","weight":-0.3}],"recognizers":["arc.sanctioned"],"scenarioDistinction":"She is with another man with her husband\u0027s blessing, and it pleases him: her openness, trust and appetite meet his compersion and encouragement. He knows and wants it; his voyeurism decides whether he watches or joins.","disabled":false}
 ```

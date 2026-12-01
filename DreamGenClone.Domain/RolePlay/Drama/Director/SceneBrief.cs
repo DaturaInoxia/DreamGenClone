@@ -57,7 +57,21 @@ public sealed record SceneFrame(
     /// is watching"). The scene's own contract still runs; this is ADDITIVE, printed in the brief and appended to every
     /// position's must-include, never a replacement for the scene's contract.
     /// </summary>
-    string? ThemeCondition = null);
+    string? ThemeCondition = null,
+    /// <summary>
+    /// D-142 (spec v2 §1/§2): the scene kind this beat is in, already derived from the journal facts by the caller
+    /// (<see cref="ActSituationDerivation.Derive"/>) — the frame never re-derives it, so the kind the brief prints, the
+    /// kind the contract keys its act-in-progress rule on and the kind the plan journals are one value. Required: the
+    /// builder fails fast when it is absent, because the contract's suppression rule cannot be built without it.
+    /// </summary>
+    ActSituation? Situation = null,
+    /// <summary>
+    /// THE FINISHING MOVES (2026-11-30, D-146): the move catalog the brief derives its admitted acts/positions/places from.
+    /// The old source was each finish storylet's own planned <c>finish</c> effect — which the renderers no longer have, so a
+    /// pack with the move catalog (every real step) reads here; a fixture that passes none falls back to the storylets' own
+    /// effects, which is what a pre-D-146 frame did.
+    /// </summary>
+    IReadOnlyList<FinishMove>? FinishMoves = null);
 
 /// <summary>
 /// The scene brief: the eight fields and the belief header of SCENE-FRAMING DESIGN A.3, plus the enforceable half of the
@@ -132,8 +146,46 @@ public sealed record SceneBrief(
     /// EMPTY for a single-chapter span (the Party has no days). Bounded to the last few days by the builder: a fourteen-day
     /// stay must not grow the frame without limit.
     /// </summary>
-    IReadOnlyList<string>? Days = null)
+    IReadOnlyList<string>? Days = null,
+    /// <summary>
+    /// D-142 (spec v2 §1/§2): THE SCENE KIND this beat was written under, derived per beat from journal facts and the
+    /// authored <c>ActSituation</c> table — <see cref="ActKind"/> is <c>facade</c>, <c>brief</c>, <c>private</c> or
+    /// <c>open</c>, and <see cref="ActBudget"/> is how many act beats the kind allows before the matching finish is
+    /// promoted. It is plan data, journalled with the plan like every other brief field.
+    /// <para>
+    /// Null only for a plan written before D-142 (a replay of an older journal, a hand-built fixture). Reading
+    /// <see cref="ActKind"/>, <see cref="ActBudget"/> or <see cref="ActFinishAllowed"/> on such a brief THROWS rather than
+    /// answering <c>open</c>: the kind is a gate input (it suppresses an act's own clause), and a silent default would be
+    /// exactly the fallback the rules forbid. The prompt text simply omits the line for an older plan.
+    /// </para>
+    /// </summary>
+    ActSituation? Situation = null)
 {
+    /// <summary>
+    /// D-142: the scene kind in the design's own spelling (<c>facade</c>, <c>brief</c>, <c>private</c>, <c>open</c>). A
+    /// brief that predates the derivation is a configuration error here, not a default.
+    /// </summary>
+    public string ActKind => Situation is not null
+        ? Situation.Kind.ToString().ToLowerInvariant()
+        : throw NoSituation("actKind");
+
+    /// <summary>D-142: how many act beats this kind of scene allows before the matching finish is promoted.</summary>
+    public int ActBudget => Situation is not null
+        ? Situation.ActBudget
+        : throw NoSituation("actBudget");
+
+    /// <summary>D-142: whether this kind of scene may promote a finish at all.</summary>
+    public bool ActFinishAllowed => Situation is not null
+        ? Situation.FinishAllowed
+        : throw NoSituation("finishAllowed");
+
+    private static DramaConfigurationException NoSituation(string field)
+        => new(
+            "DRAMA-CFG-002",
+            $"SceneBrief field '{field}': the brief carries no ActSituation row. The scene kind is derived per beat and is "
+            + "never defaulted (D-142 spec v2 §1/§2); a plan without one predates the derivation and its prompt must omit "
+            + "the line rather than guess a kind.");
+
     /// <summary>The one-line frame the transcript carries (SCENE-FRAMING DESIGN E.6), and the analyser reads.</summary>
     public string SummaryLine()
         => $"scene {SceneNumber}, environment {EnvironmentId} ({EnvironmentLabel}), opportunity {Opportunity}, "
@@ -146,7 +198,8 @@ public sealed record SceneBrief(
             + (WindowMove is null ? string.Empty : $", window moved: {WindowMove}")
             + (CoverEvent is null ? string.Empty : $", cover event: {CoverEvent}")
             + (RecordingDetail is null ? $", recording {Recording}" : $", recording {Recording} ({RecordingDetail})")
-            + (MaritalRoomRisk ? ", marital-room risk (his door)" : string.Empty);
+            + (MaritalRoomRisk ? ", marital-room risk (his door)" : string.Empty)
+            + (Situation is null ? string.Empty : $", kind {ActKind}, act budget {ActBudget}");
 
     /// <summary>
     /// The SCENE FRAME section, in the writer's language. Two properties are load-bearing and tested: it names nobody who
@@ -223,6 +276,20 @@ public sealed record SceneBrief(
         }
 
         text.AppendLine();
+
+        // D-142 (spec v2 §1/§2): WHAT KIND OF SCENE THIS IS. The kind is derived per beat from journal facts (a cover or a
+        // slip-away, a private place with nobody else in it, the husband in the room, or none of those) and it is what the
+        // contract's act-in-progress rule keys on, so the writer is told it in the same words the rule uses. Omitted only
+        // for a plan written before the derivation existed.
+        if (Situation is not null)
+        {
+            text.Append("The scene kind: ").Append(ActKind).Append(" — ").Append(ActKindPhrase(ActKind)).Append(". ");
+            text.Append(ActFinishAllowed
+                ? "This kind allows " + ActBudget + (ActBudget == 1 ? " act beat" : " act beats")
+                  + " before the matching finish is promoted, and a finish is permitted here."
+                : "This kind allows no act beats and never promotes a finish: contact only, kept in plain sight.");
+            text.AppendLine();
+        }
 
         // NO ENCOUNTER FRAME OUTSIDE AN OPEN SCENE (D-015, 2026-11-28). `SceneNumber > 0` means the pair are already in an
         // encounter. When they are NOT, the encounter half of this frame is a lie about the beat: the audit's prologue
@@ -325,4 +392,19 @@ public sealed record SceneBrief(
 
         return text.ToString().TrimEnd();
     }
+
+    /// <summary>
+    /// D-142 spec v2 §2: the phrase for a scene kind, in the writer's language. These are the SAME four readings the
+    /// derivation names, so the prompt cannot describe a kind the derivation did not reach.
+    /// </summary>
+    private static string ActKindPhrase(string actKind) => actKind switch
+    {
+        "facade" => "her husband is present, so whatever happens happens in front of him",
+        "brief" => "the pair have slipped away, or they are under a cover with the party still going on around them",
+        "private" => "a private place with nobody else in it",
+        "open" => "a public place, no cover, and nobody in particular watching",
+        _ => throw new DramaConfigurationException(
+            "DRAMA-CFG-002",
+            $"SceneBrief field 'actKind': '{actKind}' is not one of facade, brief, private, open."),
+    };
 }

@@ -88,7 +88,7 @@ public sealed class DramaDebugEventsTests
     public void StoryletSelected_IsTheEligibilityReport()
     {
         var report = new EligibilityReport(
-            [new EligibilityCandidate("party.smalltalk", new SortedDictionary<string, string>(StringComparer.Ordinal), true, [], 0.5m, 2m, 0.8m, 1.1m, 0.4m)],
+            [new EligibilityCandidate("party.smalltalk", new SortedDictionary<string, string>(StringComparer.Ordinal), true, [], 0.5m, 2m, 0.8m, 1.1m, 0.4m, [])],
             "party.smalltalk");
         var record = DramaDebugEvents.StoryletSelectedEvent(SessionId, StepId, report);
 

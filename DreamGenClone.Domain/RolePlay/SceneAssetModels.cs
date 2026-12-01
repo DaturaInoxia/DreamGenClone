@@ -666,6 +666,40 @@ public sealed class SceneAsset
     /// </summary>
     public string? DramaAdjacentJson { get; set; }
 
+    /// <summary>
+    /// The place's Drama surfaces as a JSON array (what the body can be put against or on). Null means "not authored";
+    /// a Drama-included place with no authored affordances is a named projection failure, never a default (operator
+    /// ruling B, 2026-11-30: the Asset Manager is the single author of a Drama place).
+    /// </summary>
+    public string? DramaSurfacesJson { get; set; }
+
+    /// <summary>How far the place lets them undress (<c>full</c>/<c>partial</c>/<c>none</c>). Null means "not authored".</summary>
+    public string? DramaUndressLimit { get; set; }
+
+    /// <summary>
+    /// The place's Drama facilities as a JSON array (<c>water</c>, <c>shower</c>, <c>mirror</c>, <c>blind</c>,
+    /// <c>lock</c>). Null means "not authored"; an authored empty list is a place that offers nothing (a corridor).
+    /// </summary>
+    public string? DramaFacilitiesJson { get; set; }
+
+    /// <summary>How far a sound carries (<c>quiet</c>/<c>muffled</c>/<c>carries</c>). Null means "not authored".</summary>
+    public string? DramaSound { get; set; }
+
+    /// <summary>
+    /// Whether someone can come in unannounced. Null means "not authored" (it is a place affordance, not a default);
+    /// false is an authored "no".
+    /// </summary>
+    public bool? DramaWalkIn { get; set; }
+
+    /// <summary>The place's own window band (<c>brief</c>/<c>some</c>/<c>long</c>/<c>open</c>). Null means "not authored".</summary>
+    public string? DramaOpportunity { get; set; }
+
+    /// <summary>
+    /// Whose room this is (<c>husband-wife</c>/<c>other</c>/<c>shared</c>/<c>none</c>). Null means "not authored"; the
+    /// escalation's private relocation ranks places by ownership, so an absent owner is a named projection failure.
+    /// </summary>
+    public string? DramaOwnerRole { get; set; }
+
     public string? SourceApprovalDecisionId { get; set; }
 
     public string? SourceSceneImageId { get; set; }

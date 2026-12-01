@@ -381,9 +381,14 @@ public static class FrameBands
     ];
 
     /// <summary>
-    /// The finish locations that land INSIDE her body (his <c>Creampie</c> and her <c>Inside Her</c>). They are the one
-    /// class the place can refuse as a class: an inside finish in a place with no water and no privacy is the design's
-    /// named case ("an inside finish in a public place", SCENE-FRAMING A.6).
+    /// The finish locations that land INSIDE her body (his <c>Creampie</c> and her <c>Inside Her</c>).
+    /// <para>
+    /// THE AFTERMATH IS PART OF THE EROTICISM (2026-11-30, operator: *"that is part of erotism"*). This class used to be
+    /// refused in a place with no water and privacy &lt; 67, on the argument that there is no way to clean up afterwards.
+    /// That is a taste rule masquerading as a physical one, and it removed the single most charged version of the moment
+    /// — the risky, improvised inside finish in a public place. The place now refuses an inside finish only when NOTHING
+    /// can come off there (<see cref="UndressLimit.None"/>), which is a fact about the room, not about taste.
+    /// </para>
     /// </summary>
     public static readonly IReadOnlyList<string> InsideFinishLocations =
     [
@@ -396,46 +401,36 @@ public static class FrameBands
         "On Pussy", "On Thighs", "On Ass", "On Stomach", "On Back", "On Tits",
     ];
 
-    /// <summary>Whether the place can host a finish location, and why not when it cannot.</summary>
+    /// <summary>
+    /// Whether the place can host a finish location, and why not when it cannot.
+    /// <para>
+    /// THE PLACE ONLY KNOWS ABOUT POSTURE (2026-11-30, operator: *"no reason why needs to be undressed either, can have pants
+    /// down, dress hiked up, i am not seeing the correlation"*). Earlier rules — "an inside finish needs water or privacy",
+    /// then "an inside finish needs her undressed" — were taste and a garment count, not physics: a creampie needs ACCESS,
+    /// and the act that leads to it already has it (pants down, a dress hiked up, nothing taken off). The rule now says only
+    /// what a room can actually refuse: a landing that needs her LYING DOWN needs somewhere to lie. Everything else is the
+    /// act's own doing, her limits, and his.
+    /// </para>
+    /// </summary>
     public static bool HostsFinish(LocationDefinition place, UndressLimit limit, string location, out string? reason)
     {
         ArgumentNullException.ThrowIfNull(place);
         ArgumentException.ThrowIfNullOrWhiteSpace(location);
 
+        _ = limit;     // the undress limit drives the NUDITY clause; it never decides a landing.
+        _ = location;  // no landing is refused here — see the summary below.
+
+        // THE PLACE DOES NOT DECIDE WHERE HE COMES (2026-11-30, operator: *"she could just pull her shirt down and say 'come
+        // on my tits' totally in bounds, i dont want to restrict the creativity"*). Every rule this method used to carry was
+        // a taste or a garment count dressed as physics: water/privacy for an inside finish, "undressed" for one on her skin,
+        // a surface for one on her back. None of them survives the fiction — a shirt pulled down, a skirt hiked up, a wall, a
+        // counter, the floor. What makes a landing plausible is the ACT that leads to it (a mouth, a hand, penetration), her
+        // limits, and his control; the place contributes NUDITY, SOUND and SIGHTLINE to the writer, and nothing to the choice.
         reason = null;
-        if (InsideFinishLocations.Contains(location, StringComparer.Ordinal))
-        {
-            if (limit == UndressLimit.None)
-            {
-                reason = "nothing comes off here";
-                return false;
-            }
-
-            if (!HasAny(place.Facilities, WaterFacilities) && place.Privacy < 67m)
-            {
-                reason = "no water and no privacy to clean up after";
-                return false;
-            }
-
-            return true;
-        }
-
-        if (SkinFinishLocations.Contains(location, StringComparer.Ordinal))
-        {
-            var needed = string.Equals(location, "On Pussy", StringComparison.Ordinal) ? UndressLimit.Full : UndressLimit.Partial;
-            if (limit > needed)
-            {
-                reason = needed == UndressLimit.Full
-                    ? "she would have to be fully undressed"
-                    : "that skin never comes out here";
-                return false;
-            }
-        }
-
         return true;
     }
 
-    private static readonly string[] WaterFacilities = ["water", "shower"];
+
 
     public static bool HasAny(IReadOnlyList<string>? values, IReadOnlyList<string> wanted)
     {

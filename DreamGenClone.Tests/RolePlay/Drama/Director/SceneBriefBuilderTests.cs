@@ -79,11 +79,11 @@ public sealed class SceneBriefBuilderTests
     // ── The four enforceable clauses ────────────────────────────────────────────────────────────────────────
 
     [Fact]
-    public void Clauses_TheHallwayAtAPartyCarriesAllFour()
+    public void Clauses_TheHallwayAtAPartyCarriesItsThree()
     {
-        // undress none + sound carries + critical discretion + a public place with no cover + an inside finish the
-        // willingness model admits and the place forbids. Four independent clauses, each a forbidden phrase the
-        // deterministic verifier's content-word match can fire on.
+        // undress none + sound carries + critical discretion + a public place with no cover. Three independent clauses, each
+        // a forbidden phrase the deterministic verifier's content-word match can fire on. There is NO inside-finish clause
+        // (2026-11-30, operator): the window no longer forbids a landing.
         var brief = Build(Hallway, Party(), Pacing(DramaGranularity.Normal), AdmittedFinishStorylets());
 
         Assert.Equal(
@@ -92,7 +92,6 @@ public sealed class SceneBriefBuilderTests
                 SceneBriefBuilder.NakedClause,
                 SceneBriefBuilder.OverheardClause,
                 SceneBriefBuilder.PlainSightClause,
-                SceneBriefBuilder.InsideFinishClause,
             },
             brief.MustNotClauses);
     }
@@ -113,7 +112,6 @@ public sealed class SceneBriefBuilderTests
         var brief = Build(HotTub, Party(), Pacing(DramaGranularity.Normal), AdmittedFinishStorylets());
 
         Assert.Contains(SceneBriefBuilder.FullyNakedClause, brief.MustNotClauses);
-        Assert.DoesNotContain(SceneBriefBuilder.InsideFinishClause, brief.MustNotClauses);
         Assert.Equal("partial", brief.UndressLimit);
     }
 
@@ -139,16 +137,16 @@ public sealed class SceneBriefBuilderTests
 
     [Fact]
     public void AllowedFinishes_AreTheAdmittedSetIntersectedWithThePlace()
-    {
+        {
         var hallway = Build(Hallway, Party(), Pacing(DramaGranularity.Normal), AdmittedFinishStorylets());
         var hotTub = Build(HotTub, Party(), Pacing(DramaGranularity.Normal), AdmittedFinishStorylets());
 
-        // Grinding (On Thighs) needs bare thighs, so the hallway's undress limit none excludes it; the hot tub's partial
-        // permits it. The inside finish is excluded in the hallway and permitted in the tub.
-        Assert.DoesNotContain("On Thighs", hallway.AllowedFinishes);
+        // THE PLACE ONLY KNOWS ABOUT POSTURE (2026-11-30, operator): a landing on bare skin needs no garment count — pants
+        // down and a dress hiked up are not "undressed" — so the hallway allows the skin landings it used to refuse. Both
+        // places are at a brief window here, so the window (time, not cleanliness) still excludes the inside finish.
+        Assert.Contains("On Thighs", hallway.AllowedFinishes);
         Assert.Contains("On Thighs", hotTub.AllowedFinishes);
-        Assert.DoesNotContain("Creampie", hallway.AllowedFinishes);
-        Assert.Contains("Creampie", hotTub.AllowedFinishes);
+        Assert.Contains("Creampie", hallway.AllowedFinishes);
         Assert.Equal("none", hallway.UndressLimit);
     }
 
@@ -168,7 +166,7 @@ public sealed class SceneBriefBuilderTests
     {
         // A prologue or an ambient beat admits no finish. The brief says so instead of inventing an allowed set, and the
         // place's own ceiling is still on the page (the "what this place could host" half).
-        var brief = Build(GuestRoom, Party(), Pacing(DramaGranularity.Normal), admitted: []);
+        var brief = Build(GuestRoom, Party(), Pacing(DramaGranularity.Normal), admitted: [], finishMoves: []);
 
         Assert.Empty(brief.AllowedActs);
         Assert.Empty(brief.AllowedFinishes);
@@ -344,7 +342,8 @@ public sealed class SceneBriefBuilderTests
         bool concealed = false,
         int beatsCommittedInScene = 0,
         int rung = 3,
-        int sceneNumber = 1)
+        int sceneNumber = 1,
+        IReadOnlyList<FinishMove>? finishMoves = null)
     {
         var setup = Setup(place, [environment]);
         return SceneBriefBuilder.Build(new SceneFrame(
@@ -360,7 +359,17 @@ public sealed class SceneBriefBuilderTests
             BeatsCommittedInScene: beatsCommittedInScene,
             Rung: rung,
             CoverKind: coverKind,
-            PairConcealed: concealed));
+            PairConcealed: concealed,
+            // D-142: the scene kind is a derived, required frame input; this fixture is a public room, so it is `open`.
+            Situation: new ActSituation(ActSituationKind.Open, 0, false, 0),
+            // 2026-11-30 (D-146): the brief now reads the admitted acts/places from the move catalog. The fixture defaults
+            // to the three landings its tests exercise; a test that means "nothing admitted" passes an empty list.
+            FinishMoves: finishMoves ??
+            [
+                new FinishMove("finish-locations", "On Thighs", ["manual", "grinding"], "nothing", 1, false, "him", null, null),
+                new FinishMove("finish-locations", "On Tits", ["manual", "oral", "penetrative", "grinding"], "nothing", 2, false, "him", null, null),
+                new FinishMove("finish-locations", "Creampie", ["penetrative"], "penetration", 3, false, "him", null, null),
+            ]));
     }
 
     private static ScenarioSetup Setup(LocationDefinition place, IReadOnlyList<ScenarioEnvironment> environments)
@@ -428,7 +437,7 @@ public sealed class SceneBriefBuilderTests
     {
         var directory = Path.Combine(TestRepositoryRoot.Find(), "content", "drama", "Storylet");
         var result = new List<StoryletEntry>(3);
-        foreach (var id in new[] { "finish.grinding", "finish.manual.her", "finish.penetrative" })
+        foreach (var id in new[] { "finish.him", "finish.her" })
         {
             var entry = ContentPackFormat.ReadEntry(File.ReadAllText(Path.Combine(directory, id + ".md")));
             var payload = (Storylet)PayloadSchemaValidator.Validate(entry.Kind, entry.EntryId, entry.PayloadJson);

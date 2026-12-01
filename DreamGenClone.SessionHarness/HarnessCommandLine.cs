@@ -22,6 +22,15 @@ internal sealed record V1Command(string SourceDb, string Fixtures, int Samples, 
 internal sealed record ConvertCommand(string SourceDb, string Out)
     : HarnessCommand("convert");
 
+/// <summary>
+/// Rebuilds a content pack's <c>pack.json</c> manifest from the entry files on disk. The pack directory is the union of
+/// the deterministic converter output and authored entries (the act chain, the act situations, the engine fact types),
+/// and the converter's manifest only counts its own output — so after authored entries land, the manifest is rebuilt
+/// from the directory: every entry file is read and validated, and the count/hash use the converter's own recipe.
+/// </summary>
+internal sealed record PackManifestCommand(string Dir, string Version, string? PackId)
+    : HarnessCommand("pack-manifest");
+
 internal sealed record HeadlessCommand(string SourceDb, string Recipe, int Runs, int MaxSteps, ulong Seed)
     : HarnessCommand("headless");
 
@@ -129,6 +138,11 @@ internal static class HarnessCommandLine
           convert Convert legacy rows into the Drama content pack (CP-1, deterministic).
                   --source-db <path>          (required) database to copy
                   --out <dir>                 (required) output content-pack directory
+          pack-manifest
+                  Rebuild a content pack's pack.json from the entry files on disk (use after authored entries land).
+                  --dir <dir>                 (required) content-pack directory
+                  --version <v>               (required) pack version for the manifest
+                  [--pack-id <id>]            optional pack id (read from the existing pack.json when omitted)
           headless Run the pure Drama layers across seeds with no LLM (A-44).
                   --source-db <path>          (required) database to copy
                   --recipe <json>             (required) headless recipe
@@ -185,6 +199,7 @@ internal static class HarnessCommandLine
             "drama" => ParseDrama(rest),
             "drama-create" => ParseDramaCreate(rest),
             "convert" => ParseConvert(rest),
+            "pack-manifest" => ParsePackManifest(rest),
             "headless" => ParseHeadless(rest),
             "legacy" => ParseLegacy(rest),
             "v1" => ParseV1(rest),
@@ -240,6 +255,21 @@ internal static class HarnessCommandLine
         var outDir = Required(map, "out");
 
         return new ConvertCommand(sourceDb, outDir);
+    }
+
+    private static HarnessCommand ParsePackManifest(string[] args)
+    {
+        var map = ParseOptions(args);
+        var dir = Required(map, "dir");
+        var version = Required(map, "version");
+        var packId = Optional(map, "pack-id");
+
+        if (string.IsNullOrWhiteSpace(version))
+        {
+            throw new HarnessUsageException("--version must be a non-empty pack version.");
+        }
+
+        return new PackManifestCommand(dir, version, packId);
     }
 
     private static HarnessCommand ParseDrama(string[] args)

@@ -24,6 +24,24 @@ Steps:
 
 Both options are required; there are no defaults.
 
+## The `pack-manifest` command (2026-11-30, operator ruling B)
+
+Rebuilds a content pack's `pack.json` manifest from the entry files actually on disk. The pack directory is the union
+of the deterministic converter output and authored entries past sessions added directly (the act chain, the act
+situations, the engine fact types); `convert` writes a manifest that only counts its own output, so after authored
+entries land the manifest must be rebuilt from the directory — never hand-edited:
+
+```
+dotnet run --project DreamGenClone.SessionHarness -- pack-manifest \
+    --dir content/drama \
+    --version <v>          # the pack version the manifest claims
+    [--pack-id <id>]       # read from the existing pack.json when omitted
+```
+
+Every entry file is read and format-validated, every payload passes `PayloadSchemaValidator`, duplicate kind+entryId
+pairs fail by name, and the count/hash use `convert`'s own recipe (ordinal-sorted payload hashes, concatenated,
+SHA-256). Bump `ConvertRunner.PackVersion` to the same value when the converter output changed too.
+
 ## CP-1 deterministic converters (T-S2-18)
 
 All converters live in `DreamGenClone.Infrastructure/RolePlay/Drama/Migration/`. They are deterministic: the same

@@ -60,6 +60,19 @@ public static class DramaDebugEvents
     /// <summary>THE CHOOSER (STEP 11): the activity's verdict and the four terms it was scored on.</summary>
     public const string ArenaChoice = "DramaArenaChoice";
 
+    /// <summary>
+    /// D-142 spec v2 §10.10: the act-budget record of one beat — the scene kind, the kind's budget, the acts landed, and
+    /// whether an eligible finish was promoted and exempted from the escalation reservation. The plan carries the same
+    /// record; this is its per-beat line in the debug log.
+    /// </summary>
+    public const string BudgetSpent = "DramaBudgetSpent";
+
+    /// <summary>
+    /// THE ACT CHAIN, STAGE BY STAGE (2026-11-29, operator request): one line per committed beat naming which of the four
+    /// stages — select, draw, verify, record — failed for the act chain, with the act candidates' counts, the reasons they
+    /// were refused, the scene kind and the rung's verdict. Without it every failure looks identical from outside ("no act").
+    /// </summary>
+    public const string ActChain = "DramaActChain";
     /// <summary>One principal agent the cast-off-stage guard named, with the display name the scenario authored.</summary>
     public sealed record OffStageAgent(string AgentId, string DisplayName);
 
@@ -691,8 +704,87 @@ public static class DramaDebugEvents
             new { stepIndex, code, message, stage });
 
     /// <summary><c>{stepIndex, eligibleCount, blocked}</c> when the eligible set is thinner than two candidates.</summary>
-    public static RolePlayDebugEventRecord ThinEligibilityEvent(
+    /// <summary>
+    /// D-142 spec v2 §10.10: <c>{stepIndex, actKind, actBudget, actsLanded, finishPromoted, finishExempted}</c> on every
+    /// beat whose scene kind carries an act budget. A spent budget with no promoted finish is not a failure: the brief
+    /// closes with the return (spec §4).
+    /// </summary>
+    public static RolePlayDebugEventRecord BudgetSpentEvent(
         string sessionId,
+        string stepId,
+        int stepIndex,
+        DreamGenClone.Domain.RolePlay.Drama.Director.BudgetPromotion budget)
+    {
+        ArgumentNullException.ThrowIfNull(budget);
+
+        return Create(
+            sessionId,
+            stepId,
+            BudgetSpent,
+            "Information",
+            actorName: null,
+            modelIdentifier: null,
+            providerName: null,
+            durationMs: null,
+            $"Step {stepIndex}: scene kind {budget.ActKind}, act budget {budget.ActBudget}, {budget.ActsLanded} act(s) "
+            + $"landed — budget {(budget.Spent ? "spent" : "not spent")}, finish promoted={budget.FinishPromoted}, "
+            + $"reservation exempted={budget.FinishExempted}.",
+            new
+            {
+                stepIndex,
+                actKind = budget.ActKind,
+                actBudget = budget.ActBudget,
+                actsLanded = budget.ActsLanded,
+                spent = budget.Spent,
+                finishAllowed = budget.FinishAllowed,
+                finishPromoted = budget.FinishPromoted,
+                finishExempted = budget.FinishExempted,
+            });
+    }
+
+    /// <summary>
+    /// THE ACT CHAIN (2026-11-29): which of the four stages failed for the act chain on this beat, with the evidence. See
+    /// <see cref="DreamGenClone.Domain.RolePlay.Drama.Director.ActChainDiagnostic"/>.
+    /// </summary>
+    public static RolePlayDebugEventRecord ActChainEvent(
+        string sessionId,
+        string stepId,
+        DreamGenClone.Domain.RolePlay.Drama.Director.ActChainDiagnostic diagnostic)
+    {
+        ArgumentNullException.ThrowIfNull(diagnostic);
+
+        return Create(
+            sessionId,
+            stepId,
+            ActChain,
+            "Information",
+            actorName: null,
+            modelIdentifier: null,
+            providerName: null,
+            durationMs: null,
+            $"Step {diagnostic.StepIndex} ({diagnostic.StoryletId}, kind {diagnostic.SceneKind}, scene "
+            + $"{diagnostic.SceneNumber}): acts {diagnostic.ActDrawable}/{diagnostic.ActEligible}/"
+            + $"{diagnostic.ActCandidates} drawable/eligible/candidates, selectedIsAct={diagnostic.SelectedIsAct}, "
+            + $"rungEarned={diagnostic.RungEarned} — first failed stage: {diagnostic.FirstFailedStage}.",
+            new
+            {
+                stepIndex = diagnostic.StepIndex,
+                storyletId = diagnostic.StoryletId,
+                sceneKind = diagnostic.SceneKind,
+                sceneNumber = diagnostic.SceneNumber,
+                actCandidates = diagnostic.ActCandidates,
+                actEligible = diagnostic.ActEligible,
+                actDrawable = diagnostic.ActDrawable,
+                actBlockers = diagnostic.ActBlockers,
+                selectedIsAct = diagnostic.SelectedIsAct,
+                rungEarned = diagnostic.RungEarned,
+                rungWithheldReason = diagnostic.RungWithheldReason,
+                finishStorylet = diagnostic.FinishStorylet,
+                firstFailedStage = diagnostic.FirstFailedStage,
+            });
+    }
+
+    public static RolePlayDebugEventRecord ThinEligibilityEvent(        string sessionId,
         string stepId,
         int stepIndex,
         int eligibleCount,

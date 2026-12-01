@@ -40,6 +40,15 @@ public static class CatalogKinds
 
     /// <summary>S2 (SCENE-FRAMING DESIGN E.1(c)): the pacing table, as a Global content kind beside <c>TempoBounds</c>.</summary>
     public const string PacingBudget = "PacingBudget";
+
+    /// <summary>
+    /// D-142 (spec v2 §1, 2026-11-29): the scene-kind table — four entries (<c>facade</c>, <c>brief</c>,
+    /// <c>private</c>, <c>open</c>), each carrying the act budget the kind allows before a finish is promoted, whether a
+    /// finish may be promoted at all, and the privacy floor the kind needs. A second Global table beside
+    /// <c>PacingBudget</c>; that kind is deliberately untouched (its <c>mode</c> is non-nullable and consumed by the
+    /// brief builder and a content test).
+    /// </summary>
+    public const string ActSituation = "ActSituation";
 }
 
 /// <summary>
@@ -93,6 +102,7 @@ public static class PayloadSchemaValidator
                 CatalogKinds.Vocabulary => Deserialize<Vocabulary>(payloadJson),
                 CatalogKinds.ScenarioSetup => Deserialize<ScenarioSetup>(payloadJson),
                 CatalogKinds.PacingBudget => Deserialize<PacingBudget>(payloadJson),
+                CatalogKinds.ActSituation => Deserialize<ActSituation>(payloadJson),
                 _ => throw Invalid(kind, entryId, null, $"unknown catalog kind '{kind}'."),
             };
         }
@@ -183,6 +193,9 @@ public static class PayloadSchemaValidator
                 break;
             case PacingBudget p:
                 ValidatePacingBudget(kind, entryId, p);
+                break;
+            case ActSituation p:
+                ValidateActSituation(kind, entryId, p);
                 break;
             default:
                 throw Invalid(kind, entryId, null, "payload deserialized to an unexpected type.");
@@ -1302,25 +1315,41 @@ public static class PayloadSchemaValidator
     /// </summary>
     private static void ValidatePlaceAffordances(string kind, string entryId, int index, LocationDefinition location)
     {
-        var prefix = $"locations[{index}]";
+        ValidatePlaceAffordanceSet(
+            $"locations[{index}]",
+            location,
+            (field, reason) => Invalid(kind, entryId, field, reason));
+    }
+
+    /// <summary>
+    /// THE ONE PLACE-AFFORDANCE RULE SET (operator ruling B, 2026-11-30): the six affordances and the owner role are
+    /// required wherever a Drama place comes from - a pack <c>locations[i]</c> entry OR an Asset Manager location node
+    /// projected by <c>DramaLocationsProjector</c> - so the presence and vocabulary rules live here once and every
+    /// source shares them. The caller supplies the diagnostic: the pack validator names the pack entry
+    /// (DRAMA-SEED-001); the projection names the asset node (DRAMA-CFG-002). A defaulted affordance is a place the
+    /// brief silently mis-reads; there is no default.
+    /// </summary>
+    public static void ValidatePlaceAffordanceSet(
+        string prefix,
+        LocationDefinition location,
+        Func<string, string, DramaConfigurationException> invalid)
+    {
         if (location.Surfaces is null)
         {
-            throw Invalid(kind, entryId, $"{prefix}.surfaces", "is required: a place with no surfaces cannot host a body.");
+            throw invalid($"{prefix}.surfaces", "is required: a place with no surfaces cannot host a body.");
         }
 
         if (location.Surfaces.Count == 0)
         {
-            throw Invalid(kind, entryId, $"{prefix}.surfaces", "must name at least one surface.");
+            throw invalid($"{prefix}.surfaces", "must name at least one surface.");
         }
 
-        RequireStringList(kind, entryId, $"{prefix}.surfaces", location.Surfaces);
+        RequireStringListItems($"{prefix}.surfaces", location.Surfaces, invalid);
         for (var i = 0; i < location.Surfaces.Count; i++)
         {
             if (!FrameBands.KnownSurfaces.Contains(location.Surfaces[i], StringComparer.Ordinal))
             {
-                throw Invalid(
-                    kind,
-                    entryId,
+                throw invalid(
                     $"{prefix}.surfaces[{i}]",
                     $"'{location.Surfaces[i]}' is not a known surface ({string.Join(", ", FrameBands.KnownSurfaces)}).");
             }
@@ -1328,9 +1357,7 @@ public static class PayloadSchemaValidator
 
         if (location.Facilities is null)
         {
-            throw Invalid(
-                kind,
-                entryId,
+            throw invalid(
                 $"{prefix}.facilities",
                 "is required: declare an empty list when the place offers nothing (a corridor offers nothing).");
         }
@@ -1339,23 +1366,19 @@ public static class PayloadSchemaValidator
         {
             if (!FrameBands.KnownFacilities.Contains(location.Facilities[i], StringComparer.Ordinal))
             {
-                throw Invalid(
-                    kind,
-                    entryId,
+                throw invalid(
                     $"{prefix}.facilities[{i}]",
                     $"'{location.Facilities[i]}' is not a known facility ({string.Join(", ", FrameBands.KnownFacilities)}).");
             }
         }
 
-        RequireBand<UndressLimit>(kind, entryId, $"{prefix}.undressLimit", location.UndressLimit, FrameBands.TryParseUndress);
-        RequireBand<SoundBand>(kind, entryId, $"{prefix}.sound", location.Sound, FrameBands.TryParseSound);
-        RequireBand<OpportunityBand>(kind, entryId, $"{prefix}.opportunity", location.Opportunity, FrameBands.TryParseOpportunity);
+        RequireBandValue<UndressLimit>($"{prefix}.undressLimit", location.UndressLimit, FrameBands.TryParseUndress, invalid);
+        RequireBandValue<SoundBand>($"{prefix}.sound", location.Sound, FrameBands.TryParseSound, invalid);
+        RequireBandValue<OpportunityBand>($"{prefix}.opportunity", location.Opportunity, FrameBands.TryParseOpportunity, invalid);
 
         if (location.WalkIn is null)
         {
-            throw Invalid(
-                kind,
-                entryId,
+            throw invalid(
                 $"{prefix}.walkIn",
                 "is required: whether someone can come in unannounced is a place affordance, not a default.");
         }
@@ -1365,12 +1388,54 @@ public static class PayloadSchemaValidator
         // absent owner would make the ranking guess.
         if (!AffairPlacement.TryParseOwner(location.OwnerRole, out _))
         {
-            throw Invalid(
-                kind,
-                entryId,
+            throw invalid(
                 $"{prefix}.ownerRole",
                 $"is required and must be one of husband-wife, other, shared, none (found "
                 + $"'{location.OwnerRole ?? "(absent)"}').");
+        }
+    }
+
+    /// <summary>
+    /// The blank-item rule for a required string list, expressed through the caller's diagnostic so the pack path and
+    /// the asset path produce the same reasons with their own codes.
+    /// </summary>
+    private static void RequireStringListItems(
+        string field,
+        IReadOnlyList<string> list,
+        Func<string, string, DramaConfigurationException> invalid)
+    {
+        for (var i = 0; i < list.Count; i++)
+        {
+            if (list[i] is null)
+            {
+                throw invalid($"{field}[{i}]", "is required.");
+            }
+
+            if (string.IsNullOrWhiteSpace(list[i]))
+            {
+                throw invalid($"{field}[{i}]", "must be a non-empty string.");
+            }
+        }
+    }
+
+    /// <summary>The band rule (required, and one of the authored values), through the caller's diagnostic.</summary>
+    private static void RequireBandValue<T>(
+        string field,
+        string? value,
+        BandParser<T> parse,
+        Func<string, string, DramaConfigurationException> invalid)
+        where T : struct, Enum
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            throw invalid(field, "is required: a missing band is a load error, not a default.");
+        }
+
+        if (!parse(value, out _))
+        {
+            throw invalid(
+                field,
+                $"'{value}' is not one of the authored values ({string.Join(", ", Enum.GetNames<T>().Select(n => n.ToLowerInvariant()))}).");
         }
     }
 
@@ -1503,9 +1568,56 @@ public static class PayloadSchemaValidator
         }
     }
 
+    /// <summary>
+    /// D-142 (spec v2 §1/§7): the scene-kind table. Four entries, one per kind; budget bounded to 0..6 (the operator's
+    /// bound: at most six act beats before a finish is promoted), privacy floor 0..100, and the coherence rule that a
+    /// kind which allows no finish cannot carry a budget that would spend acts waiting for one.
+    /// <para>
+    /// Every field is rejected by NAME when missing rather than defaulting: <see cref="ActSituation"/> declares its
+    /// properties required, so a payload without one throws a JsonException that this validator turns into
+    /// <c>DRAMA-SEED-001</c> naming the file and the field. A default here would silently mean "no acts, no finish".
+    /// </para>
+    /// </summary>
+    private static void ValidateActSituation(string kind, string entryId, ActSituation p)
+    {
+        if (!Enum.IsDefined(p.Kind))
+        {
+            throw Invalid(kind, entryId, "kind", $"'{p.Kind}' is not a scene kind (facade, brief, private, open).");
+        }
+
+        var expectedId = ActSituation.EntryIdOf(p.Kind);
+        if (!string.Equals(entryId, expectedId, StringComparison.Ordinal))
+        {
+            throw Invalid(
+                kind,
+                entryId,
+                "kind",
+                $"'{p.Kind}' must be the entry '{expectedId}': the table is read by kind, so the id and the kind cannot disagree.");
+        }
+
+        if (p.ActBudget < 0 || p.ActBudget > 6)
+        {
+            throw Invalid(kind, entryId, "actBudget", $"{p.ActBudget} is outside 0..6 (the scene allows at most six act beats).");
+        }
+
+        if (p.PrivacyFloor < 0 || p.PrivacyFloor > 100)
+        {
+            throw Invalid(kind, entryId, "privacyFloor", $"{p.PrivacyFloor} is outside 0..100 (privacy is a 0-100 dimension).");
+        }
+
+        if (p.FinishAllowed && p.ActBudget < 1)
+        {
+            throw Invalid(
+                kind,
+                entryId,
+                "finishAllowed",
+                "requires actBudget >= 1: a finish needs the matching act's rung, and an act budget of 0 means no act is "
+                + "ever recorded in this kind of scene, so the promoted finish could never be eligible.");
+        }
+    }
+
     private delegate bool BandParser<T>(string? value, out T parsed)
         where T : struct, Enum;
-
     private static void RequireBand<T>(string kind, string entryId, string field, string? value, BandParser<T> parse)
         where T : struct, Enum
     {

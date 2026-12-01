@@ -189,6 +189,10 @@ public sealed class ThemeLivenessTests
         Assert.False(excludedInterruption.Eligible);
         Assert.Contains(ThemeArc.ReservedFailure("exhibitionism"), excludedInterruption.Failed);
         Assert.DoesNotContain(StoryletSelector.EscalationReservedFailure, excludedInterruption.Failed);
+        // 2026-11-29 (session 368f2886): INSIDE an open scene the theme reservation keeps the ladder out, as this test has
+        // always asserted. The night's starvation was the BOOTSTRAP: with no scene open the same exclusion fired every beat
+        // and the ladder could never play the act that opens one (40 beats, zero acts, so no finish). The exemption is
+        // therefore scoped to "no scene open" (`EscalationIsNeverExcludedTests`), and this in-scene precedence is unchanged.
         Assert.False(reserved.Report.Candidates.Single(candidate => candidate.StoryletId == EscalationBeat).Eligible);
 
         // Control: the same live theme, same cadence — but with no act in the pool the theme reservation is `open`, so the

@@ -162,8 +162,9 @@ public interface ISceneAssetRepository
 
     /// <summary>
     /// Writes the explicit Drama-location metadata for one asset (Drama location bridge): inclusion, stable Drama id,
-    /// 0–100 privacy and a JSON array of adjacent Drama ids. A narrow UPDATE, so an operator's Drama values are not
-    /// erased by an unrelated asset save.
+    /// 0–100 privacy, a JSON array of adjacent Drama ids and — since operator ruling B (2026-11-30) — the six place
+    /// affordances and the owner role, which make the asset row the single author of a Drama place. A narrow UPDATE,
+    /// so an operator's Drama values are not erased by an unrelated asset save.
     /// </summary>
     Task SetDramaLocationMetadataAsync(
         string assetId,
@@ -171,6 +172,13 @@ public interface ISceneAssetRepository
         string? dramaLocationId,
         int? dramaPrivacy,
         string? dramaAdjacentJson,
+        string? dramaSurfacesJson,
+        string? dramaUndressLimit,
+        string? dramaFacilitiesJson,
+        string? dramaSound,
+        bool? dramaWalkIn,
+        string? dramaOpportunity,
+        string? dramaOwnerRole,
         CancellationToken cancellationToken = default)
         => throw new NotSupportedException(
             $"'{nameof(SetDramaLocationMetadataAsync)}' is not implemented by {GetType().Name}, so this asset's Drama metadata cannot be saved.");
