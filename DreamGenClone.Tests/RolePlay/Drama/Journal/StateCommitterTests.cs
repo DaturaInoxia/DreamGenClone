@@ -386,6 +386,54 @@ public sealed class StateCommitterTests
                 DramaFixtures.Outcome("resist"),
             ]);
 
+    /// <summary>
+    /// D-124 / D-090 (C3, 2026-12-01): the extraction is a MODEL, so a prose claim may not write a stance the night has
+    /// already moved past. The measured b8141d12 flip (refuses → unaware with no beat in between) is refused by name, the
+    /// prior stance stands, and the step commits — the same per-fact-claim shape as the unknown-agent rejection.
+    /// </summary>
+    [Fact]
+    public void Commit_RefusesAProseStanceThatMovesTheNightBackwards()
+    {
+        var prior = DramaFixtures.MakeFact(
+            "stance-1", "husband-stance", 1200, ("a", "ken"), ("b", "becky"), ("stance", "suspects"));
+        var regression = DramaFixtures.MakeFact(
+            "stance-2", "husband-stance", 1200, ("a", "ken"), ("b", "becky"), ("stance", "unaware"));
+
+        var result = Commit(
+            state: DramaFixtures.State(facts: [prior]),
+            factTypes: [HusbandStanceFactType(), IntimacyStepFactType()],
+            proseFacts: [regression]);
+
+        var rejection = Assert.Single(result.FactRejections);
+        Assert.Equal(HusbandStance.Code, rejection.Code);
+        Assert.Equal("unaware", rejection.Value);
+        Assert.DoesNotContain(result.NewFacts, fact => fact.FactId == "stance-2");
+        Assert.Contains(result.Steps, step => step.Stage == "extract-rejected" && step.Detail == HusbandStance.Code);
+        Assert.Equal("suspects", HusbandStance.Current(result.State.Facts));
+    }
+
+    /// <summary>A prose stance that moves the night FORWARD is a legitimate change and commits like any other fact.</summary>
+    [Fact]
+    public void Commit_KeepsAProseStanceThatMovesForward()
+    {
+        var prior = DramaFixtures.MakeFact(
+            "stance-1", "husband-stance", 1200, ("a", "ken"), ("b", "becky"), ("stance", "unaware"));
+        var advance = DramaFixtures.MakeFact(
+            "stance-2", "husband-stance", 1200, ("a", "ken"), ("b", "becky"), ("stance", "suspects"));
+
+        var result = Commit(
+            state: DramaFixtures.State(facts: [prior]),
+            factTypes: [HusbandStanceFactType(), IntimacyStepFactType()],
+            proseFacts: [advance]);
+
+        Assert.Empty(result.FactRejections);
+        Assert.Contains(result.NewFacts, fact => fact.FactId == "stance-2");
+        Assert.Equal("suspects", HusbandStance.Current(result.State.Facts));
+    }
+
+    private static FactTypeEntry HusbandStanceFactType()
+        => DramaFixtures.MakeFactType("husband-stance");
+
     private static FactTypeEntry IntimacyStepFactType()
         => DramaFixtures.MakeFactType(
             "intimacy-step",

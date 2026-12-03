@@ -154,7 +154,10 @@ public static class AwakeningActConverter
         string StopCondition,
         IntensityBand Band);
 
-    /// <summary>The five acts. Eligibility is the committed facts and the dimensions; the order is the ladder, not a sequence.</summary>
+    /// <summary>
+    /// The five acts, plus EROTIC-ARC PHASE 3's four opposed registers of the two that are about her asking and
+    /// directing. Eligibility is the committed facts and the dimensions; the order is the ladder, not a sequence.
+    /// </summary>
     internal static readonly IReadOnlyList<ActSpec> Acts =
     [
         // ── rung 1: she initiates rather than allows ────────────────────────────────────────────────────────────
@@ -313,9 +316,138 @@ public static class AwakeningActConverter
             ],
             "Stop when he has come by her direction and both of them have felt it land.",
             new IntensityBand(3, 4)),
+
+        // ── EROTIC-ARC PHASE 3 (2026-12-02, EROTIC-ARC-PLAN §8 D2): the opposed registers ────────────────────────────
+        // `awaken.asks-for-it` and `awaken.directs-him` were each priced on her need.climax, so her appetite decided how
+        // likely the rung was and nothing decided WHY she said it: `ashamed` (she asks and hears herself asking) versus
+        // `certain` (she asks because it is hers to ask for); `tender` (she directs him for him, as care) versus
+        // `commanding` (she directs him because she is the one deciding). Same act, same gate (the base's own committed
+        // record still closes the pivot), same band and tags; only the reading, one state delta and the register's
+        // contract sentence differ.
+        new("asks-for-it.ashamed",
+            "She asks for what she wants, and hears herself",
+            "She says what she wants done to her — and hears her own voice doing it. The ashamed register: her guilt and "
+            + "her conscience are the reason the words cost her, and she almost takes them back.",
+            "agent(wife).need.climax >= 34"
+                + " and exists(fact('initiative-taken', {a: wife, b: other, what: 'first-move'}))"
+                + " and not exists(fact('initiative-taken', {a: wife, b: other, what: 'asks-for-her'}))",
+            "clamp(6 + 22 * (agent(wife).affect.guilt / 100)"
+                + " + 14 * (agent(wife).disposition.conscience / 100), 0, 40)",
+            "agent(wife).affect.guilt",
+            [
+                "fact('initiative-taken', {a: wife, b: other, what: 'asks-for-her'}, channel: 'Public')",
+                "add(agent(wife).affect.confidence, 2)",
+                "add(agent(wife).affect.arousal, 2)",
+                // The register is a state, not a label: asking for it against her own conscience leaves the guilt behind.
+                "add(agent(wife).affect.guilt, 1)",
+            ],
+            "She asks for it in words — what she wants, where, how long — and the register is ashamed: she hears her own "
+            + "voice saying it and the words cost her, and she almost takes them back when he hears. Not a hint and not "
+            + "a request for permission; the thing itself, said badly, and she does not withdraw it.",
+            [
+                "him guessing instead of her asking",
+                "undressing",
+                "a full sexual act",
+                "any group or third person",
+            ],
+            "Stop when the words are out and he has heard them.",
+            new IntensityBand(2, 3)),
+
+        new("asks-for-it.certain",
+            "She asks for what she wants, because it is hers to ask",
+            "She says what she wants done to her — plainly, and without apology. The certain register: her self-regard "
+            + "and her assertiveness are the reason the asking is not a confession.",
+            "agent(wife).need.climax >= 34"
+                + " and exists(fact('initiative-taken', {a: wife, b: other, what: 'first-move'}))"
+                + " and not exists(fact('initiative-taken', {a: wife, b: other, what: 'asks-for-her'}))",
+            "clamp(6 + 22 * (agent(wife).disposition.selfRegard / 100)"
+                + " + 14 * (agent(wife).disposition.assertiveness / 100), 0, 40)",
+            "agent(wife).disposition.selfRegard",
+            [
+                "fact('initiative-taken', {a: wife, b: other, what: 'asks-for-her'}, channel: 'Public')",
+                "add(agent(wife).affect.confidence, 2)",
+                "add(agent(wife).affect.arousal, 2)",
+                // The register is a state, not a label: asking for it and being answered is proof of the ground she stands on.
+                "add(agent(wife).affect.confidence, 1)",
+            ],
+            "She asks for it in words — what she wants, where, how long — and the register is certain: it is hers to ask "
+            + "for, and she says it as a thing she expects to be answered. Not a hint and not a request for permission: "
+            + "the thing itself, plainly, and she waits for him to do it.",
+            [
+                "him guessing instead of her asking",
+                "undressing",
+                "a full sexual act",
+                "any group or third person",
+            ],
+            "Stop when the words are out and he has heard them.",
+            new IntensityBand(2, 3)),
+
+        new("directs-him.tender",
+            "She directs him to come, for him",
+            "She tells him: now, like this, for me — and the directing is care. The tender register: her warmth and what "
+            + "she wants from him are the reason she is running the ending for both of them.",
+            "agent(wife).need.climax >= 50"
+                + " and (exists(fact('initiative-taken', {a: wife, b: other, what: 'asks-for-her'}))"
+                + " or exists(fact('initiative-taken', {a: wife, b: other, what: 'offers-to-give'}))"
+                + " or exists(fact('initiative-taken', {a: wife, b: other, what: 'stranger'})))"
+                + " and " + EncounterUnderWayInScene
+                + " and not exists(fact('shared-pleasure', {a: wife, b: other}))",
+            "clamp(6 + 22 * (agent(wife).disposition.warmth / 100)"
+                + " + 14 * (agent(wife).need.intimacy / 100), 0, 42)",
+            "agent(wife).disposition.warmth",
+            [
+                "fact('shared-pleasure', {a: wife, b: other}, channel: 'Public')",
+                "add(agent(wife).affect.confidence, 3)",
+                "add(agent(other).affect.thrill, 2)",
+                // The register is a state, not a label: being the one who gives him the ending brings her closer to him.
+                "add(agent(wife).need.intimacy, 1)",
+            ],
+            "She directs it — now, like this, for me — and the register is tender: the commands are care, she watches his "
+            + "face for what he needs, and she is giving him the ending as much as taking hers. The encounter ends with "
+            + "both of them feeling it, and she does not look away from what she asked for.",
+            [
+                "him deciding when it ends",
+                "any group or third person",
+                "her husband in the room",
+                "a fade before either of them feels it",
+            ],
+            "Stop when he has come by her direction and both of them have felt it land.",
+            new IntensityBand(3, 4)),
+
+        new("directs-him.commanding",
+            "She directs him to come, because she is the one deciding",
+            "She tells him: now, like this, for me — and the directing is command. The commanding register: her "
+            + "self-regard and her manipulativeness are the reason the encounter ends when she says it does.",
+            "agent(wife).need.climax >= 50"
+                + " and (exists(fact('initiative-taken', {a: wife, b: other, what: 'asks-for-her'}))"
+                + " or exists(fact('initiative-taken', {a: wife, b: other, what: 'offers-to-give'}))"
+                + " or exists(fact('initiative-taken', {a: wife, b: other, what: 'stranger'})))"
+                + " and " + EncounterUnderWayInScene
+                + " and not exists(fact('shared-pleasure', {a: wife, b: other}))",
+            "clamp(6 + 22 * (agent(wife).disposition.selfRegard / 100)"
+                + " + 14 * (agent(wife).disposition.manipulativeness / 100), 0, 42)",
+            "agent(wife).disposition.selfRegard",
+            [
+                "fact('shared-pleasure', {a: wife, b: other}, channel: 'Public')",
+                "add(agent(wife).affect.confidence, 3)",
+                "add(agent(other).affect.thrill, 2)",
+                // The register is a state, not a label: being obeyed is its own charge.
+                "add(agent(wife).disposition.selfRegard, 1)",
+            ],
+            "She directs it — now, like this, for me — and the register is commanding: it is an order, and she watches "
+            + "him obey it. The encounter ends when she says it does, and she is the one who decides what he is allowed "
+            + "to do on the way there. Both of them feel it land, and she does not pretend she was not the one holding it.",
+            [
+                "him deciding when it ends",
+                "any group or third person",
+                "her husband in the room",
+                "a fade before either of them feels it",
+            ],
+            "Stop when he has come by her direction and both of them have felt it land.",
+            new IntensityBand(3, 4)),
     ];
 
-    /// <summary>Every entry this converter contributes: the two fact types, then the five acts.</summary>
+    /// <summary>Every entry this converter contributes: the two fact types, then the nine acts.</summary>
     public static IReadOnlyList<ContentPackEntry> Convert()
     {
         var entries = new List<ContentPackEntry>(Facts.Count + Acts.Count);

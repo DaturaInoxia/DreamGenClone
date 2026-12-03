@@ -324,6 +324,20 @@ public static class StateCommitter
             {
                 Args = FactArgs.RequireAll(fact.Args, fact.FactTypeId, "extraction"),
             };
+
+            // D-124 / D-090 (C3, 2026-12-01): a PROSE-EXTRACTED stance may not move the night backwards. The extraction is
+            // a model and can write a stance the night has already passed (the measured b8141d12 flip: refuses -> unaware
+            // with no beat in between). The beat's OWN authored stance effect was absorbed above and is never filtered -
+            // a beat that changes the stance is exactly what D-124 asks for. Same shape as the unknown-agent rejection:
+            // the CLAIM is refused by name, the prose stands, and the step continues.
+            var stanceRejection = StanceRegression(typed, input.State, newFacts);
+            if (stanceRejection is not null)
+            {
+                rejectedFacts.Add(stanceRejection);
+                steps.Add(new CommitStep("extract-rejected", stanceRejection.Code));
+                continue;
+            }
+
             newFacts.Add(typed);
             steps.Add(new CommitStep("extract", typed.FactId));
         }
@@ -1542,6 +1556,38 @@ public static class StateCommitter
     /// the commit boundary's guarantee that an extraction claim about a character who does not exist is a refused FACT,
     /// never a dead step (session 840bd051 step 17).
     /// </summary>
+    /// <summary>
+    /// D-124 / D-090 (C3): a PROSE-EXTRACTED <c>husband-stance</c> claim that would move the night backwards is refused by
+    /// name (the same per-fact-claim shape as the unknown-agent rejection). The current value is the newest stance among
+    /// the committed facts plus this step's own effect facts and kept claims, so a beat that changes the stance forward in
+    /// its own effects is the new reference. A beat's own authored stance effect is never passed through here.
+    /// </summary>
+    private static FactRejection? StanceRegression(Fact fact, DramaState state, IReadOnlyList<Fact> alreadyAdded)
+    {
+        if (!string.Equals(fact.FactTypeId, HusbandStance.FactType, StringComparison.Ordinal)
+            || !fact.Args.TryGetValue("stance", out var value)
+            || value is not string proposed)
+        {
+            return null;
+        }
+
+        var current = HusbandStance.Current(state.Facts.Concat(alreadyAdded));
+        if (!HusbandStance.Regresses(current, proposed))
+        {
+            return null;
+        }
+
+        return new FactRejection(
+            HusbandStance.Code,
+            fact.FactId,
+            fact.FactTypeId,
+            "stance",
+            proposed,
+            $"the night already records stance '{current}', so '{proposed}' would move it backwards (D-124: a stance may "
+            + "change only forward, and only through the beat that shows the change). The claim was refused and nothing "
+            + "moved; the step commits.");
+    }
+
     private static FactRejection? UnknownAgentArgument(Fact fact, CommitInput input)
     {
         for (var i = 0; i < input.FactTypes.Count; i++)

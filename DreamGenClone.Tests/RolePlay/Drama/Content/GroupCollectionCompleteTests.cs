@@ -367,7 +367,9 @@ public sealed class GroupCollectionCompleteTests
     public void LevelProofE_CollectionActsWorkWithoutAnyGroupScene_TwoMenSeparateBeats()
     {
         var collection = CollectionActs();
-        Assert.Equal(6, collection.Count);
+        // EROTIC-ARC PHASE 3 (2026-12-02): the two collection pivots' four register rows are collection acts too — the
+        // same shape (two lovers, separate beats, no group scene), the same committed facts.
+        Assert.Equal(10, collection.Count);
 
         foreach (var entry in collection)
         {
@@ -492,8 +494,10 @@ public sealed class GroupCollectionCompleteTests
         var collection = CollectionActs();
 
         // The group family: the five named acts (she takes two, she directs them, she is between them, she watches
-        // them, the after) plus the gather that makes the group reachable and the husband's two state modes.
-        Assert.Equal(8, group.Count);
+        // them, the after) plus the gather that makes the group reachable, the husband's two state modes and — EROTIC-ARC
+        // PHASE 3 (2026-12-02) — the six opposed register rows of the three group pivots (directs-them.dominant/yielding,
+        // takes-two.bold/swept, gathers-them.hungry/hesitant).
+        Assert.Equal(14, group.Count);
         string[] core =
         [
             "group.takes-two", "group.directs-them", "group.between-them", "group.watches-them", "group.after",
@@ -527,7 +531,9 @@ public sealed class GroupCollectionCompleteTests
         Assert.Equal(core.Length, whats.Distinct(StringComparer.Ordinal).Count());
 
         // The collection family: six acts, each with its own record, and the chain facts are read outside their writer.
-        Assert.Equal(6, collection.Count);
+        // EROTIC-ARC PHASE 3 (2026-12-02) adds the four opposed register rows of the two collection pivots
+        // (keeps-them-apart.practised/guilty, plays-them.cruel/playful), so it is ten.
+        Assert.Equal(10, collection.Count);
         Assert.Contains(collection, entry => entry.Id == "collect.sees-one-then-the-other");
         Assert.Contains(collection, entry => entry.Id == "collect.keeps-them-apart");
         Assert.Contains(collection, entry => entry.Id == "collect.one-finds-out");
@@ -560,6 +566,70 @@ public sealed class GroupCollectionCompleteTests
             Assert.Null(entry.Payload.Arena);
             Assert.DoesNotContain("world.clock", entry.Payload.Preconditions, StringComparison.Ordinal);
             Assert.DoesNotContain("theme-step", entry.Payload.Preconditions, StringComparison.Ordinal);
+        }
+    }
+
+    // ── EROTIC-ARC PHASE 3: the group and collection pivots' opposed registers ─────────────────────────────────────
+
+    /// <summary>
+    /// The group and collection pivots' register rows are ALTERNATIVES for the same moment, not a ladder. Each register
+    /// row is its base act's whole beat — the exact same precondition (so the same presence, the same
+    /// three-in-the-room requirement and the D-044 acceptance gate wherever the base carries them), the same committed
+    /// fact(s), the same roles/group shape and participants, the same tags — with its own interest and one state delta.
+    /// Because the committed fact is the base's, the base's existence guard spends the whole pivot once any of the rows
+    /// has fired, and every downstream read is unchanged.
+    /// </summary>
+    [Fact]
+    public void TheGroupAndCollectionPivots_HaveOpposedRegistersThatAreAlternativesForTheSameMoment()
+    {
+        foreach (var (pivot, registers) in new[]
+                 {
+                     ("group.directs-them", new[] { "dominant", "yielding" }),
+                     ("group.takes-two", new[] { "bold", "swept" }),
+                     ("group.gathers-them", new[] { "hungry", "hesitant" }),
+                     ("collect.keeps-them-apart", new[] { "practised", "guilty" }),
+                     ("collect.plays-them", new[] { "cruel", "playful" }),
+                 })
+        {
+            var baseAct = Act(pivot);
+            var baseFacts = baseAct.Effects
+                .Where(effect => effect.Contains("fact(", StringComparison.Ordinal))
+                .ToList();
+            Assert.NotEmpty(baseFacts);
+
+            foreach (var register in registers)
+            {
+                var id = pivot + "." + register;
+                Assert.True(
+                    File.Exists(Path.Combine(TestRepositoryRoot.Find(), "content", "drama", "Storylet", id + ".md")),
+                    $"no register row '{id}'.");
+                var payload = Act(id);
+
+                // Same moment: the base's ENTIRE precondition — presence, three-in-the-room, the D-044 acceptance gate
+                // wherever the base carries it, and the committed `what` — is unchanged on the register row.
+                Assert.Equal(baseAct.Preconditions, payload.Preconditions);
+
+                // Same committed fact(s): every fact the base writes, the register writes too, so the base's existence
+                // guard spends the whole pivot and every downstream read is the same. One register state delta is added.
+                foreach (var fact in baseFacts)
+                {
+                    Assert.Contains(fact, payload.Effects);
+                }
+
+                Assert.Equal(baseAct.Effects.Count + 1, payload.Effects.Count);
+
+                // Same act shape and family tags; the group declaration and its participants are the base's.
+                Assert.Equal(baseAct.Tags, payload.Tags);
+                Assert.Equal(baseAct.GroupScene, payload.GroupScene);
+                Assert.Equal(baseAct.GroupParticipants ?? [], payload.GroupParticipants ?? []);
+
+                // The register is priced on its own dims and named in the contract, so the page shows HOW she does it.
+                Assert.NotEqual(baseAct.Interest, payload.Interest);
+                Assert.Contains(
+                    "The register is " + register + ": ",
+                    string.Join(" ", payload.Contract.MustInclude),
+                    StringComparison.Ordinal);
+            }
         }
     }
 
@@ -843,7 +913,7 @@ public sealed class GroupCollectionCompleteTests
             42UL,
             0,
             0,
-            PartyScenario().Locations);
+            PartySetupFixture.LocationDefinitions());
         return StoryletSelector.TrySelect(request);
     }
 
@@ -898,7 +968,10 @@ public sealed class GroupCollectionCompleteTests
         decimal encouragement,
         decimal humiliation,
         string husbandLocation,
-        bool includeAcceptance = true)
+        bool includeAcceptance = true,
+        // D-156 (2026-12-01): the group is the other man's to accept too. The proofs describe the HUSBAND's numbers,
+        // so the state carries his answered proposition by default; the third-man gate itself is proved in StagOfferTests.
+        bool offerAnswered = true)
     {
         var state = new FakeCelState();
         state.SetPresence(Wife, LivingRoom);
@@ -929,6 +1002,14 @@ public sealed class GroupCollectionCompleteTests
                 Args([("a", Husband), ("b", Wife)]),
                 clockMinute: 10);
         }
+        // D-156: his answered proposition - the other man's own yes, without which the group act may not fire.
+        if (offerAnswered)
+        {
+            state.AddFact(
+                "offer-answered",
+                Args([("a", Dean), ("b", Wife), ("c", Husband), ("answer", "accepted")]),
+                clockMinute: 20);
+        }
         // The group family is a scene SHAPE: one of the four themes that can escalate into a group must be live.
         state.AddFact(
             "theme-ignited",
@@ -949,7 +1030,8 @@ public sealed class GroupCollectionCompleteTests
         var joins = Act("group.husband-joins");
 
         Assert.Contains("accepted", joins.Preconditions, StringComparison.Ordinal);
-        Assert.Contains(joins.Effects, effect => effect.Contains("consensual-contact", StringComparison.Ordinal));
+        // The group act records its own crossing - both men named - rather than a generic consensual-contact fact.
+        Assert.Contains(joins.Effects, effect => effect.Contains("group-act", StringComparison.Ordinal));
 
         // With the decision, his numbers make him the participant.
         var decided = StageState(compersion: 70m, encouragement: 50m, humiliation: 20m, husbandLocation: LivingRoom);

@@ -45,6 +45,26 @@ public sealed record SceneSelectionContext(bool IsOpen, bool PairTogether, bool 
     public int LadderDepth { get; init; }
 
     /// <summary>
+    /// D-158 (2026-12-01): the reason the pair's LAST scene closed (<c>separation</c>, <c>declared</c>, <c>interruption</c>,
+    /// <c>satiety</c>), or null when no scene has closed. The opening gate carries the encounter's floor only across a
+    /// <c>declared</c> close — a separation or an interruption is a real end, and a new encounter may start over.
+    /// </summary>
+    public string? LastCloseReason { get; init; }
+
+    /// <summary>D-158: the deepest code the pair's last closed scene recorded, or null when it recorded none.</summary>
+    public string? LastClosedAnchorCode { get; init; }
+
+    /// <summary>
+    /// D-158 (a): beats since HIS newest finish (the same <c>state.StepIndex - fact.StepIndex</c> the finish renderer's own
+    /// refractory reads), or null when no finish names the pair. The selector compares it with
+    /// <see cref="FinishRefractory.BeatsOf"/>.
+    /// </summary>
+    public decimal? BeatsSinceHisFinish { get; init; }
+
+    /// <summary>D-158 (a): the man whose finish set the refractory (the finish fact's <c>a</c>), or null.</summary>
+    public string? FinishedOtherId { get; init; }
+
+    /// <summary>
     /// The finishes the OPEN scene has already committed (2026-11-21 night). The variation rule reads this list to keep
     /// the same finish variant from repeating while another admitted variant is available; an empty list is the rule's
     /// no-op, so a caller that does not assemble one (a fixture, a preview) is never silently different.
@@ -182,13 +202,136 @@ public sealed record SceneSelectionContext(bool IsOpen, bool PairTogether, bool 
             ladderDepth = LadderDepthOf(facts, pair.SceneNumber);
         }
 
+        // D-158 (2026-12-01): what the beat that OPENS the next scene must remember from the one that just closed — the
+        // close reason (a declared close keeps the encounter's floor; a separation or interruption resets it), the deepest
+        // code the closed scene reached, and the beats since his finish (the finish renderer's own refractory, applied to
+        // the act that would start the next encounter).
+        string? lastCloseReason = null;
+        string? lastClosedAnchorCode = null;
+        decimal? beatsSinceHisFinish = null;
+        string? finishedOtherId = null;
+        if (!pair.IsOpen && pair.SceneNumber > 0)
+        {
+            lastCloseReason = LastCloseReasonOf(facts, wife.AgentId, other.AgentId, pair.SceneNumber);
+            lastClosedAnchorCode = DeepestCodeOf(facts, pair.SceneNumber);
+            if (NewestFinishOf(facts, wife.AgentId, other.AgentId) is { } newestFinish)
+            {
+                beatsSinceHisFinish = Math.Max(0, head - newestFinish.StepIndex);
+                finishedOtherId = newestFinish.Args.TryGetValue("a", out var who) && who is string id ? id : null;
+            }
+        }
+
         return new SceneSelectionContext(pair.IsOpen, together, gap)
         {
             Finishes = finishes,
             SceneNumber = sceneNumber,
             BeatsInScene = beatsInScene,
             LadderDepth = ladderDepth,
+            LastCloseReason = lastCloseReason,
+            LastClosedAnchorCode = lastClosedAnchorCode,
+            BeatsSinceHisFinish = beatsSinceHisFinish,
+            FinishedOtherId = finishedOtherId,
         };
+    }
+
+    /// <summary>D-158: a fact's scene stamp, or null when it has none.</summary>
+    private static int? SceneNumberOf(Fact fact)
+        => fact.Args.TryGetValue("scene", out var value)
+            && decimal.TryParse(Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture), out var scene)
+                ? (int)scene
+                : null;
+
+    /// <summary>D-158: true when the finish is HIS (its <c>a</c> is not the wife).</summary>
+    private static bool IsHisFinish(Fact fact, string wifeId)
+        => !(fact.Args.TryGetValue("a", out var who) && who is string id && string.Equals(id, wifeId, StringComparison.Ordinal));
+
+    /// <summary>D-158: the newest close reason recorded for the pair's scene, or null.</summary>
+    private static string? LastCloseReasonOf(IReadOnlyList<Fact> facts, string a, string b, int sceneNumber)
+    {
+        Fact? newest = null;
+        foreach (var fact in facts)
+        {
+            if (!string.Equals(fact.FactTypeId, SceneBoundary.CloseFactType, StringComparison.Ordinal)
+                || SceneNumberOf(fact) != sceneNumber
+                || !NamesPair(fact, a, b))
+            {
+                continue;
+            }
+
+            if (newest is null || fact.StepIndex >= newest.StepIndex)
+            {
+                newest = fact;
+            }
+        }
+
+        return newest is not null
+            && newest.Args.TryGetValue("reason", out var reason)
+            && reason is string text
+                ? text
+                : null;
+    }
+
+    /// <summary>D-158: the deepest code the pair's scene recorded, or null when it recorded none.</summary>
+    private static string? DeepestCodeOf(IReadOnlyList<Fact> facts, int sceneNumber)
+    {
+        string? anchor = null;
+        var best = -1;
+        foreach (var fact in facts)
+        {
+            if (!string.Equals(fact.FactTypeId, SceneBoundary.IntimacyStepFactType, StringComparison.Ordinal)
+                || SceneNumberOf(fact) != sceneNumber
+                || !fact.Args.TryGetValue("code", out var value)
+                || value is not string code)
+            {
+                continue;
+            }
+
+            var index = ActRungs.IndexOf(code);
+            if (index > best)
+            {
+                best = index;
+                anchor = code;
+            }
+        }
+
+        return anchor;
+    }
+
+    /// <summary>D-158: the newest HIS finish naming the pair, or null.</summary>
+    private static Fact? NewestFinishOf(IReadOnlyList<Fact> facts, string wifeId, string otherId)
+    {
+        Fact? newest = null;
+        foreach (var fact in facts)
+        {
+            if (!string.Equals(fact.FactTypeId, SceneBoundary.FinishFactType, StringComparison.Ordinal)
+                || !NamesPair(fact, wifeId, otherId)
+                || !IsHisFinish(fact, wifeId))
+            {
+                continue;
+            }
+
+            if (newest is null || fact.StepIndex > newest.StepIndex)
+            {
+                newest = fact;
+            }
+        }
+
+        return newest;
+    }
+
+    /// <summary>True when the fact's <c>a</c>/<c>b</c> are exactly this pair (either order).</summary>
+    private static bool NamesPair(Fact fact, string a, string b)
+    {
+        if (!fact.Args.TryGetValue("a", out var first)
+            || !fact.Args.TryGetValue("b", out var second)
+            || first is not string x
+            || second is not string y)
+        {
+            return false;
+        }
+
+        return (string.Equals(x, a, StringComparison.Ordinal) && string.Equals(y, b, StringComparison.Ordinal))
+            || (string.Equals(x, b, StringComparison.Ordinal) && string.Equals(y, a, StringComparison.Ordinal));
     }
 
     /// <summary>
@@ -4089,6 +4232,46 @@ public static class StoryletSelector
     /// D-122 change 5: reads this scene's recorded rungs and hands the decision to <see cref="LadderPolicy"/> (which is unit-tested
     /// on its own, so the monotonic rule cannot drift from the selector).
     /// </summary>
+    /// <summary>
+    /// D-158 (2026-12-01, operator ruling (c)): the rule for a beat that would OPEN the next scene.
+    /// <para>
+    /// (a) REFRACTORY: inside the window after HIS finish (the same recovery-derived clamp the finish renderer carries) no
+    /// escalation beat may start a new encounter; the night plays an aftermath or an ordinary beat instead.
+    /// </para>
+    /// <para>
+    /// (b) FLOOR: when the pair's last scene closed as <c>declared</c> while they stay together (her refusal, a beat's own
+    /// stop point — not a separation), the new encounter may start at or above the deepest code that scene reached. Without
+    /// it a scene could reopen at foreplay after sex (session b08d5e8d: 2a then 1a).
+    /// </para>
+    /// </summary>
+    private static string? OpeningGate(Storylet storylet, SelectionRequest request, bool isFinish)
+    {
+        var scene = request.Scene;
+        if (scene is null)
+        {
+            return null;
+        }
+
+        if (scene.BeatsSinceHisFinish is { } beats
+            && scene.FinishedOtherId is { } otherId
+            && scene.PairTogether)
+        {
+            var recovery = request.State.AgentDimension(otherId, "sex.recovery");
+            var window = FinishRefractory.BeatsOf(recovery);
+            if (beats < window)
+            {
+                return $"ladder:aftermath ({beats:0.#} beat(s) since his finish, refractory {window:0.#})";
+            }
+        }
+
+        if (scene is { PairTogether: true, LastCloseReason: "declared" })
+        {
+            return LadderPolicy.DenyOpening(IntimacyCode(storylet), scene.LastClosedAnchorCode, isFinish);
+        }
+
+        return null;
+    }
+
     private static string? LadderGate(StoryletEntry entry, SelectionRequest request)
     {
         var storylet = entry.Payload;
@@ -4115,10 +4298,12 @@ public static class StoryletSelector
         }
 
         // The rule is about a SCENE THAT IS OPEN: a fixture with no scene, or a context that is not open, has no encounter to be
-        // monotonic inside, so the gate does not apply - the same boundary the other scene-scoped rules use.
+        // monotonic inside, so the monotonic gate does not apply. D-158 (2026-12-01) adds the OPENING rule: a beat that would
+        // start the next scene is checked against the encounter it just left (his refractory, and the code floor across a
+        // declared close while the pair stay together).
         if (request.Scene is not { IsOpen: true })
         {
-            return null;
+            return OpeningGate(storylet, request, isFinish);
         }
 
         var facts = request.State.AllFacts();

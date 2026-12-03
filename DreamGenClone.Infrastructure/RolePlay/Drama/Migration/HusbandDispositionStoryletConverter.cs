@@ -35,6 +35,25 @@ namespace DreamGenClone.Infrastructure.RolePlay.Drama.Migration;
 /// the room away is the interruption, not the ordinary pool — and the husband's watching is the point of the family.
 /// Outside a scene they compete on the ordinary path.
 /// </para>
+/// <para>
+/// <b>The opposed registers (EROTIC-ARC PHASE 3, 2026-12-02 — EROTIC-ARC-PLAN §4 Phase 3, §8 D1, §9.3).</b> Six of the
+/// seven facilitator beats are priced on the SAME top dimension, <c>husband.disposition.encouragement</c>: his character
+/// decided how LIKELY he facilitated and nothing decided HOW he did it. The four rows below are the register halves of the
+/// family's two PIVOTS — the two places where the beats are alternatives at one moment rather than degrees of one act:
+/// </para>
+/// <list type="bullet">
+/// <item><b>The handover</b> (<c>facilitate.give-the-room</c>): he opens the window by giving up his own room.
+/// <c>.eager</c> reads the marriage's love and his compersion; <c>.reluctant</c> reads his tension and his humiliation.</item>
+/// <item><b>The look-away</b> (<c>facilitate.look-away</c>): he is in the room while it starts and decides not to see it.
+/// <c>.eager</c> reads his compersion and the marriage's love; <c>.reluctant</c> reads his tension and his humiliation.</item>
+/// </list>
+/// <para>
+/// A register row is the SAME beat — same <c>what</c>, same <c>mode</c>, same presence/<see cref="PairInPlay"/>/
+/// encouragement gate, same band, same tags, same one-shot guard — so it is legal at the SAME moment as its base, and the
+/// committed <c>facilitated</c> fact closes whichever of the two fired. Only the register is new: its own entry id, its own
+/// <c>interest</c> over dims disjoint from the base's and its sibling's, its own contract clause naming it, and one state
+/// delta that carries the register into the night. <c>SiblingInterestLintTests</c> holds the family to it.
+/// </para>
 /// </summary>
 public static class HusbandDispositionStoryletConverter
 {
@@ -62,7 +81,7 @@ public static class HusbandDispositionStoryletConverter
 
     public static IReadOnlyList<ContentPackEntry> Convert()
     {
-        var entries = new List<ContentPackEntry>(7)
+        var entries = new List<ContentPackEntry>(11)
         {
             StayTheNight(),
             RetireEarly(),
@@ -71,6 +90,11 @@ public static class HusbandDispositionStoryletConverter
             LookAway(),
             ArrangeToWatch(),
             AskForIt(),
+            // EROTIC-ARC PHASE 3 (2026-12-02): the two pivots' opposed registers.
+            GiveTheRoomEager(),
+            GiveTheRoomReluctant(),
+            LookAwayEager(),
+            LookAwayReluctant(),
         };
 
         entries.Sort(static (a, b) => string.CompareOrdinal(a.EntryId, b.EntryId));
@@ -250,8 +274,12 @@ public static class HusbandDispositionStoryletConverter
             // HUSBAND-KNOWLEDGE (2026-11-23): the tolerance step `accepted` is a second way into the vantage point. The
             // voyeurism floor is his taste; acceptance is his state after the ladder has carried him through shock. It is
             // the consumer that keeps the new fact from being an orphan.
+            // D-156 (2026-12-01): the vantage is also HIS to accept — the other man has answered the couple's
+            // proposition and his answer was yes. The shared gate lives in StagActConverter so the whole sanctioned
+            // family spells it one way.
             extraGate: "(agent(husband).disposition.voyeurism >= 55"
-                + " or exists(fact('accepted', {a: husband, b: wife})))",
+                + " or exists(fact('accepted', {a: husband, b: wife})))"
+                + " and " + StagActConverter.OfferAccepted,
             interest: "clamp(10 + 22 * (agent(husband).disposition.voyeurism / 100)"
                       + " + 14 * (agent(husband).disposition.encouragement / 100), 0, 46)",
             effects:
@@ -344,7 +372,172 @@ public static class HusbandDispositionStoryletConverter
             payload);
     }
 
+    // ── EROTIC-ARC PHASE 3: the opposed registers of the two pivots ──────────────────────────────────────────────────
+
+    /// <summary>
+    /// The handover, the eager register: he gives up his own room and is GLAD to. Same beat, same window, same band as the
+    /// base handover — the reason is the marriage's love and his compersion, not merely enough encouragement to clear the
+    /// floor.
+    /// </summary>
+    private static ContentPackEntry GiveTheRoomEager() => Register(
+        baseWhat: "give-the-room",
+        register: "eager",
+        mode: "arranged",
+        encouragement: 50,
+        interest: "clamp(6 + 24 * (agent(husband).disposition.compersion / 100)"
+                  + " + 16 * (dyad(husband, wife).love / 100), 0, 46)",
+        effects:
+        [
+            "fact('facilitated', {a: husband, b: 'wife', what: 'give-the-room', mode: 'arranged'}, channel: 'Private')",
+            "set(dyad(wife, other).opportunity, max(dyad(wife, other).opportunity, 60))",
+            "fact('opportunity-change', {a: wife, b: other, to: 'long', why: 'husband-left', scene: world.scene.number}, channel: 'Private')",
+            "add(agent(husband).affect.arousal, 2)",
+            "add(agent(wife).affect.thrill, 2)",
+            // The register is a state, not a label: a handover he wanted leaves the marriage warmer.
+            "add(dyad(husband, wife).love, 1)",
+            "add(agent(husband).affect.arousal, 2)",
+        ],
+        mustInclude:
+        "The register is eager: he gives up the room itself — his own bed, the key, the only door in the house that locks — "
+        + "because he wants her to have it. Show the handover as something he is glad to do rather than something he "
+        + "endures: the key set down where they will find it, a sentence that makes the offer easy to take, and no "
+        + "explanation of what it costs him. What he feels is not the loss of the room; it is the thought of the two of "
+        + "them in it.",
+        stop: "Stop once the room is theirs and he has withdrawn from it, glad to have done it.",
+        title: "Hand them the room, and be glad of it",
+        description:
+        "The husband hands over the room, the eager register (`facilitated what=give-the-room mode=arranged`): he is glad "
+        + "to, because the marriage's love and his compersion are the reason — same room, same window, same band as the "
+        + "base handover.");
+
+    /// <summary>
+    /// The handover, the reluctant register: he gives up his own room because not doing it has become the worse thing.
+    /// Same beat, same window, same band; the reason is the tension and the humiliation he is carrying.
+    /// </summary>
+    private static ContentPackEntry GiveTheRoomReluctant() => Register(
+        baseWhat: "give-the-room",
+        register: "reluctant",
+        mode: "arranged",
+        encouragement: 50,
+        interest: "clamp(6 + 24 * (agent(husband).affect.tension / 100)"
+                  + " + 16 * (agent(husband).disposition.humiliation / 100), 0, 46)",
+        effects:
+        [
+            "fact('facilitated', {a: husband, b: 'wife', what: 'give-the-room', mode: 'arranged'}, channel: 'Private')",
+            "set(dyad(wife, other).opportunity, max(dyad(wife, other).opportunity, 60))",
+            "fact('opportunity-change', {a: wife, b: other, to: 'long', why: 'husband-left', scene: world.scene.number}, channel: 'Private')",
+            "add(agent(husband).affect.arousal, 2)",
+            "add(agent(wife).affect.thrill, 2)",
+            // The register is a state, not a label: handing it over while it costs him leaves the cost in him.
+            "add(agent(husband).affect.tension, 3)",
+            "add(agent(husband).disposition.humiliation, 1)",
+        ],
+        mustInclude:
+        "The register is reluctant: he gives up the room itself — his own bed, the key, the only door in the house that "
+        + "locks — because by now not giving it up would be the worse thing, and the handing over costs him. Show the "
+        + "cost in the small mechanics: the key put down a beat too carefully, the sentence he does not finish, the way he "
+        + "does not look at either of them while he does it. He does not ask for anything back.",
+        stop: "Stop once the room is theirs and he has withdrawn from it, having paid for it.",
+        title: "Hand them the room, and let it cost him",
+        description:
+        "The husband hands over the room, the reluctant register (`facilitated what=give-the-room mode=arranged`): his "
+        + "tension and his humiliation are the reason — same room, same window, same band as the base handover.");
+
+    /// <summary>
+    /// The look-away, the eager register: he is in the room as it starts and turns away GLADLY. Same beat, same gate, same
+    /// cost to the room; the reason is his compersion and the marriage's love.
+    /// </summary>
+    private static ContentPackEntry LookAwayEager() => Register(
+        baseWhat: "look-away",
+        register: "eager",
+        mode: "suggested",
+        encouragement: 35,
+        interest: "clamp(6 + 24 * (agent(husband).disposition.compersion / 100)"
+                  + " + 16 * (dyad(husband, wife).love / 100), 0, 40)",
+        effects:
+        [
+            "fact('facilitated', {a: husband, b: 'wife', what: 'look-away', mode: 'suggested'}, channel: 'Private')",
+            "add(agent(husband).affect.tension, 3)",
+            "add(agent(wife).affect.thrill, 2)",
+            // The register is a state, not a label: turning away gladly is its own pleasure.
+            "add(agent(husband).affect.arousal, 2)",
+        ],
+        mustInclude:
+        "The register is eager: he is in the room when it starts and he turns away on purpose, and the turning away is a "
+        + "relief rather than a shield — he is glad she is having this, and glad not to be the one she has to manage "
+        + "while she does. Show him finding something to do with himself and doing it easily: the phone, the window, a "
+        + "question about tomorrow that he actually wants answered. She notices only that he is not looking.",
+        stop: "Stop once he has turned away and the moment has been let pass, and nobody has been embarrassed.",
+        title: "Look away on purpose, and be glad to",
+        description:
+        "The husband deliberately does not see, the eager register (`facilitated what=look-away mode=suggested`): his "
+        + "compersion and the marriage's love are the reason — same beat, same gate, same band as the base look-away.");
+
+    /// <summary>
+    /// The look-away, the reluctant register: he makes himself not look and it costs him. Same beat, same gate, same band;
+    /// the reason is his tension and the humiliation he is taking.
+    /// </summary>
+    private static ContentPackEntry LookAwayReluctant() => Register(
+        baseWhat: "look-away",
+        register: "reluctant",
+        mode: "suggested",
+        encouragement: 35,
+        interest: "clamp(6 + 24 * (agent(husband).affect.tension / 100)"
+                  + " + 16 * (agent(husband).disposition.humiliation / 100), 0, 40)",
+        effects:
+        [
+            "fact('facilitated', {a: husband, b: 'wife', what: 'look-away', mode: 'suggested'}, channel: 'Private')",
+            "add(agent(husband).affect.tension, 3)",
+            "add(agent(wife).affect.thrill, 2)",
+            // The register is a state, not a label: forcing himself not to look leaves him wound tighter.
+            "add(agent(husband).affect.tension, 2)",
+            "add(agent(husband).disposition.humiliation, 1)",
+        ],
+        mustInclude:
+        "The register is reluctant: he is in the room when it starts and he makes himself not look, because looking would "
+        + "be worse. Show the effort in it: the phone he does not read, the window he stares past, the jaw he has to "
+        + "unclench, the drink he puts down and picks up again. He keeps his back to them and does not leave, and she "
+        + "notices only that he is not looking.",
+        stop: "Stop once he has turned away and the moment has been let pass, and the effort of it is still on him.",
+        title: "Look away on purpose, at a cost",
+        description:
+        "The husband deliberately does not see, the reluctant register (`facilitated what=look-away mode=suggested`): his "
+        + "tension and his humiliation are the reason — same beat, same gate, same band as the base look-away.");
+
     // ── builders ────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// One register row of an existing facilitator beat: the SAME beat (same <c>what</c>, same <c>mode</c>, the same
+    /// presence/<see cref="PairInPlay"/>/encouragement gate, the same one-shot guard, the same band and tags) with its own
+    /// entry id, its own interest over the register's dims, its own effects list (the base's plus the register's state
+    /// delta), and its own contract clause naming the register. Because the committed fact is the base beat's, a night
+    /// plays one of the pivot's rows, never two.
+    /// </summary>
+    private static ContentPackEntry Register(
+        string baseWhat,
+        string register,
+        string mode,
+        decimal encouragement,
+        string interest,
+        IReadOnlyList<string> effects,
+        string mustInclude,
+        string stop,
+        string title,
+        string description)
+    {
+        var payload = Facilitator(
+            title: title,
+            what: baseWhat,
+            mode: mode,
+            encouragement: encouragement,
+            extraGate: null,
+            interest: interest,
+            effects: effects,
+            mustInclude: mustInclude,
+            stop: stop);
+
+        return Entry("facilitate." + baseWhat + "." + register, title, description, payload);
+    }
 
     /// <summary>
     /// One facilitator beat: initiator the husband, and only he renders (the wife and the other man are bound but get no

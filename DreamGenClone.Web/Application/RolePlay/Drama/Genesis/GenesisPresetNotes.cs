@@ -60,4 +60,17 @@ public static class GenesisPresetNotes
             ? label + " (" + presetId + ")"
             : label + " (" + presetId + "): " + text;
     }
+
+    /// <summary>
+    /// The authored DESCRIPTION inside one note line, or null when the note carries none (a preset with a blank
+    /// description renders as <c>Label (id)</c>). It is the inverse of <see cref="Line"/>, kept here so the one format has
+    /// one owner: F-003's operator ruling lets the SCENE render carry the genesis selection "only as authored voice, not
+    /// numbers", i.e. the description without the preset id or the SELF-frame label.
+    /// </summary>
+    public static string? DescriptionOf(string noteLine)
+    {
+        ArgumentNullException.ThrowIfNull(noteLine);
+        var marker = noteLine.IndexOf("): ", StringComparison.Ordinal);
+        return marker < 0 ? null : noteLine[(marker + 3)..].Trim();
+    }
 }

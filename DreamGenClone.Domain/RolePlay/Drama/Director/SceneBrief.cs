@@ -71,7 +71,19 @@ public sealed record SceneFrame(
     /// pack with the move catalog (every real step) reads here; a fixture that passes none falls back to the storylets' own
     /// effects, which is what a pre-D-146 frame did.
     /// </summary>
-    IReadOnlyList<FinishMove>? FinishMoves = null);
+    IReadOnlyList<FinishMove>? FinishMoves = null,
+    /// <summary>
+    /// D-157 (2026-12-01): true when THIS beat opens a new encounter — the pair have no open scene and the selected beat is
+    /// an escalation beat (it writes an <c>intimacy-step</c> or is a finish). The frame needs the distinction because
+    /// <see cref="HasOpenScene"/> alone cannot describe a beat that is about to open one: a closed pair carries the last
+    /// scene's number, which is what made the brief read "the encounter is already open" on a scene's first beat.
+    /// </summary>
+    bool OpensScene = false,
+    /// <summary>
+    /// D-157/D-158: the story minute this beat is planned at (the plan's <c>clockStart</c>), so the brief can say how long
+    /// ago the last encounter ended. Zero means the caller did not supply a clock (a fixture): no time sentence is printed.
+    /// </summary>
+    int ClockMinute = 0);
 
 /// <summary>
 /// The scene brief: the eight fields and the belief header of SCENE-FRAMING DESIGN A.3, plus the enforceable half of the
@@ -159,7 +171,28 @@ public sealed record SceneBrief(
     /// exactly the fallback the rules forbid. The prompt text simply omits the line for an older plan.
     /// </para>
     /// </summary>
-    ActSituation? Situation = null)
+    ActSituation? Situation = null,
+    /// <summary>
+    /// D-157: the pair's scene is OPEN now (mid-scene). The one truth for every encounter half of this brief; the old code
+    /// read <see cref="SceneNumber"/> &gt; 0 for it, but a CLOSED pair also carries a number (the last scene's), so a
+    /// scene-opening beat was framed as a continuation.
+    /// </summary>
+    bool SceneOpen = false,
+    /// <summary>D-157: this beat OPENS the encounter (no scene is open and the beat is an escalation beat).</summary>
+    bool SceneOpens = false,
+    /// <summary>
+    /// D-158: a ready-made sentence naming when the last encounter ended ("The last encounter ended 39 minutes ago."),
+    /// printed on a beat that opens a new scene after a finish. Null when there is nothing to say.
+    /// </summary>
+    string? AftermathNote = null,
+    /// <summary>
+    /// 2026-12-02 (THE STAGING IS DATA): the place's authored SURFACE tags (<c>bed</c>, <c>seat</c>, <c>wall</c>,
+    /// <c>floor</c>, ...). <see cref="ActStaging"/> reads them to choose a position the room can actually host, which is
+    /// why the brief carries the tags rather than a pre-chosen position: the move catalog's admitted set carries no
+    /// positions, so the act side has to do the reading itself. Null on a brief that predates this field (a fixture, a
+    /// replay); a null or empty list means no staging clause, never a guessed position.
+    /// </summary>
+    IReadOnlyList<string>? PlaceSurfaces = null)
 {
     /// <summary>
     /// D-142: the scene kind in the design's own spelling (<c>facade</c>, <c>brief</c>, <c>private</c>, <c>open</c>). A
@@ -218,14 +251,12 @@ public sealed record SceneBrief(
         {
             text.Append("Previously: ").Append(string.Join(" ", Days)).AppendLine();
         }
-        // D-015: an OPEN scene prints its budget; an ordinary beat prints only where it sits. "2 beats left to reach the
-        // finish" is a true sentence about an encounter and a false one about two people arriving at a party.
+        // D-157 (2026-12-01): THREE STATES, not two. An OPEN scene prints its number and budget; a beat that OPENS a scene
+        // prints the number it will open (a closed pair carries the LAST scene's number, so +1 is the one this beat
+        // creates); an ordinary beat prints only where it sits. The old code read `SceneNumber > 0` for "open", which is
+        // true for a closed pair too — so the first beat of every scene after the first was framed as a continuation.
         text.Append("The scene: ");
-        if (SceneNumber <= 0)
-        {
-            text.Append("beat ").Append(BeatNumber).Append(" (").Append(Pacing).AppendLine(").");
-        }
-        else
+        if (SceneOpen)
         {
             text.Append("number ").Append(SceneNumber).Append(", beat ").Append(BeatNumber).Append(" of up to ")
                 .Append(BudgetMax).Append(" (").Append(Pacing).Append("). ").Append(BeatsRemaining)
@@ -235,8 +266,19 @@ public sealed record SceneBrief(
                         : " of this encounter. Play it to the finish or to a real interruption; the printed budget is "
                           + "not a stop.");
         }
+        else if (SceneOpens)
+        {
+            text.Append("number ").Append(SceneNumber + 1).Append(", beat 1 of up to ")
+                .Append(BudgetMax).Append(" (").Append(Pacing).Append("). ").Append(BeatsRemaining)
+                .Append(BeatsRemaining == 1 ? " beat left" : " beats left").AppendLine(
+                    " of this encounter. Play it to the finish or to a real interruption; the printed budget is not a stop.");
+        }
+        else
+        {
+            text.Append("beat ").Append(BeatNumber).Append(" (").Append(Pacing).AppendLine(").");
+        }
 
-        if (SceneNumber > 0)
+        if (SceneOpen)
         {
             // The scene loop (2026-11-20): the operator's measured default night cut away from the escalation to the
             // party every other beat, so the writer is told in the brief that the encounter is already open and that
@@ -245,6 +287,21 @@ public sealed record SceneBrief(
             text.AppendLine(
                 "This encounter is already open: this beat is the next part of the same act, not a cut back to the "
                 + "party and not a restart of the moment. Continue from what just happened; do not skip time forward.");
+        }
+        else if (SceneOpens)
+        {
+            // D-157 (2026-12-01): the opening beat of a scene is NOT a continuation. The old "already open" sentence fired
+            // here too (a closed pair carries the last scene's number), which ordered the writer to continue an encounter
+            // that did not exist — measured on session b08d5e8d step 14, where a card game became an undressing.
+            text.AppendLine(
+                "This beat opens the encounter: it is the first beat of a new scene, not a continuation of the last one. "
+                + "Continue the night from where it stands; do not re-stage what an earlier scene already did.");
+        }
+
+        // D-158: how long ago the last encounter ended, so a new scene cannot read as if nothing happened.
+        if (AftermathNote is not null)
+        {
+            text.AppendLine(AftermathNote);
         }
 
         text.Append("The window: ").Append(Opportunity switch
@@ -266,7 +323,7 @@ public sealed record SceneBrief(
         // "cover as much of the encounter as fits in this beat; the encounter keeps its own story time" two lines above "This
         // beat is not an encounter". Two consecutive sentences cannot both be true, and the writer read the first one. The
         // sentence is now part of the encounter half only.
-        if (SceneNumber > 0)
+        if (SceneOpen || SceneOpens)
         {
             text.Append(BudgetMax >= 8
                 ? "The beat budget is narrative, not a stopwatch: cover as much of the encounter as fits in this beat, and "
@@ -291,15 +348,11 @@ public sealed record SceneBrief(
             text.AppendLine();
         }
 
-        // NO ENCOUNTER FRAME OUTSIDE AN OPEN SCENE (D-015, 2026-11-28). `SceneNumber > 0` means the pair are already in an
-        // encounter. When they are NOT, the encounter half of this frame is a lie about the beat: the audit's prologue
-        // carried "beat 1 of up to 2 (Normal). 2 beats left to reach the finish", "Possible here: … the place could host:
-        // clothed, grinding, manual, oral" and "Undress limit: nothing comes off below the waist in this place" — on two
-        // people arriving at a party with their coats on at 19:13. It invited escalation into an opening. Real night
-        // 51000933 still showed the same shape on a beat with `sceneNumber: 0`. So the acts, positions, finishes, cover,
-        // undress limit, exposure and the budget line are printed ONLY for a scene; an ordinary beat gets the place's own
+        // NO ENCOUNTER FRAME OUTSIDE AN ENCOUNTER (D-015, 2026-11-28; D-157 2026-12-01). The old test was `SceneNumber > 0`,
+        // which is TRUE for a closed pair (the last scene's number), so it never fired on the case it was written for. The
+        // encounter half now prints only when a scene is open or this beat opens one; an ordinary beat gets the place's own
         // reading (the window, the interruption odds, the noise) and one sentence saying what it is.
-        if (SceneNumber <= 0)
+        if (!SceneOpen && !SceneOpens)
         {
             text.AppendLine(
                 // A2: the word itself is forbidden on this path. "This beat is not an encounter" still told the writer

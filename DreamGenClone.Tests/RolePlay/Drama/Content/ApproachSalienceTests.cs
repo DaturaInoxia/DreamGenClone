@@ -147,8 +147,12 @@ public sealed class ApproachSalienceTests
         {
             var payload = File.ReadLines(file).First(line => line.StartsWith("{\"", StringComparison.Ordinal));
             using var document = JsonDocument.Parse(payload);
+            // C5 (2026-12-01): the approach beat's interest is no longer the literal 9 — it is a CEL whose FLOOR is 9
+            // (the travel beat must outrank the routine 8 and stay below the charged 12-44), so the marker is the floor.
             if (document.RootElement.TryGetProperty("interest", out var interest)
-                && string.Equals(interest.GetString(), "9", StringComparison.Ordinal))
+                && interest.ValueKind == JsonValueKind.String
+                && (string.Equals(interest.GetString(), "9", StringComparison.Ordinal)
+                    || interest.GetString()!.StartsWith("clamp(9", StringComparison.Ordinal)))
             {
                 nine.Add(Path.GetFileNameWithoutExtension(file));
             }
@@ -175,6 +179,10 @@ public sealed class ApproachSalienceTests
         var seeder = new DramaContentSeeder(
             db.Catalog, db.PackState, db.PersistenceOptions, NullLogger<DramaContentSeeder>.Instance);
         await seeder.SeedAsync(packDirectory);
+        // E1 (2026-12-01): this fixture shapes a ONE-suitor night; keep the topology it was written for.
+        // O-CD-11 (2026-12-01): the one-suitor topology is a first-class fixture - the setup is built from the
+        // pack's own object (places added, Sam removed) and handed to the session as its resolved setup.
+        var oneSuitorSetupJson = await PartySetupFixture.SetupJsonAsync(db, ScenarioId, oneSuitor: true);
 
         // STEP 1 - THE PARTY AS CONCURRENT ARENAS: the shape beat this test pins to produce the "party began, then they
         // scattered" state. `gathered` is the arrival beat's own no-repeat fact, so its presence switches the arrival
@@ -201,7 +209,7 @@ public sealed class ApproachSalienceTests
                 new Character { Id = DeanAgent, Name = "Dean" },
                 new Character { Id = KenAgent, Name = "Ken", IsPersona = true },
             ],
-        };
+};
         var options = await DramaSessionCreation.LoadOptionsAsync(db.Catalog, scenario);
         var settings = DramaSessionCreation.BuildSettings(
             options,
@@ -219,7 +227,8 @@ public sealed class ApproachSalienceTests
 
         var sessions = new SessionService(db.PersistenceOptions, NullLogger<SessionService>.Instance);
         var created = await DramaSessionCreation.CreateAsync(
-            sessions, db.Sessions, ScenarioId, "The Party", KenAgent, "Ken", settings, 1313);
+            sessions, db.Sessions, ScenarioId, "The Party", KenAgent, "Ken", settings, 1313,
+            resolvedSetupJson: oneSuitorSetupJson);
 
         // The prologue establishes the aspects. A prose-originated Perception fact is not injected here: with the seeded
         // §13 policy, a Perception fact the plan did not decide is a rejection, and the prologue has no planned check.

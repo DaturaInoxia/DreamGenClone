@@ -43,13 +43,24 @@ public static class BranchWording
     /// (<c>hides-knows</c>): a concealment's non-landing branch is the noticing not happening WHILE the concealment
     /// holds, which is a different sentence from an ordinary perception's non-event. The attempt classes name the act
     /// they forbid, in the register of that level.
+    /// <para>
+    /// <b><paramref name="explainAway"/> (F-003 route 2, operator ruling 2026-11-29).</b> A missed PERCEPTION used to
+    /// contract a FLAT NULL ("the moment passes unremarked"). The operator's rendering rule (prose methodology L045) is
+    /// the opposite: oblivious is a perception filter, not a null — the reader must see the explain-away, the small story
+    /// the man tells himself about why nothing is wrong. The flag is passed only for the husband's perception beats (the
+    /// converter is its only caller), so "he" is the person the clause describes; a concealment keeps its own sentence,
+    /// because there the concealment holding is the point.
+    /// </para>
     /// </summary>
-    public static string FallsFlatMustInclude(OutcomeClass outcomeClass, bool concealment, int level)
+    public static string FallsFlatMustInclude(OutcomeClass outcomeClass, bool concealment, int level, bool explainAway = false)
         => outcomeClass switch
         {
             OutcomeClass.Perception => concealment
                 ? "the noticing does not happen and the concealment holds"
-                : "the noticing does not happen and the moment passes unremarked",
+                : explainAway
+                    ? "the noticing does not happen: the moment passes and he explains it away - the small story he tells "
+                        + "himself about why nothing is wrong. Do not write the noticing."
+                    : "the noticing does not happen and the moment passes unremarked",
             OutcomeClass.Presence => "the character is not present and the move does not happen",
             OutcomeClass.Disclosure => level <= 2
                 ? "The attempt IS made and it does not land: the words are not spoken - she does not say it, it stays "
@@ -68,10 +79,11 @@ public static class BranchWording
     public static string FallsFlatMustInclude(
         OutcomeClass outcomeClass,
         IReadOnlyList<string> landsEffects,
-        int level)
+        int level,
+        bool explainAway = false)
     {
         ArgumentNullException.ThrowIfNull(landsEffects);
-        return FallsFlatMustInclude(outcomeClass, HidesKnowledge(landsEffects), level);
+        return FallsFlatMustInclude(outcomeClass, HidesKnowledge(landsEffects), level, explainAway);
     }
 
     /// <summary>

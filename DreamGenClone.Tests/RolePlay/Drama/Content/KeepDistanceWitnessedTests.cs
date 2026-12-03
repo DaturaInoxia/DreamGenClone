@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using DreamGenClone.Application.Abstractions;
 using DreamGenClone.Application.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama;
@@ -202,7 +202,9 @@ public sealed class KeepDistanceWitnessedTests
                     new Character { Id = BeckyAgent, Name = "Becky" },
                     new Character { Id = DeanAgent, Name = "Dean" },
                     new Character { Id = KenAgent, Name = "Ken", IsPersona = true },
-                ],
+                
+                    
+                    new Character { Id = "28d673b0-88ce-4932-a99e-65c5b4957412", Name = "Sam" },],
             };
             var options = await DramaSessionCreation.LoadOptionsAsync(db.Catalog, scenario);
             var settings = DramaSessionCreation.BuildSettings(

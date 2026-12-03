@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using DreamGenClone.Application.RolePlay.Drama;
 using DreamGenClone.Application.StoryAnalysis;
 using DreamGenClone.Web.Application.RolePlay.Drama;
@@ -8,6 +8,7 @@ using DreamGenClone.Web.Application.Sessions;
 using DreamGenClone.Web.Domain.Scenarios;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+using DreamGenClone.Domain.RolePlay.Drama.Director;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 using DreamGenClone.Infrastructure.RolePlay.Drama.Migration;
 using DreamGenClone.Infrastructure.RolePlay.Drama.Seeding;
@@ -310,6 +311,14 @@ var settings = DramaSessionCreation.BuildSettings(
         _ = catalog.RequireStorylet("ladder.1a");
         _ = catalog.RequireStorylet("closing.arc.affair.recommits");
         _ = catalog.RequireTempo("tempo.steady");
+
+        // The pinned storylets' authored descriptions load with the catalog (operator request 2026-12-02), one per
+        // storylet the session can draw, plus the scheduled prologue's own: the panels' one source for "what the
+        // storylet IS" beside its id.
+        Assert.Equal(catalog.Storylets.Count, catalog.StoryletDescriptions.Count);
+        Assert.True(catalog.StoryletDescriptions.TryGetValue("act.bare-skin", out var bareSkin));
+        Assert.False(string.IsNullOrWhiteSpace(bareSkin));
+        Assert.Equal(PrologueBuilder.Description, catalog.StoryletDescriptions[PrologueBuilder.StoryletId]);
     }
 
     [Fact(Skip = "D-132: retired-ladder fixture - seed assertions reference retired ladder entries")]
@@ -459,7 +468,7 @@ var settings = DramaSessionCreation.BuildSettings(
     // `other2`), all five open pairs named: each suitor to her, each suitor to the husband, and the two suitors to each
     // other (the rivalry dyad).
     internal const string RealGenesisProposal = """"""
-        {"origins":[{"a":"4a3e7417-119a-4a86-a1b0-2284f9032d0b","b":"a9e0782a-137e-4016-8e9c-d99fdc16a94e","originTypeId":"origin.husband-best-friend","rationale":"They met through Ken years ago."},{"a":"e5043e83-e414-4ced-9f79-239623df0ab3","b":"a9e0782a-137e-4016-8e9c-d99fdc16a94e","originTypeId":"origin.friends-husband","rationale":"Ken counts him a friend."}],"backstory":[],"couples":[],"climate":"A quiet party with old friends and a man circling the host's wife."}
+        {"origins":[{"a":"4a3e7417-119a-4a86-a1b0-2284f9032d0b","b":"a9e0782a-137e-4016-8e9c-d99fdc16a94e","originTypeId":"origin.husband-best-friend","rationale":"They met through Ken years ago."},{"a":"e5043e83-e414-4ced-9f79-239623df0ab3","b":"a9e0782a-137e-4016-8e9c-d99fdc16a94e","originTypeId":"origin.friends-husband","rationale":"Ken counts him a friend."},{"a":"4a3e7417-119a-4a86-a1b0-2284f9032d0b","b":"28d673b0-88ce-4932-a99e-65c5b4957412","originTypeId":"origin.wife-friend","rationale":"Sam has been her friend for years."},{"a":"e5043e83-e414-4ced-9f79-239623df0ab3","b":"28d673b0-88ce-4932-a99e-65c5b4957412","originTypeId":"origin.friends-husband","rationale":"Ken and Sam are old friends."}],"backstory":[],"couples":[],"climate":"A quiet party with old friends and a man circling the host's wife."}
         """""";
 
     [Fact(Skip = "D-132: retired-ladder fixture - seed assertions reference retired ladder entries")]

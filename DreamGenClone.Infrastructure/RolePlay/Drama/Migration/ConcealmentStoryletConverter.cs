@@ -56,17 +56,94 @@ public static class ConcealmentStoryletConverter
 
     public static IReadOnlyList<ContentPackEntry> Convert()
     {
-        var entries = new List<ContentPackEntry>(4)
+        var entries = new List<ContentPackEntry>(8)
         {
             PairCoverTake(),
             PairCoverSlip(),
             WatcherTake(),
             WatcherFollow(),
         };
+        // EROTIC-ARC PHASE 3 (2026-12-02, EROTIC-ARC-PLAN §8 D2): the two opposed registers of the watcher's pair —
+        // the same acts, gates, committed `concealed` record and tags, priced on what watching IS for him.
+        entries.AddRange(WatcherTakeRegisters());
+        entries.AddRange(WatcherFollowRegisters());
 
         entries.Sort(static (a, b) => string.CompareOrdinal(a.EntryId, b.EntryId));
         return entries;
     }
+
+    /// <summary>
+    /// EROTIC-ARC PHASE 3 (2026-12-02): the watcher's registers. <c>conceal.watcher.take</c> and
+    /// <c>conceal.watcher.follow</c> were each priced on his tension (and on his lack of assertiveness), so the
+    /// husband's character decided how likely the hiding was and nothing decided WHY he hid: <c>predatory</c> (he
+    /// hides because he wants to watch her taken) and <c>reluctant</c> (he hides without meaning to, and the dark is
+    /// shame); <c>hunting</c> (he follows because he has to know) and <c>ashamed</c> (he follows and hates himself for
+    /// it). Same gate, same committed fact (still <c>not exists(concealed …)</c> / <c>hidden(husband)</c>), same tags.
+    /// </summary>
+    internal sealed record RegisterSpec(
+        string Kind,
+        string Title,
+        string Description,
+        string Interest,
+        string Delta,
+        string MustInclude);
+
+    private static readonly IReadOnlyList<RegisterSpec> WatcherTakeRegisterSpecs =
+    [
+        new("predatory",
+            "Watch them unseen, because he wants to see",
+            "An observer conceals himself because he wants to watch her be taken. The predatory register: his voyeurism "
+            + "and his arousal are the reason the dark is where he wants to be.",
+            "clamp(6 + 22 * (agent(husband).disposition.voyeurism / 100)"
+                + " + 14 * (agent(husband).affect.arousal / 100), 0, 40)",
+            "add(agent(husband).affect.arousal, 2)",
+            "The register is predatory: he gets himself out of their sight because he wants to see, and the wanting is "
+            + "the reason — show him choosing the angle, the doorway, the place that will show him the most. He is not "
+            + "hiding from her; he is taking his seat."),
+
+        new("reluctant",
+            "Watch them unseen, and he did not mean to",
+            "An observer conceals himself without meaning to — his feet take him out of their sight before he has "
+            + "decided. The reluctant register: his conscience and his guilt are what he is standing in the dark with.",
+            "clamp(6 + 22 * (agent(husband).disposition.conscience / 100)"
+                + " + 14 * (agent(husband).affect.guilt / 100), 0, 40)",
+            "add(agent(husband).affect.guilt, 1)",
+            "The register is reluctant: he did not mean to hide — show the half-step behind the curtain, the small "
+            + "cowardice of it, and the way he cannot make himself step back out. He watches, and the watching costs him "
+            + "something. He is unseen and he is ashamed of being unseen."),
+    ];
+
+    private static readonly IReadOnlyList<RegisterSpec> WatcherFollowRegisterSpecs =
+    [
+        new("hunting",
+            "Follow them unseen, because he has to know",
+            "The concealed watcher follows them to the place they have moved to, because he cannot leave the question "
+            + "open. The hunting register: his jealousy and his persistence are the reason the walk does not stop.",
+            "clamp(6 + 22 * (agent(husband).affect.jealousy / 100)"
+                + " + 14 * (agent(husband).drive.persistence / 100), 0, 44)",
+            "add(agent(husband).affect.jealousy, 1)",
+            "The register is hunting: he follows because he has to know — show the patience of it, the stops he makes, "
+            + "the way he does not hurry and does not turn back. He is a man on a trail, and the door they went through "
+            + "is the only thing in the house."),
+
+        new("ashamed",
+            "Follow them unseen, and hate himself for it",
+            "The concealed watcher follows them because he cannot stop, and the following is a thing he is doing to "
+            + "himself. The ashamed register: his humiliation and what is left of his self-regard are why he keeps to "
+            + "the walls.",
+            "clamp(6 + 22 * (agent(husband).disposition.humiliation / 100)"
+                + " + 14 * (agent(husband).disposition.selfRegard / 100), 0, 44)",
+            "add(agent(husband).disposition.humiliation, 1)",
+            "The register is ashamed: he follows, and he knows what it makes him — show him keeping to the walls, "
+            + "hating the sound of his own feet, and going on anyway. The walk is the humiliation, and he does it "
+            + "carefully, as if care could make it something else."),
+    ];
+
+    private static IReadOnlyList<ContentPackEntry> WatcherTakeRegisters()
+        => [.. WatcherTakeRegisterSpecs.Select(register => WatcherTake(register))];
+
+    private static IReadOnlyList<ContentPackEntry> WatcherFollowRegisters()
+        => [.. WatcherFollowRegisterSpecs.Select(register => WatcherFollow(register))];
 
     /// <summary>
     /// The pair get under one cover while they could be seen. The gate is the PRECIPITATING state, and there are two ways
@@ -208,8 +285,20 @@ public static class ConcealmentStoryletConverter
     /// It is a different fact type on purpose — this hides one man, not the pair he is watching, and the pair stay
     /// observable (FINISH-SYSTEM-DESIGN's concealment pair; AWARENESS-PROFILES-FIT section 3).
     /// </summary>
-    private static ContentPackEntry WatcherTake()
+    private static ContentPackEntry WatcherTake() => WatcherTake(null);
+
+    private static ContentPackEntry WatcherTake(RegisterSpec? register)
     {
+        var effects = new List<string>
+        {
+            $"fact('concealed', {{agent: husband, cover: '{WatcherCoverKind}'}}, channel: 'Private')",
+            "add(agent(husband).affect.tension, 6)",
+        };
+        if (register is not null)
+        {
+            effects.Add(register.Delta);
+        }
+
         var payload = new Storylet(
             Initiator: new StoryletInitiator(Husband, null),
             Intention: new StoryletIntention(
@@ -228,20 +317,22 @@ public static class ConcealmentStoryletConverter
                 + " and exists(fact('intimacy-step', {a: wife, b: other}))"
                 + $" and not exists(fact('concealed', {{agent: husband, cover: '{WatcherCoverKind}'}}))",
             Interest:
-                "clamp(6 + 14 * (agent(husband).affect.tension / 100)"
+                register?.Interest
+                ?? "clamp(6 + 14 * (agent(husband).affect.tension / 100)"
                 + " + 10 * (1 - agent(husband).disposition.assertiveness / 100), 0, 40)",
             Tags: ["agenda:watchful", "content:concealment"],
             Checks: [],
-            Effects:
-            [
-                $"fact('concealed', {{agent: husband, cover: '{WatcherCoverKind}'}}, channel: 'Private')",
-                "add(agent(husband).affect.tension, 6)",
-            ],
+            Effects: effects,
             Contract: new StoryletContract(
                 [
-                    "He gets himself out of their sight without either of them noticing: the dark of the doorway, behind a "
-                    + "curtain, the gap of a door, the far side of a car. Show him hidden, and show what he can see of them "
-                    + "from there — they must not see him, and nothing in the room may give him away.",
+                    register is null
+                        ? "He gets himself out of their sight without either of them noticing: the dark of the doorway, "
+                            + "behind a curtain, the gap of a door, the far side of a car. Show him hidden, and show what he "
+                            + "can see of them from there — they must not see him, and nothing in the room may give him away."
+                        : "He gets himself out of their sight without either of them noticing: the dark of the doorway, "
+                            + "behind a curtain, the gap of a door, the far side of a car. Show him hidden, and show what he "
+                            + "can see of them from there — they must not see him, and nothing in the room may give him away. "
+                            + register.MustInclude,
                 ],
                 Prohibitions,
                 "Stop once he is hidden and has watched them unseen for a moment.",
@@ -254,12 +345,18 @@ public static class ConcealmentStoryletConverter
             Milestones: [],
             ClosesBasins: null);
 
-        return Entry(
-            "conceal.watcher.take",
-            "Watch them unseen",
-            "An observer conceals himself (`concealed(agent, cover)`) while the pair are in the room, and watches them "
-            + "without being seen.",
-            payload);
+        return register is null
+            ? Entry(
+                "conceal.watcher.take",
+                "Watch them unseen",
+                "An observer conceals himself (`concealed(agent, cover)`) while the pair are in the room, and watches them "
+                + "without being seen.",
+                payload)
+            : Entry(
+                "conceal.watcher.take." + register.Kind,
+                register.Title,
+                register.Description,
+                payload);
     }
 
     /// <summary>
@@ -285,8 +382,22 @@ public static class ConcealmentStoryletConverter
     /// the same answer the sighting writer and the watcher pass use.
     /// </para>
     /// </summary>
-    private static ContentPackEntry WatcherFollow()
+    private static ContentPackEntry WatcherFollow() => WatcherFollow(null);
+
+    private static ContentPackEntry WatcherFollow(RegisterSpec? register)
     {
+        var effects = new List<string>
+        {
+            // The declared movement IS the follow: at commit he moves to the wife's recorded place, the plan records
+            // him as arrived, and the contract stages the walk. The concealment fact is deliberately not re-written.
+            "move_to('husband', 'wife')",
+            "add(agent(husband).affect.tension, 3)",
+        };
+        if (register is not null)
+        {
+            effects.Add(register.Delta);
+        }
+
         var payload = new Storylet(
             Initiator: new StoryletInitiator(Husband, null),
             Intention: new StoryletIntention(
@@ -310,24 +421,25 @@ public static class ConcealmentStoryletConverter
                 // He follows the encounter, so it has to be under way.
                 + " and exists(fact('intimacy-step', {a: wife, b: other}))",
             Interest:
-                "clamp(8 + 16 * (agent(husband).affect.tension / 100)"
+                register?.Interest
+                ?? "clamp(8 + 16 * (agent(husband).affect.tension / 100)"
                 + " + 12 * (agent(husband).disposition.voyeurism / 100)"
                 + " + 8 * (1 - agent(husband).disposition.assertiveness / 100), 0, 40)",
             Tags: ["agenda:watchful", "content:concealment"],
             Checks: [],
-            Effects:
-            [
-                // The declared movement IS the follow: at commit he moves to the wife's recorded place, the plan records
-                // him as arrived, and the contract stages the walk. The concealment fact is deliberately not re-written.
-                "move_to('husband', 'wife')",
-                "add(agent(husband).affect.tension, 3)",
-            ],
+            Effects: effects,
             Contract: new StoryletContract(
                 [
-                    "He follows them: show him leaving the place he was hidden and moving through the house to the room "
-                    + "they have gone into — the walk, the door, the moment he finds the new angle — and show him settling "
-                    + "back into the dark there without either of them noticing. What he sees of them from the new place "
-                    + "is the last thing on the page, and he is still unseen.",
+                    register is null
+                        ? "He follows them: show him leaving the place he was hidden and moving through the house to the "
+                            + "room they have gone into — the walk, the door, the moment he finds the new angle — and show "
+                            + "him settling back into the dark there without either of them noticing. What he sees of them "
+                            + "from the new place is the last thing on the page, and he is still unseen."
+                        : "He follows them: show him leaving the place he was hidden and moving through the house to the "
+                            + "room they have gone into — the walk, the door, the moment he finds the new angle — and show "
+                            + "him settling back into the dark there without either of them noticing. What he sees of them "
+                            + "from the new place is the last thing on the page, and he is still unseen. "
+                            + register.MustInclude,
                 ],
                 Prohibitions,
                 "Stop once he is hidden again in the place they have gone to, still unseen.",
@@ -340,12 +452,18 @@ public static class ConcealmentStoryletConverter
             Milestones: [],
             ClosesBasins: null);
 
-        return Entry(
-            "conceal.watcher.follow",
-            "Follow them unseen",
-            "A concealed watcher follows the pair to the place they have moved to (`move_to(husband, wife)`), arriving "
-            + "still hidden. The S4b bridge between the pair's relocation and the watcher's arc (b)/(d).",
-            payload);
+        return register is null
+            ? Entry(
+                "conceal.watcher.follow",
+                "Follow them unseen",
+                "A concealed watcher follows the pair to the place they have moved to (`move_to(husband, wife)`), arriving "
+                + "still hidden. The S4b bridge between the pair's relocation and the watcher's arc (b)/(d).",
+                payload)
+            : Entry(
+                "conceal.watcher.follow." + register.Kind,
+                register.Title,
+                register.Description,
+                payload);
     }
 
     private static ContentPackEntry Entry(string id, string title, string description, Storylet payload)

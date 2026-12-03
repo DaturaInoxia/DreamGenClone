@@ -99,6 +99,12 @@ public sealed class DramaCatalogStore : IDramaCatalogStore
             "operator");
 
         await InsertCoreAsync(connection, transaction, entry, cancellationToken);
+        // ONE ACTIVE VERSION PER ENTRY, the same invariant SeedAsync enforces. An edit that left the version it
+        // replaced Active gave a second operator save two Active rows, and every loader that reads the Active set as
+        // "exactly one" then refused to open the form it was saved from (the scenario setup card: "more than one
+        // active ScenarioSetup entry exists"). Retiring the earlier actives here keeps the invariant on the editor path
+        // too, and heals a catalog that already accumulated duplicates on the next save.
+        await RetirePreviousVersionsAsync(connection, transaction, entry, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return entry;
     }

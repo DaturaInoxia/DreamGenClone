@@ -833,13 +833,15 @@ public static class GenesisDraftBuilder
         var couples = new List<CoupleBuild>();
         var keys = new HashSet<string>(StringComparer.Ordinal);
 
-        foreach (var definition in input.Setup.Couples)
+        for (var coupleIndex = 0; coupleIndex < input.Setup.Couples.Count; coupleIndex++)
         {
+            var definition = input.Setup.Couples[coupleIndex];
             if (!agents.ContainsKey(definition.A) || !agents.ContainsKey(definition.B))
             {
                 throw new DramaConfigurationException(
                     "GEN-011",
-                    $"Couple '{definition.A}' + '{definition.B}' references an agent outside the scenario cast.");
+                    $"Field='couples[{coupleIndex}]': couple '{definition.A}' + '{definition.B}' names an agent that is "
+                    + $"not in the scenario cast ({agents.Count} cast member(s)); the setup cannot start.");
             }
 
             if (string.Equals(definition.A, definition.B, StringComparison.Ordinal))
@@ -1036,13 +1038,15 @@ public static class GenesisDraftBuilder
         var dyads = new SortedDictionary<string, MutableDyad>(StringComparer.Ordinal);
         var pairKeys = new HashSet<string>(StringComparer.Ordinal);
 
-        foreach (var pair in input.Setup.Pairs)
+        for (var pairIndex = 0; pairIndex < input.Setup.Pairs.Count; pairIndex++)
         {
+            var pair = input.Setup.Pairs[pairIndex];
             if (!agents.ContainsKey(pair.A) || !agents.ContainsKey(pair.B))
             {
                 throw new DramaConfigurationException(
                     "GEN-011",
-                    $"Pair '{pair.A}' + '{pair.B}' references an agent outside the scenario cast.");
+                    $"Field='pairs[{pairIndex}]': pair '{pair.A}' + '{pair.B}' names an agent that is not in the "
+                    + $"scenario cast ({agents.Count} cast member(s)); the setup cannot start.");
             }
 
             if (string.Equals(pair.A, pair.B, StringComparison.Ordinal))

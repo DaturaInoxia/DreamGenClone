@@ -9,20 +9,18 @@ namespace DreamGenClone.Domain.RolePlay.Drama.Verification;
 /// male role" (the engine role id is <c>other</c>), and <c>role.wife</c> is the wife role. A background extra's role says
 /// nothing about sex, so it is deliberately unknown and can never be half of a same-sex hit.
 /// <para>
-/// This is the ONE place the mapping lives. The deterministic verifier, the reader-close gate, and the extraction gate all
-/// receive the same <see cref="BoundaryAgent"/> list built here, so a rule cannot flag one surface and miss another.
+/// The mapping itself lives in <see cref="DramaRoles.SexOf"/> — the role authority — since D-137 gave the prompt voice the
+/// same question. This class stays the verification-facing list builder; it never re-derives the sex.
+/// </para>
+/// <para>
+/// The deterministic verifier, the reader-close gate, and the extraction gate all receive the same
+/// <see cref="BoundaryAgent"/> list built here, so a rule cannot flag one surface and miss another.
 /// </para>
 /// </summary>
 public static class BoundarySexes
 {
     /// <summary>Male for the husband and every other man (the pool), female for the wife, unknown otherwise.</summary>
-    public static bool? OfRole(string? role)
-        => role?.Trim().ToLowerInvariant() switch
-        {
-            "husband" => true,
-            "wife" => false,
-            _ => DramaRoles.IsOtherMan(role?.Trim().ToLowerInvariant()) ? true : null,
-        };
+    public static bool? OfRole(string? role) => DramaRoles.SexOf(role);
 
     /// <summary>The known-sex agents of a runtime cast, in id order.</summary>
     public static IReadOnlyList<BoundaryAgent> Of(IEnumerable<AgentRuntime> agents)

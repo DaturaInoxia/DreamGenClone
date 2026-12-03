@@ -56,9 +56,10 @@ public sealed record Prologue(
 
 /// <summary>
 /// B-170: builds a scenario's prologue from its own <see cref="ScenarioSetup"/> and the pinned character definitions.
-/// The prologue opens where the scenario's authored opening says: <see cref="ScenarioSetup.OpeningLocationId"/> resolved
-/// through <see cref="LocationDefinition.LegacyLocationId"/>, or, when the opening names no place, the start location of
-/// the first principal in cast order. The prologue cast is every principal who starts at that location (a principal who
+/// The prologue opens where the scenario's authored opening says: <see cref="ScenarioSetup.OpeningLocationId"/> — the
+/// Drama place id, or the legacy scenario location id resolved through <see cref="LocationDefinition.LegacyLocationId"/>
+/// for a setup authored before place ids — or, when the opening names no place, the start location of the first
+/// principal in cast order. The prologue cast is every principal who starts at that location (a principal who
 /// starts elsewhere enters the story later, by play, and is deliberately absent).
 /// <para>
 /// The authored opening is not decoration: <see cref="ScenarioSetup.OpeningText"/> is a must-include clause, verbatim, so
@@ -82,6 +83,15 @@ public static class PrologueBuilder
 {
     /// <summary>The scheduled prologue beat's id. It is not a catalog entry; the step catalog injects it.</summary>
     public const string StoryletId = "drama.prologue";
+
+    /// <summary>
+    /// The scheduled prologue beat's own description, printed where a catalog storylet's authored description is printed
+    /// (the Director panel's storylet row). The prologue is DERIVED from the scenario, so its description is stated
+    /// here once instead of being invented per caller.
+    /// </summary>
+    public const string Description =
+        "The scenario's derived establishing beat: the authored opening text, the cast as they already are, the "
+        + "place, and the couple's state - established, never advanced.";
 
     /// <summary>The prologue's own tempo id. The step catalog injects its bounds, so no scenario has to declare one.</summary>
     public const string TempoId = "tempo.prologue";
@@ -135,10 +145,10 @@ public static class PrologueBuilder
         var first = principals[0];
 
         // The authored opening decides where the prologue happens when it names a place; otherwise the old rule (where
-        // the first principal starts) applies. A named place must map onto a setup location, never be guessed.
+        // the first principal starts) applies. A named place must match a setup location, never be guessed.
         var locationId = string.IsNullOrWhiteSpace(setup.OpeningLocationId)
             ? StartLocationOf(setup, first)
-            : RequireOpeningLocation(setup, setup.OpeningLocationId);
+            : ResolveOpeningLocation(setup, setup.OpeningLocationId);
         var location = FindLocation(setup, locationId)
             ?? throw ConfigError(
                 $"field 'locations': the prologue opens at '{locationId}' (where '{first.DisplayName}' starts) and the "
@@ -235,16 +245,26 @@ public static class PrologueBuilder
     }
 
     /// <summary>
-    /// The setup location the authored opening names. The opening carries the scenario's own (legacy) location id; the
-    /// setup carries <see cref="LocationDefinition.LegacyLocationId"/> for the places that map onto one. No match, or two
-    /// matches, is a named failure: a prologue placed by guesswork is worse than one that refuses to open.
+    /// Resolves the place the authored opening names. <see cref="ScenarioSetup.OpeningLocationId"/> is read as the
+    /// Drama place id first — the same id start presence, activities and every storylet's location read use, and the
+    /// only id the editor can offer for a place that has no legacy row — and then, for a setup authored before that
+    /// rule, as the legacy scenario location id a place maps onto through
+    /// <see cref="LocationDefinition.LegacyLocationId"/>. An ambiguous legacy mapping is a named failure, never a pick.
     /// </summary>
-    private static string RequireOpeningLocation(ScenarioSetup setup, string legacyLocationId)
+    private static string ResolveOpeningLocation(ScenarioSetup setup, string openingLocation)
     {
+        foreach (var location in setup.Locations)
+        {
+            if (string.Equals(location.Id, openingLocation, StringComparison.Ordinal))
+            {
+                return location.Id;
+            }
+        }
+
         LocationDefinition? match = null;
         foreach (var location in setup.Locations)
         {
-            if (!string.Equals(location.LegacyLocationId, legacyLocationId, StringComparison.Ordinal))
+            if (!string.Equals(location.LegacyLocationId, openingLocation, StringComparison.Ordinal))
             {
                 continue;
             }
@@ -252,7 +272,7 @@ public static class PrologueBuilder
             if (match is not null)
             {
                 throw ConfigError(
-                    $"field 'locations': both '{match.Id}' and '{location.Id}' claim legacy location '{legacyLocationId}', "
+                    $"field 'locations': both '{match.Id}' and '{location.Id}' claim legacy location '{openingLocation}', "
                     + "which the authored opening names; the location mapping is ambiguous.");
             }
 
@@ -261,8 +281,8 @@ public static class PrologueBuilder
 
         return match?.Id
             ?? throw ConfigError(
-                $"field 'locations': the authored opening names legacy location '{legacyLocationId}' and no setup "
-                + "location maps onto it through 'legacyLocationId', so the prologue cannot open there.");
+                $"field 'locations': the authored opening names '{openingLocation}' and no setup location has that "
+                + "place id or maps onto it through 'legacyLocationId', so the prologue cannot open there.");
     }
 
     private static string StartLocationOf(ScenarioSetup setup, CastMember member)

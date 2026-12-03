@@ -38,6 +38,9 @@
         case DramaFieldEditor.Picker:
             <DramaPicker Kind="@ReferenceKind" Scope="@Scope" Value="@Model.GetText(Path)" ValueChanged="OnPicked" />
             break;
+        case DramaFieldEditor.Location:
+            <DramaLocationsPicker Model="Model" Scope="@Scope" Value="@Model.GetText(Path)" ValueChanged="OnPicked" />
+            break;
         case DramaFieldEditor.PickerList:
             <DramaFieldPickerList Model="Model" Path="@Path" Field="Field" Scope="@Scope" />
             break;

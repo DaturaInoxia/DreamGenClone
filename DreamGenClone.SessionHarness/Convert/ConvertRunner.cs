@@ -272,7 +272,67 @@ internal static class ConvertRunner
     // contract no longer orders the writer to invent a door on the room she leaves (measured: session 5e926fee step 4
     // wrote a living-room door and lock the place record does not have). The must-include names the destination only by
     // what the engine resolves.
-    private const string PackVersion = "1.9.1";
+    // 1.9.11 (2026-12-01, D-156, operator "DO IT"): the 32 `ladder.*` rungs are RETIRED (D-089, 2026-11-27) and the
+    // converter no longer emits them - the acts carry every code. The call was left in through the 2026-11-30 pack
+    // regeneration, which re-created all 32 over the deletion; a new session then drew `ladder.1a` and `ladder.2a`
+    // (session b08d5e8d steps 4/14) and played first-time content 39 minutes after the intercourse it denied. The
+    // converter stays in the tree for the record, exactly as FinishStoryletConverter does (D-146); it is simply not run.
+    // Entries: 707 - 32 = 675.
+    // 1.9.12 (2026-12-02, EROTIC-ARC PHASE 2): the aftermath family (`after.glad`, `after.regret`, `after.justifies`,
+    // `after.terms`) and its two facts (`aftermath`, `marriage-terms`). A night that crosses the line can now leave the
+    // marriage changed instead of ending at the act, and the family binds the husband as a RENDERING role so his side of
+    // the night is on the page (EROTIC-ARC-PLAN §11: the scene prompt forbids interiority and the crossing acts do not
+    // render him). Entries: 675 + 4 Storylet + 2 FactType = 681.
+    // 1.9.13 (2026-12-02, EROTIC-ARC PHASE 3): character chooses the response. Three things move: (a) the humiliate family
+    // gains six opposed register rows (compare.proud/ashamed, thank-him.grateful/resentful,
+    // wait-in-the-hall.eager/dreading) emitted from CuckoldActConverter's spec table, each pricing the same mild act on a
+    // different top-weighted dim; (b) the om family gains two new-id register rows (om.pursue.patient, om.claim.tender),
+    // which re-declare the base rows' id-keyed behaviour (the approach movement and, for the tender claim, the D-154
+    // accepted-gate); (c) the new ActRegisterConverter emits 3 registers x 6 pivotal acts = 18 same-rung act variants plus
+    // the `act-register` fact. Entries: 684 + 6 + 2 + 18 Storylet + 1 FactType = 711.
+    // 1.9.14 (2026-12-02, EROTIC-ARC PHASE 3, second batch — the sibling-interest pivots the first batch did not reach):
+    // four families gain their opposed registers, all from their owning converter's spec table, no new fact type and no
+    // new dimension. (a) HUSBAND-DISPOSITION: the facilitator family's two pivots (the handover, the look-away) get
+    // `eager`/`reluctant` — four rows, each the same `what`/gate/band as its base, priced on the marriage's love and his
+    // compersion vs his tension and humiliation. (b) DISPLAY-ACTS: three pivots (the plain kneel, the incidental bend and
+    // upskirt) get `unaware`/`daring` — six rows, same act and chain stage, priced on her inattention vs her thrill and
+    // self-regard; the pivot's repeat guards are generated across the base and its registers, so a night plays one.
+    // (c) PUBLIC-FACADE-ACTS: its three shared-top-dim pairs (the concealed touch, the display under his nose, the front)
+    // get `composed`/`shaken` (and `practised` for the return, whose base IS the composed act) — six rows, same committed
+    // fact as the base. (d) THEME-FOCUS-ACTS: `facade.almost-seen` gets `composed`/`shaken` — two rows, same
+    // `nearly-seen` record. Entries: 711 + 4 + 6 + 6 + 2 Storylet = 729.
+    // 1.9.15 (2026-12-02, EROTIC-ARC PHASE 3, third batch — the group / collection / competition / rivalry pivots): the
+    // four families the second batch did not reach gain their opposed registers from their owning converter's spec table,
+    // no new fact type and no new dimension. (a) GROUP: `group.directs-them` gets `dominant`/`yielding` (self-regard +
+    // assertiveness vs warmth + conscience), `group.takes-two` gets `bold`/`swept` (thrill + self-regard vs arousal +
+    // need), `group.gathers-them` gets `hungry`/`hesitant` (novelty + arousal vs conscience + guilt) — six rows, each the
+    // base's whole spec (D-044 acceptance and three-in-the-room gate, `group-act` what, band, tags) with its own interest
+    // and one state delta. (b) THE COLLECTION: `collect.keeps-them-apart` gets `practised`/`guilty` (discretion +
+    // manipulativeness vs conscience + guilt), `collect.plays-them` gets `cruel`/`playful` (tension + manipulativeness vs
+    // warmth + thrill) — four rows. (c) COMPETITION/RIVALRY: `compete.compare` gets `confident`/`ashamed` (self-regard +
+    // arousal vs guilt + conscience), `compete.keep-guessing` gets `enjoying`/`anxious` (thrill + manipulativeness vs
+    // tension + conscience), `rival.one-ups` gets `scornful`/`desperate` (self-regard + assertiveness vs tension +
+    // jealousy), `rival.opportunity` gets `calculating`/`impulsive` (manipulativeness + pursuit vs arousal + thrill) —
+    // eight rows. Every row writes its base's committed fact, so the base's existence guard makes the pivot's rows
+    // alternatives for one moment, never a ladder. Entries: 729 + 6 + 4 + 8 Storylet = 747.
+    // 1.9.16 (2026-12-02, EROTIC-ARC PHASE 3, FINAL batch — every remaining pivot in the measurement and the whole act
+    // ladder). Two halves, no new fact type and no new dimension. (a) THE SMALL-FAMILY PIVOTS: the remaining small
+    // families the first three batches did not reach gain their opposed registers from their owning converter's spec
+    // table — THEME-FOCUS-ACTS: `brief.slip-away` (`hungry`/`escaping`), `brief.hide-mark` (`brazen`/`ashamed`),
+    // `discovery.someone-notices` (`wounded`/`suspicious`), `discovery.evidence-appears` (`certain`/`unbelieving`) —
+    // eight rows; SCENE-FRAMING S3: `frame.cover.fail` (`mortified`/`giddy`) — two; S4: `frame.camera.plant`
+    // (`watching`/`proving`), `frame.camera.found` (`humiliated`/`glad`), `frame.near.miss` (`breathless`/`shaken`) —
+    // six; S1b: `conceal.watcher.take` (`predatory`/`reluctant`), `conceal.watcher.follow` (`hunting`/`ashamed`) — four;
+    // AWAKENING: `awaken.asks-for-it` (`ashamed`/`certain`), `awaken.directs-him` (`tender`/`commanding`) — four; AFFAIR:
+    // `affair.cover-story` (`practised`/`guilty`), `affair.double-life` (`cold`/`tender`) — four. Each row is its base's
+    // whole spec (same act, same gate, same committed fact so the pivot is one-shot, same band/tags) with its own
+    // interest over dims disjoint from the base and its sibling, one state delta and a must-include naming the register.
+    // (b) THE WHOLE ACT LADDER (§8 D2): `ActRegisterConverter` now varies all thirty `act.*` rungs, not the six pivotal
+    // ones — the remaining twenty-four bases are the restated payloads in `ActRegisterConverter.ExtendedBases.cs`, so
+    // the three registers (hesitant/hungry/performative) are emitted for touch.clothed, bare-skin, undress, gaze,
+    // hand-brush, hold, neck, breast, show.him, manual.her/him/mutual, oral.her/him/mutual, grind.her, bent-over, lap,
+    // legs-up, prone, pounding, spoon, standing and wall as well. Entries: 747 + 28 + 72 Storylet = 847.
+    private const string PackVersion = "1.9.19";
 
     internal static async Task<ConvertResult> RunAsync(string sourceDb, string outDir, CancellationToken ct)
     {
@@ -302,7 +362,12 @@ internal static class ConvertRunner
         entries.AddRange(await CharacterDefinitionConverter.ConvertAsync(connection, ct).ConfigureAwait(false));
         entries.AddRange(await KnowledgeFactTypeConverter.ConvertAsync(connection, ct).ConfigureAwait(false));
         entries.AddRange(await ArcRecognizerConverter.ConvertAsync(connection, ct).ConfigureAwait(false));
-        entries.AddRange(await LadderConverter.ConvertAsync(connection, ct).ConfigureAwait(false));
+        // D-156 (2026-12-01, operator "DO IT"): the 32 `ladder.*` rungs are RETIRED (D-089, 2026-11-27 - the acts cover
+        // every code and the two families competed for the same escalation share). The call below is what resurrected them:
+        // the 2026-11-30 pack regeneration re-created all 32 over the deletion, `drama-seed` inserted them Active at 1.9.0,
+        // and session b08d5e8d drew two of them (steps 4 and 14). Like FinishStoryletConverter (D-146), the converter stays
+        // in the tree for the record and is never run. Do NOT re-enable without reversing D-089.
+        // entries.AddRange(await LadderConverter.ConvertAsync(connection, ct).ConfigureAwait(false));
         entries.AddRange(await ClosingStoryletConverter.ConvertAsync(connection, ct).ConfigureAwait(false));
         entries.AddRange(await WorldStoryletConverter.ConvertAsync(connection, ct).ConfigureAwait(false));
         // STEP 1 — THE PARTY AS CONCURRENT ARENAS (2026-11-23): the four room/activity fact types and the nine world
@@ -369,6 +434,12 @@ internal static class ConvertRunner
         // CUCKOLD-COMPLETE (2026-11-23): theme 7's own acts — the admission that discloses it, the register split and the
         // structural exclusion with the two knowledge variants — and the `excluded` fact the exclusion acts write.
         entries.AddRange(CuckoldActConverter.Convert());
+        // EROTIC-ARC PHASE 3 (2026-12-02): the opposed REGISTERS of the pivotal acts. The thirty authored `act.*` bases stay;
+        // this converter emits only their same-rung variants — 3 registers x 6 acts (`act.kiss`, `act.grind.through-cloth`,
+        // `act.grind.bare`, `act.penetrative.ride|missionary|behind`) — plus the `act-register` fact the variants write.
+        // §13 measured that the act family had no converter; this is the bounded alternative that keeps D1 ("generated spec
+        // rows") without re-authoring the ladder.
+        entries.AddRange(ActRegisterConverter.Convert());
         // AWAKENING-COMPLETE (2026-11-23): theme 5's own acts — she initiates, asks for what she wants, offers to make him
         // come, seeks a stranger and directs him to come — and the two facts they need (`initiative-taken`, the one record
         // of her initiative with its form in `what`; and `awakening-drift`, the engine's permanent-move record the commit
@@ -401,6 +472,12 @@ internal static class ConvertRunner
         // available only below the sex threshold). The pass that writes them lives at the commit boundary (BetrayalPass),
         // so this is the schema half; the weight itself is authored on every act-bearing storylet.
         entries.AddRange(BetrayalFactTypeConverter.Convert());
+        // EROTIC-ARC PHASE 2 (2026-12-02): the aftermath family — the four post-crossing beats that change the marriage
+        // (`after.glad`, `after.regret`, `after.justifies`, `after.terms`) and the two facts they write (`aftermath`,
+        // `marriage-terms`). Generated spec rows, the same mechanism every family in this runner uses. The three marriage
+        // rows bind the husband as a RENDERING role: the scene prompt forbids interiority and the crossing acts do not
+        // render him, so his side of the night is only renderable after the act (EROTIC-ARC-PLAN §11).
+        entries.AddRange(AftermathConverter.Convert());
         
         entries.AddRange(await GenesisRuleConverter.ConvertAsync(connection, ct).ConfigureAwait(false));
         entries.AddRange(await CompatibilityRuleConverter.ConvertAsync(connection, ct).ConfigureAwait(false));

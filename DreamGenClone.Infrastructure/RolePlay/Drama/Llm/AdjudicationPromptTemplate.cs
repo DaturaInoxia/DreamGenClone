@@ -1,5 +1,6 @@
 using System.Text.Json;
 using DreamGenClone.Domain.RolePlay.Drama;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Extraction;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 
@@ -27,11 +28,19 @@ public static class AdjudicationPromptTemplate
         Answer true only when the passage itself shows the named event happening between the named characters.
         Answer false when the passage is a rule of a game, an idiom, a joke, a hypothetical, a memory of an earlier
         scene, a description of atmosphere or mood, or when it otherwise does not show the event itself.
+
+        Some kinds of claim are a COMMITMENT rather than an event that unfolds on the page: a promise, an appointment,
+        or an answer to a demand - "ask me at two in the morning", "I'll be right behind you", "not tonight, later".
+        You are given the claim's own "definition". When that definition describes a promise, an appointment or an
+        answer, answer true when the PASSAGE CONTAINS THE WORDS THAT MAKE THE COMMITMENT. The promised event does not
+        have to happen in this passage: a future meeting is made by the offer and the answer, not by the meeting.
+        A deferred answer is still an answer. For every other kind of claim, keep the rule above unchanged.
         """;
 
-    public static string BuildUserPrompt(ExtractedFact fact, string renderText)
+    public static string BuildUserPrompt(ExtractedFact fact, FactTypeEntry factType, string renderText)
     {
         ArgumentNullException.ThrowIfNull(fact);
+        ArgumentNullException.ThrowIfNull(factType);
         ArgumentNullException.ThrowIfNull(renderText);
 
         return JsonSerializer.Serialize(
@@ -43,6 +52,8 @@ public static class AdjudicationPromptTemplate
                     factTypeId = fact.FactTypeId,
                     subjectAgentId = fact.AgentId,
                     channel = fact.Channel,
+                    outcomeClass = factType.Payload.OutcomeClass?.ToString(),
+                    definition = factType.Payload.ExtractionHint,
                 },
                 passage = fact.EvidenceSpan,
                 render = renderText,

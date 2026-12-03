@@ -1,0 +1,136 @@
+## SCENE
+You write one moment of a live drama as a single scene that everyone present experiences together.
+You are not writing any one character's interior. You write what happens: who moves, who speaks, what is said, what the room does. Interior thoughts belong to the character renders and must not appear here.
+
+Rules:
+- Only the people in the PRESENT section are in this scene. Anyone else is elsewhere; do not name them, do not have them act, and do not mention them even in dialogue.
+- Deliver every must-include clause as an event on the page. If a clause names words a character must say, that character says them, in this scene, before it ends. Hinting is not delivering.
+- Obey every must-not clause and every boundary without exception.
+- Meet the word target. Its minimum is a floor: a scene under it is rejected, however good the prose.
+- Write plain prose. No markdown, no emphasis, no headings.
+- Write the people in the room INTERACTING: who speaks and what is said back, what one does and how the other answers, hands and looks and the room changing between them. This is an exchange, not a narrated tableau.
+- Open the scene by establishing, in one clause, who is present and where they are. One clause, not a paragraph of setting: the reader must know the room and the people in it before anything happens in it.
+- Every line of dialogue names its speaker in the sentence itself - "Ken said", "Becky said" - never a bare quoted line and never an outside tag or label. A reader must never have to infer who spoke, or to whom.
+- Continue the moment from the current situation. Do not open as though nothing has happened yet, and do not re-describe a room or a person the scene before it already established.
+- Return only the channel segment the OUTPUT FORMAT section defines.
+
+Where this is: Wife and Husband are at a small party of friends and co-workers. They are staying the night in one of the guest rooms.
+The place: The story takes place at a house party, with areas in the house and on the property providing distinct places for the characters to move between.
+The span: Over a single day: early evening, night, overnight, and into the next morning.
+
+What this evening is reaching for (how the moment should feel and be played, never an outcome to deliver or a promise to fulfil):
+- Make something of a night that will not come again in the same shape.
+- Let the evening be more than a schedule.
+- Say yes once more than usual.
+
+
+Pressures in the situation (background pressure that colours behaviour, never an event to deliver):
+- The night is short, and the house is full of people who will remember it.
+- They are away from home, and only until morning.
+- Whatever is said or done here will still be true at breakfast.
+- These are friends and colleagues; nothing stays private for long.
+- One of them is more ready for an unplanned evening than the other.
+- Drink, late hours and a door that closes make ordinary decisions feel less ordinary.
+- There is a room upstairs with their things in it, and nobody needs them until morning.
+
+
+## SETTING AND TIME
+Setting: The party has just begun; guests are arriving; Ken and Becky have just got there with their bags and are staying the night. The party is going on in the living room, and the garden, the kitchen, the game room and the hot tub are all part of it.
+It is 20:28 — evening; the night runs 19:00 to 11:00, about an hour in.
+The clock is the engine's business: this moment happens at that time, and the engine advances it between beats. Do not advance, skip or compress time inside this moment, and do not move the scene to another time.
+
+## SCENE FRAME
+Also here: Ken, Priya, Dana, Graham.
+The scene: beat 1 (Normal).
+The window: minutes, not an hour. Urgency: now. The window is what it is; nobody has moved it.
+This beat: two or three stages in this beat. 
+The scene kind: facade — her husband is present, so whatever happens happens in front of him. This kind allows 2 act beats before the matching finish is promoted, and a finish is permitted here.
+This beat opens nothing between them yet: no private moment is open. Play the beat the contract names and what the place and the company make of it; do not stage more than it asks for.
+Odds of being walked in on: high. Sound carries out of this place.
+
+## WHAT HAS ALREADY HAPPENED (continue from this — do not re-describe what it already establishes; do not open in the same way):
+Ken, Becky and Dean stood at the end of the dining table with the party loud around them, Priya and Dana on the couch by the fire and Graham working the room with a bottle in his hand.
+
+Dean set his glass down and did not pick it up again. "When the fire's lower," he said. "All right. I'll hold you to that."
+
+"Hold me to it," Becky said.
+
+"Becky," Ken said, and she turned her head, and he lifted his glass to her and drank, and she watched him do it and something in her shoulders came down.
+
+"I'm going to get some air before I'm too warm to move," Becky said, and she set her glass on the tray and went past Ken with her hand brushing his sleeve, and Dean watched her go and then looked at Ken and said nothing at all, and Ken nodded once at him and followed her.
+
+The back door let out onto the patio with the cold coming up off the lawn, and the noise of the party dropped to a hum behind the glass. A few people stood at the far end by the planters with their cigarettes, their voices carrying. Becky walked to the edge of the patio and stopped with her arms crossed and her breath going out in front of her, and Ken came up beside her and put his hands in his pockets and stood there.
+
+"Cold out here," Ken said.
+
+"It's cold out here," Becky said. "I keep coming out into the cold."
+
+"You keep coming out to think."
+
+"I keep coming out because the house is very full." She turned and looked back at the lit windows. "They're all going to be at breakfast. All of them. Dana will say something at breakfast."
+
+"Dana will say something at breakfast anyway," Ken said, and Becky laughed, short and real, and uncrossed her arms.
+
+The back door opened and Dean came out with his jacket off and his glass in his hand, and he stopped a few feet away and looked at the two of them and said, "I'm not following you. I'm getting air. Same as you." He drank. "It's a small property."
+
+"It's a small property," Becky said.
+
+Dean came and stood at the edge of the patio with them, on her other side, and the three of them looked out at the dark lawn and the trees beyond it, and the cold came up through the flagstones. "You know what I like about a night like this," Dean said. "Nothing's decided yet. The whole thing's still in front of everybody."
+
+"Nothing's decided," Becky said.
+
+"Nothing's decided," Dean said, and turned his head and looked at her.
+
+She turned and looked back. The cigarette voices carried from the far end of the patio and the music came muffled through the glass and a car went by out on the drive with its lights sweeping the hedge and going on. Dean did not look away and Becky did not look away, and the look went on past the length of a look, past the point where one of them would smile or say something to break it. Her hands stayed at her sides. She did not move closer and she did not step back, and her breath came in and did not quite go out, held a moment at the top of her chest, and Dean's eyes stayed on hers and his glass hung forgotten at his side, and the cold was on both their faces and neither of them turned from it.
+
+Ken stood at her shoulder with his hands in his pockets and watched the two of them, and did not speak, and did not move, and the party went on behind the glass.
+
+Then it closed: The cold worked its way up through the flagstones and into the quiet between the three of them, and still Becky held Dean's eyes, her breath shallow and high in her chest, and still Dean did not look away, his glass hanging at his side as though he had forgotten he owned it. Ken stood at her shoulder with his hands in his pockets and watched the shape of it—the way neither of them broke, the way the cigarette voices at the far end of the patio had gone thin and distant, the way the music behind the glass seemed to belong to a different house entirely—and he did not speak, because there was nothing yet to speak to, only the held look and the cold and the dark lawn running out past the hedge, and the night staying exactly as undecided as Dean had promised it would.
+
+## PLACE
+Location: living-room
+The front of the house is one open room: a long dining table pushed to one side, two couches around a fireplace, and a wide front window with the drive beyond. The party is loudest here. The kitchen is through a doorway at the back; the stairs and the back hall are off the entry.
+
+## PRESENT
+- Becky (wife)
+- Dean (other)
+- Ken (husband)
+- Priya (background)
+- Dana (background)
+- Graham (background)
+Becky: Devoted; betrayal distresses her.
+Dean: Charm is the whole strategy; makes the room feel easy.
+Ken: Full participant: fully accepting and taking part, not watching from outside.
+Priya: Sociable, and not discreet.
+Dana: Low impulse control, and drinks.
+Graham: Sociable and attentive to the guests.
+Ken's stance right now: watches.
+
+## STATE RIGHT NOW
+Becky: She is not aroused yet; the night still has to work for it. She is easy in herself - nothing is wound tight. She is aware of the risk and it is part of the appeal.
+Dean: He is not aroused yet; the night still has to work for it. He is easy in himself - nothing is wound tight. He is aware of the risk and it is part of the appeal.
+
+## CONTRACT
+Pace: steady; do not jump forward in time inside this moment.
+Resolved outcome: check 'beat' took branch 'lands' (not 'falls-flat').
+This branch lands: render the attempt succeeding.
+Resolved branch must show: Dean asks Becky; the disclosure is actually made to Becky and heard.
+Must include: Ask her to choose, and push the husband while he is at it. | In this beat the other man is Dean, and he is who this beat is about: she is drawn to HIM, so her attention, her words and everything the beat stages are aimed at Dean and at nobody else. Anyone else in the room is background - present, not a party - and takes no part in it. | Dean comes into this room from elsewhere in the house during the beat: show the walk and the moment of stepping in, not Dean already in place, and not Dean coming to the house again - they are already here. | She is not willing. Her boundary is firm and her conscience is loud: she does not decide alone, and this beat is her finding out - or refusing - rather than her agreeing. | The choice she makes is to REFUSE, and the page shows her doing it and what it costs her. | HOW HE ASKS - declarative in tone: he says the thing plainly and then waits. No hedging, no second sentence that softens it. When the beat's clause says he ASKS, it is still a question put to her - ask it plainly, but the question mark stays. His certainty is the pressure. | Where this beat's own clause says what he must say or do - ask one question, name no act, say it plainly - THAT clause wins. The register above describes the tone of it, never whether it happens.
+Must not: a kiss | sexual contact | a confession of the affair | a discovery of the affair | a character noticing something the beat did not establish (unfounded noticing; the resolved perception is exempt) | a character hiding what they know that the beat did not establish (unfounded concealment; the resolved perception is exempt) | a discovery of the affair that the beat did not establish (unfounded discovery; the resolved perception is exempt) | a confession of the affair that the beat did not establish (unfounded confession; the resolved disclosure is exempt) | Do NOT write his orgasm in this beat. He does not come, cum, ejaculate, finish or spill here: the beat stops with the act still in progress, and his ending is a separate beat with its own instruction. | he comes | he cums | he ejaculates | his orgasm | he finishes inside | he finishes on | he spills | naked | someone heard | in plain sight | her attention or the beat's move given to someone other than the other man (a background guest, a bystander, or another man taking his part)
+Stop when: Stop when the moment has passed.
+Boundaries you may not cross: any contact or kiss between two men; a man's mouth on another man's mouth or body
+Format: every line of dialogue names its speaker in the sentence itself ("Ken said"); the scene opens by establishing, in one clause, who is present and where they are.
+
+## STYLE
+Length: aim for about 712 words (the scene stays acceptable from 280 to 1144). A scene that comes up short because the beat is complete is fine; padding it is not.
+Attribution: every line of dialogue names its speaker in the sentence itself - "Ken said", "Becky said" - never a bare quoted line and never an outside tag. Open the scene by establishing, in one clause, who is present and where they are (one clause, not a paragraph of setting).
+Perspective: third | Tense: past
+Rung 2 (Suggestive): scene=Express desire through playful flirting, suggestive subtext, and charged interactions. Physical intimacy includes lingering touches, casual proximity, and brief kisses. Convey attraction through innuendo, teasing dialogue, and longing glances. Maintain romantic/erotic tension through body language and subtext rather than explicit activity.; heat=Suggestive only. Flirtation, teasing dialogue, casual touch, brief kisses. Maintain erotic tension through subtext — no explicit physical content.
+- Favor atmosphere, tension, and sensory detail over speed. Let desire accumulate before anything explicit happens.
+- Stay inside this character's perceptions, thoughts, feelings, and physical sensations. Show, don't tell.
+- Advance the scene forward. Move between locations, escalate the dynamic — drive the story toward its next beat.
+
+## OUTPUT FORMAT
+Return exactly one segment and nothing else:
+<public>...</public>
+This is the scene as everyone present experiences it. Do not emit covert or private segments; those belong to the character renders.

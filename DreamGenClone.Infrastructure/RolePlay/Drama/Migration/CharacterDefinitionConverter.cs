@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
@@ -74,6 +74,18 @@ public static class CharacterDefinitionConverter
             "Easy, amused, and used to being wanted.",
             [new PresetOption("om.charmer", 1m)],
             [new PresetOption("sexself.balanced", 0.5m), new PresetOption("sexself.high-libido", 0.5m)]),
+        // E1 (2026-12-01, O-CD-7): THE SECOND OTHER MAN. Sam is a PROPER scenario character of the Party
+        // (id 28d673b0-88ce-4932-a99e-65c5b4957412, role OtherMan, template 4684be8f-...), not a promoted background
+        // guest: the operator confirmed the system has Becky, Ken, Dean and Sam. He is the warm, loyal counterpart to
+        // Dean's charmer — the friend who listens where Dean works a room.
+        new(ScenarioConversionSpecs.PartyScenarioId, "char.sam",
+            CharacterIdentitySource.LegacyCharacterTemplate, "4684be8f-73d4-4599-bd9b-3369eddba7d3",
+            "28d673b0-88ce-4932-a99e-65c5b4957412", Principal: true,
+            "The second other man of the Party: his stats are all 50 (Desire, Restraint, Dominance, Loyalty, SelfRespect) "
+            + "— an outgoing, loyal, approachable man who is easy to like.",
+            "Warm, quick to laugh, and slow to be anything but kind.",
+            [new PresetOption("om.nice-guy", 0.6m), new PresetOption("om.charmer", 0.4m)],
+            [new PresetOption("sexself.balanced", 1m)]),
         new(ScenarioConversionSpecs.PartyScenarioId, "char.party-husband",            CharacterIdentitySource.Persona, "51923303-fe6a-4e65-a657-bfa1b5995f71",
             "e5043e83-e414-4ced-9f79-239623df0ab3", Principal: true,
             "The husband: the session persona, controllable by the engine or the operator (B-193 section 3.1).",

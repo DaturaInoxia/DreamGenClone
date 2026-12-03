@@ -68,7 +68,7 @@ public static class FrameStoryletConverter
 
     public static IReadOnlyList<ContentPackEntry> Convert()
     {
-        var entries = new List<ContentPackEntry>(8)
+        var entries = new List<ContentPackEntry>(10)
         {
             CoverTake(),
             CoverFail(),
@@ -79,6 +79,9 @@ public static class FrameStoryletConverter
             WindowShrinksApproach(),
             WindowEndsLock(),
         };
+        // EROTIC-ARC PHASE 3 (2026-12-02): the cover failure's two opposed registers — same event, same gate, same
+        // state writes, priced on what the exposure DOES to her instead of on the cover she just lost.
+        entries.AddRange(CoverFailRegisters());
 
         entries.Sort(static (a, b) => string.CompareOrdinal(a.EntryId, b.EntryId));
         return entries;
@@ -113,28 +116,107 @@ public static class FrameStoryletConverter
         return Entry("frame.cover.take", "Take cover", payload);
     }
 
-    private static ContentPackEntry CoverFail()
+    /// <summary>The cover-failure's own state writes: the same for the base and for every register of it.</summary>
+    private static readonly IReadOnlyList<string> CoverFailEffects =
+    [
+        "fact('cover', {a: wife, b: other, kind: 'none'}, channel: 'Private')",
+        "fact('cover-change', {a: wife, b: other, to: 'none', how: 'failed', scene: world.scene.number}, channel: 'Public')",
+        "set(dyad(wife, other).concealment, 10)",
+        "add(agent(wife).affect.tension, 8)",
+        "add(agent(other).affect.tension, 6)",
+        "add(agent(wife).affect.thrill, 4)",
+    ];
+
+    /// <summary>The cover-failure's gate: the pair in their open scene, and covered enough to lose the cover.</summary>
+    private const string CoverFailGate = InOpenScene + " and dyad(wife, other).concealment >= 34";
+
+    private const string CoverFailClause =
+        "The cover fails at the worst moment: a movement, a sound, a hand where it should not be, and whatever was "
+        + "between them and the room is gone. Show the instant of exposure and who, if anyone, was looking — and the "
+        + "pair carrying on with the risk now on them.";
+
+    private const string CoverFailStop =
+        "Stop when the cover has slipped and the moment of being seen (or nearly seen) has passed; the encounter "
+        + "does not end here.";
+
+    /// <summary>
+    /// EROTIC-ARC PHASE 3 (2026-12-02, EROTIC-ARC-PLAN §8 D2): the two opposed registers of <c>frame.cover.fail</c>.
+    /// The base is priced on the cover the pair are about to lose (<c>dyad.concealment</c>) and on her tension — the
+    /// event's own numbers — so her character never decided what the exposure DID to her. Same event, same gate, same
+    /// committed <c>cover: none</c> / <c>cover-change</c> writes, same band and tags; only the reading and one state
+    /// delta differ. <c>mortified</c> is the exposure as shame (guilt + conscience); <c>giddy</c> is the exposure as
+    /// charge (arousal + exhibitionism).
+    /// </summary>
+    private static readonly IReadOnlyList<CoverRegister> CoverFailRegisterSpecs =
+    [
+        new("mortified",
+            "The cover comes away, and she could die of it",
+            "The cover fails at the worst moment and the exposure goes through her as shame. The mortified register: "
+            + "her guilt and her conscience are the reason the instant of being seen is unbearable, and she is still "
+            + "apologising for it with her hands while the pair carry on.",
+            "clamp(6 + 22 * (agent(wife).affect.guilt / 100)"
+                + " + 14 * (agent(wife).disposition.conscience / 100), 0, 40)",
+            "add(agent(wife).affect.guilt, 1)",
+            "The register is mortified: the exposure lands as shame — her first thought is what she looks like, and "
+            + "the heat in her face is not only the room's. Show her hands trying to cover what cannot be covered and "
+            + "her eyes going to the door. The risk is on them and she is the one who feels it."),
+
+        new("giddy",
+            "The cover comes away, and she laughs",
+            "The cover fails at the worst moment and the exposure goes through her as a charge. The giddy register: "
+            + "her arousal and her exhibitionism are the reason the instant of being seen is the best part of the "
+            + "night, and she is already moving again before the risk has passed.",
+            "clamp(6 + 22 * (agent(wife).affect.arousal / 100)"
+                + " + 14 * (agent(wife).disposition.exhibitionism / 100), 0, 40)",
+            "add(agent(wife).affect.arousal, 1)",
+            "The register is giddy: the exposure lands as a charge — the laugh that gets away from her, the look she "
+            + "gives the room, the way being nearly caught makes her want him more. Show the risk raising her rather "
+            + "than frightening her, and the pair carrying on because she has not stopped."),
+    ];
+
+    private static IReadOnlyList<ContentPackEntry> CoverFailRegisters()
     {
-        var payload = Storylet(
-            "The cover comes away",
-            InOpenScene + " and dyad(wife, other).concealment >= 34",
-            "clamp(10 + 12 * (dyad(wife, other).concealment / 100) + 8 * (agent(wife).affect.tension / 100), 0, 40)",
-            [
-                "fact('cover', {a: wife, b: other, kind: 'none'}, channel: 'Private')",
-                "fact('cover-change', {a: wife, b: other, to: 'none', how: 'failed', scene: world.scene.number}, channel: 'Public')",
-                "set(dyad(wife, other).concealment, 10)",
-                "add(agent(wife).affect.tension, 8)",
-                "add(agent(other).affect.tension, 6)",
-                "add(agent(wife).affect.thrill, 4)",
-            ],
-            "The cover fails at the worst moment: a movement, a sound, a hand where it should not be, and whatever was "
-            + "between them and the room is gone. Show the instant of exposure and who, if anyone, was looking — and the "
-            + "pair carrying on with the risk now on them.",
-            "Stop when the cover has slipped and the moment of being seen (or nearly seen) has passed; the encounter "
-            + "does not end here.",
-            "The pair's cover comes away while they are exposed.");
-        return Entry("frame.cover.fail", "The cover comes away", payload);
+        var entries = new List<ContentPackEntry>(CoverFailRegisterSpecs.Count);
+        foreach (var register in CoverFailRegisterSpecs)
+        {
+            entries.Add(CoverFailEntry("frame.cover.fail." + register.Kind, register.Title, register));
+        }
+
+        return entries;
     }
+
+    private static ContentPackEntry CoverFail()
+        => CoverFailEntry("frame.cover.fail", "The cover comes away", null);
+
+    /// <summary>The cover-failure beat, base or one register of it: the register swaps the reading and adds its delta.</summary>
+    private static ContentPackEntry CoverFailEntry(string id, string title, CoverRegister? register)
+    {
+        var effects = new List<string>(CoverFailEffects);
+        if (register is not null)
+        {
+            effects.Add(register.Delta);
+        }
+
+        var payload = Storylet(
+            title,
+            CoverFailGate,
+            register?.Interest
+                ?? "clamp(10 + 12 * (dyad(wife, other).concealment / 100) + 8 * (agent(wife).affect.tension / 100), 0, 40)",
+            effects,
+            register is null ? CoverFailClause : CoverFailClause + " " + register.MustInclude,
+            CoverFailStop,
+            register?.Description ?? "The pair's cover comes away while they are exposed.");
+        return Entry(id, title, payload, register?.Description);
+    }
+
+    /// <summary>One register of the cover failure: its id suffix, its reading, its contract sentence and its delta.</summary>
+    private sealed record CoverRegister(
+        string Kind,
+        string Title,
+        string Description,
+        string Interest,
+        string Delta,
+        string MustInclude);
 
     // ── 3-4: noise ──────────────────────────────────────────────────────────────────────────────────────────
 
@@ -297,13 +379,13 @@ public static class FrameStoryletConverter
             // losing their cover.
             ExclusivePair: true);
 
-    private static ContentPackEntry Entry(string id, string title, Storylet payload)
+    private static ContentPackEntry Entry(string id, string title, Storylet payload, string? description = null)
         => new(
             CatalogKinds.Storylet,
             id,
             "Global",
             title,
-            $"S3 frame beat: {title}. {DescriptionOf(id)}",
+            description ?? $"S3 frame beat: {title}. {DescriptionOf(id)}",
             MigrationCommon.Source(
                 new SourceItem("generated", "SCENE-FRAMING-DESIGN.md", "E.3 frame.* (S3) " + id)),
             MigrationCommon.Serialize(payload));

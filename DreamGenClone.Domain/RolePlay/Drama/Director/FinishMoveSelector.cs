@@ -233,11 +233,16 @@ public static class FinishMoveSelector
             overridden);
     }
 
-    /// <summary>The asset family a rung belongs to, read from the ladder's own codes.</summary>
+    /// <summary>
+    /// The asset family a rung belongs to, read from the ladder's own codes. 4c is GRINDING (2026-12-02, D-160): the
+    /// retired ladder called it "grinding naked", the act on it is <c>act.grind.her</c>, and the finish moves for the
+    /// grinding family are the ones that can end it. Classifying it as manual was the bug that let a fingering act live
+    /// under a grind's name and duplicate <c>act.manual.her</c>.
+    /// </summary>
     public static string? ActFamilyOf(string? code) => code switch
     {
-        "1g" or "2e" => "grinding",
-        "3a" or "3b" or "3c" or "4c" => "manual",
+        "1g" or "2e" or "4c" => "grinding",
+        "3a" or "3b" or "3c" => "manual",
         "5a" or "5b" or "6a" => "oral",
         "6b" or "7a" or "7b" or "8a" or "8b" or "8c" or "8d" or "8e" or "8f" or "8g" => "penetrative",
         // The 1a-1f and 2a-2d warm-ups are in NO family: no finish move follows them, which is the operator's design (a
@@ -248,8 +253,8 @@ public static class FinishMoveSelector
     /// <summary>The rungs a move of this family follows: the inverse of <see cref="ActFamilyOf"/>.</summary>
     public static IReadOnlyList<string> CodesOfFamily(string family) => family switch
     {
-        "grinding" => ["1g", "2e"],
-        "manual" => ["3a", "3b", "3c", "4c"],
+        "grinding" => ["1g", "2e", "4c"],
+        "manual" => ["3a", "3b", "3c"],
         "oral" => ["5a", "5b", "6a"],
         "penetrative" => ["6b", "7a", "7b", "8a", "8b", "8c", "8d", "8e", "8f", "8g"],
         _ => [],

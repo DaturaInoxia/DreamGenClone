@@ -516,6 +516,81 @@ public static class ThemeFocusActConverter
             ExtraTags: ["agenda:attention-seeking"],
             TagFamily: PublicFacade),
 
+        // ── EROTIC-ARC PHASE 3 (2026-12-02): the opposed registers of the almost-seen game ────────────────────────
+        // The base row above is priced on her thrill, and its sibling `facade.facade-display` is priced on the same dim,
+        // so her character never chose HOW near the catch was. Same act (the display got away by the time his eyes
+        // arrived), same gate, same band, same committed `nearly-seen` record — so a night plays one of the three. The
+        // registers are the two ways a woman survives a near-catch: `composed` (she had it covered, and the nerve is
+        // still with her) and `shaken` (her heart is going, and the near miss leaves the fear behind).
+        new("almost-seen.composed", PublicFacadeExhibition,
+            "The game of almost-seen, and she never lost her nerve",
+            "Her husband's head comes round and the display is already gone — put away in time, by a woman who knew it "
+            + "was coming. The composed register: her confidence and her self-regard are the reason the near miss is a "
+            + "game she is winning, and the room gets nothing to keep.",
+            "content:display", Wife, [Wife, Other, Husband],
+            "present(wife) and present(other) and present(husband) and together(wife, other)"
+                + " and together(wife, husband)"
+                + " and exists(fact('displayed', {a: wife, b: other, what: 'facade.under-cover'}))"
+                + $" and not exists(fact('{NearlySeenFactType}', {{a: wife, b: other}}))",
+            "clamp(6 + 22 * (agent(wife).affect.confidence / 100)"
+                + " + 16 * (agent(wife).disposition.selfRegard / 100)"
+                + " + 8 * (agent(husband).affect.tension / 100), 0, 40)",
+            [
+                $"fact('{NearlySeenFactType}', {{a: wife, b: other, by: husband, "
+                + "what: 'her hand already at her hem when his head turned'}, channel: 'Public')",
+                "add(agent(wife).affect.thrill, 2)",
+                "add(agent(husband).affect.tension, 3)",
+                // The register is a state, not a label: winning the near miss leaves her more sure of herself.
+                "add(agent(wife).affect.confidence, 1)",
+            ],
+            "The register is composed: her husband's head comes round and the display is already gone — her hand at her "
+            + "hem, her knees together, her attention on someone else — and she is not flustered, because she was ready "
+            + "for him to look. Show the near miss as a game she is winning: the easy answer, the sip of her drink, the "
+            + "small amusement she does not let onto her face while he turns back. He has seen nothing, and she knows "
+            + "exactly how close it was.",
+            ["physical contact between her and the other man", "the husband seeing anything",
+             "the display acknowledged out loud", "undressing", "any sexual act",
+             "any tremor, held breath or flinch that would give her away"],
+            "Stop when he has looked and seen nothing, and she has not given herself away.",
+            new IntensityBand(2, 3), 0,
+            IntentionPath: "agent(wife).affect.confidence",
+            ExtraTags: ["agenda:attention-seeking"],
+            TagFamily: PublicFacade),
+
+        new("almost-seen.shaken", PublicFacadeExhibition,
+            "The game of almost-seen, and her heart is going",
+            "Her husband's head comes round and the display is gone by a hand's width — hers, not planned, and the near "
+            + "miss leaves her heart going. The shaken register: her tension and her guilt are what she is carrying out "
+            + "of it, and the room gets nothing to keep but her own fear.",
+            "content:display", Wife, [Wife, Other, Husband],
+            "present(wife) and present(other) and present(husband) and together(wife, other)"
+                + " and together(wife, husband)"
+                + " and exists(fact('displayed', {a: wife, b: other, what: 'facade.under-cover'}))"
+                + $" and not exists(fact('{NearlySeenFactType}', {{a: wife, b: other}}))",
+            "clamp(6 + 22 * (agent(wife).affect.tension / 100)"
+                + " + 16 * (agent(wife).affect.guilt / 100)"
+                + " + 8 * (agent(husband).affect.tension / 100), 0, 40)",
+            [
+                $"fact('{NearlySeenFactType}', {{a: wife, b: other, by: husband, "
+                + "what: 'her hand at her hem, and her hand was shaking'}, channel: 'Public')",
+                "add(agent(wife).affect.thrill, 2)",
+                "add(agent(husband).affect.tension, 3)",
+                // The register is a state, not a label: a near miss that frightens her leaves the guilt behind.
+                "add(agent(wife).affect.guilt, 1)",
+            ],
+            "The register is shaken: her husband's head comes round and her hand gets the hem down by a width, not by "
+            + "design, and the near miss goes through her like a shock — the breath she holds, the laugh that comes out "
+            + "half a beat late, the way she cannot look at the other man for a moment afterwards. He looks, the room is "
+            + "ordinary, and he turns back; she is the only one who knows how close it was, and the fear is still in her "
+            + "hands.",
+            ["physical contact between her and the other man", "the husband seeing anything",
+             "the display acknowledged out loud", "undressing", "any sexual act"],
+            "Stop when he has looked and seen nothing, and the fear of it is still on her.",
+            new IntensityBand(2, 3), 0,
+            IntentionPath: "agent(wife).affect.tension",
+            ExtraTags: ["agenda:attention-seeking"],
+            TagFamily: PublicFacade),
+
         new("hide-it-again", PublicFacadeExhibition,
             "Hiding it after",
             "The display is put away and the room is given nothing to keep: she rearranges herself, the cover goes back, "
@@ -538,9 +613,245 @@ public static class ThemeFocusActConverter
             IntentionPath: "agent(wife).affect.guilt",
             ExtraTags: ["agenda:attention-seeking"],
             TagFamily: PublicFacade),
+
+        // ── EROTIC-ARC PHASE 3 (2026-12-02): the opposed registers of the brief-disappearance pivots ──────────────
+        // `brief.slip-away` and `brief.hide-mark` were each priced on one reading (her thrill; her tension), so her
+        // character decided how likely the beat was and nothing decided WHY she went or WHY she hid it. Same act, same
+        // gate, same committed fact, same band and tags — the base's fact closes whichever of the pivot fired, so a
+        // night plays one of the three. The registers are the two reasons a woman slips out of a party: `hungry` (she
+        // is going to him, and her appetite is the reason) and `escaping` (she is getting out from under her husband's
+        // eyes, and the guilt is the reason). The hide-mark pair is the same split on the way back: `brazen` (she hides
+        // it with a smile, and the near-exposure is a charge) and `ashamed` (the detail is the shame itself).
+        new("slip-away.hungry", BriefDisappearance,
+            "She slips away from the group, and she is going to him",
+            "She leaves the room the party is in without saying where she is going, and she is already thinking about "
+            + "the man she is walking toward. The hungry register: her appetite is the reason and her body is ahead of "
+            + "her excuses.",
+            "agenda:conceal", Wife, [Wife, Other],
+            "present(wife) and present(other)"
+                + $" and not exists(fact('{SlippedAwayFactType}', {{a: wife}}))",
+            "clamp(6 + 22 * (agent(wife).need.sexual / 100)"
+                + " + 12 * (agent(wife).need.attention / 100), 0, 40)",
+            [
+                $"fact('{SlippedAwayFactType}', {{a: wife, b: other, how: 'unnoticed'}}, channel: 'Public')",
+                "add(agent(wife).affect.thrill, 2)",
+                // The register is a state, not a label: going to him on appetite leaves her wanting more, not less.
+                "add(agent(wife).affect.arousal, 2)",
+            ],
+            "She leaves the room the party is in without explaining it — and she is going to him: show her already "
+            + "deciding on the walk, her body ahead of her excuses. The register is hungry: what moves her is appetite, "
+            + "not escape; she is not leaving the party, she is going to a man. The noise of the party stays behind her "
+            + "and the place she stops in is quiet and empty; he is there, or arrives, and neither of them says why.",
+            ["physical contact between her and the other man", "undressing", "the husband noticing her go",
+             "any climax or sexual act"],
+            "Stop when she is away from the group and the room is behind her.",
+            new IntensityBand(1, 2), 0,
+            IntentionPath: "agent(wife).need.sexual",
+            TagFamily: PublicFacade,
+            Relocation: StoryletRelocations.PrivateIfNeeded),
+
+        new("slip-away.escaping", BriefDisappearance,
+            "She slips away from the group, out from under his eyes",
+            "She leaves the room the party is in without saying where she is going, and what she is leaving is her "
+            + "husband's line of sight. The escaping register: her guilt and her conscience are the reason, and the "
+            + "quiet room is the first thing that has felt like hers all evening.",
+            "agenda:conceal", Wife, [Wife, Other],
+            "present(wife) and present(other)"
+                + $" and not exists(fact('{SlippedAwayFactType}', {{a: wife}}))",
+            "clamp(6 + 22 * (agent(wife).affect.guilt / 100)"
+                + " + 14 * (agent(wife).disposition.conscience / 100), 0, 40)",
+            [
+                $"fact('{SlippedAwayFactType}', {{a: wife, b: other, how: 'unnoticed'}}, channel: 'Public')",
+                "add(agent(wife).affect.thrill, 2)",
+                // The register is a state, not a label: slipping out from under his eyes costs her something.
+                "add(agent(wife).affect.guilt, 1)",
+            ],
+            "She leaves the room the party is in without explaining it — and what she is leaving is her husband: show "
+            + "her checking that he is not looking, the breath she takes on the other side of the door. The register is "
+            + "escaping: guilt and conscience are why her feet move, and the quiet room is a relief before it is "
+            + "anything else. The noise of the party stays behind her; he is there, or arrives, and neither of them says "
+            + "why.",
+            ["physical contact between her and the other man", "undressing", "the husband noticing her go",
+             "any climax or sexual act"],
+            "Stop when she is away from the group and the room is behind her.",
+            new IntensityBand(1, 2), 0,
+            IntentionPath: "agent(wife).affect.guilt",
+            TagFamily: PublicFacade,
+            Relocation: StoryletRelocations.PrivateIfNeeded),
+
+        new("hide-mark.brazen", BriefDisappearance,
+            "The detail she hides on return, and enjoys hiding",
+            "Something of what she did is still on her, and she hides it from the husband who is looking at her — with a "
+            + "smile. The brazen register: her confidence and her self-regard are the reason the correction is a game "
+            + "she is winning.",
+            "agenda:conceal", Wife, [Wife, Husband],
+            "present(wife) and present(husband) and together(wife, husband)"
+                + $" and exists(fact('{ReturnedComposedFactType}', {{a: wife}}))"
+                + $" and not exists(fact('{MarkHiddenFactType}', {{a: wife}}))",
+            "clamp(6 + 22 * (agent(wife).affect.confidence / 100)"
+                + " + 14 * (agent(wife).disposition.selfRegard / 100), 0, 36)",
+            [
+                $"fact('{MarkHiddenFactType}', {{a: wife, b: husband, what: 'a flush she blames on the wine'}}, channel: 'Private')",
+                "add(agent(wife).affect.thrill, 2)",
+                "add(agent(husband).affect.tension, 2)",
+                // The register is a state, not a label: getting away with it under his eyes is its own charge.
+                "add(agent(wife).affect.confidence, 1)",
+            ],
+            "Something of what she did is still on her and her husband is looking at her. She turns the collar, fixes "
+            + "her hair, blames the wine — and she does it with a smile, meeting his eyes while she does it. The "
+            + "register is brazen: her confidence is the reason the correction is not a flinch, and the near-exposure is "
+            + "the best part of her evening. He sees only her face.",
+            ["physical contact with anyone", "the husband seeing the mark", "undressing", "any sexual act"],
+            "Stop when the detail is hidden and he has looked away.",
+            new IntensityBand(1, 2), 0,
+            IntentionPath: "agent(wife).affect.confidence",
+            TagFamily: PublicFacade),
+
+        new("hide-mark.ashamed", BriefDisappearance,
+            "The detail she hides on return, and cannot bear",
+            "Something of what she did is still on her, and she hides it from the husband who is looking at her — and "
+            + "the hiding is the worst part of it. The ashamed register: her guilt and her conscience are what she is "
+            + "carrying while she fixes her hair.",
+            "agenda:conceal", Wife, [Wife, Husband],
+            "present(wife) and present(husband) and together(wife, husband)"
+                + $" and exists(fact('{ReturnedComposedFactType}', {{a: wife}}))"
+                + $" and not exists(fact('{MarkHiddenFactType}', {{a: wife}}))",
+            "clamp(6 + 22 * (agent(wife).affect.guilt / 100)"
+                + " + 14 * (agent(wife).disposition.conscience / 100), 0, 36)",
+            [
+                $"fact('{MarkHiddenFactType}', {{a: wife, b: husband, what: 'a flush she blames on the wine'}}, channel: 'Private')",
+                "add(agent(wife).affect.thrill, 2)",
+                "add(agent(husband).affect.tension, 2)",
+                // The register is a state, not a label: the lie costs her, and the cost stays.
+                "add(agent(wife).affect.guilt, 1)",
+            ],
+            "Something of what she did is still on her and her husband is looking at her. She turns the collar, fixes "
+            + "her hair, blames the wine — and cannot look at him while she says it. The register is ashamed: the "
+            + "correction is the confession she is not making, and her own hand at her collar is what she will remember "
+            + "of the evening. He sees only her face.",
+            ["physical contact with anyone", "the husband seeing the mark", "undressing", "any sexual act"],
+            "Stop when the detail is hidden and he has looked away.",
+            new IntensityBand(1, 2), 0,
+            IntentionPath: "agent(wife).affect.guilt",
+            TagFamily: PublicFacade),
+
+        // ── EROTIC-ARC PHASE 3 (2026-12-02): the opposed registers of the public-discovery pivots ──────────────────
+        // `discovery.someone-notices` and `discovery.evidence-appears` were each priced on his jealousy, so his
+        // character decided how likely the discovery was and nothing decided what the discovery DID to him. Same act,
+        // same gate (still no knowledge: `not exists(encouragement-known)`), same committed fact, same band and tags.
+        // The noticing splits into `wounded` (it lands as a loss he cannot un-feel) and `suspicious` (it lands as a
+        // thing he will watch); the evidence splits into `certain` (it settles it, and he knows what he will do) and
+        // `unbelieving` (he has it and cannot make himself believe it of her).
+        new("someone-notices.wounded", PublicDiscovery,
+            "Someone notices something, and it is a wound",
+            "Her husband notices a sign and cannot un-notice it — and what he feels is loss. The wounded register: his "
+            + "humiliation and his attachment are the reason the flush stays with him.",
+            "agenda:watchful", Husband, [Husband, Wife],
+            "present(husband) and present(wife) and together(husband, wife)"
+                + " and not exists(fact('noticed', {a: husband, b: wife}))"
+                + " and not exists(fact('encouragement-known', {a: husband, b: wife}))",
+            "clamp(6 + 22 * (agent(husband).disposition.humiliation / 100)"
+                + " + 14 * (agent(husband).disposition.attachment / 100), 0, 36)",
+            [
+                "fact('noticed', {a: husband, b: wife}, channel: 'Public')",
+                // The register is a state, not a label: a sign that lands as a wound leaves him lower.
+                "add(agent(husband).disposition.humiliation, 1)",
+            ],
+            "Her husband notices a sign and cannot un-notice it: a flush, a look that crossed the room, the way she is "
+            + "standing. The register is wounded: what he feels is the marriage, not the mystery — the sign lands as "
+            + "something he has already lost and he cannot un-feel it. He does not say anything yet; the beat is his "
+            + "attention going sharp and the hurt arriving behind it.",
+            ["physical contact between anyone", "the other man in this beat's contact with her", "undressing",
+             "any sexual act", "an accusation made out loud"],
+            "Stop when he has noticed, kept it to himself, and felt what it costs.",
+            new IntensityBand(2, 3), 0,
+            IntentionPath: "agent(husband).disposition.humiliation",
+            IsBranch: true),
+
+        new("someone-notices.suspicious", PublicDiscovery,
+            "Someone notices something, and starts watching",
+            "Her husband notices a sign and cannot un-notice it — and becomes a man watching. The suspicious register: "
+            + "his perceptiveness and his possessiveness are the reason the detail does not escape him.",
+            "agenda:watchful", Husband, [Husband, Wife],
+            "present(husband) and present(wife) and together(husband, wife)"
+                + " and not exists(fact('noticed', {a: husband, b: wife}))"
+                + " and not exists(fact('encouragement-known', {a: husband, b: wife}))",
+            "clamp(6 + 22 * (agent(husband).disposition.perceptiveness / 100)"
+                + " + 14 * (agent(husband).affect.jealousy / 100), 0, 36)",
+            [
+                "fact('noticed', {a: husband, b: wife}, channel: 'Public')",
+                // The register is a state, not a label: the man who starts watching does not stop.
+                "add(agent(husband).affect.tension, 1)",
+            ],
+            "Her husband notices a sign and cannot un-notice it: a flush, a look that crossed the room, the way she is "
+            + "standing. The register is suspicious: he is a man who reads rooms and she is his, so the detail does not "
+            + "escape him and his attention closes on her like a hand. He does not say anything yet; the beat is the "
+            + "watching starting.",
+            ["physical contact between anyone", "the other man in this beat's contact with her", "undressing",
+             "any sexual act", "an accusation made out loud"],
+            "Stop when he has noticed and started watching her.",
+            new IntensityBand(2, 3), 0,
+            IntentionPath: "agent(husband).disposition.perceptiveness",
+            IsBranch: true),
+
+        new("evidence-appears.certain", PublicDiscovery,
+            "Evidence appears, and settles it",
+            "Something physical turns up that should not be there — and it settles the question. The certain register: "
+            + "his self-regard and his assertiveness are the reason he holds the evidence and knows what he will do "
+            + "with it.",
+            "agenda:watchful", Husband, [Husband, Wife],
+            "present(husband) and present(wife) and together(husband, wife)"
+                + " and (exists(fact('noticed', {a: husband, b: wife}))"
+                + " or exists(fact('facade-held', {a: wife})))"
+                + " and not exists(fact('evidence-found', {a: husband, b: wife}))"
+                + " and not exists(fact('encouragement-known', {a: husband, b: wife}))",
+            "clamp(6 + 22 * (agent(husband).disposition.selfRegard / 100)"
+                + " + 14 * (agent(husband).disposition.assertiveness / 100), 0, 36)",
+            [
+                "fact('evidence-found', {a: husband, b: wife}, channel: 'Public')",
+                // The register is a state, not a label: a man who has decided is harder to move.
+                "add(agent(husband).disposition.assertiveness, 1)",
+            ],
+            "Something physical turns up that should not be there and her husband is the one holding it: a glass, a "
+            + "door, a mark, a message. The register is certain: it settles the question, and he is the man who holds "
+            + "it — his hand does not shake and he is already deciding what he will do. It is small enough to explain "
+            + "and he does not explain it away.",
+            ["physical contact between anyone", "undressing", "any sexual act", "the evidence being destroyed"],
+            "Stop when he has the evidence and knows what it means.",
+            new IntensityBand(2, 3), 0,
+            IntentionPath: "agent(husband).disposition.selfRegard",
+            IsBranch: true),
+
+        new("evidence-appears.unbelieving", PublicDiscovery,
+            "Evidence appears, and he will not believe it",
+            "Something physical turns up that should not be there — and he holds it and cannot make it mean what it "
+            + "means. The unbelieving register: his attachment and his conscience are the reason the evidence is not "
+            + "yet true.",
+            "agenda:watchful", Husband, [Husband, Wife],
+            "present(husband) and present(wife) and together(husband, wife)"
+                + " and (exists(fact('noticed', {a: husband, b: wife}))"
+                + " or exists(fact('facade-held', {a: wife})))"
+                + " and not exists(fact('evidence-found', {a: husband, b: wife}))"
+                + " and not exists(fact('encouragement-known', {a: husband, b: wife}))",
+            "clamp(6 + 22 * (agent(husband).disposition.attachment / 100)"
+                + " + 14 * (agent(husband).disposition.conscience / 100), 0, 36)",
+            [
+                "fact('evidence-found', {a: husband, b: wife}, channel: 'Public')",
+                // The register is a state, not a label: doubting her is a thing he has to carry.
+                "add(agent(husband).affect.guilt, 1)",
+            ],
+            "Something physical turns up that should not be there and her husband is the one holding it: a glass, a "
+            + "door, a mark, a message. The register is unbelieving: he loves her and he is a fair man, so the thing in "
+            + "his hand is not yet what it is — he turns it over, finds the innocent reading, and hears himself "
+            + "doubting her. It is small enough to explain and he cannot quite explain it away.",
+            ["physical contact between anyone", "undressing", "any sexual act", "the evidence being destroyed"],
+            "Stop when he has the evidence in his hands and has not let it be true.",
+            new IntensityBand(2, 3), 0,
+            IntentionPath: "agent(husband).disposition.attachment",
+            IsBranch: true),
     ];
 
-    /// <summary>Every entry this converter contributes: the seven fact types, then the fourteen acts.</summary>
+    /// <summary>Every entry this converter contributes: the seven fact types, then the twenty-two acts.</summary>
     public static IReadOnlyList<ContentPackEntry> Convert()
     {
         var entries = new List<ContentPackEntry>(Facts.Count + Acts.Count);

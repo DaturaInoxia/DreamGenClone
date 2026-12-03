@@ -1,0 +1,177 @@
+# ACT STAGING + THE NEXT CONTENT PASS
+
+**Status 2026-12-02.** The staging layer is landed (this session). This document is the brief for the pass that follows
+it, and it is written so the pass can be picked up cold. The first section is the model the operator ruled; the second
+is what landed; **§3 is gate zero and nothing in §4 starts before it closes**; §5 is the decision queue.
+
+---
+
+## 1. The model (operator ruling, 2026-12-02)
+
+An act is a **kind** of sex act — grinding, a handjob, a mouth, fingering, intercourse. A kind does not own a position
+or a state of dress: a handjob happens behind a table, lying beside him, standing behind him; the same act is the same
+act with everything on or nothing. The concepts are four, and they are independent:
+
+| concept | what it answers | where it lives |
+|---|---|---|
+| **kind** | what act is this | the ladder code's family (`FinishMoveSelector.ActFamilyOf`) |
+| **depth** | how far the encounter has gone | the ladder code (`ActRungs`) |
+| **position** | how the bodies are arranged | `FrameBands.Positions` + the place's surfaces |
+| **exposure** | what is between them where they touch | `ActStaging` + the place's undress limit |
+
+Exposure is **not nudity**. Four states answer the one question that matters at the contact: `cloth` (the cloth is
+the contact), `freed` (his cock out, her cloth still between), `bare` (skin at the contact, whatever else is on), and
+`undressed` (both out of everything). A woman in a dress with her underwear moved aside is `bare` with almost
+everything still on; two undressed people hip to hip through a sheet are `cloth`.
+
+The recorded artefact of the old model is the thigh: the act family was cut by dress state ("clothed grind", "naked
+grind"), so the second row had to justify its name by undressing, and when the writer would not undress them it reached
+for a leg. The remedy is not better wording of the row; it is that the row no longer owns the picture.
+
+---
+
+## 2. What landed (2026-12-02, pack `drama-core@1.9.21`)
+
+- **`ActStaging`** (Domain/Director): the exposure vocabulary, the selection, and the one-line contract clause.
+  Selection reads the act's code (family + depth), the place's surface tags (`SceneBrief.PlaceSurfaces`, new) and the
+  place's undress limit; the position comes from `FrameBands.Positions`, which already carried each position's hosted
+  acts and required surfaces. `FrameBands.PositionRule` gained `Control` and `Hint` — who drives and the phrase the
+  contract prints.
+- **The contract**: an act beat's `mustInclude` now carries `Staged: …` after the physical clause. A finish has its own
+  move; a warm-up rung (1a-1f, 2a-2d) belongs to no family and gets no staging line. A caller with no brief gets none:
+  the stage is never guessed.
+- **The register shapes the staging**, not a fourth axis: performative prefers the room-facing arrangement
+  (Cowgirl / Chair Straddle / Amazon), hesitant the close one (Missionary / Lotus / Side-by-side), hungry whichever
+  gets contact fastest. Same act, same code, different picture.
+- **The two grind rows** now state the contact only — `act.grind.clothed` (1g) is his cock pressed along her with the
+  cloth between them, `act.grind.naked` (2e) is her pussy sliding on his cock with neither inside the other. Their
+  six register rows and the converter's restated spec match. The thigh is gone from the pack.
+- **Evidence**: `ActStagingTests` 10/10 (exposure by depth and place cap, register→position, room-only positions,
+  warm-ups and no-brief get nothing, the unknown-limit error), `GrindContentTests` 4/4, `SceneFrameContentTests` 11/11
+  including the end-to-end wiring proof, Director+Prompts 364/364, manifest 1.9.21.
+
+**Known conflict, named not hidden:** a place that allows no undress can still host a bare-rung act (the place table
+only restricts *penetrative* by undress limit). The staging clause then says the cloth stays, so the contradiction is
+visible in the beat rather than defaulted away. Closing it means deciding whether `FrameBands.Hosts` should cap
+non-penetrative families by the undress limit — a one-line rule with content consequences (an outdoor bare grind would
+become illegal). Operator call.
+
+**Also landed with it (D-160), the family hygiene that must not resurface in the pass:**
+- `act.grind.her` is now a real grind at `4c` (she grinds on his cock to her own finish) and `4c` is classified
+  **grinding**, so the grinding finishes end it and it no longer duplicates `act.manual.her`.
+- The 4x holes are **declared** (`ActRungs.NoActCodes`): `4a`/`4b`/`4d` would duplicate `3a`/`3b`/`3c`, whose content was
+  authored one band earlier. Any undeclared hole now fails the suite.
+- The hesitant register no longer says the act was interrupted (it contradicted the rung it paid for); all 30 rows and
+  the converter say the same thing.
+- No pack entry carries mojibake; the contract a writer reads is clean.
+- The two grind acts are named for the **contact**, not the dress (D-160 follow-up): `act.grind.through-cloth` (1g) and
+  `act.grind.bare` (2e). The old `act.grind.clothed`/`act.grind.naked` named staging, which is the model this pass
+  exists to undo.
+- Guards: `ActFamilyHygieneTests` (5) — family vs name, code vs act, register vs converter, no-interruption, no-mojibake.
+
+---
+
+## 3. GATE ZERO — the extractor's code vocabulary (nothing below starts before this)
+
+**The defect, measured.** The extraction prompt lists fact types with hints; `intimacy-step`'s hint reads *"one coded
+step of the pair escalation ladder (codes 1a..8g) that the prose actually depicts at the code's depth"*. There is **no
+code → act mapping anywhere in the prompt**. The model is asked to name a code from a scale it has never been shown.
+Measured consequence, dev DB:
+
+| evidence | number |
+|---|---|
+| `act.grind` beats across sessions | 33 |
+| beats that needed 3 attempts (all `ladderRungOutrun`) | 21 (plus 1×5 and 1×7) |
+| prose codes reported instead, on grind beats | `5a` (his mouth on her) 13, `6a` (mutual oral) 12, others 18 |
+| session `20175167` step 5 | clothed grinding prose → reported **5a** |
+| session `20175167` step 21 | *"his fingers curled inside her"* → reported **6a** |
+
+The engine survives this — the prose rung is discarded (D-122 2c) and the planned code is committed with Engine
+provenance — so the ladder is right and the *journal* is noise: three LLM calls per act beat, a deviation on every one,
+and an "outrun" signal that fires on correct prose. The richer the prose gets (the whole point of the EROTIC-ARC pass),
+the worse this gets. It is also the one input that would make a future "did the prose run past its act?" check
+worth anything.
+
+**Options.**
+
+| option | what it does | cost | risk |
+|---|---|---|---|
+| **A — give the extractor the table** (recommended) | derive the code → act line from the pinned act rows and put it in the `intimacy-step` hint ("1a: a look held too long; 1b: a deliberate touch through cloth; …; 1g: hips grinding, clothed; 2e: bare grinding…") | one derivation + a longer hint | the holes (4a/4b/4d) need naming; a long hint uses prompt budget |
+| **B — stop extracting the code** | the extractor reports *that* an escalation happened and its evidence; the engine assigns the beat's own code | removes the judgement entirely | loses the over-run detector; the stop-at-act verifier needs another signal |
+| **C — contact names instead of digits** | the prompt speaks in act names (`cloth-grind`, `bare-grind`, …) and a mapping converts | a vocabulary + a mapper | a second naming layer to keep in step |
+
+**Recommendation: A**, because it is the only option that keeps the over-run signal, and it must be *derived from the
+pinned acts* so a new act cannot drift out of the table. C is the fallback if A still mislabels; B is the fallback if
+the retry rate does not fall.
+
+**Acceptance for gate zero (all three):**
+1. A scripted night where every act family is played, and **attempt 1 passes on every act beat** with no
+   `ladderRungOutrun`.
+2. The 33-beat grind baseline re-run: the reported prose codes for 1g/2e are **1g/2e**, not 5a/6a.
+3. The deviation count per act beat drops from ~1 to 0 (the `DRAMA-EXT-015 proseRung` line disappears).
+
+**Where:** `ExtractionPromptTemplate` (the hint is built from the fact type), plus the derivation from the pinned
+catalog. Tests: a new `ExtractionPromptLadderVocabularyTests` (every implemented code appears with an act name; every
+act's code appears; the holes are named as holes).
+
+---
+
+## 4. The pass after gate zero
+
+### Phase 1 — staging for the hand and mouth acts (manual 3a/3b/3c/4c, oral 5a/5b/6a)
+The same treatment the grind rows just got: strip the position and the state of dress out of the mechanics, keep the
+contact, the rhythm, the stop line and the act's own prohibition, and let `Staged:` supply the rest. `ActStaging` already
+knows these families (their exposure floor is `bare`); the work is content plus a per-row check that no row names a
+position ("astride", "on his knees", "against the wall") in its own mechanics.
+**Acceptance:** a static test (no position phrase in a ladder act's mechanics; the pack's own `FrameBands.PositionRule`
+hints are the only place a position is named) + a night where a handjob is written in two different places and reads
+differently.
+**Not in this phase:** `act.grind.her`'s misnomer (it is a manual act named grind) — decision DQ-1 below.
+
+### Phase 2 — the positional intercourse rows (operator's own decision)
+Eleven rows are the same act staged differently (missionary, from behind, bent over, standing, legs up, prone, against a
+wall, riding, spooning, on the lap, pounding), each with its own code. Under the model they are either
+**(a)** kept as the heat ladder they have become — legitimate, but then their names are positions and their codes are
+heat, and the staging clause should be suppressed for them so the act's own position is the truth; or
+**(b)** collapsed into one act with the position as staging — the model applied consistently, but it changes the ladder,
+`LadderPolicy`, the finish reachability audit and every rung the nightly journal has recorded. This is the operator's
+call and the pass does not pre-empt it.
+
+### Phase 3 — garment state (depends on D-135)
+`ActStaging` writes conditionals today ("whatever is still on them elsewhere stays on") because no state records what
+anyone is wearing. The wardrobe item is planned, not built. When it lands, exposure can read the actual garment: a dress
+versus trousers, an open fly, underwear aside. Until then the staging is honest but leaves the writer to resolve the
+dress question — which is exactly where the old thigh came from, so this is the phase that makes the model *reliable*
+rather than merely correct.
+
+### Phase 4 — the finish side against the staging model
+- **`His Thigh`** is still a her-finish place for the `grinding` family. It described the act that no longer exists;
+  the natural place is against his cock / across his stomach. DQ-2.
+- The finish **positions** and the act **positions** are now one table (`FrameBands.Positions` is pinned against the
+  pack's `finish-positions` vocabulary). Any new position must be added to both, and the pin will say so.
+
+### Phase 5 — register × staging on a night
+The register chooses the position; that claim is unit-proven and night-unproven. Acceptance: two registers of the same
+rung drawn in the same room on the same night show different stagings (performative astride facing away or room-facing,
+hesitant close and hidden), and the prose obeys the `Staged:` line rather than reverting to one picture.
+
+---
+
+## 5. Decision queue (operator)
+
+| id | question | options |
+|---|---|---|
+| DQ-1 | ~~`act.grind.her` (4c) is his hand to her orgasm, named "grind"~~ | **RESOLVED 2026-12-02 (D-160):** re-authored as a real grind at 4c and `4c` reclassified as grinding; the retired ladder's table (`4c` = grinding naked) was the authority |
+| DQ-2 | `His Thigh` as a her-finish place for grinding | now sharper — the corrected 4c ends with her coming on his cock: reword to *against his cock* / *on his stomach*; drop it; keep |
+| DQ-3 | may a place with `undress: none` host a bare-rung act? | cap non-penetrative acts by the limit (content gets stricter: outdoor bare acts become illegal); keep the visible contradiction |
+| DQ-4 | the eleven positional intercourse rows (§4 Phase 2) | keep as heat + suppress staging; collapse into one act + positions; defer |
+| DQ-5 | gate-zero option (§3) | A (recommended), B, C |
+
+---
+
+## 6. Not in this pass
+
+- No new act codes, no ladder-order change, no `LadderPolicy` change.
+- No change to the finish move catalog beyond DQ-2.
+- No garment state (D-135's own plan owns it).
+- No prompt-budget redesign beyond the `intimacy-step` hint that gate zero adds.

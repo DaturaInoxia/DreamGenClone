@@ -342,8 +342,19 @@ public static class FrameBands
         "bed", "wall", "seat", "ledge", "floor", "table", "counter", "bench",
     ];
 
-    /// <summary>One position's surface requirement and the acts it hosts (the pack's own metadata, read by the brief).</summary>
-    public sealed record PositionRule(string Key, IReadOnlyList<string> HostedActs, IReadOnlyList<string> Surfaces);
+    /// <summary>
+    /// One position's surface requirement, the acts it hosts, who drives it and the short phrase the act contract prints
+    /// (2026-12-02, THE STAGING IS DATA). The acts are the pack's own; the surfaces, the control and the phrase are
+    /// authored here, because the pack states where the body has to be for the finish system but not for an act beat.
+    /// </summary>
+    public sealed record PositionRule(
+        string Key,
+        IReadOnlyList<string> HostedActs,
+        IReadOnlyList<string> Surfaces,
+        /// <summary><c>her</c>, <c>him</c> or <c>either</c> — who sets the rhythm in this position.</summary>
+        string Control,
+        /// <summary>The phrase a beat contract prints ("astride him, facing him").</summary>
+        string Hint);
 
     /// <summary>
     /// The 25 positions and what the body needs to be on or against for each. The ACTS are the pack's own
@@ -353,31 +364,42 @@ public static class FrameBands
     /// </summary>
     public static readonly IReadOnlyList<PositionRule> Positions =
     [
-        new("Missionary", ["penetrative", "manual", "grinding"], ["bed", "floor", "seat"]),
-        new("Doggy Style", ["penetrative", "manual"], ["bed", "floor"]),
-        new("Cowgirl", ["penetrative", "grinding"], ["bed", "seat", "floor"]),
-        new("Reverse Cowgirl", ["penetrative"], ["bed", "seat"]),
-        new("Spooning", ["penetrative", "manual", "grinding"], ["bed", "floor"]),
-        new("Lotus", ["penetrative", "grinding"], ["seat", "bed", "floor"]),
-        new("Standing", ["penetrative", "grinding", "manual"], ["wall", "floor"]),
-        new("Scissors", ["penetrative", "grinding", "manual"], ["bed", "floor"]),
-        new("Piledriver", ["penetrative"], ["bed"]),
-        new("Face-Sitting", ["oral"], ["bed", "seat", "floor"]),
-        new("Side-by-Side (Face to Face)", ["penetrative", "manual", "grinding"], ["bed", "floor"]),
-        new("Seated Lap", ["penetrative", "grinding", "manual"], ["seat"]),
-        new("Against the Wall", ["penetrative", "grinding", "manual"], ["wall"]),
-        new("Over the Edge", ["penetrative", "manual"], ["bed", "table", "counter", "ledge"]),
-        new("Butterfly (Legs Raised)", ["penetrative"], ["bed"]),
-        new("Bridge", ["penetrative"], ["bed"]),
-        new("Prone Bone", ["penetrative"], ["bed", "floor"]),
-        new("Wheelbarrow", ["penetrative"], ["floor"]),
-        new("Amazon", ["penetrative", "grinding"], ["bed", "floor"]),
-        new("Chair Straddle", ["penetrative", "grinding", "manual"], ["seat"]),
-        new("Kneeling Behind", ["penetrative", "manual"], ["bed", "floor"]),
-        new("Standing Rear Entry", ["penetrative", "manual"], ["wall", "floor"]),
-        new("Cradle", ["penetrative", "manual"], ["bed", "seat"]),
-        new("69 (Mutual Oral)", ["oral"], ["bed", "floor", "seat"]),
-        new("Suspended (Lifted)", ["penetrative"], ["floor", "wall"]),
+        new("Missionary", ["penetrative", "manual", "grinding"], ["bed", "floor", "seat"], "either",
+            "on her back beneath him"),
+        new("Doggy Style", ["penetrative", "manual"], ["bed", "floor"], "him", "on her hands and knees"),
+        new("Cowgirl", ["penetrative", "grinding"], ["bed", "seat", "floor"], "her", "astride him, facing him"),
+        new("Reverse Cowgirl", ["penetrative"], ["bed", "seat"], "her", "astride him with her back to him"),
+        new("Spooning", ["penetrative", "manual", "grinding"], ["bed", "floor"], "either",
+            "on their sides, him behind her"),
+        new("Lotus", ["penetrative", "grinding"], ["seat", "bed", "floor"], "either",
+            "in his lap, face to face, her legs around him"),
+        new("Standing", ["penetrative", "grinding", "manual"], ["wall", "floor"], "him",
+            "standing, one of them against something solid"),
+        new("Scissors", ["penetrative", "grinding", "manual"], ["bed", "floor"], "either",
+            "on their sides, legs scissored together"),
+        new("Piledriver", ["penetrative"], ["bed"], "him", "legs folded back over her"),
+        new("Face-Sitting", ["oral"], ["bed", "seat", "floor"], "her", "seated over his mouth"),
+        new("Side-by-Side (Face to Face)", ["penetrative", "manual", "grinding"], ["bed", "floor"], "either",
+            "face to face on their sides"),
+        new("Seated Lap", ["penetrative", "grinding", "manual"], ["seat"], "her",
+            "in his lap in the chair, facing him"),
+        new("Against the Wall", ["penetrative", "grinding", "manual"], ["wall"], "him", "pressed against the wall"),
+        new("Over the Edge", ["penetrative", "manual"], ["bed", "table", "counter", "ledge"], "him",
+            "bent over the edge of the furniture"),
+        new("Butterfly (Legs Raised)", ["penetrative"], ["bed"], "him", "legs up at the edge of the bed"),
+        new("Bridge", ["penetrative"], ["bed"], "him", "arched up off the surface"),
+        new("Prone Bone", ["penetrative"], ["bed", "floor"], "him", "flat on her front under his weight"),
+        new("Wheelbarrow", ["penetrative"], ["floor"], "him", "held up on her hands"),
+        new("Amazon", ["penetrative", "grinding"], ["bed", "floor"], "her", "above him over his raised knees"),
+        new("Chair Straddle", ["penetrative", "grinding", "manual"], ["seat"], "her",
+            "straddling him in the chair, facing him or facing away"),
+        new("Kneeling Behind", ["penetrative", "manual"], ["bed", "floor"], "him",
+            "kneeling, her back against his chest"),
+        new("Standing Rear Entry", ["penetrative", "manual"], ["wall", "floor"], "him",
+            "standing, bent forward for him"),
+        new("Cradle", ["penetrative", "manual"], ["bed", "seat"], "him", "hips lifted into his lap"),
+        new("69 (Mutual Oral)", ["oral"], ["bed", "floor", "seat"], "either", "reversed, mouth to mouth"),
+        new("Suspended (Lifted)", ["penetrative"], ["floor", "wall"], "him", "lifted off her feet, legs around him"),
     ];
 
     /// <summary>

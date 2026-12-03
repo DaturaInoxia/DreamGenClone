@@ -62,6 +62,25 @@ public sealed class PresenceLocationVocabularyTests
         Assert.Contains("Use one of the ids in the step's \"locations\" list", ExtractionPromptTemplate.SystemPrompt, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// D-153 (2026-12-01): a relocation is one fact per WALKER. Measured: session `882f9755` step 5 - the prose walked
+    /// three characters out to the patio and the extraction reported ONE `arrived` (the other man); the pair's walk-out
+    /// became a `following` fact with no place, which moves nobody, so the next beat's map still held the pair indoors
+    /// and every `together`-gated arc beat was refused (94/266 candidates). The prompt now states the every-walker rule
+    /// in both messages, and the `moved`/`following`/`arrived` hints carry it too.
+    /// </summary>
+    [Fact]
+    public void ExtractionPrompt_RelocationRuleNamesEveryWalker()
+    {
+        var prompt = ExtractionPromptTemplate.BuildUserPrompt(Request());
+
+        Assert.Contains("A relocation is one fact per WALKER", ExtractionPromptTemplate.SystemPrompt, StringComparison.Ordinal);
+        Assert.Contains("every character who makes that move gets their own \"moved\"", ExtractionPromptTemplate.SystemPrompt, StringComparison.Ordinal);
+        Assert.Contains("is two relocations, not one", ExtractionPromptTemplate.SystemPrompt, StringComparison.Ordinal);
+        Assert.Contains("report a separate moved or arrived fact for EVERY walker", prompt, StringComparison.Ordinal);
+        Assert.Contains("One arrival does not carry the people who walked with them", prompt, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void ExtractionRequest_WithoutALocationVocabulary_FailsByName()
     {

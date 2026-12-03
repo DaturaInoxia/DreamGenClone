@@ -944,7 +944,11 @@ internal static class DramaCreateRunner
             options.IntensityCeiling.Value,
             intensityPin: null,
             // THEMES-LIVE acceptance: --no-tendencies is the engine's base mode (an empty selection), not a zero weight.
-            command.NoTendencies ? [] : options.Tendencies,
+            command.NoTendencies
+                ? []
+                : command.Tendencies is { Count: > 0 } pinned
+                    ? options.Tendencies.Where(option => pinned.Contains(option.TendencyId, StringComparer.Ordinal)).ToList()
+                    : options.Tendencies,
             options.AgentControl,
             scenario.DefaultPersonaCharacterId,
             string.IsNullOrWhiteSpace(options.Arrangement.Value) ? "none" : options.Arrangement.Value,

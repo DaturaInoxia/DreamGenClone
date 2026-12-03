@@ -301,6 +301,21 @@ public static class ContractBuilder
                     AddDistinct(mustInclude, contractAction);
                 }
 
+                // EROTIC-ARC-PLAN Phase 1 (2026-12-02): AN ACCEPTANCE MUST HAVE A REASON, exactly as a refusal must.
+                // `DesireAcceptance` has carried the two-sided propensity since D-079 and a refusal cause clause that
+                // nothing ever consumed, so a night could escalate without the page saying why she let it happen. On a
+                // beat whose propensity IS the acceptance formula, the branch the dice took names its cause: the desire
+                // terms when she lands, the resistance terms when she refuses. The clause the writer is given is the
+                // clause the formula actually evaluated.
+                if (DesireAcceptance.IsAcceptanceFormula(declared.Propensity))
+                {
+                    AddDistinct(
+                        mustInclude,
+                        lands
+                            ? DesireAcceptance.AcceptanceClause(DramaRoles.Wife, DramaRoles.Other, DramaRoles.Husband)
+                            : DesireAcceptance.CauseClause(DramaRoles.Wife, DramaRoles.Other, DramaRoles.Husband));
+                }
+
                 foreach (var factType in decision.FactTypes)
                 {
                     branchFactTypes.Add(factType);
@@ -398,6 +413,16 @@ public static class ContractBuilder
             if (storylet.Mechanics is { } mechanics || IsPhysicalBeat(storylet))
             {
                 AddDistinct(mustInclude, PhysicalClause(storylet, storylet.Mechanics));
+
+                // 2026-12-02 (THE STAGING IS DATA, operator ruling): an act is a KIND of act, not a picture. Where the
+                // bodies are, who drives and what is between them at the contact are read from data — the frame's
+                // position table filtered by this place's surfaces, and the act's code depth capped by the place's
+                // undress limit — instead of being frozen into the act's own mechanics. A finish has its own move and a
+                // warm-up rung belongs to no family, so both get no staging line; a caller with no brief gets none.
+                if (ActStaging.Select(storylet, request.Brief, RegisterKindOf(storylet)) is { } staging)
+                {
+                    AddDistinct(mustInclude, ActStaging.Clause(staging));
+                }
             }
 
             // 2026-11-21, defect 3(b): a beat that plans her confession tells the writer to ground it in the recorded
@@ -493,7 +518,7 @@ public static class ContractBuilder
             // refused) and only for the ladder/finish families, where "the encounter" is unambiguous.
             if (landedHere
                 && !AnyCheckRefused(request)
-                && request.Brief is { SceneNumber: > 0 }
+                && request.Brief is { SceneOpen: true }
                 && (storylet.Tags.Contains("ladder", StringComparer.Ordinal)
                     || storylet.Tags.Contains("finish", StringComparer.Ordinal)))
             {
@@ -1499,6 +1524,25 @@ public static class ContractBuilder
     public static bool IsPhysicalBeat(Storylet storylet)
         => storylet.Tags.Contains("ladder", StringComparer.Ordinal)
         || storylet.Tags.Contains("finish", StringComparer.Ordinal);
+
+    /// <summary>
+    /// 2026-12-02: the register variant an act row is (<c>act.kiss.hungry</c> → <c>hungry</c>), read from the row's own
+    /// <c>act-register</c> effect rather than from its id — the fact is what a night reads, so the staging prefers the
+    /// same source. Null for a base row and for every row that carries no register, which is every other family.
+    /// </summary>
+    private static string? RegisterKindOf(Storylet storylet)
+    {
+        foreach (var effect in storylet.Effects)
+        {
+            var match = Regex.Match(effect, "fact\\('act-register'[^)]*kind:\\s*'([a-z]+)'", RegexOptions.CultureInvariant);
+            if (match.Success)
+            {
+                return match.Groups[1].Value;
+            }
+        }
+
+        return null;
+    }
     private static void AddDistinct(List<string> target, string clause)
     {
         if (string.IsNullOrWhiteSpace(clause))

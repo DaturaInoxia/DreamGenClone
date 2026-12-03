@@ -1,4 +1,4 @@
-using DreamGenClone.Domain.RolePlay.Drama;
+﻿using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
 using DreamGenClone.Domain.RolePlay.Drama.State;
@@ -503,6 +503,59 @@ public sealed class ContractBuilderTests
             && !clause.Contains("did not establish", StringComparison.OrdinalIgnoreCase)
             && !clause.Contains("unfounded", StringComparison.OrdinalIgnoreCase)
             && !clause.Contains("resolved perception is exempt", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// EROTIC-ARC-PLAN Phase 1 (2026-12-02): an ACCEPTANCE must name its reason, exactly as a refusal does. When the beat's
+    /// propensity IS the two-sided acceptance formula, the branch the dice took carries the clause the formula can name:
+    /// what moved her when she lands, what stopped her when she refuses. Before this, the formula decided the night and the
+    /// page was never told why, which is the difference between erotica and mechanics.
+    /// </summary>
+    [Theory]
+    [InlineData("lands", "does not give in because he argued well")]
+    [InlineData("falls-flat", "does not refuse because he said it badly")]
+    public void Build_AcceptanceFormulaBeat_NamesTheReasonOnTheTakenBranch(string outcome, string expected)
+    {
+        var storylet = DramaFixtures.MakeStorylet(
+            "wife.keep-distance",
+            roles:
+            [
+                DramaFixtures.Role("wife"),
+                DramaFixtures.Role("other", order: 1, renders: false),
+                DramaFixtures.Role("husband", order: 2, renders: false),
+            ],
+            checks:
+            [
+                DramaFixtures.Check(
+                    "temptation",
+                    subjectRole: "wife",
+                    outcomeClass: OutcomeClass.Crossing,
+                    propensity: DesireAcceptance.Cel("wife", "other", "husband"),
+                    outcomes:
+                    [
+                        DramaFixtures.Outcome("lands", effects: [], mustInclude: ["She closes the distance."]),
+                        DramaFixtures.Outcome(
+                            "falls-flat",
+                            effects: ["fact('advance-refused', {a: wife, b: other, beat: 'agenda:keep-distance'}, channel: 'Private')"],
+                            mustInclude: ["She keeps the distance."]),
+                    ]),
+            ],
+            contract: new StoryletContract(["She closes the distance."], [], "stop when she decides.", []));
+
+        var checks = new[]
+        {
+            new ResolvedCheck(
+                "temptation",
+                OutcomeClass.Crossing,
+                "becky",
+                new PropensityTerms(0.8m, 1m, 0.8m),
+                outcome == "lands" ? 0.1m : 0.9m,
+                outcome),
+        };
+
+        var set = Build(storylet, checks);
+        var mustInclude = set.Positions[0].Contract.MustInclude;
+        Assert.Contains(mustInclude, clause => clause.Contains(expected, StringComparison.Ordinal));
+    }
 
     private static StoryletEntry ClassStorylet(OutcomeClass outcomeClass)
         => DramaFixtures.MakeStorylet(

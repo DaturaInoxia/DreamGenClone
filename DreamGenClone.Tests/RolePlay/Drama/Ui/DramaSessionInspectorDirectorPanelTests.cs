@@ -1,7 +1,10 @@
+using System.Text.Json;
 using DreamGenClone.Application.RolePlay.Drama;
 using DreamGenClone.Components.Pages;
+using DreamGenClone.Components.Shared.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+using DreamGenClone.Domain.RolePlay.Drama.State;
 using DreamGenClone.Tests.Architecture;
 using DreamGenClone.Tests.RolePlay.Drama.Orchestration;
 using DreamGenClone.Web.Application.RolePlay.Drama.Journal;
@@ -129,6 +132,7 @@ public sealed class DramaSessionInspectorDirectorPanelTests
         var view = DirectorPanelViewBuilder.Build(step);
 
         Assert.Null(view.StoryletId);
+        Assert.Null(view.StoryletDescription);
         Assert.Null(view.SceneLocationId);
         Assert.Empty(view.Candidates);
         Assert.Empty(view.Staged);
@@ -141,6 +145,208 @@ public sealed class DramaSessionInspectorDirectorPanelTests
         Assert.Empty(view.PresenceRejections);
         Assert.Null(view.ExtractionUnusableCode);
         Assert.Null(view.ExtractionUnusableReason);
+    }
+
+    /// <summary>
+    /// The committed step a resolution test reads: a plan that names a storylet and a stage, one sighting fact whose
+    /// arguments carry the ids the journal actually writes (agent ids and a place id), and a verification record whose
+    /// deviation and presence-rejection notes carry an agent id each (operator request 2026-12-02: every id the panel
+    /// prints is the operator's value).
+    /// </summary>
+    private static DramaStepRecord StepWithIds()
+    {
+        var fact = new Fact(
+            "f1:1",
+            "seen",
+            new SortedDictionary<string, object>
+            {
+                ["observer"] = "agent-a",
+                ["target"] = "agent-b",
+                ["loc"] = "living-room",
+            },
+            "Engine",
+            "Private",
+            true,
+            19,
+            1,
+            false,
+            null,
+            null);
+
+        var verification = """
+        {
+          "reconciliation": {
+            "deviations": [ { "agentId": "agent-a", "evidence": "mustIncludeMissing: the close paragraph never names the act" } ],
+            "violations": [],
+            "withheldOutcomes": []
+          },
+          "presenceRejections": [
+            { "code": "presence", "agentId": "agent-b", "factTypeId": "seen", "reason": "the pair was apart" }
+          ]
+        }
+        """;
+
+        return new DramaStepRecord(
+            "step-1",
+            DramaStepHarness.SessionId,
+            1,
+            1,
+            DramaStepStatus.Committed,
+            DramaStepKind.Moment,
+            null,
+            "{}",
+            """
+            {"stepId":"step-1","stepIndex":1,"clockStart":0,"clockEnd":19,"storyletId":"act.bare-skin",
+            "storyletVersion":1,"sceneLocationId":"living-room","arrivedAgentIds":[],"roleBindings":{},
+            "checks":[],"positions":[],"rung":1,"tempoId":"tempo.steady","draws":[]}
+            """,
+            null,
+            null,
+            "[]",
+            null,
+            verification,
+            JsonSerializer.Serialize(new[] { fact }, DramaJson.Options),
+            null,
+            0,
+            19,
+            null,
+            null,
+            null,
+            null,
+            DateTime.UtcNow);
+    }
+
+    [Fact]
+    public void Builder_ResolvesTheStoryletDescriptionAndTheFactIdsIntoOperatorValues()
+    {
+        // The panel's reader is the operator (request 2026-12-02): a fact's agent arguments print the display names the
+        // state gives them, its place argument prints the setup's authored label, and the storylet row carries the
+        // pinned entry's own description beside its id.
+        var step = StepWithIds();
+
+        var view = DirectorPanelViewBuilder.Build(
+            step,
+            new SortedDictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["agent-a"] = "Becky",
+                ["agent-b"] = "Dean",
+            },
+            new SortedDictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["act.bare-skin"] = "One act, one beat: hands on bare skin.",
+            },
+            new SortedDictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["living-room"] = "Living and Dining Room",
+            });
+
+        Assert.Equal("act.bare-skin", view.StoryletId);
+        Assert.Equal("One act, one beat: hands on bare skin.", view.StoryletDescription);
+
+        var seen = Assert.Single(view.Facts, candidate => candidate.FactTypeId == "seen");
+        Assert.Contains("observer=Becky", seen.Arguments, StringComparison.Ordinal);
+        Assert.Contains("target=Dean", seen.Arguments, StringComparison.Ordinal);
+        Assert.Contains("loc=Living and Dining Room", seen.Arguments, StringComparison.Ordinal);
+        Assert.DoesNotContain("agent-a", seen.Arguments, StringComparison.Ordinal);
+        Assert.DoesNotContain("agent-b", seen.Arguments, StringComparison.Ordinal);
+
+        // The verification notes' agent prefixes resolve too: the deviation and the presence rejection name the
+        // character, never the raw agent id.
+        var deviation = Assert.Single(view.Deviations);
+        Assert.Equal("mustIncludeMissing", deviation.Code);
+        Assert.Equal("Becky: the close paragraph never names the act", deviation.Detail);
+        var rejection = Assert.Single(view.PresenceRejections);
+        Assert.Equal("presence", rejection.Code);
+        Assert.Equal("Dean (seen): the pair was apart", rejection.Detail);
+    }
+
+    [Fact]
+    public async Task Panel_PrintsOperatorValuesInEverySection_NoRawAgentOrPlaceIds()
+    {
+        // The rendered panel (operator request 2026-12-02): the place row, the truth block and the facts print the
+        // setup's authored labels; every agent id the sections carry prints the state's display name, and the raw
+        // agent-id parentheses are gone from the truth block and the contract rows. No raw agent id or place id
+        // survives anywhere in the panel's HTML.
+        var step = StepWithIds();
+        var html = await RenderPanelAsync(
+            step,
+            new SortedDictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["agent-a"] = "Becky",
+                ["agent-b"] = "Dean",
+            },
+            new SortedDictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["act.bare-skin"] = "One act, one beat: hands on bare skin.",
+            },
+            new SortedDictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["living-room"] = "Living and Dining Room",
+            });
+
+        Assert.Contains("One act, one beat: hands on bare skin.", html, StringComparison.Ordinal);
+        Assert.Contains("at Living and Dining Room", html, StringComparison.Ordinal);
+        Assert.Contains("loc=Living and Dining Room", html, StringComparison.Ordinal);
+        Assert.Contains("Becky: the close paragraph never names the act", html, StringComparison.Ordinal);
+        Assert.Contains("Dean (seen): the pair was apart", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("living-room", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("agent-a", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("agent-b", html, StringComparison.Ordinal);
+    }
+
+    /// <summary>Renders the shared Director panel directly, with the host lookups a caller passes.</summary>
+    private static async Task<string> RenderPanelAsync(
+        DramaStepRecord step,
+        IReadOnlyDictionary<string, string> displayNames,
+        IReadOnlyDictionary<string, string> storyletDescriptions,
+        IReadOnlyDictionary<string, string> locationLabels)
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+
+        await using var provider = services.BuildServiceProvider();
+        await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
+
+        return await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            var parameters = ParameterView.FromDictionary(new Dictionary<string, object?>
+            {
+                [nameof(DirectorPanel.Step)] = step,
+                [nameof(DirectorPanel.DisplayNames)] = displayNames,
+                [nameof(DirectorPanel.StoryletDescriptions)] = storyletDescriptions,
+                [nameof(DirectorPanel.LocationLabels)] = locationLabels,
+            });
+
+            var output = await renderer.RenderComponentAsync<DirectorPanel>(parameters);
+            return output.ToHtmlString();
+        });
+    }
+
+    [Fact]
+    public void Builder_WithoutTheCatalogLookups_KeepsTheJournalRaw()
+    {
+        // The inspector renders the panel with the state's display names and no catalog: the agents resolve, the place
+        // id stays exactly as the journal wrote it, and the storylet row shows the id alone - never a guessed value.
+        var step = StepWithIds();
+
+        var view = DirectorPanelViewBuilder.Build(
+            step,
+            new SortedDictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["agent-a"] = "Becky",
+                ["agent-b"] = "Dean",
+            });
+
+        Assert.Null(view.StoryletDescription);
+
+        var seen = Assert.Single(view.Facts, candidate => candidate.FactTypeId == "seen");
+        Assert.Contains("observer=Becky", seen.Arguments, StringComparison.Ordinal);
+        Assert.Contains("loc=living-room", seen.Arguments, StringComparison.Ordinal);
+
+        // The notes' agent prefixes resolve through the display names the inspector already passes; only the place
+        // stays raw, because the inspector carries no location labels.
+        Assert.Equal("Becky: the close paragraph never names the act", Assert.Single(view.Deviations).Detail);
+        Assert.Equal("Dean (seen): the pair was apart", Assert.Single(view.PresenceRejections).Detail);
     }
 
     /// <summary>

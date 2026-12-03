@@ -178,6 +178,45 @@ public sealed class SceneFrameContentTests
         }
     }
 
+    [Fact]
+    public void Contract_AnActBeatCarriesItsStaging_FromThePlaceAndTheActsCode()
+    {
+        // 2026-12-02 (THE STAGING IS DATA): the act's contract no longer freezes a position and a state of dress into
+        // its mechanics; the staging line is composed from the place's surfaces and undress limit and the act's own
+        // code. This is the wiring proof — the hallway allows no undress, so the clothed rung stays at the cloth and is
+        // not offered the "free his cock" step a room that permits undress would get.
+        var brief = BuildBrief();
+        var storylet = LoadStorylet("act.grind.through-cloth");
+        var contracts = ContractBuilder.Build(new ContractRequest(
+            storylet,
+            new SortedDictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["wife"] = "becky",
+                ["other"] = "dean",
+            },
+            [],
+            [],
+            new TempoBounds(TempoMode.Scene, new WordRange(200, 400)),
+            "tempo.steady",
+            1,
+            [],
+            new SortedDictionary<string, AgentControl>(StringComparer.Ordinal)
+            {
+                ["becky"] = AgentControl.Engine,
+                ["dean"] = AgentControl.Engine,
+            },
+            Brief: brief));
+
+        Assert.Equal(2, contracts.Positions.Count);
+        foreach (var position in contracts.Positions)
+        {
+            var staging = Assert.Single(
+                position.Contract.MustInclude.Where(clause => clause.StartsWith("Staged:", StringComparison.Ordinal)));
+            Assert.Contains("the cloth stays between them", staging, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("free his cock", staging, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
     [Theory]
     [InlineData(SceneBriefBuilder.NakedClause, "She was naked in the hall before he could stop her.")]
     [InlineData(SceneBriefBuilder.FullyNakedClause, "By the time the water settled they were fully naked.")]
@@ -304,10 +343,35 @@ public sealed class SceneFrameContentTests
             3,
             [],
             controls,
-            Brief: brief with { SceneNumber = 0 }));
+            Brief: brief with { SceneNumber = 0, SceneOpen = false }));
         Assert.All(
             noSceneContracts.Positions,
             position => Assert.DoesNotContain(ContractBuilder.ContinueEncounterClause, position.Contract.MustInclude));
+    }
+
+    // ── D-157: the scene identity is THREE states, not `SceneNumber > 0` ──────────────────────────────────
+
+    [Fact]
+    public void TheSceneFrame_ReadsOpenOpeningAndNone_FromTheOpenFlagNotTheSceneNumber()
+    {
+        var open = BuildBrief();
+        Assert.True(open.SceneOpen);
+        Assert.Contains("This encounter is already open", open.Render(), StringComparison.Ordinal);
+        Assert.Contains("The scene: number 1, beat", open.Render(), StringComparison.Ordinal);
+
+        // The first beat of the NEXT scene: no scene is open, this beat opens one. The closed pair carries the LAST
+        // scene's number (1), so the printed number is 2, and the frame must not say "already open".
+        var opening = open with { SceneOpen = false, SceneOpens = true, SceneNumber = 1 };
+        var openingText = opening.Render();
+        Assert.Contains("The scene: number 2, beat 1", openingText, StringComparison.Ordinal);
+        Assert.Contains("This beat opens the encounter", openingText, StringComparison.Ordinal);
+        Assert.DoesNotContain("This encounter is already open", openingText, StringComparison.Ordinal);
+
+        // An ordinary beat: neither open nor opening — the D-015 path, no encounter half.
+        var none = open with { SceneOpen = false, SceneOpens = false, SceneNumber = 1 };
+        Assert.Contains("This beat opens nothing between them yet", none.Render(), StringComparison.Ordinal);
+        Assert.DoesNotContain("This encounter is already open", none.Render(), StringComparison.Ordinal);
+        Assert.DoesNotContain("Possible here", none.Render(), StringComparison.Ordinal);
     }
 
     // ── Fixtures ────────────────────────────────────────────────────────────────────────────────────────────

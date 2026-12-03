@@ -89,10 +89,19 @@ public sealed class ObservabilityCatalogueTests
         // D-142 (2026-11-29): +2 for the act record — `act-in-progress` and `act-closed`, both Texture/Observable
         // (engine-written physical state, never extracted, so neither is load-bearing and neither is interpretive).
         // 149 -> 151 fact types, texture 56 -> 58, load-bearing unchanged at 93.
-        Assert.Equal(151, payloads.Count); // +2 D-076: led, following; +1 D-123: interrupted; +2 D-142: act record
+        // +2 for EROTIC-ARC PHASE 2 (2026-12-02): `aftermath` (the marriage's record of what a crossing left it holding,
+        // with `kind` = glad/regret/justified/terms) and `marriage-terms` (the permission the terms beat writes), both
+        // LoadBearing/Observable — a beat's own record, not a reading of the scene, so neither joins the interpretive
+        // list. The pack also carried D-156's `offer-answered` and E2's `rival-status` (both LoadBearing/Observable) that
+        // this count had not caught up with, so 151 -> 155 fact types and load-bearing 93 -> 97; texture stays 58.
+        // +1 for EROTIC-ARC PHASE 3 (2026-12-02): `act-register` (LoadBearing/Observable: the record of HOW a pivotal act
+        // was done — hesitant / hungry / performative — written by the eighteen act register variants), so 155 -> 156 and
+        // load-bearing 97 -> 98; texture stays 58. It is a beat's own record, not a reading of the scene, so it does not
+        // join the interpretive list.
+        Assert.Equal(156, payloads.Count); // +2 D-076; +1 D-123; +2 D-142; +2 D-156/E2; +2 Phase 2; +1 Phase 3
         Assert.All(payloads.Values, payload => Assert.NotNull(payload.Observability));
         // B10 + B4 + B5 + D-063: all load-bearing, including husband-stance and secret-meeting.
-        Assert.Equal(93, payloads.Values.Count(payload => payload.Category == FactCategory.LoadBearing)); // +2 D-076
+        Assert.Equal(98, payloads.Values.Count(payload => payload.Category == FactCategory.LoadBearing));
         Assert.Equal(58, payloads.Values.Count(payload => payload.Category == FactCategory.Texture));
     }
 

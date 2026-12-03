@@ -8,10 +8,13 @@ using DreamGenClone.Tests.RolePlay.Drama.Cel;
 namespace DreamGenClone.Tests.RolePlay.Drama.Content;
 
 /// <summary>
-/// The willing gate, evaluated for real (FINISH-SYSTEM-DESIGN A.7 / A.8.2, decisions 24). The committed
-/// <c>finish.manual.him</c> precondition is run against a state that satisfies every term, then against the same state
-/// plus one refusal fact — the render of 2026-11-19 showed the family starving for a whole night after exactly one
-/// <c>boundary-asserted</c>, and this test is the proof that the starvation is the GATE and not a broken storylet.
+/// The finish renderers' gates, evaluated for real (FINISH-SYSTEM-DESIGN A.7/A.8.2; D-146, 2026-11-30). The pack no
+/// longer has a finish storylet per act: the two ending renderers (<c>finish.him</c>, <c>finish.her</c>) are the finish,
+/// and each carries the gates the per-act family used to carry — the pair present and TOGETHER, the act UNOBSERVABLE,
+/// and the failure facts of the CURRENT scene only (a boundary or a refusal in an earlier scene must not close the gate
+/// for the rest of the night, the measured starvation of 2026-11-19). The recovery window (his own last finish) is the
+/// engine's own gate and is covered by the finish/move tests, not by this content fixture. This file is that gate's proof against the real
+/// committed preconditions; it is the D-146 migration of the old <c>finish.manual.him</c> tests.
 /// </summary>
 public sealed class FinishWillingGateTests
 {
@@ -21,10 +24,9 @@ public sealed class FinishWillingGateTests
     private const string Other = "dean";
 
     [Fact]
-    public void TheManualHimPrecondition_IsEligible_UntilARefusalIsCommittedInThisScene()
+    public void TheHimRenderer_IsEligible_UntilARefusalIsCommittedInThisScene()
     {
-        var preconditions = ReadPrecondition("finish.manual.him");
-        var expression = CelParser.Parse(preconditions);
+        var expression = CelParser.Parse(ReadPrecondition("finish.him"));
 
         Assert.Equal(true, CelEvaluator.Evaluate(expression, State(), Bindings()));
 
@@ -46,33 +48,29 @@ public sealed class FinishWillingGateTests
         Assert.Equal(false, CelEvaluator.Evaluate(expression, sceneOne, Bindings()));
     }
 
+    /// <summary>
+    /// D-146 replaced "the finish belongs to this act" with "the finish belongs to this ROOM AND PAIR": the renderers
+    /// require <c>together(wife, other)</c>, so a separation closes the gate no matter how willing she is, and the pair
+    /// being reunited (in the current scene) re-opens it.
+    /// </summary>
     [Fact]
-    public void TheManualHimPrecondition_NeedsTheActInTheCurrentScene()
+    public void TheHimRenderer_NeedsThePairInOneRoom()
     {
-        var expression = CelParser.Parse(ReadPrecondition("finish.manual.him"));
+        var expression = CelParser.Parse(ReadPrecondition("finish.him"));
 
-        // State() carries a manual-on-him act stamped scene 1: the family is offered.
-        Assert.Equal(true, CelEvaluator.Evaluate(expression, State(), Bindings()));
+        var separated = State();
+        separated.SetPresence(Other, "living-room");
+        Assert.Equal(false, CelEvaluator.Evaluate(expression, separated, Bindings()));
 
-        // Scene 2 opens (the pair reunited after a separation): the scene-1 act is no longer "this scene", so the family
-        // is NOT offered. This is the S1b follow-up's measured gap as a unit test: the session-scoped read admitted the
-        // finish here, the boundary then stamped it 0, and the analyser reported finish-outside-scene.
-        var sceneTwo = State();
-        sceneTwo.AddFact("scene-open", ArgsWithScene(("a", Wife), ("b", Other), ("scene", 2m)), clockMinute: 310);
-        Assert.Equal(false, CelEvaluator.Evaluate(expression, sceneTwo, Bindings()));
-
-        // An act of the family IN scene 2 re-opens the gate.
-        sceneTwo.AddFact(
-            "intimacy-step",
-            ArgsWithScene(("a", Wife), ("b", Other), ("code", "3a"), ("scene", 2m)),
-            clockMinute: 320);
-        Assert.Equal(true, CelEvaluator.Evaluate(expression, sceneTwo, Bindings()));
+        var reunited = State();
+        reunited.AddFact("scene-open", ArgsWithScene(("a", Wife), ("b", Other), ("scene", 2m)), clockMinute: 310);
+        Assert.Equal(true, CelEvaluator.Evaluate(expression, reunited, Bindings()));
     }
 
     [Fact]
-    public void TheFinishGate_RequiresTheActToBeUnobservable()
+    public void TheFinishRenderer_RequiresTheActToBeUnobservable()
     {
-        var expression = CelParser.Parse(ReadPrecondition("finish.manual.him"));
+        var expression = CelParser.Parse(ReadPrecondition("finish.him"));
 
         // A third party in the room, with no cover: the pair can be seen, so the act is not offered.
         var watched = State();
@@ -89,51 +87,11 @@ public sealed class FinishWillingGateTests
         Assert.Equal(false, CelEvaluator.Evaluate(expression, watched, Bindings()));
     }
 
-    [Fact]
-    public void TheManualHimPrecondition_NeedsTheActsOwnEvidence()
-    {
-        var expression = CelParser.Parse(ReadPrecondition("finish.manual.him"));
-
-        // No intimacy-step of the manual-on-him family: the family is not an option however willing she is.
-        var noAct = State(withAct: false);
-        Assert.Equal(false, CelEvaluator.Evaluate(expression, noAct, Bindings()));
-
-        // And the evidence is the FAMILY's codes, not any act: an oral code does not open a manual finish (both stamped
-        // with the current scene, so only the code can be why it fails).
-        var oralOnly = State(withAct: false);
-        oralOnly.AddFact(
-            "intimacy-step",
-            ArgsWithScene(("a", Wife), ("b", Other), ("code", "5b"), ("scene", 1m)),
-            clockMinute: 60);
-        Assert.Equal(false, CelEvaluator.Evaluate(expression, oralOnly, Bindings()));
-    }
-
-    [Fact]
-    public void TheComplyTwin_RequiresTheAssertivenessMarginAndIntactSelfRegard()
-    {
-        var expression = CelParser.Parse(ReadPrecondition("finish.manual.him.comply"));
-
-        // His assertiveness 65 vs hers 63.34: a 1.7 margin, nowhere near the stated 15.
-        Assert.Equal(false, CelEvaluator.Evaluate(expression, State(), Bindings()));
-
-        var leading = State();
-        leading.SetAgentDimension(Wife, "disposition.assertiveness", 40m);
-        leading.SetAgentDimension(Wife, "affect.thrill", 40m);
-        Assert.Equal(true, CelEvaluator.Evaluate(expression, leading, Bindings()));
-
-        // Decision 24: destroyed self-regard refuses, whatever the margin says.
-        var destroyed = State();
-        destroyed.SetAgentDimension(Wife, "disposition.assertiveness", 40m);
-        destroyed.SetAgentDimension(Wife, "affect.thrill", 40m);
-        destroyed.SetAgentDimension(Wife, "disposition.selfRegard", 20m);
-        Assert.Equal(false, CelEvaluator.Evaluate(expression, destroyed, Bindings()));
-    }
-
     /// <summary>
-    /// A state that satisfies every non-gate term: the pair present and in one place, her arousal above both floors, her
-    /// thrill above the will floor, resistance below the 0.40 line, and one manual-on-him act landed.
+    /// A state that satisfies every non-gate term: the pair present and in one room, her arousal above both floors, her
+    /// resistance below the 0.40 line, and one act of the ladder in this scene.
     /// </summary>
-    private static FakeCelState State(bool withAct = true)
+    private static FakeCelState State()
     {
         var state = new FakeCelState { ClockMinute = 300 };
         state.AddAgent(Wife);
@@ -162,19 +120,16 @@ public sealed class FinishWillingGateTests
         // about her willingness, so his own state is pinned at the edge rather than left at the default.
         state.SetAgentDimension(Other, "affect.arousal", 90m);
 
-        if (withAct)
-        {
-            // S1b follow-up: the act evidence is scene-scoped, so the state carries the scene the act belongs to. The
-            // scene-open fact is what `world.scene.number` derives from (count(fact('scene-open'))).
-            state.AddFact(
-                "scene-open",
-                ArgsWithScene(("a", Wife), ("b", Other), ("scene", 1m)),
-                clockMinute: 100);
-            state.AddFact(
-                "intimacy-step",
-                ArgsWithScene(("a", Wife), ("b", Other), ("code", "3a"), ("scene", 1m)),
-                clockMinute: 240);
-        }
+        // S1b follow-up: the act evidence is scene-scoped, so the state carries the scene the act belongs to. The
+        // scene-open fact is what `world.scene.number` derives from (count(fact('scene-open'))).
+        state.AddFact(
+            "scene-open",
+            ArgsWithScene(("a", Wife), ("b", Other), ("scene", 1m)),
+            clockMinute: 100);
+        state.AddFact(
+            "intimacy-step",
+            ArgsWithScene(("a", Wife), ("b", Other), ("code", "3a"), ("scene", 1m)),
+            clockMinute: 240);
 
         return state;
     }

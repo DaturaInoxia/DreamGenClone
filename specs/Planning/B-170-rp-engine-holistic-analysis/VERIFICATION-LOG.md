@@ -1297,3 +1297,82 @@ because the relocation machinery it exercises already ships in that build.
 **Still due:** a night - the acceptance is that a new session's slip-away carries the engine-authored destination in
 its plan (arrival recorded) and the prose invents no door, lock or partition. The original defect was measured in
 session `5e926fee` step 4, whose prose wrote a living-room door the place record does not have.
+---
+
+## G1 — the four-flip acceptance table (recorded 2026-12-01, deterministic runs)
+
+**What this is.** The program's completion criterion: one scenario, four reruns, each flipping exactly ONE thing, with the
+four divergence columns recorded. The table below is the **deterministic** evidence (the divergence instrument suite,
+seed `20261118`, the real pack `drama-core@1.9.8`); the **night** — the same four flips played with a live model so the
+prose can be read — is the one step still owed to the operator, and it is called out per row.
+
+| flip | what changed | measured column | red / green | evidence |
+|---|---|---|---|---|
+| **W — the wife's preset** | `wife.uninhibited`+`sexself.high-libido` vs `wife.curious`+`sexself.balanced` vs `wife.reserved`+`sexself.low-libido` (same seed, same scenario) | opening: stat distance 0 / 509.5 / 1099.5; end-state 0 / **616.9** / **1188.46**; changed beats 0 → **5/6** → **5/6**. Mid-scene: 0 / **458.6** / **993.42**; changed 0 → **4/4** → **4/4** | **GREEN** (monotone; trajectory moves) | `ProfileDrivenDivergenceTests.TwoProfiles_SameScenarioAndSeed_DivergeEarly`, `DoseResponse_*` |
+| **H — the husband's preset** | `husband.oblivious`+low-libido vs `husband.observer`+low-libido, same seed, noticing beat pinned | `husband.watchful` propensity **0.1000 → 0.8500**; at draw 0.4422 the branch is **`falls-flat` vs `lands`** (`husband.games` 0.1833 → 0.7000) | **GREEN** (the drama/knowledge moves) | `HusbandDivergence_MeasuresTheNoticingChannel`, `HusbandDivergence_NoticingOutcomesDiverge` |
+| **OM — the other man's preset** | `om.nice-guy` vs `om.dominant` (Dean, balanced libido held), same seed | mechanism: `om.flirt`/`om.pursue` **0.4818 → 0.2901**, `om.claim` **0.60 → 0.925**; **sequence identical** on the acceptance seed (the +1 pool means the acting man can change) | **MECHANISM GREEN / SEQUENCE RED** (B3; the red is the +1 lever E2's pool content addresses) | `OtherManDivergence_MeasuresHisChannel`, `OtherManDivergence_HisOwnBeatsDiverge` |
+| **+1 — the topology** | one other man vs two (Dean + Sam, both proper Party characters) | with one man the `other2`-bound acts (`compete.compare`) are **ineligible by name**; with two the same act is reachable. Flipping **Sam's** own preset changes the beats **he** initiates | **GREEN at unit level**; the night-level same-seed comparison still needs the one-suitor session harness | `MultiOtherMenCompleteTests.E4_OneOtherManCannotReachTheOther2Acts_AndTwoCan`, `SecondOtherManDivergence_HisOwnBeatsDiverge` |
+
+**Reading the table.** Three of the four columns are green as measured, and the fourth (OM) is green on its mechanism
+with its *sequence* red for a cause the +1 flip itself explains: with two suitors the man who acts can change, so the
+pair-level sequence is not the right unit. The night claim — the prose each flip produces — is not in this table and
+cannot be: it needs live sessions and the operator's read, exactly as the plan's G1 says.
+
+
+## D-153 / D-154 implementation pass (2026-12-01, session analysis `882f9755`, pack `drama-core@1.9.10`)
+
+**What was verified, and where:**
+
+| change | verification | status | evidence |
+|---|---|---|---|
+| both claim beats retire once the arrangement is accepted (`om.claim` v7, `claim.test-him` v2) | static pack test reads the ACTIVE payloads and asserts the `not exists(fact('accepted', {a: husband, b: wife}))` gate on both | **fixed** (unit; night pending) | `PackValidityTests.Pack_ClaimBeats_RetireOnceTheArrangementIsAccepted`; `drama-seed` `upgraded=5 pack=drama-core@1.9.10` |
+| `om.claim` declares the husband (non-rendering; the placement gate requires him in the beat's room) | the D-152 role-name guard walks every CEL field of every storylet against its declared roles | **fixed** (unit) | `Pack_StoryletExpressions_NameOnlyTheRolesTheStoryletDeclares` green with the new binding; active payload roles `[other, wife, husband(renders:false)]` |
+| the claim-mode live-theme flags read the journal (`theme-ignited {theme}` via `ClaimModes.ThemeLive`) | table-driven unit tests over journaled facts; the old `theme.`-dot scan is deleted, so one decision path remains | **fixed** (unit) | `ClaimModesTests.ThemeLive_ReadsTheJournaledIgnitionFact`, `ThemeLive_MatchesTheFamilyNotThePresenceOfAnyThemeFact` |
+| the extraction states the every-walker relocation rule (system + user prompt + `moved`/`following`/`arrived` hints) | prompt-shape test asserts the rule text in both messages; the pack validates and reseeded | **fixed** (prompt; night pending) | `PresenceLocationVocabularyTests.ExtractionPrompt_RelocationRuleNamesEveryWalker`; `drama-seed --check` `707 entries` |
+| pack/manifest integrity after the hand-patched entries | the manifest/round-trip/hash tests over all 707 entries | **fixed** | `Pack_ManifestAndEntryFiles_Agree`, `Pack_ManifestHash_MatchesTheEntryPayloads`; `pack.json` `1.9.10` hash `e8f69429...` |
+
+**Targeted suite:** 33/33 green (PackValidity + ClaimModes + PresenceLocationVocabulary), re-run after the one
+line-wrap assertion fix in the relocation test.
+
+**Full suite:** 94 pre-existing failures, all attributed to other in-flight work and NONE to this change - the
+`char.sam`/GEN-011 family (the documented E1 removal, D-150), the operator's dev-DB setup opening at `hallway`
+against the pack's declared locations, the missing `finish.penetrative.her.md` (D-146's finish rework),
+`rival-status` fact type added without its observability row, and the `DramaNightView`/`FinishMoveSelector`/drift
+edits of the parallel cast-parity sessions. No failure message names any file or entry this pass touched, and the
+one blast-radius family (`DisclosureSubjectRoleTests`) fails on `om.brag`/`om.pursue`/`theme.wife-reawakening.*`
+- `om.claim` writes `asked`, which that test's confirming set does not even read.
+
+**Night owed:** one real session on the re-pinned/new catalog: after a group walk-out the next beat's map must hold
+every walker in the new place with `stag.joins`/`stag.watches`/`facilitate.arrange-to-watch`/`group.husband-joins`
+eligible; and once `accepted` is journaled no `om.claim`/`claim.test-him` may draw.
+
+
+## D-156 implementation pass (2026-12-01, the sanctioned ask; pack `drama-core@1.9.11`)
+
+| change | verification | status | evidence |
+|---|---|---|---|
+| the two offer acts exist and ask HIM once the couple has accepted | pack payloads parsed through the schema validator; the D-152 role-name guard walks their CEL | **fixed** (unit) | `StagOfferTests.TheOfferActs_Exist_AndAskHimOnceTheCoupleHasAccepted` |
+| his answer is the decided uncertainty, from HIS numbers | the check's subject/class/propensity and both branch facts asserted on the real payloads | **fixed** (unit) | `StagOfferTests.HisAnswer_IsDecidedFromHisOwnNumbers` |
+| the ask is reachable from the accepted state, before any intimacy, and only once | real-CEL eligibility before/after the knowledge pair and after each answer | **fixed** (unit) | `StagOfferTests.TheAsk_IsReachableFromTheAcceptedState_AndOnlyOnce` |
+| the four sanctioned modes wait for his yes | a real before/after over the pack's CEL: refused with everything else in place and no answer; live with one journaled yes (watch and join proved in their own mutually-exclusive bands) | **fixed** (unit) | `StagOfferTests.TheSanctionedModes_WaitForHisYes` |
+| his decline closes the family without breaking anything | every mode stays refused on the declined answer | **fixed** (unit) | `StagOfferTests.HisDecline_ClosesTheFamilyWithoutBreakingAnything` |
+| the family's existing proofs stay honest | `StagCompleteTests.GateState`/`StagFacts` and `GroupCollectionCompleteTests.StageState` carry the answered proposition by default; no assertion weakened | **fixed** | `StagCompleteTests` 37/38 (the 1 red is the pre-existing `TheActsAreReachableInThePartysArenas` arena failure, same message as the 94-baseline); `GroupCollectionCompleteTests` green |
+| pack/manifest integrity with the 3 new entries | manifest round-trip/hash over all 678 kind-folder entries; `drama-seed --check` 678; dev DB at 1.9.11 with the new rows Active | **fixed** | `Pack_ManifestAndEntryFiles_Agree`, `Pack_ManifestHash_MatchesTheEntryPayloads`; `drama-seed` unchanged=677 pack 1.9.11 |
+
+**Full suite:** 96 failures vs the 94-baseline. The delta is the two `ProfileDrivenDivergenceTests.DoseResponse_*`
+instruments, both newly pinned at `@s0b1`/"scene 0 beat 1 (facade)" repeating - the scene-identity symptom of the
+parallel session's D-157/D-158 `SceneBriefBuilder` work that landed between the two runs (attribution evidence and the
+residual caveat are recorded in the cast-parity program's SESSION LOG). No failure names any file, entry, or beat this
+pass touched; the offer acts are ineligible in those nights (no `accepted`, no live stag theme) and `om.claim`'s pool
+eligibility in the party room is unchanged.
+
+**Night owed:** after `stag.propose`/`stag.ask-her` accept, the offer act must draw and say the ask plainly; his
+journaled answer must open (or close) `stag.watches`/`stag.joins`/`facilitate.arrange-to-watch`/`group.husband-joins`;
+and no `om.claim` may fire once `accepted` exists (D-154). Existing sessions must re-pin or be recreated to see 1.9.11.
+
+## D-147 closed done-done (2026-12-02, operator ruling)
+
+The operator closed D-147 without a further night: the reproduction (session `5e926fee` step 4 - the invented
+living-room door) remains the observed evidence, the pin test and the seeded `drama-core@1.9.1` payload are the
+recorded proof, and the relocation machinery the beat now exercises is the ladder`s own tested path. Reopen only on NEW
+night evidence of invented architecture.

@@ -44,41 +44,44 @@ public sealed class MultiOtherMenCompleteTests
     [Fact]
     public void LevelProofA_TheCastHoldsOneOtherMan_AndASecondScenarioOtherManFillsSlotTwo()
     {
-        // OPERATOR CORRECTION (2026-11-24): the Party has ONE other man again. `char.party-other2`/Sam is removed from
-        // the pack, and every principal must be a scenario character; there is no pack-authored principal exemption.
+        // E1 (2026-12-01, O-CD-7): the Party casts TWO other men, and both are PROPER scenario characters
+        // (Becky / Ken / Dean / Sam) - not pack-authored principals. Cast order is the slot index: the first other man
+        // is Dean (slot 1), the second is Sam (slot 2).
         var party = PartyScenario();
-        var partySuitors = party.Cast
+        var suitors = party.Cast
             .Where(member => DramaRoles.IsOtherMan(member.Role))
             .ToList();
-        Assert.Single(partySuitors);
-        Assert.Equal("Dean", partySuitors[0].DisplayName);
+        Assert.Equal(2, suitors.Count);
+        Assert.All(suitors, member => Assert.Equal(DramaRoles.Other, member.Role));
+        Assert.Equal(
+            ["Dean", "Sam"],
+            suitors.Select(member => member.DisplayName)
+                .OrderBy(name => name, StringComparer.Ordinal)
+                .ToArray());
+        Assert.All(suitors, member => Assert.True(member.Principal));
+        Assert.Equal(["char.dean", "char.sam"], suitors.Select(member => member.CharacterDefinitionId).ToArray());
         Assert.DoesNotContain(
             "char.party-other2",
             Kind<CharacterDefinition>("CharacterDefinition").Keys,
             StringComparer.Ordinal);
 
-        // The slot model: a SECOND scenario other man (Sam) is added to the same setup, with the same `other` role.
-        // The cast order is the slot index: OtherMan 1 = Dean, OtherMan 2 = Sam.
-        var setup = WithOtherMan(party, "sam", "Sam");
-        var suitors = setup.Cast
-            .Where(member => DramaRoles.IsOtherMan(member.Role))
-            .ToList();
-        Assert.Equal(2, suitors.Count);
-        Assert.All(suitors, member => Assert.Equal(DramaRoles.Other, member.Role));
-        Assert.Equal(["Dean", "Sam"], suitors.Select(member => member.DisplayName).ToArray());
-        Assert.All(suitors, member => Assert.True(member.Principal));
-
-        // The genesis draft — the line the review screen and the planner read — carries BOTH scenario characters with
-        // their own names. They use the one other-man definition the pack actually has; a real scenario would carry
-        // Sam's own definition, and nothing in the engine assumes a pack-authored one.
-        var input = GenesisInputFor(setup);
+        // The genesis draft - the line the review screen and the planner read - carries BOTH with their own
+        // definitions and their own presets.
+        var input = GenesisInputFor(party);
         var draft = GenesisDraftBuilder.Build(input);
         var draftSuitors = draft.Seed.Agents
             .Where(agent => DramaRoles.IsOtherMan(agent.Role))
             .ToList();
         Assert.Equal(2, draftSuitors.Count);
-        Assert.Equal(["Dean", "Sam"], draftSuitors.Select(agent => agent.DisplayName).ToArray());
-        Assert.All(draftSuitors, agent => Assert.Equal("char.dean", agent.CharacterDefinitionId));
+        // The DRAFT is ordered by agent id (deterministic), not by cast order; the slot order is the cast order.
+        Assert.Equal(
+            ["Dean", "Sam"],
+            draftSuitors.Select(agent => agent.DisplayName).OrderBy(name => name, StringComparer.Ordinal).ToArray());
+        Assert.Equal(
+            ["char.dean", "char.sam"],
+            draftSuitors.Select(agent => agent.CharacterDefinitionId)
+                .OrderBy(definition => definition, StringComparer.Ordinal)
+                .ToArray());
         foreach (var agent in draftSuitors)
         {
             Assert.Contains("sex.oralSkill", agent.Dimensions.Keys);
@@ -104,7 +107,7 @@ public sealed class MultiOtherMenCompleteTests
 
         // One-man content is unchanged: the courted entry binds Dean (OtherMan 1) and is selectable.
         var courted = TrySelectAct(Act("compete.courted"), Wife, agents, ThemeLive());
-        Assert.NotNull(courted.Result);
+        Assert.True(courted.Result is not null, "courted is ineligible: " + string.Join(" | ", courted.Report.Candidates.SelectMany(candidate => candidate.Failed)));
         Assert.Equal(Dean, courted.Result!.Bindings["other"]);
 
         // A beat that declares OtherMan 2 is simply ineligible: no second other-man character exists, and that is not a
@@ -174,6 +177,38 @@ public sealed class MultiOtherMenCompleteTests
             contracts.Positions,
             position => Assert.Contains(
                 ContractBuilder.OtherManBindingProhibition, position.Contract.MustNot));
+    }
+
+    // ── E4: the +1 topology, unit proof ─────────────────────────────────────────
+    /// <summary>
+    /// E4 (2026-12-01): adding the second man CHANGES THE TOPOLOGY. With one other man the <c>other2</c>-bound acts are
+    /// ineligible (reported by name), and with two they are reachable - the same seed and the same state cannot play the
+    /// same night, because a whole act family exists only in the two-man world. The second half of E4 (flipping the
+    /// second man's OWN preset changes the beats he initiates) is measured by
+    /// <c>ProfileDrivenDivergenceTests.SecondOtherManDivergence_HisOwnBeatsDiverge</c>; the night-level comparison still
+    /// needs a one-suitor session harness (see D-150).
+    /// </summary>
+    [Fact]
+    public void E4_OneOtherManCannotReachTheOther2Acts_AndTwoCan()
+    {
+        var compare = Act("compete.compare");
+        var oneSuitor = TrySelectAct(
+            compare,
+            Wife,
+            [
+                AgentThen(Wife, "wife", LivingRoom),
+                AgentThen(Husband, "husband", LivingRoom),
+                AgentThen(Dean, "other", LivingRoom),
+            ],
+            ThemeLive());
+        Assert.Null(oneSuitor.Result);
+        Assert.Contains(
+            oneSuitor.Report.Candidates.SelectMany(candidate => candidate.Failed),
+            failure => failure.Contains("other2", StringComparison.Ordinal));
+
+        Assert.True(
+            Evaluate(compare.Preconditions, CompareState()),
+            "with two suitors the comparison act is reachable in its own state");
     }
 
     // ── level proof (c): other2 beats require both suitors present ─────────────────────────────────────────────────
@@ -314,7 +349,9 @@ public sealed class MultiOtherMenCompleteTests
     public void LevelProofF_NoCompetitionActRequiresOrProducesGroupContact()
     {
         var acts = CompetitionActs();
-        Assert.Equal(10, acts.Count);
+        // E2 (2026-12-01): the men-only status exchange is a competition act too. EROTIC-ARC PHASE 3 (2026-12-02) adds
+        // the eight opposed register rows of the four competition/rivalry pivots, so eleven -> nineteen.
+        Assert.Equal(19, acts.Count);
 
         var contactFacts = new[] { "intimacy-step", "consensual-contact", "desire-spoken", "shared-pleasure", "finish" };
         foreach (var entry in acts)
@@ -323,12 +360,15 @@ public sealed class MultiOtherMenCompleteTests
             var gate = payload.Preconditions;
 
             // Co-presence is explicitly allowed, but the men never touch each other and no act makes them one lover. A
-            // positive `together(other, other2)` would be the group shape; the only appearances are NEGATED (the away
-            // states), which is the opposite requirement.
-            Assert.DoesNotContain(
-                "together(other, other2)",
-                gate.Replace("not together(other, other2)", string.Empty, StringComparison.Ordinal),
-                StringComparison.Ordinal);
+            // positive `together(other, other2)` would be the group shape — EXCEPT in a men-only act (no wife bound),
+            // which is the E2 status exchange and not a group scene with her.
+            if (payload.Roles.Any(role => string.Equals(role.Name, "wife", StringComparison.Ordinal)))
+            {
+                Assert.DoesNotContain(
+                    "together(other, other2)",
+                    gate.Replace("not together(other, other2)", string.Empty, StringComparison.Ordinal),
+                    StringComparison.Ordinal);
+            }
             foreach (var factType in contactFacts)
             {
                 Assert.DoesNotContain(
@@ -396,8 +436,12 @@ public sealed class MultiOtherMenCompleteTests
         var acts = CompetitionActs();
         var rivalry = acts.Where(entry => entry.Id.StartsWith("rival.", StringComparison.Ordinal)).ToList();
         var competition = acts.Where(entry => entry.Id.StartsWith("compete.", StringComparison.Ordinal)).ToList();
-        Assert.Equal(4, rivalry.Count);
-        Assert.Equal(6, competition.Count);
+        // E2 (2026-12-01): five rivalry acts now - the men-only status exchange was added. EROTIC-ARC PHASE 3
+        // (2026-12-02): the two rivalry pivots' four register rows (one-ups.scornful/desperate,
+        // opportunity.calculating/impulsive) and the two competition pivots' four (compare.confident/ashamed,
+        // keep-guessing.enjoying/anxious) join their bases — nine rivalry and ten competition.
+        Assert.Equal(9, rivalry.Count);
+        Assert.Equal(10, competition.Count);
         Assert.All(acts, entry => Assert.Contains("theme:competition", entry.Payload.Tags));
 
         // Each rivalry act writes its own fact, and the OTHER acts read it (a consumer outside its writer).
@@ -407,6 +451,7 @@ public sealed class MultiOtherMenCompleteTests
             ["rival.opportunity"] = "rival-opportunity",
             ["rival.one-ups"] = "rival-one-up",
             ["rival.withdraws"] = "rival-withdraw",
+            ["rival.status"] = "rival-status",
         };
         foreach (var (actId, factType) in expected)
         {
@@ -436,6 +481,69 @@ public sealed class MultiOtherMenCompleteTests
         var chose = Act("compete.chooses").Effects.Single(effect => effect.Contains("fact('chose'", StringComparison.Ordinal));
         Assert.Contains("b: other", chose, StringComparison.Ordinal);
         Assert.Contains("unchosen: other2", chose, StringComparison.Ordinal);
+    }
+
+    // ── EROTIC-ARC PHASE 3: the competition and rivalry pivots' opposed registers ─────────────────────────────────
+
+    /// <summary>
+    /// The competition and rivalry pivots' register rows are ALTERNATIVES for the same moment, not a ladder. Each register
+    /// row is its base act's whole beat — the exact same precondition (so the same theme/presence requirement, the same
+    /// committed fact and its one-shot guard), the same committed fact(s), the same roles, tags and must-not list — with
+    /// its own interest and one state delta. Because the committed fact is the base's, the base's existence guard spends
+    /// the whole pivot once any of the rows has fired, and every downstream read is unchanged.
+    /// </summary>
+    [Fact]
+    public void TheCompetitionAndRivalryPivots_HaveOpposedRegistersThatAreAlternativesForTheSameMoment()
+    {
+        foreach (var (pivot, registers) in new[]
+                 {
+                     ("compete.compare", new[] { "confident", "ashamed" }),
+                     ("compete.keep-guessing", new[] { "enjoying", "anxious" }),
+                     ("rival.one-ups", new[] { "scornful", "desperate" }),
+                     ("rival.opportunity", new[] { "calculating", "impulsive" }),
+                 })
+        {
+            var baseAct = Act(pivot);
+            var baseFacts = baseAct.Effects
+                .Where(effect => effect.Contains("fact(", StringComparison.Ordinal))
+                .ToList();
+            Assert.NotEmpty(baseFacts);
+
+            foreach (var register in registers)
+            {
+                var id = pivot + "." + register;
+                Assert.True(
+                    File.Exists(Path.Combine(TestRepositoryRoot.Find(), "content", "drama", "Storylet", id + ".md")),
+                    $"no register row '{id}'.");
+                var payload = Act(id);
+
+                // Same moment: the base's ENTIRE precondition — theme gate, presence and the committed fact's one-shot
+                // guard — is unchanged on the register row.
+                Assert.Equal(baseAct.Preconditions, payload.Preconditions);
+
+                // Same committed fact(s): every fact the base writes, the register writes too, so the guard spends the
+                // whole pivot and every downstream read is the same. One register state delta is added.
+                foreach (var fact in baseFacts)
+                {
+                    Assert.Contains(fact, payload.Effects);
+                }
+
+                Assert.Equal(baseAct.Effects.Count + 1, payload.Effects.Count);
+
+                // Same act shape and family tags.
+                Assert.Equal(baseAct.Tags, payload.Tags);
+                Assert.Equal(
+                    baseAct.Roles.Select(role => role.Name),
+                    payload.Roles.Select(role => role.Name));
+
+                // The register is priced on its own dims and named in the contract, so the page shows HOW he does it.
+                Assert.NotEqual(baseAct.Interest, payload.Interest);
+                Assert.Contains(
+                    "The register is " + register + ": ",
+                    string.Join(" ", payload.Contract.MustInclude),
+                    StringComparison.Ordinal);
+            }
+        }
     }
 
     // ── helpers: the real pack ────────────────────────────────────────────────────────────────────────────────────
@@ -701,7 +809,7 @@ public sealed class MultiOtherMenCompleteTests
             42UL,
             0,
             0,
-            PartyScenario().Locations);
+            PartySetupFixture.LocationDefinitions());
         return StoryletSelector.TrySelect(request);
     }
 

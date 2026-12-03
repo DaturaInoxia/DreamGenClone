@@ -124,7 +124,10 @@ public sealed class FinishMoveSelectorTests
         Assert.Equal("grinding", FinishMoveSelector.ActFamilyOf("1g"));
         Assert.Equal("grinding", FinishMoveSelector.ActFamilyOf("2e"));
         Assert.Equal("manual", FinishMoveSelector.ActFamilyOf("3a"));
-        Assert.Equal("manual", FinishMoveSelector.ActFamilyOf("4c"));
+        // 4c is the "grinding naked" rung (the retired ladder's own table): the act on it is act.grind.her, and the
+        // grinding finishes are the ones that can end it. It was misclassified as manual, which is what let a hand act
+        // live under the grind's name (D-160).
+        Assert.Equal("grinding", FinishMoveSelector.ActFamilyOf("4c"));
         Assert.Equal("oral", FinishMoveSelector.ActFamilyOf("5b"));
         Assert.Equal("penetrative", FinishMoveSelector.ActFamilyOf("6b"));
     }

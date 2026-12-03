@@ -27,7 +27,16 @@ public sealed class ActCycleTests
         var atThirty = Eligible(boundary: 90m, conscience: 95m, arousal: 30m);
 
         // act.gaze (1a) sits below the kiss and is the true entry now: the shy wife starts with a look, then the kiss.
-        Assert.Equal(["act.gaze", "act.kiss"], atThirty);
+        // EROTIC-ARC PHASE 3 (2026-12-02): the look and the kiss are each offered in their three opposed registers at the
+        // SAME rung code (1a / 1c), so the shy wife has a look and a kiss to take whether she is hesitant, hungry or
+        // performative — the character picks which, and the rung is unchanged. The final batch completed the table, so
+        // every eligible act now arrives as its base plus its three registers.
+        Assert.Equal(
+            [
+                "act.gaze", "act.gaze.hesitant", "act.gaze.hungry", "act.gaze.performative",
+                "act.kiss", "act.kiss.hesitant", "act.kiss.hungry", "act.kiss.performative",
+            ],
+            atThirty);
     }
 
     [Fact]

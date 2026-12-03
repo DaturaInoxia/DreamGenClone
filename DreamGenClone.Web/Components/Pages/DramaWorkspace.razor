@@ -25,6 +25,9 @@
     button bar; for now it holds the Info button, which opens the step details popup — the page's one identifier surface
     (operator request 2026-11-24): the step's journal ids, kind, status, clock span, and the committed director view the
     inspect page renders, so the operator can direct an agent at a specific step without leaving the transcript.
+    Operator request 2026-12-02: the popup's identifier rows stay one line high (drama-info-grid), a Words row below
+    the status counts the step's committed prose, and the Director panel carries the pinned storylet's own description
+    and resolves the facts' agent/place ids into the operator's values.
 *@
 
 @inject IDramaSessionService Drama
@@ -355,16 +358,20 @@
                     <div class="rw-modal-body">
                         @if (_infoStep is { } infoStep)
                         {
-                            <div class="rw-info-grid">
+                            <div class="rw-info-grid drama-info-grid">
                                 <div class="rw-info-row"><span class="rw-info-label">Step</span><span class="rw-info-value">@StepLabel(infoStep)</span></div>
                                 <div class="rw-info-row"><span class="rw-info-label">Step ID</span><span class="rw-info-value rw-info-value-mono">@infoStep.StepId</span></div>
                                 <div class="rw-info-row"><span class="rw-info-label">Session ID</span><span class="rw-info-value rw-info-value-mono">@infoStep.SessionId</span></div>
                                 <div class="rw-info-row"><span class="rw-info-label">Kind</span><span class="rw-info-value">@infoStep.Kind</span></div>
                                 <div class="rw-info-row"><span class="rw-info-label">Status</span><span class="rw-info-value">@infoStep.Status</span></div>
+                                <div class="rw-info-row"><span class="rw-info-label">Words</span><span class="rw-info-value">@_infoWords</span></div>
                                 <div class="rw-info-row"><span class="rw-info-label">Clock</span><span class="rw-info-value">@_infoClock</span></div>
                                 <div class="rw-info-row"><span class="rw-info-label">Recorded</span><span class="rw-info-value">@infoStep.CreatedUtc.ToString("yyyy-MM-dd HH:mm:ss") UTC</span></div>
                             </div>
-                            <DirectorPanel Step="infoStep" DisplayNames="@_displayNames" />
+                            <DirectorPanel Step="infoStep"
+                                            DisplayNames="@_displayNames"
+                                            StoryletDescriptions="@_storyletDescriptions"
+                                            LocationLabels="@_locationLabels" />
                         }
                         else if (_infoError is not null)
                         {
@@ -404,10 +411,27 @@
     /// <summary>The state's agent display names, so the details panel says "Becky", never an agent id.</summary>
     private IReadOnlyDictionary<string, string> _displayNames =
         new SortedDictionary<string, string>(StringComparer.Ordinal);
+    /// <summary>
+    /// The setup's place labels by id: the night board and the details panel's facts print the authored labels,
+    /// never the raw ids (operator request 2026-12-02). One map, built once per load.
+    /// </summary>
+    private IReadOnlyDictionary<string, string> _locationLabels =
+        new SortedDictionary<string, string>(StringComparer.Ordinal);
+    /// <summary>
+    /// The pinned storylets' authored descriptions by id, so the details panel's Storylet row says what the beat's
+    /// storylet IS (operator request 2026-12-02). The catalog builds it from the same pinned rows the session runs.
+    /// </summary>
+    private IReadOnlyDictionary<string, string> _storyletDescriptions =
+        new SortedDictionary<string, string>(StringComparer.Ordinal);
     /// <summary>The step the details popup shows; null while it is closed.</summary>
     private DramaStepRecord? _infoStep;
     /// <summary>The opened step's world-time span, formatted by the transcript's own clock formatter.</summary>
     private string? _infoClock;
+    /// <summary>
+    /// The opened step's committed prose, in words (operator request 2026-12-02): the transcript builder's own count of
+    /// the reader text the step wrote, never a re-derived number. Zero is honest - a time skip wrote no prose.
+    /// </summary>
+    private int _infoWords;
     /// <summary>Why the details popup could not resolve its step, when it could not. Never guessed around.</summary>
     private string? _infoError;
     /// <summary>
@@ -699,8 +723,11 @@
         _night = null;
         _stepsByStepIndex = new SortedDictionary<int, DramaStepRecord>();
         _displayNames = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        _locationLabels = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        _storyletDescriptions = new SortedDictionary<string, string>(StringComparer.Ordinal);
         _infoStep = null;
         _infoClock = null;
+        _infoWords = 0;
         _infoError = null;
         _sessionTitle = null;
         _scenarioName = null;
@@ -815,7 +842,10 @@
 
         _transcript = DramaTranscriptBuilder.Build(committedSteps, head, catalog.Timeframe);
         _clockLabel = DramaTranscriptBuilder.ClockLabel(committedSteps, catalog.Timeframe);
-        _night = DramaNightViewBuilder.Build(committedSteps, catalog.Timeframe, LocationLabels(catalog));
+        // One label map for every consumer on the page: the night board above and the details panel's facts below.
+        _locationLabels = LocationLabels(catalog);
+        _storyletDescriptions = catalog.StoryletDescriptions;
+        _night = DramaNightViewBuilder.Build(committedSteps, catalog.Timeframe, _locationLabels);
         LoadPlaces(catalog, head);
         // ENDINGS ARE OFFERED, NOT FORCED: the hint is the same pure rule the engine uses, read from committed state.
         // A resumed session's stale head completion is ignored (the next step will clear it).
@@ -904,13 +934,16 @@
 
     /// <summary>
     /// Opens the step details popup for a transcript line's step (operator request 2026-11-24). The popup is the page's
-    /// identifier surface: the step's journal ids, kind, status, and clock span, plus the committed director view the
-    /// inspect page renders. A step that cannot be resolved is reported, never guessed around.
+    /// identifier surface: the step's journal ids, kind, status, clock span, and word count of the prose it committed,
+    /// plus the committed director view the inspect page renders (the operator's 2026-12-02 additions: the count below
+    /// the status, and the panel's storylet description / operator-valued facts). A step that cannot be resolved is
+    /// reported, never guessed around.
     /// </summary>
     private void ShowStepInfo(TranscriptLine line)
     {
         _infoStep = null;
         _infoClock = null;
+        _infoWords = 0;
         _infoError = null;
 
         if (line.StepIndex is not { } stepIndex)
@@ -933,12 +966,14 @@
 
         _infoStep = step;
         _infoClock = DramaTranscriptBuilder.ClockSpan(step, _catalog.Timeframe);
+        _infoWords = DramaTranscriptBuilder.WordCount(step);
     }
 
     private void CloseStepInfo()
     {
         _infoStep = null;
         _infoClock = null;
+        _infoWords = 0;
         _infoError = null;
     }
 

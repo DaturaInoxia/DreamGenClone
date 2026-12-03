@@ -57,7 +57,7 @@ exists, read the newest.
 | `specs/Planning/B-170-rp-engine-holistic-analysis/NEEDS-A-NIGHT-MATRIX.md` | the 16 items provable only by a night |
 | `specs/Planning/B-170-rp-engine-holistic-analysis/D122-ACT-CHAIN-HANDOFF.md` | the act-chain brief |
 | `specs/Planning/B-170-rp-engine-holistic-analysis/D123-ACTS-HANDOFF.md` | the act-detail/bodies brief |
-| `specs/Planning/B-170-rp-engine-holistic-analysis/F-003-preset-rendering.md`, `F-014-role-state-asymmetry.md` | the two current analyses |
+| `docs/drama-code-analysis/findings/F-003-preset-rendering.md`, `docs/drama-code-analysis/findings/F-014-role-state-asymmetry.md` | the two current analyses (husband preset/noticing; wife-only state) |
 | `specs/Planning/B-170-rp-engine-holistic-analysis/VERIFICATION-LOG.md` | every verification, searchable by item |
 | `specs/Planning/B-170-rp-engine-holistic-analysis/CHARACTER-DRIVEN-OUTCOMES-PLAN.md` | the all-cast parity/variety program: goal, binding decision protocol, phases A–G, DECISION QUEUE, RULING LOG |
 | `.github/copilot-instructions.md` | the repository's non-negotiable rules |

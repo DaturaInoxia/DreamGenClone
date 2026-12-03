@@ -270,9 +270,36 @@ public sealed class DramaWorkspaceContractTests
         var source = ReadPage();
 
         // The popup resolves the line's step from the committed rows already loaded, formats its clock span with the
-        // transcript's own formatter, and reuses the shared DirectorPanel component the inspect page renders.
+        // transcript's own formatter, and reuses the shared DirectorPanel component the inspect page renders. The panel
+        // also receives the page's loaded catalog surfaces (operator request 2026-12-02): the pinned storylets'
+        // descriptions and the setup's place labels, so the Storylet row says what the beat is and the facts list
+        // prints the operator's values instead of raw agent and place ids.
         Assert.Contains("_stepsByStepIndex", source, StringComparison.Ordinal);
         Assert.Contains("DramaTranscriptBuilder.ClockSpan(step, _catalog.Timeframe)", source, StringComparison.Ordinal);
-        Assert.Contains("<DirectorPanel Step=\"infoStep\" DisplayNames=\"@_displayNames\" />", source, StringComparison.Ordinal);
+        Assert.Contains("<DirectorPanel Step=\"infoStep\"", source, StringComparison.Ordinal);
+        Assert.Contains("DisplayNames=\"@_displayNames\"", source, StringComparison.Ordinal);
+        Assert.Contains("StoryletDescriptions=\"@_storyletDescriptions\"", source, StringComparison.Ordinal);
+        Assert.Contains("LocationLabels=\"@_locationLabels\"", source, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DramaWorkspace_TheStepDetailsPopupCountsTheStepsWordsAndStaysCompact()
+    {
+        var markup = IdentifierMarkup();
+        var source = ReadPage();
+        var css = File.ReadAllText(CssPath);
+
+        // The word count sits below the status (operator request 2026-12-02) and is the step's own committed prose -
+        // the transcript builder's count of the same reader text the transcript renders, never a re-derived number.
+        var statusIndex = markup.IndexOf(">Status<", StringComparison.Ordinal);
+        var wordsIndex = markup.IndexOf(">Words<", StringComparison.Ordinal);
+        Assert.True(statusIndex >= 0, "The popup must keep its Status row.");
+        Assert.True(wordsIndex > statusIndex, "The popup's Words row must come after its Status row.");
+        Assert.Contains("@_infoWords", markup, StringComparison.Ordinal);
+        Assert.Contains("DramaTranscriptBuilder.WordCount(step)", source, StringComparison.Ordinal);
+
+        // The identifier rows stay one line high so the committed director view below them is reachable.
+        Assert.Contains("rw-info-grid drama-info-grid", markup, StringComparison.Ordinal);
+        Assert.Contains(".drama-info-grid .rw-info-row", css, StringComparison.Ordinal);
     }
 }

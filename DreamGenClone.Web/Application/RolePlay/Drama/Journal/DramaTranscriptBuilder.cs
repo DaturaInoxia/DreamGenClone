@@ -192,6 +192,53 @@ public static class DramaTranscriptBuilder
     }
 
     /// <summary>
+    /// The step's committed prose, in words: the same reader-visible text the transcript renders — the narrative
+    /// passage (the scene, then the close), then every position's own public, covert segments and private monologue.
+    /// A PASSED activity's one sentence (the plan's <c>arenaChoice.card.prose</c>) is its prose; a step that wrote no
+    /// prose at all is zero. The word split is the verifier's own. The step details popup shows the count below the
+    /// status (operator request 2026-12-02).
+    /// </summary>
+    public static int WordCount(DramaStepRecord step)
+    {
+        ArgumentNullException.ThrowIfNull(step);
+
+        if (step.RendersJson is { } rendersJson)
+        {
+            var prose = StepProse.Parse(rendersJson, $"Committed step {step.StepIndex}");
+            var words = WordsOf(BuildNarrative(prose));
+            foreach (var position in prose.Positions)
+            {
+                if (position.Public is { } ownPublic)
+                {
+                    words += WordsOf(ownPublic);
+                }
+
+                foreach (var covert in position.Covert)
+                {
+                    words += WordsOf(covert.Text);
+                }
+
+                words += WordsOf(position.Private);
+            }
+
+            return words;
+        }
+
+        // STEP 11 — THE CHOOSER: a PASSED activity is one sentence and no positions; a SKIP wrote no prose at all.
+        if (step.Kind == DramaStepKind.Montage
+            && DeserializePlan(step).ArenaChoice?.Card.Prose is { } sentence)
+        {
+            return WordsOf(sentence);
+        }
+
+        return 0;
+    }
+
+    /// <summary>The verifier's own word split: whitespace-separated tokens, nothing cleverer.</summary>
+    private static int WordsOf(string text)
+        => text.Length == 0 ? 0 : text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
+
+    /// <summary>
     /// The step's one narrative passage. The scene and the close are the same beat: the scene render wrote the beat and the
     /// close wrote its final paragraph, so a reader gets the scene, a blank line, then the close as a single paragraph.
     /// Either half may be absent — an empty scene is the scene render producing no text, and a null close is a step with

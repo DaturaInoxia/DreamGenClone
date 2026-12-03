@@ -175,6 +175,87 @@ public sealed class ScenarioDramaSetupTests
         Assert.DoesNotContain("JsonSerializer", source, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// D-151 (2026-12-01): removing a cast row must take the rows that named the agent with it. Left behind, they made
+    /// a setup that saved and validated by shape but could not start a session (genesis refused it with GEN-011), which
+    /// is exactly what happened when Sam was removed from the Party's cast.
+    /// </summary>
+    [Fact]
+    public async Task RemoveCastMember_AlsoRemovesTheRowsThatNamedTheAgent()
+    {
+        var store = new FakeDramaCatalogStore();
+        var model = await ScenarioDramaSetup.LoadAsync(store, BuildScenario());
+        FillRequiredFields(model);
+
+        model.AddRow("pairs");
+        model.SetText("pairs[0].a", "becky");
+        model.SetText("pairs[0].b", "host");
+        model.SetTags("pairs[0].statedFacts", string.Empty);
+        model.AddRow("pairs");
+        model.SetText("pairs[1].a", "becky");
+        model.SetText("pairs[1].b", "ken");
+        model.SetTags("pairs[1].statedFacts", string.Empty);
+
+        model.AddRow("couples");
+        model.SetText("couples[0].a", "becky");
+        model.SetText("couples[0].b", "ken");
+        model.AddRow("couples[0].marriage.options");
+        model.SetText("couples[0].marriage.options[0].presetId", "marriage.warm");
+
+        model.AddRow("startPresence");
+        model.SetText("startPresence[0].agentId", "becky");
+        model.SetText("startPresence[0].locationId", "hallway");
+        model.AddRow("startPresence");
+        model.SetText("startPresence[1].agentId", "ken");
+        model.SetText("startPresence[1].locationId", "hallway");
+
+        // The setup WITH ken named everywhere is valid: the rows are only wrong once he is not cast.
+        model.Validate();
+
+        // Cast order is becky, ken, host (the scenario's own order); ken is row 1.
+        var removed = ScenarioDramaSetup.RemoveCastMember(model, 1);
+
+        Assert.Equal(1, removed.Pairs);
+        Assert.Equal(1, removed.Couples);
+        Assert.Equal(1, removed.StartPresence);
+        Assert.True(removed.RemovedAnything);
+        Assert.Contains("1 relationship row", removed.Describe(), StringComparison.Ordinal);
+        Assert.Contains("1 marriage row", removed.Describe(), StringComparison.Ordinal);
+        Assert.Contains("1 start-presence row", removed.Describe(), StringComparison.Ordinal);
+
+        Assert.Equal(2, model.GetRowIndexes("cast").Count);
+        Assert.Equal("becky", model.GetText("cast[0].agentId"));
+        Assert.Equal("host", model.GetText("cast[1].agentId"));
+        Assert.Single(model.GetRowIndexes("pairs"));
+        Assert.Equal("host", model.GetText("pairs[0].b"));
+        Assert.Empty(model.GetRowIndexes("couples"));
+        Assert.Single(model.GetRowIndexes("startPresence"));
+        Assert.Equal("becky", model.GetText("startPresence[0].agentId"));
+
+        // The saved setup passes the same validator session creation runs.
+        var saved = await model.SaveAsync(store);
+        var setup = Assert.IsType<ScenarioSetup>(
+            PayloadSchemaValidator.Validate(CatalogKinds.ScenarioSetup, ScenarioIdValue, saved.PayloadJson));
+        Assert.Equal(2, setup.Cast.Count);
+        Assert.Single(setup.Pairs);
+        Assert.Empty(setup.Couples);
+        Assert.Single(setup.StartPresence);
+    }
+
+    [Fact]
+    public async Task RemoveCastMember_WithNoReferences_ReportsNothingRemoved()
+    {
+        var store = new FakeDramaCatalogStore();
+        var model = await ScenarioDramaSetup.LoadAsync(store, BuildScenario());
+        FillRequiredFields(model);
+
+        var removed = ScenarioDramaSetup.RemoveCastMember(model, 2);
+
+        Assert.False(removed.RemovedAnything);
+        Assert.Equal(string.Empty, removed.Describe());
+        Assert.Equal(2, model.GetRowIndexes("cast").Count);
+    }
+
     [Fact]
     public void Card_ShowsTheValidationMessages()
     {

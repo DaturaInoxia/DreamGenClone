@@ -1185,6 +1185,16 @@ public static class PayloadSchemaValidator
             RequireString(kind, entryId, $"startPresence[{i}].locationId", presence.LocationId);
         });
 
+        // The cast cross-reference rule (2026-12-01): every relationship, marriage and start presence is about the setup's
+        // OWN cast. Removing a cast row used to leave these rows behind, and the setup then looked valid here and failed
+        // much later inside genesis (GEN-011) with raw agent ids — so this is the right layer to refuse it, before a
+        // session can be created against content that cannot start.
+        var dangling = ScenarioSetupReferences.FindDanglingReferences(p);
+        if (dangling.Count > 0)
+        {
+            throw Invalid(kind, entryId, dangling[0].Field, ScenarioSetupReferences.Describe(p, dangling));
+        }
+
         RequireStringList(kind, entryId, "openingStoryletIds", p.OpeningStoryletIds);
 
         RequireItems(kind, entryId, "tendencies", p.Tendencies, (i, tendency) =>

@@ -1,0 +1,208 @@
+@using System.Text.Json.Nodes
+@using DreamGenClone.Domain.RolePlay.Drama
+@using DreamGenClone.Web.Application.RolePlay
+@using DreamGenClone.Web.Application.RolePlay.Drama
+@using DreamGenClone.Web.Application.RolePlay.Drama.Editors
+@using DreamGenClone.Web.Application.Scenarios
+
+@inject IScenarioService Scenarios
+@inject ISceneAssetService Assets
+
+@*
+    A place reference, chosen by label. The Asset Manager is the single author of a Drama place, so the options cannot
+    come from the catalog (there is no Location kind to pick): they are projected from the scenario's linked location
+    assets with the same inclusion rule the session projection uses, plus any drama-only place this document authors.
+    The stored value is the Drama place id, which is what start presence, activities and the prologue all read.
+*@
+
+<select class="form-select form-select-sm" value="@Value" @onchange="OnChanged" disabled="@_loading">
+    <option value="">(choose)</option>
+    @if (_legacyMatch is not null)
+    {
+        <option value="@Value">@_legacyMatch.Label (legacy id — pick the place to switch)</option>
+    }
+    else if (CurrentValueMissing)
+    {
+        <option value="@Value">(not a place in this scenario)</option>
+    }
+    @foreach (var place in _places)
+    {
+        <option value="@place.Id">@place.Label</option>
+    }
+</select>
+@if (_loading)
+{
+    <div class="form-text">Loading this scenario's places...</div>
+}
+else if (_error is not null)
+{
+    <div class="form-text text-danger">@_error</div>
+}
+else if (_places.Count == 0)
+{
+    <div class="form-text">
+        This scenario has no Drama places yet. Link its locations to Asset Manager nodes in Location Studio.
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public DramaEditorModel Model { get; set; } = null!;
+
+    /// <summary>The scope the document is edited in: <c>Scenario:&lt;id&gt;</c> for a scenario setup.</summary>
+    [Parameter, EditorRequired]
+    public string Scope { get; set; } = null!;
+
+    /// <summary>The selected Drama place id, or the legacy scenario location id of a setup authored before place ids.</summary>
+    [Parameter]
+    public string? Value { get; set; }
+
+    [Parameter]
+    public EventCallback<string> ValueChanged { get; set; }
+
+    private IReadOnlyList<DramaLocationsProjector.DramaPlaceOption> _places =
+        Array.Empty<DramaLocationsProjector.DramaPlaceOption>();
+
+    private DramaLocationsProjector.DramaPlaceOption? _legacyMatch;
+    private bool _loading;
+    private string? _error;
+
+    /// <summary>
+    /// True when the stored value is neither a place id nor a place's legacy id — a place the scenario no longer has.
+    /// It stays selectable so opening the form never silently clears it.
+    /// </summary>
+    private bool CurrentValueMissing
+        => !_loading
+            && _error is null
+            && Value is not null
+            && Value.Length > 0
+            && !_places.Any(place => string.Equals(place.Id, Value, StringComparison.Ordinal));
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _error = null;
+        _legacyMatch = null;
+        try
+        {
+            _places = await LoadPlacesAsync();
+        }
+        catch (DramaConfigurationException ex)
+        {
+            _places = Array.Empty<DramaLocationsProjector.DramaPlaceOption>();
+            _error = ex.Message;
+        }
+        finally
+        {
+            _loading = false;
+        }
+
+        // A setup written before the place-id rule stores the legacy scenario location id. Show the place it maps onto
+        // and keep the stored value untouched; picking a place is what migrates it.
+        if (!string.IsNullOrEmpty(Value)
+            && !_places.Any(place => string.Equals(place.Id, Value, StringComparison.Ordinal)))
+        {
+            _legacyMatch = _places.FirstOrDefault(place =>
+                string.Equals(place.LegacyLocationId, Value, StringComparison.Ordinal));
+        }
+    }
+
+    private async Task<IReadOnlyList<DramaLocationsProjector.DramaPlaceOption>> LoadPlacesAsync()
+    {
+        var scenarioId = ScenarioId();
+        if (scenarioId is null)
+        {
+            return Array.Empty<DramaLocationsProjector.DramaPlaceOption>();
+        }
+
+        var scenario = await Scenarios.GetScenarioAsync(scenarioId);
+        if (scenario is null)
+        {
+            return Array.Empty<DramaLocationsProjector.DramaPlaceOption>();
+        }
+
+        var places = DramaLocationsProjector.ListPlaces(scenario, await Assets.ListAssetsAsync()).ToList();
+        foreach (var dramaOnly in DramaOnlyPlaces())
+        {
+            if (!places.Any(place => string.Equals(place.Id, dramaOnly.Id, StringComparison.Ordinal)))
+            {
+                places.Add(dramaOnly);
+            }
+        }
+
+        return places;
+    }
+
+    /// <summary>
+    /// The places this document author itself, i.e. rows marked <c>isDramaOnly</c>. They have no asset row, so the
+    /// projection cannot produce them, but they are places the scenario has and a reference may name them.
+    /// </summary>
+    private IReadOnlyList<DramaLocationsProjector.DramaPlaceOption> DramaOnlyPlaces()
+    {
+        var places = new List<DramaLocationsProjector.DramaPlaceOption>();
+        if (JsonNode.Parse(Model.PayloadJson) is not JsonObject payload
+            || payload["locations"] is not JsonArray rows)
+        {
+            return places;
+        }
+
+        foreach (var row in rows)
+        {
+            if (row is not JsonObject place
+                || place["isDramaOnly"] is not JsonValue flag
+                || !flag.TryGetValue<bool>(out var dramaOnly)
+                || !dramaOnly)
+            {
+                continue;
+            }
+
+            if (place["id"] is not JsonValue idValue
+                || !idValue.TryGetValue<string>(out var id)
+                || string.IsNullOrWhiteSpace(id))
+            {
+                continue;
+            }
+
+            var label = place["label"] is JsonValue labelValue
+                && labelValue.TryGetValue<string>(out var text)
+                && !string.IsNullOrWhiteSpace(text)
+                    ? text
+                    : id;
+            places.Add(new DramaLocationsProjector.DramaPlaceOption(id, label, null));
+        }
+
+        return places;
+    }
+
+    private string? ScenarioId()
+    {
+        const string prefix = "Scenario:";
+        if (Scope is null || !Scope.StartsWith(prefix, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var id = Scope[prefix.Length..];
+        return string.IsNullOrWhiteSpace(id) ? null : id;
+    }
+
+    private async Task OnChanged(ChangeEventArgs args)
+    {
+        var value = args.Value?.ToString();
+        if (value is not null && value.Length > 0
+            && !_places.Any(place => string.Equals(place.Id, value, StringComparison.Ordinal))
+            && !string.Equals(_legacyMatch?.LegacyLocationId, value, StringComparison.Ordinal))
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-001",
+                $"The place picker for scope '{Scope}' has no place for the selected value '{value}'.");
+        }
+
+        await ValueChanged.InvokeAsync(value is null ? string.Empty : value);
+    }
+}

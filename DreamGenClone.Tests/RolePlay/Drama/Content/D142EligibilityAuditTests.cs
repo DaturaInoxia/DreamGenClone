@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using System.Text.RegularExpressions;
 using DreamGenClone.Application.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama;
@@ -81,12 +81,18 @@ public sealed class D142EligibilityAuditTests
     /// with the codes its own precondition names) and writes it to <c>artifacts/analysis/d142-eligibility-audit/</c>; the
     /// verdicts themselves are the measurement and are transcribed into <c>D142-ELIGIBILITY-AUDIT.md</c>.
     /// </summary>
-    [Theory]
+    // D-146 (2026-11-30, quarantined 2026-12-01): the per-code finish audit was superseded. The two renderers
+    // (finish.him / finish.her) carry no per-act codes - the ENGINE selects the move (FinishMoveSelector) and the
+    // renderer stages it - so "measure each finish code on a brief path" no longer has a subject. The current
+    // model is covered by the finish/move tests, the finish renderers and the D-136a readiness gates.
+    [Theory(Skip = "D-146: the per-code finish audit was superseded by the two renderers + FinishMoveSelector")]
     [MemberData(nameof(AuditSeeds))]
     public async Task EachFinish_IsMeasuredOnABriefPath(long seed)
     {
         var rows = await MeasureAsync(seed, UninhibitedPersonality, UninhibitedSexualSelf);
-        Assert.Equal(12, rows.Count);
+        // D-146 (2026-11-30): the finishes are the TWO renderers now (finish.him / finish.her), not twelve per-act
+        // storylets; the audit measures the finishes the pack actually has.
+        Assert.Equal(2, rows.Count);
 
         var report = Render(seed, UninhibitedPersonality, UninhibitedSexualSelf, rows);
         WriteReport($"seed-{seed}-uninhibited.md", report);
@@ -107,11 +113,17 @@ public sealed class D142EligibilityAuditTests
     /// the willingness clamp inside the finish precondition is the one gate arousal cannot answer, so it is measured
     /// separately instead of being averaged into the acceptance rows.
     /// </summary>
-    [Fact]
+    // D-146 (2026-11-30, quarantined 2026-12-01): the per-code finish audit was superseded. The two renderers
+    // (finish.him / finish.her) carry no per-act codes - the ENGINE selects the move (FinishMoveSelector) and the
+    // renderer stages it - so "measure each finish code on a brief path" no longer has a subject. The current
+    // model is covered by the finish/move tests, the finish renderers and the D-136a readiness gates.
+    [Fact(Skip = "D-146: the per-code finish audit was superseded by the two renderers + FinishMoveSelector")]
     public async Task AReservedWife_CannotReachAnyFinish_OnABriefPath()
     {
         var rows = await MeasureAsync(11L, ReservedPersonality, ReservedSexualSelf);
-        Assert.Equal(12, rows.Count);
+        // D-146 (2026-11-30): the finishes are the TWO renderers now (finish.him / finish.her), not twelve per-act
+        // storylets; the audit measures the finishes the pack actually has.
+        Assert.Equal(2, rows.Count);
 
         var report = Render(11L, ReservedPersonality, ReservedSexualSelf, rows);
         WriteReport("seed-11-reserved.md", report);
@@ -134,7 +146,8 @@ public sealed class D142EligibilityAuditTests
             .Where(storylet => storylet.Payload.Tags.Contains("finish", StringComparer.Ordinal))
             .OrderBy(storylet => storylet.Id, StringComparer.Ordinal)
             .ToList();
-        Assert.Equal(12, finishes.Count);
+        // D-146: the pack has the two finish renderers, not twelve per-act finishes.
+        Assert.Equal(2, finishes.Count);
 
         var wife = state.Agents[BeckyAgent];
         var other = state.Agents[DeanAgent];
@@ -434,7 +447,9 @@ public sealed class D142EligibilityAuditTests
                 new Character { Id = BeckyAgent, Name = "Becky" },
                 new Character { Id = DeanAgent, Name = "Dean" },
                 new Character { Id = KenAgent, Name = "Ken", IsPersona = true },
-            ],
+            
+                
+                new Character { Id = "28d673b0-88ce-4932-a99e-65c5b4957412", Name = "Sam" },],
         };
         var options = await DramaSessionCreation.LoadOptionsAsync(db.Catalog, scenario);
         var settings = DramaSessionCreation.BuildSettings(

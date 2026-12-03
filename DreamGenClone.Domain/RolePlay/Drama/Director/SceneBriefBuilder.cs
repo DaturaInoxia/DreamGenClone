@@ -192,7 +192,74 @@ public static class SceneBriefBuilder
             frame.ThemeCondition,
             days,
             // D-142: the derived scene kind, carried into the plan so the contract, the prompt and a replay read one value.
-            frame.Situation);
+            frame.Situation,
+            // D-157: the three-state scene identity. `HasOpenScene` is the truth for "mid-scene"; `OpensScene` is the beat
+            // that starts one. The legacy `SceneNumber > 0` test is gone from the brief for exactly that reason.
+            frame.HasOpenScene,
+            frame.OpensScene,
+            // D-158: on the beat that opens a scene after a finish, say how long ago the encounter ended.
+            AftermathNote(frame),
+            // 2026-12-02 (THE STAGING IS DATA): the place's authored surfaces, so an act beat's staging can pick a
+            // position the room can host instead of one the writer invents.
+            place.Surfaces);
+    }
+
+    /// <summary>
+    /// D-158 (2026-12-01): the gap sentence a scene-opening beat carries after a finish — the newest finish naming the
+    /// planned pair, in STORY minutes, from the plan's own clock. Null when the beat is not opening a scene, the caller
+    /// supplied no clock (a fixture), or no finish names the pair; the sentence never invents a time it was not given.
+    /// </summary>
+    internal static string? AftermathNote(SceneFrame frame)
+    {
+        ArgumentNullException.ThrowIfNull(frame);
+
+        if (!frame.OpensScene || frame.Facts is null || frame.ClockMinute <= 0)
+        {
+            return null;
+        }
+
+        var principals = new HashSet<string>(frame.PrincipalAgentIds, StringComparer.Ordinal);
+        if (principals.Count < 2)
+        {
+            return null;
+        }
+
+        Fact? newest = null;
+        foreach (var fact in frame.Facts)
+        {
+            if (!string.Equals(fact.FactTypeId, "finish", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (!fact.Args.TryGetValue("a", out var first)
+                || !fact.Args.TryGetValue("b", out var second)
+                || first is not string a
+                || second is not string b
+                || !principals.Contains(a)
+                || !principals.Contains(b))
+            {
+                continue;
+            }
+
+            if (newest is null || fact.StepIndex >= newest.StepIndex)
+            {
+                newest = fact;
+            }
+        }
+
+        if (newest is null)
+        {
+            return null;
+        }
+
+        var minutes = frame.ClockMinute - newest.ClockMinute;
+        if (minutes <= 0)
+        {
+            return "The last encounter ended moments ago.";
+        }
+
+        return $"The last encounter ended {minutes} minute{(minutes == 1 ? string.Empty : "s")} ago.";
     }
 
     // ── Environment selection ────────────────────────────────────────────────────────────────────────────────

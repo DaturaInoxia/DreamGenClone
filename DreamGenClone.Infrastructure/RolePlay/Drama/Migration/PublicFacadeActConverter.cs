@@ -65,6 +65,29 @@ namespace DreamGenClone.Infrastructure.RolePlay.Drama.Migration;
 /// covert actor is the husband, and only he perceives it (that is what makes the variants 'unseen'). <c>facade-held</c>
 /// is deliberately NOT a husband-side fact: he does not perceive the front that is being held for him.
 /// </para>
+/// <para>
+/// <b>The opposed registers (EROTIC-ARC PHASE 3, 2026-12-02 — EROTIC-ARC-PLAN §4 Phase 3, §8 D1, §9.2/§9.3).</b> The
+/// family had three pairs of acts sharing one top-weighted dimension: the concealed touch (<c>under-cover</c> and
+/// <c>pretends</c>, her thrill), the display under his nose (<c>display-unseen</c> and <c>knows-she-does-not</c>, her
+/// exhibitionism) and the front (<c>composed-return</c> and <c>composure</c>, her confidence). Each pair is ONE moment
+/// with two knowledge states, so the character of the wife never chose anything: whichever row cleared the husband's
+/// knowledge gate was the row. The three pivots therefore gain the two opposed registers of §9.2/§9.3 —
+/// </para>
+/// <list type="bullet">
+/// <item><c>composed</c> — she does it with nerve. Reads her confidence and her self-regard (the lightest register: the
+/// act is steady, the ordinary face is real, the cost is nil).</item>
+/// <item><c>shaken</c> — she does it anyway, and it costs her. Reads her tension and her guilt (the act is short, the
+/// ordinary face is held on by will, and only the man beside her feels the tremor).</item>
+/// <item><c>practised</c> — the front on the composed return: she has done this before and it costs her nothing. Reads her
+/// self-regard and her discretion. The base row IS the composed return, so its opposed registers are practice and
+/// strain.</item>
+/// </list>
+/// <para>
+/// A register row keeps its base's act, state gate, band, thread tag, roles and <b>committed fact</b> — so the pivot's
+/// one-shot guard closes whichever of the three fired, and the registers are alternatives for the same moment, never a
+/// ladder. It differs in its own entry id, its own <c>interest</c> over dims disjoint from the base's and its sibling's
+/// (<c>SiblingInterestLintTests</c>), its own contract clause naming the register, and one state delta.
+/// </para>
 /// </summary>
 public static class PublicFacadeActConverter
 {
@@ -301,6 +324,78 @@ public static class PublicFacadeActConverter
             new IntensityBand(2, 3),
             CovertActions: []),
 
+        // ── EROTIC-ARC PHASE 3 (2026-12-02): the opposed registers of the concealed touch ───────────────────────────
+        // The base row above prices the touch on her thrill; the two rows below keep the SAME act, the SAME table/cover
+        // gate, the SAME unaware-husband gate, the SAME band and the SAME committed `facade-cover-touch` record (so a
+        // night plays one of the three), and let her character choose the register: `composed` (the nerve and the
+        // self-regard that make it steady) or `shaken` (the tension and the guilt it costs her while she does it anyway).
+        new("publicfacade.under-cover.composed",
+            "Public facade: a hand under the table, and steady",
+            "The husband is at the table with them, mid-conversation, and her hand finds the other man under the cover of "
+            + "the cloth while she answers her husband normally — and it is her NERVE that carries it: her confidence and "
+            + "her self-regard make the hand steady, the voice level and the smile real. The composed register of the "
+            + "concealed touch: same act, same gate, same band as the base touch.",
+            ConcealThread,
+            [true, true, true],
+            "present(wife) and present(other) and present(husband)"
+            + " and together(wife, other) and together(wife, husband)"
+            + " and " + Cover
+            + " and " + HusbandUnaware
+            + $" and not exists(fact('{CoverTouchFactType}', {{a: wife, b: other}}))",
+            "clamp(6 + 24 * (agent(wife).affect.confidence / 100)"
+            + " + 14 * (agent(wife).disposition.selfRegard / 100)"
+            + " + 6 * (1 - agent(husband).affect.tension / 100), 0, 44)",
+            "agent(wife).affect.confidence",
+            [
+                $"fact('{CoverTouchFactType}', {{a: wife, b: other, how: 'her hand under the table, steady while she answers him'}}, channel: 'Private')",
+                "add(agent(wife).affect.thrill, 2)",
+                // The register is a state, not a label: the nerve she used is still hers afterwards.
+                "add(agent(wife).affect.confidence, 1)",
+            ],
+            "The register is composed: her husband is at the table with them and her hand is under it, and it is her "
+            + "nerve that carries the moment — she answers him in a level voice, she does not stumble over the question, "
+            + "and the smile she gives the room is real. Show the steadiness as the erotic thing it is: the more ordinary "
+            + "her face, the more the hand is doing. The touch stays below the table line, and he does not see it.",
+            ["the husband seeing or noticing the touch", "the touch acknowledged out loud between them",
+             "undressing", "any climax", "a private room or a closed door", "leaving the table",
+             "any tremor, stumble or held breath that gives her away"],
+            "Stop while her husband is still talking and does not know, and her face has not changed.",
+            new IntensityBand(2, 3),
+            CovertActions: []),
+
+        new("publicfacade.under-cover.shaken",
+            "Public facade: a hand under the table, and not quite steady",
+            "The husband is at the table with them, mid-conversation, and her hand finds the other man under the cover of "
+            + "the cloth — and it costs her: her tension and her guilt are what she is carrying while she keeps her voice "
+            + "level, and the effort shows only to the man beside her. The shaken register of the concealed touch: same "
+            + "act, same gate, same band as the base touch.",
+            ConcealThread,
+            [true, true, true],
+            "present(wife) and present(other) and present(husband)"
+            + " and together(wife, other) and together(wife, husband)"
+            + " and " + Cover
+            + " and " + HusbandUnaware
+            + $" and not exists(fact('{CoverTouchFactType}', {{a: wife, b: other}}))",
+            "clamp(6 + 24 * (agent(wife).affect.tension / 100)"
+            + " + 16 * (agent(wife).affect.guilt / 100)"
+            + " + 6 * (1 - agent(husband).affect.tension / 100), 0, 44)",
+            "agent(wife).affect.tension",
+            [
+                $"fact('{CoverTouchFactType}', {{a: wife, b: other, how: 'her hand under the table, not quite steady'}}, channel: 'Private')",
+                "add(agent(wife).affect.thrill, 2)",
+                // The register is a state, not a label: doing it while it costs her leaves the guilt behind.
+                "add(agent(wife).affect.guilt, 1)",
+            ],
+            "The register is shaken: her husband is at the table with them and her hand is under it, and the doing of it "
+            + "costs her — her breath is not quite even, the second sentence comes out a beat late, and she is aware of "
+            + "every inch of the table between her face and her hand. Only the other man can feel the tremor; her husband "
+            + "hears a wife answering a question. The effort is the scene, and it stays hidden from him.",
+            ["the husband seeing or noticing the touch", "the touch acknowledged out loud between them",
+             "undressing", "any climax", "a private room or a closed door", "leaving the table"],
+            "Stop while her husband is still talking and does not know, and the effort of it is still on her.",
+            new IntensityBand(2, 3),
+            CovertActions: []),
+
         // ── 2. the adjacent space: briefly separated at the party ───────────────────────────────────────────────────
         new("publicfacade.slip-aside",
             "Public facade: she steps into the next room with him",
@@ -358,6 +453,75 @@ public static class PublicFacadeActConverter
             new IntensityBand(1, 2),
             CovertActions: []),
 
+        // ── EROTIC-ARC PHASE 3: the opposed registers of the composed return ─────────────────────────────────────────
+        // The return is already the composed act, so its opposed registers are the PRACTISED front (she has done this
+        // before; she is good at it, and it costs her nothing) and the SHAKEN one (she nearly gives herself away). Same
+        // act, same gate, same band, same committed `facade-held` record, so a night plays one of the three.
+        new("publicfacade.composed-return.practised",
+            "Public facade: she comes back talking, and it is practice",
+            "She walks back into the room where her husband is and picks the thread of the conversation up without a "
+            + "seam — because she is practised at this. The practised register of the composed return: her self-regard and "
+            + "her discretion are the reason it is effortless, and nothing on her face is new.",
+            ConcealThread,
+            [true, false, true],
+            "present(wife) and present(husband) and together(wife, husband)"
+            + " and " + HusbandUnaware
+            + $" and exists(fact('{SteppedAsideFactType}', {{a: wife}}))"
+            + $" and not exists(fact('{HeldFactType}', {{a: wife}}))",
+            "clamp(6 + 24 * (agent(wife).disposition.selfRegard / 100)"
+            + " + 14 * (agent(wife).disposition.discretion / 100)"
+            + " + 6 * (1 - agent(husband).affect.tension / 100), 0, 40)",
+            "agent(wife).disposition.selfRegard",
+            [
+                $"fact('{HeldFactType}', {{a: wife, b: other, how: 'she came back talking, as if she had never left'}}, channel: 'Private')",
+                "add(agent(wife).affect.confidence, 2)",
+                // The register is a state, not a label: a front that costs her nothing leaves her more sure of herself.
+                "add(agent(wife).disposition.selfRegard, 1)",
+            ],
+            "The register is practised: she comes back into the room where her husband is and takes up the evening as if "
+            + "she had never left it — the same glass, a question about the game, a laugh at the right moment — and it is "
+            + "effortless because she has done this before. Show the seamlessness as the slightly frightening thing it is: "
+            + "nothing is rehearsed out loud, and nothing is out of place. He asks her nothing because there is nothing on "
+            + "her to ask about.",
+            ["the husband asking where she was", "the husband noticing anything", "a confession",
+             "the other man following her back into the conversation", "any visible guilt or flush",
+             "any hesitation, any moment of not knowing what to say"],
+            "Stop when she is back in the conversation and he has not asked, and she has not missed a beat.",
+            new IntensityBand(1, 2),
+            CovertActions: []),
+
+        new("publicfacade.composed-return.shaken",
+            "Public facade: she comes back talking, and nearly does not manage it",
+            "She walks back into the room where her husband is and picks the conversation up late — a beat behind, a "
+            + "flush she blames on the heat — and carries it off by will. The shaken register of the composed return: her "
+            + "tension and her guilt are what she is holding down, and the front costs her.",
+            ConcealThread,
+            [true, false, true],
+            "present(wife) and present(husband) and together(wife, husband)"
+            + " and " + HusbandUnaware
+            + $" and exists(fact('{SteppedAsideFactType}', {{a: wife}}))"
+            + $" and not exists(fact('{HeldFactType}', {{a: wife}}))",
+            "clamp(6 + 24 * (agent(wife).affect.tension / 100)"
+            + " + 16 * (agent(wife).affect.guilt / 100)"
+            + " + 6 * (1 - agent(husband).affect.tension / 100), 0, 40)",
+            "agent(wife).affect.tension",
+            [
+                $"fact('{HeldFactType}', {{a: wife, b: other, how: 'she came back talking, a beat late'}}, channel: 'Private')",
+                "add(agent(wife).affect.confidence, 1)",
+                // The register is a state, not a label: holding the front down while it costs her leaves the guilt.
+                "add(agent(wife).affect.guilt, 1)",
+            ],
+            "The register is shaken: she comes back into the room where her husband is and the first sentence comes out a "
+            + "beat late — she has to reach for the thread, and the flush she blames on the heat is still there. She "
+            + "carries it off by will: the glass, the question about the game, the laugh a half-second behind his. Show "
+            + "the effort and show him not asking, because a wife who is a little flushed from the heat is not a "
+            + "question.",
+            ["the husband asking where she was", "the husband noticing anything", "a confession",
+             "the other man following her back into the conversation", "any visible guilt or flush"],
+            "Stop when she is back in the conversation and he has not asked, and she has got her breath back.",
+            new IntensityBand(1, 2),
+            CovertActions: []),
+
         // ── 4. the display under his nose ───────────────────────────────────────────────────────────────────────────
         new("publicfacade.display-unseen",
             "Public facade: a display he is looking past",
@@ -385,6 +549,80 @@ public static class PublicFacadeActConverter
             ["the husband seeing the display", "the display acknowledged out loud between them", "public nudity",
              "undressing fully", "any sexual act"],
             "Stop when he has seen it and her husband has not turned round.",
+            new IntensityBand(2, 3),
+            CovertActions: [],
+            ExtraTags: ["agenda:attention-seeking"]),
+
+        // ── EROTIC-ARC PHASE 3: the opposed registers of the display under his nose ──────────────────────────────────
+        // Same display, same cover/table gate, same unaware-husband gate, same band, same committed `facade-display`
+        // record. `composed` is the display given with nerve (confidence and self-regard); `shaken` is the display given
+        // at a cost (tension and guilt) with the same ordinary face held over it.
+        new("publicfacade.display-unseen.composed",
+            "Public facade: a display he is looking past, given with nerve",
+            "Her husband is close enough to touch and looking somewhere else, and she gives the other man a display he "
+            + "should not be shown — a held thing, aimed, with her eyes on him while she does it. The composed register: "
+            + "her confidence and her self-regard are the reason it is steady, and the conversation never wavers.",
+            ExposureThread,
+            [true, true, true],
+            "present(wife) and present(other) and present(husband)"
+            + " and together(wife, other) and together(wife, husband)"
+            + " and " + Cover
+            + " and " + HusbandUnaware
+            + $" and not exists(fact('{DisplayFactType}', {{a: wife, b: other}}))",
+            "clamp(6 + 24 * (agent(wife).affect.confidence / 100)"
+            + " + 14 * (agent(wife).disposition.selfRegard / 100)"
+            + " + 6 * (1 - agent(husband).affect.tension / 100), 0, 44)",
+            "agent(wife).affect.confidence",
+            [
+                $"fact('{DisplayFactType}', {{a: wife, b: other, what: 'a display given with nerve, under his nose'}}, channel: 'Private')",
+                "add(agent(wife).affect.thrill, 3)",
+                "add(agent(other).affect.arousal, 2)",
+                // The register is a state, not a label: the nerve she used is still hers afterwards.
+                "add(agent(wife).affect.confidence, 1)",
+            ],
+            "The register is composed: her husband is within conversational range and not looking, and she shows the "
+            + "other man something he should not be shown — a lifted hem, a slow bend, a hand where it should not be — "
+            + "with her eyes on the man who sees it and her voice still in the conversation with the man who does not. "
+            + "Show the steadiness: the held thing held, the sentence finished, no rush to put herself back together. The "
+            + "display depends on the man who cannot see it and is aimed at the man who can.",
+            ["the husband seeing the display", "the display acknowledged out loud between them", "public nudity",
+             "undressing fully", "any sexual act", "any flinch or glance that would give her away"],
+            "Stop when he has seen it and her husband has not turned round, and her face has not changed.",
+            new IntensityBand(2, 3),
+            CovertActions: [],
+            ExtraTags: ["agenda:attention-seeking"]),
+
+        new("publicfacade.display-unseen.shaken",
+            "Public facade: a display he is looking past, and her hands are not steady",
+            "Her husband is close enough to touch and looking somewhere else, and she gives the other man a display he "
+            + "should not be shown — and it costs her: her tension and her guilt are under it, and the ordinary face she "
+            + "holds over it is the effort. The shaken register of the display under his nose.",
+            ExposureThread,
+            [true, true, true],
+            "present(wife) and present(other) and present(husband)"
+            + " and together(wife, other) and together(wife, husband)"
+            + " and " + Cover
+            + " and " + HusbandUnaware
+            + $" and not exists(fact('{DisplayFactType}', {{a: wife, b: other}}))",
+            "clamp(6 + 24 * (agent(wife).affect.tension / 100)"
+            + " + 16 * (agent(wife).affect.guilt / 100)"
+            + " + 6 * (1 - agent(husband).affect.tension / 100), 0, 44)",
+            "agent(wife).affect.tension",
+            [
+                $"fact('{DisplayFactType}', {{a: wife, b: other, what: 'a display given at a cost, under his nose'}}, channel: 'Private')",
+                "add(agent(wife).affect.thrill, 3)",
+                "add(agent(other).affect.arousal, 2)",
+                // The register is a state, not a label: giving it while it costs her leaves the guilt behind.
+                "add(agent(wife).affect.guilt, 1)",
+            ],
+            "The register is shaken: her husband is within conversational range and not looking, and she gives the other "
+            + "man a display he should not be shown — and the doing of it costs her, so the display is short, her hand is "
+            + "not quite steady, and she puts herself back together at once. Show the ordinary face as work: the sentence "
+            + "she has to start again, the swallow, the glance at her husband she does not let become a look. He sees "
+            + "only a wife at a party, a little warm.",
+            ["the husband seeing the display", "the display acknowledged out loud between them", "public nudity",
+             "undressing fully", "any sexual act"],
+            "Stop when he has seen it and her husband has not turned round, and she has got herself back together.",
             new IntensityBand(2, 3),
             CovertActions: [],
             ExtraTags: ["agenda:attention-seeking"]),

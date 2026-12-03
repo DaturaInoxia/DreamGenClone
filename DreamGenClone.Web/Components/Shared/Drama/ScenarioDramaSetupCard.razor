@@ -494,7 +494,17 @@
             return;
         }
 
-        _model.RemoveRow("cast", index);
+        var agentId = _model.GetText(RowPath(index, "agentId"));
+        var removed = ScenarioDramaSetup.RemoveCastMember(_model, index);
+        _status = null;
+        if (removed.RemovedAnything)
+        {
+            var seed = FindSeed(agentId);
+            var name = seed is null ? agentId : seed.DisplayName;
+            _status = $"Removed {name} from the cast, and the {removed.Describe()} that named them.";
+        }
+
+        ValidateModel();
     }
 
     private void OnNewCastAgentChanged(ChangeEventArgs args)

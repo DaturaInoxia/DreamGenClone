@@ -641,7 +641,11 @@ public sealed class StagCompleteTests
         // proof that reads CUCKOLD eligibility needs it committed alongside the stag one.
         bool igniteCuckold = false,
         decimal wifeAssertiveness = 50m,
-        decimal wifeJealousy = 0m)
+        decimal wifeJealousy = 0m,
+        // D-156 (2026-12-01): the sanctioned modes are the OTHER MAN'S to accept. The mode-rule proofs describe HIS
+        // (the husband's) numbers, so the fixture carries his answered proposition by default; the offer's own gating
+        // (one-shot, and the family's refusal before his yes) is proved in StagOfferTests with this flag off.
+        bool offerAnswered = true)
     {
         var state = new FakeCelState();
         foreach (var agent in new[] { Wife, Other, Husband })
@@ -716,6 +720,15 @@ public sealed class StagCompleteTests
         if (joined)
         {
             state.AddFact("no-exclusion", Args(("a", Husband), ("b", Wife)), 60);
+        }
+
+        if (offerAnswered)
+        {
+            // D-156: the couple's proposition, answered and accepted - the other man's own decision.
+            state.AddFact(
+                "offer-answered",
+                Args(("a", Other), ("b", Wife), ("c", Husband), ("answer", "accepted")),
+                50);
         }
 
         return state;
@@ -798,7 +811,7 @@ public sealed class StagCompleteTests
         };
 
     /// <summary>The committed facts of the stag night the selector reads: the ignition marker and the knowledge pair.</summary>
-    private static List<Fact> StagFacts(bool encounter, bool proposed = false)
+    private static List<Fact> StagFacts(bool encounter, bool proposed = false, bool offerAnswered = true)
     {
         var facts = new List<Fact>
         {
@@ -814,6 +827,17 @@ public sealed class StagCompleteTests
         if (proposed)
         {
             facts.Add(DramaFixtures.MakeFact("f-asked", "facilitated", clockMinute: 35, ("a", Husband), ("b", "wife"), ("what", "ask-her"), ("mode", "asked")));
+        }
+
+        // D-156 (2026-12-01): the modes are the other man's to accept. The selection proofs describe the state AFTER the
+        // couple put it to him and he said yes; the offer's own gating is proved in StagOfferTests with this flag off.
+        if (offerAnswered)
+        {
+            facts.Add(DramaFixtures.MakeFact(
+                "f-offer",
+                "offer-answered",
+                clockMinute: 45,
+                ("a", Other), ("b", Wife), ("c", Husband), ("answer", "accepted")));
         }
 
         return facts;

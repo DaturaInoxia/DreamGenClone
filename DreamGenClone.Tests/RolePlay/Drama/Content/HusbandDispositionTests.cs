@@ -85,11 +85,13 @@ public sealed class HusbandDispositionTests
     // ── the two act families ───────────────────────────────────────────────────────────────────────────────────────
 
     [Fact]
-    public void TheSevenFacilitatorActs_AreHisBeats_AndEachWritesFacilitated()
+    public void TheFacilitatorActs_AreHisBeats_AndEachWritesFacilitated()
     {
         var storylets = Storylets("facilitate.");
 
-        Assert.Equal(7, storylets.Count);
+        // HUSBAND-DISPOSITION (2026-11-21): seven facilitator beats. EROTIC-ARC PHASE 3 (2026-12-02) adds four opposed
+        // register rows — the `eager`/`reluctant` halves of the handover and of the look-away — so it is eleven.
+        Assert.Equal(11, storylets.Count);
         foreach (var (id, payload) in storylets)
         {
             Assert.True(
@@ -102,6 +104,29 @@ public sealed class HusbandDispositionTests
                 .ToList();
             Assert.Single(facilitated);
             Assert.Contains("channel: 'Private'", facilitated[0], StringComparison.Ordinal);
+        }
+
+        // The register rows are the SAME beat as their base: they write the base's `what`, which is what makes them
+        // alternatives for one moment (whichever fired, the base's one-shot guard `not exists(facilitated {what})` closes
+        // the other) rather than a second, differently-named act.
+        foreach (var (register, baseWhat) in new[]
+                 {
+                     ("facilitate.give-the-room.eager", "give-the-room"),
+                     ("facilitate.give-the-room.reluctant", "give-the-room"),
+                     ("facilitate.look-away.eager", "look-away"),
+                     ("facilitate.look-away.reluctant", "look-away"),
+                 })
+        {
+            var payload = storylets[register];
+            Assert.Contains(
+                payload.Effects,
+                effect => effect.Contains($"what: '{baseWhat}'", StringComparison.Ordinal));
+            Assert.Contains(
+                $"not exists(fact('facilitated', {{a: husband, what: '{baseWhat}'}}))",
+                payload.Preconditions,
+                StringComparison.Ordinal);
+            // The register is named in the contract, so the page shows HOW he did it.
+            Assert.Contains("The register is ", string.Join(" ", payload.Contract.MustInclude), StringComparison.Ordinal);
         }
 
         // The one disclosure: ask-for-it writes the encouragement-known fact too, and no other facilitator act does.
@@ -122,11 +147,12 @@ public sealed class HusbandDispositionTests
     {
         var storylets = Storylets("humiliate.");
 
-        // CUCKOLD COMPLETE (2026-11-23, changed expectation): the family grew from five acts to ten. Nine are HER register
-        // beats (the wife initiates and both she and the husband render); the tenth, `humiliate.admit-it`, is HIS
-        // confession — the family's own disclosure, the beat that writes `encouragement-known` so the deliberate register
-        // can start. It carries the family's theme tag but no `content:humiliate` tag: it is not a humiliation yet.
-        Assert.Equal(10, storylets.Count);
+        // CUCKOLD COMPLETE (2026-11-23, changed expectation): the family grew from five acts to ten. EROTIC-ARC PHASE 3
+        // (2026-12-02) adds six opposed register rows, so it is sixteen. Fifteen are HER register beats (the wife initiates
+        // and both she and the husband render); the sixteenth, `humiliate.admit-it`, is HIS confession — the family's own
+        // disclosure, the beat that writes `encouragement-known` so the deliberate register can start. It carries the
+        // family's theme tag but no `content:humiliate` tag: it is not a humiliation yet.
+        Assert.Equal(16, storylets.Count);
         var admission = storylets["humiliate.admit-it"];
         Assert.Equal("husband", admission.Initiator.Role);
         Assert.Contains("theme:threesome-exclusion", admission.Tags);

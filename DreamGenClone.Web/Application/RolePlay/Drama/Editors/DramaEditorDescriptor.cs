@@ -27,6 +27,13 @@ public enum DramaFieldEditor
     /// <summary>One catalog entry of <see cref="DramaFieldDescriptor.ReferenceKind"/>, chosen by label.</summary>
     Picker,
 
+    /// <summary>
+    /// One of the scenario's places, chosen by label. Unlike <see cref="Picker"/> the options are not catalog entries:
+    /// the Asset Manager is the single author of a Drama place, so the list is projected from the scenario's linked
+    /// location assets (plus the drama-only places the document authors) and the stored value is the Drama place id.
+    /// </summary>
+    Location,
+
     /// <summary>An ordered list of catalog entries of <see cref="DramaFieldDescriptor.ReferenceKind"/>.</summary>
     PickerList,
 

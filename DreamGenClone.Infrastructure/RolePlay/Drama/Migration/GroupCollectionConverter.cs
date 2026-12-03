@@ -82,7 +82,13 @@ public static class GroupCollectionConverter
         "present(husband) and present(other) and present(wife)"
         + " and together(wife, husband) and together(wife, other)"
         + " and agent(husband).disposition.compersion >= agent(husband).disposition.humiliation"
-        + " and agent(husband).disposition.compersion >= 55 and agent(husband).disposition.encouragement >= 35";
+        + " and agent(husband).disposition.compersion >= 55 and agent(husband).disposition.encouragement >= 35"
+        // D-044 (restored at the source 2026-12-01): a participant joins only after a beat in which he DECIDED to -
+        // the same acceptance gate stag.joins carries. The pack had lost it; the group test is the design proof.
+        + " and exists(fact('accepted', {a: husband, b: wife}))"
+        // D-156 (2026-12-01): the group is also HIS to accept - the other man answered the couple's proposition and
+        // his answer was yes. The shared gate lives in StagActConverter so the whole sanctioned family spells it one way.
+        + " and " + StagActConverter.OfferAccepted;
 
     /// <summary>Cuckold exclusion: his humiliation beats his compersion and clears the threshold. STATE, not theme.</summary>
     internal const string CuckoldExclusion =
@@ -322,6 +328,18 @@ public static class GroupCollectionConverter
             ["collect.favourite"] = new(45, "favouring one lover"),
             ["collect.near-meet"] = new(20, "the two lovers nearly meeting"),
             ["collect.plays-them"] = new(25, "playing the lovers against each other"),
+
+            // ── EROTIC-ARC PHASE 3 registers: the SAME act and the SAME weight as their base ─────────────────────
+            ["group.gathers-them.hungry"] = new(55, "bringing a second man in"),
+            ["group.gathers-them.hesitant"] = new(55, "bringing a second man in"),
+            ["group.takes-two.bold"] = new(95, "a group act"),
+            ["group.takes-two.swept"] = new(95, "a group act"),
+            ["group.directs-them.dominant"] = new(92, "a group act"),
+            ["group.directs-them.yielding"] = new(92, "a group act"),
+            ["collect.keeps-them-apart.practised"] = new(15, "keeping two lovers apart"),
+            ["collect.keeps-them-apart.guilty"] = new(15, "keeping two lovers apart"),
+            ["collect.plays-them.cruel"] = new(25, "playing the lovers against each other"),
+            ["collect.plays-them.playful"] = new(25, "playing the lovers against each other"),
         };
 
     /// <summary>One act's authored weight, or a conversion error naming the act (no act may ship unweighted).</summary>
@@ -351,7 +369,9 @@ public static class GroupCollectionConverter
                 + " and together(wife, other) and not together(wife, other2)"
                 + " and " + HusbandNotInTheRoom,
             "clamp(14 + 22 * (agent(wife).disposition.assertiveness / 100)"
-                + " + 16 * (agent(wife).need.sexual / 100), 0, 48)",
+                + " + 16 * (agent(wife).need.sexual / 100)"
+                // E3 (2026-12-01): each man's own stats - the second man has to want to come in.
+                + " + 10 * (agent(other2).drive.pursuit / 100), 0, 52)",
             "agent(wife).need.sexual",
             [
                 "move_to('other2', 'wife')",
@@ -375,7 +395,9 @@ public static class GroupCollectionConverter
             GroupLive + " and " + ThreeInTheRoom + " and " + HusbandNotInTheRoom
                 + " and not exists(fact('group-act', {a: wife, what: 'takes-two'}))",
             "clamp(18 + 26 * (agent(wife).need.sexual / 100)"
-                + " + 14 * (100 - agent(wife).disposition.boundaryFirmness) / 100, 0, 52)",
+                + " + 14 * (100 - agent(wife).disposition.boundaryFirmness) / 100"
+                // E3 (2026-12-01): the men's own arousal, not only hers.
+                + " + 8 * ((agent(other).affect.arousal + agent(other2).affect.arousal) / 200), 0, 56)",
             "agent(wife).need.sexual",
             [
                 "fact('intimacy-step', {a: wife, b: other, code: 'group-2a'}, channel: 'Private')",
@@ -401,7 +423,8 @@ public static class GroupCollectionConverter
             GroupLive + " and " + ThreeInTheRoom + " and " + HusbandNotInTheRoom + " and " + EncounterBegun
                 + " and not exists(fact('group-act', {a: wife, what: 'directs-them'}))",
             "clamp(14 + 26 * (agent(wife).disposition.assertiveness / 100)"
-                + " + 14 * (agent(wife).need.climax / 100), 0, 50)",
+                + " + 14 * (agent(wife).need.climax / 100)"
+                + " + 8 * ((agent(other).affect.arousal + agent(other2).affect.arousal) / 200), 0, 54)",
             "agent(wife).disposition.assertiveness",
             [
                 "fact('intimacy-step', {a: wife, b: other, code: 'group-direct-a'}, channel: 'Private')",
@@ -427,7 +450,8 @@ public static class GroupCollectionConverter
             GroupLive + " and " + ThreeInTheRoom + " and " + HusbandNotInTheRoom + " and " + EncounterBegun
                 + " and not exists(fact('group-act', {a: wife, what: 'between-them'}))",
             "clamp(16 + 24 * (agent(wife).need.sexual / 100)"
-                + " + 12 * (agent(wife).affect.arousal / 100), 0, 50)",
+                + " + 12 * (agent(wife).affect.arousal / 100)"
+                + " + 8 * ((agent(other).affect.arousal + agent(other2).affect.arousal) / 200), 0, 54)",
             "agent(wife).affect.arousal",
             [
                 "fact('intimacy-step', {a: wife, b: other, code: 'group-between-a'}, channel: 'Private')",
@@ -454,7 +478,9 @@ public static class GroupCollectionConverter
             GroupLive + " and " + ThreeInTheRoom + " and " + HusbandNotInTheRoom + " and " + EncounterBegun
                 + " and not exists(fact('group-act', {a: wife, what: 'watches-them'}))",
             "clamp(8 + 24 * (agent(wife).disposition.exhibitionism / 100)"
-                + " + 16 * (agent(wife).disposition.manipulativeness / 100), 0, 44)",
+                + " + 16 * (agent(wife).disposition.manipulativeness / 100)"
+                + " + 12 * (dyad(other, other2).attraction / 100)"
+                + " + 6 * ((agent(other).disposition.assertiveness + agent(other2).disposition.assertiveness) / 200), 0, 48)",
             "agent(wife).affect.thrill",
             [
                 "fact('intimacy-step', {a: other, b: other2, code: 'group-watch'}, channel: 'Private')",
@@ -502,7 +528,8 @@ public static class GroupCollectionConverter
             GroupLive + " and " + StagJoining
                 + " and not exists(fact('group-act', {a: wife, what: 'husband-joins'}))",
             "clamp(12 + 20 * (agent(husband).disposition.compersion / 100)"
-                + " + 14 * (agent(wife).need.sexual / 100), 0, 48)",
+                + " + 14 * (agent(wife).need.sexual / 100)"
+                + " + 8 * (agent(other).affect.arousal / 100), 0, 52)",
             "agent(husband).disposition.compersion",
             [
                 "fact('intimacy-step', {a: wife, b: other, code: 'group-join-other'}, channel: 'Private')",
@@ -704,9 +731,164 @@ public static class GroupCollectionConverter
             ["agenda:pursue", "content:collection", CollectionTag]),
     ];
 
+    // ── EROTIC-ARC PHASE 3 (2026-12-02): the opposed registers of the five pivots ──────────────────────────────────
+
+    /// <summary>
+    /// The opposed registers of the five group/collection pivots (EROTIC-ARC-PLAN §4 Phase 3, §8 D1/D2, §9.1/§9.2).
+    /// <para>
+    /// Each pair is a REGISTER of its base act, not a new rung: the row is the base's <see cref="ActSpec"/> with its own id
+    /// (<c>group.directs-them.dominant</c>), its own interest over dims whose TOP weight is disjoint from the base's and its
+    /// sibling's, and one state delta. Everything else — the presence gate, the <c>group-act</c> <c>what</c>, the D-044
+    /// acceptance / three-in-the-room preconditions, the roles, the group participants, the band, the tags, the must-not
+    /// list and the betrayal weight — is the base's, because the row IS the same beat at the same moment. The effects'
+    /// committed fact is unchanged, so the base's one-shot guard (<c>not exists(group-act {what})</c> /
+    /// <c>not exists(kept-apart)</c> / <c>not exists(played)</c>) closes whichever of the pivot fired: the rows are
+    /// ALTERNATIVES, never a ladder. (<c>group.gathers-them</c> is the one base with no one-shot guard of its own — its
+    /// rows share its committed <c>what</c> exactly as the base does, so no downstream read changes.)
+    /// </para>
+    /// </summary>
+    internal static readonly IReadOnlyList<ActSpec> Registers = BuildRegisters();
+
+    private static IReadOnlyList<ActSpec> BuildRegisters()
+    {
+        var byAct = Acts.ToDictionary(spec => spec.Act, StringComparer.Ordinal);
+        return
+        [
+            // ── group.directs-them: she runs the room because she expects to be obeyed, or because she is caring ────
+            Register(byAct["group.directs-them"], "dominant",
+                "Direct them, and take the obedience as her due",
+                "The dominant register: the same room, the same instructions, the same three in it as the base "
+                    + "directing — she runs them from her own assurance rather than from the act, and the obedience is "
+                    + "what she expects.",
+                "clamp(6 + 24 * (agent(wife).disposition.selfRegard / 100)"
+                    + " + 16 * (agent(wife).disposition.assertiveness / 100), 0, 54)",
+                "add(agent(wife).disposition.selfRegard, 1)",
+                "The register is dominant: she runs the room from her own assurance rather than from the act — the "
+                    + "instructions are hers because she expects to be obeyed, and she takes the obedience as her due."),
+            Register(byAct["group.directs-them"], "yielding",
+                "Direct them, and make the directing care",
+                "The yielding register: the same room, the same instructions, the same three in it as the base "
+                    + "directing — she runs them by looking after them, and the room is arranged for their pleasure as "
+                    + "much as hers.",
+                "clamp(6 + 24 * (agent(wife).disposition.warmth / 100)"
+                    + " + 16 * (agent(wife).disposition.conscience / 100), 0, 54)",
+                "add(agent(wife).disposition.warmth, 1)",
+                "The register is yielding: she directs them, but the directing is care — she sends one man where he will "
+                    + "be happiest and keeps the other close, and the room is run for their pleasure as much as hers."),
+
+            // ── group.takes-two: she takes them as a dare, or is taken by the room ───────────────────────────────────
+            Register(byAct["group.takes-two"], "bold",
+                "Take two, as a dare",
+                "The bold register: the same group act, the same room of three, the same committed record as the base "
+                    + "takes-two — the decision is made before either man can weigh it.",
+                "clamp(6 + 24 * (agent(wife).affect.thrill / 100)"
+                    + " + 16 * (agent(wife).disposition.selfRegard / 100), 0, 56)",
+                "add(agent(wife).affect.thrill, 2)",
+                "The register is bold: she takes them both the way she takes a dare — the decision is made before either "
+                    + "man can weigh it, and she does not look to them for permission."),
+            Register(byAct["group.takes-two"], "swept",
+                "Take two, because the room sweeps her",
+                "The swept register: the same group act, the same room of three, the same committed record as the base "
+                    + "takes-two — she is taken by it rather than taking it.",
+                "clamp(6 + 26 * (agent(wife).affect.arousal / 100)"
+                    + " + 16 * (agent(wife).need.sexual / 100), 0, 56)",
+                "add(agent(wife).affect.arousal, 2)",
+                "The register is swept: she is taken by it rather than taking it — the room and the two men arrive on her "
+                    + "and she stops deciding, her body answering before she has chosen anything."),
+
+            // ── group.gathers-them: she fetches the second man out of appetite, or against her conscience ────────────
+            Register(byAct["group.gathers-them"], "hungry",
+                "Bring the second man in, hungry for it",
+                "The hungry register: the same gathering, the same walk or message that fetches him, the same committed "
+                    + "record as the base gather — she wants the new man in the room.",
+                "clamp(6 + 24 * (agent(wife).need.novelty / 100)"
+                    + " + 16 * (agent(wife).affect.arousal / 100), 0, 52)",
+                "add(agent(wife).affect.arousal, 2)",
+                "The register is hungry: she fetches the second man because she wants the new one in the room — the "
+                    + "gathering is appetite, not arrangement, and she does not pretend otherwise to herself."),
+            Register(byAct["group.gathers-them"], "hesitant",
+                "Bring the second man in, and hate the bringing",
+                "The hesitant register: the same gathering, the same walk or message that fetches him, the same committed "
+                    + "record as the base gather — she goes to the door anyway, and the going costs her.",
+                "clamp(6 + 24 * (agent(wife).disposition.conscience / 100)"
+                    + " + 16 * (agent(wife).affect.guilt / 100), 0, 52)",
+                "add(agent(wife).affect.guilt, 2)",
+                "The register is hesitant: she fetches him and hates the fetching — she goes to the door anyway, but the "
+                    + "page shows the pause on the stairs and the thing she tells herself before she opens it."),
+
+            // ── collect.keeps-them-apart: practised coldness, or a conscience that notices ──────────────────────────
+            Register(byAct["collect.keeps-them-apart"], "practised",
+                "Keep them apart, as a skill she has used before",
+                "The practised register: the same keeping-apart, the same two men on stage and one kept elsewhere, the "
+                    + "same committed record as the base — the story is ready before the question.",
+                "clamp(6 + 24 * (agent(wife).disposition.discretion / 100)"
+                    + " + 16 * (agent(wife).disposition.manipulativeness / 100), 0, 42)",
+                "add(agent(wife).disposition.discretion, 1)",
+                "The register is practised: keeping them apart is a skill she has used before — the story is ready before "
+                    + "the question, the rooms are chosen in advance, and nothing about it is improvised."),
+            Register(byAct["collect.keeps-them-apart"], "guilty",
+                "Keep them apart, and feel the lie",
+                "The guilty register: the same keeping-apart, the same two men on stage and one kept elsewhere, the same "
+                    + "committed record as the base — the lie is practical, and it costs her to notice how easy it is.",
+                "clamp(6 + 24 * (agent(wife).disposition.conscience / 100)"
+                    + " + 16 * (agent(wife).affect.guilt / 100), 0, 42)",
+                "add(agent(wife).affect.guilt, 2)",
+                "The register is guilty: she keeps them apart and it costs her — the lie is practical, and the page shows "
+                    + "her noticing how easy it has become."),
+
+            // ── collect.plays-them: cruelty, or a game she enjoys ───────────────────────────────────────────────────
+            Register(byAct["collect.plays-them"], "cruel",
+                "Play them, and mean the pain",
+                "The cruel register: the same play, the same two men on stage and one worked against the other, the same "
+                    + "committed record as the base — the point is what the play costs the man it lands on.",
+                "clamp(6 + 24 * (agent(wife).affect.tension / 100)"
+                    + " + 16 * (agent(wife).disposition.manipulativeness / 100), 0, 48)",
+                "add(agent(other2).affect.tension, 2)",
+                "The register is cruel: she plays them because she can, and the point is the pain — she says the thing "
+                    + "that will land, and she watches it land."),
+            Register(byAct["collect.plays-them"], "playful",
+                "Play them, and enjoy the game",
+                "The playful register: the same play, the same two men on stage and one worked against the other, the same "
+                    + "committed record as the base — the jealousy she stirs is a joke she is in on.",
+                "clamp(6 + 24 * (agent(wife).disposition.warmth / 100)"
+                    + " + 16 * (agent(wife).affect.thrill / 100), 0, 48)",
+                "add(agent(wife).affect.thrill, 2)",
+                "The register is playful: the play is a game she enjoys — light, quick, and almost kind, with the "
+                    + "jealousy she stirs treated as a joke she is in on."),
+        ];
+    }
+
+    /// <summary>
+    /// One register row of a base act: the base's whole spec (presence/one-shot gate, committed <c>what</c>, roles, group
+    /// participants, band, tags, must-not list, stop condition, intention path and betrayal weight) with a new id, its own
+    /// interest, one register state delta and a contract clause naming the register. Generated rows, per D1; the base act
+    /// is never re-authored.
+    /// </summary>
+    private static ActSpec Register(
+        ActSpec baseSpec,
+        string register,
+        string title,
+        string description,
+        string interest,
+        string extraEffect,
+        string registerClause)
+        => baseSpec with
+        {
+            Act = baseSpec.Act + "." + register,
+            Title = title,
+            Description = description,
+            Interest = interest,
+            Effects = [.. baseSpec.Effects, extraEffect],
+            MustInclude = baseSpec.MustInclude + " " + registerClause,
+        };
+
     public static IReadOnlyList<ContentPackEntry> Convert()
     {
-        var entries = new List<ContentPackEntry>(Facts.Count + 1 + Acts.Count);
+        var acts = new List<ActSpec>(Acts.Count + Registers.Count);
+        acts.AddRange(Acts);
+        acts.AddRange(Registers);
+
+        var entries = new List<ContentPackEntry>(Facts.Count + 1 + acts.Count);
         foreach (var fact in Facts)
         {
             entries.Add(FactType(fact));
@@ -715,7 +897,7 @@ public static class GroupCollectionConverter
         entries.Add(CollectionSpark());
 
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var spec in Acts)
+        foreach (var spec in acts)
         {
             if (!seen.Add(spec.Act))
             {

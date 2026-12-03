@@ -140,6 +140,12 @@ public static class AgendaStoryletConverter
         "om.claim",
         "om.brag",
         "om.more-time",
+        // EROTIC-ARC PHASE 3 (2026-12-02): the two opposed registers of his approach are approaches too — the patient
+        // return and the tender claim close his distance exactly as their base rows do, so they must declare the same
+        // `move_to('other', 'wife')` and the same present()-not-together() gate, or the register a nice-guy origin draws
+        // would be stranded in another room while the base rows walk over.
+        "om.pursue.patient",
+        "om.claim.tender",
     };
 
     /// <summary>
@@ -280,7 +286,7 @@ public static class AgendaStoryletConverter
     /// </summary>
     private const string TemptationGather = "move_to('other', 'wife')";
 
-    private static string PreconditionsFor(AgendaSpec spec)
+    private static string CorePreconditionsFor(AgendaSpec spec)
     {
         if (string.Equals(spec.EntryId, ApproachEntryId, StringComparison.Ordinal))
         {
@@ -329,6 +335,49 @@ public static class AgendaStoryletConverter
         }
 
         return preconditions + EvidenceClause(spec);
+    }
+
+    /// <summary>
+    /// The preconditions every path goes through, so a per-beat gate cannot be lost by an early return.
+    /// <para>
+    /// <b>D-117 part 1 (operator ruling 2026-11-27), restored AT THE SOURCE 2026-12-01.</b> A KNOWING confront must not
+    /// be handed to a man who cannot notice. Measured: session 45bbdd2b beat 7 fired "Stop pretending and ask" for
+    /// husband.oblivious (perceptiveness 0-20). The gate was applied to the pack once and lost when the pack was
+    /// regenerated from these converters; it lives here now so a regeneration cannot drop it again. It is applied HERE
+    /// rather than inside <see cref="CorePreconditionsFor"/> because husband.confront is an APPROACH beat and returns
+    /// early on that path.
+    /// </para>
+    /// </summary>
+    private static string PreconditionsFor(AgendaSpec spec)
+    {
+        var preconditions = CorePreconditionsFor(spec);
+        if (string.Equals(spec.EntryId, "husband.confront", StringComparison.Ordinal))
+        {
+            preconditions += " and agent(husband).disposition.perceptiveness >= 40";
+        }
+
+        // D-154 (operator ruling 2026-12-01): a claim beat may not re-ask a question the night has already answered.
+        // Measured: session 882f9755 step 6 - the journal held `accepted` (stag.propose/stag.ask-her) and the
+        // `husband-allows` milestone, yet om.claim planned "The choice she makes is to REFUSE" and wrote the opposite
+        // of the arrangement onto the page. The same one-shot shape stag.propose already carries: once the proposal is
+        // accepted, the "what does she decide" beat retires for the night and the sanctioned family (facilitate.*,
+        // group.husband-joins, stag.*) carries the story. Applied HERE because om.claim is an APPROACH beat and returns
+        // early inside CorePreconditionsFor (the D-117 shape).
+        if (string.Equals(spec.EntryId, "om.claim", StringComparison.Ordinal))
+        {
+            preconditions += " and not exists(fact('accepted', {a: husband, b: wife}))";
+        }
+
+        // EROTIC-ARC PHASE 3 (2026-12-02): `om.claim.tender` is a CLAIM beat with a different register, so it re-declares
+        // the D-154 one-shot itself. A new id gets none of the base row's id-keyed behaviour for free: without this line the
+        // tender claim could re-ask a question the night has already answered (the measured session 882f9755 defect), and
+        // its `agenda:claim` tag alone would not carry the gate. The row binds the husband for it (see Storylet()).
+        if (string.Equals(spec.EntryId, "om.claim.tender", StringComparison.Ordinal))
+        {
+            preconditions += " and not exists(fact('accepted', {a: husband, b: wife}))";
+        }
+
+        return preconditions;
     }
 
     /// <summary>The "something has happened" gate for the beats that presume it, appended to their own preconditions.</summary>
@@ -415,7 +464,8 @@ public static class AgendaStoryletConverter
             "Give his blessing", "Say the thing that makes it allowed.",
             "husband-attentive"),
 
-        // The other man: two ordinary agendas and six that push toward the transgression.
+        // The other man: two ordinary agendas and six that push toward the transgression, plus EROTIC-ARC PHASE 3's two
+        // opposed registers (the patient pursuit and the tender claim).
         new("other", "om.socialize", "agenda:socialize", "wife",
             "Be good company", "Let the room come to him.",
             "otherman-charmer"),
@@ -425,6 +475,18 @@ public static class AgendaStoryletConverter
         new("other", "om.pursue", "agenda:pursue", "wife",
             "Make an opening", "Get her attention and keep it.",
             "seduction-push"),
+        // EROTIC-ARC PHASE 3 (2026-12-02, EROTIC-ARC-PLAN §8/§9.4): the PATIENT register of the pursuit. Same agenda tag,
+        // so it keeps `agenda:pursue`'s derived check, its `desire-spoken` landing and its scene-thread kind with no new
+        // TagRules; its own id, so it keeps its own interest. The base pursuit reads drive.pursuit + self-regard (the man who
+        // closes the distance and expects it to be allowed); this row reads drive.persistence + conscience (the man who
+        // waits, returns, and is still there next time), and its top-weighted dim is disjoint from the base's — the
+        // sibling-interest lint holds the pair to it. It is an approach (OtherApproachEntryIds), so it gathers to her.
+        new("other", "om.pursue.patient", "agenda:pursue", "wife",
+            "Wait, and come back",
+            "Do not press tonight; be the one who is still there next time.",
+            "seduction-push",
+            Interest: "clamp(5 + 20 * (agent(other).drive.persistence / 100)"
+                + " + 12 * (agent(other).disposition.conscience / 100), 0, 28)"),
         new("other", "om.opportunity", "agenda:opportunity", "wife",
             "Take the opening", "Cross the house and join her where she is, instead of waiting for her to come to him.",
             // A travel beat, not a check: whether he crosses the house is not a dramatic uncertainty, so it commits the
@@ -444,6 +506,15 @@ public static class AgendaStoryletConverter
         new("other", "om.claim", "agenda:claim", "wife",
             "Press his claim", "Ask her to choose, and push the husband while he is at it.",
             "boundary-asserted"),
+        // EROTIC-ARC PHASE 3: the TENDER register of the claim. Same `agenda:claim` tag (so its derived check, its `asked`
+        // landing and its escalation thread are the base's); its own interest over warmth and the pair's attraction, with a
+        // top-weighted dim disjoint from the base's assertiveness. It re-declares the D-154 accepted-gate itself
+        // (PreconditionsFor) and binds the husband non-rendering like its base (Storylet), because the gate names him.
+        new("other", "om.claim.tender", "agenda:claim", "wife",
+            "Ask her to choose, gently", "Say what he wants and let her be the one to say it.",
+            "boundary-asserted",
+            Interest: "clamp(4 + 16 * (agent(other).disposition.warmth / 100)"
+                + " + 10 * (dyad(other, wife).attraction / 100), 0, 25)"),
         new("other", "om.back-off", "agenda:back-off", "wife",
             "Back off", "Take the refusal seriously and keep his distance.",
             "focus-shift"),
@@ -509,6 +580,16 @@ public static class AgendaStoryletConverter
     /// The generated CEL for one beat, read from the stat mappings of the semantic event it enacts. A beat with no
     /// semantic event (the travel beat) has no check and therefore no propensity; a beat whose event has no stat mapping
     /// fails by name instead of falling back to a constant.
+    /// <para>
+    /// <b>F-003 route 1 (operator ruling 2026-11-29; AWARENESS-PROFILES-FIT S3.4/S4.2).</b> A HUSBAND perception beat is a
+    /// noticing decision, and the legacy mapping gives its event a DESIRE predictor (<c>sex.libido</c>) that is not the
+    /// gate the awareness model names. The perceiver's ABILITY to notice — <c>disposition.perceptiveness</c> AND
+    /// <c>disposition.attentiveness</c> ("both gate the draw"; a single-dimension read just moves the blind spot) —
+    /// replaces that one term; the event's OTHER legacy predictors are kept. Scope is what the measurement found: a
+    /// husband-initiated Perception-class beat whose derived propensity reads <c>sex.libido</c> (<c>husband.watchful</c>,
+    /// <c>husband.games</c>). Nothing else changes, and a beat whose event does not map libido keeps its derivation
+    /// untouched.
+    /// </para>
     /// </summary>
     private static string? RequirePropensity(
         AgendaSpec spec,
@@ -528,8 +609,39 @@ public static class AgendaStoryletConverter
                 + "event it enacts; there is no constant fallback.");
         }
 
+        if (string.Equals(spec.Role, "husband", StringComparison.Ordinal)
+            && IsPerceptionBeat(spec)
+            && propensity.Terms.Any(term => string.Equals(term.Dimension, "sex.libido", StringComparison.Ordinal)))
+        {
+            propensity = propensity.Replacing(
+                "sex.libido",
+                new AgendaPropensityDerivation.Term("disposition.perceptiveness", 1),
+                new AgendaPropensityDerivation.Term("disposition.attentiveness", 1));
+        }
+
+        // C5 (2026-12-01): THE BRAG IS THE LEAK OF HIS DISCRETION. B4 measured that no storylet read the other man's
+        // discretion, so a guarded man and a careless one let things slip at the same rate. One appended term under the
+        // derivation's own mean rule: a low-discretion man is likelier to say too much.
+        if (string.Equals(spec.EntryId, "om.brag", StringComparison.Ordinal))
+        {
+            propensity = propensity.WithTerm(new AgendaPropensityDerivation.Term("disposition.discretion", -1));
+        }
+
         return propensity.CelFor(spec.Role);
     }
+
+    /// <summary>True when the beat's agenda tag declares a Perception decision (the noticing family).</summary>
+    private static bool IsPerceptionBeat(AgendaSpec spec)
+        => AgendaOutcomes.TryGetValue(spec.Agenda, out var outcome) && outcome.Class == OutcomeClass.Perception;
+
+    /// <summary>
+    /// F-003 route 2 (operator ruling 2026-11-29): a HUSBAND's non-landing perception renders the preset's explain-away,
+    /// never the flat null. Scoped to the husband (his awareness model is the one F-003 measured); a concealment keeps the
+    /// concealment-holds sentence, which <see cref="BranchWording"/> decides.
+    /// </summary>
+    private static bool ExplainAwayMiss(AgendaSpec spec, OutcomeClass outcomeClass)
+        => outcomeClass == OutcomeClass.Perception
+            && string.Equals(spec.Role, "husband", StringComparison.Ordinal);
 
     /// <summary>
     /// The outcome every agenda beat declares, keyed by its agenda tag rather than authored beat by beat, so the taxonomy is
@@ -640,7 +752,10 @@ public static class AgendaStoryletConverter
                         // attempt at all). A Perception branch is not an attempt - a non-landing perception means the
                         // perceiver does not notice and the concealment holds - and a Presence branch means the
                         // character is not present. See BranchWording for the one table both sides read.
-                        new OutcomeContract([BranchWording.FallsFlatMustInclude(outcome.Class, facts, 1)], []),
+                        // F-003 route 2: a HUSBAND's missed perception renders the explain-away, not a flat null.
+                        new OutcomeContract(
+                            [BranchWording.FallsFlatMustInclude(outcome.Class, facts, 1, ExplainAwayMiss(spec, outcome.Class))],
+                            []),
                         false),
                 ]),
         ];
@@ -872,6 +987,19 @@ public static class AgendaStoryletConverter
             ];
         }
 
+        if (spec.EntryId == "husband.confront")
+        {
+            // D-124 / D-090 (C3, 2026-12-01): the confrontation IS the stance change, so the beat that shows it records
+            // it. The 2026-11-28 landing wrote this fact into the pack only (never the converter), so the pack
+            // regeneration of 2026-11-30 dropped it and the night's stance record lost its one non-unaware writer — D-149.
+            return
+            [
+                "fact('asked', {a: husband, b: wife}, channel: 'Private')",
+                "fact('husband-stance', {a: husband, b: wife, stance: 'confronts', source: 'prose', "
+                + "knownToWife: 'true'}, channel: 'Private')",
+            ];
+        }
+
         if (string.Equals(factTypeId, "desire-spoken", StringComparison.Ordinal))
         {
             return ["fact('desire-spoken', {a: wife, b: other}, channel: 'Private')"];
@@ -941,7 +1069,44 @@ public static class AgendaStoryletConverter
             return CirclingInterest;
         }
 
-        return spec.Interest;
+        // C5 (2026-12-01): THE OTHER MAN'S OWN CHARACTER REACHES HIS OWN AGENDA (B4 measured his om.* interests as flat
+        // constants, and B3's red showed a nice-guy and a dominant man offered the same night). Each formula reads the
+        // dims the act is about, and where the act concerns the pair or the husband it also reads the ORIGIN-SEEDED dyad
+        // (familiarity/access/stakes on the wife dyad, trust on the husband dyad) — the one channel that makes "how they
+        // know each other" change the night (F-003's origin route, the program's C5). Floors stay above the routine
+        // agenda's 8 where the beat must compete with it and below the charged escalation family's 12-44.
+        switch (spec.EntryId)
+        {
+            case "om.opportunity":
+                // The travel beat must still win the apart comparison (its own note: above the routine 8, below 12-44).
+                return "clamp(9 + 8 * (agent(other).drive.pursuit / 100)"
+                    + " + 5 * (agent(other).disposition.assertiveness / 100)"
+                    + " + 5 * (dyad(other, wife).familiarity / 100), 0, 30)";
+            case "om.flirt":
+                return "clamp(4 + 14 * (agent(other).disposition.assertiveness / 100)"
+                    + " + 7 * (agent(other).drive.pursuit / 100)"
+                    + " + 5 * (dyad(other, wife).access / 100), 0, 31)";
+            case "om.pursue":
+                return "clamp(4 + 15 * (agent(other).drive.pursuit / 100)"
+                    + " + 8 * (agent(other).disposition.selfRegard / 100), 0, 28)";
+            case "om.claim":
+                return "clamp(3 + 13 * (agent(other).disposition.assertiveness / 100)"
+                    + " + 8 * (agent(other).disposition.selfRegard / 100), 0, 25)";
+            case "om.proposition":
+                return "clamp(4 + 12 * (agent(other).drive.pursuit / 100)"
+                    + " + 6 * (dyad(other, wife).stakes / 100), 0, 22)";
+            case "om.befriend":
+                // The husband-facing beat: the origin's trust in the husband is exactly what decides whether he can.
+                // The husband-facing beat binds other+husband, so the only dyad its CEL may read is that pair: the
+                // origin's trust in the husband is exactly what decides whether he can talk to him like a person.
+                return "clamp(3 + 10 * (agent(other).disposition.warmth / 100)"
+                    + " + 12 * (dyad(other, husband).trust / 100), 0, 25)";
+            case "om.back-off":
+                return "clamp(3 + 12 * (1 - agent(other).disposition.assertiveness / 100)"
+                    + " + 8 * (1 - agent(other).drive.pursuit / 100), 0, 23)";
+            default:
+                return spec.Interest;
+        }
     }
 
     private static ContentPackEntry Storylet(AgendaSpec spec, string? propensity)
@@ -957,6 +1122,25 @@ public static class AgendaStoryletConverter
         if (spec.Observer is not null)
         {
             roles.Add(new StoryletRole(spec.Observer, "true", true, 2));
+        }
+
+        // D-154 (2026-12-01): om.claim asks her in front of her husband and pushes him ("Ask her to choose, and push
+        // the husband while he is at it"), so the beat binds him: the D-154 accepted-gate names him, and the placement
+        // gate requires him in the beat's room. He is NOT a rendering position - the beat's positions stay the other man
+        // and the wife, and the scene render stages him because he is in the room (the step-6 shape the writer already
+        // produced: "Ask me," Ken said).
+        if (string.Equals(spec.EntryId, "om.claim", StringComparison.Ordinal))
+        {
+            roles.Add(new StoryletRole("husband", "true", false, 2));
+        }
+
+        // EROTIC-ARC PHASE 3 (2026-12-02): the tender claim re-declares the base's accepted-gate, and that gate names the
+        // husband, so this row must bind him too (a gate that names an unbound role is DRAMA-CEL-003 at selection). He is
+        // NOT a rendering position: the beat's positions stay the other man and the wife, and the scene stages him because
+        // he is in the room — the same shape as om.claim.
+        if (string.Equals(spec.EntryId, "om.claim.tender", StringComparison.Ordinal))
+        {
+            roles.Add(new StoryletRole("husband", "true", false, 2));
         }
 
         var payload = new Storylet(

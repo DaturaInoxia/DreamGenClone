@@ -262,6 +262,12 @@ public sealed class PublicFacadeCompleteTests
             "publicfacade.composed-return",
             "publicfacade.display-unseen",
             "publicfacade.composure",
+            // EROTIC-ARC PHASE 3 (2026-12-02): the unaware acts' opposed registers carry the same unaware-husband gate, so
+            // a notice closes them exactly as it closes the base rows.
+            "publicfacade.under-cover.composed",
+            "publicfacade.under-cover.shaken",
+            "publicfacade.display-unseen.composed",
+            "publicfacade.display-unseen.shaken",
         })
         {
             Assert.False(Evaluate(storylets[id].Preconditions, noticed), $"{id} must be ineligible after a notice");

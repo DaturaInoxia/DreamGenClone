@@ -3,15 +3,23 @@
 @using DreamGenClone.Web.Application.RolePlay.Drama.Journal
 
 @* PART 1: what the Director decided, read from the step's own journal columns. Everything is compact and collapsible;
-   the raw JSON views below the panel stay the diagnostic fallback. *@
+   the raw JSON views below the panel stay the diagnostic fallback. The journal's agent and place ids print the
+   operator's values (the state's display names, the setup's authored place labels, operator request 2026-12-02);
+   an id the host lookups do not know stays exactly as the journal wrote it. *@
 <div class="border rounded p-2 my-2 small" data-testid="director-panel">
     <div class="fw-semibold">Director</div>
 
     <dl class="row mb-2 mt-1">
         <dt class="col-sm-2">Storylet</dt>
-        <dd class="col-sm-10"><strong>@Dash(View.StoryletId)</strong></dd>
+        <dd class="col-sm-10">
+            <strong>@Dash(View.StoryletId)</strong>
+            @if (View.StoryletDescription is { } description)
+            {
+                <div class="text-muted">@description</div>
+            }
+        </dd>
         <dt class="col-sm-2">Place</dt>
-        <dd class="col-sm-10">@Dash(View.SceneLocationId)</dd>
+        <dd class="col-sm-10">@Place(View.SceneLocationId)</dd>
         <dt class="col-sm-2">Staged</dt>
         <dd class="col-sm-10">@Names(View.Staged)</dd>
     </dl>
@@ -29,8 +37,7 @@
                 {
                     <li>
                         <strong>@truth.DisplayName</strong>
-                        <span class="text-muted">(@truth.AgentId)</span>
-                        · at @Dash(truth.LocationId)
+                        · at @Place(truth.LocationId)
                         @if (truth.Concealed)
                         {
                             <span class="badge text-bg-warning">concealed: @(truth.Cover ?? "cover")</span>
@@ -117,7 +124,7 @@
             foreach (var contract in View.Contracts)
             {
                 <div class="border-top pt-1 mt-1">
-                    <div><strong>@contract.DisplayName</strong> <span class="text-muted">(@contract.AgentId)</span></div>
+                    <div><strong>@contract.DisplayName</strong></div>
                     <div>Must include: @TextList(contract.MustInclude)</div>
                     <div>Must not: @TextList(contract.MustNot)</div>
                     @if (contract.Outcomes.Count == 0)
@@ -222,13 +229,26 @@
     /// <summary>The state's agent display names, so the panel says "Becky", not an agent GUID.</summary>
     [Parameter] public IReadOnlyDictionary<string, string>? DisplayNames { get; set; }
 
+    /// <summary>
+    /// The pinned storylets' authored descriptions by id, so the Storylet row says what the beat's storylet IS, not
+    /// only its id (operator request 2026-12-02). A caller without the catalog passes nothing and the row keeps the
+    /// id alone.
+    /// </summary>
+    [Parameter] public IReadOnlyDictionary<string, string>? StoryletDescriptions { get; set; }
+
+    /// <summary>
+    /// The setup's place labels by id, so the Facts committed list prints "Hallway", not the raw location id an agent
+    /// GUID argument carries (operator request 2026-12-02). Without it the facts keep the journal's raw values.
+    /// </summary>
+    [Parameter] public IReadOnlyDictionary<string, string>? LocationLabels { get; set; }
+
     private DirectorPanelView View { get; set; } = default!;
 
     protected override void OnParametersSet()
     {
         try
         {
-            View = DirectorPanelViewBuilder.Build(Step, DisplayNames);
+            View = DirectorPanelViewBuilder.Build(Step, DisplayNames, StoryletDescriptions, LocationLabels);
         }
         catch (DramaConfigurationException)
         {
@@ -240,6 +260,40 @@
 
     private static string Dash(string? value) => string.IsNullOrWhiteSpace(value) ? "-" : value;
 
+    /// <summary>
+    /// A declared place, in the operator's words: the setup's authored label when the host passed its labels (operator
+    /// request 2026-12-02 - the rows showed raw place ids), else the id exactly as the plan recorded it.
+    /// </summary>
+    private string Place(string? locationId)
+    {
+        if (string.IsNullOrWhiteSpace(locationId))
+        {
+            return "-";
+        }
+
+        if (LocationLabels is not null
+            && LocationLabels.TryGetValue(locationId, out var label)
+            && !string.IsNullOrWhiteSpace(label))
+        {
+            return label;
+        }
+
+        return locationId;
+    }
+
+    /// <summary>An agent, in the operator's words: the state's display name, else the id exactly as the journal wrote it.</summary>
+    private string Name(string agentId)
+    {
+        if (DisplayNames is not null
+            && DisplayNames.TryGetValue(agentId, out var name)
+            && !string.IsNullOrWhiteSpace(name))
+        {
+            return name;
+        }
+
+        return agentId;
+    }
+
     private static string Number(decimal value) => DirectorPanelViewBuilder.Number(value);
 
     private static string TextList(IReadOnlyList<string> values) => values.Count == 0 ? "-" : string.Join(" | ", values);
@@ -247,8 +301,12 @@
     private static string Names(IReadOnlyList<DirectorStagedView> staged)
         => staged.Count == 0 ? "-" : string.Join(", ", staged.Select(person => person.DisplayName));
 
-    private static string Bindings(IReadOnlyDictionary<string, string> bindings)
-        => string.Join(", ", bindings.Select(pair => pair.Key + "=" + pair.Value));
+    /// <summary>
+    /// A candidate's role bindings: the role name and the BOUND AGENT's display name (operator request 2026-12-02 - the
+    /// bindings showed raw agent GUIDs). An agent the host's names do not know stays as the journal wrote it.
+    /// </summary>
+    private string Bindings(IReadOnlyDictionary<string, string> bindings)
+        => string.Join(", ", bindings.Select(pair => pair.Key + "=" + Name(pair.Value)));
 
     private static string Notes(IReadOnlyList<DirectorNoteView> notes)
         => notes.Count == 0

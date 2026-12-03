@@ -4,6 +4,7 @@ using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
 using DreamGenClone.Domain.RolePlay.Drama.Rendering;
+using DreamGenClone.Web.Application.RolePlay.Drama.Genesis;
 
 namespace DreamGenClone.Web.Application.RolePlay.Drama.Prompts;
 
@@ -36,16 +37,24 @@ public sealed record ScenePromptRequest(
     /// B-193 section 8.2: agent id to its selected-preset lines, from the accepted genesis seed and the pinned
     /// <c>CharacterPreset</c> entries. The prologue's "who they are" block renders the selected preset and its
     /// description instead of the catalogue menu of candidates; a caller with no genesis seed (tests) leaves it null and
-    /// the block keeps the candidate menu.
+    /// the block keeps the candidate menu. F-003 point 1 (operator ruling, §25): a non-prologue scene names each present
+    /// agent's PERSONALITY after the cast list, in the same authored voice ("Ken: Curious observer: …") — the one writer
+    /// of Public must know who was cast, and only as prose, never the preset id or a number.
     /// </summary>
     IReadOnlyDictionary<string, IReadOnlyList<string>>? PresetNotes = null,
     /// <summary>
-    /// D-064 part 5 (2026-11-26): agent id to a one-line description of her state in WORDS (AffectMood). The prompt carried no
-    /// affect at all before this, so the prose could not reflect a state that parts 1-4 made move; a number would not have
-    /// helped either, because a novelist cannot write from "arousal 63". Appended LAST so every positional caller keeps its
-    /// meaning. Null or empty renders no section rather than an invented one.
+    /// D-064 part 5 (2026-11-26): agent id to that agent's state in WORDS, already NAMED and voiced by AffectMood (D-137).
+    /// The prompt carried no affect at all before this, so the prose could not reflect a state that parts 1-4 made move; a
+    /// number would not have helped either, because a novelist cannot write from "arousal 63". Appended LAST so every
+    /// positional caller keeps its meaning. Null or empty renders no section rather than an invented one.
     /// </summary>
-    IReadOnlyDictionary<string, string>? MoodNotes = null);
+    IReadOnlyDictionary<string, string>? MoodNotes = null,
+    /// <summary>
+    /// D-124 / D-090 (C3, 2026-12-01): the husband's current stance, one named line composed by
+    /// <c>HusbandStance.Note</c> ("Ken's stance right now: unaware."), rendered in the PRESENT block so the writer knows
+    /// what the man knows before it writes what he does. Null when he is not in the scene, or for a caller with no state.
+    /// </summary>
+    string? StanceNote = null);
 
 /// <summary>
 /// The most recent committed prose, for continuity. <see cref="Scene"/> is what the previous scene established and
@@ -281,15 +290,44 @@ public static class DramaScenePromptBuilder
             cast.AppendLine();
         }
 
+        // F-003 POINT 1 (operator ruling 2026-11-29, ARCHITECTURE-V2 §25): the scene render - the ONE writer of Public -
+        // may know the genesis selection as AUTHORED VOICE, not numbers and not a mutable label: who this person was cast
+        // as. Per present agent, silent for an agent with no genesis selection, and omitted for the prologue, whose own
+        // block already states the full selection (one truth, no duplicate).
+        if (request.Prologue is null && request.PresetNotes is { Count: > 0 })
+        {
+            foreach (var person in request.Present)
+            {
+                if (!request.PresetNotes.TryGetValue(person.AgentId, out var notes)
+                    || notes.Count == 0
+                    || GenesisPresetNotes.DescriptionOf(notes[0]) is not { } personality
+                    || personality.Length == 0)
+                {
+                    continue;
+                }
+
+                cast.Append(person.DisplayName).Append(": ").AppendLine(personality);
+            }
+        }
+
         if (request.Prologue is not null)
         {
             AppendPrologue(cast, request.Prologue, request.PresetNotes);
         }
 
+        // D-124 / D-090 (C3): the husband's stance is a STATE, and the writer must know it before it stages what he does
+        // ("the page follows the man, not the acts"). The line is already named by its composer (HusbandStance.Note).
+        if (request.StanceNote is { Length: > 0 } stanceNote)
+        {
+            cast.AppendLine(stanceNote);
+        }
+
         sections.Add(new PromptSection(DramaPromptSection.Self, "PRESENT", cast.ToString().TrimEnd(), request.Settings.SectionBudgets.Self));
 
-        // D-064 part 5: HER STATE RIGHT NOW, in words. Only present when the caller supplies it, so a fixture or a preview
-        // renders exactly what it did before.
+        // D-064 part 5: the bound principals' state, in words. Only present when the caller supplies it, so a fixture or a
+        // preview renders exactly what it did before. D-137 (2026-12-01): every line is already NAMED and written in that
+        // agent's own voice (AffectMood.Line), so the heading is neutral: it used to say "HER STATE RIGHT NOW" above lines
+        // about the husband and the other man, in the wife's voice.
         if (request.MoodNotes is { Count: > 0 })
         {
             var mood = new System.Text.StringBuilder();
@@ -307,7 +345,7 @@ public static class DramaScenePromptBuilder
             {
                 sections.Add(new PromptSection(
                     DramaPromptSection.Self,
-                    "HER STATE RIGHT NOW",
+                    "STATE RIGHT NOW",
                     mood.ToString().TrimEnd(),
                     request.Settings.SectionBudgets.Self));
             }

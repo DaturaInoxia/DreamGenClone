@@ -48,6 +48,11 @@ public static class ExtractionPromptTemplate
           id "garden" with label "Garden", write "garden". A place absent from that list is not a place you may name.
           A departure is still a move to one of those places: "left the room" is a move, not an exit from the story.
           Never express a character leaving the story; report no movement rather than invent a destination.
+        - A relocation is one fact per WALKER. When the beat moves characters from one place to another - walking out
+          together, following someone out, being led out - every character who makes that move gets their own "moved"
+          (or "arrived") fact naming the destination in "loc". One person's arrival never carries the others: a pair
+          that walks out together is two relocations, not one, and a walker with no fact of their own stays wherever
+          the journal last put them.
         - Set plannedCheckId only when the prose realizes that planned check. Use the check's own subject agent for it.
           A planned outcome counts as realized when the shared scene shows it; the positions' interiority is not needed.
         - The checks list carries "resolvedClauses": what the resolved branch told the writer to render. Those clauses
@@ -70,6 +75,10 @@ public static class ExtractionPromptTemplate
         - Report a fact only when the prose shows it happening between characters. Never report one from a rule of a
           game, an idiom, a joke, a hypothetical, a memory of an earlier scene, or from atmosphere and mood. A line like
           "ante's a secret this round" is a rule, not someone telling a secret.
+        - A COMMITMENT is the exception to the rule above: a promise one character makes to another ("I'll be right
+          behind you"), an appointment with a time named ("ask me at two in the morning"), or a deferred answer
+          ("not now - later"). The words themselves establish it, so report it even though the promised action does not
+          happen on this page.
         """;
 
     public static string BuildUserPrompt(ExtractionRequest request)
@@ -136,6 +145,15 @@ public static class ExtractionPromptTemplate
         prompt += "\nA departure is still a move between places in that list. Never write a destination outside the "
             + "list, and never treat a character leaving the room as leaving the story: if the prose does not say where "
             + "they went, report no movement (or omit a departure's \"loc\") instead of inventing an exit.";
+
+        // D-153 (2026-12-01): the every-walker relocation rule. Measured (session 882f9755, step 5): the prose walked
+        // three characters out to the patio and the extraction reported ONE `arrived` (the other man) - the pair's
+        // walk-out became a `following` fact with no place, which moves nobody, so the next beat's map still held the
+        // pair indoors and every together-gated arc beat was refused. Each walker needs their own move fact.
+        prompt += "\nWhen the prose walks more than one character to a new place, report a separate moved or arrived "
+            + "fact for EVERY walker, each naming the destination in \"loc\". One arrival does not carry the people who "
+            + "walked with them: the state follows each walker, and a walker with no move fact stays where the journal "
+            + "last put them.";
 
         if (request.Aspects is { Count: > 0 })
         {

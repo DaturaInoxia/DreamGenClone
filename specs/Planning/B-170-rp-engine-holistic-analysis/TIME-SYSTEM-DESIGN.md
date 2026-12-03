@@ -1,6 +1,6 @@
 # TIME SYSTEM — BREAKOUT DESIGN
 
-**Status:** Phase A built (2026-11-26, §12); Phases B–E are design. **Owner:** this document owns *clock and duration
+**Status:** Phase A built (2026-11-26, §12); §11 ruled 2026-12-01; Phases B–E are design. **Owner:** this document owns *clock and duration
 mechanics*; the occasions/timetable (slots, activities, chooser) stays in `TIME-AND-OCCASIONS-DESIGN.md`.
 **Problem item:** D-006 (P0). **Related:** D-075 (repeated beat / pacing), D-064 (drift uses elapsed hours),
 D-053 (late-night and breakfast slots), D-052 (the night's horizon).
@@ -134,6 +134,12 @@ enough to hide the problem (`ladder.1a` 15–40, `om.leading-question` 10–25, 
 `tempo.*` no longer selects anything about minutes (it selects prose mode and word target). A relocation's larger band is
 carried by the storylet's own `duration`, not by `tempo.steady` vs `tempo.linger`; the `linger`/`steady` distinction is a
 prose-speed one and must stop being read as a time hint.
+
+**Ruled 2026-12-01 (§11): the band legality is per speed, not per kind.** The storylet's declared tempo mode selects its
+legal band — Scene → the in-scene row above; Summary → an authored span; Ellipsis → 0 plus a declared skip; Pause → 0 —
+enforced by `PayloadSchemaValidator` at pack load, naming the storylet on a disagreement. The kind rows in this table
+(relocation, prologue) are authoring advice for choosing a mode and a `gap`; the engine reads only the storylet's own
+band and the close's cue.
 
 
 ### 3.4 Scene arithmetic
@@ -271,12 +277,23 @@ reading for a plan written before the record existed; the two render tests pin `
 2. **Phase B — infer from the cue.** The close extractor reads the cue; the beat uses it when present, midpoint
    otherwise, clamped to the storylet's band; the source becomes `prose` / `midpoint` / `clamped`. Add the
    `time-passed`/`time-jump` facts here, where their behaviour is wanted. *(The core change.)*
-3. **Phase C — bands.** Narrow the storylet `duration` ranges to §3.3 and stop the random draw; make
-   `HeadlessSimulator` use the same band the orchestrator does, so the two clocks agree.
+3. **Phase C — bands.** Narrow the storylet `duration` ranges to §3.3 **under the ruled speed law** (§11: mode →
+   legal band, `PayloadSchemaValidator`-enforced at pack load; the kind rows are advice) and stop the random draw
+   (§11: cue or midpoint, never a draw). Make `HeadlessSimulator` use **the same band-resolution function** as the
+   orchestrator — extract the "band of the played beat" read into Domain so the two clocks agree by construction,
+   not by copy — and pin the `gap` semantics first (authored `gap` is 0–0 across the pack today, and the
+   `MinuteRange` doc says "before it" while the orchestrator spends it on the advance *after* the carrying beat).
 4. **Phase D — drift rescale.** Re-calibrate `drift.*.perHour` to the new elapsed sizes, with a test that a night's
-   erosion still lands in its target range.
+   erosion still lands in its target range. *Measure before rescaling:* drift applies per step over `elapsedHours`
+   and declared skips already carry it ("a night's sleep is a night of drift"), so if D-064's targets were night
+   totals the perHour rate only breaks if the night's fiction span changed — the first post-C+E ledger says whether
+   a rescale is needed at all.
 5. **Phase E — horizon.** Verify the night reaches 02:00/breakfast with the intended number of beats and montages;
-   adjust the timetable, not the clock.
+   adjust the timetable, not the clock. The two-clocks split is policy: fiction time (the ledger) records what the
+   prose said; schedule time (slots, activities, the chooser) owns the horizon — and because C's validator outlaws
+   band inflation, the horizon pressure lands on the timetable where it belongs. C and E are one measured window: at
+   honest Scene costs a beats-only night cannot reach `world.clock.minute >= 480` (the world beats gate at
+   360/480/600/780).
 
 Each phase ships with a real night and a printed time ledger. Do not start D (or any content that depends on time)
 before B and C land.
@@ -294,15 +311,30 @@ before B and C land.
 
 ---
 
-## 11. Open decisions for the operator
+## 11. Decisions for the operator — RULED 2026-12-01
 
-1. **Beat 1 (prologue) length** — 10–30 min, or tied to the scene's own content?
+**The band rule (Phase C's law, subsuming the §3.3 kind table).** The four `TempoMode` speeds are law: a storylet's
+declared tempo mode selects its legal `duration` band — Scene → the in-scene moment band; Summary → an authored span;
+Ellipsis → 0 plus a declared skip; Pause → 0 — and `PayloadSchemaValidator` refuses a pack whose storylet band
+disagrees with its declared mode, naming the storylet. The §3.3 kind rows (relocation, prologue) demote to authoring
+advice. The shipped pack already half-follows this — `tempo.push` (Summary) carries 10–20 on the four world
+transitions, while every wide band in `a0be8977` sits on a Scene tempo (`ladder.1a/1b/1c` 15–40, `om.leading-question`
+10–25, `world.movement.*` 10–20) — so the validator turns the measured defect into a pack-load error.
+
+1. **Beat 1 (prologue) length** — 10–30 min, or tied to the scene's own content? **Ruled: tied to content.** The
+   prologue declares its true speed like any storylet — Summary if its render compresses the arrival, a narrow Scene
+   band if it plays the moment out — and no engine row or special case exists.
 2. **Is a random minute inside a band ever acceptable** (for texture), or should elapsed always be either a cue or
-   the midpoint? *(The ledger Phase A added is what makes this question measurable: run one night and compare the
-   draw's spread against the prose.)*
+   the midpoint? **Ruled: never, once B lands.** Elapsed is a cue or the band midpoint, per speed; Ellipsis and
+   Pause are exact by construction; the uniform draw ends with C. Rate distributions (CK2-style MTTH) belong to
+   event scheduling, never to beat elapsed.
 3. **Should the player be able to say "time skip"** — a UI action to advance an hour with a one-line montage?
-4. **Rounding for display** — exact minutes, or "about a minute", "about ten minutes"? *Phase A prints exact minutes
-   (`+17 min (draw 15-40)`); the rounding question is only about the per-beat badge, not the ledger.*
+   **Ruled: yes, after C.** A third declared-skip source with the player as the declarer — journaled (a `TimeSource`
+   alongside `skip`/`montage`), rendered as a one-line montage, applied through the same advancer path, clamped
+   only by the timeline end. Before C it would confound every pacing measurement.
+4. **Rounding for display** — exact minutes, or "about a minute", "about ten minutes"? **Ruled: exact minutes
+   everywhere for now** — ledger, journal and badge. Any later humanization is a deterministic phrase table on the
+   badge only, never the journal.
 
 ---
 

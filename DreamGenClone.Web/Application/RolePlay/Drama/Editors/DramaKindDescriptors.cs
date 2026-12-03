@@ -786,7 +786,7 @@ public static class DramaKindDescriptors
                 PickerField("writingStyleId", "Writing style", "The WritingStyle every render in this scenario uses.", "style.sultry", CatalogKinds.WritingStyle)),
             Section("Setting and time", "The one or two sentences that keep the scenario's setting true in EVERY render, not only the prologue; the current story time is derived from the timeframe and the state clock and rendered beside it.",
                 TextField("settingAnchor", "Setting anchor", "What is true of the setting at every beat (what, where, when). Required: a scenario without it fails validation, and the prompt never invents one.", "The party has just begun; guests are arriving; Ken and Becky have just come up to the guest room with their bags and are staying the night.")),
-            Section("Cast", "Every principal and background agent the scenario places. Control decides who plays the character; hard limits stay on the character definition.",
+            Section("Cast", "Every principal and background agent the scenario places. Control decides who plays the character; hard limits stay on the character definition. Removing a cast member also removes the relationship, marriage and start-presence rows that name them, because a row that names an uncast agent can never be read.",
                 ListField("cast", "Cast", "One row per agent in the scenario.", "Cast member",
                     TextField("agentId", "Agent", "The scenario agent this row binds.", "becky"),
                     PickerField("characterDefinitionId", "Character definition", "The CharacterDefinition that gives the agent its presets and hard limits.", "char.becky", CatalogKinds.CharacterDefinition),
@@ -831,7 +831,7 @@ public static class DramaKindDescriptors
             Section("Start presence", "Where everyone is when the session opens.",
                 ListField("startPresence", "Start presence", "One row per agent.", "Presence",
                     TextField("agentId", "Agent", "The agent this row places.", "becky"),
-                    TextField("locationId", "Location", "The location the agent starts in.", "guest-room"))),
+                    LocationField("locationId", "Location", "The Drama place the agent starts in.", "guest-room"))),
             Section("Openings, tendencies, boundaries", "The prologue opens every session from the scenario's own cast, premise, and authored opening; opening storylets are offered first; tendencies bias selection; boundary rules filter content.",
                 PickerListField("openingStoryletIds", "Opening storylets", "Storylets the scenario offers as openings.", "world.arrival", CatalogKinds.Storylet),
                 ListField("tendencies", "Tendencies", "One row per tendency and its starting weight.", "Tendency",
@@ -844,7 +844,7 @@ public static class DramaKindDescriptors
             Section("Authored opening", "The scenario's own opening: the prologue establishes this situation verbatim and opens where the opening names it. Every field is optional in the payload, but a present value is never blank; the prologue fails fast when the opening text is absent.",
                 TextField("openingTitle", "Opening title", "The opening's authored name.", "Arrival", false),
                 TextField("openingText", "Opening text", "The situation the prologue establishes, verbatim.", "The husband and wife have just arrived at the party house.", false),
-                TextField("openingLocationId", "Opening location", "The legacy scenario location id the opening names; a location maps onto it through its legacyLocationId.", "591db697-f95e-4aff-b8b6-34ad4c53d3e8", false),
+                LocationField("openingLocationId", "Opening location", "The place the prologue opens in: one of this scenario's Drama places, by label. Leave it empty to open where the first principal starts.", "guest-room", false),
                 TextField("openingGuidanceText", "Opening guidance", "The scenario's direction for the opening period (the marriage as it is, routines, what to foreshadow).", "Introduce the characters and the situation.", false)),
             Section("Scene framing and arenas", "The scenario own evening as a timetable: what the rooms are like at this hour, and which activity is available where and when. Absent means the pre-arena behaviour (scene framing falls back to the authored environment bands, and no arena is live).",
                 TextField("sceneSatiety", "Scene satiety", "The band that says the scenario scene has played out; the scene-close check reads it. Leave empty to use the engine default.", "warm", false),
@@ -871,6 +871,14 @@ public static class DramaKindDescriptors
 
     private static DramaFieldDescriptor TextField(string path, string label, string help, string example, bool required = true)
         => new(path, label, help, example, DramaFieldEditor.Text, required);
+
+    /// <summary>
+    /// A place reference. The options are the scenario's own places (projected from the Asset Manager, plus the
+    /// drama-only places this setup authors), shown by label and stored by Drama place id — a place id has no catalog
+    /// entry, so it cannot use <see cref="DramaFieldEditor.Picker"/>.
+    /// </summary>
+    private static DramaFieldDescriptor LocationField(string path, string label, string help, string example, bool required = true)
+        => new(path, label, help, example, DramaFieldEditor.Location, required);
 
     private static DramaFieldDescriptor NumberField(
         string path,

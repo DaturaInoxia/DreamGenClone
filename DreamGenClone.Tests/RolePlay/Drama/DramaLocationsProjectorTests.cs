@@ -17,6 +17,31 @@ namespace DreamGenClone.Tests.RolePlay.Drama;
 /// </summary>
 public sealed class DramaLocationsProjectorTests
 {
+    /// <summary>
+    /// The editors' place list. It must offer exactly what the projection would create — linked nodes plus every
+    /// descendant, in the authored order, by the same ids and labels — but WITHOUT the projection's content checks:
+    /// an authoring form has to list a place whose prose is not written yet, and it must carry each place's legacy id so
+    /// a setup written before the place-id rule still shows which place its opening names.
+    /// </summary>
+    [Fact]
+    public void ListPlaces_ListsTheProjectedPlaces_WithoutTheProjectionsContentChecks()
+    {
+        var scenario = Scenario(Location("loc-living", "Living", "node-living"));
+        var assets = new[]
+        {
+            Node("node-living", "Living", dramaId: "living-room", sort: 0, scenarioLocationId: "loc-living"),
+            // No narrative: the projection refuses this place, the picker must still offer it.
+            Node("node-kitchen", "Kitchen", parent: "node-living", dramaId: "kitchen", sort: 1, narrative: null),
+        };
+
+        var places = DramaLocationsProjector.ListPlaces(scenario, assets);
+
+        Assert.Equal(["living-room", "kitchen"], places.Select(place => place.Id));
+        Assert.Equal(["Living", "Kitchen"], places.Select(place => place.Label));
+        Assert.Equal("loc-living", places[0].LegacyLocationId);
+        Assert.Null(places[1].LegacyLocationId);
+    }
+
     [Fact]
     public async Task ProjectAsync_UsesAssetProseAndVoyeurForScenarioLinkedLocations()
     {

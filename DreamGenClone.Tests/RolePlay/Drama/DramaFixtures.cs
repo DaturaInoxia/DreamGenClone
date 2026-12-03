@@ -192,6 +192,10 @@ internal static class DramaFixtures
             // names; genesis projects/seeds every one for every cast member, so the fixture is total for them too.
             ["sex.libido"] = 50m,
             ["sex.ejaculationIntensity"] = 50m,
+            // D-158 (2026-12-01): the refractory after HIS finish reads this dimension (the finish renderer's own gate and
+            // the selector's opening gate share the expression), so a fixture must carry the authored mean like a genesis
+            // seed does - a missing dimension is a runtime configuration error, not a low reading.
+            ["sex.recovery"] = 50m,
             ["memory.lastFinishIntensity"] = 0m,
             ["disposition.impulseControl"] = 50m,
             ["affect.intoxication"] = 0m,

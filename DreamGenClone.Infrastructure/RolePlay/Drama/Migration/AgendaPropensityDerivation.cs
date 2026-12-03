@@ -43,6 +43,62 @@ public static class AgendaPropensityDerivation
         public bool IsMapped => Terms.Count > 0;
 
         /// <summary>
+        /// A copy of this propensity with one dimension's term REPLACED by <paramref name="replacements"/>, kept at the
+        /// replaced term's position so the generated CEL reads in the event's own order.
+        /// <para>
+        /// This exists for the curated rule that must change WHICH dimension predicts an event without hand-writing its
+        /// CEL: F-003 route 1 replaces the legacy desire predictor of a husband's perception beats with the awareness pair
+        /// (<c>disposition.perceptiveness</c> + <c>disposition.attentiveness</c>). The dimension must be present — replacing
+        /// a term that is not there is a silent no-op, and the caller's rule would then mean nothing — so it fails by name.
+        /// </para>
+        /// </summary>
+        public EventPropensity Replacing(string dimension, params Term[] replacements)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(dimension);
+            ArgumentNullException.ThrowIfNull(replacements);
+            if (replacements.Length == 0)
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"Semantic event '{EventId}': replacing '{dimension}' needs at least one term; an empty replacement "
+                    + "would silently delete the event's predictor.");
+            }
+
+            var terms = new List<Term>(Terms);
+            var index = terms.FindIndex(term => string.Equals(term.Dimension, dimension, StringComparison.Ordinal));
+            if (index < 0)
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"Semantic event '{EventId}' has no '{dimension}' term to replace (terms: "
+                    + string.Join(", ", Terms.Select(term => term.Dimension)) + ").");
+            }
+
+            terms.RemoveAt(index);
+            terms.InsertRange(index, replacements);
+            return new EventPropensity(EventId, terms);
+        }
+
+        /// <summary>
+        /// A copy of this propensity with one term APPENDED, kept in the derivation's own mean rule (the caller is a
+        /// curated extension that adds one more predictor; the formula and the clamp stay the derivation's). The dimension
+        /// must not already be present — adding a second term for one dimension would double its weight silently.
+        /// </summary>
+        public EventPropensity WithTerm(Term term)
+        {
+            ArgumentNullException.ThrowIfNull(term);
+            if (Terms.Any(existing => string.Equals(existing.Dimension, term.Dimension, StringComparison.Ordinal)))
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"Semantic event '{EventId}' already has a '{term.Dimension}' term; appending a second would double "
+                    + "its weight in the mean.");
+            }
+
+            return new EventPropensity(EventId, [.. Terms, term]);
+        }
+
+        /// <summary>
         /// The generated CEL for one storylet actor role. It is the documented formula, rendered literally: the mean of
         /// the sign-corrected dimensions, clamped to [0,1]. An unmapped event has no expression at all - the caller must
         /// fail by name rather than fall back to a constant.

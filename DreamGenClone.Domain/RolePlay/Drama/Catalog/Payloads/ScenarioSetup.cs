@@ -171,11 +171,12 @@ public sealed record ScenarioSessionDefaults(int? IntensityFloor, int? Intensity
 /// <para>
 /// The authored opening (<c>Scenarios.Openings[0]</c>) is carried here so the prologue can open on the scenario's own
 /// establishing moment instead of inventing one: <see cref="OpeningTitle"/> is the opening's authored name,
-/// <see cref="OpeningText"/> is its situation, verbatim, <see cref="OpeningLocationId"/> is the legacy
-/// <c>Scenarios.Locations[].Id</c> the opening names (null when it names none; resolve it through
-/// <see cref="LocationDefinition.LegacyLocationId"/>), and <see cref="OpeningGuidanceText"/> is the scenario's authored
-/// direction for the opening period. All four are null for a scenario that authors no opening; a prologue then fails fast
-/// rather than inventing one.
+/// <see cref="OpeningText"/> is its situation, verbatim, <see cref="OpeningLocationId"/> is the place the opening names
+/// — the Drama place id (<see cref="LocationDefinition.Id"/>, the same id start presence and activities use), or, for a
+/// setup authored before that rule, the legacy <c>Scenarios.Locations[].Id</c> a place maps onto through
+/// <see cref="LocationDefinition.LegacyLocationId"/> — null when it names none, and <see cref="OpeningGuidanceText"/> is
+/// the scenario's authored direction for the opening period. All four are null for a scenario that authors no opening; a
+/// prologue then fails fast rather than inventing one.
 /// </para>
 /// <para>
 /// <see cref="PrologueAspects"/> is the scenario's declaration of what its prologue must ESTABLISH before ordinary play

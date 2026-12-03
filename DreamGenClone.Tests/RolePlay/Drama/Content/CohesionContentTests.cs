@@ -60,8 +60,12 @@ public sealed class CohesionContentTests
     private static readonly string[] HumiliationRoomOfThreeEntries =
     [
         "humiliate.compare",
+        "humiliate.compare.proud",
+        "humiliate.compare.ashamed",
         "humiliate.serve-them",
         "humiliate.thank-him",
+        "humiliate.thank-him.grateful",
+        "humiliate.thank-him.resentful",
         "humiliate.watch-and-dismiss",
         "humiliate.watch-not-touch",
     ];
@@ -70,6 +74,8 @@ public sealed class CohesionContentTests
     [
         "humiliate.listen-at-the-door",
         "humiliate.wait-in-the-hall",
+        "humiliate.wait-in-the-hall.eager",
+        "humiliate.wait-in-the-hall.dreading",
     ];
 
     private static readonly string[] HumiliationDuoEntries =
@@ -131,8 +137,10 @@ public sealed class CohesionContentTests
             .Concat(HumiliationExcludedEntries)
             .Concat(HumiliationDuoEntries)
             .ToHashSet(StringComparer.Ordinal);
-        Assert.Equal(10, family.Count);
-        Assert.Equal(9, covered.Count);
+        // CUCKOLD COMPLETE: ten acts; EROTIC-ARC PHASE 3 (2026-12-02) adds six opposed register rows (two each for the
+        // comparison, the thanks and the waiting), so the family is sixteen and fifteen of them are humiliation shapes.
+        Assert.Equal(16, family.Count);
+        Assert.Equal(15, covered.Count);
         foreach (var id in family.Where(id => !string.Equals(id, "humiliate.admit-it", StringComparison.Ordinal)))
         {
             Assert.Contains(id, covered);

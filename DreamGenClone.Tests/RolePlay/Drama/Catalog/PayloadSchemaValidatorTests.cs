@@ -274,6 +274,41 @@ public sealed class PayloadSchemaValidatorTests
     }
 
     /// <summary>
+    /// D-151 (2026-12-01): a setup's relationships, marriages and start presence are about its OWN cast, so a row that
+    /// names an agent the setup does not cast can never be read. This used to pass here and fail much later inside
+    /// genesis (GEN-011) with raw ids and no section - the operator had removed a cast row and could not tell what was
+    /// still pointing at him. The message names every offending field so the setup is fixed in one pass.
+    /// </summary>
+    [Fact]
+    public void ScenarioSetup_ThatNamesAnUncastAgent_IsANamedSchemaFailureListingEveryField()
+    {
+        const string json =
+            """{"timeframeId":"tf.1","writingStyleId":"ws.1","settingAnchor":"A party in a house.","cast":[{"agentId":"becky","characterDefinitionId":"char.becky","role":"wife","control":"Engine","principal":true,"statedFacts":[]},{"agentId":"ken","characterDefinitionId":"char.ken","role":"husband","control":"Engine","principal":true,"statedFacts":[]}],"pairs":[{"a":"becky","b":"ken","originTypeId":null,"statedFacts":[]},{"a":"becky","b":"sam","originTypeId":null,"statedFacts":[]}],"couples":[{"a":"becky","b":"ken","marriage":{"options":[{"presetId":"marriage.warm","weight":1}]},"stated":null}],"locations":[],"startPresence":[{"agentId":"becky","locationId":"hallway"},{"agentId":"sam","locationId":"living-room"}],"openingStoryletIds":[],"tendencies":[],"boundaryRuleIds":[],"environments":[{"id":"party","label":"The party","traffic":"high","discretion":"critical","opportunity":"some","when":"true"}],"defaultEnvironmentId":"party"}""";
+
+        var ex = Assert.Throws<DramaConfigurationException>(
+            () => PayloadSchemaValidator.Validate(CatalogKinds.ScenarioSetup, "setup", json));
+
+        Assert.Equal("DRAMA-SEED-001", ex.Code);
+        Assert.Contains("Field='pairs[1].b'", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("not in the cast", ex.Message, StringComparison.Ordinal);
+        // Every stale row is named, not only the first: a setup with two leftovers is fixed in one pass.
+        Assert.Contains("startPresence[1].agentId='sam'", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ScenarioSetup_WhoseRelationshipsAllNameCastMembers_IsValid()
+    {
+        const string json =
+            """{"timeframeId":"tf.1","writingStyleId":"ws.1","settingAnchor":"A party in a house.","cast":[{"agentId":"becky","characterDefinitionId":"char.becky","role":"wife","control":"Engine","principal":true,"statedFacts":[]},{"agentId":"ken","characterDefinitionId":"char.ken","role":"husband","control":"Engine","principal":true,"statedFacts":[]}],"pairs":[{"a":"becky","b":"ken","originTypeId":null,"statedFacts":[]}],"couples":[{"a":"becky","b":"ken","marriage":{"options":[{"presetId":"marriage.warm","weight":1}]},"stated":null}],"locations":[],"startPresence":[{"agentId":"becky","locationId":"hallway"},{"agentId":"ken","locationId":"hallway"}],"openingStoryletIds":[],"tendencies":[],"boundaryRuleIds":[],"environments":[{"id":"party","label":"The party","traffic":"high","discretion":"critical","opportunity":"some","when":"true"}],"defaultEnvironmentId":"party"}""";
+
+        var payload = Assert.IsType<ScenarioSetup>(
+            PayloadSchemaValidator.Validate(CatalogKinds.ScenarioSetup, "setup", json));
+
+        Assert.Equal(2, payload.Cast.Count);
+        Assert.Single(payload.Pairs);
+    }
+
+    /// <summary>
     /// D-034/D-045 (2026-11-28): the engine settings must SAY whether the close goes through the same extractor as the
     /// scene. A payload that omits it is not a defaults question, it is a configuration error with a named message - the
     /// programme's rule is that a missing config fails loudly, never silently.

@@ -53,6 +53,11 @@ public sealed class ThemeFocusActTests
         // public-facade-exhibition was the retired combo; its display-under-cover acts are Under his nose's display mode.
         { "facade.facade-display", PublicFacade, "displayed", null },
         { "facade.almost-seen", PublicFacade, "nearly-seen", "displayed" },
+        // EROTIC-ARC PHASE 3 (2026-12-02): the almost-seen game's two opposed registers. Same act, same gate, same
+        // committed `nearly-seen` record, same band — `composed` (she never lost her nerve) and `shaken` (it frightened
+        // her), priced on her confidence/self-regard vs her tension/guilt.
+        { "facade.almost-seen.composed", PublicFacade, "nearly-seen", "displayed" },
+        { "facade.almost-seen.shaken", PublicFacade, "nearly-seen", "displayed" },
         { "facade.hide-it-again", PublicFacade, "facade-hidden", "nearly-seen" },
     };
 

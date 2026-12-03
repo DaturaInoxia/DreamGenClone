@@ -144,6 +144,41 @@ public sealed class DramaExtractionClientTests
         Assert.Single(result.Discarded);
     }
 
+    /// <summary>
+    /// D-160 T0.1 (2026-12-02): the adjudicator used to be told only the fact-type id, so it asked whether the future
+    /// event HAPPENED and refused every commitment the extractor correctly reported (session <c>9373e52d</c> step 5).
+    /// The judge now receives the type's own definition and outcome class, so it can tell a promise from an event.
+    /// </summary>
+    [Fact]
+    public async Task Extract_ProseCommitmentClaim_AdjudicationPromptCarriesTheTypesDefinition()
+    {
+        const string appointment = """
+            {"facts":[
+              {"agentId":"becky","factTypeId":"planned","plannedCheckId":null,
+               "args":{"a":"dean","b":"becky"},
+               "channel":"Public","confidence":0.8,
+               "evidenceSpan":"Ask me at two in the morning when the punch has done its work."}
+            ]}
+            """;
+        var completion = new ScriptedCompletionClient(appointment, ProseClaimConfirmed);
+        var client = new DramaExtractionClient(completion, new FixedModelResolver(AppFunction.DramaExtraction));
+
+        var result = await client.ExtractAsync(Request(
+            extraFactTypeId: "planned",
+            scene: "Ask me at two in the morning when the punch has done its work."));
+
+        var fact = Assert.Single(result.Facts);
+        Assert.Equal("planned", fact.FactTypeId);
+
+        // The extraction call is first; the adjudication call second.
+        Assert.Equal(2, completion.Requests.Count);
+        var adjudication = completion.Requests[1];
+        Assert.Contains(AdjudicationPromptTemplate.SystemPrompt[..40], adjudication.System, StringComparison.Ordinal);
+        Assert.Contains("\"definition\":", adjudication.User, StringComparison.Ordinal);
+        Assert.Contains("test extraction hint", adjudication.User, StringComparison.Ordinal);
+        Assert.Contains("\"outcomeClass\":\"Perception\"", adjudication.User, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Extract_OperatorPosition_CarriesOperatorProvenance()
     {

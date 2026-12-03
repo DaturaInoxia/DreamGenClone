@@ -52,16 +52,22 @@ public sealed class PublicFacadeActTests
     private static readonly string[] OwnActs =
     [
         "publicfacade.under-cover",
+        "publicfacade.under-cover.composed",
+        "publicfacade.under-cover.shaken",
         "publicfacade.slip-aside",
         "publicfacade.composed-return",
+        "publicfacade.composed-return.practised",
+        "publicfacade.composed-return.shaken",
         "publicfacade.display-unseen",
+        "publicfacade.display-unseen.composed",
+        "publicfacade.display-unseen.shaken",
         "publicfacade.pretends",
         "publicfacade.knows-she-does-not",
         "publicfacade.composure",
     ];
 
     [Fact]
-    public void TheFamilyHasSevenActs_EachTaggedWithItsFactAndThread()
+    public void TheFamilyActs_EachTaggedWithItsFactAndThread()
     {
         var storylets = Storylets();
         var expected = new (string Id, string Fact, string Thread)[]
@@ -73,6 +79,15 @@ public sealed class PublicFacadeActTests
             ("publicfacade.pretends", "facade-seen", SceneThread.Conceal),
             ("publicfacade.knows-she-does-not", "facade-seen", SceneThread.Conceal),
             ("publicfacade.composure", "facade-held", SceneThread.Conceal),
+            // EROTIC-ARC PHASE 3 (2026-12-02): the two opposed registers of each of the family's three shared-top-dim
+            // pairs. Each writes the SAME fact as its base (and so the base's one-shot guard closes whichever fired), and
+            // each keeps the base's thread.
+            ("publicfacade.under-cover.composed", "facade-cover-touch", SceneThread.Conceal),
+            ("publicfacade.under-cover.shaken", "facade-cover-touch", SceneThread.Conceal),
+            ("publicfacade.display-unseen.composed", "facade-display", SceneThread.Exposure),
+            ("publicfacade.display-unseen.shaken", "facade-display", SceneThread.Exposure),
+            ("publicfacade.composed-return.practised", "facade-held", SceneThread.Conceal),
+            ("publicfacade.composed-return.shaken", "facade-held", SceneThread.Conceal),
         };
 
         foreach (var (id, fact, thread) in expected)
@@ -348,7 +363,9 @@ public sealed class PublicFacadeActTests
                 new Character { Id = PartyBecky, Name = "Becky" },
                 new Character { Id = PartyDean, Name = "Dean" },
                 new Character { Id = PartyKen, Name = "Ken", IsPersona = true },
-            ],
+            
+                
+                new Character { Id = "28d673b0-88ce-4932-a99e-65c5b4957412", Name = "Sam" },],
         };
         var options = await DramaSessionCreation.LoadOptionsAsync(db.Catalog, scenario);
         Assert.Empty(options.Tendencies);
@@ -440,6 +457,53 @@ public sealed class PublicFacadeActTests
         Assert.Contains("concealed in plain sight", text, StringComparison.Ordinal);
         Assert.Contains("Exhibitionist behaviour", text, StringComparison.Ordinal);
         Assert.Contains("facade of normalcy", text, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// EROTIC-ARC PHASE 3 (2026-12-02): the concealed touch's two opposed registers are the SAME moment as the base act —
+    /// the base's state makes all three eligible, and the one committed <c>facade-cover-touch</c> record closes all three,
+    /// so a night plays one of them. `composed` reads her nerve (confidence + self-regard), `shaken` what it costs her
+    /// (tension + guilt); the base reads her thrill.
+    /// </summary>
+    [Fact]
+    public void TheConcealedTouchRegisters_AreTheSameMomentAsTheBase_AndOneShowingClosesThemAll()
+    {
+        var storylets = Storylets();
+        var state = PublicFacadeState();
+
+        string[] members =
+        [
+            "publicfacade.under-cover",
+            "publicfacade.under-cover.composed",
+            "publicfacade.under-cover.shaken",
+        ];
+
+        foreach (var id in members)
+        {
+            Assert.True(Evaluate(storylets[id].Preconditions, state), $"{id} must be legal at the same moment as the base");
+        }
+
+        // The registers write the SAME fact: the base's own one-shot guard is the registers' guard too.
+        foreach (var id in members)
+        {
+            Assert.Contains(
+                storylets[id].Effects,
+                effect => effect.Contains("fact('facade-cover-touch'", StringComparison.Ordinal));
+            Assert.Contains(
+                "not exists(fact('facade-cover-touch', {a: wife, b: other}))",
+                storylets[id].Preconditions,
+                StringComparison.Ordinal);
+        }
+
+        state.AddFact("facade-cover-touch", FactArgs(("a", Becky), ("b", Dean), ("how", "her hand under the table")), clockMinute: 40);
+        foreach (var id in members)
+        {
+            Assert.False(Evaluate(storylets[id].Preconditions, state), $"{id} must close once the touch is on the record");
+        }
+
+        // And the register is named in the contract, so the page shows WHY the hand was steady (or was not).
+        Assert.Contains("The register is composed: ", string.Join(" ", storylets["publicfacade.under-cover.composed"].Contract.MustInclude), StringComparison.Ordinal);
+        Assert.Contains("The register is shaken: ", string.Join(" ", storylets["publicfacade.under-cover.shaken"].Contract.MustInclude), StringComparison.Ordinal);
     }
 
     // ── helpers ─────────────────────────────────────────────────────────────────────────────────────────────────────

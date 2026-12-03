@@ -38,6 +38,89 @@ public sealed class DramaScenePromptBuilderTests
         Assert.Contains("A long low room with the good sofa at one end.", prompt.Text, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// D-137 (2026-12-01): the mood section is neutral-headed and every line arrives NAMED, because the orchestrator now
+    /// passes <c>AffectMood.Line</c> per bound agent (tested in <c>D137MoodVoiceTests</c>). The defect this pins: the
+    /// heading said "HER STATE RIGHT NOW" above lines that described the husband and the other man in the wife's voice.
+    /// </summary>
+    [Fact]
+    public void Build_RendersTheNamedMoodLinesUnderANeutralHeading()
+    {
+        var prompt = DramaScenePromptBuilder.Build(Request(DramaFixtures.Setup()) with
+        {
+            MoodNotes = new SortedDictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["ken"] = "Ken: He is already aroused and it is not hiding - he is hard and knows it.",
+                ["becky"] = "Becky: She is warm and getting warmer; it would not take much now.",
+            },
+        });
+
+        var state = Section(prompt, "STATE RIGHT NOW");
+        Assert.Contains("Ken: He is already aroused", state, StringComparison.Ordinal);
+        Assert.Contains("Becky: She is warm", state, StringComparison.Ordinal);
+        Assert.DoesNotContain("HER STATE RIGHT NOW", prompt.Text, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// F-003 point 1 (operator ruling 2026-11-29, ARCHITECTURE-V2 §25): the scene render — the ONE writer of Public — may
+    /// know the genesis selection, but only as AUTHORED VOICE: the present agent's personality description, never the
+    /// preset id and never a number.
+    /// </summary>
+    [Fact]
+    public void Build_NamesEachPresentAgentsGenesisPersonality_AsAuthoredVoice()
+    {
+        var prompt = DramaScenePromptBuilder.Build(Request(DramaFixtures.Setup()) with
+        {
+            PresetNotes = new SortedDictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
+            {
+                ["becky"] =
+                [
+                    "Personality (wife.curious): Curious wife: wants to know what the evening could be.",
+                    "Sexual self (sexself.balanced): Balanced.",
+                ],
+            },
+        });
+
+        var present = Section(prompt, "PRESENT");
+        Assert.Contains("Becky: Curious wife: wants to know what the evening could be.", present, StringComparison.Ordinal);
+        Assert.DoesNotContain("wife.curious", present, StringComparison.Ordinal);
+        Assert.DoesNotContain("Sexual self", present, StringComparison.Ordinal);
+    }
+
+    /// <summary>An agent with no genesis selection gets no line — the block is silent, never invented.</summary>
+    [Fact]
+    public void Build_WithNoPresetNotes_AddsNoGenesisLine()
+    {
+        var present = Section(DramaScenePromptBuilder.Build(Request(DramaFixtures.Setup())), "PRESENT");
+
+        Assert.DoesNotContain("Personality (", present, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// D-124 / D-090 (C3, 2026-12-01): the scene prompt states the husband's current stance, named, in the PRESENT block —
+    /// "the page follows the man, not the acts". The composer decides whether he is in the scene; the builder renders the
+    /// line verbatim.
+    /// </summary>
+    [Fact]
+    public void Build_RendersTheHusbandStanceLine_WhenSupplied()
+    {
+        var prompt = DramaScenePromptBuilder.Build(Request(DramaFixtures.Setup()) with
+        {
+            StanceNote = "Ken's stance right now: unaware.",
+        });
+
+        Assert.Contains("Ken's stance right now: unaware.", Section(prompt, "PRESENT"), StringComparison.Ordinal);
+    }
+
+    /// <summary>No stance line for a caller that supplies none (no husband in the scene, a fixture, a preview).</summary>
+    [Fact]
+    public void Build_WithNoStanceNote_AddsNoStanceLine()
+    {
+        var present = Section(DramaScenePromptBuilder.Build(Request(DramaFixtures.Setup())), "PRESENT");
+
+        Assert.DoesNotContain("stance right now", present, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Build_SaysTheSceneIsAnInteraction_NotANarratedTableau()
     {

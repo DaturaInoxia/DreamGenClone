@@ -185,6 +185,14 @@ public sealed class EntryActReachabilityTests
             "publicfacade.pretends",
             "publicfacade.knows-she-does-not",
             "publicfacade.composure",
+            // EROTIC-ARC PHASE 3 (2026-12-02): the two opposed registers of each shared-top-dim pair are family acts too
+            // (same tag, same thread, same state gate as their base).
+            "publicfacade.under-cover.composed",
+            "publicfacade.under-cover.shaken",
+            "publicfacade.display-unseen.composed",
+            "publicfacade.display-unseen.shaken",
+            "publicfacade.composed-return.practised",
+            "publicfacade.composed-return.shaken",
         ];
 
         foreach (var act in ownActs)

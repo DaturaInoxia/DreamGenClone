@@ -102,3 +102,31 @@ Distribution of the **highest attraction over all directed dyads** per seed:
   just The Party. This is the only option that makes High (`>= 70`) reachable.
 
 The measurement and its assumptions are reproducible by running the test above; the table is the test's captured output.
+
+## Update 2026-12-01 — D1 acceptance re-run (pack `drama-core@1.9.4`): the dead-hand basin is GONE, no calibration needed
+
+The ruling (O-CD-6, D1) was "raise the attraction distribution; High band reachable, weak-hand rate collapsed", with a
+pack bump and genesis-test re-baselining in the same pass. The 200-seed measurement was re-run on the shipped pack at
+HEAD (`GenesisDeadHandMeasurementTests.TheParty_200Seeds_…`, log `logs/d1-measure-0.log`):
+
+| measure | 1.2.2 (original) | **1.9.4 (today)** |
+|---|---|---|
+| GEN-W02 fires (checked-pair best < 35) | 127/200 = 63.5 % | **0/200 = 0.0 %** |
+| all-dyad dead hand (< 35) | 81/200 = 40.5 % | **0/200 = 0.0 %** |
+| checked-pair best min / median / max | 5.25 / 32.18 / 44.62 | **39.31 / 70.04 / 100** |
+| checked-pair best bands (low/mid/high) | 127 / 73 / **0** | **0 / 100 / 100** |
+| seeds whose best reaches High (>= 70) | 0 | **100/200 = 50 %** |
+| all-dyad best min / median / max | 5.88 / 35.90 / 48.54 | **49.43 / 79.46 / 100** |
+| checked pair values (400) low/mid/high | — | 23 / 267 / 110 |
+
+So **both acceptance halves are met on the current content**: the High band is reachable (half the seeds now deal a High
+checked pair; the best possible is 100) and the weak-hand rate is zero, because the accumulated preset/appeal and
+compatibility-rule changes since 1.2.2 already raised the distribution. **No attraction formula or preset was changed in
+this pass.** The attempted shortcut — a flat `+30` base added after the appetite gate — was measured and REVERTED: it
+overshot to 99.5 % High (checked-pair median 90.8, min 52.96), i.e. it destroyed the gradient AND lifted the reserved
+wife out of the Low band (her→him 32.5 → 62.5), which the two-wives appetite invariant forbids. The gradient is the
+product; a flat base is the wrong dial.
+
+**What this means for D1:** the item's *outcome* is landed (measured), not a code change. The two dials stay separate and
+readable: on the two-wives fixture the uninhibited wife's her→him is 88.45 (High) against the reserved wife's 32.52
+(Low) — a 56-point appetite gap at the same man.

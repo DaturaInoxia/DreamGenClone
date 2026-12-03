@@ -89,6 +89,9 @@ public sealed record DirectorTruthAgentView(
 /// </summary>
 public sealed record DirectorPanelView(
     string? StoryletId,
+    /// <summary>The pinned storylet's authored description, or null when the caller supplied no descriptions (the panel
+    /// then shows the id alone, exactly as it did before the description row existed).</summary>
+    string? StoryletDescription,
     string? SceneLocationId,
     IReadOnlyList<DirectorCandidateView> Candidates,
     IReadOnlyList<DirectorStagedView> Staged,
@@ -116,6 +119,7 @@ public static class DirectorPanelViewBuilder
     public static DirectorPanelView Empty { get; } = new(
         null,
         null,
+        null,
         [],
         [],
         [],
@@ -129,7 +133,11 @@ public static class DirectorPanelViewBuilder
         null,
         []);
 
-    public static DirectorPanelView Build(DramaStepRecord step, IReadOnlyDictionary<string, string>? displayNames = null)
+    public static DirectorPanelView Build(
+        DramaStepRecord step,
+        IReadOnlyDictionary<string, string>? displayNames = null,
+        IReadOnlyDictionary<string, string>? storyletDescriptions = null,
+        IReadOnlyDictionary<string, string>? locationLabels = null)
     {
         ArgumentNullException.ThrowIfNull(step);
 
@@ -137,6 +145,14 @@ public static class DirectorPanelViewBuilder
         if (displayNames is not null)
         {
             names = displayNames;
+        }
+
+        // The optional id-to-label lookups: a caller that has them (the workspace, with its loaded catalog) prints
+        // operator values; a caller that does not (the inspector's panel) keeps the journal's raw ids, never a guess.
+        IReadOnlyDictionary<string, string> labels = NoNames;
+        if (locationLabels is not null)
+        {
+            labels = locationLabels;
         }
 
         var plan = TryRead<StepPlan>(step.PlanJson, "PlanJson");
@@ -147,7 +163,7 @@ public static class DirectorPanelViewBuilder
             facts = [];
         }
 
-        var verification = ReadVerification(step.VerificationJson);
+        var verification = ReadVerification(step.VerificationJson, names);
 
         var candidates = new List<DirectorCandidateView>();
         if (eligibility is not null && eligibility.Candidates is not null)
@@ -260,13 +276,24 @@ public static class DirectorPanelViewBuilder
         {
             factViews.Add(new DirectorFactView(
                 fact.FactTypeId,
-                ArgumentsText(fact.Args),
+                ArgumentsText(fact.Args, names, labels),
                 fact.Channel,
                 fact.Provenance));
         }
 
+        // The beat's storylet description, from the same pinned catalog the selector drew the beat from; a caller that
+        // passes no descriptions keeps the id-alone row the panel has always shown.
+        string? storyletDescription = null;
+        if (plan is not null
+            && storyletDescriptions is not null
+            && storyletDescriptions.TryGetValue(plan.StoryletId, out var description))
+        {
+            storyletDescription = description;
+        }
+
         return new DirectorPanelView(
             plan is null ? null : plan.StoryletId,
+            storyletDescription,
             plan is null ? null : plan.SceneLocationId,
             candidates,
             staged,
@@ -435,7 +462,10 @@ public static class DirectorPanelViewBuilder
     private static string PropensityText(PropensityTerms terms)
         => Number(terms.Effective) + " (raw " + Number(terms.Raw) + " x scale " + Number(terms.Scale) + ")";
 
-    private static string ArgumentsText(SortedDictionary<string, object>? args)
+    private static string ArgumentsText(
+        SortedDictionary<string, object>? args,
+        IReadOnlyDictionary<string, string> names,
+        IReadOnlyDictionary<string, string> locationLabels)
     {
         if (args is null || args.Count == 0)
         {
@@ -445,17 +475,47 @@ public static class DirectorPanelViewBuilder
         var parts = new List<string>(args.Count);
         foreach (var pair in args)
         {
-            parts.Add(pair.Key + "=" + ArgumentValue(pair.Value));
+            parts.Add(pair.Key + "=" + ArgumentValue(pair.Value, names, locationLabels));
         }
 
         return string.Join(", ", parts);
     }
 
-    private static string ArgumentValue(object? value)
+    /// <summary>
+    /// One argument's operator-facing text: the journal's raw value, except that a value naming an agent prints the
+    /// display name the state gives it and a value naming a declared place prints the setup's authored label (operator
+    /// request 2026-12-02 - the facts list showed raw agent GUIDs). A value the lookups do not know stays exactly as
+    /// the journal wrote it, never a guessed substitution.
+    /// </summary>
+    private static string ArgumentValue(
+        object? value,
+        IReadOnlyDictionary<string, string> names,
+        IReadOnlyDictionary<string, string> locationLabels)
+    {
+        var raw = RenderArgument(value);
+        if (raw is null)
+        {
+            return "-";
+        }
+
+        if (names.TryGetValue(raw, out var agentName) && !string.IsNullOrWhiteSpace(agentName))
+        {
+            return agentName;
+        }
+
+        if (locationLabels.TryGetValue(raw, out var label) && !string.IsNullOrWhiteSpace(label))
+        {
+            return label;
+        }
+
+        return raw;
+    }
+
+    private static string? RenderArgument(object? value)
     {
         if (value is null)
         {
-            return "-";
+            return null;
         }
 
         if (value is JsonElement element)
@@ -463,23 +523,21 @@ public static class DirectorPanelViewBuilder
             switch (element.ValueKind)
             {
                 case JsonValueKind.String:
-                    var text = element.GetString();
-                    return text is null ? "-" : text;
+                    return element.GetString();
 
                 case JsonValueKind.Number:
                     return element.GetRawText();
 
                 case JsonValueKind.Null:
                 case JsonValueKind.Undefined:
-                    return "-";
+                    return null;
 
                 default:
                     return element.ToString();
             }
         }
 
-        var rendered = value.ToString();
-        return rendered is null ? "-" : rendered;
+        return value.ToString();
     }
 
     /// <summary>
@@ -510,9 +568,13 @@ public static class DirectorPanelViewBuilder
     /// <summary>
     /// The verification record is read as a document, not deserialised into a private anonymous type: its shape is the
     /// orchestrator's (<c>attempts</c>, <c>extraction</c>, <c>reconciliation</c>, <c>presenceRejections</c>), and an
-    /// older step may carry only some of it.
+    /// older step may carry only some of it. Every note's agent prefix prints the DISPLAY NAME the state gives it
+    /// (operator request 2026-12-02 - the notes showed raw agent GUIDs); an id the names do not know stays as the
+    /// journal wrote it, never a guessed substitution.
     /// </summary>
-    private static VerificationView ReadVerification(string? verificationJson)
+    private static VerificationView ReadVerification(
+        string? verificationJson,
+        IReadOnlyDictionary<string, string> names)
     {
         var view = new VerificationView();
         if (string.IsNullOrWhiteSpace(verificationJson))
@@ -560,8 +622,8 @@ public static class DirectorPanelViewBuilder
                 }
             }
 
-            ReadNotes(reconciliation, "deviations", view.Deviations);
-            ReadNotes(reconciliation, "violations", view.Violations);
+            ReadNotes(reconciliation, "deviations", view.Deviations, names);
+            ReadNotes(reconciliation, "violations", view.Violations, names);
         }
 
         if (root.TryGetProperty("extraction", out var extraction)
@@ -590,11 +652,6 @@ public static class DirectorPanelViewBuilder
                 }
 
                 var agentId = StringProperty(rejection, "agentId");
-                if (agentId is null)
-                {
-                    agentId = "-";
-                }
-
                 var factTypeId = StringProperty(rejection, "factTypeId");
                 var reason = StringProperty(rejection, "reason");
                 if (reason is null)
@@ -602,7 +659,7 @@ public static class DirectorPanelViewBuilder
                     reason = string.Empty;
                 }
 
-                var detail = agentId
+                var detail = (agentId is null ? "-" : NameOf(names, agentId))
                     + (factTypeId is null ? string.Empty : " (" + factTypeId + ")")
                     + ": " + reason;
                 view.PresenceRejections.Add(new DirectorNoteView(code, detail));
@@ -612,7 +669,11 @@ public static class DirectorPanelViewBuilder
         return view;
     }
 
-    private static void ReadNotes(JsonElement parent, string property, List<DirectorNoteView> notes)
+    private static void ReadNotes(
+        JsonElement parent,
+        string property,
+        List<DirectorNoteView> notes,
+        IReadOnlyDictionary<string, string> names)
     {
         if (!parent.TryGetProperty(property, out var array) || array.ValueKind != JsonValueKind.Array)
         {
@@ -643,7 +704,7 @@ public static class DirectorPanelViewBuilder
 
             if (agentId is not null && agentId.Length > 0)
             {
-                detail = agentId + ": " + detail;
+                detail = NameOf(names, agentId) + ": " + detail;
             }
 
             notes.Add(new DirectorNoteView(code, detail));

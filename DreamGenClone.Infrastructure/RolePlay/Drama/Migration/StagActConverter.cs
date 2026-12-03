@@ -86,6 +86,15 @@ public static class StagActConverter
 
     internal const string WatchedOpenlyFactType = "watched-openly";
 
+    /// <summary>
+    /// D-156 (operator ruling 2026-12-01): the other man's answer to the couple's proposition. The couple asks HIM - a
+    /// different situation from the other man asking the wife directly to cheat (that is <c>om.claim</c>, which retires
+    /// once the arrangement is accepted) - and HIS decision is the beat: the offer acts' check resolves it. The
+    /// sanctioned family (<c>stag.watches</c>, <c>stag.joins</c>, <c>facilitate.arrange-to-watch</c>,
+    /// <c>group.husband-joins</c>) may not fire before his yes.
+    /// </summary>
+    internal const string OfferAnsweredFactType = "offer-answered";
+
     /// <summary>One fact type this converter writes: id, category, observability, outcome class, args, hint.</summary>
     internal sealed record FactSpec(
         string Id,
@@ -95,7 +104,8 @@ public static class StagActConverter
         FactObservability Observability,
         OutcomeClass OutcomeClass,
         IReadOnlyList<FactArg> Args,
-        string ExtractionHint);
+        string ExtractionHint,
+        string SourceDetail);
 
     internal static readonly IReadOnlyList<FactSpec> Facts =
     [
@@ -107,7 +117,26 @@ public static class StagActConverter
             FactCategory.LoadBearing, FactObservability.Observable, OutcomeClass.Perception,
             [new FactArg("a", FactArgType.Agent, true), new FactArg("b", FactArgType.Agent, true)],
             "Never extracted. The stag family's watch act (stag.watches) writes it on the Public channel: the three of "
-            + "them know he stayed to watch. Not a concealed sighting, and not a humiliation."),
+            + "them know he stayed to watch. Not a concealed sighting, and not a humiliation.",
+            "the fact the stag family's watch act writes"),
+        new(OfferAnsweredFactType,
+            "His answer to the couple's proposition",
+            "The other man answered the couple's proposition — asked by the husband or by the wife, with the "
+            + "arrangement already accepted between them — and this is his answer, given plainly and to their faces. `a` "
+            + "is the other man, `b` the wife, `c` the husband, and `answer` is accepted or declined. The sanctioned "
+            + "family (the watch, the join, the arranged vantage, the group) may not fire before the accepted answer: "
+            + "his decision, not the couple's wish, is what opens the mode.",
+            FactCategory.LoadBearing, FactObservability.Observable, OutcomeClass.Commitment,
+            [
+                new FactArg("a", FactArgType.Agent, true),
+                new FactArg("b", FactArgType.Agent, true),
+                new FactArg("c", FactArgType.Agent, true),
+                new FactArg("answer", FactArgType.Text, true),
+            ],
+            "Never extracted. The offer acts (stag.husband-offers, stag.wife-offers) write it on the Public channel "
+            + "from their decided check: his answer is the beat's own resolution, decided by his numbers, never by "
+            + "reading prose.",
+            "the fact the offer acts write: his answer to the couple's proposition"),
     ];
 
     // ── the mode rule, shared by the acts ──────────────────────────────────────────────────────────────────────────
@@ -141,6 +170,18 @@ public static class StagActConverter
 
     /// <summary>The encounter is already under way with the other man: both later modes are about what happens DURING it.</summary>
     internal const string EncounterUnderWay = "exists(fact('intimacy-step', {a: wife, b: other}))";
+
+    /// <summary>
+    /// D-156: the other man has answered the couple's proposition and his answer was YES. The sanctioned modes (the watch,
+    /// the join, the arranged vantage, the group) may not fire before his decision — the couple's accepted arrangement
+    /// asked the question; HIS answer opens the mode.
+    /// </summary>
+    internal const string OfferAccepted =
+        "exists(fact('" + OfferAnsweredFactType + "', {a: other, b: wife, answer: 'accepted'}))";
+
+    /// <summary>D-156: the proposition has not been put to him yet — the offer acts are one-shot, like every act here.</summary>
+    internal const string OfferUnanswered =
+        "not exists(fact('" + OfferAnsweredFactType + "', {a: other, b: wife}))";
 
     // ── the act specs ───────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -267,6 +308,164 @@ public static class StagActConverter
             new IntensityBand(1, 3),
             ["theme:stag-vixen", "content:facilitate", "agenda:encourage"]),
 
+        // ── the couple puts it to HIM, and HIS answer is the beat (D-156, operator ruling 2026-12-01) ────────────────
+        // The missing bridge between the couple's accepted arrangement (stag.propose / stag.ask-her) and the sanctioned
+        // modes: measured session 882f9755 - the couple had accepted, the operator expected "she was supposed to ask dean
+        // ... JUST ABOUT to ask him", and the pack had NO beat that asks the other man. The only claim beat was om.claim
+        // (him asking HER, directly, to cheat - the standard for the other man, which D-154 now retires once the
+        // arrangement is accepted). This is the OTHER situation: the couple asks, and his acceptance or refusal - a
+        // check on HIM, read from HIS numbers - is the decided uncertainty. It is eligible BEFORE any intimacy (the ask
+        // comes first), it is one-shot (an answered proposition is never re-asked in the same night), and its accepted
+        // answer is the gate of every sanctioned mode that follows.
+        new("husband-offers",
+            "He puts it to the other man",
+            "The husband asks the other man himself, plainly and to his face: the two of them have talked about it, and "
+            + "the question is whether he is interested in her — the three of them together, or her with her husband "
+            + "watching. This is the couple's proposition, not the other man's claim.",
+            Husband, [Husband, Wife, Other], [],
+            "exists(fact('theme-ignited', {theme: 'stag-vixen'}))"
+                + " and " + ThreeInOneRoom
+                // The couple's arrangement is already made and journaled (the knowledge pair); this beat is the couple
+                // making it REAL for the third.
+                + " and " + KnowledgePair
+                + " and " + NotHumiliationDominant
+                + " and " + OfferUnanswered,
+            "clamp(12 + 24 * (agent(husband).disposition.encouragement / 100)"
+                + " + 16 * (agent(husband).disposition.compersion / 100), 0, 52)",
+            "agent(husband).disposition.encouragement",
+            [],
+            "The husband asks the other man himself, plainly and without hedging: he names the arrangement the two of "
+            + "them have already made, and he asks whether the other man is interested — in her, with the two of them in "
+            + "it, or with him watching. His wife is present and the ask is made to both of their faces, not behind "
+            + "either. The ask itself is the beat; the ANSWER is the next line, and it is the other man's to give.",
+            [
+                "the other man answering before the question is fully asked",
+                "an act starting (the ask is the beat; the acts follow his answer)",
+                "male-on-male contact",
+                "any humiliation of the husband",
+                "a discovery or confession of an affair",
+            ],
+            "Stop once the question has been asked plainly and the other man has answered it.",
+            new IntensityBand(1, 3),
+            ["theme:stag-vixen", "content:facilitate", "agenda:encourage"],
+            Check: new StoryletCheck(
+                "beat",
+                OutcomeClass.Commitment,
+                Other,
+                // HIS numbers decide (D-156): his draw to her, his trust in the husband (the C5-wired channel — a man
+                // who does not trust the husband does not accept an arrangement with him in it), and his appetite.
+                "clamp(0.25 + 0.45 * (dyad(other, wife).attraction / 100)"
+                + " + 0.20 * (dyad(other, husband).trust / 100)"
+                + " + 0.10 * (agent(other).sex.libido / 100), 0, 1)",
+                [
+                    new StoryletOutcome(
+                        "lands",
+                        [
+                            "fact('" + OfferAnsweredFactType + "', {a: other, b: wife, c: husband, answer: 'accepted'}, channel: 'Public')",
+                            "add(agent(other).affect.arousal, 3)",
+                            "add(agent(other).affect.tension, 2)",
+                            "add(agent(wife).affect.thrill, 2)",
+                        ],
+                        new OutcomeContract(
+                            [
+                                "He answers plainly, and his answer is YES: he names what he is agreeing to — her, with "
+                                + "the two of them in it, or her with her husband watching, whichever the pair put to "
+                                + "him — and he does not pretend he misunderstood or turn it into a joke. No act starts "
+                                + "in this beat; the answer is the beat.",
+                            ],
+                            []),
+                        EndsEncounter: false),
+                    new StoryletOutcome(
+                        "falls-flat",
+                        [
+                            "fact('" + OfferAnsweredFactType + "', {a: other, b: wife, c: husband, answer: 'declined'}, channel: 'Public')",
+                            "add(agent(other).affect.tension, 3)",
+                            "add(agent(wife).affect.tension, 4)",
+                            "add(agent(husband).affect.tension, 3)",
+                        ],
+                        new OutcomeContract(
+                            [
+                                "He says NO, plainly and without insulting them or the marriage: the refusal is his own, "
+                                + "and the page shows what it costs the pair to have asked. No act starts, and nobody "
+                                + "argues him out of it in this beat.",
+                            ],
+                            []),
+                        EndsEncounter: false),
+                ])),
+
+        // ── she is the one who asks him (D-156) ──────────────────────────────────────────────────────────────────────
+        new("wife-offers",
+            "She asks him herself",
+            "She is the one who puts it to the other man, with her husband's blessing already given: the question is "
+            + "hers to ask, and his answer is the beat. This is the ask the couple chose her to make.",
+            Wife, [Wife, Husband, Other], [],
+            "exists(fact('theme-ignited', {theme: 'stag-vixen'}))"
+                + " and " + ThreeInOneRoom
+                + " and " + KnowledgePair
+                + " and " + NotHumiliationDominant
+                + " and " + OfferUnanswered,
+            "clamp(10 + 22 * (dyad(wife, other).attraction / 100)"
+                + " + 10 * (agent(wife).disposition.receptivity / 100)"
+                + " + 8 * (agent(wife).sex.libido / 100), 0, 50)",
+            "agent(wife).disposition.receptivity",
+            [],
+            "She asks him herself, plainly, with her husband right there and the arrangement already made between the "
+            + "two of them: she names what she and her husband have talked about, and she asks whether he is interested "
+            + "in her — the three of them, or her with her husband watching. The ask is made to his face with nothing "
+            + "hidden. The ask itself is the beat; the ANSWER is the next line, and it is his to give.",
+            [
+                "the other man answering before the question is fully asked",
+                "an act starting (the ask is the beat; the acts follow his answer)",
+                "male-on-male contact",
+                "any humiliation of the husband",
+                "a discovery or confession of an affair",
+            ],
+            "Stop once the question has been asked plainly and the other man has answered it.",
+            new IntensityBand(1, 3),
+            ["theme:stag-vixen", "content:facilitate", "agenda:encourage"],
+            Check: new StoryletCheck(
+                "beat",
+                OutcomeClass.Commitment,
+                Other,
+                "clamp(0.25 + 0.45 * (dyad(other, wife).attraction / 100)"
+                + " + 0.20 * (dyad(other, husband).trust / 100)"
+                + " + 0.10 * (agent(other).sex.libido / 100), 0, 1)",
+                [
+                    new StoryletOutcome(
+                        "lands",
+                        [
+                            "fact('" + OfferAnsweredFactType + "', {a: other, b: wife, c: husband, answer: 'accepted'}, channel: 'Public')",
+                            "add(agent(other).affect.arousal, 3)",
+                            "add(agent(other).affect.tension, 2)",
+                            "add(agent(wife).affect.thrill, 2)",
+                        ],
+                        new OutcomeContract(
+                            [
+                                "He answers plainly, and his answer is YES: he names what he is agreeing to — her, with "
+                                + "the two of them in it, or her with her husband watching, whichever she put to him — "
+                                + "and he does not pretend he misunderstood or turn it into a joke. No act starts in "
+                                + "this beat; the answer is the beat.",
+                            ],
+                            []),
+                        EndsEncounter: false),
+                    new StoryletOutcome(
+                        "falls-flat",
+                        [
+                            "fact('" + OfferAnsweredFactType + "', {a: other, b: wife, c: husband, answer: 'declined'}, channel: 'Public')",
+                            "add(agent(other).affect.tension, 3)",
+                            "add(agent(wife).affect.tension, 4)",
+                            "add(agent(husband).affect.tension, 3)",
+                        ],
+                        new OutcomeContract(
+                            [
+                                "He says NO, plainly and without insulting her or the marriage: the refusal is his own, "
+                                + "and the page shows what it costs her to have asked. No act starts, and nobody argues "
+                                + "him out of it in this beat.",
+                            ],
+                            []),
+                        EndsEncounter: false),
+                ])),
+
         // ── he stays and watches ─────────────────────────────────────────────────────────────────────────────────────
         new("watches",
             "He stays and watches",
@@ -277,6 +476,9 @@ public static class StagActConverter
                 + " and " + ThreeInOneRoom
                 + " and " + KnowledgePair
                 + " and " + EncounterUnderWay
+                // D-156: the modes are HIS to accept. The couple's proposition has been answered and his answer was yes —
+                // a watch or a join may not be staged on a man who has not agreed to the arrangement.
+                + " and " + OfferAccepted
                 + " and " + NotHumiliationDominant
                 // The mode rule: the watching band, with the joining band NEGATED so the two modes are exclusive by
                 // construction ("participation low" is exactly "his joining terms are not met").
@@ -321,6 +523,8 @@ public static class StagActConverter
                 + " and " + ThreeInOneRoom
                 + " and " + KnowledgePair
                 + " and " + EncounterUnderWay
+                // D-156: the modes are HIS to accept — see the watch gate above.
+                + " and " + OfferAccepted
                 + " and " + NotHumiliationDominant
                 + " and " + JoiningBand
                 + " and not exists(fact('no-exclusion', {a: husband, b: wife}))",
@@ -472,7 +676,7 @@ public static class StagActConverter
             MigrationCommon.Source(new SourceItem(
                 "generated",
                 "STAG-COMPLETE (2026-11-23)",
-                "the fact the stag family's watch act writes")),
+                spec.SourceDetail)),
             MigrationCommon.Serialize(new FactType(
                 spec.Category,
                 spec.Observability,

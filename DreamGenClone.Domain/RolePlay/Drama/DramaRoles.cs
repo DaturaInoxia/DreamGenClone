@@ -26,6 +26,25 @@ public static class DramaRoles
     public const string Husband = "husband";
     public const string Other = "other";
 
+    /// <summary>
+    /// The sex the ROLE declares: male for the husband and every other man (the pool), female for the wife, and
+    /// <c>null</c> for a role that says nothing (a background extra). This is the ONE mapping: the verification surface
+    /// (<see cref="Verification.BoundarySexes.OfRole"/>) and the prompt voice (<see cref="Director.AffectMood"/>) both
+    /// read it, so a man can never be verified male and rendered female.
+    /// <para>
+    /// The meaning is pack data, not a guess: <c>role.husband</c> is "Primary husband or male partner role",
+    /// <c>role.other-man</c> is "Third-party male role", <c>role.wife</c> is the wife role. A background extra's sex is
+    /// deliberately unknown.
+    /// </para>
+    /// </summary>
+    public static bool? SexOf(string? role)
+        => role?.Trim().ToLowerInvariant() switch
+        {
+            Husband => true,
+            Wife => false,
+            _ => IsOtherMan(role?.Trim().ToLowerInvariant()) ? true : null,
+        };
+
     /// <summary>The cast roles that belong to the pool: <c>other</c>, <c>other2</c>, <c>other3</c>, …</summary>
     public static bool IsOtherMan(string? role)
     {

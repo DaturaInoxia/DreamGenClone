@@ -92,6 +92,47 @@ public static class LadderPolicy
     }
 
     /// <summary>
+    /// D-158 (2026-12-01, operator ruling (c)): the rule for the beat that OPENS a scene. A finished encounter carries a
+    /// floor while the pair stay together: the new scene may start at or above the code the encounter reached, never below
+    /// it — a reset to foreplay after sex (session b08d5e8d: finish at step 10, scene 2 opened at undressing 39 minutes
+    /// later, scene 3 at a first look 28 minutes after that). <paramref name="anchorCode"/> is that floor; null means there
+    /// is none (the pair separated, the day turned, or the last close was not a declared one) and any code may open, exactly
+    /// as before.
+    /// </summary>
+    public static string? DenyOpening(string? candidateCode, string? anchorCode, bool isFinish)
+    {
+        // A finish has no code and its own precondition (the refractory) decides whether it may play.
+        if (isFinish)
+        {
+            return null;
+        }
+
+        if (string.IsNullOrWhiteSpace(candidateCode) || string.IsNullOrWhiteSpace(anchorCode))
+        {
+            return null;
+        }
+
+        var candidate = ActRungs.IndexOf(candidateCode);
+        var anchor = ActRungs.IndexOf(anchorCode);
+        if (candidate < 0 || anchor < 0)
+        {
+            return null;
+        }
+
+        if (candidate == anchor)
+        {
+            return $"ladder:repeat (anchor {anchorCode})";
+        }
+
+        if (candidate < anchor)
+        {
+            return $"ladder:backwards (anchor {anchorCode})";
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// The earlier, strict-next-code signature, kept for the callers that still pass the implemented set. It delegates: the
     /// implemented set is no longer consulted, because a skip forward is legal.
     /// </summary>

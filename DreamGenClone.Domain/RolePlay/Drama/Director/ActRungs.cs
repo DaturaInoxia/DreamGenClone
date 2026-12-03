@@ -52,6 +52,16 @@ public static class ActRungs
         "8a", "8b", "8c", "8d", "8e", "8f", "8g",
     ];
 
+    /// <summary>
+    /// The codes no act carries, and why (2026-12-02, D-160): the retired ladder's 4-band was "a handjob" (4a),
+    /// "fingering" (4b), "grinding naked" (4c) and "two hands at once" (4d). When the acts replaced that ladder (D-089)
+    /// the hands content was authored one band earlier — 3a handjob, 3b fingering, 3c two hands at once — so 4a/4b/4d
+    /// would today be duplicates of 3a/3b/3c, which is exactly the defect act.grind.her had. 4c stays: it is the band's
+    /// own act ("grinding naked"). <see cref="LadderPolicy"/> crosses these codes, and a pack test proves every code NOT
+    /// in this list has an act, so a new accidental hole fails the suite instead of hiding.
+    /// </summary>
+    public static readonly IReadOnlyList<string> NoActCodes = ["4a", "4b", "4d"];
+
     /// <summary>The next code after <paramref name="recorded"/>, or the first code when nothing is recorded yet.</summary>
     public static string? NextAfter(string? recorded)
     {

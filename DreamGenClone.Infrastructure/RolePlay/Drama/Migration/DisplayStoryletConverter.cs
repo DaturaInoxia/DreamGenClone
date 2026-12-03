@@ -51,6 +51,26 @@ namespace DreamGenClone.Infrastructure.RolePlay.Drama.Migration;
 /// (the ordinary tag-sum bias), and they keep full interest inside an open scene while their theme is live because they
 /// carry the family's <c>theme:</c> tag.
 /// </para>
+/// <para>
+/// <b>The opposed registers (EROTIC-ARC PHASE 3, 2026-12-02 — EROTIC-ARC-PLAN §4 Phase 3, §8 D1, §9.1/§9.2).</b> All
+/// twelve acts priced the same dim (<c>wife.disposition.exhibitionism</c>), so HER character decided how likely a display
+/// was and nothing decided <i>whether she meant it</i> — which is the erotic question every incidental display turns on.
+/// Three pivots get their two opposed registers: <c>display.kneel</c> (the plain entry), <c>display.bend</c> and
+/// <c>display.upskirt</c> (the incidental deniable stage, where "an accident" and "a dare" are the same movement):
+/// </para>
+/// <list type="bullet">
+/// <item><c>.unaware</c> — she does not register what she is showing. Reads her INATTENTION (and the drink), not her
+/// exhibitionism: the display is given without being aimed.</item>
+/// <item><c>.daring</c> — she shows it to be seen. Reads her thrill and her self-regard: the display is aimed and
+/// enjoyed.</item>
+/// </list>
+/// <para>
+/// A register row keeps the base's act (<c>what</c>), deniability, aim, chain gate, band, sightline, roles and tags; it
+/// differs in its own entry id, its own <c>interest</c> over dims disjoint from the base's and its sibling's, its own
+/// contract clause naming the register, and one state delta. The pivot's repeat guards are generated from this table, so
+/// the base and its registers are ALTERNATIVES for the same moment: once any of them has committed <c>displayed</c> for
+/// this display, the pivot is closed for the night.
+/// </para>
 /// </summary>
 public static class DisplayStoryletConverter
 {
@@ -91,6 +111,30 @@ public static class DisplayStoryletConverter
 
     internal const decimal ConcealmentFloor = 20m;
 
+    /// <summary>
+    /// The <c>unaware</c> register's interest (EROTIC-ARC PHASE 3): the display is given without being registered. The
+    /// top-weighted dim is her INATTENTION (negated, so the less she is attending the likelier the row), then the drink;
+    /// the base's own exhibitionism, the other man's arousal and the pair's concealment stay as low terms so the row is
+    /// still the promoted display act and still reads whether he is in a position to see it.
+    /// </summary>
+    internal const string UnawareInterest =
+        "clamp(4 + 24 * (1 - agent(wife).disposition.attentiveness / 100)"
+        + " + 14 * (agent(wife).affect.intoxication / 100)"
+        + " + 8 * (agent(wife).disposition.exhibitionism / 100)"
+        + " + 6 * (agent(other).affect.arousal / 100)"
+        + " + 4 * (dyad(wife, other).concealment / 100), 0, 44)";
+
+    /// <summary>
+    /// The <c>daring</c> register's interest: the display is aimed and enjoyed. The top-weighted dim is her thrill, then
+    /// her self-regard — §9.1's <c>daring</c> ("done to see what it provokes") read on her.
+    /// </summary>
+    internal const string DaringInterest =
+        "clamp(4 + 24 * (agent(wife).affect.thrill / 100)"
+        + " + 16 * (agent(wife).disposition.selfRegard / 100)"
+        + " + 8 * (agent(wife).disposition.exhibitionism / 100)"
+        + " + 6 * (agent(other).affect.arousal / 100)"
+        + " + 4 * (dyad(wife, other).concealment / 100), 0, 44)";
+
     /// <param name="ExtraGate">A knowledge/state term the act adds to the shared precondition. The three EXHIBITIONISM
     /// COMPLETE variants use it for the husband's side of the display: the unaware variant reads his inattention, the
     /// pretends variant reads <c>hides-knows</c>, and the knows-she-does-not variant reads the coupling fact.</param>
@@ -99,6 +143,12 @@ public static class DisplayStoryletConverter
     /// beat's husband covert action as its perceiver.</param>
     /// <param name="Knowledge">The knowledge variant this act expresses, or null for the original display acts (which are
     /// all the "he is unaware" case: the Private <c>displayed</c> fact never reaches him).</param>
+    /// <param name="Register">EROTIC-ARC PHASE 3: the register this row names, or null for the pivot's base row. The
+    /// register is the row's OWN id suffix (<c>display.bend.unaware</c>) and the <c>what</c> its <c>displayed</c> fact
+    /// records, so a night's facts say HOW the display was given.</param>
+    /// <param name="Interest">The register's own interest expression (null: the family formula every base act uses). Its
+    /// top-weighted dimension must be disjoint from the base's and its sibling's — <c>SiblingInterestLintTests</c>.</param>
+    /// <param name="ExtraEffects">The register's own state delta, appended to the base act's effects.</param>
     internal sealed record DisplayActSpec(
         string Act,
         string Title,
@@ -109,12 +159,25 @@ public static class DisplayStoryletConverter
         IReadOnlyList<string> ExtraThemeTags,
         string? ExtraGate = null,
         bool HusbandSees = false,
-        string? Knowledge = null);
+        string? Knowledge = null,
+        string? Register = null,
+        string? Interest = null,
+        IReadOnlyList<string>? ExtraEffects = null);
 
     /// <summary>
-    /// The twelve acts: the nine chain acts plus the three knowledge variants (EXHIBITIONISM COMPLETE, 2026-11-23). The
-    /// order is the chain's documentary order (plain entry, deniable middle, unmistakable top), not a selection order:
-    /// eligibility is the committed facts, never the list position.
+    /// The pack entry id of a row below <c>display.</c>: the act, plus the register when the row is a register variant
+    /// (<c>kneel</c>, <c>kneel.unaware</c>). It is also the <c>what</c> the row's <c>displayed</c> fact records, so the
+    /// committed fact names the register.
+    /// </summary>
+    internal static string EntryIdOf(DisplayActSpec spec)
+        => spec.Register is null ? spec.Act : spec.Act + "." + spec.Register;
+
+    /// <summary>
+    /// The eighteen rows: the nine chain acts, the three knowledge variants (EXHIBITIONISM COMPLETE, 2026-11-23) and the
+    /// six opposed-register rows of the three pivot displays (EROTIC-ARC PHASE 3, 2026-12-02). A register row repeats its
+    /// base's <see cref="DisplayActSpec.Act"/>, so the pivot's guards and chain stage are shared. The order is the chain's
+    /// documentary order (plain entry, deniable middle, unmistakable top), not a selection order: eligibility is the
+    /// committed facts, never the list position.
     /// </summary>
     internal static readonly IReadOnlyList<DisplayActSpec> All =
     [
@@ -211,6 +274,95 @@ public static class DisplayStoryletConverter
             ExtraGate: "exists(fact('knows-she-does-not', {a: husband, b: wife}))",
             HusbandSees: true,
             Knowledge: "knows-she-does-not"),
+
+        // ── EROTIC-ARC PHASE 3 (2026-12-02): the OPPOSED REGISTERS of the three pivot displays. ───────────────────
+        // Same act, same deniability stage, same chain fact, same band, same sightline, same roles and tags: the row
+        // differs only in HOW she shows it — `unaware` (she does not register what she is giving him) and `daring` (she
+        // shows it to be seen). The top-weighted dims are disjoint from the base's (exhibitionism) and from each other's,
+        // and the pivot's repeat guards (Preconditions) close every row of the pivot once one of them has committed, so
+        // the three are alternatives for the same moment.
+
+        // The plain entry: she kneels. Unaware = the place she happens to be, not an offer.
+        new("kneel", "She kneels, not knowing what it gives him", Plain, Direct,
+            "She kneels near the other man because that is where the evening put her, and the neckline falls, the skirt "
+            + "settles, her knees part — a display she never registers giving. The register is unaware: her inattention, "
+            + "not her exhibitionism, is the reason.",
+            "The register is unaware: she kneels near him because that is where she happens to be, and her attention is "
+            + "somewhere else entirely — the conversation, her glass, the song — while the angle of her body gives the "
+            + "other man more than she knows. The page shows the display from his side and never lets her check it: she "
+            + "does not arrange herself, does not look to see whether he looked, and would be surprised to be told.",
+            [],
+            Register: "unaware",
+            Interest: UnawareInterest,
+            ExtraEffects: ["add(agent(wife).affect.arousal, 1)"]),
+
+        // The plain entry: she kneels. Daring = she kneels where he can look, and knows it.
+        new("kneel", "She kneels where he will look", Plain, Direct,
+            "She kneels near the other man and stays there, the neckline deliberately left as it is, so that he has to "
+            + "look. The register is daring: the display is aimed, and her thrill and self-regard are the reason.",
+            "The register is daring: she kneels near him and makes the angle a decision — the neckline left as it falls, "
+            + "the weight shifted onto the hip that shows the line of her thigh, the glance she gives him and does not "
+            + "take back. She knows he is looking, she wants him to, and she does not once pretend it was the way she "
+            + "knelt. No one touches anyone.",
+            [],
+            Register: "daring",
+            Interest: DaringInterest,
+            ExtraEffects: ["add(agent(wife).disposition.selfRegard, 1)"]),
+
+        // The deniable incident: she bends. Unaware = a bend that is only a bend, and the view is his.
+        new("bend", "She bends, and does not think of the view", Deniable, Incidental,
+            "She bends at the waist to reach something and her dress pulls up the back of her thighs — a view she gives "
+            + "him without noticing it. The register is unaware: the bend is real work, and her attention is on the thing "
+            + "she is picking up.",
+            "The register is unaware: she bends at the waist for a real reason — a glass, a dropped lighter, the thing "
+            + "that rolled under the table — and the dress pulls up the back of her thighs, and she does not think about "
+            + "it, or about who is behind her. Show the work, not the pose: her hand busy, her weight forward, her "
+            + "attention on the object; and show the view arrive on him with no help from her.",
+            [ExhibitionTag, "theme:public-facade"],
+            Register: "unaware",
+            Interest: UnawareInterest,
+            ExtraEffects: ["add(agent(wife).affect.arousal, 1)"]),
+
+        // The deniable incident: she bends. Daring = she bends to be seen, and holds it a beat.
+        new("bend", "She bends, and holds the view for him", Deniable, Incidental,
+            "She bends at the waist in front of the other man and stays down a beat longer than the thing she is picking "
+            + "up needs, her dress riding up the backs of her thighs. The register is daring: the bend is for him, and her "
+            + "thrill and self-regard are the reason.",
+            "The register is daring: she bends at the waist and holds it — the thing she is reaching for needs no more "
+            + "than a second, and she takes three, letting the dress ride and the line of her body be looked at. If he "
+            + "says nothing she does not rescue him from it, and if the room moves she is the last to straighten. The "
+            + "innocent reading is still available to her, and she is not the one who needs it.",
+            [ExhibitionTag, "theme:public-facade"],
+            Register: "daring",
+            Interest: DaringInterest,
+            ExtraEffects: ["add(agent(wife).disposition.selfRegard, 1)"]),
+
+        // The deniable incident: she shifts and her skirt rides. Unaware = it happens to her.
+        new("upskirt", "Her skirt rides up, and she does not notice", Deniable, Incidental,
+            "She shifts on the seat and her skirt rides up so that the other man can see between her legs, and she "
+            + "carries on talking. The register is unaware: she has not looked down, and the glimpse is his, not hers.",
+            "The register is unaware: she shifts on the seat, tucks one leg under her, leans forward for her drink — "
+            + "ordinary movements, made because she is comfortable — and the skirt rides up and stays up, and she does not "
+            + "look down and does not know. Show her talking, absorbed, at ease; show the glimpse arrive without her "
+            + "handing it over; and let only he notice.",
+            [ExhibitionTag, "theme:public-facade"],
+            Register: "unaware",
+            Interest: UnawareInterest,
+            ExtraEffects: ["add(agent(wife).affect.arousal, 1)"]),
+
+        // The deniable incident: she shifts and her skirt rides. Daring = she gives him the glimpse, and knows it.
+        new("upskirt", "She gives him the glimpse under her skirt", Deniable, Incidental,
+            "She shifts and lets her skirt ride up so that the other man can see between her legs, and does not put it "
+            + "back. The register is daring: the glimpse is a gift she knows she is making, and her thrill and self-regard "
+            + "are the reason.",
+            "The register is daring: she shifts in her seat and lets the skirt ride, then simply does not smooth it back "
+            + "— she opens her knees a finger's width and looks at him while she does it, and lets the conversation go on "
+            + "around the thing she has given him. If her husband turns towards her, the skirt is already flat again; the "
+            + "glimpse was for the man who saw it.",
+            [ExhibitionTag, "theme:public-facade"],
+            Register: "daring",
+            Interest: DaringInterest,
+            ExtraEffects: ["add(agent(wife).disposition.selfRegard, 1)"]),
     ];
 
     public static IReadOnlyList<ContentPackEntry> Convert()
@@ -277,8 +429,8 @@ public static class DisplayStoryletConverter
                 new StoryletRole(Husband, "true", true, 2),
             ],
             Preconditions: Preconditions(spec),
-            Interest:
-                "clamp(6 + 14 * (agent(wife).disposition.exhibitionism / 100)"
+            Interest: spec.Interest
+                ?? "clamp(6 + 14 * (agent(wife).disposition.exhibitionism / 100)"
                 + " + 10 * (agent(other).affect.arousal / 100)"
                 + " + 8 * (agent(other).need.attention / 100)"
                 + " + 6 * (dyad(wife, other).concealment / 100), 0, 44)",
@@ -304,14 +456,15 @@ public static class DisplayStoryletConverter
 
         return new ContentPackEntry(
             CatalogKinds.Storylet,
-            "display." + spec.Act,
+            "display." + EntryIdOf(spec),
             "Global",
             "Display: " + spec.Title,
             spec.Description,
             MigrationCommon.Source(new SourceItem(
                 "generated",
                 "DISPLAY-ACTS (operator request 2026-11-21)",
-                "exhibitionism focus act " + spec.Act)),
+                "exhibitionism focus act " + EntryIdOf(spec)
+                + (spec.Register is null ? string.Empty : "; EROTIC-ARC PHASE 3 register '" + spec.Register + "'"))),
             MigrationCommon.Serialize(payload));
     }
 
@@ -353,8 +506,14 @@ public static class DisplayStoryletConverter
             preconditions += " and " + spec.ExtraGate;
         }
 
-        // One showing of each act per session: the chain climbs instead of repeating the same display.
-        preconditions += $" and not exists(fact('{FactTypeId}', {{a: wife, b: other, what: '{spec.Act}'}}))";
+        // One showing of each display per session: the chain climbs instead of repeating the same display. EROTIC-ARC
+        // PHASE 3: the guards are the whole PIVOT's committed facts — the base act and its opposed registers — so a night
+        // plays one of them, never two, and the register rows are alternatives for the same moment rather than a ladder.
+        foreach (var sibling in All.Where(row => string.Equals(row.Act, spec.Act, StringComparison.Ordinal)))
+        {
+            preconditions += $" and not exists(fact('{FactTypeId}', {{a: wife, b: other, what: '{EntryIdOf(sibling)}'}}))";
+        }
+
         return preconditions;
     }
 
@@ -374,12 +533,18 @@ public static class DisplayStoryletConverter
 
         var effects = new List<string>(capacity)
         {
-            $"fact('{FactTypeId}', {{a: wife, b: other, what: '{spec.Act}', deniability: '{spec.Deniability}', "
+            $"fact('{FactTypeId}', {{a: wife, b: other, what: '{EntryIdOf(spec)}', deniability: '{spec.Deniability}', "
             + $"aim: '{spec.Aim}'}}, channel: 'Private')",
             "add(agent(wife).affect.thrill, 3)",
             "add(agent(wife).affect.arousal, 1)",
             "add(agent(other).affect.arousal, 2)",
         };
+
+        if (spec.ExtraEffects is not null)
+        {
+            // The register's own state delta: HOW the display was given is carried into the night beside it.
+            effects.AddRange(spec.ExtraEffects);
+        }
 
         if (spec.HusbandSees)
         {

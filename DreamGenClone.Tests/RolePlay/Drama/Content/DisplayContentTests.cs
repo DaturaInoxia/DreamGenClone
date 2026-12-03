@@ -15,17 +15,23 @@ public sealed class DisplayContentTests
     private static readonly string[] Acts =
     [
         "display.bend",
+        "display.bend.daring",
+        "display.bend.unaware",
         "display.down-blouse",
         "display.flash.ass",
         "display.flash.pussy",
         "display.flash.tits",
         "display.kneel",
+        "display.kneel.daring",
+        "display.kneel.unaware",
         "display.knows-she-does-not",
         "display.pretends",
         "display.reach-up",
         "display.self-touch",
         "display.unaware",
         "display.upskirt",
+        "display.upskirt.daring",
+        "display.upskirt.unaware",
     ];
 
     [Fact]
@@ -167,6 +173,50 @@ public sealed class DisplayContentTests
                 payload.Preconditions.Contains("(not sees(husband, wife) or hidden(wife))", StringComparison.Ordinal)
                 || payload.Preconditions.Contains("present(husband)", StringComparison.Ordinal),
                 $"{act}: no sightline clause");
+        }
+    }
+
+    /// <summary>
+    /// EROTIC-ARC PHASE 3 (2026-12-02): the three pivot displays' registers are ALTERNATIVES for the same moment, not a
+    /// ladder. Each pivot's base and its two register rows share the act's deniability stage and the whole pivot's
+    /// one-shot guards — the base refuses the registers' committed <c>displayed</c> facts and each register refuses the
+    /// base's and its sibling's — so at most one of the three can fire in a night. The registers are the same act, done
+    /// for a different reason: `unaware` (she did not register what she was showing) and `daring` (she showed it to be
+    /// seen).
+    /// </summary>
+    [Fact]
+    public void TheThreePivotDisplays_HaveOpposedRegistersThatAreAlternativesForTheSameMoment()
+    {
+        var storylets = Storylets();
+
+        foreach (var (pivot, stage) in new[]
+                 {
+                     ("display.kneel", "plain"),
+                     ("display.bend", "deniable"),
+                     ("display.upskirt", "deniable"),
+                 })
+        {
+            var members = new[] { pivot, pivot + ".unaware", pivot + ".daring" };
+
+            foreach (var id in members)
+            {
+                Assert.True(storylets.ContainsKey(id), $"no display register row '{id}'.");
+                // Same act, same chain stage: the register is HOW, never a different rung.
+                Assert.Equal(stage, Deniability(storylets[id]));
+
+                var preconditions = storylets[id].Preconditions;
+                foreach (var sibling in members)
+                {
+                    Assert.Contains(
+                        $"not exists(fact('displayed', {{a: wife, b: other, what: '{sibling["display.".Length..]}'}}))",
+                        preconditions,
+                        StringComparison.Ordinal);
+                }
+            }
+
+            // The contract names the register, so the page shows the reason and not only the act.
+            Assert.Contains("The register is unaware: ", string.Join(" ", storylets[pivot + ".unaware"].Contract.MustInclude), StringComparison.Ordinal);
+            Assert.Contains("The register is daring: ", string.Join(" ", storylets[pivot + ".daring"].Contract.MustInclude), StringComparison.Ordinal);
         }
     }
 

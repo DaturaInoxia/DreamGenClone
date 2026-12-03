@@ -173,6 +173,19 @@ public static class CompetitionActConverter
                 new FactArg("what", FactArgType.Text, true),
             ],
             "Extracted when one suitor deliberately outbids the other's move."),
+        new("rival-status",
+            "One suitor measured himself against the other",
+            "The two men took each other's measure with no woman in it: who stands where, who has the better story, who "
+            + "gives ground. `a` is the man who pushed, `b` the man who held. The record the next move reads. E2 "
+            + "(2026-12-01): the men interact INDEPENDENT of her.",
+            FactCategory.LoadBearing, FactObservability.Observable, OutcomeClass.Perception,
+            [
+                new FactArg("a", FactArgType.Agent, true),
+                new FactArg("b", FactArgType.Agent, true),
+                new FactArg("what", FactArgType.Text, true),
+            ],
+            "Extracted when the two suitors deal with each other directly - a status game, a measuring, a quiet "
+            + "one-upping with no woman in the exchange. Not a group scene with her."),
         new("rival-withdraw",
             "One suitor withdrew",
             "One man took himself out of the contest: stepped back, conceded, left them to it. `a` is the man who "
@@ -479,7 +492,9 @@ public static class CompetitionActConverter
             ThemeLive + " and present(wife) and present(other2) and together(wife, other2) and present(other)"
                 + " and " + NoChoice
                 + " and (exists(fact('rival-interrupt', {a: other, b: other2}))"
-                + " or exists(fact('rival-opportunity', {a: other, b: other2})))"
+                + " or exists(fact('rival-opportunity', {a: other, b: other2}))"
+                // E2 (2026-12-01): the men-only status exchange is also a reason to answer - the man measured reads it.
+                + " or exists(fact('rival-status', {a: other, b: other2})))"
                 + " and not exists(fact('rival-one-up', {a: other2, b: other}))",
             "clamp(12 + 22 * (agent(other2).drive.pursuit / 100)"
                 + " + 12 * (agent(other2).disposition.assertiveness / 100), 0, 48)",
@@ -522,11 +537,166 @@ public static class CompetitionActConverter
                 "her taking both men"],
             "Stop once he has withdrawn and the other man is left the field.",
             ["theme:competition", "content:rivalry", "agenda:pursue"]),
+        new("rival.status",
+            "One suitor measures himself against the other",
+            "The two of them end up dealing with each other with no woman in it: a story told a little too well, a "
+            + "glass refused, a question about the other's work that is not friendly. One pushes, the other holds. "
+            + "Neither of them is courting her in this beat.",
+            Other2, [Other2, Other], [Other],
+            ThemeLive + " and present(other) and present(other2) and together(other, other2)"
+                + " and not exists(fact('rival-withdraw', {a: other}))"
+                + " and not exists(fact('rival-status', {a: other2, b: other}))",
+            "clamp(10 + 20 * (agent(other2).disposition.assertiveness / 100)"
+                + " + 12 * (agent(other2).disposition.selfRegard / 100)"
+                + " + 8 * (agent(other2).affect.jealousy / 100), 0, 40)",
+            "agent(other2).disposition.assertiveness",
+            [
+                "fact('rival-status', {a: other2, b: other, what: 'measured'}, channel: 'Public')",
+                "add(agent(other2).affect.confidence, 2)",
+                "add(agent(other).affect.tension, 3)",
+            ],
+            "The two men deal with each other directly - no woman in the exchange, no contact, no group scene: one "
+            + "pushes at the other's standing and the other holds or gives ground. The thing is small and public "
+            + "enough that the room notices, and neither of them explains it.",
+            [.. NoGroupContact, "her in this exchange", "the two men touching each other", "a group scene",
+                "either man courting her in this beat"],
+            "Stop once the measure has been taken and one of them has given ground.",
+            ["theme:competition", "content:rivalry", "agenda:pursue"]),
     ];
+
+    // ── EROTIC-ARC PHASE 3 (2026-12-02): the opposed registers of the four pivots ──────────────────────────────────
+
+    /// <summary>
+    /// The opposed registers of the four competition/rivalry pivots (EROTIC-ARC-PLAN §4 Phase 3, §8 D1/D2, §9.1/§9.2).
+    /// <para>
+    /// Each pair is a REGISTER of its base act, not a new beat: the row is the base's <see cref="ActSpec"/> with its own id
+    /// (<c>compete.compare.confident</c>), its own interest over dims whose TOP weight is disjoint from the base's and its
+    /// sibling's, and one state delta. Everything else — the theme gate, the presence gate and the <c>compared</c> /
+    /// <c>kept-guessing</c> / <c>rival-one-up</c> / <c>rival-opportunity</c> committed record and one-shot guard, the roles,
+    /// the band, the tags and the must-not list — is the base's, so the row is the same beat at the same moment and the
+    /// base's existence guard closes whichever of the pivot fired: the rows are ALTERNATIVES, never a ladder. No new fact
+    /// type is written (every row writes its base's fact), so no downstream read changes.
+    /// </para>
+    /// </summary>
+    internal static readonly IReadOnlyList<ActSpec> Registers = BuildRegisters();
+
+    private static IReadOnlyList<ActSpec> BuildRegisters()
+    {
+        var byAct = Acts.ToDictionary(spec => spec.Act, StringComparer.Ordinal);
+        return
+        [
+            // ── compete.compare: the weighing raises her, or lands on her ───────────────────────────────────────────
+            Register(byAct["compete.compare"], "confident",
+                "Compare them, and like her own position in it",
+                "The confident register: the same comparison, the same two suitors one of them in the room, the same "
+                    + "committed `compared` record as the base — the weighing is an inventory, not a dilemma.",
+                "clamp(6 + 24 * (agent(wife).disposition.selfRegard / 100)"
+                    + " + 14 * (agent(wife).affect.arousal / 100), 0, 44)",
+                "add(agent(wife).affect.confidence, 2)",
+                "The register is confident: she weighs them and likes her own position in the weighing — the comparison "
+                    + "is not a dilemma but an inventory, and she is in no hurry to stop."),
+            Register(byAct["compete.compare"], "ashamed",
+                "Compare them, and hear herself doing it",
+                "The ashamed register: the same comparison, the same two suitors one of them in the room, the same "
+                    + "committed `compared` record as the base — the comparison costs her and she does it anyway.",
+                "clamp(6 + 24 * (agent(wife).affect.guilt / 100)"
+                    + " + 14 * (agent(wife).disposition.conscience / 100), 0, 44)",
+                "add(agent(wife).affect.guilt, 2)",
+                "The register is ashamed: she hears herself weighing two men and it lands on her — the comparison costs "
+                    + "her, and she does it anyway."),
+
+            // ── compete.keep-guessing: the game she enjoys, or the choice she cannot make ───────────────────────────
+            Register(byAct["compete.keep-guessing"], "enjoying",
+                "Keep them guessing, and enjoy it",
+                "The enjoying register: the same keeping-guessing, the same two suitors and no answer, the same committed "
+                    + "`kept-guessing` record as the base — the maybe is a game she likes playing.",
+                "clamp(6 + 24 * (agent(wife).affect.thrill / 100)"
+                    + " + 14 * (agent(wife).disposition.manipulativeness / 100), 0, 46)",
+                "add(agent(wife).affect.thrill, 2)",
+                "The register is enjoying: she keeps them guessing because the keeping is fun — the maybe is a game, and "
+                    + "she likes the way both men lean on it."),
+            Register(byAct["compete.keep-guessing"], "anxious",
+                "Keep them guessing, because choosing is unbearable",
+                "The anxious register: the same keeping-guessing, the same two suitors and no answer, the same committed "
+                    + "`kept-guessing` record as the base — the maybe is a stall, not a game.",
+                "clamp(6 + 24 * (agent(wife).affect.tension / 100)"
+                    + " + 14 * (agent(wife).disposition.conscience / 100), 0, 46)",
+                "add(agent(wife).affect.tension, 2)",
+                "The register is anxious: she keeps them guessing because choosing is unbearable — the maybe is a stall, "
+                    + "and the page shows her counting the cost of both answers."),
+
+            // ── rival.one-ups: he answers because the other is beneath him, or because he is losing ──────────────────
+            Register(byAct["rival.one-ups"], "scornful",
+                "Up the other man, and mean the dismissal",
+                "The scornful register: the same raised stakes, the same two suitors and the same committed `rival-one-up` "
+                    + "record as the base — he outbids because the other man is beneath him.",
+                "clamp(6 + 22 * (agent(other2).disposition.selfRegard / 100)"
+                    + " + 14 * (agent(other2).disposition.assertiveness / 100), 0, 48)",
+                "add(agent(other2).disposition.selfRegard, 1)",
+                "The register is scornful: he answers the other man because the other man is beneath him — the bigger "
+                    + "offer is delivered as a dismissal, and he does not need her to prefer him to know it."),
+            Register(byAct["rival.one-ups"], "desperate",
+                "Up the other man, because there is nothing left",
+                "The desperate register: the same raised stakes, the same two suitors and the same committed `rival-one-up` "
+                    + "record as the base — he outbids because he is losing.",
+                "clamp(6 + 22 * (agent(other2).affect.tension / 100)"
+                    + " + 14 * (agent(other2).affect.jealousy / 100), 0, 48)",
+                "add(agent(other2).affect.tension, 2)",
+                "The register is desperate: the raised stakes are the last thing he has — he outbids because he is "
+                    + "losing, and the page shows the calculation running out."),
+
+            // ── rival.opportunity: the planned move in the absence, or the impulse ───────────────────────────────────
+            Register(byAct["rival.opportunity"], "calculating",
+                "Move in the other man's absence, because it was planned",
+                "The calculating register: the same move while the other man is away, the same committed "
+                    + "`rival-opportunity` record as the base — what he says was chosen before the door closed.",
+                "clamp(6 + 22 * (agent(other2).disposition.manipulativeness / 100)"
+                    + " + 14 * (agent(other2).drive.pursuit / 100), 0, 46)",
+                "add(agent(other2).disposition.manipulativeness, 1)",
+                "The register is calculating: he waited for the absence and planned the move — what he says was chosen "
+                    + "before the door closed, and the page shows the choice."),
+            Register(byAct["rival.opportunity"], "impulsive",
+                "Move in the other man's absence, before deciding to",
+                "The impulsive register: the same move while the other man is away, the same committed "
+                    + "`rival-opportunity` record as the base — the move is appetite and chance, not a plan.",
+                "clamp(6 + 22 * (agent(other2).affect.arousal / 100)"
+                    + " + 14 * (agent(other2).affect.thrill / 100), 0, 46)",
+                "add(agent(other2).affect.arousal, 2)",
+                "The register is impulsive: the absence opens and he moves before he has decided to — the move is "
+                    + "appetite and chance, not a plan, and it shows in what he does not manage to say."),
+        ];
+    }
+
+    /// <summary>
+    /// One register row of a base act: the base's whole spec (theme/presence/one-shot gate, committed fact, roles, band,
+    /// tags, must-not list, stop condition and intention path) with a new id, its own interest, one register state delta
+    /// and a contract clause naming the register. Generated rows, per D1; the base act is never re-authored.
+    /// </summary>
+    private static ActSpec Register(
+        ActSpec baseSpec,
+        string register,
+        string title,
+        string description,
+        string interest,
+        string extraEffect,
+        string registerClause)
+        => baseSpec with
+        {
+            Act = baseSpec.Act + "." + register,
+            Title = title,
+            Description = description,
+            Interest = interest,
+            Effects = [.. baseSpec.Effects, extraEffect],
+            MustInclude = baseSpec.MustInclude + " " + registerClause,
+        };
 
     public static IReadOnlyList<ContentPackEntry> Convert()
     {
-        var entries = new List<ContentPackEntry>(Facts.Count + 1 + Acts.Count);
+        var acts = new List<ActSpec>(Acts.Count + Registers.Count);
+        acts.AddRange(Acts);
+        acts.AddRange(Registers);
+
+        var entries = new List<ContentPackEntry>(Facts.Count + 1 + acts.Count);
         foreach (var fact in Facts)
         {
             entries.Add(FactType(fact));
@@ -535,7 +705,7 @@ public static class CompetitionActConverter
         entries.Add(Spark());
 
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var spec in Acts)
+        foreach (var spec in acts)
         {
             if (!seen.Add(spec.Act))
             {

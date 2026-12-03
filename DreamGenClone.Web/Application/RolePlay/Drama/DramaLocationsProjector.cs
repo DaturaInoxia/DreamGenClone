@@ -62,66 +62,13 @@ public static class DramaLocationsProjector
         ArgumentNullException.ThrowIfNull(baseSetup);
         ArgumentNullException.ThrowIfNull(allAssets);
 
-        var byId = allAssets
-            .Where(asset => asset.Type == SceneAssetType.Location && !string.IsNullOrWhiteSpace(asset.Id))
-            .GroupBy(asset => asset.Id, StringComparer.Ordinal)
-            .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
-
-        var linkedIds = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var location in scenario.Locations)
-        {
-            if (string.IsNullOrWhiteSpace(location.LocationNodeId))
-            {
-                continue;
-            }
-
-            if (!byId.TryGetValue(location.LocationNodeId, out var node))
-            {
-                throw ConfigError(
-                    $"Scenario location '{location.Name ?? location.Id}' links node '{location.LocationNodeId}', "
-                    + "which is not a location asset; the Drama projection cannot place it.");
-            }
-
-            linkedIds.Add(node.Id);
-        }
-
-        // Include every descendant of a linked node: sub-spaces are part of the scenario's place even though they are
-        // not separately listed in Scenario.Locations.
-        var children = allAssets
-            .Where(asset => asset.Type == SceneAssetType.Location && !string.IsNullOrWhiteSpace(asset.ParentAssetId))
-            .GroupBy(asset => asset.ParentAssetId!, StringComparer.Ordinal)
-            .ToDictionary(group => group.Key, group => group.ToList(), StringComparer.Ordinal);
-
-        var queue = new Queue<string>(linkedIds);
-        while (queue.Count > 0)
-        {
-            var parentId = queue.Dequeue();
-            if (!children.TryGetValue(parentId, out var descendants))
-            {
-                continue;
-            }
-
-            foreach (var child in descendants)
-            {
-                if (linkedIds.Add(child.Id))
-                {
-                    queue.Enqueue(child.Id);
-                }
-            }
-        }
+        var collected = CollectScenarioNodes(scenario, allAssets);
+        var byId = collected.ById;
+        var nodes = collected.Nodes;
+        var nameCounts = collected.NameCounts;
 
         var projected = new List<LocationDefinition>();
         var idByNodeId = new Dictionary<string, string>(StringComparer.Ordinal);
-        var nodes = linkedIds
-            .Select(id => byId[id])
-            .Where(node => node.DramaInclude)
-            .OrderBy(node => node.SortOrder is int sort ? sort : int.MaxValue)
-            .ThenBy(node => node.Name, StringComparer.OrdinalIgnoreCase)
-            .ToList();
-        var nameCounts = nodes
-            .Select(node => node.Name.Trim())
-            .GroupBy(name => name, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(group => group.Key, group => group.Count(), StringComparer.OrdinalIgnoreCase);
 
         foreach (var node in nodes)
         {
@@ -275,11 +222,12 @@ public static class DramaLocationsProjector
 
         if (!string.IsNullOrWhiteSpace(baseSetup.OpeningLocationId)
             && !projected.Any(location =>
-                string.Equals(location.LegacyLocationId, baseSetup.OpeningLocationId, StringComparison.Ordinal)))
+                string.Equals(location.Id, baseSetup.OpeningLocationId, StringComparison.Ordinal)
+                || string.Equals(location.LegacyLocationId, baseSetup.OpeningLocationId, StringComparison.Ordinal)))
         {
             throw ConfigError(
-                $"The authored opening names legacy location '{baseSetup.OpeningLocationId}', and no projected "
-                + "location maps onto it through its scenario location id.");
+                $"The authored opening names location '{baseSetup.OpeningLocationId}', and no projected location has "
+                + "that Drama place id or maps onto it through its scenario location id.");
         }
 
         return baseSetup with { Locations = projected };
@@ -411,6 +359,122 @@ public static class DramaLocationsProjector
         var slug = builder.ToString().Trim('-');
         return slug.Length == 0 ? fallbackId : slug;
     }
+
+    /// <summary>
+    /// One place a scenario offers, as the editors list it: the Drama place id (what every other setup field uses), the
+    /// label to show, and the legacy scenario location id when the asset maps onto one. <see cref="LegacyLocationId"/> is
+    /// null for a place with no legacy row — a sub-room, or a place linked after the Asset Manager became the author.
+    /// </summary>
+    public sealed record DramaPlaceOption(string Id, string Label, string? LegacyLocationId);
+
+    /// <summary>
+    /// The scenario's places for an editor picker, WITHOUT the projection's content checks. An authoring form must list
+    /// the places it has while it is still being written: a place with no narrative description yet, or a start presence
+    /// that names a place the current asset set lost, has to stay visible and editable instead of failing the form. The
+    /// inclusion rule — linked nodes plus every descendant, <c>DramaInclude</c> only, authored sort order, the same ids
+    /// and labels — is the SAME rule <see cref="Project"/> applies, because both read <see cref="CollectScenarioNodes"/>.
+    /// </summary>
+    public static IReadOnlyList<DramaPlaceOption> ListPlaces(Scenario scenario, IReadOnlyList<SceneAsset> allAssets)
+    {
+        ArgumentNullException.ThrowIfNull(scenario);
+        ArgumentNullException.ThrowIfNull(allAssets);
+
+        var collected = CollectScenarioNodes(scenario, allAssets);
+        var places = new List<DramaPlaceOption>(collected.Nodes.Count);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var node in collected.Nodes)
+        {
+            var id = string.IsNullOrWhiteSpace(node.DramaLocationId)
+                ? Slug(node.Name, node.Id)
+                : node.DramaLocationId.Trim();
+            if (!seen.Add(id))
+            {
+                throw ConfigError(
+                    $"Drama location id '{id}' is used by more than one asset location; the ids must be unique.");
+            }
+
+            places.Add(new DramaPlaceOption(
+                id,
+                LabelFor(node, collected.ById, collected.NameCounts),
+                string.IsNullOrWhiteSpace(node.ScenarioLocationId) ? null : node.ScenarioLocationId));
+        }
+
+        return places;
+    }
+
+    /// <summary>
+    /// The scenario's location asset nodes: every node the scenario links plus every descendant, <c>DramaInclude</c>
+    /// only, in the authored sort order. One implementation shared by the session projection and the editors' place
+    /// list, so a picker can never offer a place the projection would not create.
+    /// </summary>
+    private static CollectedScenarioNodes CollectScenarioNodes(Scenario scenario, IReadOnlyList<SceneAsset> allAssets)
+    {
+        var byId = allAssets
+            .Where(asset => asset.Type == SceneAssetType.Location && !string.IsNullOrWhiteSpace(asset.Id))
+            .GroupBy(asset => asset.Id, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
+
+        var linkedIds = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var location in scenario.Locations)
+        {
+            if (string.IsNullOrWhiteSpace(location.LocationNodeId))
+            {
+                continue;
+            }
+
+            if (!byId.TryGetValue(location.LocationNodeId, out var node))
+            {
+                throw ConfigError(
+                    $"Scenario location '{location.Name ?? location.Id}' links node '{location.LocationNodeId}', "
+                    + "which is not a location asset; the Drama projection cannot place it.");
+            }
+
+            linkedIds.Add(node.Id);
+        }
+
+        // Include every descendant of a linked node: sub-spaces are part of the scenario's place even though they are
+        // not separately listed in Scenario.Locations.
+        var children = allAssets
+            .Where(asset => asset.Type == SceneAssetType.Location && !string.IsNullOrWhiteSpace(asset.ParentAssetId))
+            .GroupBy(asset => asset.ParentAssetId!, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.ToList(), StringComparer.Ordinal);
+
+        var queue = new Queue<string>(linkedIds);
+        while (queue.Count > 0)
+        {
+            var parentId = queue.Dequeue();
+            if (!children.TryGetValue(parentId, out var descendants))
+            {
+                continue;
+            }
+
+            foreach (var child in descendants)
+            {
+                if (linkedIds.Add(child.Id))
+                {
+                    queue.Enqueue(child.Id);
+                }
+            }
+        }
+
+        var nodes = linkedIds
+            .Select(id => byId[id])
+            .Where(node => node.DramaInclude)
+            .OrderBy(node => node.SortOrder is int sort ? sort : int.MaxValue)
+            .ThenBy(node => node.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        var nameCounts = nodes
+            .Select(node => node.Name.Trim())
+            .GroupBy(name => name, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(group => group.Key, group => group.Count(), StringComparer.OrdinalIgnoreCase);
+
+        return new CollectedScenarioNodes(nodes, byId, nameCounts);
+    }
+
+    private sealed record CollectedScenarioNodes(
+        List<SceneAsset> Nodes,
+        Dictionary<string, SceneAsset> ById,
+        Dictionary<string, int> NameCounts);
 
     private static DramaConfigurationException ConfigError(string message)
         => new("DRAMA-CFG-002", message);

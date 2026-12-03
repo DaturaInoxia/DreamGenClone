@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using DreamGenClone.Application.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
@@ -262,7 +262,9 @@ public sealed class PacingAcceptanceTests
                 new Character { Id = DeanAgent, Name = "Dean" },
                 new Character { Id = SamAgent, Name = "Sam" },
                 new Character { Id = KenAgent, Name = "Ken", IsPersona = true },
-            ],
+            
+                
+                new Character { Id = "28d673b0-88ce-4932-a99e-65c5b4957412", Name = "Sam" },],
         };
         var options = await DramaSessionCreation.LoadOptionsAsync(db.Catalog, scenario);
         var setup = await DramaSessionCreation.LoadActiveSetupAsync(db.Catalog, options.ScenarioId);

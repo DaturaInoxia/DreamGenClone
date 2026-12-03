@@ -1049,7 +1049,8 @@ public sealed partial class DramaStepOrchestrator
             head.StepIndex,
             maritalRoomRisk,
             sceneCondition,
-            sceneSituation);
+            sceneSituation,
+            clockStart);
 
         // D-142 (spec v2 §9): THE ACT RECORD is written at the COMMIT, not here (see stage 10), because it follows the
         // RUNG: an act's `intimacy-step` is withheld when the prose did not earn it (D-122 change 4), and a record written
@@ -1093,7 +1094,7 @@ public sealed partial class DramaStepOrchestrator
             ? ClaimModes.Compute(ClaimModeReadings(driftState, bindings, catalog.Setup.Arrangement))
             : null;
 
-        // D-064 part 5: her state in words, for the writer. Computed from the drift state the beat is being planned against, so
+        // D-064 part 5 (D-137: named, each in its own voice): the bound agents' state in words, for the writer. Computed from the drift state the beat is being planned against, so
         // what the prompt says is what the gate and the effects read.
         var moodNotes = AffectMoodNotes(driftState, bindings);
 
@@ -2410,8 +2411,29 @@ public sealed partial class DramaStepOrchestrator
             isClosing,
             plan.Brief,
             presetNotes,
-            // D-064 part 5: her state in words (AffectMood). Empty for a caller with no state to describe.
-            moodNotes));
+            // D-064 part 5 (D-137): each bound agent's state in words, named and voiced (AffectMood). Empty for a caller with no state to describe.
+            moodNotes,
+            // D-124/D-090 (C3): the husband's current stance, named, when he is in the scene.
+            StanceNote(state, present)));
+    }
+
+    /// <summary>
+    /// D-124 / D-090 (C3): the husband's stance line for the scene prompt, or null when he is not among the present agents
+    /// (his state governs what the writer stages; a man who is not in the room has nothing to stage here). The wording is
+    /// <see cref="HusbandStance.Note"/> so the prompt and the claim planner read one state.
+    /// </summary>
+    private static string? StanceNote(DramaState state, IReadOnlyList<PresentAgent> present)
+    {
+        foreach (var person in present)
+        {
+            if (state.Agents.TryGetValue(person.AgentId, out var agent)
+                && string.Equals(agent.Role, DramaRoles.Husband, StringComparison.Ordinal))
+            {
+                return HusbandStance.Note(agent.DisplayName, HusbandStance.Current(state.Facts));
+            }
+        }
+
+        return null;
     }
 
     /// <summary>The fact types only the escalation families may write: a prose-originated rung or finish is a bypass.</summary>
@@ -2684,7 +2706,8 @@ public sealed partial class DramaStepOrchestrator
         int headStepIndex,
         bool maritalRoomRisk = false,
         string? themeCondition = null,
-        ActSituation? situation = null)
+        ActSituation? situation = null,
+        int clockMinute = 0)
     {
         var place = catalog.Setup.Locations.FirstOrDefault(location =>
             string.Equals(location.Id, sceneLocation, StringComparison.Ordinal));
@@ -2786,9 +2809,36 @@ public sealed partial class DramaStepOrchestrator
             pair.OpenedAtStepIndex,
             MaritalRoomRisk: maritalRoomRisk,
             ThemeCondition: themeCondition,
-            Situation: situation);
+            Situation: situation,
+            // D-157: no scene open + this beat writes a rung (or is a finish) = the beat OPENS the encounter.
+            OpensScene: !pair.IsOpen && OpensEncounter(storylet),
+            // D-158: the plan's own clock, so the brief can say how long ago the last encounter ended.
+            ClockMinute: clockMinute);
 
         return SceneBriefBuilder.Build(frame);
+    }
+
+    /// <summary>
+    /// D-157 (2026-12-01): does this beat start an encounter? True for a finish beat and for any beat whose effects write
+    /// an <c>intimacy-step</c> — the same test the selector's ladder gate uses, so the brief and the gate cannot disagree
+    /// about what counts as an escalation beat.
+    /// </summary>
+    private static bool OpensEncounter(StoryletEntry storylet)
+    {
+        if (storylet.Payload.Tags.Contains("finish", StringComparer.Ordinal))
+        {
+            return true;
+        }
+
+        foreach (var effect in storylet.Payload.Effects)
+        {
+            if (effect.Contains("intimacy-step", StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -3797,18 +3847,16 @@ public sealed partial class DramaStepOrchestrator
         decimal Read(AgentRuntime? agent, string dimension)
             => agent is not null && agent.Dims.TryGetValue(dimension, out var value) ? value : 0m;
 
-        var stance = "unaware";
-        foreach (var fact in state.Facts)
-        {
-            if (string.Equals(fact.FactTypeId, "husband-stance", StringComparison.Ordinal)
-                && fact.Args.TryGetValue("stance", out var recorded)
-                && recorded is string tag)
-            {
-                stance = tag;
-            }
-        }
+        // D-124/D-090 (C3): one reader for the stance (newest-wins, unaware until something is recorded), shared with the
+        // prompt's state line and the commit guard.
+        var stance = HusbandStance.Current(state.Facts);
 
-        var themes = state.Facts.Any(fact => fact.FactTypeId.StartsWith("theme.", StringComparison.Ordinal));
+        // D-154 (2026-12-01): the live-theme flags read the journal's own vocabulary through the one reader
+        // (ClaimModes.ThemeLive). The previous reading scanned fact ids for the prefix "theme." - with a dot - which the
+        // engine's hyphenated "theme-ignited" can never match, so a live stag-vixen theme lifted the include mode by
+        // nothing (session 882f9755, step 6: the sanctioned night planned her refusal).
+        var facadeThemeLive = ClaimModes.ThemeLive(state.Facts, "public-facade");
+        var stagThemeLive = ClaimModes.ThemeLive(state.Facts, "stag-vixen");
         _ = husband;
         return new ClaimModeInput(
             Conscience: Read(wife, "disposition.conscience"),
@@ -3818,27 +3866,20 @@ public sealed partial class DramaStepOrchestrator
             Exhibitionism: Read(wife, "disposition.exhibitionism"),
             Libido: Read(wife, "sex.libido"),
             Arrangement: arrangement,
-            FacadeThemeLive: themes,
-            StagThemeLive: themes,
+            FacadeThemeLive: facadeThemeLive,
+            StagThemeLive: stagThemeLive,
             HusbandWatches: string.Equals(stance, "watches", StringComparison.Ordinal),
             HusbandJoins: string.Equals(stance, "joins", StringComparison.Ordinal));
     }
-    /// <summary>D-064 part 5: each bound principal's state in one line (AffectMood), for the prompt.</summary>
+    /// <summary>
+    /// D-064 part 5: each bound principal's state in one NAMED line (AffectMood), for the prompt. D-137: the voice and the
+    /// attribution are AffectMood's job, so this is only the bound-agent selection (the prompt never describes somebody the
+    /// beat did not bind).
+    /// </summary>
     private static IReadOnlyDictionary<string, string> AffectMoodNotes(
         DramaState state,
         IReadOnlyDictionary<string, string> bindings)
-    {
-        var notes = new SortedDictionary<string, string>(StringComparer.Ordinal);
-        foreach (var agentId in bindings.Values.Distinct(StringComparer.Ordinal))
-        {
-            if (state.Agents.TryGetValue(agentId, out var agent))
-            {
-                notes[agentId] = AffectMood.Sentence(agent);
-            }
-        }
-
-        return notes;
-    }
+        => AffectMood.Notes(state, bindings);
 
     /// <summary>Each agent's committed location, for the place-agreement check.</summary>
     private static IReadOnlyDictionary<string, string?> CommittedLocations(DramaState state)

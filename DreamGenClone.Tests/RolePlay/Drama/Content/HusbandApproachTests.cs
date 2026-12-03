@@ -280,13 +280,19 @@ public sealed class HusbandApproachTests
             Assert.True(last.Status == DramaStepStatus.Committed, $"{last.FailureCode}: {last.FailureMessage}");
         }
 
-        var warning = Assert.Single(harness.Sink.Events, record => record.EventKind == "DramaCastIsolated");
+        // E1 (2026-12-01): with two other men a second isolated principal can warn in the same step; the claim here is
+        // about the HUSBAND, so the assertion is on his event, not on "the only event".
+        var warning = Assert.Single(
+            harness.Sink.Events.Where(record => record.EventKind == "DramaCastIsolated"),
+            record => record.MetadataJson!.Contains(KenAgent, StringComparison.Ordinal));
         Assert.Equal("Warning", warning.Severity);
         Assert.Equal(last.StepId, warning.CorrelationId);
         using (var metadata = JsonDocument.Parse(warning.MetadataJson))
         {
             var agents = metadata.RootElement.GetProperty("agents").EnumerateArray().ToList();
-            var agent = Assert.Single(agents);
+            // E1 (2026-12-01): the Party now has TWO other men, so a man can be isolated too; this beat is about the
+            // HUSBAND, so the assertion names his entry instead of requiring him to be the only one.
+            var agent = Assert.Single(agents, entry => entry.GetProperty("agentId").GetString() == KenAgent);
             Assert.Equal(KenAgent, agent.GetProperty("agentId").GetString());
             Assert.Equal("Ken", agent.GetProperty("displayName").GetString());
             Assert.Equal("hallway", agent.GetProperty("locationId").GetString());
@@ -309,7 +315,8 @@ public sealed class HusbandApproachTests
             .GetProperty("deviations")
             .EnumerateArray()
             .Single(candidate => candidate.GetProperty("evidence").GetString()!
-                .StartsWith("castIsolated:", StringComparison.Ordinal));
+                .StartsWith("castIsolated:", StringComparison.Ordinal)
+                && string.Equals(candidate.GetProperty("agentId").GetString(), KenAgent, StringComparison.Ordinal));
         Assert.Equal(KenAgent, deviation.GetProperty("agentId").GetString());
         Assert.Equal(nameof(VerificationClass.Presence), deviation.GetProperty("class").GetString());
         Assert.Equal(nameof(VerifierAction.AcceptWithDeviation), deviation.GetProperty("policy").GetString());
@@ -342,7 +349,10 @@ public sealed class HusbandApproachTests
             Assert.True(idle.Status == DramaStepStatus.Committed, $"{idle.FailureCode}: {idle.FailureMessage}");
         }
 
-        Assert.Empty(harness.Sink.Events.Where(record => record.EventKind == "DramaCastIsolated"));
+        // E1 (2026-12-01): Sam may still be isolated in another room; the claim is about the HUSBAND, who rejoined her.
+        Assert.DoesNotContain(
+            harness.Sink.Events.Where(record => record.EventKind == "DramaCastIsolated"),
+            record => record.MetadataJson!.Contains(KenAgent, StringComparison.Ordinal));
         var state = await harness.Replayer.ReplayToAsync(live.SessionId, 6);
         Assert.Equal("kitchen", state.State.Agents[KenAgent].LocationId);
         Assert.Equal("kitchen", state.State.Agents[BeckyAgent].LocationId);
@@ -376,6 +386,7 @@ public sealed class HusbandApproachTests
         var seeder = new DramaContentSeeder(
             db.Catalog, db.PackState, db.PersistenceOptions, NullLogger<DramaContentSeeder>.Instance);
         await seeder.SeedAsync(packDirectory);
+        await PartySetupFixture.SeedPlacesAsync(db, ScenarioId);
         return db;
     }
 
@@ -424,7 +435,9 @@ public sealed class HusbandApproachTests
                 new Character { Id = BeckyAgent, Name = "Becky" },
                 new Character { Id = DeanAgent, Name = "Dean" },
                 new Character { Id = KenAgent, Name = "Ken", IsPersona = true },
-            ],
+            
+                
+                new Character { Id = "28d673b0-88ce-4932-a99e-65c5b4957412", Name = "Sam" },],
         };
         var options = await DramaSessionCreation.LoadOptionsAsync(db.Catalog, scenario);
         var settings = DramaSessionCreation.BuildSettings(

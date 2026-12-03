@@ -25,8 +25,8 @@ same pass.
 | `NEEDS-A-NIGHT-MATRIX.md` | the 16 items that can only be proven by a night (setup / observe / pass) |
 | `D122-ACT-CHAIN-HANDOFF.md` | the act-chain implementation brief (ceiling, register, rung, ladder) |
 | `D123-ACTS-HANDOFF.md` | the act-detail / bodies brief (mechanics, `BODIES IN THIS SCENE`, stop point) |
-| `F-003-preset-rendering.md` | the husband preset / noticing / stance analysis |
-| `F-014-role-state-asymmetry.md` | the wife-only state asymmetry |
+| `docs/drama-code-analysis/findings/F-003-preset-rendering.md` | the husband preset / noticing / stance analysis |
+| `docs/drama-code-analysis/findings/F-014-role-state-asymmetry.md` | the wife-only state asymmetry |
 | `VERIFICATION-LOG.md` | every verification, searchable by item |
 | `SESSION-45bbdd2b-PASS6.md`, `SESSION-a0be8977-PASS4.md` | beat-by-beat prose analyses of two nights |
 | `THEME-MODEL.md`, `OM-FAMILY-DESIGN.md`, `TIME-SYSTEM-DESIGN.md`, `D064-AFFECT-EROSION-HANDOFF.md`, `D063-*` | design references |

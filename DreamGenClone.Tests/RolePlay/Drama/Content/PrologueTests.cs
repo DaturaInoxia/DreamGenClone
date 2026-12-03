@@ -323,6 +323,34 @@ public sealed class PrologueTests
     }
 
     [Fact]
+    public void Prologue_OpeningThatNamesAPlaceId_UsesThatPlace()
+    {
+        // The editor stores the Drama place id: the same id start presence, activities and every location check use.
+        // A setup authored that way must open there, not at the first principal's start (the garden here), and it must
+        // not need a legacy id to resolve.
+        var setup = Setup(
+            presence:
+            [
+                new Presence(BeckyAgent, "garden"),
+                new Presence(KenAgent, "guest-room"),
+                new Presence(DeanAgent, "guest-room"),
+            ],
+            couples: [new CoupleDefinition(KenAgent, DeanAgent, new PresetOptions([new PresetOption("marriage.warm", 1m)]), null)],
+            locations:
+            [
+                new LocationDefinition("garden", "Garden", "legacy-garden", 90m, [], "The garden."),
+                new LocationDefinition("guest-room", "Guest room", "legacy-guest-room", 70m, [], "The room they are staying in."),
+            ],
+            openingLocationId: "guest-room");
+
+        var prologue = PrologueBuilder.Build(setup, Definitions());
+
+        Assert.Equal("guest-room", prologue.LocationId);
+        Assert.Contains(prologue.Cast, character => string.Equals(character.AgentId, KenAgent, StringComparison.Ordinal));
+        Assert.DoesNotContain(prologue.Cast, character => string.Equals(character.AgentId, BeckyAgent, StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Prologue_OpeningThatNamesALocationNoSetupLocationMaps_IsDramaConfiguration002()
     {
         var setup = Setup(openingLocationId: "legacy-missing");
@@ -549,8 +577,10 @@ public sealed class PrologueTests
             PayloadSchemaValidator.Validate(entry.Kind, entry.EntryId, entry.PayloadJson));
 
         Assert.Equal(TempoMode.Scene, tempo.Mode);
-        Assert.Equal(550, tempo.WordTarget.Min);
-        Assert.Equal(800, tempo.WordTarget.Max);
+        // Raised with the prologue's own tempo (PrologueBuilder.Tempo, 750-1250); the old 550-800 pin was the pre-raise
+        // value and is what the "raised" in this test's name refers to.
+        Assert.Equal(750, tempo.WordTarget.Min);
+        Assert.Equal(1250, tempo.WordTarget.Max);
     }
 
     [Fact]
@@ -637,6 +667,7 @@ public sealed class PrologueTests
         var seeder = new DramaContentSeeder(
             db.Catalog, db.PackState, db.PersistenceOptions, NullLogger<DramaContentSeeder>.Instance);
         await seeder.SeedAsync(packDirectory);
+        await PartySetupFixture.SeedPlacesAsync(db, ScenarioId);
 
         var scenario = new Scenario
         {
@@ -646,7 +677,9 @@ public sealed class PrologueTests
                 new Character { Id = BeckyAgent, Name = "Becky" },
                 new Character { Id = DeanAgent, Name = "Dean" },
                 new Character { Id = KenAgent, Name = "Ken", IsPersona = true },
-            ],
+            
+                
+                new Character { Id = "28d673b0-88ce-4932-a99e-65c5b4957412", Name = "Sam" },],
         };
         var options = await DramaSessionCreation.LoadOptionsAsync(db.Catalog, scenario);
         var settings = DramaSessionCreation.BuildSettings(

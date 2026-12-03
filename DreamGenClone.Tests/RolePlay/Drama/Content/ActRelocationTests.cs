@@ -1,6 +1,7 @@
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Infrastructure.RolePlay.Drama.Catalog;
+using DreamGenClone.Infrastructure.RolePlay.Drama.Migration;
 using DreamGenClone.Tests.Architecture;
 
 namespace DreamGenClone.Tests.RolePlay.Drama.Content;
@@ -58,17 +59,50 @@ public sealed class ActRelocationTests
     {
         foreach (var id in new[]
                  {
-                     "act.bare-skin", "act.breast", "act.grind.clothed", "act.grind.naked", "act.touch.clothed",
+                     "act.bare-skin", "act.breast", "act.grind.through-cloth", "act.grind.bare", "act.touch.clothed",
                      "act.undress",
+                     // EROTIC-ARC PHASE 3 (2026-12-02): every register variant of a warm-up keeps the base's warm-up
+                     // shape (no window arm, no relocation), so the same rule is asserted for all of them.
+                     "act.kiss.hesitant", "act.kiss.hungry", "act.kiss.performative",
+                     "act.grind.through-cloth.hesitant", "act.grind.through-cloth.hungry", "act.grind.through-cloth.performative",
+                     "act.grind.bare.hesitant", "act.grind.bare.hungry", "act.grind.bare.performative",
                  })
         {
             Assert.True(Acts.ContainsKey(id), $"missing act {id}");
             Assert.Null(Acts[id].Relocation);
         }
 
-        foreach (var id in new[] { "act.manual.him", "act.manual.her", "act.oral.him", "act.penetrative.missionary" })
+        foreach (var id in new[]
+                 {
+                     "act.manual.him", "act.manual.her", "act.oral.him", "act.penetrative.missionary",
+                     // EROTIC-ARC PHASE 3: the penetrative registers keep the base's declared private destination.
+                     "act.penetrative.ride.hesitant", "act.penetrative.ride.hungry", "act.penetrative.ride.performative",
+                     "act.penetrative.missionary.hesitant", "act.penetrative.missionary.hungry",
+                     "act.penetrative.missionary.performative",
+                     "act.penetrative.behind.hesitant", "act.penetrative.behind.hungry", "act.penetrative.behind.performative",
+                 })
         {
             Assert.NotNull(Acts[id].Relocation);
+        }
+    }
+
+    /// <summary>
+    /// EROTIC-ARC PHASE 3, final batch (2026-12-02): every register variant of the WHOLE ladder keeps its base's
+    /// destination policy — a warm-up variant still stays in the room, and a private act's variant still declares
+    /// <c>private-if-needed</c>. Derived from the converter's own table, so the rule cannot fall behind the rows.
+    /// </summary>
+    [Fact]
+    public void EveryRegisterVariant_KeepsItsBasesDestinationPolicy()
+    {
+        foreach (var baseAct in ActRegisterConverter.AllBaseActs)
+        {
+            var baseRelocation = Acts[baseAct.Id].Relocation;
+            foreach (var register in ActRegisterConverter.RegisterSpecs)
+            {
+                var id = ActRegisterConverter.EntryIdOf(baseAct, register);
+                Assert.True(Acts.ContainsKey(id), $"missing act register variant {id}");
+                Assert.Equal(baseRelocation, Acts[id].Relocation);
+            }
         }
     }
 

@@ -271,7 +271,7 @@ public sealed class DramaExtractionClient : IDramaExtractionClient
                 request,
                 resolved,
                 AdjudicationPromptTemplate.SystemPrompt,
-                AdjudicationPromptTemplate.BuildUserPrompt(fact, readerText),
+                AdjudicationPromptTemplate.BuildUserPrompt(fact, RequireFactType(request.FactTypes, fact), readerText),
                 AdjudicationPurpose,
                 1,
                 cancellationToken);
@@ -312,6 +312,30 @@ public sealed class DramaExtractionClient : IDramaExtractionClient
         => string.Equals(fact.Provenance, FactProvenance.Operator, StringComparison.Ordinal)
             ? "operator extraction"
             : "prose extraction";
+
+    /// <summary>
+    /// D-160 T0.1 (2026-12-02): the adjudicator now receives the claimed fact type's own definition, so it can tell a
+    /// commitment ("A future was promised") from an event. The type is pinned in the step's catalog; a claim naming one
+    /// that is not is a configuration fault and fails by name rather than being judged blind.
+    /// </summary>
+    private static FactTypeEntry RequireFactType(IReadOnlyList<FactTypeEntry> factTypes, ExtractedFact fact)
+    {
+        ArgumentNullException.ThrowIfNull(factTypes);
+        ArgumentNullException.ThrowIfNull(fact);
+
+        foreach (var entry in factTypes)
+        {
+            if (string.Equals(entry.Id, fact.FactTypeId, StringComparison.Ordinal))
+            {
+                return entry;
+            }
+        }
+
+        throw new DramaConfigurationException(
+            "DRAMA-CFG-002",
+            $"Kind='FactType', EntryId='{fact.FactTypeId}': the adjudication call cannot judge a claim whose type is "
+            + "not in the step's pinned catalog.");
+    }
 
     /// <summary>
     /// B8 (2026-11-28): the QUALITATIVE fact kinds an adjudicator refusal may not lose. These describe what the prose plainly

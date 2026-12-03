@@ -1,0 +1,167 @@
+## STYLE
+Perspective: third | Tense: past
+Directives: Favor atmosphere, tension, and sensory detail over speed. Let desire accumulate before anything explicit happens. | Stay inside this character's perceptions, thoughts, feelings, and physical sensations. Show, don't tell. | Advance the scene forward. Move between locations, escalate the dynamic — drive the story toward its next beat.
+
+## INTENSITY
+Rung 2 (Suggestive): scene=Express desire through playful flirting, suggestive subtext, and charged interactions. Physical intimacy includes lingering touches, casual proximity, and brief kisses. Convey attraction through innuendo, teasing dialogue, and longing glances. Maintain romantic/erotic tension through body language and subtext rather than explicit activity.; tone=Flirtatious and suggestive. Light but electric.; focus=The thrill of the unspoken. Lingering glances, charged proximity, the anticipation of what might happen.; heat=Suggestive only. Flirtation, teasing dialogue, casual touch, brief kisses. Maintain erotic tension through subtext — no explicit physical content.
+
+## STOP
+Step 6 at tempo tempo.steady
+Stop condition: Stop when the moment has passed.
+
+## RESOLVED OUTCOME
+Resolved outcome: check 'beat' took branch 'lands' (not 'falls-flat').
+This branch lands: render the attempt succeeding.
+Resolved branch must show: Dean asks Becky; the disclosure is actually made to Becky and heard.
+
+## SCENE
+Becky stood at the edge of the patio with Ken at her shoulder, the cold coming up through the flagstones, when the back door opened and Dean came out of the house with his jacket back on and his hands empty.
+
+He crossed the patio without hurrying, past the cigarette voices at the far end, and stopped in front of her. "I've been walking around the house for ten minutes trying to find a way to say this that sounds like something else," Dean said. "There isn't one. So I'll say it plainly. Do you want to come upstairs with me tonight?"
+
+Ken's hands stayed in his pockets. The music came through the glass, muffled, and the cigarette voices at the far end of the patio carried on.
+
+Becky's arms crossed over her chest and she took a step back, one flagstone, and her heel caught the edge and she steadied herself. "No," Becky said. "Dean. No."
+
+"All right," Dean said, and he did not move and he did not look away.
+
+"Don't do that," Becky said. "Don't stand there being gracious about it. You asked me in front of my husband."
+
+"I asked you in front of your husband because I wasn't going to ask you behind him," Dean said. "That's the only way I know how to do it."
+
+"Then you should know better than to do it at all," Becky said, and her voice came out higher than it had been, and she pressed her lips together and breathed out through her nose. "I'm not—" She stopped. She looked at Ken, quick, and then back at Dean. "I don't decide things like that on my own. That's not who I am. And I'm not going to stand on somebody's patio at half past eight and let a night decide it for me."
+
+"Nobody's deciding for you," Dean said. "I asked. You answered."
+
+"I answered," Becky said. "And now I have to go back inside and be at breakfast tomorrow with all of them, and you'll be there, and I'll know what you asked me and you'll know what I said." She uncrossed her arms and put her hands in her coat pockets. "I'm not angry. I want to be angry and I'm not, and that's the worst of it."
+
+Dean nodded once. "I'll take the worst of it," Dean said.
+
+Ken took his hands out of his pockets. "Dean," Ken said.
+
+Dean turned his head. "Ken," Dean said.
+
+"Ask me," Ken said. "While you're at it. You asked her. Ask me."
+
+Dean looked at him for a moment, the cold on his face, and then he said, "All right. Ken. Are you all right with me asking your wife to come upstairs?"
+
+"No," Ken said. "I'm not. But I'm glad you asked me to my face instead of around me."
+
+"Then that's the answer I get," Dean said, and he put his hand out, and Ken looked at it and then shook it, once, hard, and let go.
+
+Becky watched the two hands meet and part. "I'm going inside," Becky said. "I'm cold and I'm going inside, and I'm going to get a drink, and the two of you can stand out here in the dark and be men about it."
+
+She went past them both to the door and pulled it open and the noise of the party came out at them in a warm wave, and she stepped through it and let it close behind her.
+
+Dean stood with his hands at his sides. "That went about as well as I expected," Dean said.
+
+Ken looked at the lit windows. "She said no," Ken said.
+
+"She said no," Dean said.
+
+## PLACE
+Location: living-room
+Place: Living and Dining Room
+The front of the house is one open room: a long dining table pushed to one side, two couches around a fireplace, and a wide front window with the drive beyond. The party is loudest here. The kitchen is through a doorway at the back; the stairs and the back hall are off the entry.
+
+## PRESENT
+- Becky (wife)
+- Dean (other)
+- Ken (husband)
+- Priya (background)
+- Dana (background)
+- Graham (background)
+
+## MOMENT
+POSITION a9e0782a-137e-4016-8e9c-d99fdc16a94e
+PUBLIC: Becky stood at the edge of the patio with Ken at her shoulder, the cold coming up through the flagstones, when the back door opened and Dean came out of the house with his jacket back on and his hands empty.
+
+He crossed the patio without hurrying, past the cigarette voices at the far end, and stopped in front of her. "I've been walking around the house for ten minutes trying to find a way to say this that sounds like something else," Dean said. "There isn't one. So I'll say it plainly. Do you want to come upstairs with me tonight?"
+
+Ken's hands stayed in his pockets. The music came through the glass, muffled, and the cigarette voices at the far end of the patio carried on.
+
+Becky's arms crossed over her chest and she took a step back, one flagstone, and her heel caught the edge and she steadied herself. "No," Becky said. "Dean. No."
+
+"All right," Dean said, and he did not move and he did not look away.
+
+"Don't do that," Becky said. "Don't stand there being gracious about it. You asked me in front of my husband."
+
+"I asked you in front of your husband because I wasn't going to ask you behind him," Dean said. "That's the only way I know how to do it."
+
+"Then you should know better than to do it at all," Becky said, and her voice came out higher than it had been, and she pressed her lips together and breathed out through her nose. "I'm not—" She stopped. She looked at Ken, quick, and then back at Dean. "I don't decide things like that on my own. That's not who I am. And I'm not going to stand on somebody's patio at half past eight and let a night decide it for me."
+
+"Nobody's deciding for you," Dean said. "I asked. You answered."
+
+"I answered," Becky said. "And now I have to go back inside and be at breakfast tomorrow with all of them, and you'll be there, and I'll know what you asked me and you'll know what I said." She uncrossed her arms and put her hands in her coat pockets. "I'm not angry. I want to be angry and I'm not, and that's the worst of it."
+
+Dean nodded once. "I'll take the worst of it," Dean said.
+
+Ken took his hands out of his pockets. "Dean," Ken said.
+
+Dean turned his head. "Ken," Dean said.
+
+"Ask me," Ken said. "While you're at it. You asked her. Ask me."
+
+Dean looked at him for a moment, the cold on his face, and then he said, "All right. Ken. Are you all right with me asking your wife to come upstairs?"
+
+"No," Ken said. "I'm not. But I'm glad you asked me to my face instead of around me."
+
+"Then that's the answer I get," Dean said, and he put his hand out, and Ken looked at it and then shook it, once, hard, and let go.
+
+Becky watched the two hands meet and part. "I'm going inside," Becky said. "I'm cold and I'm going inside, and I'm going to get a drink, and the two of you can stand out here in the dark and be men about it."
+
+She went past them both to the door and pulled it open and the noise of the party came out at them in a warm wave, and she stepped through it and let it close behind her.
+
+Dean stood with his hands at his sides. "That went about as well as I expected," Dean said.
+
+Ken looked at the lit windows. "She said no," Ken said.
+
+"She said no," Dean said.
+PRIVATE: She said no, and she meant it, and I am still standing here with the shape of her answer in my mouth. I want her to have wanted it — that is the ugly truth of me — but I asked plainly and I will not chase her through her own house for it.
+POSITION 4a3e7417-119a-4a86-a1b0-2284f9032d0b
+PUBLIC: Becky stood at the edge of the patio with Ken at her shoulder, the cold coming up through the flagstones, when the back door opened and Dean came out of the house with his jacket back on and his hands empty.
+
+He crossed the patio without hurrying, past the cigarette voices at the far end, and stopped in front of her. "I've been walking around the house for ten minutes trying to find a way to say this that sounds like something else," Dean said. "There isn't one. So I'll say it plainly. Do you want to come upstairs with me tonight?"
+
+Ken's hands stayed in his pockets. The music came through the glass, muffled, and the cigarette voices at the far end of the patio carried on.
+
+Becky's arms crossed over her chest and she took a step back, one flagstone, and her heel caught the edge and she steadied herself. "No," Becky said. "Dean. No."
+
+"All right," Dean said, and he did not move and he did not look away.
+
+"Don't do that," Becky said. "Don't stand there being gracious about it. You asked me in front of my husband."
+
+"I asked you in front of your husband because I wasn't going to ask you behind him," Dean said. "That's the only way I know how to do it."
+
+"Then you should know better than to do it at all," Becky said, and her voice came out higher than it had been, and she pressed her lips together and breathed out through her nose. "I'm not—" She stopped. She looked at Ken, quick, and then back at Dean. "I don't decide things like that on my own. That's not who I am. And I'm not going to stand on somebody's patio at half past eight and let a night decide it for me."
+
+"Nobody's deciding for you," Dean said. "I asked. You answered."
+
+"I answered," Becky said. "And now I have to go back inside and be at breakfast tomorrow with all of them, and you'll be there, and I'll know what you asked me and you'll know what I said." She uncrossed her arms and put her hands in her coat pockets. "I'm not angry. I want to be angry and I'm not, and that's the worst of it."
+
+Dean nodded once. "I'll take the worst of it," Dean said.
+
+Ken took his hands out of his pockets. "Dean," Ken said.
+
+Dean turned his head. "Ken," Dean said.
+
+"Ask me," Ken said. "While you're at it. You asked her. Ask me."
+
+Dean looked at him for a moment, the cold on his face, and then he said, "All right. Ken. Are you all right with me asking your wife to come upstairs?"
+
+"No," Ken said. "I'm not. But I'm glad you asked me to my face instead of around me."
+
+"Then that's the answer I get," Dean said, and he put his hand out, and Ken looked at it and then shook it, once, hard, and let go.
+
+Becky watched the two hands meet and part. "I'm going inside," Becky said. "I'm cold and I'm going inside, and I'm going to get a drink, and the two of you can stand out here in the dark and be men about it."
+
+She went past them both to the door and pulled it open and the noise of the party came out at them in a warm wave, and she stepped through it and let it close behind her.
+
+Dean stood with his hands at his sides. "That went about as well as I expected," Dean said.
+
+Ken looked at the lit windows. "She said no," Ken said.
+
+"She said no," Dean said.
+PRIVATE: My hands are still shaking in my pockets. I said no, and I meant it, and I hate that some small part of me is sorry he stopped asking.
+
+Write the closing paragraph now.

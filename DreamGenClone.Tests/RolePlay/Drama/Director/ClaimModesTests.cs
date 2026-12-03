@@ -1,4 +1,5 @@
 using DreamGenClone.Domain.RolePlay.Drama.Director;
+using DreamGenClone.Domain.RolePlay.Drama.State;
 
 namespace DreamGenClone.Tests.RolePlay.Drama.Director;
 
@@ -135,5 +136,31 @@ public sealed class ClaimModesTests
         Assert.Equal("facade", ClaimModes.Tag(ClaimMode.Facade));
         Assert.Equal("permitted", ClaimModes.Tag(ClaimMode.Permitted));
         Assert.Equal("include", ClaimModes.Tag(ClaimMode.Include));
+    }
+
+    // D-154 (2026-12-01): the live-theme flag reads the journal's own vocabulary. Measured defect: session 882f9755
+    // step 6 - the previous reading scanned fact ids for the prefix "theme." (with a dot), which the engine's
+    // hyphenated "theme-ignited" can never match, so the sanctioned night's live stag-vixen theme lifted the include
+    // mode by nothing and the claim planned her refusal.
+    [Fact]
+    public void ThemeLive_ReadsTheJournaledIgnitionFact()
+    {
+        var facts = new[]
+        {
+            DramaFixtures.MakeFact("t1", "theme-ignited", 1200, ("theme", "stag-vixen")),
+            DramaFixtures.MakeFact("t2", "theme-window", 1200, ("theme", "stag-vixen")),
+        };
+
+        Assert.True(ClaimModes.ThemeLive(facts, "stag-vixen"));
+        Assert.False(ClaimModes.ThemeLive(facts, "public-facade"));
+        Assert.False(ClaimModes.ThemeLive(Array.Empty<Fact>(), "stag-vixen"));
+    }
+
+    [Fact]
+    public void ThemeLive_MatchesTheFamilyNotThePresenceOfAnyThemeFact()
+    {
+        var otherFamily = new[] { DramaFixtures.MakeFact("t1", "theme-ignited", 1200, ("theme", "wife-reawakening")) };
+
+        Assert.False(ClaimModes.ThemeLive(otherFamily, "stag-vixen"));
     }
 }

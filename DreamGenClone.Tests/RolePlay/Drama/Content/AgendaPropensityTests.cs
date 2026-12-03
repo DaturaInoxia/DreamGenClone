@@ -206,6 +206,11 @@ public sealed class AgendaPropensityTests
         {
             ["sex.libido"] = Pick(100m, 10m),
             ["disposition.selfRegard"] = Pick(100m, 30m),
+            // F-003 route 1 (C2, 2026-12-01): husband.watchful now reads the awareness pair (perceptiveness AND
+            // attentiveness) instead of libido, so the state must move those dimensions for the beat to be responsive to
+            // its own character.
+            ["disposition.perceptiveness"] = Pick(90m, 10m),
+            ["disposition.attentiveness"] = Pick(90m, 10m),
         });
 
         var dean = Agent(DeanAgent, "other", dims: new()

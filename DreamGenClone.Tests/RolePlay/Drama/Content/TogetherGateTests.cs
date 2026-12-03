@@ -75,6 +75,10 @@ public sealed class TogetherGateTests
         var seeder = new DramaContentSeeder(
             db.Catalog, db.PackState, db.PersistenceOptions, NullLogger<DramaContentSeeder>.Instance);
         await seeder.SeedAsync(packDirectory);
+        // E1 (2026-12-01): this fixture shapes a ONE-suitor night; keep the topology it was written for.
+        // O-CD-11 (2026-12-01): the one-suitor topology is a first-class fixture - the setup is built from the
+        // pack's own object (places added, Sam removed) and handed to the session as its resolved setup.
+        var oneSuitorSetupJson = await PartySetupFixture.SetupJsonAsync(db, ScenarioId, oneSuitor: true);
 
         var scenario = new Scenario
         {
@@ -85,7 +89,7 @@ public sealed class TogetherGateTests
                 new Character { Id = DeanAgent, Name = "Dean" },
                 new Character { Id = KenAgent, Name = "Ken", IsPersona = true },
             ],
-        };
+};
         var options = await DramaSessionCreation.LoadOptionsAsync(db.Catalog, scenario);
         var settings = DramaSessionCreation.BuildSettings(
             options,
@@ -103,7 +107,8 @@ public sealed class TogetherGateTests
 
         var sessions = new SessionService(db.PersistenceOptions, NullLogger<SessionService>.Instance);
         var created = await DramaSessionCreation.CreateAsync(
-            sessions, db.Sessions, ScenarioId, "The Party", KenAgent, "Ken", settings, 1313);
+            sessions, db.Sessions, ScenarioId, "The Party", KenAgent, "Ken", settings, 1313,
+            resolvedSetupJson: oneSuitorSetupJson);
 
         var harness = FirstRunFixture.BuildService(
             db,

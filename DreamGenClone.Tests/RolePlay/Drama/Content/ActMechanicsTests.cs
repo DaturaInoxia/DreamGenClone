@@ -2,6 +2,7 @@ using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Infrastructure.RolePlay.Drama.Catalog;
+using DreamGenClone.Infrastructure.RolePlay.Drama.Migration;
 using DreamGenClone.Tests.Architecture;
 
 namespace DreamGenClone.Tests.RolePlay.Drama.Content;
@@ -56,6 +57,46 @@ public sealed class ActMechanicsTests
         {
             Assert.DoesNotContain(bodyWord, clause, StringComparison.OrdinalIgnoreCase);
         }
+    }
+
+    /// <summary>
+    /// EROTIC-ARC PHASE 3 (2026-12-02): every generated register variant carries the base act's SIX mechanics (the
+    /// physical act is unchanged), with the response adjusted for the register, and a must-include that names the
+    /// register. The final batch extends the table to the whole ladder: thirty acts × three registers.
+    /// </summary>
+    [Fact]
+    public void EveryActRegisterVariant_CarriesTheBasesSixMechanics_AndNamesItsRegister()
+    {
+        var checkedVariants = 0;
+        foreach (var baseAct in ActRegisterConverter.AllBaseActs)
+        {
+            var baseMechanics = Payload(baseAct.Id).Mechanics;
+            Assert.NotNull(baseMechanics);
+            foreach (var register in ActRegisterConverter.RegisterSpecs)
+            {
+                var id = ActRegisterConverter.EntryIdOf(baseAct, register);
+                var storylet = Payload(id);
+                var mechanics = storylet.Mechanics;
+                Assert.NotNull(mechanics);
+                foreach (var text in new[]
+                         {
+                             mechanics!.Hands, mechanics.Body, mechanics.Sound, mechanics.Response, mechanics.Pacing,
+                             mechanics.StopHint,
+                         })
+                {
+                    Assert.False(string.IsNullOrWhiteSpace(text), $"{id}: a mechanics string is empty");
+                }
+
+                Assert.NotEqual(baseMechanics!.Response, mechanics.Response);
+                Assert.Contains(register.ResponseSuffix, mechanics.Response!, StringComparison.Ordinal);
+                Assert.Contains(
+                    storylet.Contract.MustInclude,
+                    clause => clause.Contains(register.Kind, StringComparison.Ordinal));
+                checkedVariants++;
+            }
+        }
+
+        Assert.Equal(90, checkedVariants);
     }
 
     private static Storylet Payload(string id)

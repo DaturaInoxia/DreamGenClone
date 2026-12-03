@@ -24,7 +24,9 @@ public sealed class D136HisStateTests
     public void EveryAct_WritesTheCounterpartsArousalAndTension()
     {
         var acts = Directory.GetFiles(Path.Combine(TestRepositoryRoot.Find(), StoryletDirectory), "act.*.md");
-        Assert.Equal(30, acts.Length);
+        // EROTIC-ARC PHASE 3 (2026-12-02): the 30 authored acts plus the 90 generated register variants (3 registers x 30
+        // acts), all carrying the same mechanical deltas as their base, so his state stays live on every one.
+        Assert.Equal(120, acts.Length);
 
         foreach (var file in acts)
         {

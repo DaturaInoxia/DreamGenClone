@@ -15,7 +15,7 @@ namespace DreamGenClone.Infrastructure.RolePlay.Drama.Migration;
 /// listening acts require the husband <b>present and not in the room</b> (<c>present(husband)</c> and
 /// <c>not together(husband, wife)</c> while <c>together(wife, other)</c> holds), so a husband in the hall is excluded by
 /// the state the act can fire in, not by a sentence the writer may or may not produce. No group is needed: five of the
-/// ten acts bind two principals, and the purest form — her with the other man, her husband waiting in the hall — is the
+/// three of the acts bind only the couple, and the purest form — her with the other man, her husband waiting in the hall — is the
 /// two-room, three-person shape with no third in the room.
 /// </para>
 /// <para>
@@ -301,6 +301,80 @@ public static class CuckoldActConverter
             ["content:humiliate", "agenda:watchful"],
             "humiliation"),
 
+        // ── EROTIC-ARC PHASE 3: the two registers of the thanks ──────────────────────────────────────────────────────
+        // The base thanks is priced on her assertiveness. `grateful` lets the act come out of what she feels for him (the
+        // marriage's love and her warmth); `resentful` lets it come out of what it costs her (her tension and the
+        // humiliation she is handing him). Same act, band and disclosure; disjoint top dims.
+        new("thank-him.grateful",
+            "Make him thank her, and mean it gladly",
+            "Mild humiliation, the grateful register: she makes him thank her and she takes it as affection rather than "
+                + "degradation — the marriage's love and her own warmth are what let it be said. Same act, same room, same "
+                + "band as the base thanks; the character picks the register.",
+            Wife, [Wife, Husband, Other], [Other],
+            RoomOfThree,
+            Disclosure,
+            MildRegister,
+            string.Empty,
+            "clamp(6 + 22 * (dyad(husband, wife).love / 100)"
+                + " + 16 * (agent(wife).disposition.warmth / 100), 0, 40)",
+            "agent(wife).disposition.warmth",
+            [
+                "fact('humiliation', {a: wife, b: husband, kind: 'mild', what: 'thank-him.grateful'}, channel: 'Private')",
+                "add(agent(husband).disposition.humiliation, 1)",
+                "add(agent(husband).disposition.selfRegard, -1)",
+                "add(agent(wife).disposition.selfRegard, 1)",
+                // The register is a state, not a label: the thanks done warmly leaves the marriage warmer.
+                "add(dyad(husband, wife).love, 1)",
+            ],
+            OwnGuard: "humiliation', {b: husband, kind: 'mild', what: 'thank-him.grateful'}",
+            "The register is grateful: she makes him thank her and she takes it as affection rather than degradation — the "
+                + "marriage's love and her own warmth are what let it be said.",
+            [
+                "a discovery of the affair",
+                "a confession of the affair",
+                "the husband refusing or leaving the scene (this beat is him taking it)",
+                "another character touching him beyond what the beat names",
+            ],
+            "Stop once he has thanked her and she has heard it.",
+            new IntensityBand(2, 4),
+            ["content:humiliate", "agenda:watchful"],
+            "humiliation"),
+
+        new("thank-him.resentful",
+            "Make him thank her, and let him feel the cost",
+            "Mild humiliation, the resentful register: she makes him thank her while the humiliation she is handing him "
+                + "sits between them — the act comes out of her tension and his degradation, and she does not soften it. "
+                + "Same act, same room, same band as the base thanks; the character picks the register.",
+            Wife, [Wife, Husband, Other], [Other],
+            RoomOfThree,
+            Disclosure,
+            MildRegister,
+            string.Empty,
+            "clamp(6 + 22 * (agent(wife).affect.tension / 100)"
+                + " + 14 * (agent(wife).disposition.humiliation / 100), 0, 40)",
+            "agent(wife).affect.tension",
+            [
+                "fact('humiliation', {a: wife, b: husband, kind: 'mild', what: 'thank-him.resentful'}, channel: 'Private')",
+                "add(agent(husband).disposition.humiliation, 1)",
+                "add(agent(husband).disposition.selfRegard, -1)",
+                "add(agent(wife).disposition.selfRegard, 1)",
+                // The register is a state, not a label: making him say it while resentful leaves her wound tighter.
+                "add(agent(wife).affect.tension, 2)",
+            ],
+            OwnGuard: "humiliation', {b: husband, kind: 'mild', what: 'thank-him.resentful'}",
+            "The register is resentful: she makes him thank her while the humiliation she is handing him sits between them "
+                + "— the act comes out of her tension and his degradation, and she does not soften it.",
+            [
+                "a discovery of the affair",
+                "a confession of the affair",
+                "the husband refusing or leaving the scene (this beat is him taking it)",
+                "another character touching him beyond what the beat names",
+            ],
+            "Stop once he has thanked her and she has heard it.",
+            new IntensityBand(2, 4),
+            ["content:humiliate", "agenda:watchful"],
+            "humiliation"),
+
         new("compare",
             "Compare him to the other",
             "Mild humiliation: she compares him to the other man, out loud, and lets the comparison stand.",
@@ -322,6 +396,82 @@ public static class CuckoldActConverter
             OwnGuard: "humiliation', {b: husband, kind: 'mild', what: 'compare'}",
             "She compares them, out loud, and does not soften it: what the other man does, what her husband does not, "
                 + "said in front of both of them. Show the sentence landing and show her not taking it back.",
+            [
+                "a discovery of the affair",
+                "a confession of the affair",
+                "the husband refusing or leaving the scene (this beat is him taking it)",
+                "another character touching him beyond what the beat names",
+            ],
+            "Stop once the comparison is on the page and no one has undone it.",
+            new IntensityBand(2, 4),
+            ["content:humiliate", "agenda:watchful"],
+            "humiliation"),
+
+        // ── EROTIC-ARC PHASE 3 (2026-12-02, EROTIC-ARC-PLAN §4/§8/§9): the OPPOSED REGISTERS of the comparison ──────
+        // The base row above is priced on her assertiveness, so a shy wife and a bold one get the same act as a matter of
+        // arithmetic. The two rows below keep the SAME act, the SAME mild band and the SAME disclosure, and let her own
+        // character choose HOW she does it: `proud` reads her self-regard (the comparison raises her), `ashamed` reads her
+        // guilt and conscience (the comparison costs her and she does it anyway). Their top-weighted dims are disjoint from
+        // the base's and from each other's — the sibling-interest lint (`SiblingInterestLintTests`) holds the family to it.
+        new("compare.proud",
+            "Compare him to the other, and be proud of it",
+            "Mild humiliation, the proud register: she compares them out loud and the comparison raises her rather than "
+                + "costing her — she likes what she sees in herself beside him, and she does not soften it or take it "
+                + "back. Same act, same room, same band as the base comparison; the character picks the register.",
+            Wife, [Wife, Husband, Other], [],
+            RoomOfThree,
+            Disclosure,
+            MildRegister,
+            string.Empty,
+            "clamp(6 + 22 * (agent(wife).disposition.selfRegard / 100)"
+                + " + 14 * (agent(wife).disposition.assertiveness / 100), 0, 42)",
+            "agent(wife).disposition.selfRegard",
+            [
+                "fact('humiliation', {a: wife, b: husband, kind: 'mild', what: 'compare.proud'}, channel: 'Private')",
+                "add(agent(husband).disposition.humiliation, 2)",
+                "add(agent(husband).affect.jealousy, 3)",
+                "add(agent(wife).affect.thrill, 2)",
+                // The register is a state, not a label: being proud of the comparison raises her self-regard.
+                "add(agent(wife).disposition.selfRegard, 1)",
+            ],
+            OwnGuard: "humiliation', {b: husband, kind: 'mild', what: 'compare.proud'}",
+            "The register is proud: she compares them out loud and the comparison raises her — she likes what she sees in "
+                + "herself beside him, and she does not soften it or take it back.",
+            [
+                "a discovery of the affair",
+                "a confession of the affair",
+                "the husband refusing or leaving the scene (this beat is him taking it)",
+                "another character touching him beyond what the beat names",
+            ],
+            "Stop once the comparison is on the page and no one has undone it.",
+            new IntensityBand(2, 4),
+            ["content:humiliate", "agenda:watchful"],
+            "humiliation"),
+
+        new("compare.ashamed",
+            "Compare him to the other, and be ashamed of it",
+            "Mild humiliation, the ashamed register: she compares them out loud and hears her own voice doing it — the "
+                + "comparison lands on her, it costs her, and she does it anyway. Same act, same room, same band as the "
+                + "base comparison; the character picks the register.",
+            Wife, [Wife, Husband, Other], [],
+            RoomOfThree,
+            Disclosure,
+            MildRegister,
+            string.Empty,
+            "clamp(6 + 22 * (agent(wife).affect.guilt / 100)"
+                + " + 14 * (agent(wife).disposition.conscience / 100), 0, 42)",
+            "agent(wife).affect.guilt",
+            [
+                "fact('humiliation', {a: wife, b: husband, kind: 'mild', what: 'compare.ashamed'}, channel: 'Private')",
+                "add(agent(husband).disposition.humiliation, 2)",
+                "add(agent(husband).affect.jealousy, 3)",
+                "add(agent(wife).affect.thrill, 2)",
+                // The register is a state, not a label: doing it while ashamed leaves the guilt behind.
+                "add(agent(wife).affect.guilt, 2)",
+            ],
+            OwnGuard: "humiliation', {b: husband, kind: 'mild', what: 'compare.ashamed'}",
+            "The register is ashamed: she compares them out loud and hears her own voice doing it — the comparison lands on "
+                + "her, it costs her, and she does it anyway.",
             [
                 "a discovery of the affair",
                 "a confession of the affair",
@@ -359,6 +509,85 @@ public static class CuckoldActConverter
                 + "them on the other side of it. He is present and kept out of the room — not watching from the doorway, "
                 + "not in the room at all — and she does not come to check on him. Show the waiting itself: the minutes, what "
                 + "he can hear, and the fact that nobody calls him in.",
+            [
+                "the husband in the room with them",
+                "the husband seeing them",
+                "a discovery or a confession",
+                "her apologising for it",
+                "any touching of him",
+            ],
+            "Stop once he is in the hall and the door is between them.",
+            new IntensityBand(2, 3),
+            ["content:humiliate", "agenda:watchful"],
+            "humiliation"),
+
+        // ── EROTIC-ARC PHASE 3: the two registers of the waiting ────────────────────────────────────────────────────
+        // The base waiting is priced on his humiliation and her assertiveness. `eager` lets the exclusion be something she
+        // wants (her arousal and appetite for novelty); `dreading` lets it be something that costs her (her guilt and
+        // conscience). Same structural exclusion — the gate is still present(husband) and not together(husband, wife) — so
+        // the two-room shape is unchanged; only the register is hers.
+        new("wait-in-the-hall.eager",
+            "She sends him into the hall, and wants it",
+            "Mild humiliation, the eager register: she puts her husband outside the door and the exclusion arouses her — "
+                + "her arousal and her appetite for something new are what make the waiting her pleasure. Same structural "
+                + "exclusion, same mild band and disclosure as the base waiting; the character picks the register.",
+            Wife, [Wife, Husband, Other], [],
+            HusbandOutside,
+            Disclosure,
+            MildRegister,
+            string.Empty,
+            "clamp(6 + 22 * (agent(wife).affect.arousal / 100)"
+                + " + 16 * (agent(wife).need.novelty / 100), 0, 44)",
+            "agent(wife).affect.arousal",
+            [
+                "fact('humiliation', {a: wife, b: husband, kind: 'mild', what: 'wait-in-the-hall.eager'}, channel: 'Private')",
+                "fact('excluded', {a: wife, b: husband, how: 'hall'}, channel: 'Public')",
+                "add(agent(husband).disposition.humiliation, 1)",
+                "add(agent(husband).affect.tension, 5)",
+                // The register is a state, not a label: wanting the exclusion raises her arousal.
+                "add(agent(wife).affect.arousal, 2)",
+            ],
+            OwnGuard: "humiliation', {b: husband, kind: 'mild', what: 'wait-in-the-hall.eager'}",
+            "The register is eager: she puts her husband outside the door and the exclusion arouses her — her arousal and "
+                + "her appetite for something new are what make the waiting her pleasure. He is present and kept out of the "
+                + "room, the two of them are on the other side of the door, and she does not come to check on him.",
+            [
+                "the husband in the room with them",
+                "the husband seeing them",
+                "a discovery or a confession",
+                "her apologising for it",
+                "any touching of him",
+            ],
+            "Stop once he is in the hall and the door is between them.",
+            new IntensityBand(2, 3),
+            ["content:humiliate", "agenda:watchful"],
+            "humiliation"),
+
+        new("wait-in-the-hall.dreading",
+            "She sends him into the hall, and dreads it",
+            "Mild humiliation, the dreading register: she puts her husband outside the door and the exclusion costs her — "
+                + "her guilt and her conscience are what make the waiting hard, and she does it anyway. Same structural "
+                + "exclusion, same mild band and disclosure as the base waiting; the character picks the register.",
+            Wife, [Wife, Husband, Other], [],
+            HusbandOutside,
+            Disclosure,
+            MildRegister,
+            string.Empty,
+            "clamp(6 + 22 * (agent(wife).affect.guilt / 100)"
+                + " + 14 * (agent(wife).disposition.conscience / 100), 0, 44)",
+            "agent(wife).affect.guilt",
+            [
+                "fact('humiliation', {a: wife, b: husband, kind: 'mild', what: 'wait-in-the-hall.dreading'}, channel: 'Private')",
+                "fact('excluded', {a: wife, b: husband, how: 'hall'}, channel: 'Public')",
+                "add(agent(husband).disposition.humiliation, 1)",
+                "add(agent(husband).affect.tension, 5)",
+                // The register is a state, not a label: dreading it raises the guilt she carries into the room.
+                "add(agent(wife).affect.guilt, 2)",
+            ],
+            OwnGuard: "humiliation', {b: husband, kind: 'mild', what: 'wait-in-the-hall.dreading'}",
+            "The register is dreading: she puts her husband outside the door and the exclusion costs her — her guilt and "
+                + "her conscience are what make the waiting hard, and she does it anyway. He is present and kept out of the "
+                + "room, the two of them are on the other side of the door, and she does not call him in.",
             [
                 "the husband in the room with them",
                 "the husband seeing them",
@@ -590,7 +819,10 @@ public static class CuckoldActConverter
             "humiliation"),
     ];
 
-    /// <summary>Every entry this converter contributes: the one fact type, then the ten acts.</summary>
+    /// <summary>
+    /// Every entry this converter contributes: the one fact type, then the acts. EROTIC-ARC PHASE 3 added six opposed
+    /// register rows (two each for the comparison, the thanks and the waiting), so the family is sixteen acts.
+    /// </summary>
     public static IReadOnlyList<ContentPackEntry> Convert()
     {
         var entries = new List<ContentPackEntry>(Facts.Count + Acts.Count);

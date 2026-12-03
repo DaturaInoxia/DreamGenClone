@@ -3,6 +3,7 @@ using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
 using DreamGenClone.Infrastructure.RolePlay.Drama.Catalog;
+using DreamGenClone.Infrastructure.RolePlay.Drama.Migration;
 using DreamGenClone.Tests.Architecture;
 
 namespace DreamGenClone.Tests.RolePlay.Drama.Content;
@@ -19,9 +20,41 @@ public sealed class ActRungCeilingTests
     [InlineData("act.hold", 1)]           // 1e
     [InlineData("act.manual.him", 3)]     // 3a
     [InlineData("act.penetrative.behind", 7)] // 7a
+    // EROTIC-ARC PHASE 3 (2026-12-02): a register variant carries the SAME rung code as its base, so its ceiling is the
+    // same tier and the ladder's pacing is unchanged by the register it took.
+    [InlineData("act.kiss.hungry", 1)]              // 1c
+    [InlineData("act.grind.through-cloth.hesitant", 1)]   // 1g
+    [InlineData("act.grind.bare.performative", 2)] // 2e
+    [InlineData("act.penetrative.ride.performative", 8)]      // 8d
+    [InlineData("act.penetrative.missionary.hesitant", 6)]    // 6b
+    [InlineData("act.penetrative.behind.hungry", 7)]          // 7a
     public void ALadderAct_CeilingIsItsOwnCode(string id, int expected)
     {
         Assert.Equal(expected, ActRungs.CeilingOf(Payload(id)));
+    }
+
+    /// <summary>
+    /// EROTIC-ARC PHASE 3: every generated register variant declares its base act's code, read off the pack (not
+    /// the converter's table alone). The act's <c>intimacy-step</c> code is what <see cref="ActRungs"/> reads, so this is
+    /// the proof that a variant is the same rung and not a new one.
+    /// </summary>
+    [Fact]
+    public void EveryRegisterVariant_CarriesItsBaseActsRungCode()
+    {
+        var converted = 0;
+        foreach (var baseAct in ActRegisterConverter.AllBaseActs)
+        {
+            var baseCode = ActRungs.CodeOf(Payload(baseAct.Id));
+            Assert.Equal(baseAct.Code, baseCode);
+            foreach (var register in ActRegisterConverter.RegisterSpecs)
+            {
+                var id = ActRegisterConverter.EntryIdOf(baseAct, register);
+                Assert.Equal(baseCode, ActRungs.CodeOf(Payload(id)));
+                converted++;
+            }
+        }
+
+        Assert.Equal(90, converted);
     }
 
     [Fact]
@@ -52,7 +85,7 @@ public sealed class ActRungCeilingTests
     /// </summary>
     [Theory]
     [InlineData("act.hold", "1e", ActRegisters.Nearness)]
-    [InlineData("act.grind.naked", "2e", ActRegisters.Touching)]
+    [InlineData("act.grind.bare", "2e", ActRegisters.Touching)]
     [InlineData("act.manual.him", "3a", ActRegisters.HandAndMouth)]
     [InlineData("act.grind.her", "4c", ActRegisters.ActNamed)]
     [InlineData("act.oral.him", "5b", ActRegisters.Penetration)]

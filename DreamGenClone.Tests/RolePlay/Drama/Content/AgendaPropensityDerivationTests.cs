@@ -138,7 +138,8 @@ public sealed class AgendaPropensityDerivationTests
             .ToList();
 
         // B5 (2026-11-28): +3 - om.flirt, om.leading-question, om.proposition.
-        Assert.Equal(33, storylets.Count); // D-079: the four acceptance acts are skipped inside the loop // D-079: the four acceptance acts carry the curated two-sided formula // the four acceptance acts are skipped inside the loop (D-079)
+        // EROTIC-ARC PHASE 3 (2026-12-02): +2 - om.pursue.patient and om.claim.tender are new generated rows, so 33 -> 35.
+        Assert.Equal(35, storylets.Count);
         var checkedBeats = 0;
         foreach (var entry in storylets)
         {
@@ -170,6 +171,27 @@ public sealed class AgendaPropensityDerivationTests
                 .ToList();
             var expected = new AgendaPropensityDerivation.EventPropensity(eventId, terms);
             var check = Assert.Single(storylet.Checks);
+
+            // F-003 route 1 (operator ruling 2026-11-29): a HUSBAND Perception beat whose derived propensity reads the
+            // legacy DESIRE predictor (sex.libido) replaces that ONE term with the awareness pair - perceptiveness AND
+            // attentiveness ("both gate the draw"). This is the second curated extension, and it is scoped by the beat's
+            // own class and subject so no other beat can hide behind it; everything else must match the pure derivation.
+            if (check.Class == OutcomeClass.Perception
+                && string.Equals(check.SubjectRole, "husband", StringComparison.Ordinal)
+                && terms.Any(term => string.Equals(term.Dimension, "sex.libido", StringComparison.Ordinal)))
+            {
+                expected = expected.Replacing(
+                    "sex.libido",
+                    new AgendaPropensityDerivation.Term("disposition.perceptiveness", 1),
+                    new AgendaPropensityDerivation.Term("disposition.attentiveness", 1));
+            }
+
+            // C5 (2026-12-01): om.brag carries ONE curated term on top of its derivation - HIS DISCRETION, the leak B4
+            // measured as read by nothing he initiates. Scoped by the beat's own id, appended under the same mean rule.
+            if (string.Equals(entry.EntryId, "om.brag", StringComparison.Ordinal))
+            {
+                expected = expected.WithTerm(new AgendaPropensityDerivation.Term("disposition.discretion", -1));
+            }
 
             // The temptation family is the one check whose propensity is "does she cross", so it carries the curated
             // willingness term on top of the generated appetite term. Every other check must match the derivation
@@ -207,17 +229,21 @@ public sealed class AgendaPropensityDerivationTests
             checkedBeats++;
         }
 
-        // D-079: the four acceptance acts are skipped in the loop, so 28 of the 32 agenda beats are derived.
-        Assert.Equal(28, checkedBeats);
+        // D-079: the acceptance-formula acts are skipped in the loop. Two carry the two-sided formula today
+        // (om.leading-question, om.proposition), so 30 of the 33 family beats are derived checks (33 - 2 - the
+        // unconditional husband.interrupt-unaware). EROTIC-ARC PHASE 3 (2026-12-02) adds two more derived rows
+        // (om.pursue.patient, om.claim.tender), so the family is 35 and the derived checks are 32.
+        Assert.Equal(32, checkedBeats);
     }
 
     /// <summary>The five beats the design brief names, with the event each enacts and the terms that implies.</summary>
     [Theory]
-    [InlineData("wife.keep-distance", "tension-spike", "disposition.impulseControl", "disposition.selfRegard", "affect.tension", "affect.arousal", "disposition.boundaryFirmness", "affect.arousal", "affect.intoxication", "disposition.conscience", "affect.arousal", "affect.intoxication", "need.attentionDeficit")]
+    [InlineData("wife.keep-distance", "tension-spike", "disposition.impulseControl", "disposition.selfRegard", "affect.tension", "disposition.boundaryFirmness", "affect.arousal", "affect.intoxication", "disposition.conscience", "affect.arousal", "affect.intoxication", "need.attentionDeficit")]
     [InlineData("wife.conceal", "lying-to-husband", "disposition.conscience")]
     [InlineData("wife.confess", "wife-desire-others", "sex.libido", "disposition.conscience", "disposition.selfRegard")]
     
-    [InlineData("husband.watchful", "secret-voyeur-watch", "sex.libido")]
+    [InlineData("husband.watchful", "secret-voyeur-watch", "disposition.perceptiveness", "disposition.attentiveness")]
+    [InlineData("husband.games", "shared-pleasure", "disposition.perceptiveness", "disposition.attentiveness", "disposition.impulseControl")]
     public void NamedBeat_EnactsTheExpectedSemanticEvent(string entryId, string eventId, params string[] dimensions)
     {
         var entry = LoadEntries().Single(candidate => candidate.Kind == CatalogKinds.Storylet && candidate.EntryId == entryId);
@@ -247,13 +273,14 @@ public sealed class AgendaPropensityDerivationTests
         // (impulse 20, self-regard 30, tension 40) and resistance 0.375 (boundary 50, conscience 25). The resistance is
         // far below the gate's 0.55 low band, so the BASE gate is fully open — and REFUSAL-WEAR & NEGLECT-CRACK
         // (2026-11-22) caps the effective gate at 0.95, so the appetite passes through at 0.95 rather than 1.0:
-        // 0.63333 x 0.95 = 0.60167. (Before the mechanism this pin was 0.6333.)
-        Assert.Equal(0.5700m, Rounded(Propensity(entries, "wife.keep-distance", state)));
+        // 0.63333 x 0.95 = 0.60167. (Before the mechanism this pin was 0.6333; it was left at the older 0.5700 after the
+        // cap landed and is corrected here — the comment and the value now agree.)
+        Assert.Equal(0.6017m, Rounded(Propensity(entries, "wife.keep-distance", state)));
         Assert.Equal(0.75m, Rounded(Propensity(entries, "wife.conceal", state)));
         Assert.Equal(0.75m, Rounded(Propensity(entries, "wife.confess", state)));
-        // D-079: om.pursue now carries the two-sided acceptance formula; desire 0.45*0.80 + 0.35*0.50 + 0.20*0.50 = 0.635 and
-    // resistance 0.40*0.25 + 0.25*0.50 + 0.20*0.50 + 0.15*0.50 = 0.375 -> 0.5 + 1.15 * 0.26 = 0.799... measured 0.7243.
-    Assert.Equal(0.6783m, Rounded(Propensity(entries, "om.pursue", state)));
+        // om.pursue no longer carries the two-sided acceptance formula (only om.leading-question and om.proposition do
+        // today), so this is its derived check on the sample state; the pin follows the formula's current output.
+        Assert.Equal(0.5667m, Rounded(Propensity(entries, "om.pursue", state)));
         Assert.Equal(0.5m, Rounded(Propensity(entries, "husband.watchful", state)));
         Assert.Equal(0.8m, Rounded(Propensity(entries, "wife.seek-attention", state)));
 

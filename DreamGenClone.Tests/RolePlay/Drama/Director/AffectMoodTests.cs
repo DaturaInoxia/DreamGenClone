@@ -8,6 +8,7 @@ namespace DreamGenClone.Tests.RolePlay.Drama.Director;
 /// </summary>
 public sealed class AffectMoodTests
 {
+    /// <summary>The wife's bands (D-137 made the voice a parameter; these pin the feminine form).</summary>
     [Theory]
     [InlineData(80, "turned on past hiding it")]
     [InlineData(63, "already aroused and it is not hiding")]
@@ -16,7 +17,7 @@ public sealed class AffectMoodTests
     [InlineData(5, "Nothing has started in her body")]
     public void TheArousalBand_ReadsAsAState(decimal arousal, string expected)
     {
-        Assert.Contains(expected, AffectMood.Arousal(arousal), StringComparison.Ordinal);
+        Assert.Contains(expected, AffectMood.Arousal(arousal, male: false), StringComparison.Ordinal);
     }
 
     [Fact]

@@ -1,4 +1,4 @@
-using DreamGenClone.Domain.RolePlay.Drama;
+﻿using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Cel;
@@ -43,10 +43,10 @@ public sealed class GenesisDeadHandMeasurementTests
         var manifest = ContentPackFormat.ReadManifest(await File.ReadAllTextAsync(
             Path.Combine(TestRepositoryRoot.Find(), "content", "drama", "pack.json")));
         Assert.Equal(ScenarioId, snapshot.ScenarioId);
-        // OPERATOR CORRECTION (2026-11-24): the Party casts ONE other man, so seven cast members, all principals
+        // E1 (2026-12-01, O-CD-7): the Party casts TWO other men (Dean and Sam), so eight cast members, all principals
         // scenario characters.
-        Assert.Equal(7, snapshot.Setup.Cast.Count);
-        Assert.Equal(2, snapshot.Setup.Pairs.Count);
+        Assert.Equal(8, snapshot.Setup.Cast.Count);
+        Assert.Equal(4, snapshot.Setup.Pairs.Count);
         var proposal = GenesisProposalParser.Parse(PackSeedingTests.RealGenesisProposal, out var error);
         Assert.Null(error);
         Assert.NotNull(proposal);
@@ -442,7 +442,9 @@ public sealed class GenesisDeadHandMeasurementTests
                 new Character { Id = BeckyAgent, Name = "Becky" },
                 new Character { Id = DeanAgent, Name = "Dean" },
                 new Character { Id = KenAgent, Name = "Ken", IsPersona = true },
-            ],
+            
+                
+                new Character { Id = "28d673b0-88ce-4932-a99e-65c5b4957412", Name = "Sam" },],
         };
         var options = await DramaSessionCreation.LoadOptionsAsync(db.Catalog, scenario);
         var settings = DramaSessionCreation.BuildSettings(

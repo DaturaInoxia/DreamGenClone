@@ -217,3 +217,37 @@ Sequenced per the operator's order; NONE executable without approval:
 
 **Execution status:** plan delivered, execution BLOCKED by the concurrent D-132 working set (see the report of
 2026-11-29 01:10) — sequencing owed by the operator.
+
+## Update 2026-12-01 — routes 1–2 landed (the program's C2 step)
+
+All three of the operator's binding specifics are executed, at the SOURCE (the converters + pack, P9 — never the generated
+files):
+
+1. **The propensity reads BOTH awareness dimensions.** The husband's Perception beats whose *derived* propensity read the
+   legacy desire predictor (`sex.libido`) now read `disposition.perceptiveness` **and** `disposition.attentiveness`,
+   replacing that one term; the event's other predictors stay. `husband.watchful`:
+   `clamp((agent(husband).disposition.perceptiveness / 100 + agent(husband).disposition.attentiveness / 100) / 2, 0, 1)`;
+   `husband.games` keeps its `(1 - impulseControl)` term at three terms. Scope was the measurement: exactly the two husband
+   Perception beats whose propensity read libido (B4's audit). Implemented as `AgendaPropensityDerivation.EventPropensity
+   .Replacing` + a documented, class-and-role-scoped rule in `AgendaStoryletConverter.RequirePropensity`.
+2. **`falls-flat` renders the explain-away, never the null.** A husband's missed Perception now contracts *"the noticing
+   does not happen: the moment passes and he explains it away - the small story he tells himself about why nothing is
+   wrong. Do not write the noticing."* (`BranchWording`, `explainAway` flag; scoped so a wife's concealment keeps "the
+   concealment holds"). With the corrected propensity the branch is rare rather than universal, as the ruling says.
+3. **The §25 preset line reaches the scene render.** The scene prompt's PRESENT block now names each present agent's
+   genesis PERSONALITY as authored voice (`"Becky: Curious wife: …"`), never the preset id, silent for an agent with no
+   selection, and omitted for the prologue (its own block already states the selection). Same builder as the D-137 mood
+   fix.
+
+**Acceptance.** The program's B2 instrument (husband divergence) is GREEN: with the noticing beat pinned and
+`sexself.low-libido` held for both husbands, the oblivious husband resolves **0.1000 → `falls-flat`** and the observer
+**0.8500 → `lands`** at the same 0.4422 draw (at the B2 baseline both were 0.2000 → `falls-flat`). `C2NoticingContentTests`
+5/5, `HusbandStancePresetTests` 6/6, `DramaScenePromptBuilderTests` preset-line 2/2, `AgendaPropensityTests` responsive.
+
+**Two losses from the 2026-11-30 regeneration found by this work, both verified against `git show HEAD`:**
+`husband.confront`'s D-117 gate (`perceptiveness >= 40`) was gone because the converter never carried it — **restored at
+the converter**; and the stance-writing facts from `husband.confront` / `affair.near-miss` were gone the same way —
+**filed as D-149 for C3** (D-124/D-090 own the stance model; they must come back through the converters).
+
+**Still owed:** a night (the prose effect — does the writer render the explain-away, and does the observer read as
+noticing), and the stance work (D-124/D-090 + D-149).

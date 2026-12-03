@@ -1,4 +1,4 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 using DreamGenClone.Application.Abstractions;
 using DreamGenClone.Application.RolePlay.Drama;
 using DreamGenClone.Domain.ModelManager;
@@ -228,8 +228,10 @@ internal static class FirstRunFixture
     {
         var sink = new RecordingHarnessSink();
 
+        // E1 (2026-12-01): with two suitors the draft can ask the proposal again (a second pair set / a re-derive), and a
+        // single-shot script then throws "no response left". The proposal is idempotent, so the fixture serves it again.
         var genesisClient = new DramaGenesisClient(
-            new ScriptedCompletionClient(genesisProposal ?? GenesisProposal),
+            new ScriptedCompletionClient(repeatLast: true, genesisProposal ?? GenesisProposal),
             new FixedModelResolver(AppFunction.DramaGenesis));
         var renderCompletion = prologueRendersByCharacter is not null
             ? ScriptedCompletionClient.WithProloguePerCharacter(

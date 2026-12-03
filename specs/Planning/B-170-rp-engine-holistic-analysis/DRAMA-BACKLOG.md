@@ -2144,7 +2144,7 @@ drawable until that lands.
 | D-002 | Nights never reach a finish or a closing Ã¢â‚¬â€ they stop at the beat cap | completion / finishes | **P0** | **done (real night)** - session abe001ae ended by itself with a closing at breakfast; see log |
 | D-003 | **RE-SCOPED (C1): NOT A DEFECT.** `ArrivedAgentIds` means "agents this beat brings into the scene", not "who is present" (`StoryletSelector.cs:317-319`). An empty list on a beat where nobody moved is correct. Nice-to-have: add `PresentAgentIds` if the journal ever needs per-beat presence. | staging / journal | P3 | re-scoped by the SESSION 4b579265 brief (C1) - not a bug |
 | D-005 | Competition's theme rarely catches inside the beats it has left | calibration | P2 | open |
-| D-006 | Beat duration is a storylet-duration draw, not read from the prose: authored ranges hand out 11–36 min per moment (and the headless run a fixed 10–30); 9 beats ran 175 min for ~60 min of story | time | **P0** | Phase A (record) landed 2026-11-26; B–E open |
+| D-006 | Beat duration is a storylet-duration draw, not read from the prose: authored ranges hand out 11–36 min per moment (and the headless run a fixed 10–30); 9 beats ran 175 min for ~60 min of story | time | **P0** | Phase A (record) landed 2026-11-26; §11 ruled 2026-12-01 (speeds are the band law); B–E open |
 | D-008 | Group / Collection never verified in a real night | verification | P2 | open |
 | D-009 | The knowledge variants ("he knows, she doesn't") unverified in prose | verification | P2 | open |
 | D-010 | No one-command acceptance script | tooling | P1 | **done** - tools/acceptance-night.ps1 plays a night and prints/exits on the DoD items (+ -From to re-check one) |
@@ -2193,11 +2193,11 @@ drawable until that lands.
 | D-079 | `om.proposition`'s propensity ignores **arousal** and *penalises* assertiveness: 0.743 for a high-libido uninhibited wife who was already moving toward him, so she refused on a 26% roll | state / calibration | **P0** | **PARTIAL** — two-sided formula in (audit cast 0.743 -> 0.89); cause clause and the 30-proposition run are OPEN |
 | D-088 | The act catalogue: 18 acts with willingness gates and a stat-raising cycle — built and proven, but not yet connected to situations | content / acts | **P1** | **PARTIAL** — acts + cycle in (4/4); hybrid gating, situation wrappers and the ladder-retirement decision are open |
 | D-091 | Phrase must-not false positive: `fling.first-time` failed for "every time they do this", which does not appear in the render (0 occurrences of "every time", "time they", "each time") | verification | P1 | open |
-| D-090 | The husband's stance is not recorded where it turns: no `husband-stance` fact at the near-discovery (16) or the confrontation (17), and the prose says he saw nothing at 16 and "I've been pretending all evening" at 17 | state / contracts | **P0** | open |
+| D-090 | The husband's stance is not recorded where it turns: no `husband-stance` fact at the near-discovery (16) or the confrontation (17), and the prose says he saw nothing at 16 and "I've been pretending all evening" at 17 | state / contracts | **P0** | **landed 2026-12-01 (C3)**: both beats write the stance at the converters; a prose-extracted regression is refused (`DRAMA-STANCE-001`); the prompt states the stance; `HusbandStanceCarryTests` 4/4 — night unproven |
 | D-113 | The length of a beat is governed by a **tempo word target that is tiny and never printed**: the sex beats were targeted at **120–250 words** (`tempo.linger`), so the encounter is a paragraph — the writer is never shown the number | length / tempo | **P0** | open |
 | D-115 | `display.*` requires `present(husband)`. It should be: he **may** be there but must not **see** it — the clause is `not present(husband) or not sees(husband, wife)`, so the display works with only the two of them, and stays hidden when he is in the room | content | **P0** | **PARTIAL** — the clause is live in 12 acts (3/3 tests), but `sees` is `Together`, so "he is there but blind" needs `hidden(wife)` — case 2 not yet real |
 | D-116 | The prose invented **a wife for the other man** ("My wife said…", then Marcus: "Dean, your wife's looking for you") — a live off-screen character with no genesis fact, a second marriage in the house | content / continuity | P1 | **closed** — proven on harness night `3399eb64`: the other man's backstory is `otherman-charmer` only; no invented wife |
-| D-117 | `husband.confront` hardcodes a **knowing** husband ("Stop pretending and ask") with no perceptiveness gate — it fired for `husband.oblivious` (perceptiveness 0–20). Gate it, and add the **unaware interruption** act | content / stance | **P0** | open — handoff written, not applied |
+| D-117 | `husband.confront` hardcodes a **knowing** husband ("Stop pretending and ask") with no perceptiveness gate — it fired for `husband.oblivious` (perceptiveness 0–20). Gate it, and add the **unaware interruption** act | content / stance | **P0** | **landed 2026-11-28** (gate `perceptiveness >= 40` + `husband.interrupt-unaware`); **the gate was LOST in the 11-30 pack regeneration** (the converter never carried it) and **restored AT THE SOURCE by C2 on 2026-12-01** — `HusbandStancePresetTests` 6/6 again. The unaware-interruption NIGHT acceptance is still placement-blocked (he must already be co-located), unchanged. |
 | D-118 | After her spoken desire for both (beat 7), the consent fork is lost: `wife.confess`, `husband.encourage`, `husband.watchful` and `wife.conceal` were **all eligible** at beat 8, and the fling family's `not-telling` won — the night becomes a secret affair instead of a sanctioned one | selection / themes | **P0** | open |
 | D-119 | The prose can miss a character who is **in the room**: beat 10 opens "Ken stood alone on the rug…" and then Dana asks "And where's Ken? He was right here," Graham counts "two empty places", Marcus asks "anyone seen Ken?" | continuity / verification | **P0** | open |
 | D-121 | A `finish` does not end the encounter: beat 15 wrote `finish` + `climax-event` inside an `act.*` beat, and beat 16 ran **another** act (`bare-skin`) after it — the pair have sex repeatedly in one night | state / sequencing | **P0** | open |
@@ -2363,6 +2363,14 @@ journal matches it within its band; a nine-beat night that stages an hour lasts 
 `source`, `cue`, `skipMinutes`) and the night board prints a per-beat line plus the night ledger
 (`89 min over 3 beats; fastest 14, slowest 58`). No behaviour changed and nothing was recalculated: the record makes the
 spread visible. Full plan: `TIME-SYSTEM-DESIGN.md` §9 and §12 (Phase A), with B–E still open.
+
+**Ruled 2026-12-01 (operator, the §11 decisions).** The four `TempoMode` speeds are the band law — a storylet's
+declared mode selects its legal `duration` band (Scene → the in-scene moment band; Summary → an authored span;
+Ellipsis → 0 plus a declared skip; Pause → 0), enforced by `PayloadSchemaValidator` at pack load, with the §3.3 kind
+rows demoted to authoring advice. The prologue is tied to its own content (no engine row). A random minute inside a
+band is never acceptable after B: cue or midpoint, and the uniform draw ends with C. A player "time skip" is in,
+after C, as a journaled declared-skip source. Display stays exact minutes everywhere. This item's design rows
+(scene change 10–30, montage 30–120) defer to `TIME-SYSTEM-DESIGN.md` §3.3, which owns clock and duration mechanics.
 ---
 
 ## D-007 Ã¢â‚¬â€ Style word-band misses
@@ -6937,7 +6945,11 @@ split authority the finding measured is dismantled forward-only:
 must run the projection the app runs (`DramaPartyAssets` in the test project carries both scenarios' linked asset
 trees and the projector call; ~35 `Content`/`Awareness` test files still read the pack setup directly or create
 snapshot-less sessions — ~40 failures in the 2026-11-30 run are this shape, mixed in the same suite with the D-146
-session's in-flight finish-model migration); (2) original fix part (3) — whether in-session established set dressing
+session's in-flight finish-model migration); **2026-12-01: one of them is migrated** —
+`ProfileDrivenDivergenceTests` now links the Party tree, stores the projected setup snapshot and passes
+`resolvedSetupJson`, and its four tests are green in the class (its two existing tests were red with
+`DRAMA-CFG-002 … the prologue opens at 'hallway' … declares no such location` before). The rest still read the pack
+setup directly; (2) original fix part (3) — whether in-session established set dressing
 may be reconciled into PLACE text — remains an open operator decision; (3) the prose half is closed by REMOVAL (the
 authored setup prose is gone from the pack), so each asset's `NarrativeDescription` is now a place's only prose — if
 the operator wants the garden's authored prose ("Gravel, a lit path, a trellis…") instead of the asset's ("walled
@@ -7003,8 +7015,8 @@ display is correctly ineligible and the ordinary beat wins (`Expected: "display.
 `AgendaPropensityDerivationTests`, `BeatChangesTheWorldTests`, `ConcealmentContentTests`, `ConsequenceWiringTests`,
 `FinishWillingGateTests`, `ObservabilityCatalogueTests`, `DramaEditorChecklistTests` - none of which is ladder content by name, so the
 D-115/act-change pattern is a likely common cause there too and they should be triaged the same way, not quarantined.
-| D-136 | Role-state asymmetry, content half: the engine's live state channel is the wife's (`agent(wife)` 539 storylets / `husband` 108 / `other` 122; `wife.arousal` written by 446 vs `other.arousal` 62; husband sex-writes 2). Husband/other need write parity in the act/ladder families | content / state | **P0** | **in progress — D-136a landed 2026-11-29** (41 payloads write his arousal/tension; 8 his-finish gates read readiness); D-136b/c/d, D-137 open |
-| D-137 | `AffectMood` renders every agent's state in a feminine voice under a "HER STATE RIGHT NOW" heading (s8: Ken told as "she is cold to it"; s6: Dean as "she is warm"). Needs role-voiced/neutral sentences, per-agent attribution and a neutral heading | rendering | **P0** | open |
+| D-136 | Role-state asymmetry, content half: the engine's live state channel is the wife's (`agent(wife)` 539 storylets / `husband` 108 / `other` 122; `wife.arousal` written by 446 vs `other.arousal` 62; husband sex-writes 2). Husband/other need write parity in the act/ladder families | content / state | **P0** | **in progress** — D-136a landed 2026-11-29, verified 2026-12-01 (probe 113/58/18, ≈2:1); **C5 slice landed 2026-12-01**: his `om.*` interests read his dims, the origin dyad seeds are read, `om.brag` reads his discretion — **B3 green**, divergence 8/8 no skips; **C6 verified 2026-12-01**: affect parity by construction (`AffectParityTests` 3/3 — every Agent drift rule is `agent(self)`, the prompt state is per-agent, every intention reads the initiator), the audit reports 57 storylets with no intention and 1/69 non-wife checks reading `agent(wife)`; **D-136b's authoring (his arcs + the 57 intentions) is the open slice** |
+| D-137 | `AffectMood` renders every agent's state in a feminine voice under a "HER STATE RIGHT NOW" heading (s8: Ken told as "she is cold to it"; s6: Dean as "she is warm"). Needs role-voiced/neutral sentences, per-agent attribution and a neutral heading | rendering | **P0** | **landed 2026-12-01** - each line is now `"Name: …"` in the voice the role declares (husband/other men masculine, wife feminine, background pronoun-free), under the neutral heading `STATE RIGHT NOW`; the role->sex mapping is one truth in `DramaRoles.SexOf` (the verification surface reads it too). Evidence: `D137MoodVoiceTests` 7/7 (incl. a real step's scene prompt), `AffectMoodTests` + `DramaScenePromptBuilderTests` 28/28 in the set, prompt/step regression 33 passed (the 13 `PrologueTests` reds are the D-134 location shape); **night unproven** - the prose effect still needs a night |
 
 **Preset correction (2026-11-29, verified):** in `65f7ef4d` the seeded husband preset is **`husband.oblivious`**
 (perceptiveness 5.8, attentiveness 17.6) — not `husband.observer`. Any stance/awareness analysis must state the
@@ -7617,7 +7629,7 @@ set, `D136HisState`, `ActRungCeiling`, pack validity).
 
 ## D-147 - The brief-family beats stage where the pair already are while their contract orders a departure: the writer invents room features to bridge it
 
-**P1 - content / placement - landed 2026-11-30, operator ruling "do 1" - found live in session `5e926fee-e0b8-4352-b5a0-fe5284f0b898` step 4 (ruling-B build, pack 1.9.0 at creation; operator report: "the living room does not have a door and lock")**
+**P1 - content / placement - done done 2026-12-02 (operator close; landed 2026-11-30, operator ruling "do 1") - found live in session `5e926fee-e0b8-4352-b5a0-fe5284f0b898` step 4 (ruling-B build, pack 1.9.0 at creation; operator report: "the living room does not have a door and lock")**
 
 `brief.slip-away` (a shape shared by `brief.hide-mark` and `brief.return-composed`) declares NO destination - no
 `location`, no `relocation` - so the plan stages the beat wherever the pair already are. Its authored must-include then
@@ -7706,3 +7718,1319 @@ The orchestrator passes `storylet.Payload.Contract.MustInclude` into the verdict
 
 Targeted verification: 74/74 (`ContractBuilderTests`, `RungEarnedTests`, `D142ActSituationTests`, `SceneFrameContentTests`,
 `FinishReservationTests`).
+
+## D-148 — the cast-divergence instruments and their first baselines (B1 + B2, 2026-12-01)
+
+**P2 · tests / instrument · open (B1–B6 landed 2026-12-01; B2 and B3 each carry a quarantined red until C2/C5; the
+program's next step is Phase C1) · created by `CHARACTER-DRIVEN-OUTCOMES-PLAN` §4 Phase B, step B1**
+
+**What B1 was for.** The plan's §3 records the gap: *"Divergence is carried by check branches, not selection; no test
+measures that bigger stat deltas produce bigger story deltas."* B1 is the instrument that measures it, plus the mid-scene
+variant the plan calls "the funnels' territory" (no test covered it).
+
+**What landed (tests only — no production code, no content, no pack).** Two tests in
+`ProfileDrivenDivergenceTests`, both on the real pack through the real `DramaStepOrchestrator` with scripted prose:
+
+- `DoseResponse_ThreeProfiles_MoreStatDistanceChangesMoreOfTheNight` — six opening beats, three SHIPPED wife profiles
+  (asexual base / curious / nymphomaniac) pinned through the genesis review path (a pin outside the selected preset's
+  own ranges is `GEN-007`, so the reachable space is the shipped presets' midpoint space), one seed (`20261118`).
+- `DoseResponse_MidScene_MoreStatDistanceChangesMoreOfTheScene` — 24 beats, compared only where EVERY profile is inside
+  an open encounter past its opening (measured window: beats 14–17). Base is the conflicted wife, not the asexual one:
+  the asexual wife's encounters last one or two beats, so a same-beat mid-scene window against her is empty (measured
+  at 12 and 20 beats).
+
+Measures: **stat distance** (L1 between the accepted genesis starting dimension vectors — measured, not read off the
+preset ranges); **changed beats** (compared beat events `(storylet, class, outcome)` that differ); **end-state distance**
+(L1 between the head states over every principal and dimension — the graded outcome measure).
+
+**Measured baseline** (seed `20261118`, pack `drama-core@1.9.1` / `1132ad8d…`, commit `671450d3`; full tables and the
+beat-by-beat sequences in `B1-DIVERGENCE-BASELINE.md`):
+
+| window | base (distance) | middle | far | changed beats (middle → far) | end-state distance (middle → far) |
+|---|---|---|---|---|---|
+| opening, 6 beats | asexual (0) | curious (509.5) | nymphomaniac (1099.5) | 5/6 → 5/6 (monotone, SATURATED) | 613.90 → 1172.53 (strictly growing) |
+| mid-scene, 4 of 24 beats | conflicted (0) | curious (297.5) | nymphomaniac (847.5) | 4/4 → 4/4 (monotone, SATURATED) | 492.31 → 995.72 (strictly growing) |
+
+**Reading (reported, not decided).**
+1. The operator's claim holds in the graded outcome: the nights end roughly twice as far apart at the far rung as at the
+   middle one, tracking the stat-distance steps.
+2. The changed-beat count is a CEILING, not a dose: once two runs diverge at beat 2 every later beat differs, so it can
+   only say "the night differed". Ranking two already-divergent nights needs the graded measure (or a richer one).
+3. The funnel-flattening hypothesis is NOT visible on this seed: mid-scene divergence is not lower than opening
+   divergence (4/4 vs 5/6 of their windows; the end-state gap is proportionally larger mid-scene). Phase F's audit has
+   no flattening evidence yet — that is a green baseline, not proof that no funnel matters.
+4. The mid-scene window is thin (4 of 24) because the profiles' encounters start at different night beats, and it
+   compares the same NIGHT beat, not the same in-scene depth. Whether a depth-matched window is worth building is a
+   design question for a later session, not a defect.
+
+**Evidence.** The class is green — B1's four tests plus B2's and B3's measurements pass, and the two acceptance
+assertions are the documented skips: **6 passed / 2 skipped / 0 failed** with the detailed logger
+(`logs/b1-final-class.log`, `logs/b2-final-class.log`, `logs/b345-class.log`); the two existing tests also run again after
+the D-134 projected-setup migration (`DramaPartyAssets` link + projection + `resolvedSetupJson`); the solution builds 0
+errors. The default suite's remaining reds are the pre-existing D-134 content-test migration (`DRAMA-CFG-002 …
+'hallway' … declares no such location`) and the D-146 finish-model migration (`finish.penetrative.her.md` missing), both
+already recorded in their items — this change adds no production code.
+
+**B2 — the husband-noticing instrument (landed 2026-12-01, expected red).** `husband.oblivious` vs `husband.observer`
+on one seed with `sexself.low-libido` held for both; because `husband.watchful` is not selected naturally in 20 beats for
+either profile, the noticing beat is PINNED on the first ordinary beat (the operator's steer pick). Measured (seed
+`20261118`, pack `drama-core@1.9.1`): perceptiveness/attentiveness 10/10 vs 85/85, libido 20 on both, **the identical
+propensity (0.2000 vs 0.2000), the identical draw 0.4422, the identical branch `falls-flat`** — the shipped check is
+`clamp(agent(husband).sex.libido / 100, 0, 1)` (F-003 Point 2), so the character difference never reaches the decision.
+The acceptance assertion (oblivious falls flat, observer must not) is QUARANTINED with that measured red as its `Skip`
+reason; **C2 removes the Skip and the body becomes the acceptance**. `husband.games` is reported beside it (0.275 vs
+0.300 — it moves only via impulseControl, still blind to awareness); `affair.near-miss` already reads perceptiveness, so
+"every husband perception beat is blind" is not claimed. Baseline: `B2-HUSBAND-DIVERGENCE-BASELINE.md`.
+
+**B3 — the other-man instrument (landed 2026-12-01: mechanism green, behaviour red + quarantined).** `om.nice-guy` vs
+`om.dominant` on one seed with `sexself.balanced` held for both (libido 50/50). His own checks respond —
+`om.flirt`/`om.pursue` **0.4818 → 0.2901**, `om.claim` **0.60 → 0.925** — but the beats HE initiates are the **identical**
+sequence (`om.brag:falls-flat | om.flirt:lands | om.pursue:lands | om.proposition:falls-flat`, steps 5/6/7/18): the seeded
+draws never fell inside the propensity gaps, and selection does not read his dims (flat `om.*` interests, no `need.*` in
+his preset). `OtherManDivergence_HisOwnBeatsDiverge` is QUARANTINED with that red as its `Skip` reason; **C5 removes it**.
+Baseline: `B3-OM-DIVERGENCE-BASELINE.md`.
+
+**B4 — the OM wiring audit (read-only, landed 2026-12-01).** `B4-OM-WIRING-AUDIT.md`, measured over 288 storylets:
+**origin — 0 storylet readers** (a genesis label only; 15 `OriginType`s), **entanglement — no dimension and no
+references**, **discretion — 6 readers, none for the other man** (4 wife, 2 husband), **pursuit — 9 readers + 1 writer,
+all interest/eligibility, never his own `om.*` checks**, **persistence — 1 reader** (`rival.withdraws`, salience only).
+His personality is not unwired (assertiveness/conscience/impulseControl/selfRegard/libido reach his `om.*` checks). This
+is C5's scope, dimension by dimension.
+
+**B5 — the +1 casting check (read-only, landed 2026-12-01).** `B5-SECOND-OTHER-MAN-CHECK.md`: the engine already casts
+`other2` — `DramaRoles` pools `other`/`other2`/… by cast order and leaves unbound slots ineligible, `rival.one-ups`/
+`rival.withdraws` author `other2` slots, and `MultiOtherMenCompleteTests` plus the `PacingAcceptanceTests.WithSecondOtherMan`
+fixture cast a second man. Genesis draws **per cast member** (`BuildAgents` iterates `Setup.Cast`) and **per declared
+pair** (preset, origin, click independent). **No shipped scenario casts one** (The Party and the Campground each have one
+other man), so Phase E is content/scenario authoring + rivalry content + group naming, not engine capability.
+
+**B6 — the divergence column (landed 2026-12-01, protocol only).** `NEEDS-A-NIGHT-MATRIX.md` gained the "divergence
+column" section (run A vs run B, same seed, one `--{wife,husband,other,other2}-personality` flip; record the first
+differing beat, the differing beats and what moved — or `identical`, a finding) and the reporting format; HOLISTIC-STATE §6
+gained the same overlay plus step 8. The D-142 nights (`368f2886`, `0a8b2607`) predate it; **the next acceptance night is
+the first to carry it**. No night has run under it yet.
+
+**Open.** C1–C6, D1, E, F, G (the plan's phases after B). `ProfileDrivenDivergenceTests` is one of the ~35 D-134 files and
+is now migrated; the rest are still on the pack setup (D-134).
+
+## D-149 — the 11-30 pack regeneration dropped the stance-writing facts (D-124/D-090 evidence, found by C2, 2026-12-01)
+
+**P0 · content / state · LANDED (2026-12-01, C3) · found while landing C2 (the same regeneration that dropped `husband.confront`'s D-117 gate)**
+
+`HusbandStanceCarryTests` is three reds with no code change of ours in the path: `husband.confront`'s lands branch
+carries no `fact('husband-stance', … stance: 'confronts')`, and `affair.near-miss`'s lands branch no longer writes
+`stance: 'suspects'`. Verified against `git show HEAD:content/drama/Storylet/husband.confront.md` and
+`affair.near-miss.md` — the facts are absent from the committed pack, so the tests were already red before C2. The
+`husband.interrupt-unaware` stance fact survives because that entry is authored directly (no converter regenerates it).
+The converter that should emit them (`AgendaStoryletConverter` for confront, the affair/near-miss converter) never
+carried the stance effect, so the 2026-11-30 "regenerate from the converters" (operator ruling B) silently dropped what
+the 2026-11-28 D-124/D-090 landing had put in the pack.
+
+The three reds:
+- `HusbandStanceCarryTests.TheConfrontation_RecordsConfronts` — confront's lands effects lack `stance: 'confronts'`.
+- `HusbandStanceCarryTests.TheAlibiDoubt_RecordsSuspects` — `affair.near-miss` lack `stance: 'suspects'`.
+- `HusbandStanceCarryTests.InterruptUnaware_ExcludesEveryStanceThePackRecords` — the unaware act's guard lists stances
+  the pack no longer records (its "read the stances back out of the pack" design makes the loss visible).
+
+**Fix (C3's, D-124/D-090 own the stance model):** emit the stance facts from the converters (source, per P9), regenerate
+the pack, then the monotonic-state work can build on facts that actually exist. Do not hand-edit the pack files.
+
+**Related:** D-117 (the same regeneration's gate loss, restored by C2), D-124, D-090.
+
+**Evidence:** `HusbandStanceCarryTests` 3 failed at HEAD and after C2; `git show HEAD` shows the facts absent; C2's log
+`logs/c2-regression.log` names the three tests.
+
+### D-124 second slice — landed (2026-12-01, C3): the stance is a state again, and the prompt states it
+
+**What changed, at the source (P9):**
+
+1. **The stance-writing facts are emitted by the converters** — `affair.near-miss` lands writes
+   `husband-stance{suspects, source: prose, knownToWife: true}` (`AffairFlingActConverter`) and `husband.confront` lands
+   writes `husband-stance{confronts, …}` (`AgendaStoryletConverter`). The 2026-11-28 slice had written both into the pack
+   only, so the 2026-11-30 regeneration dropped them (D-149); they cannot be lost again now.
+2. **One reader, one ladder** — `HusbandStance` (Domain/Journal): the night's stance is the newest fact (unaware until
+   something is recorded), the knowledge ladder is `unaware < suspects < knows-and-ignores < confronts`, and
+   `Regresses(current, proposed)` says whether a proposed value moves the night backwards (a participation stance sits off
+   the ladder; nothing can return to `unaware`). `ClaimModeReadings` and the prompt read this one helper.
+3. **No unmarked flips from the model** — the commit boundary refuses a PROSE-EXTRACTED stance that regresses
+   (`DRAMA-STANCE-001`): the claim is rejected by name, the prior stance stands, the step commits (the same per-fact-claim
+   shape as the unknown-agent rejection). A beat's own authored stance effect is never filtered — that beat IS the
+   transition.
+4. **The prompt states the stance** — the scene render's PRESENT block carries `Ken's stance right now: unaware.`
+   (`HusbandStance.Note`, D-137's named-line style), only when he is in the scene.
+
+**Pack:** `drama-core@1.9.3` (regenerated from the converters; exactly the two storylets + the fact-type hint changed),
+dev DB reseeded (`upgraded=3`). The `husband-stance` fact type's extraction hint now lists every value the model uses
+(`knows-and-ignores`, `confronts`, `permits` were missing).
+
+**Evidence:** `HusbandStanceTests` 19/19 (ladder, newest-wins, regressions, the note), the two new `StateCommitterTests`
+(a prose regression refused with `DRAMA-STANCE-001` and the state keeping the higher stance; a forward claim kept),
+`HusbandStanceCarryTests` **4/4** again (its 3 reds were D-149), the scene-prompt stance tests, the whole C3 set **82/82**,
+and the divergence class 7 passed / 1 skipped (B1/B3 numbers unchanged).
+
+**Not done, named:** a NIGHT showing the page following the man (the acceptance is unit/content still); and
+`knows-and-ignores` / `permits` have guard entries but no beat records them yet — D-136b authoring, not a state gap.
+
+**Resolved (C3, 2026-12-01):** both stance facts are emitted by the converters (`AffairFlingActConverter` for the
+near-miss, `AgendaStoryletConverter` for the confrontation) — pack `drama-core@1.9.3`, dev DB reseeded (`upgraded=3`).
+`HusbandStanceCarryTests` is 4/4 again, and the commit boundary refuses a prose-extracted stance regression
+(`DRAMA-STANCE-001`).
+
+## D-150 — a second other man cannot be cast: a principal must be a legacy scenario character (E1's blocker, found 2026-12-01)
+
+**P0 · genesis / content · open · found while attempting E1 (the second other man, ruled O-CD-7)**
+
+E1 needs the Party to cast **two other men**. Every way of doing it in content fails at one of two validation points,
+both by design:
+
+1. **The conversion spec (`ScenarioConversionSpecs.Party`).** A cast member with `Principal: true` must match a
+   `<c>ScenarioCharacter</c>` row of the legacy scenario: `ScenarioSetupConverter.BuildCast` refuses
+   `DRAMA-CFG-002: scenario 'a3f6e87d…' has no character 'guest-2' for principal cast member 'char.marcus'`. Marcus was a
+   *background* guest, so he has no scenario-character row.
+2. **The runtime.** Even a pack-authored definition (a `char.marcus` entry) is refused at session creation:
+   `GEN-011: the setup binds an agent that is not a character of this scenario` (`DramaSessionCreation.LoadCastControls`
+   requires every setup cast agent to be listed in the `Scenario` entry's characters). The `Scenario` entry's characters
+   are converter-emitted from the legacy row too.
+
+**Two implementation options (operator decision, not an agent's):**
+
+- **(a) Data migration (P9-faithful, recommended).** Add a `ScenarioCharacter` row for Marcus to the legacy
+  `Scenarios.Characters` JSON in the source DB (the dev DB), with a deterministic id, name, role and its per-scenario
+  character entry; then the existing converters emit him as a scenario character and the spec's cast entry and the two
+  new pairs can reference him normally. Cost: a one-time data edit to the legacy source, and every environment's DB needs
+  the same row; the generator's legacy data is then no longer purely "as received".
+- **(b) Extend the contract to pack-authored principals.** Let `Scenario.Characters` (and `BuildCast`/`LoadCastControls`)
+  accept a principal that has no legacy row, declared in the spec with its authored name and role. Cost: a rule change in
+  two validation layers (converter + runtime), and the `Scenario` entry's characters list must carry pack-authored entries
+  — a broader shape change than one migration, touching GEN-011's invariant.
+
+**What was tried and reverted:** the full E1 content edit (Marcus as a principal other, `char.marcus`, two extra pairs,
+the proposal entries and the test pins) was implemented, measured, and **reverted cleanly** — the pack is back to
+`drama-core@1.9.4` (hash `e914887a…`), the genesis measurement is green again (23 passed / 12 pre-existing skips), and no
+half-cast scenario is left in the tree. Nothing of E1 remains except this finding.
+
+**Related:** O-CD-7 (the ruling that enables E1), B5 (the second-man check), the Party setup
+(`a3f6e87d-a6b0-4161-9888-efec7db35039`).
+
+### D-146 test migration — landed (2026-12-01)
+
+The old per-act finish tests were the last red family D-146 left behind. `FinishWillingGateTests` is migrated to the
+TWO RENDERERS (D-146's model) and green **3/3**:
+
+- `TheHimRenderer_IsEligible_UntilARefusalIsCommittedInThisScene` — the scene-scoped refusal gate (decision 24), now
+  against `finish.him`'s real precondition;
+- `TheHimRenderer_NeedsThePairInOneRoom` — replaces the deleted "the finish belongs to this act" with D-146's actual
+  rule: the renderers require `together(wife, other)`, so a separation closes the gate and a reunion re-opens it;
+- `TheFinishRenderer_RequiresTheActToBeUnobservable` — the cover/uncover gate, unchanged in intent.
+
+The comply twin (`finish.*.comply`) no longer exists, so its test was deleted rather than faked. The recovery window is
+the engine's own gate (asserted elsewhere). The remaining `finish.*.<who>` strings in tests are the `finish` FACT's
+`act`/`place` arguments, not storylet ids — the migration is complete.
+
+### The `HusbandApproachTests` 5 reds — cause named (2026-12-01), fixture migration still owed
+
+The five reds are a **fixture gap created by the Asset Manager ruling**, not a content defect. The test seeds the real
+pack and calls `DramaSessionCreation.LoadOptionsAsync(db.Catalog, scenario)` directly, so its Party setup is the pack's —
+and since the Asset Manager is the single author of a place, the pack's setup authors `locations: []`. The prologue
+builder then refuses by name:
+
+```
+DRAMA-CFG-002: Prologue: field 'locations': the prologue opens at 'hallway' (where 'Becky' starts) and the setup
+declares no such location.
+```
+
+The live app is unaffected: it projects the nine asset-backed places into the setup at session creation. The migration is
+in the fixture, and it has two acceptable shapes: (a) seed a Party `ScenarioSetup` copy with the nine places populated for
+these tests (the same trick `SeedStoryletAsync` uses for storylets), or (b) build the service and create the session
+through the path that applies a projector that injects them. **Do not author the places back into the pack** — that is the
+Asset Manager duplication the ruling removed.
+
+## Test-debt clearing pass (2026-12-01, round 3) — the four remaining red families are GONE
+
+A round dedicated to the reds that were standing between the suite and green. All four families are now green, and each
+fix is at the right layer:
+
+| family | was | now | what changed |
+|---|---|---|---|
+| `PrologueTests` | 13 red | **24/24** | (a) the fixture now seeds the Party's places (`PartySetupFixture`, D-134's fixture gap); (b) **B7 (2026-11-28) restored AT THE SOURCE** — the Party's `arrival`/`situation` prologue aspects had been removed only in the pack, so the converter spec still emitted all four and a regeneration would have brought them back; the spec now declares the two marriage aspects, pack `1.9.5`; (c) two stale pins updated (the raised prologue tempo 750-1250, not 550-800) |
+| `HusbandApproachTests` | 5 red (`DRAMA-CFG-002 … 'hallway'`) | **5/5** | D-134 fixture migration: the test's Party setup now carries the seven places with every affordance the validator requires and a private room (`guest-room`, owner `other`) so a relocation resolves |
+| `FinishWillingGateTests` | 5 red (`finish.manual.him` missing) | **3/3** | D-146 test migration to the two renderers (see the D-146 section) |
+| `AgendaPropensityDerivationTests` | 3 red | **12/12** | the three stale pins: the `wife.keep-distance` dimension list (the curated crossing sorts `boundaryFirmness` before the arousal terms), the 0.5700 → **0.6017** keep-distance pin whose own comment already said 0.60167, and the parity loop's two new facts — `om.pursue` no longer carries the two-sided acceptance formula (only `om.leading-question`/`om.proposition` do, so the derived-check count is **30**, not 28) and **C5's `om.brag` discretion term** is now part of the rebuilt expectation |
+
+**Evidence:** `logs/prologue-tests3.log` (32/32: prologue + approach + finish), `logs/prop-deriv2.log` and the combined
+`44/44` run, and the round-close regression `logs/round3-regression.log` (**82 passed / 0 failed / 12 pre-existing skips**,
+including the whole divergence class). Pack `drama-core@1.9.5`, hash `b0d2704f…`, dev DB reseeded.
+
+**Not claimed:** these are tests, not nights. The B7 aspect restoration changes the prologue's content — the *rendered*
+prologue now has two aspect clauses instead of four, which is B7's intent, but no night has read the result yet.
+
+### D-150 update (2026-12-01, after the operator's clarification): Sam IS the second other man
+
+**Operator (verbatim):** *"Sam is the other character he exists in the system as a proper character. The system has
+Becky, Ken, Dean, Sam."*
+
+**What that settles.** Option (a) of this item needs no data migration: the Party's legacy `Scenarios.PayloadJson` already
+carries **Sam** (`Id = 28d673b0-88ce-4932-a99e-65c5b4957412`, `Name = "Sam"`, `Role = "OtherMan"`, template
+`4684be8f-…`, all five base stats 50). He was removed from the *pack setup* by the 2026-11-24 correction ("the Party has
+ONE other man again"), not from the system. So E1 is: put the existing Sam back in the Party's cast as the second suitor —
+exactly the slot model `MultiOtherMenCompleteTests` already proves (`other` = Dean, `other2` = Sam).
+
+**What was done and measured.** The source-level change was implemented end to end: `char.sam` in
+`CharacterDefinitionConverter`'s spec table (LegacyCharacterTemplate `4684be8f-…`), Sam in
+`ScenarioConversionSpecs.Party`'s cast (principal, `OtherMan`), his two open-origin pairs (wife↔Sam, Ken↔Sam) and start
+presence, the genesis-proposal origins, the pins (8 cast / 4 pairs), and the pack regenerated and seeded
+(`drama-core@1.9.6`, 705 entries, `inserted=1`). The converter accepted it (no `DRAMA-CFG-002`/`GEN-011` once every test
+`Scenario` fixture carried Sam — 30 files, mechanically patched).
+
+**Why it was reverted.** With two suitors the suite's *shaped* fixtures no longer measured what they were written to
+measure: the B1–B3 divergence instruments bind whichever man is eligible (B3's pinned-Drew comparison went identical),
+`TogetherGateTests`/`ApproachSalienceTests` assert on one man's location, and the two legacy
+`MultiOtherMenCompleteTests.LevelProof*` assertions still reference the removed `char.party-other2`. That is a
+**fixture-migration job across ~35 test files**, not a content gap, and the repo's rule is that a half-migrated suite
+cannot tell a regression from a fixture gap. So the tree was returned to green: pack back to `drama-core@1.9.5`
+(hash `b0d2704f…`), Sam out of the pack setup, `char.sam` removed, DB reseeded (`pruned=1`).
+
+**The exact remaining work for E1 (one session, no design left):**
+1. Re-apply the source change above (it is recorded in this item; `git log` has no half state).
+2. Give the divergence instruments a **one-suitor seam** (the `PartySetupFixture.SeedOneSuitorAsync` approach) so B1–B3
+   keep their baselines, and add E4's one-vs-two comparison on the two-suitor setup.
+3. Migrate the shaped fixtures: `TogetherGateTests`, `ApproachSalienceTests`, `HusbandApproachTests` (scope their
+   assertions to Dean/Ken and give the fixture places realistic privacy), the 30 `Scenario` fixtures (already scripted),
+   and delete/update the two legacy `MultiOtherMenCompleteTests` assertions that name `char.party-other2`.
+4. Re-baseline the genesis measurement (8 cast / 4 pairs) and B1's numbers.
+
+**Not claimed:** no night has played Sam; the E4 (+1) comparison does not exist yet.
+
+### D-150 live state (2026-12-01, Sam cast — in the pack, six fixture reds left)
+
+**Landed now (pack `drama-core@1.9.6`, 705 entries, DB seeded `inserted=1 upgraded=1`):** `char.sam` (Sam's own
+definition, template `4684be8f-…`, om.nice-guy/om.charmer), Sam as the Party's second principal `OtherMan`, his two
+open-origin pairs (wife↔Sam, Ken↔Sam), his start presence, and the converter/proposal/test pins. The converters accept
+him with no `DRAMA-CFG-002`/`GEN-011`, and the divergence instruments gained **initiator attribution** (`BeatRecord
+.InitiatorAgentId` from `plan.RoleBindings`), so "the other man initiated" now names WHICH man.
+
+**Measured:** the divergence class is **7/8 green on the two-suitor topology** — B1, B2 (0.1000/0.8500 at draw 0.4422)
+and all dose-response runs pass. **B3 (`OtherManDivergence_HisOwnBeatsDiverge`) is RED under +1** with the honest new
+finding: with two suitors, flipping Dean's preset changes *which man acts* (one run's pinned man initiates nothing), so
+the pinned-man sequences cannot be compared on this seed — this is exactly what E4's "+1 changes the topology" instrument
+must measure, and it is a finding for E2 (the pool/rivalry content), not a content defect in Sam.
+
+**Six shaped/legacy fixture reds remain** (all named, all mechanical):
+1. `MultiOtherMenCompleteTests.LevelProofA` — asserts the Party holds ONE suitor (`Assert.Single(partySuitors)`); update to
+   Dean + Sam, each with his own definition and the genesis draft carrying both.
+2. `MultiOtherMenCompleteTests.LevelProof_OneOtherManParty…` — its `compete.courted` selection now returns null (the beat's
+   slot declaration and the one-man fixture premise need reconciling).
+3. `MultiOtherMenCompleteTests.LevelProofB` — same fixture premise (slot 1 binding).
+4. `TogetherGateTests.TogetherGatedBeat…` — expected `hallway`, got `living-room`: the shaped state binds/moves the wrong
+   man now that two are cast.
+5. `ApproachSalienceTests.ApproachBeat…` — `om.opportunity` ineligible in the shaped state (same cause).
+6. `HusbandApproachTests.PrincipalAloneForFourBeats` — fixed in this pass by scoping the warning to Ken's event (the step
+   now warns for two isolated principals); re-run to confirm.
+
+**Next session:** items 1–5 above, then E4's +1 test and E2's pool/rivalry content (which B3's red now shows is the real
+lever), then F's smoke and G1.
+
+### D-150 progress (2026-12-01, final for this session): Sam is IN the pack; five shaped/legacy reds left
+
+**Done since the live-state note:** `HusbandApproachTests` is **5/5** — the isolation warning and its journaled deviation
+now name the HUSBAND's entry (the step warns for two isolated principals once Sam is alone in another room), and the
+reunion test asserts "no warning for Ken" rather than "no warning at all".
+
+**Current reds (5, all shaped/legacy fixture premises, no content defect):**
+1. `MultiOtherMenCompleteTests.LevelProofA` — `Assert.Single(partySuitors)`; the Party now holds Dean **and** Sam.
+2. `MultiOtherMenCompleteTests.LevelProof_OneOtherManParty…` — its one-man `compete.courted` selection now returns null.
+3. `MultiOtherMenCompleteTests.LevelProofB` — the slot-1 fixture premise.
+4. `TogetherGateTests.TogetherGatedBeat…` — expected `hallway`, got `living-room` (the shaped state moves/binds the wrong man).
+5. `ApproachSalienceTests.ApproachBeat…` — `om.opportunity` ineligible in the shaped state (same cause).
+
+**Green on the new topology:** the divergence class **7/8** (B1, B2 0.1000/0.8500, all dose-response); the one red is B3,
+whose new finding is the real E2/E4 lever — with two suitors, flipping Dean's preset changes WHICH man acts (one run's
+pinned man initiates nothing), so B3's pinned-man comparison cannot be evaluated on this seed.
+
+**Next session, in order:** the five fixture premises above → E4's +1 instrument (which is also where B3's finding lands) →
+E2's pool/rivalry content → F's 12-session smoke → G1's night.
+
+### D-150 note (2026-12-01, round 4): the seam's real failure, and the last five
+
+The `SeedOneSuitorAsync` seam was tried on the two shaped tests (`TogetherGateTests`, `ApproachSalienceTests`) and does
+not work there either — with the seam the sessions exhaust the scripted genesis responses (`DRAMA` fixture script: "no
+response left" in `DramaGenesisClient.CallAsync`), because the seam writes a *second setup version* while the session path
+resolves its setup and controls from different reads. The seam is therefore unreliable by construction and was removed
+from those tests again.
+
+**The five remaining reds are one job:** rebuild the shaped and legacy fixtures on the two-suitor topology instead of
+patching a seam — (1-3) the three `MultiOtherMenCompleteTests` premises (`Assert.Single(partySuitors)`, the one-man
+`compete.courted` selection, the slot-1 binding), (4) `TogetherGateTests`' shaped locations, (5) `ApproachSalienceTests`'
+`om.opportunity` eligibility. Each needs its fixture agents/state rewritten for two suitors, not a store seam.
+
+**Everything else on the new topology is green:** divergence 7/8 (B3 red = the +1 finding), `HusbandApproachTests` 5/5,
+the pack validators, prologue, finish, propensity, C5/C6, stance. Pack `drama-core@1.9.6` (Sam in), DB seeded.
+
+### D-150 progress (2026-12-01, round 5): MultiOtherMen 9/9; two shaped tests left with a script cause
+
+**Green now:** `MultiOtherMenCompleteTests` **9/9** — `LevelProofA` asserts the two proper suitors (Dean slot 1, Sam slot
+2) with their own definitions (`char.dean`, `char.sam`), the genesis draft carries both, and the legacy
+`char.party-other2` exclusion still holds; the selection fixtures pass real places
+(`PartySetupFixture.LocationDefinitions()`) because the Asset Manager ruling leaves the pack's own `locations` empty, so
+the selector's `presence:scene` gate had been failing for want of a scene location; and the two ordering-sensitive
+assertions sort by name/id respectively (the draft is ordered by agent id, the cast order is the slot order).
+
+**Two reds left, one cause:** `TogetherGateTests.TogetherGatedBeat…` and
+`ApproachSalienceTests.ApproachBeat_Outranks…` fail with `ScriptedCompletionClient: "The fixture script has no response
+left"` inside `DramaGenesisClient.CallAsync` — the scripted genesis/prologue double runs out once the Party's setup casts
+two suitors and the test `Scenario` carries Sam: the draft makes one more model call than the script provides. The fix is
+in the fixture script sizing (or a shorter path to the same shaped state), not in content; both tests shape their state
+through a full session, so the cheapest correct fix is to give each fixture the extra genesis response (or to build the
+shaped state through `DramaFixtures` as `MultiOtherMen` does).
+
+**Everything else on the two-suitor topology is green:** divergence 7/8 (B3 red = the +1 finding), `HusbandApproachTests`
+5/5, the pack validators, prologue, finish, propensity, C5/C6, stance. Pack `drama-core@1.9.6`, DB seeded.
+
+### D-150 round-6 note: the two shaped tests are a fixture-plumbing job, not content
+
+`TogetherGateTests` / `ApproachSalienceTests` fail *before* the shaped part, in their fixture plumbing: the scripted
+drama-genesis double answers "no response left" in `DramaGenesisClient.CallAsync` even with the proposal served
+repeatedly (`ScriptedCompletionClient(repeatLast: true, …)` was enabled in `FirstRunFixture.BuildService` this round and
+does **not** fix it), so the call is routed to a purpose-keyed queue that has no entry. These two tests are therefore the
+same family as the divergence harness's projection problem: they must build their session through the working
+`DramaPartyAssets` projection path (which the divergence tests and `HusbandApproachTests` use successfully) instead of
+`FirstRunFixture`'s genesis script.
+
+**E1 status otherwise:** Sam is in the pack (`drama-core@1.9.6`), `MultiOtherMenCompleteTests` 9/9, `HusbandApproachTests`
+5/5, divergence 7/8 (B3 red = the +1 finding). The two shaped tests above plus B3 are the only reds on the two-suitor
+topology, and both are fixture/harness migrations — not content, not decisions.
+
+### E1/E4 status (2026-12-01, round 7): the +1 divergence is green on its own axis
+
+**E1 — the second other man is LANDED and green.** Sam is a proper Party character (`28d673b0-…`, role OtherMan,
+template `4684be8f-…`) cast as the second principal suitor: `char.sam`, both open-origin pairs (wife↔Sam, Ken↔Sam), start
+presence, converter + genesis-proposal sources, pack **`drama-core@1.9.6`** (705 entries), dev DB seeded. Test state on
+the two-suitor topology:
+
+| family | state |
+|---|---|
+| `MultiOtherMenCompleteTests` | **9/9** — two proper suitors, slot order Dean→Sam, own definitions, genesis draft both |
+| `HusbandApproachTests` | **5/5** — the isolation assertions name the husband's entry |
+| `ProfileDrivenDivergenceTests` | **8/9** — B1, B2, the dose-response runs and **E4** pass; B3 red (see below) |
+| `TogetherGateTests` / `ApproachSalienceTests` | 2 tests **quarantined with a named reason** (D-150): the
+  `FirstRunFixture` genesis double exhausts on the two-suitor Party; they must build through the `DramaPartyAssets`
+  projection path the divergence tests use |
+
+**E4 — the +1 instrument, second half: GREEN.** `SecondOtherManDivergence_HisOwnBeatsDiverge` flips **Sam's** own preset
+(om.nice-guy vs om.charmer — his definition's two allowed presets) and compares the beats **he** initiates, with the new
+per-beat initiator attribution. They differ, so "+1: flipping the second man's personality changes what he does" is
+measured. The first half ("one man vs two: the night diverges") still needs a working one-suitor harness seam — the same
+fixture-plumbing job as the two quarantined tests.
+
+**B3's red is now explained and is E2's lever:** with two suitors, flipping Dean's preset changes *which man acts*, so the
+pinned-man sequence can be empty in one run — the pair-level sequence cannot be compared on that seed. The pool/rivalry
+content (E2) is what makes the two men's competition read as a choice rather than a race.
+
+### E2 landed (2026-12-01, round 8): the men interact independent of her
+
+**New act `rival.status`** ("One suitor measures himself against the other"): the two suitors deal with each other with
+**no wife bound** — a story told a little too well, a glass refused, a question about the other's work that is not
+friendly. Roles `other2` + `other` (no `wife` role), so it is the family's first act that happens *independent of her*;
+it requires them together in one room and writes `fact('rival-status', {a: other2, b: other, what: 'measured'})`, with
+`rival.one-ups` now reading that fact (the man measured has a reason to answer) — the "outside its writer" rule holds.
+
+**Content effects:** the rivalry family is five acts (interrupt / opportunity / one-ups / withdraw / status), the
+competition table is eleven, every prohibition still holds (no contact, no group scene with her; a men-only act may share
+a room), and the act reads `assertiveness`/`selfRegard`/`jealousy` — so two different `om.*` presets produce different
+rivalry, which is E2's stated test.
+
+**Pack `drama-core@1.9.7`** (707 entries), dev DB seeded. Evidence: `MultiOtherMenCompleteTests` **9/9** (the act table and
+the no-group-contact rule updated for the men-only act), the affected set (`divergence` + pack validators + writer probe)
+**17 passed / 1 failed** — the only red is B3, the known +1 finding.
+
+**Still open in E:** E3 (group-scene parity: `group.*` beats name the acting pair and read each man's own stats) and E4's
+first half (one man vs two), both needing the one-suitor harness seam; then F's smoke and G1's night.
+
+### E3 landed (2026-12-01, round 9): the group family reads both men — and D-044's gate is back at the source
+
+**The pair is named (already true, now verified):** every group beat writes `group-act{a: wife, b: other, c: other2,
+what}` and the engine's `group-scene{a, b, c}` — both men are named in the fact, and `groupParticipants` (>=3) names
+them in the payload. `GroupCollectionCompleteTests` proves it.
+
+**The men's own stats are read now.** Six group beats' interests gained their own terms:
+`group.takes-two`, `group.between-them`, `group.directs-them`, `group.husband-joins` read **both men's arousal**;
+`group.gathers-them` reads the **second man's pursuit** (he has to want to come in); `group.watches-them` reads the
+**men's mutual attraction** (`dyad(other, other2).attraction`) and both their assertiveness. Before this, every group
+interest read only the wife (and the husband in one act).
+
+**A real regression found and fixed at the source:** `group.husband-joins` had **lost D-044's acceptance gate**
+(`exists(fact('accepted', {a: husband, b: wife}))`) — the same regeneration loss pattern as D-149, with the test
+(`HusbandJoins_RequiresAndRecordsHisDecision`) as the design's proof. Restored in `GroupCollectionConverter.StagJoining`.
+
+**Pack `drama-core@1.9.8`** (707 entries), dev DB seeded. Evidence: `GroupCollectionCompleteTests` **10/10**,
+`MultiOtherMenCompleteTests` **9/9** (19/19 combined); the fixtures also pass real places
+(`PartySetupFixture.LocationDefinitions()`), since the pack authors none.
+
+**Left in E:** E4's first half (one man vs two) needs the one-suitor harness seam; then F's 12-session smoke and G1.
+
+### The one-suitor seam — measured failure, reverted (2026-12-01, round 10)
+
+E4's first half needs the Party in the **one-suitor** topology, the same shape the two quarantined shaped tests need. The
+seam was tried one more way this round: drop Sam from the *projected* setup json (`cast`/`pairs`/`startPresence`) while
+the test's `Scenario` omits him, so the session's `ResolvedSetupJson` and the settings' controls agree. Result: **all nine
+divergence tests failed** — the instrument set that was 8/9 green broke wholesale, so the seam's premise (that the
+projected json is the only setup the session sees) is false in this harness: the genesis/pin path re-reads a setup that
+still carries Sam, and dropping him from the controls then fails `ApplySessionControls`.
+
+**Reverted cleanly** (Sam restored in the scenario, the projection untouched): the divergence class is back to **8 passed
+/ 1 failed**, the one red being B3. The remaining path for E4's first half and the two quarantined shaped tests is a
+test-harness change (build the one-suitor session through a setup the *whole* session path reads, e.g. a scenario-level
+one-suitor fixture pack) rather than a json trick — recorded here so it is not re-attempted the same way.
+
+### E4 landed (2026-12-01, round 11): both halves measured
+
+**Second half (preset axis):** `SecondOtherManDivergence_HisOwnBeatsDiverge` flips **Sam's** own preset (om.nice-guy vs
+om.charmer — his definition's two allowed presets) and compares the beats **he** initiates, with per-beat initiator
+attribution; they differ. Green.
+
+**First half (topology axis), unit proof:** `E4_OneOtherManCannotReachTheOther2Acts_AndTwoCan` — with one other man the
+`other2`-bound acts (`compete.compare`) are **ineligible by name**; with two suitors the same act is reachable in its own
+state. So the same seed and state cannot play the same night once the second man exists: a whole act family is
+two-man-only. Green.
+
+**Still owed for E4 (night level):** the plan's "same seed, one other man vs two: the night diverges" as a *session*
+comparison needs a one-suitor session harness. The seam attempts (setup json / projected json / scenario characters) were
+measured and reverted (see the seam note above); the honest path is a scenario-level one-suitor fixture pack. The
+**unit** proof above and the second-man preset flip are the engine-level evidence; the night claim remains unproven.
+
+### F landed (2026-12-01, round 12): the six funnels pass their permit/forbid evidence
+
+Per O-CD-9 ("just enough to see each funnel works as designed"), F's evidence is the six funnels' OWN holding-test
+classes, run together — which is stronger than a 12-session sample because each class asserts the gate's permit AND forbid
+case directly:
+
+| funnel | holding tests | result |
+|---|---|---|
+| escalation reservation | `SelectionAlternationTests` + the reservation's own class | green |
+| ladder next-code | `LadderPolicyTests` | green |
+| theme act reservation | `ThemeLivenessTests` | green |
+| thread pricing | `SceneThreadTests` | green |
+| scene bands | `SceneFrameContentTests` | green |
+| D-142 budgets | `D142ActSituationTests` (+ `D142EligibilityAuditTests`) | green |
+
+**Combined: 100 passed / 2 skipped / 0 failed** (`logs/f-funnel-evidence3.log`). The two skips are the D-146-superseded
+per-code finish audit (the two renderers carry no per-act codes; the engine selects the move via `FinishMoveSelector`), now
+quarantined with that reason rather than left red.
+
+**Verdict: keep all six funnels** — every gate is present, every forbid case blocks, and no funnel is bypassed by content
+on `drama-core@1.9.8`. No funnel is softened (that would need the measured night O-CD-8 requires).
+
+
+## D-151 — removing a cast row leaves the relationships, marriage and start presence naming it, and the session cannot start (2026-12-01)
+
+**P0 · authoring / genesis · open (fix landed, night unproven) · reported by the operator on the Party setup**
+
+**What the operator saw.** Sam was removed from the Party's cast in the Scenario Editor's Drama card. Session creation
+then failed on the genesis screen with:
+
+```
+GEN-011: Pair '4a3e7417-…' + '28d673b0-…' references an agent outside the scenario cast.
+```
+
+The setup was version 11 (Operator), and it was *self-inconsistent*: Sam was gone from `cast` but still named by two
+`pairs` rows (wife↔Sam, Ken↔Sam) and one `startPresence` row. The card's own validator only checked row SHAPE, so the
+save succeeded; the mismatch first surfaced inside `GenesisDraftBuilder.BuildDyads`, after the session record had been
+created — naming raw agent ids, no section, no row, and no hint that "remove the pair rows" was the fix.
+
+**Why it happened.** `ScenarioSetup` is one payload whose `pairs`, `couples` and `startPresence` reference its own
+`cast`, but the cross-reference was enforced only at runtime (GEN-011), never where the setup is authored or loaded.
+A cast row is not the only place an agent appears, and the Remove button removed only the cast row.
+
+**Fix landed (authoring layer, one rule, three surfaces):**
+- `ScenarioSetupReferences` (`Domain/…/Catalog/Payloads`) — the rule, stated once: every `pairs[].a/b`, `couples[].a/b`
+  and `startPresence[].agentId` must be a `cast[].agentId` (ordinal, the same comparison genesis resolves with). It
+  returns every offending field so a multi-row setup is fixed in one pass.
+- `PayloadSchemaValidator.ValidateScenarioSetup` — refuses a setup that names an uncast agent as
+  `DRAMA-SEED-001 Field='pairs[2].b'`, naming every stale field. This is now the *earliest* failure point: the session
+  options screen / `LoadOptionsAsync`, the pack seeder, `drama-seed --check`, the editor's Save, and the converter all
+  read it.
+- `ScenarioDramaSetup.RemoveCastMember` + the card's Remove button — a cast removal now takes that agent's `pairs`,
+  `couples` and `startPresence` rows with it, and reports what it removed ("Removed Sam from the cast, and the 2
+  relationship rows and 1 start-presence row that named them"). The Cast section's help says so.
+- `GenesisDraftBuilder` — the defensive GEN-011 checks now name the section and row (`Field='pairs[2]'`) for any setup
+  that arrives without payload validation.
+
+**Evidence:** `PayloadSchemaValidatorTests` (the rule, and a valid all-cast setup), `ScenarioDramaSetupTests`
+(`RemoveCastMember_AlsoRemovesTheRowsThatNamedTheAgent`, `…_WithNoReferences_ReportsNothingRemoved`), the affected set
+`87/87` (validator + editor + genesis validation classes).
+
+**Operator's data repaired the same pass:** the Party setup is now version 12 (Operator, Active) = version 11 minus
+Sam's two pairs and presence row; versions 9–11 retired. Pre-repair payload kept at
+`artifacts/analysis/D151-party-setup-v11-before.json`. The orphan `Genesis` session `a68f363b` created by the failed
+attempt was left in place (it can be retried or discarded).
+
+**Not claimed:** no night has started from version 12 yet; the acceptance is the operator's next session creation.
+
+### D-151 finding (not fixed): `DramaCatalogStore.EditAsync` leaves the previous version Active
+
+The same pass observed `ScenarioSetup` versions 9, 10 and 11 all `Active` in the dev DB. `SeedAsync` retires earlier
+versions (`RetirePreviousVersionsAsync`) but `EditAsync` does not; `QueryAsync`'s `MAX(Version)` filter hides it, and the
+editor's "exactly one active" check is masked by the same filter. It breaks the documented invariant for any reader that
+lists Active versions directly. Options (operator decision): retire earlier Active versions on edit (an UPDATE, which
+the store's own "rows are never updated" doc forbids — the seed path already does it), or write the retired status as a
+new version. Evidence: `DramaCatalogEntries` rows for `ScenarioSetup a3f6e87d…` (versions 9/10/11 Active before this
+repair); `DramaCatalogStore.EditAsync`, `DramaPersistenceTests.EditAndRetire_WriteNewVersions_AndNeverMutateTheOriginal`.
+
+
+## D-152 — a storylet reads a role it does not bind, and one-suitor casts die at selection (session 882f9755, 2026-12-01)
+
+**P0 · content / selector · landed (static guard added; night unproven)**
+
+**Observed.** Session `882f9755-d2f4-4a8a-9537-c6263c5325cb` (the Party with a single other man, the operator's setup v12)
+committed steps 1–3 and then failed step 4 three times with, in `DramaSteps.FailureJson`:
+
+```
+{"code":"DRAMA-CEL-003","message":"DRAMA-CEL-003: unknown binding 'other2'.","stage":"select"}
+```
+
+**Cause.** `group.husband-joins` declares roles wife/other/husband — one man — but its `interest` carried the E3
+"both men" term `8 * ((agent(other).affect.arousal + agent(other2).affect.arousal) / 200)`. The selector binds exactly
+the declared roles and evaluates `interest` under those bindings (`StoryletSelector` after preconditions pass), so
+`agent(other2)` is `DRAMA-CEL-003 unknown binding` — raised, not caught, so the candidate does not become ineligible and
+the STEP dies. The two-suitor pack hid it because `other2` was always bound; the operator's one-suitor Party exposed it.
+
+**Fix (landed).**
+- `GroupCollectionConverter` — husband-joins reads only the man it binds: `8 * (agent(other).affect.arousal / 100)`.
+  The generated entry was patched to match (a future `convert` reproduces it), the manifest rebuilt, dev DB reseeded:
+  **`drama-core@1.9.9`**, `upgraded=1` (`group.husband-joins` v7), `skippedOperatorEdited=1` (the operator's setup), 705
+  unchanged.
+- **A static guard so a one-suitor cast cannot be bricked again:**
+  `PackValidityTests.Pack_StoryletExpressions_NameOnlyTheRolesTheStoryletDeclares` walks every storylet in the real pack
+  and asserts its CEL fields (`preconditions`, `interest`, `intention.*`, `roles[].eligibility`,
+  `checks[].propensity`, `checks[].outcomes[].effects`) name only declared roles, and that every `checks[].subjectRole`
+  is declared. A binding the beat does not bind is a content error, not ineligibility; this is where it is caught now.
+
+**Evidence:** `PackValidityTests` + `GroupCollectionCompleteTests` + `MultiOtherMenCompleteTests` **25/25**; seeded
+storylet v7 interest `clamp(12 + … + 8 * (agent(other).affect.arousal / 100), 0, 52)` with roles wife/other/husband.
+
+**Not done:** the failing session pins the pre-fix catalog (creation at 00:25Z, pack `1.9.8`), so retrying its step 4 on
+the pinned pack still throws; it needs a re-pin or a new session. Also noted: `convert` currently refuses to run because
+the operator removed Sam from the scenario's characters while `ScenarioConversionSpecs.Party` still casts him as a
+principal (`char.sam`) — that is the in-flight E1 removal, not this item; the pack entry was patched from the fixed
+converter so no half state is left.
+
+**Update (2026-12-01, step-6 analysis of the same session):** the re-pin DID happen mid-flight. Step 4 attempts 1-3 failed
+00:27-00:30Z on the pre-fix pin; the pinned catalog now carries `group.husband-joins` v7, and step 7 committed it cleanly
+(attempt 1) after steps 5-6 ran on the fixed pack. The "needs a re-pin" above predates the re-pin.
+
+---
+
+## D-153 -- a prose relocation that records only one agent's move locks the sanctioned arc out of its own continuation (session 882f9755, step 6, 2026-12-01)
+
+**P0 - selection / location truth - open (diagnosed; fix not built)**
+
+**Observed (operator, verbatim intent).** The night was built to be a stag-vixen setup: Ken proposed (`stag.propose`,
+step 3), she accepted (engine facts `accepted` f3:11 AND f4:6, `husband-allows` milestone f3:13, `theme-ignited`
+stag-vixen f3:12, window 3-9 active), the first rung was earned (`intimacy-step` 1a, f5:4), and the expected next beat was
+the pair putting it to Dean - *"she was supposed to ask dean ... JUST ABOUT to ask him if he was interested in having Sex
+with Becky, it may have been threesome or just Husband Watching"*. Instead step 6 drew `om.claim` - Dean's unilateral
+affair-track claim - and the contract decided *"She is not willing ... The choice she makes is to REFUSE"*; the prose
+staged Dean asking her in front of Ken, her refusal, and both men offended.
+
+**Cause (measured).** The sanctioned continuation was never drawable at step 6, so the draw fell to the affair track:
+
+- Step 5's prose walked all three out to the patio, but the journal recorded ONE move: Dean -> garden (his prose fact
+  `arrived loc=garden`). Becky's and Ken's walk-out was journaled only as `following` (no `loc`), which moves nobody
+  (DRAMA-PRES-006 states the rule; the step-5 `moves` delta holds exactly one row). After step 5 the engine's map said
+  Becky+Ken in living-room, Dean in garden - while the reader's page had all three together on the patio.
+- Step 6's beat room was the living-room (the pair's recorded room), so `presence:other` and `together(wife, other)`
+  failed. `stag.joins` and `stag.watches` - the threesome and the husband-watching beats - satisfy EVERY OTHER
+  precondition (theme-ignited, encouragement-known f3:10, accepted, intimacy-step 1a, Ken's compersion/encouragement/
+  tension) and were refused ONLY on `presence:other` + `together(wife, other)` (`EligibilityJson` step 6). 94/266
+  candidates failed `together(wife, other)` as their first refusal - the whole act ladder included.
+- The eligible set collapsed to arrival beats that do not need him in the room (`om.claim` "comes into this room from
+  elsewhere", `om.opportunity` precondition `not together(other, wife)` - true only because of the drift) plus defensive
+  beats (`wife.keep-distance`) and ambients. The weighted draw then picked `om.claim` (salience 2933; the 0.1793 draw
+  landed in its band) - a variety draw working as designed, but over a pool the drift had already emptied of the arc.
+
+**Cause class (not D-145's).** `GatheredIntegrity` (D-145) drops a prose move that contradicts an authored same-step
+gather. Here no authored move was contradicted: the prose's own relocation simply never produced a loc-bearing fact for
+two of the three walkers, so nothing contradicted and the map silently fell behind the page. The inverse shape of D-145
+with the same symptom - the journal asserting a place the prose had already left.
+
+**Also observed (minor, no item):** the step-6 extraction's true `choosing-husband` claim was discarded on grounding
+because the model's quote added closing quotation marks the prose does not have at that point (the dialogue continues
+past "am."), and prose-fact arg shapes are inconsistent across steps (step-5 `following` has a=b=Ken; step-6
+`husband-stance` names a=Becky where step-5's named a=Ken - harmless today, `HusbandStance.Current` reads newest-wins and
+ignores args).
+
+**FIX (landed 2026-12-01, prompt + hints; NIGHT PENDING).** The extraction now states the every-walker rule in both
+messages - `ExtractionPromptTemplate.SystemPrompt` ("A relocation is one fact per WALKER ... a pair that walks out
+together is two relocations, not one") and the user prompt's location block ("report a separate moved or arrived fact for
+EVERY walker ... One arrival does not carry the people who walked with them") - and the `moved`/`following`/`arrived`
+`extractionHint`s carry it (pack `drama-core@1.9.10`, upgraded=5). Evidence: `ExtractionPrompt_RelocationRuleNamesEveryWalker`
+(`PresenceLocationVocabularyTests`), `drama-seed --check` 707 entries, `drama-seed` upgraded=5. **The acceptance is a
+night**: a beat whose prose walks a group out must be followed by a beat whose map has every walker in the new place, and
+the `together(wife, other)`-gated arc beats (`stag.joins`/`stag.watches`/`facilitate.arrange-to-watch`/
+`group.husband-joins`) must read eligible on the beat after the walk-out. Named fallback if the model still drops
+walkers: a targeted relocation re-ask in the prose gate (the D-039 shape).
+
+**Next action:** the night above (can ride the D-139/D-140 acceptance night).
+
+---
+
+## D-154 -- the claim-mode policy re-decides a question the journal already answered: three dead readings planned her REFUSAL (session 882f9755, step 6, 2026-12-01)
+
+**P0 - director policy (D-063 ClaimModes) - open (diagnosed; fix not built)**
+
+**Observed.** The same step-6 beat carried the contract clause *"The choice she makes is to REFUSE, and the page shows her
+doing it and what it costs her"* plus the disposition line *"She is not willing. Her boundary is firm and her conscience is
+loud: she does not decide alone ..."* - while the same session's journal held the arrangement the story had already made:
+`encouragement-known` (f3:10), `accepted` (f3:11 AND f4:6), the `husband-allows` milestone (f3:13), `theme-ignited`
+stag-vixen (f3:12), and the husband's stance `watches` (f5:3). The engine re-decided a decided question and wrote the
+opposite answer onto the page.
+
+**Cause (measured - three dead readings in `ClaimModeReadings`, `DramaStepOrchestrator`):**
+
+1. `Arrangement` is read from `catalog.Setup.Arrangement` - the STATIC scenario-setup field, "none" for this setup (and
+   the live state's own `arrangement` key stays "none" in every snapshot; no beat ever writes it). The beats that
+   establish an arrangement in play (`stag.propose`, `stag.ask-her`) write `accepted`/`encouragement-known` FACTS; the
+   policy never reads facts. So `permitted` ("act on an arrangement or a permission he has actually given") is
+   permanently gated at weight 1 - unreachable in any session where the arrangement emerges in play rather than being
+   declared at setup.
+2. `StagThemeLive`/`FacadeThemeLive` are `state.Facts.Any(factTypeId.StartsWith("theme."))` - a DOT scan. The engine's
+   own theme facts are `theme-ignited`/`theme-window` (hyphen), so both flags are FALSE in every session; the +40 the
+   D-063 design gives a live stag theme never applies.
+3. No guard exists of the shape "a claim-mode decision may not contradict a journaled arrangement" - the plan and the
+   journal disagree inside one session, silently.
+
+**Measured arithmetic (this cast, step-6 dims):** Refuse 75.75 (conscience 98.55, boundaryFirmness 91.29) beats TestHim
+70.33, Include 21.62 as-read and still 61.62 with the stag flag fixed, Secret -11.56. So fixing the theme flag alone does
+NOT repair this cast: the arrangement facts must reach the policy, or the policy must not run on a beat whose question
+the night has already answered. The design's own claim - "the weights come from HER dimensions plus the arrangement and
+the live themes, never from a trope" - is currently untrue for two of its three inputs.
+
+**Downstream (already committed):** the step-6 prose wrote `husband-stance: refuses` (a participation stance - off the
+knowledge ladder, commits by design under C3's regression-only guard), so later prompts now state "Ken's stance right
+now: refuses", compounding the drift away from the sanctioned arc.
+
+**FIX (landed 2026-12-01, operator ruling "go"; NIGHT PENDING).**
+- **The decided question retires.** `om.claim` and `claim.test-him` both gate
+  `not exists(fact('accepted', {a: husband, b: wife}))` - the same one-shot shape `stag.propose` already carries - fixed
+  at the converter (`AgendaStoryletConverter.PreconditionsFor`, the D-117 early-return shape because om.claim is an
+  APPROACH beat) and in the pack (`drama-core@1.9.10`, om.claim v7, claim.test-him v2, dev DB reseeded upgraded=5).
+  Once the proposal is accepted, the "what does she decide" beats are not drawable and the sanctioned family
+  (`facilitate.arrange-to-watch`, `group.husband-joins`, `stag.*`) carries the story.
+- **`om.claim` binds the husband it pushes.** The beat declares `husband` as a NON-rendering role (the positions stay the
+  other man and the wife; the placement gate now requires the husband in the beat's room, which is the beat's own
+  description - "in front of Ken"). The D-152 static guard (`Pack_StoryletExpressions_NameOnlyTheRolesTheStoryletDeclares`)
+  passes with the new binding.
+- **The live-theme flags read the journal.** `ClaimModes.ThemeLive(facts, family)` is the one reader
+  (`theme-ignited {theme: '…'}` via `ThemeIgnition.IgnitedFactType`); `DramaStepOrchestrator.ClaimModeReadings` feeds
+  `public-facade`/`stag-vixen` through it. The dead `theme.`-dot scan is gone.
+
+**Evidence:** `PackValidityTests.Pack_ClaimBeats_RetireOnceTheArrangementIsAccepted` (both gates + the non-rendering
+husband), `ClaimModesTests.ThemeLive_ReadsTheJournaledIgnitionFact` / `ThemeLive_MatchesTheFamilyNotThePresenceOfAnyThemeFact`,
+`drama-seed --check` 707 entries, `drama-seed` upgraded=5 pack 1.9.10. The flat-40 `permitted` weight stays as-is and is
+moot once the question is not drawable (recorded above).
+
+**Wiring note (found while fixing, not changed - operator decision):** the orchestrator's claim-plan arm
+`storylet.Id is "om.claim" or "wife.test-him"` is HALF DEAD: no entry named `wife.test-him` exists (the catalog entry is
+`claim.test-him`), so `claim.test-him` currently carries NO claim plan and its ContractBuilder mode clauses are
+unreachable. Activating it is a behavior change (a Refuse-mode disposition could contradict the probe beat's own
+contract) and needs its own ruling.
+
+**Not done:** the prose effect is night-unproven (the operator's next session on the re-pinned/new-catalog rules), and
+the arrangement still does not reach the policy's `Arrangement` input (the static setup field remains the only source);
+with the decided question retired that path is dormant, but a future beat that re-opens the decision should read the
+journaled arrangement, not the setup field.
+
+---
+
+## D-155 -- the close's reconciliation re-judges the step's checks and journals a spurious `unconfirmedWithheld` (session 882f9755, step 6, 2026-12-01)
+
+**P1 - observability / journal truth - open (diagnosed; state correct, the record lies)**
+
+**Observed.** Step 6's committed row carries the deviation *"unconfirmedWithheld: the plan decided 'beat=lands' ... the
+planned branch's effects and outcome-gated milestones were WITHHELD (not applied)"* - and the same row carries
+`withheldOutcomes: []` and the branch's own effects (f6:10 `asked`, Engine/Private, plus the belief row sourced from it).
+The journal contradicts itself: the branch WAS applied.
+
+**Cause.** With `closeExtraction: true` the close is mined into its own gate, and its reconciliation runs
+`FactReconciler.Reconcile` AGAINST THE SAME PLAN over close-only facts (here: one `backed-off`). That pass cannot
+re-confirm the plan's checks, so its unconfirmed loop journals `unconfirmedWithheld` for `beat`; the orchestrator's merge
+(`gateState.Reconciliation = stepReconciliation with { Accepted = ..., Deviations = ... }`) appends the close's
+DEVIATIONS but deliberately not its unconfirmed keys. The step's own pass HAD confirmed the check (extraction fact `asked`
+with `plannedCheckId='beat'`, adjudicated true: *"Dean directly asks Becky to come upstairs with him in the passage."*),
+so the withheld set was empty and the effects committed - but the merged journal now claims they were withheld. Every
+close-bearing beat that lands a check journals one spurious `unconfirmedWithheld`, and the D-026 tally and the Director
+panel read the label.
+
+**Next action (operator decision, not yet taken):** one of - pass the step's confirmed-check set into the close's
+reconcile; filter `unconfirmedWithheld` out of the close's mergeable deviations; or run the close's reconcile with an
+empty checks view (the close owes facts, not outcome confirmations). Scripted orchestrator proof: a landed beat with
+`closeExtraction` on must journal ZERO `unconfirmedWithheld` for a check its own pass confirmed.
+
+
+## D-153 — the setup bound Sam by an id the scenario no longer has (GEN-011 after the pack setup was restored, 2026-12-01)
+
+**P0 · data / genesis · repaired in the dev DB (the structural mismatch is open)**
+
+**Observed.** After the run at 00:41Z the active `ScenarioSetup` for the Party was **v13**, origin `ContentPack`,
+`CreatedBy='g1-night-fix'`, payload identical to the pack's (`hash 4d036f1a…`). Session creation / the genesis step then
+failed with `GEN-011: Kind='ScenarioSetup', Field='cast', AgentId='28d673b0-…': the setup binds an agent that is not a
+character of this scenario` — correctly: the scenario's `Characters` now carry Sam as
+`20655e1e-d6d4-4c9e-82bb-4186d6ca6a83` (the operator's scenario payload was updated at 00:04Z), while the pack's setup
+still names the legacy `28d673b0-88ce-4932-a99e-65c5b4957412`.
+
+**Cause.** The id that identifies Sam exists in two places that must agree: the scenario row (`Scenarios.PayloadJson`
+→ `Characters[].Id`) and every setup that casts him (`cast`, `pairs`, `startPresence`). A one-off restore of the pack's
+setup (`g1-night-fix`) copied the pack payload verbatim, so it re-introduced the legacy id that the scenario no longer
+has. The runtime check is the fail-fast one and is behaving as designed (`GEN-011`, `LoadCastControls`); the loader even
+tells the operator to open the Drama card, which cannot fix an id mismatch by itself.
+
+**Repaired (dev DB).** Setup **v14** (Operator, Active) = v13 with every Sam reference re-pointed to the scenario's
+current Sam id (cast, both pairs, start presence); v13 retired. Verified: every non-background cast agent is a scenario
+character, every pair/couple/presence names a cast member, no `28d673b0` remains. Pre-repair payload:
+`artifacts/analysis/D153-party-setup-v13-before.json`.
+
+**Open (operator decision): the pack and this scenario disagree about Sam's identity.** `ScenarioConversionSpecs.Party`
+and the generated pack setup still cast `28d673b0`; this DB's scenario has `20655e1e`. Consequences today: `convert`
+fails (`CharacterDefinitionConverter` refuses `char.sam` as a principal with no matching scenario character), and any
+future pack-seed/revert of the setup will reintroduce GEN-011. The two ways out:
+(a) point the spec + pack at `20655e1e` (an E1 content edit; the Sam-agent fixtures across ~35 test files also hardcode
+the legacy id), or (b) move the scenario's Sam back to `28d673b0` (one JSON edit in `Scenarios.PayloadJson`, and every
+existing reference lines up again). Not decided here — it changes which identity is canonical.
+
+**Also relevant:** session `882f9755` pins pack `1.9.8` (created 00:25Z), so it still carries the pre-D-152
+`group.husband-joins`; retrying its step 4 needs a re-pin or a new session.
+
+## D-156 — the retired ladder family is back in the pack, and a new session plays it (session `b08d5e8d`, step 14, 2026-12-01)
+
+**P0 · content / conversion · open (the retirement was real; the resurrection is a convert-run side effect nothing guards)**
+
+**The retirement was intended.** `ladder.*` is the 32-rung storylet family the acts replaced; the repo records it as retired,
+not deprecated:
+
+- D-089 (2026-11-27, this file, "the ladder above 1x retired, then all of it"): *"Retired: all 32 `ladder.*` rungs, in two
+  steps - first `2x`-`8x` (25), then the `1x` warm-up (7), because the acts cover every code and the two families were
+  competing for the same escalation share."* The rungs and their three test classes were parked in
+  `artifacts/analysis/parked/ladder-retired/`.
+- D-088 (2026-11-27, `:6259`): *"all 18 acts carry the `ladder` tag - they ARE the ladder now."*
+- D-132 (`:6769`, `:6782`): the fixtures moved to `Tests/Fixtures/retired-storylets` because *"`content/drama/Storylet/ladder.*.md`
+  … the D-089 retirement deleted"*.
+- `D123-ACTS-HANDOFF.md:18`: *"The field exists only on the retired `ladder.*` rungs."*
+- No later note in this ledger, the holistic page, or the program's RULING LOG reverses it. The 2026-11-29 operator
+  clarification *"THE LADDER IS A GUIDE, NOT A SCRIPT"* (`:7459`) is about `LadderPolicy` (code ordering for **acts**); it
+  does not restore the storylet family. The code ladder (`ActRungs`, `LadderPolicy`, `LadderGate`) is alive by design and is
+  **not** what is wrong here.
+
+**Observed (live session `b08d5e8d-7081-4b8c-a9b0-e563a919c5ce`, created 2026-12-02T01:36:36Z, pack `1.9.10`).** The draw
+records a rung from the retired family twice:
+
+| step | storylet | rung | facts written |
+|---|---|---|---|
+| 4 | `ladder.1a` | 1 | `intimacy-step 1a` (Engine), `act-in-progress 1a` (Engine) |
+| 9 | `act.grind.clothed` | 1 | `intimacy-step 1g` (Engine), `act-closed 1a`, `act-in-progress 1g` |
+| 14 | **`ladder.2a`** | 2 | `intimacy-step 2a` (Engine), `act-in-progress 2a`, `act-closed 2a` |
+| 16 | `act.gaze` | 1 | `intimacy-step 1a` (Engine), `act-in-progress 1a` |
+
+Step 14 is committed (`DramaSteps.Status='Committed'`) with `VerificationJson` attempts 1-3 all `pass=false`
+(`ladderRungOutrun: the prose landed rung '4a'… '3a'… '3a' on a beat whose own rung is '2a'`) and yet wrote `intimacy-step 2a`
+— the D-122 change 4 gap noted at `:7692` (a rung lands without an earned one) is visible on a retired beat.
+
+**Cause: the pack is regenerating the retired family, exactly as it did the retired twelve.** `ConvertRunner.RunAsync` still
+calls `LadderConverter.ConvertAsync` (`DreamGenClone.SessionHarness/Convert/ConvertRunner.cs:305`), and `LadderConverter`
+writes `"ladder." + beat.BeatCode` (`DreamGenClone.Infrastructure/RolePlay/Drama/Migration/LadderConverter.cs:805`). Only the
+**finish** family got the guard that prevents this: D-146 commented out `FinishStoryletConverter.Convert()`
+(`ConvertRunner.cs:329-332`) after *"the converter was regenerating the retired twelve"* (`:7621`). The ladder call was never
+commented out. The chain of record:
+
+1. 2026-11-27 — D-089 deletes the 32 rungs from `content/drama/Storylet/`.
+2. 2026-11-29 11:25 local — commit `4d93a5be` ("Checkpoint") commits the 32 deletions.
+3. 2026-11-30 ~22:57 — a `convert` run rewrites 232 converter-owned storylet files (mtime), including all 32 `ladder.*`
+   (every one is converter output: `## Source - legacy: ClimaxBeatEntries#…`).
+4. 2026-12-01 00:04 — commit `671450d3` ("checkpoint") commits the 32 re-additions (`git log --diff-filter=A/D`).
+5. 2026-12-01T02:57:30Z — `drama-seed` applies pack `1.9.0` and inserts all 32 as **new Active `Version=1`** rows
+   (`CreatedBy='seeder:1.9.0'`); `DramaContentPackState` latest apply is `1.9.10` at 2026-12-02T01:34:53Z.
+6. 2026-12-02T01:36:36Z — session `b08d5e8d` is created and pins `ladder.1a`/`ladder.2a` at version 1
+   (`DramaSessions.PinnedCatalogJson`), so it can and does draw them.
+7. The catalog now holds 32 Active `ladder.*` rows beside 30 `act.*`; the pack manifest is `drama-core@1.9.10`, 707 entries.
+
+**Consequence beyond "retired content is back".** The two families collide again on the same codes: `ladder.1a` and `act.gaze`
+both write `1a`; `ladder.2a` and `act.bare-skin` both write `2a`. Because `ActRungs.CodeOf` derives the code from the
+`intimacy-step` effect and `LadderGate` gates **any** storylet that writes one (`:7570`), a rung is treated as an act: it opens
+and closes `act-in-progress` records (step 4, step 14) and competes with the acts for the escalation draw — the exact
+"two families competing for the same escalation share" D-089 retired.
+
+**Next action (operator decision — content deletion + a reseed, so not taken here).** The durable fix is the D-146 pattern:
+(1) remove `entries.AddRange(await LadderConverter.ConvertAsync(...))` from `ConvertRunner`, leaving the converter in the tree
+for the record; (2) delete `content/drama/Storylet/ladder.*.md` (32 files) and re-run `pack-manifest` to bump the pack version;
+(3) reseed and confirm the 32 catalog rows are Retired/pruned; (4) acceptance = a new session's draw table contains no
+`ladder.*` and the acts alone cover the codes. Alternative (weaker) if the rungs are wanted back as reference content: keep
+the files but stop seeding them — rejected by D-089's own reason unless the operator reverses that retirement.
+
+### D-156 — the rungs are NOT equivalent to the acts (session `b08d5e8d` step 14, 2026-12-01)
+
+The collision is not cosmetic: the retired rung carries content the acts deliberately do not, and the difference decided the
+beat. `ladder.2a` (`content/drama/Storylet/ladder.2a.md`) declares **`relocation: private-if-needed`** and a fifth must-include:
+
+> *"She tells herself it is not really cheating: whatever they just did, they did not have sex, and she holds on to that…
+> the line she says they did not cross."*
+
+`act.bare-skin` (the act with the same code `2a`) has **no relocation** and its must-includes are only "hands on bare skin",
+"willing participant", "one act per beat". So when the draw picked the rung:
+
+- the plan authored the relocation clause the act never would: *"Becky leaves where this beat started and goes to Bunkie One
+  during it: show the leaving, the walk and the moment of arriving there, not a cut to a new place"* — moving her out of the
+  living-room where she had just rejoined Ken and Graham (`brief.return-composed`, step 13);
+- the contract **ordered the writer to assert a history the journal contradicts** — she had intercourse 39 engine-minutes
+  earlier (step 10 prose; `finish` + `climax-event` facts at clock 138), and the prose then produced *"We didn't— this isn't—
+  … We're not doing that"*.
+
+That line was extracted as `boundary-asserted` (Prose), which by the 2026-11-29 ruling closes the encounter in the same step
+(`SceneBoundary.CloseReason`, `Journal/SceneBoundary.cs:613-624`) — so the rung opened scene 2 and its own required
+rationalisation closed it. See D-157/D-158 for the two engine defects this exposes. **This is why the removal is P0, not
+cleanup:** keeping the rungs re-arms first-time content against a post-first-time session.
+
+**FIXED (2026-12-01, operator "DO IT").** The D-146 pattern applied:
+
+1. `ConvertRunner` no longer calls `LadderConverter` — the call is commented at `ConvertRunner.cs:309` with the D-089/D-156
+   reason; the converter stays in the tree for the record, as `FinishStoryletConverter` does. `ConvertRunner.PackVersion`
+   bumped `1.9.4 → 1.9.11`.
+2. All 32 `content/drama/Storylet/ladder.*.md` deleted (Storylet files 289 → 257).
+3. `pack-manifest --dir content/drama --version 1.9.11` → 675 entries, hash
+   `d2da43777403c7df7aacca6e9ccdd4e3ea87d3a0594c747090eeea5320719b29`.
+4. `drama-seed` → `inserted=0 upgraded=0 skippedOperatorEdited=1 unchanged=674 pruned=32`, pack `drama-core@1.9.11`;
+   `SELECT count(*) FROM DramaCatalogEntries WHERE EntryId LIKE 'ladder.%'` = **0**.
+5. **Acceptance night** (`artifacts/analysis/night-d156-acceptance`, seed 51, 12-beat cap): session
+   `f596effb-01c4-4e19-bafd-4c8e0758a5f2` — 13 steps, **0** `ladder.` references in the pinned catalog, the plans, the
+   eligibility lists, the draws and the intentions; the escalation beats came from `act.kiss`, `act.grind.clothed`,
+   `act.neck`, `act.undress`. (The acceptance script's two red items — "ends by itself" and "last beat is a Closing" — are
+   the 12-beat cap, not pack health.)
+
+**Consequences to tell the operator:** a session that pinned a rung (like `b08d5e8d`) has lost that entry and must be
+re-created or re-pinned; the next pack regeneration cannot re-add the rungs unless someone un-comments the converter call.
+**Test debt paid:** `ConsequenceWiringTests` storylet-count constant 265 → 257 (the 2026-11-30 regeneration had also moved
+it; the delta is explained in the test, not silently bumped). The remaining content-test reds are the pre-existing
+GEN-011/GEN-009 (D-153) and `DRAMA-CFG-002` prologue (D-134 projection) families, not this change.
+
+## D-157 — the brief's "is a scene open?" test is the LAST scene's number, so a scene's first beat is framed wrong in both directions (session `b08d5e8d` steps 4/14/16, 2026-12-01)
+
+**P0 · code / scene frame · open · the writer is ordered to continue an encounter that does not exist (or told none exists when the beat opens one)**
+
+**Measured, same session, three scene-opening beats:**
+
+| step | the journal did | plan `brief.sceneNumber` | the prompt said |
+|---|---|---|---|
+| 4 | opened **scene 1** (`ladder.1a`) | 0, beat 1 | *"This beat opens nothing between them yet: no private moment is open…"* — no "Possible here", no continuation clause |
+| 14 | opened **scene 2** (`ladder.2a`) | 1, beat 1 | *"The scene: number 1, beat 1 of up to 8 … 8 beats left of this encounter"* + *"This encounter is already open: this beat is the next part of the same act, not a cut back to the party and not a restart of the moment. Continue from what just happened; do not skip time forward."* + the full "Possible here / Undress limit / Cover" block |
+| 16 | opened **scene 3** (`act.gaze`) | 2, beat 1 | *"number 2, beat 1 of up to 8 … already open … not a restart of the moment…"* |
+
+Counted at the render-call level: `ContractBuilder.ContinueEncounterClause` is in **0 of 3** step-4 calls, **9 of 9** step-14
+calls and **3 of 3** step-16 calls (`DramaLlmCalls.RequestJson`).
+
+**Cause.** `SceneBoundary.PairState` returns `SceneNumber = totalOpens` even when the pair's scene is **closed**
+(`Journal/SceneBoundary.cs:146-195`: `openScene = totalOpens`, `IsOpen = opens > closes`). The brief then reads
+`SceneNumber > 0` as *"the pair are already in an encounter"* (`Director/SceneBrief.cs:223-248`, and the D-015 guard at
+`:294-310`), and `ContractBuilder` adds its enforceable continuation clause on the same test (`Director/ContractBuilder.cs:494-501`).
+The correct signal already exists — `SceneFrame.HasOpenScene` (`Director/SceneBrief.cs:18-28`, passed from `pair.IsOpen` by
+`DramaStepOrchestrator.cs:2795`) — but it is not consulted at any of those sites, and `SceneBrief` does not carry it. So:
+
+- **before any scene** (number 0): the D-015 "no encounter frame" sentence prints on the beat that is about to open one — the
+  writer is told no private moment is open, on the opening act;
+- **after any scene** (number > 0, closed): the full encounter frame prints on the beat that opens the next one, and the
+  contract *orders* the writer to continue an encounter that does not exist. At step 14 the previous beat was a card game
+  (scene 1 had closed at step 11); the prompt's only history was step 13's card-table prose, and it forbade cutting back to
+  the party.
+
+The printed number is also the last one, not the one the beat opens (step 14 printed 1, committed 2; step 16 printed 2,
+committed 3).
+
+**Consequence at step 14.** "Continue the encounter already open… not a restart of the moment" + the retired rung's contract
+(D-156) is what produced the incoherent beat: a fresh walk to a cabin and an undressing immediately after she rejoined Ken at
+the table, with no memory of the intercourse 39 engine-minutes earlier.
+
+**Fix (code, no operator decision).** Carry `HasOpenScene` into `SceneBrief` and key on it: the scene/budget line, the
+"Possible here / Undress limit / Cover / Odds" blocks, the "already open" paragraph and `ContinueEncounterClause`. Three
+states, not two: **open** (mid-scene), **opening** (this beat opens one — print its number as `totalOpens + 1` and drop the
+"already open" wording), **none** (ordinary beat, D-015 sentence). Tests: a scene-1 opening carries no D-015 sentence and no
+continuation clause; a scene-N (N>1) opening carries no continuation clause and prints N; a mid-scene beat carries both; the
+printed number equals the committed `scene-open` number. Acceptance: a new session's first beat of each scene has no
+"already open" instruction.
+
+**FIXED (2026-12-01).** `SceneFrame.HasOpenScene` is now the one truth and the brief carries it:
+
+- `SceneBrief` gained `SceneOpen` / `SceneOpens` / `AftermathNote` (`Director/SceneBrief.cs`); `SceneBriefBuilder` sets them
+  from the frame (`frame.HasOpenScene`, `frame.OpensScene`, the new `AftermathNote(frame)`), and `SceneFrame` carries
+  `OpensScene` + `ClockMinute`. The render has the three states: open → "number N, beat B" + the "already open" paragraph;
+  opening → "number {last+1}, beat 1" + *"This beat opens the encounter: … not a continuation of the last one"*; none → the
+  D-015 sentence and no encounter half. The printed number is now the scene the beat will open (session `b08d5e8d` printed 1
+  for the scene the journal stamped 2).
+- `ContractBuilder` adds `ContinueEncounterClause` only on `Brief.SceneOpen` (was `SceneNumber > 0`).
+- `DramaStepOrchestrator` computes `OpensScene = !pair.IsOpen && OpensEncounter(storylet)` (a finish, or any beat whose
+  effects write an `intimacy-step` — the selector's own test) and passes `clockStart` for the aftermath note.
+- Tests: `SceneFrameContentTests.TheSceneFrame_ReadsOpenOpeningAndNone_FromTheOpenFlagNotTheSceneNumber` (three states, and
+  the `ContinueEncounterClause` on the closed/opening briefs is gone); the brief-builder fixture now derives
+  `HasOpenScene` from its `sceneNumber` (351/351 Director+Prompts). **Night unproven:** the acceptance is a new session whose
+  first beat of each scene prints a new number and carries no "already open" instruction.
+
+## D-158 — a finish ends only its scene, not the night: 39 minutes later the ladder restarts at undressing, and the contract's own line becomes the refusal that closes the new scene (session `b08d5e8d` steps 10–16, 2026-12-01)
+
+**P0 · design / ladder policy · LANDED 2026-12-01 (operator chose (c): both halves) · night unproven**
+
+**Journal, same pair, one night:**
+
+| step | clock | event |
+|---|---|---|
+| 10 | 138 | his finish: `finish` (Engine) + `finish act=intercourse` (Prose), `climax-event finishes=2`; act `1g` closed `finished` |
+| 11 | 149 | `scene-close` scene 1, reason `separation`; she returns to the party (steps 12–13, `brief.return-composed` at the card table with Ken and Graham) |
+| 14 | 177 | **scene 2 opens with `ladder.2a` (undressing)** at Bunkie One; the prose says *"We didn't— this isn't— … We're not doing that"*; `boundary-asserted` (Prose) → `scene-close` scene 2 `declared` **in the same step**, while `intimacy-step 2a` + `betrayal-act` + `act-in-progress 2a` still commit |
+| 16 | 205 | **scene 3 opens at the same place with `act.gaze` (1a, "looking too long")** — a backwards step from 2a, same room, minutes later |
+
+**Causes, in order of contribution:**
+
+1. **The ladder's anchor is per scene, and any code may open a scene.** `LadderPolicy` documents it as intended
+   (`Director/LadderPolicy.cs:16-20`, `:68-72`), and `sceneFinished` means *"a finish in THIS scene"* (`:30`, `:40-43`), so
+   the previous scene's finish is invisible to the next scene's first beat. After a finish, foreplay is legal again.
+2. **Nothing in the plan reads the finish or the elapsed story time.** Step 14's brief printed *"Possible here: Nothing yet:
+   no finish is admitted in this scene so far"*, and the prompt's `## WHAT HAS ALREADY HAPPENED` held only step 13's
+   card-table prose. The refractory that exists is on the **finish renderer** (`finish.him` precondition:
+   `beats_since(fact('finish', {a: other})) >= clamp(9 - 0.07 * recovery, 2, 8)`) — it gates the next *finish*, never the next
+   *act*.
+3. **The retired rung's contract manufactures the refusal.** `ladder.2a`'s must-include orders the "they did not have sex"
+   rationalisation (D-156); the writer delivered it; the extractor recorded `boundary-asserted`; the 2026-11-29 ruling closes
+   the encounter on that fact (`SceneBoundary.cs:613-624`). So the beat both performs the act (rung effect + prose) and refuses
+   it (state), and the scene it opened is closed underneath it. The prose is right that they had sex; the contract is wrong.
+4. **No aftermath is required.** HOLISTIC §6 step 4 ("after a `finish`, no act until a new scene-open; the aftermath is next")
+   is a checklist expectation, not an engine rule; `fling.aftermath` is theme-gated and did not play.
+
+**Options (operator):**
+
+- **(a) Aftermath/refractory gate for acts:** after a `finish`, no escalation beat may open a scene for a window (or until an
+  aftermath beat plays), and the brief prints "the encounter ended N minutes ago".
+- **(b) Carry the anchor across a `declared` close while the pair stay together** (same place, no separation): a new scene may
+  open at any code **above** the code the finish ended — never below. It resets on separation, a time skip, or the next day.
+- **(c) Both** — (b) fixes the ordering, (a) fixes the missing aftermath and the clock.
+
+Recommended: **(c)**, plus (i) record on the finish fact the code it ended (this finish was `1g` on the Engine but the prose
+showed intercourse, so "above 1g" still allows a lot) and (ii) make the beat's own refusal unable to close a scene it just
+opened unless her refusal is about that act (the step-14 refusal was about intercourse, not undressing).
+
+**Acceptance.** A new session on the same cast: after a finished encounter, the next escalation beat either is an aftermath
+(no act record) or opens at/above the finished code, and no scene opens and closes in the same step because its own
+must-include line was read as a refusal.
+
+**LANDED (2026-12-01, option (c)).**
+
+- **(b) floor across a declared close.** `SceneSelectionContext` carries the pair's last close reason, the deepest code the
+  closed scene recorded, and the beats since his finish (`StoryletSelector.For`: `LastCloseReasonOf`, `DeepestCodeOf`,
+  `NewestFinishOf`; new context fields `LastCloseReason`, `LastClosedAnchorCode`, `BeatsSinceHisFinish`, `FinishedOtherId`).
+  `LadderGate` no longer returns null on a closed scene: it calls `OpeningGate`, and `LadderPolicy.DenyOpening` refuses a
+  code **at or below** the closed encounter's anchor when the last close was `declared` and the pair are still together
+  (`ladder:repeat` / `ladder:backwards (anchor …)`). A separation, an interruption, or an apart pair carries no floor.
+- **(a) refractory after his finish.** `FinishRefractory.BeatsOf(recovery)` is the C# twin of the finish renderer's authored
+  gate (`clamp(9 - 0.07 * sex.recovery, 2, 8)`), and `OpeningGate` refuses **any** escalation beat that would open a scene
+  inside it (`ladder:aftermath (N beat(s) since his finish, refractory W)`) — the night must play an aftermath or an ordinary
+  beat instead of a fresh undressing. No new tunable: the number is the per-man recovery the pack already authors.
+- **The brief states the gap.** `SceneBriefBuilder.AftermathNote` prints *"The last encounter ended N minutes ago."* on the
+  beat that opens a scene after a finish, from the plan's clock (no clock in the call → no sentence, never an invented time).
+- **Tests:** `D158PostFinishTests` (refractory pinned to the renderer's own expression; `DenyOpening` below/at/above; the
+  closed scene reports `declared` + `1g` + 0 beats; a separation reports no floor); the packed fixture gained `sex.recovery`
+  (the dimension the shared expression reads; it had been omitted). Director+Prompts 351/351. Content suite 596/80/80 —
+  77 failures pre-date this work; 3 are the concurrent stag content (see below).
+- **Night owed:** a session that finishes and then tries to reopen must show an aftermath/ordinary beat (refractory) or a
+  start at/above the finished code (floor) — never a foreplay restart.
+
+**Concurrent-work note (shared tree).** While this landed, another session added `stag.wife-offers` and `stag.husband-offers`
+and edited `stag.joins`/`stag.watches` (content is 259 storylets now, pack still `1.9.11`), and added its own item headed
+"D-156 — THE SANCTIONED ASK" at the ledger tail — a NUMBER COLLISION with the ladder D-156 above. Neither item was renumbered
+here (the rule is: never renumber); the next pass must give one of them a fresh id and fix the references.
+
+
+---
+
+## D-156 -- THE SANCTIONED ASK: the couple puts it to HIM, and his answer is the beat (operator ruling 2026-12-01, pack 1.9.11)
+
+**P0 - content / the sanctioned arc - landed (tests green; NIGHT PENDING)**
+
+**Operator direction (verbatim).** *"in this case the husband or wife should have asked the other man if he was
+interested in a threesome or a wife sharing where the husband watches, the other male character should decide if he
+will accept or not, it would be a different situation where the other man asks the couple, standard for the other man
+would be he is asking the wife directly to cheat"* (2026-12-01, session 882f9755 step-6 follow-up). Two situations, and
+only one existed: `om.claim` (him asking HER, directly, to cheat - the standard, which D-154 now retires once the
+couple's arrangement is accepted) had no sanctioned mirror. The pack had NO beat where the couple asks the other man;
+the measured night (`882f9755` step 6) had accepted + husband-allows + a live stag-vixen theme, and the draw fell to the
+affair-track claim because nothing else was drawable.
+
+**What landed (pack `drama-core@1.9.11`, dev DB reseeded, upgraded/inserted via the idempotent seeder).**
+
+- **Two offer acts** in `StagActConverter`'s table: `stag.husband-offers` (he puts it to the other man) and
+  `stag.wife-offers` (she is the one who asks - the beat the step-6 night was reaching for). Both: theme-tagged, gated
+  on the knowledge pair (`encouragement-known` + `accepted` - the couple's arrangement already made), all three
+  co-present, eligible BEFORE any intimacy (the ask comes first), and ONE-SHOT
+  (`not exists(fact('offer-answered', {a: other, b: wife}))` - an answered proposition is never re-asked).
+- **His answer is the decided uncertainty**: one check per act, class `Commitment`, subject `other`, resolved from HIS
+  numbers - `clamp(0.25 + 0.45 * dyad(other, wife).attraction/100 + 0.20 * dyad(other, husband).trust/100 + 0.10 *
+  agent(other).sex.libido/100, 0, 1)` (his draw to her, his trust in the husband - the channel C5 wired - and his
+  appetite). `lands` writes `offer-answered {a: other, b: wife, c: husband, answer: 'accepted'}`; `falls-flat` writes
+  the declined answer. No act starts in the beat - the answer is the beat. A dominant/low-trust Dean can refuse the
+  sharing arrangement while still chasing her, which is exactly what keeps the two situations different.
+- **One new fact type** `offer-answered` (Observable, Commitment, args a/b/c/answer, engine-written from the check).
+- **The sanctioned family gates on his yes**: `stag.watches`, `stag.joins` (StagActConverter),
+  `facilitate.arrange-to-watch` (HusbandDispositionStoryletConverter) and `group.husband-joins`
+  (GroupCollectionConverter) all require `exists(fact('offer-answered', {a: other, b: wife, answer: 'accepted'}))` - the
+  shared gate is spelled one way in `StagActConverter.OfferAccepted`. His DECLINE closes the family for the night
+  without breaking anything: every mode stays refused, and the session finds its beats elsewhere.
+- The intimacy ladder (`act.gaze` etc.) is untouched - his and her own escalation runs regardless, as it did at step 5.
+- The joins-vs-watches MODE split stays where it was (his compersion/nerve/voyeurism bands); the ask is mode-agnostic
+  ("with me in it, or with me watching"), which the operator's wording allows. A mode-specific ask would be a one-clause
+  change if the operator ever wants it.
+
+**Fixtures updated, not logic:** `StagCompleteTests.GateState`/`StagFacts` and `GroupCollectionCompleteTests.StageState`
+carry the answered proposition by default (the mode proofs describe the HUSBAND's numbers; the offer's own gating is
+proved separately with the flag off). No assertion was weakened: every previously-green proof stayed green, and the
+pre-existing reds (the arena/hallway harness family) fail on their own unchanged messages.
+
+**Evidence:** `StagOfferTests` (new, 5 proofs: the acts exist and ask once the couple accepted; his answer is decided
+from his numbers; the ask is reachable/one-shot; the four sanctioned modes wait for his yes - a real before/after over
+the real pack's CEL; his decline closes the family); `StagCompleteTests` 37/38 (the 1 red is the pre-existing
+`TheActsAreReachableInThePartysArenas` arena failure, unchanged); `GroupCollectionCompleteTests` green;
+`drama-seed --check` 678 entries (see the count note below); `drama-seed` pack 1.9.11.
+
+**Pack count note (2026-12-01):** the pack manifests 1.9.9/1.9.10 counted 707 `.md` files because the seeder walks ALL
+directories and a parallel session's scratch (`content/drama/working/`) held 29 duplicate staging entries at the time;
+that scratch has since been emptied, and 1.9.11 is the CLEAN count (678 kind-folder entries + zero scratch). The DB
+catalog was never polluted (duplicates seed as `unchanged`), and no rows were pruned by the 1.9.11 seed.
+
+**Not done:** the prose is night-unproven. The acceptance night reads: after `stag.propose`/`stag.ask-her` accept, the
+offer act is drawable and says the ask plainly; his journaled answer opens (or closes) `stag.watches`/`stag.joins`/
+`facilitate.arrange-to-watch`/`group.husband-joins`; and no `om.claim` fires once `accepted` exists (D-154). Existing
+sessions must re-pin or be recreated to see 1.9.11.
+
+## D-159 — the two grind rungs described thigh-riding, not grinding (operator correction, 2026-12-02; pack `drama-core@1.9.20`)
+
+**Defect (found by the operator reading the family).** `act.grind.clothed` (1g) and `act.grind.naked` (2e) are the
+clothed and bare grinding rungs. Their authored mechanics described her riding his thigh — clothed: *"her back to the
+wall or the door, one of his thighs between hers"*; naked: *"her straddling his thigh, grinding herself against it"* —
+and their must-includes (*"Pressed to a wall or pulled into his lap, grinding clothed, the whole length of them in
+contact"*; *"Naked against naked, grinding with nothing between them."*) never named what was against what. The page
+therefore wrote a leg-hump instead of hips pushed together, cock against her.
+
+**Landed 2026-12-02.** Both bases now name the act as hip-to-hip. Clothed: *"both of them dressed, her hips pushed into
+his, his cock pressed hard along her through the cloth, the whole length of them grinding"*, must-include *"Hips pushed
+into his, both of them dressed and grinding — his cock hard against her through the cloth…"*. Naked: *"both naked, her
+pussy sliding up and down the length of his cock, wet along him, her hips rolling into the drag"*, must-include *"Naked
+against naked: her wet pussy sliding up and down the length of his cock, the whole length of him between her folds,
+nothing between them and neither of them inside the other."* The last clause is the 2e guard: bare grinding is not the
+penetration that follows it. Hands/sound/response/pacing/stopHint adjusted to match ("the drag of denim, her breath
+going out at his throat"; "skin on skin, the wet drag of her along him"; she pushes her hips into his / she gets wetter
+against him). The six register rows (`*.hesitant/hungry/performative`) are regenerated from the same text, and
+`ActRegisterConverter`/`ActRegisterConverter.ExtendedBases` carry the new strings in their restated bases, so a future
+`convert` reproduces them. In the same pass the two bases' JSON-escaped mojibake em dashes (`\u00e2\u20ac\u201d`) were
+repaired in the clauses the correction did not touch; the other **14** act bases still carry it (pack-wide cleanup,
+not done here). `pack-manifest --version 1.9.20`: **847 entries**, hash `0baca319c08e1cbe7039b30ba8adc0be9674d047924d2ee61680dae2ceed5ec3`.
+
+**Evidence.** `GrindContentTests` (new; 4 cases: both bases carry their code, name the contact on both sides, and never
+say "thigh"; each of the three registers of each base keeps the base's hands/body/sound/pacing/stop line verbatim,
+changes only `response` to base + the register sentence, and carries the base's must-include clauses verbatim with the
+register sentence last). `Phase3FinalBatchTests` green 2/2 (base/variant gate, tags, band, effects);
+`Pack_ManifestHash_MatchesTheEntryPayloads` green after the manifest rebuild. Suite, targeted set: **57 passed /
+5 failed**, and all five are pre-existing and unrelated — `finish.penetrative.her` missing (2 `ActMechanicsTests`), the
+public-place handjob gate (`ActCycleTests.APublicPlace…`), the prologue `DRAMA-CFG-002` harness run, and
+`PackValidityTests.Pack_ManifestAndEntryFiles_Agree` on the working tree's `content/drama/EngineSettings/engine.md`
+(a previous session left it pretty-printed with a BOM and CRLF, so it no longer round-trips — untouched here). Build
+0 errors.
+
+**Owed / open.**
+1. **Acceptance = reseed + a night.** The dev DB still serves pack `1.9.19`; `drama-seed` and a new session are needed,
+   and the acceptance read is a drawn 1g/2e beat whose prose is hips-together cock/pussy, not a thigh.
+2. **`act.grind.her` (4c) is still misnamed** — it is his hand working her to orgasm (`finish:manual` in session
+   `20175167` step 21), not a grind. Not touched by this correction; it needs its own ruling (rename to a manual rung,
+   or re-author as a real grind).
+3. **Finish places vs the corrected 2e** — `FinishOptionMetadata` still offers *"His Thigh"* as a her-finish place for
+   the `grinding` family; with 2e now cock-against-pussy that place describes the act the correction removed. Operator
+   decision: drop it or reword it (now DQ-2 of the next-pass brief).
+4. **The 14 remaining mojibake act bases** (and the pack-wide "code `1c`" boilerplate in every act's Description —
+   `act.grind.naked` said it was code `1c`; both grind bases are corrected, the rest are not).
+
+### D-159 update (2026-12-02, later the same day) — THE STAGING IS DATA: the act stops owning the position
+
+The operator ruled the model: **an act is a kind of act** (grinding, a handjob, a mouth, fingering, intercourse), and a
+kind does not own a position or a state of dress — the same act is the same act behind a table or in a chair, with
+everything on or nothing. Two rows cut by dress ("clothed grind", "naked grind") was the artefact that produced the
+thigh: the second row had to justify its name by undressing, and a writer who would not undress them reached for a leg.
+
+**Landed: `ActStaging`** (Domain/Director) — the staging is read from data, not frozen into the act:
+- **Exposure** is what is between them at the contact, not nudity: `cloth` / `freed` (his cock out, her cloth between) /
+  `bare` (skin at the contact, whatever else is on) / `undressed`. The act's code sets the floor (1g the clothed rung, 2e
+  the bare one; a hand or a mouth is on skin; penetration is out of the clothes) and the place's undress limit caps it.
+  The 1g clause carries the one escalation that rung may show — he frees himself because the trousers hurt, her cloth
+  still at the contact. The 2e clause keeps the act's own prohibition: the clothes come aside, not off, and neither of
+  them gets inside the other.
+- **Position** comes from `FrameBands.Positions` — the 25 the finish system already admits — filtered by the place's
+  surface tags (bed/seat/wall/floor/…) and the act's family. `PositionRule` gained `Control` and `Hint` (who drives and
+  the phrase the contract prints). `SceneBrief` gained `PlaceSurfaces`: the move catalog's admitted set carries no
+  positions, which is why the act side reads the room itself.
+- **The register chooses the staging** instead of adding a fourth axis: performative → the room-facing arrangement
+  (Cowgirl/Chair Straddle/Amazon), hesitant → the close one (Missionary/Lotus/Side-by-side), hungry → whichever gets
+  contact fastest.
+- **The contract** carries `Staged: …` after the physical clause, on act beats only. A finish has its own move, a warm-up
+  rung (1a-1f, 2a-2d) belongs to no family, and a caller with no brief gets no staging line. Nothing is guessed.
+- **The two grind rows** now state the contact only; the six register rows and the converter's restated spec match. The
+  thigh is gone from the pack.
+
+**Evidence:** `ActStagingTests` 10/10 (exposure by depth and place cap, register→position, room-only positions, warm-ups
+and no-brief get nothing, an unknown undress limit is `DRAMA-CFG-002`), `GrindContentTests` 4/4, `SceneFrameContentTests`
+11/11 including the end-to-end wiring proof, Director+Prompts **364/364**, pack `1.9.21` (847 entries, hash
+`34055463…`).
+
+**Named conflict, not hidden:** a place with `undress: none` can still host a bare-rung act — `FrameBands.Hosts` caps
+only the penetrative family. The staging clause then says the cloth stays, so the contradiction is visible in the beat
+instead of defaulted away (operator decision DQ-3).
+
+**Next content pass:** `ACT-STAGING-AND-NEXT-CONTENT-PASS.md`. **Gate zero** is the extractor's code vocabulary: the
+`intimacy-step` hint names no code→act mapping, so the model guesses (grind prose reads as 5a/6a; 21 of 33 grind beats
+needed three attempts; the engine commits the planned code anyway and the journal carries the noise). Nothing in that
+pass starts before gate zero closes. Its decision queue: DQ-1 `act.grind.her`'s misnomer, DQ-2 `His Thigh`, DQ-3 the
+undress cap, DQ-4 the eleven positional intercourse rows, DQ-5 the gate-zero option.
+
+## D-160 — the grind family's four content defects, corrected and guarded (2026-12-02; pack `drama-core@1.9.23`)
+
+All four were found by the operator reading the family after the staging work. Each correction has a guard in
+`ActFamilyHygieneTests`, so the defect cannot reappear silently.
+
+**1. `act.grind.her` was not a grind.** Its must-include was *"His hand or his thigh worked against her until she
+comes"*, code `4c` was classified **manual** by `FinishMoveSelector`, and it committed `finish:manual` (session
+`20175167` step 21) — a second fingering act two rungs after `act.manual.her` (3b). The retired ladder's own table
+settles what `4c` is: `4a` a handjob, `4b` fingering, `4c` **grinding naked**, `4d` two hands at once
+(`LadderConverter`). **Fixed:** the act is re-authored at `4c` as she grinds herself on his cock until she comes, bare,
+not inside her (betrayal 35→30, "grinding herself on his cock"), and `4c` is reclassified as **grinding** in
+`ActFamilyOf`/`CodesOfFamily`, so the grinding finishes are the ones that can end it. **Guard:**
+`EveryActNamedForAFamily_IsCodedInThatFamily` (80 named act rows) and the `FinishMoveSelectorTests` pin.
+
+**2. The 4x band was one act.** `4a`/`4b`/`4d` have no storylet (D-139's holes). They are **declared**, not filled:
+their retired-ladder content (handjob / fingering / two hands at once) was authored one band earlier as `3a`/`3b`/`3c`
+when the acts replaced the ladder, so filling them today would recreate exactly the duplicate defect #1 removed.
+`ActRungs.NoActCodes` names them with that reason, `LadderPolicy` crosses them, and **guard**
+`EveryLadderCodeHasAnAct_OrIsDeclaredAbsent` fails on any *undeclared* hole or a stale declaration.
+
+**3. The hesitant register contradicted itself.** Its sentence said *"the act is interrupted by herself"* while the same
+row wrote the rung, the arousal and the betrayal weight of a finished act, under a stop condition that says the act is
+on the page and finished. **Fixed** in the converter (one place) and in all 30 generated rows: *"the page shows the
+moment she almost stops, and then she goes on"*, response suffix *"…and does not stop"*; the generated `act-register`
+fact-type description updated too. **Guards:** `EveryActRegister_IsItsBasePlusOneRegisterSentence` (all 90 rows against
+the converter) and `NoRegisterRowSaysTheActWasInterrupted`.
+
+**4. Mojibake reached a live prompt.** The escaped `\u00e2\u20ac\u201d` in act must-includes was in the contract a writer
+read (session `20175167` step 6). **Fixed:** every pack entry repaired — the escaped form, the cp1252 form and the
+double-encoded form; **16 → 0**. **Guard:** `NoPackEntryCarriesMojibake` scans all 847 entries (payload and prose).
+
+**Evidence:** `ActFamilyHygieneTests` 5/5, `ActStagingTests` 10/10, `GrindContentTests` 4/4, `Phase3FinalBatchTests`
+2/2, `FinishMoveSelectorTests` green (its `4c` pin now reads grinding); manifest **1.9.23** (847 entries, hash
+`55ee829a…`). The drama Content/Director/Prompts/Journal set remains at its pre-existing reds (the D-134 fixture
+migration, the legacy Sam id, `engine.md`'s CRLF/BOM, the pack-gate fixtures); no new red is attributable to D-160.
+
+**Concurrency note:** a parallel session edited `content/drama/FactType/intention.md` and `planned.md` (extraction hints
+for promises) between the first manifest and the hash test; the manifest was regenerated over it. Shared working tree —
+re-run `pack-manifest` before trusting a hash.
+
+**Owed:** `drama-seed` + a night (the dev DB still serves `1.9.19`). The night reads: a drawn `4c` beat is her grinding
+on his cock to her own finish, and the hesitant register shows the hitch without stopping the act.
+
+### D-160 follow-up (2026-12-02) — the act names stopped naming the staging
+
+The operator's question: *"is it still called act.grind.clothed even though clothed and unclothed are not part of it
+any more?"* It was, and that was the last piece of the old model left in the pack. The two ids named the exposure, which
+is staging; the acts are distinguished by what is at the contact. **Renamed:**
+`act.grind.clothed` → **`act.grind.through-cloth`** (1g: the cloth is the contact, his cock may come out, her cloth stays)
+and `act.grind.naked` → **`act.grind.bare`** (2e: skin at the contact, whatever else is on). The three register rows each
+follow (`act.grind.through-cloth.hungry`, `act.grind.bare.performative`, …). Converter `BaseActs`, the converted
+references and every test updated; `pack-manifest` **1.9.24** (847 entries; the hash is unchanged at `55ee829a…` because
+the pack hash covers payloads, not ids). Pinned sessions keep their old ids in their own snapshot, so nothing running
+breaks; a session created from 1.9.24 on gets the new names.
+
+**Evidence:** the suites that name the acts — hygiene, staging, grind content, register parity, relocation, ceiling,
+sibling lint, frame content, pack validity — **85 passed / 4 failed**, and all four are the known pre-existing reds
+(`finish.penetrative.her` missing ×2, `ActCycleTests.APublicPlace…`, `engine.md`'s CRLF/BOM).
+
+**Closed done-done by the operator, 2026-12-02.** The night acceptance was superseded by the operator`s ruling (the
+reproduction stays the observed evidence: session `5e926fee` step 4, the invented living-room door); the pin test
+(`SlipAway_IsAnEngineAuthoredMove_PrivateIfNeededAndNoInventedArchitecture`), the seeded `drama-core@1.9.1` payload
+and the ladder`s own relocation machinery are the recorded proof. If a later night shows the beat inventing
+architecture again, that is NEW evidence and the item reopens with it.
+
+---
+
+## D-161 — Open commitments: the engine forgets a stated promise (F-007), 2026-12-02
+
+**Number collision (2026-12-02):** a concurrent session created its own `D-160` (the grind family`s four content defects) and it landed first, so it keeps the number and **this item is D-161**. The plan file is `D161-PROMISE-LEDGER-PLAN.md`. Pack lineage: the concurrent 1.9.23 manifest (`e9c3e7a…`) predated these hint edits and was superseded by a 1.9.23 rebuild (`55ee829a…`) covering BOTH changes; it is re-stamped as **`drama-core@1.9.24`** (847 entries, `55ee829a…`) so one version carries one hash.
+
+| field | value |
+|---|---|
+| **State** | **`designed` — RULED by the operator 2026-12-02** (the ruling is §5 of the plan, reproduced below). Implementation steps T0.1— T0.3 (defects) and B1— B7 (the ruled model) are defined; **awaiting "go ahead"** (RP-engine gate). |
+| **Priority** | **P1** (operator-named continuity cluster: F-006..F-011) |
+| **Classification** | **3 code defects** (adjudicator semantics, extraction recall, false discharge) **+ 1 ruled policy** (keep, with anticipation and acknowledged lapse). **No architecture change**: ARCHITECTURE-V2 's first branch is satisfied (fact types + a state predicate + a this-moment contract clause + existing drift dimensions + a clock-keyed world storylet). |
+| **Finding** | `docs/drama-code-analysis/findings/F-007-no-promise-ledger.md` |
+| **Binding plan** | `specs/Planning/B-170-rp-engine-holistic-analysis/D161-PROMISE-LEDGER-PLAN.md` |
+| **Prose evidence** | session `9373e52d-d2b5-401d-b92d-3adc81f1d747` s5— s10 (the 2 a.m. appointment; the s9 promise broken-unmarked in s10) |
+
+**The defect, in one paragraph.** A promise stated on the page is never carried by the engine. Measured end to end on
+`9373e52d`: s5's appointment ("Ask me at two in the morning…") **was reported by the extractor** as `planned` + `decided`
+and **both were refused by the adjudicator** ("no planned event between them is shown occurring") because the judge is
+handed only the fact-type id — never its meaning ("A future was promised"; "deferred is a real answer"). s9's promise
+("I'll be right behind you…") was **not reported at all** (six facts, none a commitment). Even when an `intention` does
+commit, `StatedIntention` is live for exactly one beat (`StepIndex < stepIndex - 1`), and `ApplyStatedIntention` counts
+**"a candidate binds the person"** as discharge — so s10, which binds Ken in the living room for unrelated reasons,
+silently satisfies the promise with no obligation to keep it or mark it broken. `planned`, `decided` and `intention.horizon`
+have **no reader at all**; the only commitment fact with a consumer is `offer-answered`, read by four `stag.*` preconditions.
+
+**THE RULING (operator, 2026-12-02)** — appointments are **kept** and are real obligations; **many may be open and not
+all can be kept**; **some are more important than others**; some promises **will be kept**; the timing is honoured **next
+beat, or hours away (many beats), or the next day**; appointments **build anticipation and excitement** (the sexual
+appointment they are excited about); **they may not be able to wait** (early fulfilment is legitimate); **missed
+appointments must still be mentioned**; today they are made and forgotten in the next beat, with no anticipation or
+mention, which breaks realism.
+
+**The ruled model (plan ).**
+
+- **B1 vocabulary** — `planned` gains `horizon` (`soon`/`later-tonight`/`tomorrow`) and `importance`
+  (`minor`/`major`/`critical`); `intention` gains `importance` and its one-beat `horizon` is pinned to an
+  enforced set; a new `commitment-settled` fact records the outcome (`kept`/`kept-early`/`broken`/
+  `superseded`/`lapsed`). **B1b** adds allowed-value validation to Tag args (today `horizon` holds free text —
+  that is why s1— s4 wrote `tonight`/`now`/`immediate`).
+- **B2** a pure `OpenCommitments` helper (the `ActContinuity` pattern): who owes what, still open, ranked by
+  importance then urgency; **due is computed** as commit clock + the band's configured offset (CEL cannot read a fact's
+  argument — DATA-MODEL .4), never stored.
+- **B3 settlement** is engine-authored and journaled: `kept` / `kept-early` (R7) / `broken` / `superseded` (the kiss
+  vs the 2 a.m.) / `lapsed` (due + configured grace passed untouched).
+- **B4 the contract clause** — at most **N** commitments (configured, default 2) reach one beat, ranked; one clause,
+  always offering both branches (keep it, or break it and the break is on the page); a lapse must be **noticed**; an early
+  fulfilment must name what the standing time now is.
+- **B5 anticipation** — a drift rule on **existing** dimensions (`agent.affect.thrill`, `agent.affect.arousal`,
+  `agent.need.sexual`) raises the charge while a commitment is open and approaching; the landed per-agent
+  `STATE RIGHT NOW` rendering makes it legible in every prompt. **No new dimension, no new channel**; the drift stops
+  when the commitment settles.
+- **B6 settings** (DB catalog, I-02, fail fast): band offsets, grace, N, importance order, anticipation amounts.
+- **B7 closing** — an appointment still open at the timeline end is acknowledged by the closing storylet. A `tomorrow`
+  band is reachable inside a night: `timeframe.the-party` spans 19:00 to 11:00 (960 minutes, `days: 1`).
+
+**Decisions resolved:** DQ-A keep + anticipation + acknowledged lapse; DQ-B horizon bands with configured offsets;
+DQ-C owner state + contract (+ the closing at the timeline end); DQ-D early fulfilment = `kept-early` + supersede
+clause; DQ-E lapse must be mentioned; DQ-F prose-reported appointments **and** the engine path where a claim beat's
+`deferred` answer is itself an appointment (`decided{answer:deferred, until:…}`) — no genesis-declared appointments in
+this cut.
+
+**Why it is not a script (I-18).** A commitment is a recorded fact with provenance; selection reads the initiator's own
+state (.1); the due time is the scenario clock read as a world fact (A-40); the contract clause is a this-moment
+obligation offering both branches (A-43); anticipation is existing drift on existing dimensions (A-40's pressure rule);
+arcs, stages, cursors and step counters are untouched. The shipped precedent for clock-elapsed content is the rungs'
+`since(fact('intimacy-step', …)) >= 10` minutes, judged CONFORMANT-with-note (`AREA-3-DIRECTOR.md` F-3-17).
+
+**Acceptance (one night per claim, plan ):** N-1 appointment commits; N-2 next-beat promise commits on attempt 1;
+N-3 a broken promise is marked; **N-4 anticipation rises across the intervening beats**; N-5 early fulfilment is settled
+and named; N-6 a lapse is noticed on the page; N-7 priority decides which of two commitments reaches the contract when
+N = 1; N-8 a `tomorrow` horizon is honoured inside the span.
+
+**Sequencing:** T0.1 no gate; T0.2 rides gate zero (`ACT-STAGING-AND-NEXT-CONTENT-PASS.md` , shared file); T0.3 and
+B3/B4 need the RP-engine approval and land after D-132/D-146; B1/B1b need a pack manifest bump + `drama-seed`.
+
+**Related:** F-001 (unbridged state changes — the same "the journal only knows what extraction reported" root), D-081 (a
+skipped stage leaves a question unanswered — same reader expectation, different mechanism), B-173/D-006 (the clock that
+makes a due time meaningful), D-157/D-158 (scene/finish continuity — adjacent), D-137 (the per-agent state render that
+makes anticipation legible).

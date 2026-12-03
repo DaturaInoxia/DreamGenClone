@@ -108,9 +108,36 @@ public sealed class ConsequenceWiringTests
         // THEME-MODEL MIGRATION (2026-11-24): the three deleted families' fifteen chain entries (five each) are removed,
         // and no act is removed or added, so 278 -> 263 and the falls-flat count is unchanged.
         // B5 (2026-11-28): +3 falls-flat outcomes - om.flirt, om.leading-question, om.proposition.
-        // D-132 (2026-11-29): 265 is the storylet entry count now - 32 ladder rungs retired (D-089) and 31 acts added, which is
-        // exactly the file count under content/drama/Storylet. The constant was 271 before the retirement.
-        Assert.Equal(265, storylets.Count);
+        // D-132 (2026-11-29): 265 was the constant after D-089 retired the 32 ladder rungs; the family-by-family history
+        // above is the record of how it got there.
+        // D-156 (2026-12-01): the 2026-11-30 pack regeneration re-added the 32 rungs (ConvertRunner still ran
+        // LadderConverter), while D-146's finish-family migration also moved the count - the pack held 289 storylet files
+        // with the rungs present. They are deleted again now, so `content/drama/Storylet` holds 257 files. The constant
+        // asserts the family count so a silent storylet change cannot hide here; if it moves again, explain the delta in
+        // this comment rather than bumping it.
+        // EROTIC-ARC PHASE 2 (2026-12-02): four post-crossing beats are added (`after.glad`, `after.regret`,
+        // `after.justifies`, `after.terms`), none of which has a check. The constant had also not caught up with D-156's
+        // two offer acts (`stag.husband-offers`, `stag.wife-offers`), so it moves 257 -> 263 (257 + 2 offers + 4
+        // aftermath beats).
+        // EROTIC-ARC PHASE 3 (2026-12-02): +26 storylets - the six humiliate register rows, the two om register rows and
+        // the eighteen act register variants. None of the humiliate/act rows has a check; the two om rows are ordinary
+        // agenda checks, so 263 -> 289 and the falls-flat count moves by two.
+        // EROTIC-ARC PHASE 3, second batch (2026-12-02): +18 storylets, none with a check - the four facilitator register
+        // rows (give-the-room/look-away .eager/.reluctant), the six display register rows (kneel/bend/upskirt
+        // .unaware/.daring), the six public-facade register rows (under-cover/display-unseen/composed-return) and the two
+        // facade almost-seen registers. No new fact type: every register row writes its base's own committed fact, so the
+        // family's one-shot guard makes the rows alternatives for one moment. 289 -> 307, falls-flat unchanged.
+        // EROTIC-ARC PHASE 3, third batch (2026-12-02): +18 storylets, none with a check - the six group register rows
+        // (directs-them/takes-two/gathers-them .dominant/.yielding, .bold/.swept, .hungry/.hesitant), the four collection
+        // rows (keeps-them-apart .practised/.guilty, plays-them .cruel/.playful) and the eight competition/rivalry rows
+        // (compare .confident/.ashamed, keep-guessing .enjoying/.anxious, one-ups .scornful/.desperate, opportunity
+        // .calculating/.impulsive). Every row writes its base's committed fact, so no new fact type and no new
+        // falls-flat. 307 -> 325.
+        // EROTIC-ARC PHASE 3, final batch (2026-12-02): +100 storylets, none with a check - the 28 small-family register
+        // rows (brief, discovery, frame's cover failure / recording pair / near miss, the watcher's two, the alibi and
+        // the double life, her asking and directing) and the 72 act register rows that complete the ladder (3 registers
+        // x the remaining 24 acts). 325 -> 425; falls-flat unchanged at 65.
+        Assert.Equal(425, storylets.Count);
 
         var empty = new List<string>();
         var fallsFlat = 0;
@@ -143,7 +170,11 @@ public sealed class ConsequenceWiringTests
         // no surviving act is removed or added, so 72 -> 57. Every remaining falls-flat branch still writes a fact.
         // B5 (2026-11-28): +3 - om.flirt, om.leading-question and om.proposition each carry an authored falls-flat
         // branch that writes advance-refused. D-063: +1 - claim.test-him writes a husband-stance.
-        Assert.Equal(61, fallsFlat);
+        // D-156 (2026-12-01): +2 - `stag.husband-offers` and `stag.wife-offers` each carry a Commitment check with a
+        // falls-flat branch (the declined answer writes `offer-answered`), so 61 -> 63. Phase 2's four aftermath beats
+        // have no check, so the count is unchanged by that family. EROTIC-ARC PHASE 3 (2026-12-02): +2 - the two new om
+        // rows (`om.pursue.patient`, `om.claim.tender`) each carry the agenda family's one check with its falls-flat.
+        Assert.Equal(65, fallsFlat);
         Assert.True(empty.Count == 0, "falls-flat outcomes with no fact: " + string.Join(", ", empty));
     }
 
@@ -348,7 +379,9 @@ public sealed class ConsequenceWiringTests
                 new Character { Id = BeckyAgent, Name = "Becky" },
                 new Character { Id = DeanAgent, Name = "Dean" },
                 new Character { Id = KenAgent, Name = "Ken", IsPersona = true },
-            ],
+            
+                
+                new Character { Id = "28d673b0-88ce-4932-a99e-65c5b4957412", Name = "Sam" },],
         };
         var options = await DramaSessionCreation.LoadOptionsAsync(db.Catalog, scenario);
         var settings = DramaSessionCreation.BuildSettings(

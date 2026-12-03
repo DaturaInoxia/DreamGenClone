@@ -40,3 +40,17 @@
 .drama-transcript-line:focus-within .drama-step-toolbar {
     opacity: 1;
 }
+
+/*
+ * The step details popup's identifier rows (operator request 2026-12-02): one line high each, so the committed
+ * director view below them is reachable without scrolling past a wall of tall rows. Scoped to this page's popup only
+ * (drama-info-grid rides the shared rw-info-grid) — the legacy roleplay workspace's info popups keep their spacing.
+ */
+.drama-info-grid {
+    gap: 2px;
+}
+
+.drama-info-grid .rw-info-row {
+    padding-top: 1px;
+    padding-bottom: 1px;
+}

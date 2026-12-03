@@ -99,6 +99,12 @@ public sealed class DramaCatalogStoreTests
             Assert.Equal(DramaCatalogOrigin.Operator, edited.Origin);
             Assert.Equal(DramaCatalogStatus.Active, edited.Status);
 
+            // Exactly one Active version, so a loader that requires one (the scenario setup card) still opens after a
+            // second save. The version an edit replaced is retired, never left Active beside its successor.
+            var afterEdit = await db.Catalog.GetHistoryAsync("Storylet", "ladder.1c.first-kiss");
+            Assert.Single(afterEdit, entry => entry.Status == DramaCatalogStatus.Active);
+            Assert.Equal(2, afterEdit.Single(entry => entry.Status == DramaCatalogStatus.Active).Version);
+
             var history = await db.Catalog.GetHistoryAsync("Storylet", "ladder.1c.first-kiss");
             Assert.Equal(2, history.Count);
             // Version 1 is untouched.

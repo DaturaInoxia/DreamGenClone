@@ -236,3 +236,43 @@ BUG, = D-137).
 D-132 working set** (StoryletSelector/ContractBuilder/StateCommitter/DramaContentSeeder/Storylet.cs + ~40 test
 files modified in flight; pack rebuilt 06:08Z today; ~24 known reds — "the re-wire and the night still wait").
 Sequencing owed by the operator: land/commit D-132's pass first, or hand the change set to that work stream.
+
+---
+
+## 2026-12-02 — F-007 investigated to root cause, classified, routed to D-161
+
+**Finding:** `findings/F-007-no-promise-ledger.md` (stub -> routed). **Plan:** `specs/Planning/B-170-rp-engine-holistic-analysis/D161-PROMISE-LEDGER-PLAN.md`. **Backlog:** DRAMA-BACKLOG **D-161** (`planned`, P1). **Classification ledger:** ISSUES **I-26a/b/c**.
+
+**Probes run (all on dev DB, session `9373e52d`):** `DramaFacts` steps 5–10 and all `intention`/`planned`/`decided` rows; `DramaLlmCalls` s5 extraction attempt 1 (the appointment WAS reported as `planned`+`decided`) and its 11 `extraction-adjudication` verdicts (both commitment claims `false`); s9 extraction attempt 1 (six facts, none a commitment); s1–s4 adjudication (`intention` claims passed).
+
+**Root cause is three links, not one.** (a) `AdjudicationPromptTemplate.BuildUserPrompt` passes only the fact-type id, so the judge asks whether the future event *happened* and refuses a promise by construction; planned's catalog meaning is "A future was promised" and decided's hint says "deferred is a real answer". (b) The `intention` extraction hint never names a promise to another person about the next beat — the s9 shape — so it is never reported. (c) `StatedIntention` is live for exactly one beat, and `ApplyStatedIntention` treats "a candidate binds the named person" as discharge: s10 binds Ken in the living room for its own reasons, so it silently satisfies the s9 promise with no keep-or-mark obligation. Underneath: `planned`, `decided` and `intention.horizon` have **no reader at all**; the only commitment with a consumer is `offer-answered` (four `stag.*` preconditions).
+
+**Classification correction.** The stub's suspicion ("DESIGN GAP vs I-18") is wrong as stated. A promise is a recorded fact, read as the character's own state (11.1, A-40's own-state parenthetical), due by the scenario clock (A-40 "clock time ... only as world facts"), surfaced as a this-moment contract clause with both branches (A-43). That is inside I-18/A-43, so **no architecture change** (25 first branch is satisfied with a FactType + CEL/state predicate + contract clause + clock-keyed world storylet). Two IMPLEMENTATION GAPs + one operator DESIGN DECISION.
+
+**Counter-example explained:** Becky's s3 vow worked because it was *desire state* the ladder CEL reads. The engine models wanting; it does not model promising.
+
+**Awaiting:** the operator on **DQ-A..DQ-F** (D-161 §6). Recommendation: keep-or-mark for the next beat, contractual once due; relative horizon categories with a configured offset (CEL has no fact-arg accessor — DATA-MODEL 5.4); owner state + contract as the surfaces; close stays out of it. If DQ-A = "nothing", the prose methodology's Intention tracker must be told so it stops scoring continuity against behaviour the engine will not deliver.
+
+**Sequencing:** T0.1 (adjudicator) has no gate; T0.2 shares `ExtractionPromptTemplate.cs` with **gate zero** (`ACT-STAGING-AND-NEXT-CONTENT-PASS.md` §3) and rides it; T0.3 (selection) needs the RP-engine gate and lands after D-132/D-146.
+**Next:** start at the top of `D161-PROMISE-LEDGER-PLAN.md` §7 once the ruling exists.
+
+---
+
+## 2026-12-02 (later) — D-161 RULED; the model is now the operator's, not the proposal
+
+The operator did not take any of the four DQ-A options as written. The ruling (verbatim: `D161-PROMISE-LEDGER-PLAN.md` ): commitments are **kept**; **many may be open and not all can be kept**; **some are more important**; timing is honoured **next beat, hours away, or the next day**; they **build anticipation** (the sex appointment they are excited about); **they may not be able to wait** (early fulfilment is legitimate); **missed ones are still mentioned**. The defect they named: made, then forgotten next beat, no anticipation — breaks realism.
+
+**Re-scoped, still no architecture change.** Anticipation is the part my proposal under-weighted and it is what makes this feel like a story rather than a ledger. It is expressible without new machinery: a **drift rule on existing dimensions** (`agent.affect.thrill` / `affect.arousal` / `need.sexual`) conditioned on an open, approaching commitment, rendered by the landed per-agent `STATE RIGHT NOW` channel (D-137). Priority needs two validated Tag args (`importance`, and `horizon` on `planned`) plus the Tag allowed-value validation that today's `horizon` drift proves is missing. Lapse and early fulfilment need one settlement fact with five outcomes. Due is computed by a pure helper from the commit clock plus a configured band offset (CEL cannot read a fact's argument — DATA-MODEL .4), never stored.
+
+**Files written this cycle:** plan rewritten (state `designed`/ruled,  RULING LOG,  B1— B7,  N-1— N-8); DRAMA-BACKLOG D-161 rewritten with the ruling and the model; ISSUES I-26c **RULED**; both HOLISTIC-STATE lines updated and a dated ruling entry appended.
+
+**Next:** operator 'go ahead'. Order: T0.1 (adjudicator, no gate) -> T0.2 (rides gate zero, shared `ExtractionPromptTemplate.cs`) -> T0.3 -> B1/B1b (+manifest seed) -> B2 -> B3/B4 -> B5/B6 -> B7 -> the eight night claims. **Unproven:** all of it.
+---
+
+## 2026-12-02 (implementation) — D-161 T0.1 + T0.2 landed; the item is D-161, not D-160
+
+**Number collision.** A concurrent session created its own D-160 (the grind family) in the same minutes; it landed first, so it keeps the number and this item is now **D-161** (plan renamed `D161-PROMISE-LEDGER-PLAN.md`; ISSUES/HOLISTIC/F-007 references updated). Pack lineage: their 1.9.23 manifest (`e9c3e7a…`) predated these hint edits; a 1.9.23 rebuild covered both changes (`55ee829a…`), so it was re-stamped **1.9.24** and reseeded. Rows were already correct (`upgraded=0 unchanged=846`); dev DB shows both hints Active at v2.
+
+**What changed in code.** `AdjudicationPromptTemplate.BuildUserPrompt` now takes the `FactTypeEntry` and sends `outcomeClass` + `definition`; its system prompt names commitment facts as established by the utterance. `DramaExtractionClient` resolves the type (`RequireFactType`, `DRAMA-CFG-002` when absent) before judging. `ExtractionPromptTemplate.SystemPrompt` gains the commitment exception. `intention`/`planned` hints widened.
+
+**Evidence:** `AdjudicationPromptTests` 2/2, `CommitmentExtractionTests` 2/2, `DramaExtractionClientTests` 12/12 (incl. the wiring proof), LLM+prompt set 68/68, build 0 errors, pack 1.9.24 seeded. **Unproven:** no night yet — N-1..N-3 in plan §8.

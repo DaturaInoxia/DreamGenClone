@@ -487,6 +487,12 @@ public static class AffairFlingActConverter
                         "lands",
                         [
                             "fact('alibi-doubted', {a: husband, b: wife}, channel: 'Public')",
+                            // D-124 / D-090 (C3, 2026-12-01): the near-miss IS a stance change — the doubt is the moment
+                            // he stops being unaware — so the beat that shows it records it. The 2026-11-28 landing put
+                            // this fact in the pack only (never the converter), so the 2026-11-30 regeneration dropped
+                            // it; it is emitted at the source now and cannot be lost again (D-149).
+                            "fact('husband-stance', {a: husband, b: wife, stance: 'suspects', source: 'prose', "
+                            + "knownToWife: 'true'}, channel: 'Private')",
                             "add(agent(husband).affect.tension, 3)",
                             "add(agent(husband).affect.jealousy, 3)",
                         ],
@@ -567,9 +573,152 @@ public static class AffairFlingActConverter
             "Stop once the ordinary evening has been shown for what it now is.",
             new IntensityBand(1, 2),
             ["agenda:conceal"]),
+
+        // ── EROTIC-ARC PHASE 3 (2026-12-02, EROTIC-ARC-PLAN §8 D2): the opposed registers ────────────────────────────
+        // `affair.cover-story` and `affair.double-life` were each priced on her manipulativeness (with discretion, and
+        // guilt-proneness for the alibi), so her character decided how likely the lie was and nothing decided HOW she
+        // told it: `practised` (the story comes out easy because she is sure of herself) versus `guilty` (the story
+        // costs her and she almost cannot finish it); `cold` (the double life run as competence) versus `tender` (the
+        // ordinary evening performed out of love, and that is what hurts). Same act, same gate and the SAME committed
+        // fact/guard — the alibi or the excuse-cover closes whichever of the pivot fired, so a night plays one of the
+        // three.
+        new(AffairFamily, "cover-story.practised",
+            "The cover story, told easily",
+            "The alibi, in the practised register: he asks where she was and the story comes out whole and unhurried, "
+            + "because she is sure of herself and she has decided to tell it. Her confidence and her self-regard are the "
+            + "reason there is no stumble in it.",
+            Wife, [Wife, Husband],
+            CoupleTogether,
+            [
+                HistoryDuo,
+                ThemeGate(AffairFamily),
+                "exists(fact('intimacy-step', {a: wife}))",
+                "not exists(fact('alibi', {a: wife, b: husband}))",
+            ],
+            "clamp(6 + 22 * (agent(wife).affect.confidence / 100)"
+                + " + 14 * (agent(wife).disposition.selfRegard / 100), 0, 40)",
+            "agent(wife).affect.confidence",
+            [
+                "fact('alibi', {a: wife, b: husband, what: 'the drive home took longer than she thought'},"
+                + " channel: 'Private')",
+                "milestone('arc.affair', 'lie')",
+                "add(agent(wife).affect.tension, 2)",
+                "add(agent(husband).affect.tension, 1)",
+                // The register is a state, not a label: a lie that lands cleanly leaves her more sure of herself.
+                "add(agent(wife).affect.confidence, 1)",
+            ],
+            "alibi', {a: wife, b: husband}",
+            "He asks where she was, and she gives him a story — and the register is practised: it comes out whole, "
+            + "unhurried, with the details in the right places, because she is a woman who has decided and is sure of "
+            + "herself. Say the story plainly, to his face; there is no stumble in it and no over-explaining. The beat "
+            + "is the alibi, not its collapse.",
+            ["the truth", "a confession", "he disbelieves her in this beat", "the other man in this scene"],
+            "Stop once the story has been told.",
+            new IntensityBand(2, 3),
+            ["agenda:conceal"]),
+
+        new(AffairFamily, "cover-story.guilty",
+            "The cover story, and it costs her",
+            "The alibi, in the guilty register: he asks where she was and she gives him a story, and she hears herself "
+            + "doing it. Her guilt and her conscience are the reason the lie is nearly not told at all.",
+            Wife, [Wife, Husband],
+            CoupleTogether,
+            [
+                HistoryDuo,
+                ThemeGate(AffairFamily),
+                "exists(fact('intimacy-step', {a: wife}))",
+                "not exists(fact('alibi', {a: wife, b: husband}))",
+            ],
+            "clamp(6 + 22 * (agent(wife).affect.guilt / 100)"
+                + " + 14 * (agent(wife).disposition.conscience / 100), 0, 40)",
+            "agent(wife).affect.guilt",
+            [
+                "fact('alibi', {a: wife, b: husband, what: 'the drive home took longer than she thought'},"
+                + " channel: 'Private')",
+                "milestone('arc.affair', 'lie')",
+                "add(agent(wife).affect.tension, 2)",
+                "add(agent(husband).affect.tension, 1)",
+                // The register is a state, not a label: a lie told against the grain leaves the guilt behind.
+                "add(agent(wife).affect.guilt, 1)",
+            ],
+            "alibi', {a: wife, b: husband}",
+            "He asks where she was, and she gives him a story — and the register is guilty: she hears herself doing it "
+            + "and the words cost her, and there is a half-beat where she nearly says the true thing instead. Say the "
+            + "story to his face, with the pause in it and the place where she does not meet his eyes. The beat is the "
+            + "alibi, not its collapse.",
+            ["the truth", "a confession", "he disbelieves her in this beat", "the other man in this scene"],
+            "Stop once the story has been told.",
+            new IntensityBand(2, 3),
+            ["agenda:conceal"]),
+
+        new(AffairFamily, "double-life.cold",
+            "The double life at home, run like a job",
+            "The ordinary evening at home that is now a performance, in the cold register: she manages it. Her "
+            + "confidence and her self-regard are the reason the phone, the answers and the parts of her evening she "
+            + "does not describe are all in order.",
+            Wife, [Wife, Husband],
+            CoupleTogether,
+            [
+                HistoryDuo,
+                ThemeGate(AffairFamily),
+                "exists(fact('alibi', {a: wife, b: husband}))",
+                "not exists(fact('excuse-cover', {a: wife, b: husband}))",
+            ],
+            "clamp(6 + 22 * (agent(wife).affect.confidence / 100)"
+                + " + 14 * (agent(wife).disposition.selfRegard / 100), 0, 38)",
+            "agent(wife).affect.confidence",
+            [
+                "fact('excuse-cover', {a: wife, b: husband}, channel: 'Private')",
+                "add(agent(wife).affect.guilt, 2)",
+                "add(agent(husband).affect.tension, 1)",
+                // The register is a state, not a label: running the evening cleanly is its own competence.
+                "add(agent(wife).affect.confidence, 1)",
+            ],
+            "excuse-cover', {a: wife, b: husband}",
+            "The ordinary evening at home, and everything about it is managed: the phone face-down, the answer that is "
+            + "a little too ready, the part of her evening she does not describe. The register is cold: she runs it like "
+            + "a job and runs it well, and there is nothing in her manner that asks him to look closer. Show the "
+            + "performance as competence, not as guilt.",
+            ["a confession", "he finds out", "the other man in this scene", "a second encounter"],
+            "Stop once the ordinary evening has been shown for what it now is.",
+            new IntensityBand(1, 2),
+            ["agenda:conceal"]),
+
+        new(AffairFamily, "double-life.tender",
+            "The double life at home, and she loves him",
+            "The ordinary evening at home that is now a performance, in the tender register: she does it out of love, "
+            + "and that is what makes it unbearable. Her warmth and her attachment are the reason the evening is real "
+            + "and the cover is a kindness she is doing him.",
+            Wife, [Wife, Husband],
+            CoupleTogether,
+            [
+                HistoryDuo,
+                ThemeGate(AffairFamily),
+                "exists(fact('alibi', {a: wife, b: husband}))",
+                "not exists(fact('excuse-cover', {a: wife, b: husband}))",
+            ],
+            "clamp(6 + 22 * (agent(wife).disposition.warmth / 100)"
+                + " + 14 * (agent(wife).disposition.attachment / 100), 0, 38)",
+            "agent(wife).disposition.warmth",
+            [
+                "fact('excuse-cover', {a: wife, b: husband}, channel: 'Private')",
+                "add(agent(wife).affect.guilt, 2)",
+                "add(agent(husband).affect.tension, 1)",
+                // The register is a state, not a label: doing it out of love is a thing she carries.
+                "add(agent(wife).affect.guilt, 1)",
+            ],
+            "excuse-cover', {a: wife, b: husband}",
+            "The ordinary evening at home, and everything about it is managed: the phone face-down, the answer that is "
+            + "a little too ready, the part of her evening she does not describe. The register is tender: she manages it "
+            + "because she loves him and does not want to hurt him, and the kindness is the worst of it — show the real "
+            + "evening underneath the performance, and the effort of keeping him from it.",
+            ["a confession", "he finds out", "the other man in this scene", "a second encounter"],
+            "Stop once the ordinary evening has been shown for what it now is.",
+            new IntensityBand(1, 2),
+            ["agenda:conceal"]),
     ];
 
-    /// <summary>Every entry this converter contributes: the two facts, the two sparks, then the nine acts.</summary>
+    /// <summary>Every entry this converter contributes: the two facts, the two sparks, then the thirteen acts.</summary>
     public static IReadOnlyList<ContentPackEntry> Convert()
     {
         var entries = new List<ContentPackEntry>(Facts.Count + Sparks.Count + Acts.Count);

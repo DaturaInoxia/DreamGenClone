@@ -1,5 +1,8 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
+using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Infrastructure.RolePlay.Drama.Catalog;
 using DreamGenClone.Tests.Architecture;
 
@@ -96,5 +99,150 @@ public sealed class PackValidityTests
                 document.RootElement.GetArrayLength() > 0,
                 $"Entry {entry.Kind}/{entry.EntryId} has an empty provenance list.");
         }
+    }
+
+    /// <summary>
+    /// D-152 (2026-12-01): a storylet may read only the roles it declares. The selector binds exactly the declared roles
+    /// and evaluates the CEL under those bindings, so an expression that names an undeclared role is not "ineligible" —
+    /// it throws <c>DRAMA-CEL-003 unknown binding</c> and kills the step. Measured on session <c>882f9755</c> step 4:
+    /// <c>group.husband-joins</c> declares wife/other/husband but its interest read <c>agent(other2)</c>, which a party
+    /// with a single other man can never bind. This is a STATIC rule over the pack: a storylet that does not declare a
+    /// slot must not name it, so a one-suitor cast can play every beat whose roles it can fill.
+    /// </summary>
+    [Fact]
+    public void Pack_StoryletExpressions_NameOnlyTheRolesTheStoryletDeclares()
+    {
+        var packDir = Path.Combine(TestRepositoryRoot.Find(), PackRelativePath);
+        var storylets = new List<(string File, Storylet Payload)>();
+        var roleNames = new SortedSet<string>(StringComparer.Ordinal) { "wife", "husband" };
+        for (var pool = 1; pool <= 6; pool++)
+        {
+            foreach (var slot in DramaRoles.PoolSlots(pool))
+            {
+                roleNames.Add(slot);
+            }
+        }
+
+        foreach (var file in Directory.EnumerateFiles(packDir, "*.md", SearchOption.AllDirectories))
+        {
+            var entry = ContentPackFormat.ReadEntry(File.ReadAllText(file));
+            if (!string.Equals(entry.Kind, CatalogKinds.Storylet, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var payload = (Storylet)PayloadSchemaValidator.Validate(entry.Kind, entry.EntryId, entry.PayloadJson);
+            storylets.Add((Path.GetFileName(file), payload));
+            foreach (var role in payload.Roles)
+            {
+                roleNames.Add(role.Name);
+            }
+        }
+
+        Assert.NotEmpty(storylets);
+
+        foreach (var (file, payload) in storylets)
+        {
+            var declared = new HashSet<string>(payload.Roles.Select(role => role.Name), StringComparer.Ordinal);
+            var expressions = CelFields(payload);
+            foreach (var roleName in roleNames)
+            {
+                if (declared.Contains(roleName))
+                {
+                    continue;
+                }
+
+                var reference = new Regex(@"\b" + Regex.Escape(roleName) + @"\b", RegexOptions.CultureInvariant);
+                foreach (var (field, text) in expressions)
+                {
+                    Assert.False(
+                        reference.IsMatch(text),
+                        $"{file}: field '{field}' reads role '{roleName}' but the storylet does not declare it "
+                        + $"(declared: {string.Join(", ", declared)}). A binding the beat does not bind is "
+                        + "DRAMA-CEL-003 at selection, not ineligibility.");
+                }
+            }
+
+            foreach (var check in payload.Checks)
+            {
+                Assert.True(
+                    declared.Contains(check.SubjectRole),
+                    $"{file}: check '{check.Id}' has subjectRole '{check.SubjectRole}', which the storylet does not "
+                    + $"declare (declared: {string.Join(", ", declared)}).");
+            }
+        }
+    }
+
+    /// <summary>
+    /// D-154 (2026-12-01): a claim beat may not re-ask a question the night has already answered. Measured: session
+    /// `882f9755` step 6 - the journal held `accepted` (stag.propose/stag.ask-her) and the `husband-allows` milestone,
+    /// yet `om.claim` planned "The choice she makes is to REFUSE" and wrote the opposite of the arrangement onto the
+    /// page. Both decision beats now carry stag.propose's one-shot gate, and `om.claim` declares the husband its own
+    /// description pushes (non-rendering: the beat's positions stay the other man and the wife).
+    /// </summary>
+    [Fact]
+    public void Pack_ClaimBeats_RetireOnceTheArrangementIsAccepted()
+    {
+        var packDir = Path.Combine(TestRepositoryRoot.Find(), PackRelativePath);
+
+        foreach (var entryId in new[] { "om.claim", "om.claim.tender", "claim.test-him" })
+        {
+            var text = File.ReadAllText(Path.Combine(packDir, "Storylet", entryId + ".md"));
+            var entry = ContentPackFormat.ReadEntry(text);
+            var payload = (Storylet)PayloadSchemaValidator.Validate(entry.Kind, entry.EntryId, entry.PayloadJson);
+
+            Assert.Contains(
+                "not exists(fact('accepted', {a: husband, b: wife}))",
+                payload.Preconditions,
+                StringComparison.Ordinal);
+        }
+
+        // EROTIC-ARC PHASE 3: the tender claim is a claim beat with its own id, so it re-declares the gate itself and must
+        // also bind the husband the gate names (non-rendering, the om.claim shape).
+        foreach (var entryId in new[] { "om.claim", "om.claim.tender" })
+        {
+            var claim = (Storylet)PayloadSchemaValidator.Validate(
+                CatalogKinds.Storylet,
+                entryId,
+                ContentPackFormat.ReadEntry(File.ReadAllText(Path.Combine(packDir, "Storylet", entryId + ".md"))).PayloadJson);
+            var husband = Assert.Single(claim.Roles, role => role.Name == "husband");
+            Assert.False(husband.Renders, "the husband is bound for the gate and the placement, not rendered as a position");
+        }
+    }
+
+    /// <summary>Every CEL string a storylet carries, with the field path a failure can name.</summary>
+    private static IReadOnlyList<(string Field, string Text)> CelFields(Storylet payload)
+    {
+        var fields = new List<(string Field, string Text)>
+        {
+            ("preconditions", payload.Preconditions),
+            ("interest", payload.Interest),
+        };
+
+        for (var i = 0; i < payload.Roles.Count; i++)
+        {
+            fields.Add(($"roles[{i}].eligibility", payload.Roles[i].Eligibility));
+        }
+
+        if (payload.Intention is not null)
+        {
+            fields.Add(("intention.predicate", payload.Intention.Predicate));
+            fields.Add(("intention.strength", payload.Intention.Strength));
+        }
+
+        for (var i = 0; i < payload.Checks.Count; i++)
+        {
+            var check = payload.Checks[i];
+            fields.Add(($"checks[{i}].propensity", check.Propensity));
+            for (var j = 0; j < check.Outcomes.Count; j++)
+            {
+                foreach (var effect in check.Outcomes[j].Effects)
+                {
+                    fields.Add(($"checks[{i}].outcomes[{j}].effects", effect));
+                }
+            }
+        }
+
+        return fields;
     }
 }

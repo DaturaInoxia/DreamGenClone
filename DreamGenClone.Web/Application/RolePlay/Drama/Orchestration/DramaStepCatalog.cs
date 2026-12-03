@@ -49,6 +49,12 @@ public sealed record DramaStepCatalog(
     /// rather than only the numbers the preset sampled (section 8.2).
     /// </summary>
     IReadOnlyDictionary<string, string> PresetDescriptions,
+    /// <summary>
+    /// Every pinned storylet's authored description by entry id, plus the scheduled prologue's own, so the
+    /// operator-facing panels print what a storylet IS beside its id. One source: the same pinned rows the storylet
+    /// list was parsed from, so a re-pinned session shows the descriptions of the versions it actually runs.
+    /// </summary>
+    IReadOnlyDictionary<string, string> StoryletDescriptions,
     IReadOnlyDictionary<string, decimal> LocationPrivacy,
     Prologue Prologue,
     LocationMap Locations)
@@ -298,6 +304,17 @@ public sealed class DramaStepCatalogBuilder
             presetDescriptions[entry.EntryId] = entry.Description;
         }
 
+        // The pinned storylets' authored descriptions, by entry id: the same pinned rows the storylet list below is
+        // parsed from, so the operator-facing panels read one source and a re-pin moves the descriptions with the ids.
+        // The scheduled prologue is not a catalog entry; its own description is stated once beside the pins.
+        var storyletDescriptions = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        foreach (var entry in storyletEntries.Values)
+        {
+            storyletDescriptions[entry.EntryId] = entry.Description;
+        }
+
+        storyletDescriptions[PrologueBuilder.StoryletId] = PrologueBuilder.Description;
+
         var storyletList = new List<StoryletEntry>(BuildStorylets(storyletEntries)) { prologue.Storylet };
         var rungList = BuildRungs(rungEntries);
         var tempoMap = new SortedDictionary<string, TempoBounds>(StringComparer.Ordinal);
@@ -367,6 +384,7 @@ public sealed class DramaStepCatalogBuilder
             finishMoves,
             voices,
             presetDescriptions,
+            storyletDescriptions,
             privacy,
             prologue,
             LocationMap.From(setup.Locations));

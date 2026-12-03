@@ -106,50 +106,40 @@ public sealed class CuckoldCompleteTests
     [Fact]
     public void LevelProofB_EveryCuckoldAct_IsReachableFromState_AndSelectedOnALiveDominantCuckoldTheme()
     {
-        // Each case is the MINIMAL state that act needs, with the family's other acts disabled by the facts that would have
-        // played them (a legitimate state: the beat already happened). The act must be the only cuckold act eligible, and
-        // the real selector must choose it on a live dominant cuckold theme.
-        var cases = new (string Id, Night Night, List<(string Type, (string Key, object Value)[] Args)> Facts, int Step)[]
+        // Each case is the MINIMAL target-specific state: the night shape and the facts ONLY this act needs. EROTIC-ARC
+        // PHASE 3 (2026-12-02) added six opposed register rows whose gates are their base acts' (same presence, same
+        // knowledge, same mild band), so the "only eligible sibling" proof now also has to record the OTHER siblings'
+        // `humiliation{what}` facts. `IsolationFacts` does that from the family's own spec table, so a future register row
+        // joins the isolation automatically.
+        var cases = new (string Id, Night Night, int Step)[]
         {
-            ("humiliate.admit-it", new Night(disclosure: false, encounter: false), [], 3),
-            ("humiliate.thank-him", new Night(encounter: false), [H("humiliation", ("b", Husband), ("kind", "mild"), ("what", "compare"))], 4),
-            ("humiliate.compare", new Night(encounter: false), [H("humiliation", ("b", Husband), ("kind", "mild"), ("what", "thank-him"))], 5),
-            ("humiliate.wait-in-the-hall", new Night(husbandPlace: Hallway), [], 6),
-            ("humiliate.listen-at-the-door", new Night(husbandPlace: Hallway),
-                [Mild(), H("humiliation", ("b", Husband), ("kind", "mild"), ("what", "wait-in-the-hall"))], 7),
-            ("humiliate.watch-not-touch", new Night(),
-                [Mild(), H("humiliation", ("b", Husband), ("kind", "mild"), ("what", "thank-him")),
-                 H("humiliation", ("b", Husband), ("kind", "mild"), ("what", "compare")),
-                 H("humiliation", ("b", Husband), ("kind", "extreme"), ("what", "serve-them")),
-                 H("humiliation", ("b", Husband), ("kind", "extreme"), ("what", "watch-and-dismiss"))], 8),
-            ("humiliate.serve-them", new Night(),
-                [Mild(), H("humiliation", ("b", Husband), ("kind", "mild"), ("what", "thank-him")),
-                 H("humiliation", ("b", Husband), ("kind", "mild"), ("what", "compare")),
-                 H("humiliation", ("b", Husband), ("kind", "extreme"), ("what", "watch-not-touch")),
-                 H("humiliation", ("b", Husband), ("kind", "extreme"), ("what", "watch-and-dismiss"))], 9),
-            ("humiliate.watch-and-dismiss", new Night(),
-                [Mild(), H("humiliation", ("b", Husband), ("kind", "mild"), ("what", "thank-him")),
-                 H("humiliation", ("b", Husband), ("kind", "mild"), ("what", "compare")),
-                 H("humiliation", ("b", Husband), ("kind", "extreme"), ("what", "serve-them")),
-                 H("humiliation", ("b", Husband), ("kind", "extreme"), ("what", "watch-not-touch"))], 10),
-            ("humiliate.tell-him", new Night(excluded: true),
-                [Mild(), H("humiliation", ("b", Husband), ("kind", "mild"), ("what", "thank-him")),
-                 H("humiliation", ("b", Husband), ("kind", "mild"), ("what", "compare")),
-                 H("humiliation", ("b", Husband), ("kind", "extreme"), ("what", "serve-them")),
-                 H("humiliation", ("b", Husband), ("kind", "extreme"), ("what", "watch-not-touch")),
-                 H("humiliation", ("b", Husband), ("kind", "extreme"), ("what", "watch-and-dismiss"))], 11),
-            ("humiliate.told-blind", new Night(blind: true, disclosure: false),
-                [H("facilitated", ("a", Husband), ("b", "wife"), ("what", "admit-it"), ("mode", "asked"))], 12),
+            ("humiliate.admit-it", new Night(disclosure: false, encounter: false), 3),
+            ("humiliate.thank-him", new Night(encounter: false), 4),
+            ("humiliate.thank-him.grateful", new Night(encounter: false), 4),
+            ("humiliate.thank-him.resentful", new Night(encounter: false), 4),
+            ("humiliate.compare", new Night(encounter: false), 5),
+            ("humiliate.compare.proud", new Night(encounter: false), 5),
+            ("humiliate.compare.ashamed", new Night(encounter: false), 5),
+            ("humiliate.wait-in-the-hall", new Night(husbandPlace: Hallway), 6),
+            ("humiliate.wait-in-the-hall.eager", new Night(husbandPlace: Hallway), 6),
+            ("humiliate.wait-in-the-hall.dreading", new Night(husbandPlace: Hallway), 6),
+            ("humiliate.listen-at-the-door", new Night(husbandPlace: Hallway), 7),
+            ("humiliate.watch-not-touch", new Night(), 8),
+            ("humiliate.serve-them", new Night(), 9),
+            ("humiliate.watch-and-dismiss", new Night(), 10),
+            ("humiliate.tell-him", new Night(excluded: true), 11),
+            ("humiliate.told-blind", new Night(blind: true, disclosure: false), 12),
         };
 
-        Assert.Equal(10, cases.Length);
+        Assert.Equal(16, cases.Length);
         var allActs = Storylets();
-        Assert.Equal(10, allActs.Count);
+        Assert.Equal(16, allActs.Count);
         // The spark entry travels with the pool: the per-beat ignition report (the reservation the proof reads) is only
         // produced when the pool has a spark candidate, exactly as in a real night.
         var pool = allActs.Append(Entry("theme.threesome-exclusion.spark")).ToList();
-        foreach (var (id, night, extra, step) in cases)
+        foreach (var (id, night, step) in cases)
         {
+            var extra = CaseFacts(id);
             var facts = NightFacts(night, extra);
             var state = GateState(night, extra);
 
@@ -173,6 +163,81 @@ public sealed class CuckoldCompleteTests
             Assert.Equal(ThemeReservationDecision.Honoured, outcome.Result.Ignition.Reservation!.Decision);
             Assert.Contains("threesome-exclusion", outcome.Result.Ignition.ActFamilies);
         }
+    }
+
+    /// <summary>The three mild register groups whose members share a presence shape and can therefore be eligible together.</summary>
+    private static readonly string[] InRoomMildWhats =
+    [
+        "compare", "compare.proud", "compare.ashamed",
+        "thank-him", "thank-him.grateful", "thank-him.resentful",
+    ];
+
+    private static readonly string[] OutsideMildWhats =
+    [
+        "wait-in-the-hall", "wait-in-the-hall.eager", "wait-in-the-hall.dreading",
+    ];
+
+    /// <summary>The five extreme acts; their own `what` records (kind extreme) exclude one another.</summary>
+    private static readonly string[] ExtremeWhats =
+    [
+        "listen-at-the-door", "watch-not-touch", "serve-them", "watch-and-dismiss", "tell-him",
+    ];
+
+    /// <summary>
+    /// The target-specific facts plus the sibling `humiliation{what}` records that make every other family act ineligible in
+    /// the isolated state. A mild target only needs its own presence-shape siblings disabled (the other shape is excluded by
+    /// the gate); an extreme target satisfies every mild gate by existing, so it records all nine mild whats and the other
+    /// four extreme whats.
+    /// </summary>
+    private static List<(string Type, (string Key, object Value)[] Args)> CaseFacts(string id)
+    {
+        var extras = new List<(string Type, (string Key, object Value)[] Args)>();
+        if (string.Equals(id, "humiliate.tell-him", StringComparison.Ordinal))
+        {
+            // The deliberate told-after reads an exclusion he was kept in.
+            extras.Add(H("excluded", ("a", Wife), ("b", Husband), ("how", "hall")));
+        }
+
+        if (string.Equals(id, "humiliate.told-blind", StringComparison.Ordinal))
+        {
+            // His admission already happened: its own guard retires `admit-it` in the accidental state.
+            extras.Add(H("facilitated", ("a", Husband), ("b", "wife"), ("what", "admit-it"), ("mode", "asked")));
+        }
+
+        // The pairs above are keyed by the act's `what` value, not by the entry id: an entry id is `humiliate.<what>`.
+        var what = id.StartsWith("humiliate.", StringComparison.Ordinal) ? id["humiliate.".Length..] : id;
+        var isExtreme = ExtremeWhats.Contains(what, StringComparer.Ordinal);
+        if (!isExtreme)
+        {
+            // A mild target only needs its own presence-shape siblings disabled (the other shape is excluded by the gate).
+            var sameShapeMild = InRoomMildWhats.Contains(what, StringComparer.Ordinal)
+                ? InRoomMildWhats
+                : OutsideMildWhats.Contains(what, StringComparer.Ordinal)
+                    ? OutsideMildWhats
+                    : [];
+            foreach (var sibling in sameShapeMild.Where(candidate => !string.Equals(candidate, what, StringComparison.Ordinal)))
+            {
+                extras.Add(H("humiliation", ("b", Husband), ("kind", "mild"), ("what", sibling)));
+            }
+        }
+        else
+        {
+            // An extreme target satisfies every mild gate by existing, so it records all nine mild whats.
+            foreach (var sibling in InRoomMildWhats.Concat(OutsideMildWhats))
+            {
+                extras.Add(H("humiliation", ("b", Husband), ("kind", "mild"), ("what", sibling)));
+            }
+        }
+
+        // The extreme siblings are always excluded by their own records: a mild target's added mild facts satisfy
+        // ExtremeEarned, so the extreme acts must be retired explicitly or a waiting scene would also admit the listening
+        // one.
+        foreach (var sibling in ExtremeWhats.Where(candidate => !string.Equals(candidate, what, StringComparison.Ordinal)))
+        {
+            extras.Add(H("humiliation", ("b", Husband), ("kind", "extreme"), ("what", sibling)));
+        }
+
+        return extras;
     }
 
     // ── level proof (c): the exclusion is structural ──────────────────────────────────────────────────────────────
@@ -295,7 +360,7 @@ public sealed class CuckoldCompleteTests
         var cuckold = allActs
             .Where(entry => entry.Payload.Tags.Contains("theme:threesome-exclusion", StringComparer.Ordinal))
             .ToList();
-        Assert.Equal(10, cuckold.Count);
+        Assert.Equal(16, cuckold.Count);
 
         // The clauses are exact negations, in the pack: every stag act requires humiliation BELOW compersion, every cuckold
         // act requires it AT OR ABOVE. There is no pair of values satisfying both.
@@ -370,8 +435,14 @@ public sealed class CuckoldCompleteTests
         {
             ("humiliate.admit-it", "husband", SceneThread.Facilitate, "encouragement-known", "humiliate.compare"),
             ("humiliate.thank-him", "wife", SceneThread.Humiliation, "humiliation", "humiliate.tell-him"),
+            ("humiliate.thank-him.grateful", "wife", SceneThread.Humiliation, "humiliation", "humiliate.tell-him"),
+            ("humiliate.thank-him.resentful", "wife", SceneThread.Humiliation, "humiliation", "humiliate.tell-him"),
             ("humiliate.compare", "wife", SceneThread.Humiliation, "humiliation", "humiliate.tell-him"),
+            ("humiliate.compare.proud", "wife", SceneThread.Humiliation, "humiliation", "humiliate.tell-him"),
+            ("humiliate.compare.ashamed", "wife", SceneThread.Humiliation, "humiliation", "humiliate.tell-him"),
             ("humiliate.wait-in-the-hall", "wife", SceneThread.Humiliation, "excluded", "humiliate.tell-him"),
+            ("humiliate.wait-in-the-hall.eager", "wife", SceneThread.Humiliation, "excluded", "humiliate.tell-him"),
+            ("humiliate.wait-in-the-hall.dreading", "wife", SceneThread.Humiliation, "excluded", "humiliate.tell-him"),
             ("humiliate.listen-at-the-door", "wife", SceneThread.Humiliation, "excluded", "humiliate.tell-him"),
             ("humiliate.watch-not-touch", "wife", SceneThread.Humiliation, "excluded", "humiliate.tell-him"),
             ("humiliate.serve-them", "wife", SceneThread.Humiliation, "humiliation", "arc.sanctioned:husband-humiliated"),
@@ -380,7 +451,7 @@ public sealed class CuckoldCompleteTests
             ("humiliate.told-blind", "wife", SceneThread.Humiliation, "humiliation", "arc.sanctioned:husband-humiliated"),
         };
 
-        Assert.Equal(10, expected.Length);
+        Assert.Equal(16, expected.Length);
         foreach (var (id, initiator, thread, fact, consumer) in expected)
         {
             var entry = Entry(id);
@@ -493,7 +564,13 @@ public sealed class CuckoldCompleteTests
             Assert.Contains("kind: 'extreme'", string.Join(" ", Act(id).Effects), StringComparison.Ordinal);
         }
 
-        foreach (var id in new[] { "humiliate.thank-him", "humiliate.compare", "humiliate.wait-in-the-hall" })
+        foreach (var id in new[]
+                 {
+                     "humiliate.thank-him", "humiliate.thank-him.grateful", "humiliate.thank-him.resentful",
+                     "humiliate.compare", "humiliate.compare.proud", "humiliate.compare.ashamed",
+                     "humiliate.wait-in-the-hall", "humiliate.wait-in-the-hall.eager",
+                     "humiliate.wait-in-the-hall.dreading",
+                 })
         {
             Assert.Contains("kind: 'mild'", string.Join(" ", Act(id).Effects), StringComparison.Ordinal);
         }

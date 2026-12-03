@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 
 namespace DreamGenClone.SessionHarness;
@@ -108,7 +108,12 @@ internal sealed record DramaCreateCommand(
     /// names one scenario character for slot 1 (`other`), slot 2 (`other2`), ...; no pack-authored character and no
     /// persona preset flag. A scenario with one other man simply passes one id.
     /// </summary>
-    IReadOnlyList<string>? OtherCharacters = null)
+    IReadOnlyList<string>? OtherCharacters = null,
+    /// <summary>G1's OM column (2026-12-01): pin the first other man's personality preset.</summary>
+    string? OtherPersonality = null,
+    /// <summary>G1 (2026-12-01): pin the themes the session may ignite (repeatable). With one theme pinned the
+    /// character flip is measured against a held theme instead of the theme lottery.</summary>
+    IReadOnlyList<string>? Tendencies = null)
     : HarnessCommand("drama-create");
 
 /// <summary>
@@ -349,6 +354,8 @@ internal static class HarnessCommandLine
         string? wifeSexualSelf = null;
         string? husbandPersonality = null;
         var otherCharacters = new List<string>();
+        string? otherPersonality = null;
+        var tendencies = new List<string>();
         DramaGranularity? granularity = null;
         var wifeDimensions = new List<DramaDimensionPin>();
         var husbandDimensions = new List<DramaDimensionPin>();
@@ -434,6 +441,20 @@ internal static class HarnessCommandLine
                     RequireOnce(seen, key);
                     husbandPersonality = value;
                     break;
+                case "tendency":
+                    if (string.IsNullOrWhiteSpace(value))
+                    {
+                        throw new HarnessUsageException("Option '--tendency' needs a theme id.");
+                    }
+
+                    tendencies.Add(value.Trim());
+                    break;
+                case "other-personality":
+                    // G1 OM column (2026-12-01): the first other man's preset, same review-screen edit
+                    // as --wife-personality. The second slot keeps its drawn preset.
+                    RequireOnce(seen, key);
+                    otherPersonality = value;
+                    break;
                 case "other-character":
                     // OPERATOR CORRECTION (2026-11-24): repeatable, ONE SCENARIO CHARACTER PER OTHER-MAN SLOT, in order.
                     // No pack character and no personality flag: the slot index is the binding.
@@ -493,7 +514,9 @@ internal static class HarnessCommandLine
             ignoreProseMoves,
             noTendencies,
             string.IsNullOrWhiteSpace(husbandPersonality) ? null : husbandPersonality.Trim(),
-            otherCharacters);
+            otherCharacters,
+            OtherPersonality: string.IsNullOrWhiteSpace(otherPersonality) ? null : otherPersonality.Trim(),
+            Tendencies: tendencies.Count == 0 ? null : tendencies);
     }
 
     /// <summary>The storylet pin: <c>&lt;stepIndex&gt;=&lt;storyletId&gt;</c>. The step is the journal step index, the same

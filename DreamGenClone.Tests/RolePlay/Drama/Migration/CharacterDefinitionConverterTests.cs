@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.State;
@@ -36,6 +36,15 @@ public sealed class CharacterDefinitionConverterTests
                 Name = "The Party",
                 Characters = new object[]
                 {
+                    // E1 (2026-12-01): Sam is a proper Party character, so the converter's Party specs include him.
+                    new
+                    {
+                        Id = "28d673b0-88ce-4932-a99e-65c5b4957412",
+                        Name = "Sam",
+                        Role = "OtherMan",
+                        TemplateId = "4684be8f-73d4-4599-bd9b-3369eddba7d3",
+                        Description = "Sam's authored description.",
+                    },
                     new
                     {
                         Id = BeckyAgent,
@@ -105,6 +114,15 @@ public sealed class CharacterDefinitionConverterTests
                 Name = "The Party",
                 Characters = new object[]
                 {
+                    // E1 (2026-12-01): Sam is a proper Party character, so the converter's Party specs include him.
+                    new
+                    {
+                        Id = "28d673b0-88ce-4932-a99e-65c5b4957412",
+                        Name = "Sam",
+                        Role = "OtherMan",
+                        TemplateId = "4684be8f-73d4-4599-bd9b-3369eddba7d3",
+                        Description = "Sam's authored description.",
+                    },
                     new
                     {
                         Id = BeckyAgent,
@@ -166,6 +184,15 @@ public sealed class CharacterDefinitionConverterTests
                 Name = "The Party",
                 Characters = new object[]
                 {
+                    // E1 (2026-12-01): Sam is a proper Party character, so the converter's Party specs include him.
+                    new
+                    {
+                        Id = "28d673b0-88ce-4932-a99e-65c5b4957412",
+                        Name = "Sam",
+                        Role = "OtherMan",
+                        TemplateId = "4684be8f-73d4-4599-bd9b-3369eddba7d3",
+                        Description = "Sam's authored description.",
+                    },
                     new { Id = BeckyAgent, Name = "Becky", TemplateId = "de351eb3-69d3-421a-a762-79ae8ee183ed" },
                     new { Id = DeanAgent, Name = "Dean", TemplateId = "a4894571-2513-4063-9e16-ef8c4f8134ed" },
                 },
@@ -239,6 +266,15 @@ public sealed class CharacterDefinitionConverterTests
                 Name = "The Party",
                 Characters = new object[]
                 {
+                    // E1 (2026-12-01): Sam is a proper Party character, so the converter's Party specs include him.
+                    new
+                    {
+                        Id = "28d673b0-88ce-4932-a99e-65c5b4957412",
+                        Name = "Sam",
+                        Role = "OtherMan",
+                        TemplateId = "4684be8f-73d4-4599-bd9b-3369eddba7d3",
+                        Description = "Sam's authored description.",
+                    },
                     new { Id = BeckyAgent, Name = "Becky", TemplateId = "de351eb3-69d3-421a-a762-79ae8ee183ed" },
                     new { Id = DeanAgent, Name = "Dean", TemplateId = "a4894571-2513-4063-9e16-ef8c4f8134ed" },
                     new { Id = KenAgent, Name = "Ken", TemplateId = "51923303-fe6a-4e65-a657-bfa1b5995f71" },
@@ -274,6 +310,15 @@ public sealed class CharacterDefinitionConverterTests
                 Name = "Campground Intimacy",
                 Characters = new object[]
                 {
+                    // E1 (2026-12-01): Sam is a proper Party character, so the converter's Party specs include him.
+                    new
+                    {
+                        Id = "28d673b0-88ce-4932-a99e-65c5b4957412",
+                        Name = "Sam",
+                        Role = "OtherMan",
+                        TemplateId = "4684be8f-73d4-4599-bd9b-3369eddba7d3",
+                        Description = "Sam's authored description.",
+                    },
                     new
                     {
                         Id = beckyId,

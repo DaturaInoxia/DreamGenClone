@@ -218,19 +218,27 @@ public sealed class DramaNightViewTests
         var page = File.ReadAllText(Path.Combine(
             RepositoryRoot, "DreamGenClone.Web", "Components", "Pages", "DramaWorkspace.razor"));
 
-        Assert.Contains("DramaNightViewBuilder.Build(committedSteps, catalog.Timeframe, LocationLabels(catalog))", page, StringComparison.Ordinal);
+        Assert.Contains("_locationLabels = LocationLabels(catalog);", page, StringComparison.Ordinal);
+        Assert.Contains("DramaNightViewBuilder.Build(committedSteps, catalog.Timeframe, _locationLabels)", page, StringComparison.Ordinal);
         Assert.Contains("<DramaNightPanel Night=\"@nightBoard\" />", page, StringComparison.Ordinal);
         Assert.Contains("<DramaBeatBlock Beat=\"@beat\" />", page, StringComparison.Ordinal);
         Assert.Contains("line.StepIndex is { } beatIndex", page, StringComparison.Ordinal);
         Assert.Contains("The night at a glance", page, StringComparison.Ordinal);
 
         // The transcript line carries the beat it belongs to, so the block lands beside that beat's prose and not in a
-        // detached table.
+        // detached table. The labels are built once per load into one map (_locationLabels, operator request
+        // 2026-12-02) that the night board and the details popup's panel both read.
         var transcript = File.ReadAllText(Path.Combine(
             RepositoryRoot, "DreamGenClone.Web", "Application", "RolePlay", "Drama", "Journal", "DramaTranscriptBuilder.cs"));
         Assert.Contains("int? StepIndex = null", transcript, StringComparison.Ordinal);
         Assert.Contains("GranularityLabel(step.InputJson),", transcript, StringComparison.Ordinal);
         Assert.Contains("step.StepIndex));", transcript, StringComparison.Ordinal);
+
+        Assert.Contains("_locationLabels = LocationLabels(catalog);", page, StringComparison.Ordinal);
+        Assert.Contains(
+            "DramaNightViewBuilder.Build(committedSteps, catalog.Timeframe, _locationLabels)",
+            page,
+            StringComparison.Ordinal);
     }
 
     [Fact]

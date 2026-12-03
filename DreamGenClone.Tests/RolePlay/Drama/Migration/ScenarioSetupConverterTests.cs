@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
@@ -52,7 +52,7 @@ public sealed class ScenarioSetupConverterTests
 
         // OPERATOR CORRECTION (2026-11-24): the Party casts ONE other man (Theo/char.party-other2 is gone): 7 cast
         // members, all principals scenario characters.
-        Assert.Equal(7, setup.Cast.Count);
+        Assert.Equal(8, setup.Cast.Count);
         Assert.NotNull(setup.Premise);
 
         // A5-02: the standing setting anchor is authored, not derived from the opening. It keeps the prologue's
@@ -209,6 +209,15 @@ public sealed class ScenarioSetupConverterTests
             OpeningGuidanceText = "Introduce the characters and the camping season.",
             Characters = new object[]
             {
+                    // E1 (2026-12-01): Sam is a proper Party character, so the converter's Party specs include him.
+                    new
+                    {
+                        Id = "28d673b0-88ce-4932-a99e-65c5b4957412",
+                        Name = "Sam",
+                        Role = "OtherMan",
+                        TemplateId = "4684be8f-73d4-4599-bd9b-3369eddba7d3",
+                        Description = "Sam's authored description.",
+                    },
                 new { Id = beckyId, Name = "Becky", Role = "Wife", TemplateId = "de351eb3-69d3-421a-a762-79ae8ee183ed" },
                 new { Id = kenId, Name = "Ken", Role = "Husband", TemplateId = "51923303-fe6a-4e65-a657-bfa1b5995f71" },
                 new { Id = deanId, Name = "Dean", Role = "OtherMan", TemplateId = "a4894571-2513-4063-9e16-ef8c4f8134ed" },
@@ -299,6 +308,15 @@ public sealed class ScenarioSetupConverterTests
             DefaultStartingLocationId = "f396764c-4584-4612-b6e5-918a4196054a",
             Characters = new object[]
             {
+                    // E1 (2026-12-01): Sam is a proper Party character, so the converter's Party specs include him.
+                    new
+                    {
+                        Id = "28d673b0-88ce-4932-a99e-65c5b4957412",
+                        Name = "Sam",
+                        Role = "OtherMan",
+                        TemplateId = "4684be8f-73d4-4599-bd9b-3369eddba7d3",
+                        Description = "Sam's authored description.",
+                    },
                 new { Id = "4a3e7417-119a-4a86-a1b0-2284f9032d0b", Name = "Becky", Role = "Wife", TemplateId = "de351eb3-69d3-421a-a762-79ae8ee183ed" },
                 new { Id = "a9e0782a-137e-4016-8e9c-d99fdc16a94e", Name = "Dean", Role = "OtherMan", TemplateId = "a4894571-2513-4063-9e16-ef8c4f8134ed" },
                 new { Id = "e5043e83-e414-4ced-9f79-239623df0ab3", Name = "Ken", Role = "Husband", TemplateId = "51923303-fe6a-4e65-a657-bfa1b5995f71" },

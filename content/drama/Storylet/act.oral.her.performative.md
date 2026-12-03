@@ -1,0 +1,17 @@
+---
+kind: Storylet
+entryId: act.oral.her.performative
+scope: Global
+title: Act register: act.oral.her (performative)
+---
+
+## Description
+The performative register of act.oral.her: the same act at the same rung code 5a, done for the register's reason. The register is performative: she does it for the room, for being seen — the page shows her awareness of who is watching and her pleasure in it.
+
+## Source
+- generated: EROTIC-ARC PHASE 3 (2026-12-02) (register variant of act.oral.her; rung code 5a; register performative)
+
+## Payload
+```json
+{"initiator":{"role":"wife","world":null},"intention":{"predicate":"agent(wife).affect.arousal \u003E= 10","strength":"agent(wife).affect.arousal"},"roles":[{"name":"wife","eligibility":"true","renders":true,"order":0},{"name":"other","eligibility":"true","renders":true,"order":1}],"preconditions":"present(wife) and present(other) and together(wife, other) and agent(wife).affect.arousal \u003E= min(55 * (0.5 \u002B ((agent(wife).disposition.boundaryFirmness / 100 \u002B agent(wife).disposition.conscience / 100) / 2)), 92) and (count(fact(\u0027scene-open\u0027, {a: wife, b: other})) \u003C= count(fact(\u0027scene-close\u0027, {a: wife, b: other})) or not exists(fact(\u0027boundary-asserted\u0027, {a: wife, b: other, scene: world.scene.number}))) and (exists(fact(\u0027cover\u0027, {a: wife, b: other})) or exists(fact(\u0027slipped-away\u0027, {a: wife})) or location(wife).privacy \u003E= 50)","interest":"clamp(6 \u002B 30 * (agent(wife).disposition.exhibitionism / 100) \u002B 18 * (agent(wife).affect.thrill / 100), 0, 100)","tags":["agenda:pursue","content:om","ladder"],"checks":[],"effects":["fact(\u0027intimacy-step\u0027, {a: wife, b: other, code: \u00275a\u0027, scene: world.scene.number}, channel: \u0027Private\u0027)","fact(\u0027act-register\u0027, {a: wife, b: other, kind: \u0027performative\u0027}, channel: \u0027Private\u0027)","add(agent(wife).affect.arousal, 14)","add(agent(wife).affect.thrill, 7)","add(agent(wife).affect.tension, 3)","add(agent(wife).disposition.boundaryFirmness, -0.5)","add(agent(other).affect.arousal, 7)","add(agent(other).affect.tension, 2)"],"contract":{"mustInclude":["His mouth on her \u00C3\u00A2\u00E2\u201A\u00AC\u00E2\u20AC\u009D where it goes, what he does there, and what it makes her say.","She is a willing participant \u2014 this is not done to her, she is in it.","The beat ends on this act, not on the next one: one act per beat.","The register is performative: she does it for the room, for being seen \u2014 the page shows her awareness of who is watching and her pleasure in it."],"mustNot":["a fade to black or a cut away before the act is on the page","a new act starting in this beat"],"stopCondition":"the act is on the page and finished","covertActions":[]},"tempo":"tempo.steady","duration":{"min":5,"max":20},"gap":{"min":0,"max":0},"intensityBand":{"min":5,"max":5},"cooldown":{"minutes":null,"steps":1,"scope":"Storylet"},"milestones":[],"closesBasins":[],"relocation":"private-if-needed","exclusivePair":true,"betrayalGravity":45,"betrayalWhat":"his mouth on her","mechanics":{"hands":"his hands on her thighs holding them open, hers in his hair","body":"she is on her back, her hips lifted to his mouth, her knees over his shoulders","sound":"the wet of his mouth, her voice coming apart","response":"her hips move against his mouth and she stops trying to be quiet and she does it for the room, for being seen","pacing":"slow and flat then harder, no hurry","stopHint":"before she comes"}}
+```

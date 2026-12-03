@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json.Nodes;
 using DreamGenClone.Application.RolePlay.Drama;
 using DreamGenClone.Application.StoryAnalysis;
@@ -20,6 +21,34 @@ public sealed record ScenarioCastSeed(string AgentId, string DisplayName, string
 
 /// <summary>One selectable role: the <c>RoleDefinition.roleId</c> the cast stores and the entry title to show.</summary>
 public sealed record ScenarioRoleOption(string RoleId, string Label);
+
+/// <summary>D-151: what removing one cast member took with it — the relationship, marriage and start-presence rows that
+/// named the agent. The card reports this so a cascaded removal is never silent.</summary>
+public sealed record CastRemovalResult(int Pairs, int Couples, int StartPresence)
+{
+    /// <summary>True when anything beyond the cast row itself was removed.</summary>
+    public bool RemovedAnything => Pairs > 0 || Couples > 0 || StartPresence > 0;
+
+    /// <summary>The removed rows as one sentence fragment, e.g. <c>2 relationship rows and 1 start-presence row</c>.</summary>
+    public string Describe()
+    {
+        var parts = new List<string>(3);
+        Add(parts, Pairs, "relationship row");
+        Add(parts, Couples, "marriage row");
+        Add(parts, StartPresence, "start-presence row");
+        return string.Join(" and ", parts);
+
+        static void Add(List<string> parts, int count, string noun)
+        {
+            if (count <= 0)
+            {
+                return;
+            }
+
+            parts.Add(count.ToString(CultureInfo.InvariantCulture) + " " + noun + (count == 1 ? string.Empty : "s"));
+        }
+    }
+}
 
 /// <summary>
 /// B-170 T-S2-54 / EDITORS-S2 section 4.1: the scenario editor's Drama card model. One <c>ScenarioSetup</c> entry belongs
@@ -236,6 +265,69 @@ public static class ScenarioDramaSetup
         };
 
         return payload.ToJsonString(DramaJson.Options);
+    }
+
+    /// <summary>
+    /// D-151: removes one cast member AND the rows that named them. A cast row is not the only place an agent appears:
+    /// the setup's relationships, its marriages and its start presence all name agents, and a row that names an agent
+    /// the setup does not cast can never be read (the payload validator refuses it and genesis cannot resolve it).
+    /// Removing a character therefore has to take those rows with it, or "Remove" leaves a setup that cannot start a
+    /// session while still looking saved.
+    /// <para>
+    /// The removal is reported, never silent: the card tells the operator exactly how many rows went with the cast
+    /// member, and <see cref="CastRemovalResult.RemovedAnything"/> is what it keys that sentence on.
+    /// </para>
+    /// </summary>
+    public static CastRemovalResult RemoveCastMember(DramaEditorModel model, int castRowIndex)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+
+        var agentId = model.GetText(DramaFieldPath.Child("cast", castRowIndex, "agentId"));
+        if (string.IsNullOrWhiteSpace(agentId))
+        {
+            // A row the operator added but has not bound to a character yet names nobody: it is just a row.
+            model.RemoveRow("cast", castRowIndex);
+            return new CastRemovalResult(0, 0, 0);
+        }
+
+        var pairs = RemoveRowsNamingAgent(model, "pairs", agentId, "a", "b");
+        var couples = RemoveRowsNamingAgent(model, "couples", agentId, "a", "b");
+        var presence = RemoveRowsNamingAgent(model, "startPresence", agentId, "agentId");
+        RemoveRowsNamingAgent(model, "cast", agentId, "agentId");
+        return new CastRemovalResult(pairs, couples, presence);
+    }
+
+    /// <summary>
+    /// Removes every row of <paramref name="listPath"/> whose <paramref name="agentFields"/> name
+    /// <paramref name="agentId"/>, and returns how many rows it removed. Rows are removed from the END of the list so the
+    /// earlier indexes stay valid while the loop runs.
+    /// </summary>
+    private static int RemoveRowsNamingAgent(
+        DramaEditorModel model,
+        string listPath,
+        string agentId,
+        params string[] agentFields)
+    {
+        var remove = new List<int>();
+        foreach (var index in model.GetRowIndexes(listPath))
+        {
+            foreach (var field in agentFields)
+            {
+                var value = model.GetText(DramaFieldPath.Child(listPath, index, field));
+                if (string.Equals(value, agentId, StringComparison.Ordinal))
+                {
+                    remove.Add(index);
+                    break;
+                }
+            }
+        }
+
+        for (var i = remove.Count - 1; i >= 0; i--)
+        {
+            model.RemoveRow(listPath, remove[i]);
+        }
+
+        return remove.Count;
     }
 
     private static string RoleId(DramaCatalogEntry entry)

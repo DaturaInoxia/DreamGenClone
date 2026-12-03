@@ -7,6 +7,22 @@ specified condition, and a specific thing to look for. Hand this over as a test 
 *Observe* column verbatim (journal facts, prompt excerpt, or the prose line). A row is **proven** only when the
 observation matches the *Pass* column; a row whose condition never occurs in the night is **inconclusive**, not a pass.
 
+## The divergence column (B6 — every acceptance night runs twice)
+
+Every acceptance night on the current build runs **twice**. Run A is the row's setup; run B is the same seed, same
+scenario and same build with exactly **ONE character's preset flipped** (`drama-create --wife-personality` /
+`--husband-personality` / `--other-personality` / `--other2-personality`). Record in the row's report:
+
+- the flipped character and the two preset ids;
+- the **first ordinary beat where the two runs' beat sequences differ**, and what differs (the storylet, the resolved
+  branch, or both);
+- the number of differing beats, and the end-state distance when the analyser reports it;
+- the row's own observation in run A vs run B — or **`identical`**.
+
+`identical` is a finding, not a pass: it means the character under test did not reach the story on that night, and it is
+exactly what B1–B3 measure in the test suite. The D-142 nights (`368f2886`, `0a8b2607`) predate this column; the next
+acceptance night is the first to carry it.
+
 | # | item | setup | observe | pass |
 |---|---|---|---|---|
 | 1 | **D-005** competition catches | cast with an active `competition` spark; a night whose beats still contain the theme's window | `theme-ignited{competition}` in the facts, at or before the window's last beat | at least one ignition before the window closes |
@@ -28,7 +44,8 @@ observation matches the *Pass* column; a row whose condition never occurs in the
 
 ## Reporting format
 
-For each row: **night id · beats that mattered · the observation verbatim · proven / inconclusive / failed.** A row that
+For each row: **night id · beats that mattered · the observation verbatim · the divergence column (flipped character,
+first differing beat, differing beats, what moved — or `identical`) · proven / inconclusive / failed.** A row that
 fails with a clear reproduction becomes a normal backlog item with the night id as evidence — do not patch it inside
 this matrix.
 

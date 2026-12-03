@@ -190,4 +190,31 @@ public static class ClaimModes
         ClaimMode.Include => "include",
         _ => throw new ArgumentOutOfRangeException(nameof(mode), mode, "Unknown claim mode."),
     };
+
+    /// <summary>
+    /// D-063/D-154: whether a theme family is live, read from the journal's own vocabulary. The engine journals
+    /// <c>theme-ignited {theme: '…'}</c> (<see cref="ThemeIgnition.IgnitedFactType"/>, THEMES-IGNITE 2026-11-21); the
+    /// claim-mode policy reads that fact, never a naming convention. Measured defect (session <c>882f9755</c>, step 6):
+    /// the previous reading scanned fact ids for the prefix <c>"theme."</c> - with a dot - which the hyphenated
+    /// vocabulary can never match, so a live stag-vixen theme lifted the include mode by nothing and a sanctioned night
+    /// planned her refusal. One reader, shared by nothing else: the flags are this policy's own input.
+    /// </summary>
+    public static bool ThemeLive(IEnumerable<Fact> facts, string family)
+    {
+        ArgumentNullException.ThrowIfNull(facts);
+        ArgumentException.ThrowIfNullOrWhiteSpace(family);
+
+        foreach (var fact in facts)
+        {
+            if (string.Equals(fact.FactTypeId, ThemeIgnition.IgnitedFactType, StringComparison.Ordinal)
+                && fact.Args.TryGetValue("theme", out var value)
+                && value is string theme
+                && string.Equals(theme, family, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 }

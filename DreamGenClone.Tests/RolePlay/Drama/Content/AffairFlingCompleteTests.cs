@@ -95,7 +95,10 @@ public sealed class AffairFlingCompleteTests
         var fling = Acts("fling");
         var affair = Acts("affair");
         Assert.Equal(4, fling.Count);
-        Assert.Equal(5, affair.Count);
+        // EROTIC-ARC PHASE 3, final batch (2026-12-02): the affair's five acts plus its four opposed registers
+        // (cover-story .practised/.guilty, double-life .cold/.tender). The registers share the base's gate, so the
+        // eligibility proof below runs over all nine and they behave exactly as the act they vary.
+        Assert.Equal(9, affair.Count);
 
         // Each act in the minimal state that act needs (its own record present, the sibling records it must NOT have
         // absent) â€” the same shape the cuckold family's act-table proof uses.
@@ -364,11 +367,18 @@ public sealed class AffairFlingCompleteTests
             ("affair.near-miss", "affair", "wife", "alibi-believed", "agenda:conceal"),
             ("affair.familiarity", "affair", "other", "noticed", "agenda:watchful"),
             ("affair.double-life", "affair", "wife", "excuse-cover", "agenda:conceal"),
+            // EROTIC-ARC PHASE 3, final batch (2026-12-02): the alibi's and the double life's opposed registers. Each is
+            // its base's whole act at the same moment, writing the SAME committed fact (the base's one-shot guard closes
+            // the pivot), so the count of facts/threads/consumers is unchanged.
+            ("affair.cover-story.practised", "affair", "wife", "alibi", "agenda:conceal"),
+            ("affair.cover-story.guilty", "affair", "wife", "alibi", "agenda:conceal"),
+            ("affair.double-life.cold", "affair", "wife", "excuse-cover", "agenda:conceal"),
+            ("affair.double-life.tender", "affair", "wife", "excuse-cover", "agenda:conceal"),
         };
 
-        Assert.Equal(9, expected.Length);
+        Assert.Equal(13, expected.Length);
         Assert.Equal(4, expected.Count(row => row.Family == "fling"));
-        Assert.Equal(5, expected.Count(row => row.Family == "affair"));
+        Assert.Equal(9, expected.Count(row => row.Family == "affair"));
 
         var all = Acts("fling").Concat(Acts("affair")).ToList();
         Assert.Equal(expected.Length, all.Count);
@@ -686,6 +696,10 @@ public sealed class AffairFlingCompleteTests
                 facts.Add(("guilt-suppressed", [("a", Wife)]));
                 break;
             case "affair.cover-story":
+            // EROTIC-ARC PHASE 3, final batch (2026-12-02): the alibi's registers need exactly the alibi's own state —
+            // the rung, and the same committed fact as the base (the guard the base's one-shot closes on).
+            case "affair.cover-story.practised":
+            case "affair.cover-story.guilty":
                 facts.Add(("intimacy-step", [("a", Wife), ("b", Other), ("code", "2b"), ("scene", 1m)]));
                 break;
             case "affair.near-miss":
@@ -696,6 +710,10 @@ public sealed class AffairFlingCompleteTests
                 facts.Add(("intimacy-step", [("a", Wife), ("b", Other), ("code", "2b"), ("scene", 1m)]));
                 break;
             case "affair.double-life":
+            // EROTIC-ARC PHASE 3, final batch (2026-12-02): the double life's registers need the alibi and the rung, as
+            // their base does.
+            case "affair.double-life.cold":
+            case "affair.double-life.tender":
                 facts.Add(("intimacy-step", [("a", Wife), ("b", Other), ("code", "2b"), ("scene", 1m)]));
                 facts.Add(AlibiFact());
                 break;

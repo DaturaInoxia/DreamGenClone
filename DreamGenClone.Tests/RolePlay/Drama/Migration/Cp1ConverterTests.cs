@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
@@ -740,6 +740,15 @@ internal sealed class MigrationTestDb : IAsyncDisposable
             },
             Characters = new object[]
             {
+                    // E1 (2026-12-01): Sam is a proper Party character, so the converter's Party specs include him.
+                    new
+                    {
+                        Id = "28d673b0-88ce-4932-a99e-65c5b4957412",
+                        Name = "Sam",
+                        Role = "OtherMan",
+                        TemplateId = "4684be8f-73d4-4599-bd9b-3369eddba7d3",
+                        Description = "Sam's authored description.",
+                    },
                 new
                 {
                     Id = beckyId,

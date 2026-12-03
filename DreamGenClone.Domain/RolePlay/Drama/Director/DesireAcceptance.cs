@@ -79,4 +79,17 @@ public static class DesireAcceptance
             + $"her own line ({ResistanceBoundary}), the risk of being seen (how private the place is), "
             + $"or guilt ({ResistanceGuilt}) - and it is the strongest of those that decides it. She does not refuse because he said "
             + "it badly.";
+
+    /// <summary>
+    /// Phase 1 of EROTIC-ARC-PLAN (2026-12-02): ACCEPTANCE MUST HAVE A REASON TOO. The refusal has carried a named cause since
+    /// D-079; the acceptance carried none, so a night could escalate without the page ever saying why she let it happen -
+    /// which is the difference between erotica and mechanics. The mirror of <see cref="CauseClause"/>: the desire terms are
+    /// named with their weights, the strongest one is the reason, and the writer is told it is NOT his persuasion.
+    /// </summary>
+    public static string AcceptanceClause(string wife, string other, string husband)
+        => $"If she lets it happen, the page names what moved her - her want of it ({DesireLibido} of the vote, "
+            + $"agent({wife}).sex.libido), how aroused she is right now ({DesireArousal}, agent({wife}).affect.arousal), "
+            + $"or what she feels for him (how close the pair are, {DesireAttraction}, dyad({wife}, {other}).attraction) - "
+            + "and it is the strongest of those that decides it, in her own words at the moment she decides. She does not "
+            + "give in because he argued well.";
 }

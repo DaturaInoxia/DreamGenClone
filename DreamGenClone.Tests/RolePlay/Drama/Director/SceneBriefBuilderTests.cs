@@ -343,7 +343,8 @@ public sealed class SceneBriefBuilderTests
         int beatsCommittedInScene = 0,
         int rung = 3,
         int sceneNumber = 1,
-        IReadOnlyList<FinishMove>? finishMoves = null)
+        IReadOnlyList<FinishMove>? finishMoves = null,
+        bool? hasOpenScene = null)
     {
         var setup = Setup(place, [environment]);
         return SceneBriefBuilder.Build(new SceneFrame(
@@ -354,7 +355,10 @@ public sealed class SceneBriefBuilderTests
             admitted ?? [],
             ["becky", "dean"],
             presentNames ?? [],
-            HasOpenScene: beatsCommittedInScene > 0,
+            // D-157 (2026-12-01): "is a scene open" is `HasOpenScene`, not `SceneNumber > 0` (a closed pair carries the last
+            // number). This fixture's `sceneNumber` param says which scene the beat is in, so >0 means open unless a test
+            // says otherwise.
+            HasOpenScene: hasOpenScene ?? sceneNumber > 0,
             SceneNumber: sceneNumber,
             BeatsCommittedInScene: beatsCommittedInScene,
             Rung: rung,

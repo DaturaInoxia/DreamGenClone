@@ -1,4 +1,4 @@
-using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+﻿using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 
 namespace DreamGenClone.Infrastructure.RolePlay.Drama.Migration;
 
@@ -177,6 +177,9 @@ internal static class ScenarioConversionSpecs
             new(PartyKenAgent, "char.party-husband", "Husband", Principal: true, BackgroundDisplayName: null),
             new("host", "char.host", "Background Characters", Principal: false, BackgroundDisplayName: "Graham"),
             new("guest-1", "char.guest-1", "Background Characters", Principal: false, BackgroundDisplayName: "Priya"),
+            // E1 (2026-12-01, O-CD-7): THE SECOND OTHER MAN. Sam is a PROPER Party character (28d673b0-...,
+            // role OtherMan), so he is a principal with his own definition, presets and origins — not a background guest.
+            new("28d673b0-88ce-4932-a99e-65c5b4957412", "char.sam", "OtherMan", Principal: true, BackgroundDisplayName: null),
             new("guest-2", "char.guest-2", "Background Characters", Principal: false, BackgroundDisplayName: "Marcus"),
             new("guest-3", "char.guest-3", "Background Characters", Principal: false, BackgroundDisplayName: "Dana"),
         ],
@@ -184,6 +187,9 @@ internal static class ScenarioConversionSpecs
         [
             new(PartyBeckyAgent, PartyDeanAgent),
             new(PartyKenAgent, PartyDeanAgent),
+            // E1 (2026-12-01): the second man gets the same two open-origin pairs, drawn independently.
+            new(PartyBeckyAgent, "28d673b0-88ce-4932-a99e-65c5b4957412"),
+            new(PartyKenAgent, "28d673b0-88ce-4932-a99e-65c5b4957412"),
         ],
         Couples:
         [
@@ -239,6 +245,8 @@ internal static class ScenarioConversionSpecs
             new(PartyBeckyAgent, "hallway"),
             new(PartyKenAgent, "hallway"),
             new(PartyDeanAgent, "living-room"),
+            // E1 (2026-12-01): the second other man starts in the party too, with Dean.
+            new("28d673b0-88ce-4932-a99e-65c5b4957412", "living-room"),
             new("host", "living-room"),
             new("guest-1", "living-room"),
             new("guest-2", "game-room"),
@@ -318,15 +326,10 @@ internal static class ScenarioConversionSpecs
         SessionDefaults: new ScenarioSessionDefaults(IntensityFloor: 1, IntensityCeiling: 5),
         PrologueAspects:
         [
-            new(
-                "arrival",
-                "The arrival: the couple has just come in through the front door of the party house, bags still in the "
-                + "hall and coats not yet off, the party already going on loudly in the room beyond, and they are staying "
-                + "the night."),
-            new(
-                "situation",
-                "The situation they are in now: it is still early, they have only just got there, and they are about to go "
-                + "through and join the party where their friends and the other guests already are."),
+            // B7 (2026-11-28): the Party declares only the two aspects that carry the MARRIAGE. The 'arrival' and
+            // 'situation' clauses were removed because four arrival clauses out-competed the one state-derived clause and
+            // the opening stayed a template about bags and coats. The removal had lived only in the pack; it is at the
+            // source now (2026-12-01) so a regeneration cannot bring the two clauses back.
             new(
                 "relationship",
                 "The state of the marriage as it currently is: a settled, long-established couple with a sex life that "
@@ -337,11 +340,11 @@ internal static class ScenarioConversionSpecs
                 + "in their profiles and their current state."),
         ],
         Description:
-            "The Party's Drama setup: seven cast members (the wife, the husband, one other man — Dean — and four "
-            + "background guests), two open-origin pairs (the other man to her and to the husband), one marriage on the six "
+            "The Party's Drama setup: eight cast members (the wife, the husband, TWO other men — Dean and Sam — and four "
+            + "background guests), four open-origin pairs (each other man to her and to the husband), one marriage on the six "
             + "presets, the party locations and start presence, NO declared tendencies (the nine themes emerge from the cast; "
             + "the create screen shows nothing to choose), the "
-            + "authored 'Arrival' opening, its four declared prologue aspects, and the plot goals and conflicts as "
+            + "authored 'Arrival' opening, its two declared prologue aspects, and the plot goals and conflicts as "
             + "orientation (never as outcomes). Every session opens with the prologue derived from this setup and that "
             + "opening.",
         Premise: new ScenarioPremiseOverride(
