@@ -312,6 +312,52 @@ public sealed class FinishSystemS1Tests
 
     // ── pack readers ──────────────────────────────────────────────────────────────────────────────────────────────
 
+    [Fact]
+    public void FinishResolveBeats_Exist_WithTheResidueNamed()
+    {
+        // FINISH-RESOLVE / FINISH-RETURN (2026-12-03): every landing has an aftermath that names the residue and the
+        // choice, and the return beat names what just happened. A pack missing any of them lets a finish go unresolved.
+        var residueBeats = new[]
+        {
+            "finishresolve.facial.eat", "finishresolve.facial.feed", "finishresolve.facial.wipe",
+            "finishresolve.body.leave", "finishresolve.body.clean",
+            "finishresolve.pussy.hold", "finishresolve.pussy.leak", "finishresolve.pussy.clean",
+            "finishresolve.mouth.swallow", "finishresolve.mouth.show",
+        };
+
+        foreach (var id in residueBeats)
+        {
+            var storylet = ReadStorylet(id);
+            Assert.Contains("content:finish-resolve", storylet.Tags);
+            Assert.Contains(
+                storylet.Contract.MustInclude,
+                clause => clause.Contains("cum", StringComparison.OrdinalIgnoreCase));
+            Assert.Contains(
+                storylet.Effects,
+                effect => effect.Contains("'finish-resolved'", StringComparison.Ordinal));
+        }
+
+        var ret = ReadStorylet("finishresolve.return");
+        Assert.Contains("content:finish-return", ret.Tags);
+        Assert.Contains(
+            ret.Contract.MustInclude,
+            clause => clause.Contains("what just happened", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(ret.Effects, effect => effect.Contains("'aftermath'", StringComparison.Ordinal));
+
+        var factPath = Path.Combine(TestRepositoryRoot.Find(), "content", "drama", "FactType", "finish-resolved.md");
+        var factEntry = ContentPackFormat.ReadEntry(File.ReadAllText(factPath));
+        Assert.IsType<FactType>(
+            PayloadSchemaValidator.Validate(factEntry.Kind, factEntry.EntryId, factEntry.PayloadJson));
+    }
+
+    private static Storylet ReadStorylet(string id)
+    {
+        var path = Path.Combine(TestRepositoryRoot.Find(), "content", "drama", "Storylet", id + ".md");
+        var entry = ContentPackFormat.ReadEntry(File.ReadAllText(path));
+        return Assert.IsType<Storylet>(
+            PayloadSchemaValidator.Validate(entry.Kind, entry.EntryId, entry.PayloadJson));
+    }
+
     private static Vocabulary ReadVocabulary(string listId)
     {
         var file = Path.Combine(TestRepositoryRoot.Find(), PackRoot, "Vocabulary", listId + ".md");

@@ -6,10 +6,10 @@ title: The Affair
 ---
 
 ## Description
-They have done it before — prior intimacy, a routine, an excuse that already works.
+They have done it before â€” prior intimacy, a routine, an excuse that already works.
 
 ## Source
-- legacy: RPThemes#theme-model-2026-11-24 (theme affair (THEME-MODEL.md §1-§2 and §6))
+- legacy: RPThemes#theme-model-2026-11-24 (theme affair (THEME-MODEL.md Â§1-Â§2 and Â§6))
 - generated: theme-conversion (B-170 THEME-MODEL migration: nine themes)
 
 ## Payload

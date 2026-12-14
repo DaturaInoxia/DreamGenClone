@@ -73,7 +73,6 @@ public sealed class StateRecordsTests
         new SortedDictionary<string, ReasonTrack>(StringComparer.Ordinal),
         new SortedDictionary<string, Belief>(StringComparer.Ordinal),
         new List<Fact>(),
-        new List<ArcInstance>(),
         new SortedDictionary<string, Cooldown>(StringComparer.Ordinal),
         new SortedDictionary<string, long>(StringComparer.Ordinal),
         "arrangement",

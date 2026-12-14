@@ -6,7 +6,7 @@ title: A display he is looking past
 ---
 
 ## Description
-The wife shows the other man something — a flash, a bend held too long, a hand between her legs — with her husband within conversational range and not looking. `a` is the wife, `b` the other man, `what` the display.
+The wife shows the other man something â€” a flash, a bend held too long, a hand between her legs â€” with her husband within conversational range and not looking. `a` is the wife, `b` the other man, `what` the display.
 
 ## Source
 - legacy: RPThemes#infidelity-public-facade-v4 (the legacy Public Facade definition: present-and-unaware husband, adjacent space or concealed in plain sight, exhibitionist display, composed facade)

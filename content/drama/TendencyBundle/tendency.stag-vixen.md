@@ -6,10 +6,10 @@ title: Stag
 ---
 
 ## Description
-She is with another man with his blessing, and it pleases him — he joins, or watches and enjoys it.
+She is with another man with his blessing, and it pleases him â€” he joins, or watches and enjoys it.
 
 ## Source
-- legacy: RPThemes#theme-model-2026-11-24 (theme stag-vixen (THEME-MODEL.md §1-§2 and §6))
+- legacy: RPThemes#theme-model-2026-11-24 (theme stag-vixen (THEME-MODEL.md Â§1-Â§2 and Â§6))
 - generated: theme-conversion (B-170 THEME-MODEL migration: nine themes)
 
 ## Payload

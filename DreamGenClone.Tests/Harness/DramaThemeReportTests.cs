@@ -480,7 +480,7 @@ public sealed class DramaThemeReportTests
             KeepDistance: null,
             Eligibility: new ReviewKeepDistanceEligibility(false, false, [], 0m, 0m, 0m, 0m, 0m, false),
             Scene: scene,
-            Close: null,
+            Summary: null,
             Positions: [],
             Theme: theme);
 }

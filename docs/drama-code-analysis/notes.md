@@ -276,3 +276,12 @@ The operator did not take any of the four DQ-A options as written. The ruling (v
 **What changed in code.** `AdjudicationPromptTemplate.BuildUserPrompt` now takes the `FactTypeEntry` and sends `outcomeClass` + `definition`; its system prompt names commitment facts as established by the utterance. `DramaExtractionClient` resolves the type (`RequireFactType`, `DRAMA-CFG-002` when absent) before judging. `ExtractionPromptTemplate.SystemPrompt` gains the commitment exception. `intention`/`planned` hints widened.
 
 **Evidence:** `AdjudicationPromptTests` 2/2, `CommitmentExtractionTests` 2/2, `DramaExtractionClientTests` 12/12 (incl. the wiring proof), LLM+prompt set 68/68, build 0 errors, pack 1.9.24 seeded. **Unproven:** no night yet — N-1..N-3 in plan §8.
+---
+
+## 2026-12-02 (T0.3) — the promise is addressed by EVERYONE it names; 88 reds are pre-existing D-132 debt
+
+**Change.** `StatedIntention` -> `LiveCommitment(AgentId, What, AimedAtAgentId)`; `Addresses(commitment, boundIds)` is the single rule used by `StoryletSelector.ApplyStatedIntention` and by the orchestrator clause. Selection excludes non-addressing candidates only while an addressing one exists; every non-addressing beat carries `StatedIntention.Clause` (both branches, names the promise and the person). `AbandonClause` is gone (no duplicate wording).
+
+**Evidence.** 23/23 `OpeningSituationTests` + `SelectionAlternationTests`; full Drama suite 88F/2261P/81S vs `e39ec408` baseline 88F/2259P/81S — identical failures, +2 tests. Baseline measured in a detached `git worktree` (removed after).
+
+**Reported, not hidden:** 88 pre-existing reds on `RolePlay.Drama` (`drive.pursuit` missing on the fixture agent, `dean|ken` dyad missing, `om.claim` outranking `world.gather`). They are D-132 debt re-grown after the content passes; D-132 must be reopened on this evidence. **Night:** N-2/N-3 still owed.

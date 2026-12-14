@@ -113,7 +113,12 @@ internal sealed record DramaCreateCommand(
     string? OtherPersonality = null,
     /// <summary>G1 (2026-12-01): pin the themes the session may ignite (repeatable). With one theme pinned the
     /// character flip is measured against a held theme instead of the theme lottery.</summary>
-    IReadOnlyList<string>? Tendencies = null)
+    IReadOnlyList<string>? Tendencies = null,
+    /// <summary>
+    /// D-168 acceptance (2026-12-03): play every step through the AGENT DIRECTOR instead of the selector's global argmax.
+    /// Off by default; the intent-based probe sets it.
+    /// </summary>
+    bool AgentDirected = false)
     : HarnessCommand("drama-create");
 
 /// <summary>
@@ -362,6 +367,7 @@ internal static class HarnessCommandLine
         var storyletPins = new List<DramaStoryletPin>();
         var ignoreProseMoves = false;
         var noTendencies = false;
+        var agentDirected = false;
         var seen = new HashSet<string>(StringComparer.Ordinal);
 
         for (var i = 0; i < args.Length; i++)
@@ -380,6 +386,17 @@ internal static class HarnessCommandLine
                 }
 
                 ignoreProseMoves = true;
+                continue;
+            }
+
+            if (string.Equals(arg, "--agent-directed", StringComparison.Ordinal))
+            {
+                if (agentDirected)
+                {
+                    throw new HarnessUsageException("Option '--agent-directed' was given twice.");
+                }
+
+                agentDirected = true;
                 continue;
             }
 
@@ -516,7 +533,8 @@ internal static class HarnessCommandLine
             string.IsNullOrWhiteSpace(husbandPersonality) ? null : husbandPersonality.Trim(),
             otherCharacters,
             OtherPersonality: string.IsNullOrWhiteSpace(otherPersonality) ? null : otherPersonality.Trim(),
-            Tendencies: tendencies.Count == 0 ? null : tendencies);
+            Tendencies: tendencies.Count == 0 ? null : tendencies,
+            AgentDirected: agentDirected);
     }
 
     /// <summary>The storylet pin: <c>&lt;stepIndex&gt;=&lt;storyletId&gt;</c>. The step is the journal step index, the same

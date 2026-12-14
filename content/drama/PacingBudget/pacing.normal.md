@@ -2,7 +2,7 @@
 kind: PacingBudget
 entryId: pacing.normal
 scope: Global
-title: Normal — 4-8 beats, 2-3 stages each
+title: Normal â€” 4-8 beats, 2-3 stages each
 ---
 
 ## Description

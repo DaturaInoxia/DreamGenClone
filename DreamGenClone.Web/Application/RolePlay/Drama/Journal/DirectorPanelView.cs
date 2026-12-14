@@ -78,6 +78,57 @@ public sealed record DirectorTruthAgentView(
     string? Cover);
 
 /// <summary>
+/// D-178 (2026-12-04, operator: "record blocked candidates ... use proper names not GUID's"): one agent's proposal as
+/// the panel shows it — the operator's display name, the goal in words, and the storylet's own description.
+/// </summary>
+public sealed record DirectorAgentProposalView(
+    string AgentId,
+    string DisplayName,
+    string Goal,
+    string StoryletId,
+    string StoryletTitle,
+    decimal Utility,
+    decimal Urgency);
+
+/// <summary>D-178: one candidate the manager blocked before the proposal, with the condition in words.</summary>
+public sealed record DirectorAgentBlockedView(
+    string AgentId,
+    string DisplayName,
+    string StoryletId,
+    string StoryletTitle,
+    string Condition,
+    string ConditionLabel);
+
+/// <summary>
+/// D-178: the AgentDirector / EncounterManager decision, as the operator reads it: who was chosen, the manager's
+/// verdict (and the named condition), what each agent proposed, and what the manager blocked before the proposal.
+/// </summary>
+public sealed record DirectorAgentDirectionView(
+    string? ChosenAgentId,
+    string? ChosenDisplayName,
+    string? ChosenStoryletId,
+    string? ChosenStoryletTitle,
+    bool? ManagerAllowed,
+    string? ManagerCondition,
+    string? ManagerConditionLabel,
+    string? Note,
+    IReadOnlyList<DirectorAgentProposalView> Proposals,
+    IReadOnlyList<DirectorAgentBlockedView> Blocked,
+    string? IntentGoal = null,
+    string? IntentWith = null,
+    string? IntentOutcome = null,
+    string? IntentSecrecy = null,
+    decimal? IntentUrgency = null,
+    IReadOnlyList<string>? IntentConditions = null,
+    IReadOnlyList<string>? UnmetConditions = null,
+    bool? IntentMatch = null,
+    /// <summary>
+    /// D-223 (2026-12-07): the agents the scheduler had already played this round (its exclusion set), as display names.
+    /// An empty list is the reset beat (nobody had acted yet); null means the beat predates the field.
+    /// </summary>
+    IReadOnlyList<string>? RoundActed = null);
+
+/// <summary>
 /// ARCHITECTURE-V2 section 7 stage 4 and DATA-MODEL 8, read back for the operator: what the Director decided for one
 /// step. Every field is derived from the step's own journal columns (<c>PlanJson</c>, <c>EligibilityJson</c>,
 /// <c>FactsJson</c>, <c>VerificationJson</c>) exactly as they were written; nothing is re-decided here.
@@ -104,7 +155,8 @@ public sealed record DirectorPanelView(
     IReadOnlyList<DirectorNoteView> PresenceRejections,
     string? ExtractionUnusableCode,
     string? ExtractionUnusableReason,
-    IReadOnlyList<DirectorTruthAgentView> TruthPresence);
+    IReadOnlyList<DirectorTruthAgentView> TruthPresence,
+    DirectorAgentDirectionView? AgentDirection = null);
 
 /// <summary>
 /// Builds the Director panel for one journaled step. It reads the same fields the engine wrote. Pure and deterministic:
@@ -306,8 +358,93 @@ public static class DirectorPanelViewBuilder
             verification.PresenceRejections,
             verification.ExtractionUnusableCode,
             verification.ExtractionUnusableReason,
-            TruthPresence(plan, facts, names));
+            TruthPresence(plan, facts, names),
+            BuildAgentDirection(plan, names, storyletDescriptions));
     }
+
+    /// <summary>
+    /// D-178: the AgentDirector / EncounterManager journal, named for the operator. Every id is resolved through the
+    /// caller's display names and storylet descriptions; an id the caller does not know prints as the journal wrote it.
+    /// </summary>
+    private static DirectorAgentDirectionView? BuildAgentDirection(
+        StepPlan? plan,
+        IReadOnlyDictionary<string, string> names,
+        IReadOnlyDictionary<string, string>? storyletDescriptions)
+    {
+        if (plan?.AgentDirection is not { } journal)
+        {
+            return null;
+        }
+
+        string Title(string storyletId) =>
+            storyletDescriptions is not null && storyletDescriptions.TryGetValue(storyletId, out var description)
+                ? description
+                : storyletId;
+
+        var proposals = journal.Proposals
+            .Select(proposal => new DirectorAgentProposalView(
+                proposal.AgentId,
+                NameOf(names, proposal.AgentId),
+                GoalLabel(proposal.Goal),
+                proposal.StoryletId,
+                Title(proposal.StoryletId),
+                proposal.Utility,
+                proposal.Urgency))
+            .ToList();
+
+        var blocked = (journal.Blocked ?? [])
+            .Select(blocked => new DirectorAgentBlockedView(
+                blocked.AgentId,
+                NameOf(names, blocked.AgentId),
+                blocked.StoryletId,
+                Title(blocked.StoryletId),
+                blocked.Condition,
+                ConditionLabel(blocked.Condition)))
+            .ToList();
+
+        var note = journal.Note;
+        if (note is null && proposals.Count == 0 && blocked.Count > 0)
+        {
+            note = "The manager blocked every candidate this beat, so no agent proposed; the engine's own selection "
+                + "resolved the beat.";
+        }
+
+        return new DirectorAgentDirectionView(
+            journal.ChosenAgentId,
+            journal.ChosenAgentId is { } chosen ? NameOf(names, chosen) : null,
+            journal.ChosenStoryletId,
+            journal.ChosenStoryletId is { } chosenStorylet ? Title(chosenStorylet) : null,
+            journal.ManagerAllowed,
+            journal.ManagerFailedCondition,
+            journal.ManagerFailedCondition is { } condition ? ConditionLabel(condition) : null,
+            note,
+            proposals,
+            blocked,
+            journal.Intent?.Goal,
+            journal.Intent?.WithRole,
+            journal.Intent?.Outcome,
+            journal.Intent?.Secrecy,
+            journal.Intent?.Urgency,
+            journal.Intent?.Conditions,
+            journal.Unmet,
+            journal.IntentMatch,
+            journal.RoundActed?.Select(id => NameOf(names, id)).ToList());
+    }
+
+    private static string GoalLabel(string goal) => goal switch
+    {
+        "own-pleasure" => "own pleasure",
+        "pursue-sex" => "pursue sex",
+        "his-agenda" => "his agenda",
+        _ => goal,
+    };
+
+    private static string ConditionLabel(string condition) => condition switch
+    {
+        EncounterManager.Privacy => "privacy (the place does not allow undress)",
+        EncounterManager.CastExclusive => "cast-exclusive (someone else is present)",
+        _ => condition,
+    };
 
     /// <summary>
     /// The TRUTH of who was where in this beat, for the operator only: the plan's recorded scene, the sightings the

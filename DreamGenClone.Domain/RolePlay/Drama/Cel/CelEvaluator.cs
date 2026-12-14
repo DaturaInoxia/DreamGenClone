@@ -333,6 +333,16 @@ public static class CelEvaluator
                 return CelFunctions.BeatsSince(state, pattern, AsDecimal(none, "beats_since.none"));
             }
 
+            // D-349 (2026-12-13, session ce96016a steps 11-17): a PLACE predicate that ignores perception. `together` now
+            // requires mutual perception (D-340), so a concealed husband co-located with the wife reads as NOT together -
+            // and the follow's `not together(husband, wife)` gate stayed true after he had caught up, firing the follow
+            // every beat (11-17). The follow's gate is about the place, not about being seen.
+            case "colocated":
+                return CelFunctions.CoLocated(
+                    state,
+                    AsString(EvalArg(arguments, 0, name, state, bindings), name),
+                    AsString(EvalArg(arguments, 1, name, state, bindings), name));
+
             case "together":
                 return CelFunctions.Together(
                     state,
@@ -347,6 +357,12 @@ public static class CelEvaluator
 
             case "unobservable":
                 return CelFunctions.Unobservable(
+                    state,
+                    AsString(EvalArg(arguments, 0, name, state, bindings), name),
+                    AsString(EvalArg(arguments, 1, name, state, bindings), name));
+
+            case "finish_unobservable":
+                return CelFunctions.FinishUnobservable(
                     state,
                     AsString(EvalArg(arguments, 0, name, state, bindings), name),
                     AsString(EvalArg(arguments, 1, name, state, bindings), name));

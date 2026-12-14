@@ -654,9 +654,6 @@ public static partial class ActRegisterConverter
                 "add(agent(wife).affect.thrill, 9)",
                 "add(agent(wife).affect.tension, 3)",
                 "add(agent(wife).disposition.boundaryFirmness, -0.5)",
-                "fact('finish', {a: other, b: wife, act: 'intercourse', position: 'Pounding', willingness: 'comply', "
-                + "control: 'Leads', receptivity: 'Accepting', volume: agent(other).sex.ejaculationIntensity}, "
-                + "channel: 'Public')",
                 "add(agent(other).affect.arousal, 9)",
                 "add(agent(other).affect.tension, 1)",
             ],
@@ -677,6 +674,10 @@ public static partial class ActRegisterConverter
                 + "cannot keep quiet: the act named plainly, no fade and no cut away.",
                 WillingParticipant,
                 OneActPerBeat,
+                // RULING C (2026-12-06): the act does not own a finish. Her climax may happen here and is recorded
+                // (non-terminal); HIS finish is its own beat, written by the finish model.
+                "This beat covers this act only: show the act; her climax may happen and is recorded, but do not write "
+                + "his finish here - the finish is its own beat.",
             ],
             BaseMustNot,
             BaseStopCondition,
@@ -876,7 +877,8 @@ public static partial class ActRegisterConverter
             BaseStopCondition,
             BetrayalGravity: 18,
             BetrayalWhat: "his cock out for her",
-            ExtraPresenceGate: "exists(fact('displayed', {a: wife, b: other, what: 'flash.pussy'}))",
+            ExtraPresenceGate: "(exists(fact('displayed', {a: wife, b: other, what: 'flash.pussy'})) or "
+                + "exists(fact('displayed', {a: wife, b: other, what: 'upskirt.showpussy'})))",
             IntentionPath: "agent(other).affect.arousal", Initiator: "other"),
 
         new("act.touch.clothed",
@@ -920,7 +922,9 @@ public static partial class ActRegisterConverter
         new("act.undress",
             "act.undress",
             GateBase: 42,
-            NeedsWindow: false,
+            // CIRCUMSTANCE (2026-12-03): the undress act needs the window, not the bedroom. The living-room is legal
+            // when the pair are ALONE (everyone in bed) or covered; with people around, the window is closed.
+            NeedsWindow: true,
             Code: "2b",
             IntimacyStep: "fact('intimacy-step', {a: wife, b: other, code: '2b', scene: world.scene.number}, channel: 'Private')",
             Effects:
@@ -952,6 +956,7 @@ public static partial class ActRegisterConverter
             BaseMustNot,
             BaseStopCondition,
             BetrayalGravity: 15,
-            BetrayalWhat: "undressing for him"),
+            BetrayalWhat: "undressing for him",
+            ExtraWindowGate: "alone(wife, other)"),
     ];
 }

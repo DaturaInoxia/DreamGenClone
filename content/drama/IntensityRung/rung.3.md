@@ -6,7 +6,7 @@ title: Sensual
 ---
 
 ## Description
-Emphasize sensory details and the progression of physical intimacy. Describe touch, taste, scent, and the rhythm of interaction. Focus on build-up, anticipation, and responsive reactions. Include passionate kissing, caressing, and sensual exploration—avoid graphic anatomical descriptions. Convey tension and release through visible physical responsiveness.
+Emphasize sensory details and the progression of physical intimacy. Describe touch, taste, scent, and the rhythm of interaction. Focus on build-up, anticipation, and responsive reactions. Include passionate kissing, caressing, and sensual explorationâ€”avoid graphic anatomical descriptions. Convey tension and release through visible physical responsiveness.
 
 ## Source
 - legacy: ToneProfiles#516919b1749847e8bc14a60663695f28 (rung 3)

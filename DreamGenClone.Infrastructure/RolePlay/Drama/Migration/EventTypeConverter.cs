@@ -220,6 +220,15 @@ public static class EventTypeConverter
                 "add(agent(a).disposition.boundaryFirmness, -0.4)",
                 "add(agent(a).disposition.conscience, -0.25)",
             ],
+            // D-304 (2026-12-11): the near miss is HER risk. The legacy rows moved the finder's self-regard and desire;
+            // the one nearly caught pays - and the near miss is a thrill, not only a scare.
+            ["near-discovery"] =
+            [
+                "add(agent(b).disposition.selfRegard, -2)",
+                "add(agent(b).disposition.conscience, -1)",
+                "add(agent(b).sex.libido, 1)",
+                "add(agent(b).affect.thrill, 2)",
+            ],
         };
 
     public static async Task<IReadOnlyList<ContentPackEntry>> ConvertAsync(SqliteConnection connection, CancellationToken ct)
@@ -382,6 +391,8 @@ public static class EventTypeConverter
         if (string.Equals(eventId, "near-discovery", StringComparison.Ordinal))
         {
             args.Add(new FactArg(DreamGenClone.Domain.RolePlay.Drama.Journal.EvidenceScale.HowArgument, FactArgType.Text, false));
+            // D-304 (2026-12-11): `what` names what he almost saw; the near-catch writes the act's words.
+            args.Add(new FactArg("what", FactArgType.Text, true));
         }
 
         // S4: a near miss forms a SUSPICION, not a discovery. Before this influence the fact moved self-regard and desire

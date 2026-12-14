@@ -45,10 +45,19 @@ public sealed partial class DramaStepOrchestrator
     /// checked against the attempt's recorded <c>StateHashBefore</c>, so a tampered journal is <c>DRAMA-JRN-001</c> before
     /// any model call.
     /// </summary>
-    public async Task<DramaStepResult> RetryProseAsync(
+    public Task<DramaStepResult> RetryProseAsync(
         string sessionId,
         int stepIndex,
         CancellationToken cancellationToken = default)
+        => WithSessionStepGateAsync(
+            sessionId,
+            () => RetryProseCoreAsync(sessionId, stepIndex, cancellationToken),
+            cancellationToken);
+
+    private async Task<DramaStepResult> RetryProseCoreAsync(
+        string sessionId,
+        int stepIndex,
+        CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
 
@@ -202,8 +211,8 @@ public sealed partial class DramaStepOrchestrator
 
         var renders = new List<RenderRecord>();
         string sceneText = string.Empty;
-        string? closeText = null;
-        string? closeCallId = null;
+        string? summaryText = null;
+        string? summaryCallId = null;
         // T-S2-38 amendment: the retry re-renders the same plan, so it runs the same prose gate: a contradiction the
         // retry's prose shows is repaired (scene re-render with the feedback), not fatal on the first pass.
         ProseGateState? gate = null;
@@ -253,7 +262,9 @@ public sealed partial class DramaStepOrchestrator
                     Views: views,
                     LocationLabels: LocationLabels(catalog.Setup.Locations),
                     // BOUNDARY-PROSE: same known-sex cast as the primary step path.
-                    BoundaryAgents: BoundarySexes.Of(driftState.Agents.Values)),
+                    BoundaryAgents: BoundarySexes.Of(driftState.Agents.Values),
+                    // D-315: a movement beat's page may open at the place the arriving agents came from.
+                    DepartureLocationIds: DepartureLocationIds(plan, storylet, driftState)),
                 cancellationToken);
 
             journal.Attempts.AddRange(outcome.Attempts);
@@ -296,13 +307,15 @@ public sealed partial class DramaStepOrchestrator
                 presence,
                 driftState,
                 cancellationToken);
-            journal.Calls.Add(close.Call);
-            closeText = close.Text;
-            closeCallId = close.Call.CallId;
-            journal.RendersJson = Serialize(StepProse.From(outcome.Scene, plan.Positions, renders, closeText));
-            // BOUNDARY-PROSE (agent-39): the reader close is prose too, and the boundary pass needs the known-sex cast
-            // the main pipeline passes. Mechanical call-site update for the widened signature; no rule content edits.
-            EnsureCloseObeysBoundaries(closeText, catalog.BoundaryRules, driftState.Agents.Values);
+            if (close is not null)
+            {
+                journal.Calls.Add(close.Call);
+                summaryText = close.Text;
+                summaryCallId = close.Call.CallId;
+            }
+
+            journal.RendersJson = Serialize(StepProse.From(outcome.Scene, plan.Positions, renders, summaryText));
+            // D-192: the summary is a recap, not story prose; it is never boundary-checked or extracted.
         }
         else
         {
@@ -556,7 +569,6 @@ public sealed partial class DramaStepOrchestrator
             commit.BeliefUpdates,
             commit.Cooldowns,
             commit.Moves,
-            commit.Arcs,
             finalState.Completion));
 
         var step = new DramaStepRecord(
@@ -612,7 +624,7 @@ public sealed partial class DramaStepOrchestrator
                 attempt,
                 retry = "prose",
                 stateHash,
-                closeCallId,
+                summaryCallId,
                 durationMs = (int)journal.Clock.ElapsedMilliseconds,
                 calls = journal.Calls.Count,
             },
@@ -638,10 +650,19 @@ public sealed partial class DramaStepOrchestrator
     /// withdrawn attempt keeps its row as <c>Truncated</c>; the new attempt draws on a seed that mixes in its attempt
     /// number, so the clock jitter, selection, and checks all draw new values.
     /// </summary>
-    public async Task<DramaStepResult> RetryStepAsync(
+    public Task<DramaStepResult> RetryStepAsync(
         string sessionId,
         int stepIndex,
         CancellationToken cancellationToken = default)
+        => WithSessionStepGateAsync(
+            sessionId,
+            () => RetryStepCoreAsync(sessionId, stepIndex, cancellationToken),
+            cancellationToken);
+
+    private async Task<DramaStepResult> RetryStepCoreAsync(
+        string sessionId,
+        int stepIndex,
+        CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
 
@@ -751,7 +772,6 @@ public sealed partial class DramaStepOrchestrator
             new StateDelta(drift.DimensionUpdates, [], [], [], [], []),
             previousState.StepIndex,
             plan.ClockEnd,
-            advanced.Arcs,
             advanced.Completion,
             []);
 

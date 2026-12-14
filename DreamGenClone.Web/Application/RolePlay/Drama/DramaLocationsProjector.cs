@@ -1,8 +1,9 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using DreamGenClone.Domain.RolePlay;
 using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+using DreamGenClone.Domain.RolePlay.Drama.World;
 using DreamGenClone.Web.Domain.Scenarios;
 
 namespace DreamGenClone.Web.Application.RolePlay.Drama;
@@ -126,7 +127,21 @@ public static class DramaLocationsProjector
                 // 2026-11-21: whose room the place is. Authored on the asset row like the six affordances (operator
                 // ruling B): the resolved setup snapshot carries it, and the escalation's suitability ranking never
                 // silently falls back to privacy for an unowned place.
-                OwnerRole: node.DramaOwnerRole);
+                OwnerRole: node.DramaOwnerRole,
+                // D-135 (2026-12-03): the garment hints the place calls for. Authored on the asset row like the
+                // affordances; absent means the place has no expectation (documented absence Ã¢â‚¬â€ it ranks nothing and
+                // never triggers a re-dress).
+                GarmentHints: ParseGarmentHints(node.DramaGarmentHints, node, id),
+                // D-239 (2026-12-08): the room graph Ã¢â‚¬â€ what the furniture hides, who sees from where. Authored on the
+                // asset row like the affordances; a place authors all three parts or none (the validator names a partial
+                // graph, and an empty list is a real authored value: a corridor has no cover zone).
+                CoverZones: ParseRoomGraphPart<CoverZone>(node.DramaCoverJson, node, id, "cover zones"),
+                Vantages: ParseRoomGraphPart<Vantage>(node.DramaVantagesJson, node, id, "vantages"),
+                Sightlines: ParseRoomGraphPart<Sightline>(node.DramaSightlinesJson, node, id, "sightlines"),
+                // D-263 (2026-12-08): the cost of the pair being found here. Authored on the asset row; REQUIRED for a
+                // private-enough place (a place the private relocation can actually choose), absent on a public one.
+                EncounterRisk: node.DramaEncounterRisk,
+                RiskNote: string.IsNullOrWhiteSpace(node.DramaRiskNote) ? null : node.DramaRiskNote.Trim());
 
             // THE ONE affordance rule set (shared with the pack validator,
             // PayloadSchemaValidator.ValidatePlaceAffordanceSet): presence and vocabulary are checked once, and the
@@ -136,6 +151,25 @@ public static class DramaLocationsProjector
                 place,
                 (field, reason) => ConfigError(
                     $"Location asset '{node.Id}' ('{node.Name.Trim()}') projects Drama place '{id}': {field} {reason}"));
+
+            // D-263 (2026-12-08): the encounter risk is a REQUIRED authored value for a private-enough place - the
+            // private relocation can choose it, and a missing risk would silently rank it as harmless. A public place
+            // (below the private edge) cannot be a private-relocation destination and may omit it.
+            if (place.Privacy >= LocationMap.PrivateEnoughPrivacy && place.EncounterRisk is null)
+            {
+                throw ConfigError(
+                    $"Location asset '{node.Id}' ('{node.Name.Trim()}') projects Drama place '{id}' with privacy "
+                    + $"{place.Privacy}: encounterRisk is required for a private place (0..100; 0 = explainable, "
+                    + "100 = unexplainable). The private relocation cannot rank a place that does not say what being "
+                    + "caught there would cost.");
+            }
+
+            if (place.EncounterRisk is < 0m or > 100m)
+            {
+                throw ConfigError(
+                    $"Location asset '{node.Id}' ('{node.Name.Trim()}') projects Drama place '{id}' with encounterRisk "
+                    + $"{place.EncounterRisk}, outside the required 0..100.");
+            }
 
             projected.Add(place);
         }
@@ -238,9 +272,37 @@ public static class DramaLocationsProjector
     /// authored" - and the shared affordance rule set fails the place by name; an authored empty list is a real value
     /// (a corridor offers nothing). Unreadable JSON is a named failure, never an ignored column.
     /// </summary>
-    private static IReadOnlyList<string>? ParseDramaList(string? json, SceneAsset node, string id, string field)
+    /// <summary>
+    /// D-135 (2026-12-03): the authored garment hints of a place ("Swimwear" or "Swimwear, Revealing"). An unreadable or
+    /// out-of-vocabulary value is a named projection failure, never a silent absence Ã¢â‚¬â€ a typo must not quietly switch the
+    /// hint ranking and the arrival re-dress off.
+    /// </summary>
+    private static WardrobeGarmentHint? ParseGarmentHints(string? hints, SceneAsset node, string id)
     {
-        if (string.IsNullOrWhiteSpace(json))
+        if (string.IsNullOrWhiteSpace(hints))
+        {
+            return null;
+        }
+
+        var mask = WardrobeGarmentHint.None;
+        foreach (var part in hints.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (!Enum.TryParse<WardrobeGarmentHint>(part, ignoreCase: true, out var parsed)
+                || !Enum.IsDefined(parsed))
+            {
+                throw ConfigError(
+                    $"Location asset '{node.Id}' ('{node.Name.Trim()}') authors Drama garment hints for place '{id}' as "
+                    + $"'{part}', which is not one of: {string.Join(", ", Enum.GetNames<WardrobeGarmentHint>())}.");
+            }
+
+            mask |= parsed;
+        }
+
+        return WardrobeGarmentHintCatalog.Validate(mask);
+    }
+
+    private static IReadOnlyList<string>? ParseDramaList(string? json, SceneAsset node, string id, string field)
+    {        if (string.IsNullOrWhiteSpace(json))
         {
             return null;
         }
@@ -256,6 +318,35 @@ public static class DramaLocationsProjector
                 + $"projection cannot read: {exception.Message}");
         }
     }
+
+    /// <summary>
+    /// D-239: parses one room-graph part (cover zones / vantages / sightlines) from the asset row. Null or blank stays
+    /// null Ã¢â‚¬â€ "not authored" Ã¢â‚¬â€ and the shared validator refuses a partial graph. An authored empty array is a real
+    /// value (a corridor has no cover zone). Unreadable JSON is a named projection failure, never an ignored column.
+    /// </summary>
+    private static IReadOnlyList<T>? ParseRoomGraphPart<T>(string? json, SceneAsset node, string id, string field)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return null;
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<List<T>>(json, RoomGraphJsonOptions);
+        }
+        catch (JsonException exception)
+        {
+            throw ConfigError(
+                $"Location asset '{node.Id}' ('{node.Name.Trim()}') authors Drama {field} for place '{id}' as JSON the "
+                + $"projection cannot read: {exception.Message}");
+        }
+    }
+
+    private static readonly JsonSerializerOptions RoomGraphJsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = true,
+    };
 
     private static IReadOnlyList<string>? ParseAdjacent(string? json)    {
         if (string.IsNullOrWhiteSpace(json))
@@ -309,7 +400,7 @@ public static class DramaLocationsProjector
     }
 
     /// <summary>
-    /// A human label. Duplicate names get their parent place's name as a prefix ("Husband and Wife Trailer — Bathroom"),
+    /// A human label. Duplicate names get their parent place's name as a prefix ("Husband and Wife Trailer Ã¢â‚¬â€ Bathroom"),
     /// so the prompt and workspace never show two indistinguishable destinations.
     /// </summary>
     private static string LabelFor(
@@ -330,7 +421,7 @@ public static class DramaLocationsProjector
             return name;
         }
 
-        return $"{parent.Name.Trim()} — {name}";
+        return $"{parent.Name.Trim()} Ã¢â‚¬â€ {name}";
     }
 
     /// <summary>
@@ -363,7 +454,7 @@ public static class DramaLocationsProjector
     /// <summary>
     /// One place a scenario offers, as the editors list it: the Drama place id (what every other setup field uses), the
     /// label to show, and the legacy scenario location id when the asset maps onto one. <see cref="LegacyLocationId"/> is
-    /// null for a place with no legacy row — a sub-room, or a place linked after the Asset Manager became the author.
+    /// null for a place with no legacy row Ã¢â‚¬â€ a sub-room, or a place linked after the Asset Manager became the author.
     /// </summary>
     public sealed record DramaPlaceOption(string Id, string Label, string? LegacyLocationId);
 
@@ -371,8 +462,8 @@ public static class DramaLocationsProjector
     /// The scenario's places for an editor picker, WITHOUT the projection's content checks. An authoring form must list
     /// the places it has while it is still being written: a place with no narrative description yet, or a start presence
     /// that names a place the current asset set lost, has to stay visible and editable instead of failing the form. The
-    /// inclusion rule — linked nodes plus every descendant, <c>DramaInclude</c> only, authored sort order, the same ids
-    /// and labels — is the SAME rule <see cref="Project"/> applies, because both read <see cref="CollectScenarioNodes"/>.
+    /// inclusion rule Ã¢â‚¬â€ linked nodes plus every descendant, <c>DramaInclude</c> only, authored sort order, the same ids
+    /// and labels Ã¢â‚¬â€ is the SAME rule <see cref="Project"/> applies, because both read <see cref="CollectScenarioNodes"/>.
     /// </summary>
     public static IReadOnlyList<DramaPlaceOption> ListPlaces(Scenario scenario, IReadOnlyList<SceneAsset> allAssets)
     {

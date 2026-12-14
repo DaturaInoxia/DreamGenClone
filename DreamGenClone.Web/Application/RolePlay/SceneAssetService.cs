@@ -739,6 +739,7 @@ public sealed class SceneAssetService : ISceneAssetService
         bool? dramaWalkIn,
         string? dramaOpportunity,
         string? dramaOwnerRole,
+        string? dramaGarmentHints,
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(assetId))
@@ -760,6 +761,7 @@ public sealed class SceneAssetService : ISceneAssetService
             dramaWalkIn,
             string.IsNullOrWhiteSpace(dramaOpportunity) ? null : dramaOpportunity.Trim(),
             string.IsNullOrWhiteSpace(dramaOwnerRole) ? null : dramaOwnerRole.Trim(),
+            string.IsNullOrWhiteSpace(dramaGarmentHints) ? null : dramaGarmentHints.Trim(),
             cancellationToken);
 
         return await _repository.GetAsync(assetId, cancellationToken)

@@ -287,7 +287,7 @@ public static class CatalogValidator
         {
             HashSet<string> bindings;
             if (d.Owner == DriftOwner.Agent)
-                bindings = Bind("self");
+                bindings = Bind("self", "other");
             else
                 bindings = Bind("a", "b");
             var context = new CelContext(CelContextKind.DriftRule, bindings);

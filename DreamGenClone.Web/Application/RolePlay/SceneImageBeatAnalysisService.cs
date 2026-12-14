@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using DreamGenClone.Application.RolePlay;
 using DreamGenClone.Web.Application.RolePlay.Models;
 using DreamGenClone.Web.Domain.RolePlay;
 using DreamGenClone.Web.Domain.Scenarios;
@@ -15,7 +16,8 @@ public sealed class SceneImageBeatAnalysisService
     public (string SystemPrompt, string UserPrompt) BuildMessages(
         FullTurnContext fullTurn,
         RolePlaySession session,
-        IReadOnlyList<Character>? characters)
+        IReadOnlyList<Character>? characters,
+        IReadOnlyList<SceneImageWardrobeState>? wardrobe = null)
     {
         var narrative = fullTurn.NarrativeInteraction
             ?? throw new InvalidOperationException("Scene image beat analysis requires the turn's Narrative synthesis interaction.");
@@ -41,6 +43,7 @@ public sealed class SceneImageBeatAnalysisService
         system.AppendLine("State a character's position against the SPACE or an OBJECT in it (\"hips level with the workbench top\", \"feet flat on the shed floor\", \"shoulder against the tin wall\"), never against another character's body (\"hips at Dean's waist height\"). That other character is the CAMERA in their own POV, so the referent is deleted from the prompt and the measurement is lost - measured 2026-10-25, where the only surviving fragment was 'at about the camera's waist height' and the caption resolved it by inventing 'about chest level'.");
         system.AppendLine("Use only details supported by the turn or the supplied character profiles. A named person without a profile is valid.");
         system.AppendLine("For clothing, use explicit turn evidence first; otherwise use supplied profile clothing; otherwise write 'not established'.");
+        system.AppendLine("When a character's supplied clothing is TRACKED WARDROBE (the session's recorded state of dress), it is AUTHORITATIVE: keep every article and its state, refine it only from this beat's own prose, and never add or drop an article the prose does not show. A tracked article marked [Removed] is not worn.");
         system.AppendLine("Do not invent garments, body positions, actions, locations, visibility, lighting, or awareness.");
         system.AppendLine("Write visualDescription as a complete multi-sentence visual brief for one frozen moment, including compositionally relevant spatial arrangement and visible action.");
         system.AppendLine("Every beat must cite the Narrative interaction id plus every character interaction that materially supports that beat.");
@@ -59,10 +62,13 @@ public sealed class SceneImageBeatAnalysisService
             user.AppendLine(interaction.Content);
         }
         user.AppendLine("KNOWN CHARACTER PROFILES:");
+        var tracked = WardrobeByCharacter(wardrobe);
         foreach (var character in characters ?? [])
         {
             if (string.IsNullOrWhiteSpace(character.Name)) continue;
-            var clothing = PhysicalAttributesFormatter.FormatVisualClothing(character.PhysicalAttributes);
+            var clothing = tracked.TryGetValue(character.Id, out var trackedLine)
+                ? trackedLine
+                : PhysicalAttributesFormatter.FormatVisualClothing(character.PhysicalAttributes);
             user.AppendLine($"- {character.Name} | profileId={character.Id} | clothing={(string.IsNullOrWhiteSpace(clothing) ? "not established" : clothing)} | description={character.Description ?? "not established"}");
         }
         if (!string.IsNullOrWhiteSpace(session.PersonaName))
@@ -71,6 +77,54 @@ public sealed class SceneImageBeatAnalysisService
             user.AppendLine($"- {session.PersonaName} | profileId=null | clothing={(string.IsNullOrWhiteSpace(personaClothing) ? "not established" : personaClothing)} | description={session.PersonaDescription ?? "not established"}");
         }
         return (system.ToString(), user.ToString());
+    }
+
+    /// <summary>
+    /// D-135 section 3.7: composes the tracked wardrobe line per character id for the beat analysis. Only the articles
+    /// the state records are printed; one marked Removed is printed as [Removed] so the analyst knows it is not worn. An
+    /// empty state contributes no entry (the caller then falls back to the static profile clothing, as before).
+    /// </summary>
+    private static IReadOnlyDictionary<string, string> WardrobeByCharacter(
+        IReadOnlyList<SceneImageWardrobeState>? wardrobe)
+    {
+        var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (wardrobe is null)
+        {
+            return result;
+        }
+
+        foreach (var state in wardrobe)
+        {
+            if (state.Articles.Count == 0)
+            {
+                continue;
+            }
+
+            var parts = new List<string>(state.Articles.Count);
+            foreach (var article in state.Articles)
+            {
+                var text = article.Article + " — " + article.Garment;
+                if (!string.IsNullOrWhiteSpace(article.Description))
+                {
+                    text += " (" + article.Description!.Trim() + ")";
+                }
+
+                if (string.Equals(article.State, "Removed", StringComparison.Ordinal))
+                {
+                    text += " [Removed]";
+                }
+                else if (!string.IsNullOrWhiteSpace(article.Detail))
+                {
+                    text += " (" + article.Detail!.Trim() + ")";
+                }
+
+                parts.Add(text);
+            }
+
+            result[state.CharacterId] = "tracked wardrobe: " + string.Join("; ", parts);
+        }
+
+        return result;
     }
 
     public IReadOnlyList<SceneImageBeat> ParseOutput(string rawOutput, IReadOnlyList<RolePlayInteraction> turnInteractions)

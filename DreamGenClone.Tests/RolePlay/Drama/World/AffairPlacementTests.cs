@@ -1,249 +1,232 @@
-using DreamGenClone.Domain.RolePlay.Drama;
-using DreamGenClone.Domain.RolePlay.Drama.Catalog;
+﻿using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 using DreamGenClone.Domain.RolePlay.Drama.World;
-using DreamGenClone.Infrastructure.RolePlay.Drama.Catalog;
-using DreamGenClone.Tests.Architecture;
 using DreamGenClone.Tests.RolePlay.Drama;
 
 namespace DreamGenClone.Tests.RolePlay.Drama.World;
 
 /// <summary>
-/// 2026-11-21, defect 1: the escalation's private relocation must rank a place by SUITABILITY FOR THE AFFAIR, not by
-/// privacy alone. The measured default night took the pair into the guest room (the room the wife and her husband were
-/// staying in) although the scenario authors the Den (the other man's overnight room, 80) and three private bunkies (85).
-/// These tests pin the authored ownership of both shipped scenarios, the scoring table, and the same-state before/after
-/// proof that the destination changes.
+/// D-263 (2026-12-08): the private relocation ranks a place by PRIVACY MINUS THE COST OF BEING CAUGHT. The old owner
+/// bonus (+18 his room, +10 neutral) was a proxy for that one fact; it is gone, and the encounter risk says it directly,
+/// per place, scaled by the pair's tolerance and the husband/environment context. These tests pin the outcome the
+/// operator asked for: a calm pair takes the den, not the bunkie; a pair who want the risk can still take the bunkie; the
+/// spare room (the guest room) is the hardest to explain; and the husband's presence raises the cost.
 /// </summary>
 public sealed class AffairPlacementTests
 {
-    private const string PartySetupId = "a3f6e87d-a6b0-4161-9888-efec7db35039";
-    private const string CampgroundSetupId = "135a9237-bcc1-45ee-afa1-ff2f14c49e50";
-
-    // ── the authored ownership ───────────────────────────────────────────────────────────────────────────────────────
-
-    /// <summary>
-    /// Every shipped place declares whose room it is. The two scenarios author their places deliberately: the marriage
-    /// beds are <c>husband-wife</c>, the other man's own rooms are <c>other</c>, the communal rooms are <c>shared</c>,
-    /// and the unowned private places (the bunkies, the trail shelter, the shed) are <c>none</c>.
-    /// </summary>
     [Fact]
-    public void BothShippedScenarios_AuthorEveryPlaceOwner()
+    public void TheCalmPair_TakesTheDenOverTheBunkie()
     {
-        var party = LoadSetup(PartySetupId);
-        Assert.Equal("husband-wife", OwnerOf(party, "guest-room"));
-        Assert.Equal("other", OwnerOf(party, "den"));
-        Assert.Equal("none", OwnerOf(party, "bunkies"));
-        Assert.Equal("shared", OwnerOf(party, "garden"));
-        Assert.Equal("shared", OwnerOf(party, "hot-tub"));
-        Assert.Equal("shared", OwnerOf(party, "hallway"));
+        var map = Map();
 
-        var campground = LoadSetup(CampgroundSetupId);
-        Assert.Equal("husband-wife", OwnerOf(campground, "trailer-home"));
-        Assert.Equal("other", OwnerOf(campground, "trailer-other"));
-        Assert.Equal("none", OwnerOf(campground, "hiking-shelter"));
-        Assert.Equal("none", OwnerOf(campground, "shed"));
-        Assert.Equal("shared", OwnerOf(campground, "bathhouse"));
-        Assert.Equal("shared", OwnerOf(campground, "showers"));
+        var den = AffairPlacement.Score(Place(map, "den"), Calm(), map);
+        var bunkie = AffairPlacement.Score(Place(map, "bunkie-one"), Calm(), map);
 
-        // Every place in both scenarios carries a known owner: the validator's load is the same rule, but this pins the
-        // authored values rather than only "not absent".
-        foreach (var setup in new[] { party, campground })
+        Assert.True(den.Score > bunkie.Score, $"den {den.Score} should beat bunkie {bunkie.Score}");
+        Assert.Equal("den", AffairPlacement.Choose(map, "hallway", Calm(), "test")!.LocationId);
+        Assert.Contains(den.Reasons, reason => reason.StartsWith("risk 20", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void TheRiskyPair_CanStillTakeTheBunkie()
+    {
+        var map = Map();
+
+        // The same places, the same husband: only the pair's tolerance changes. At 100 the risk costs nothing.
+        var risky = Calm() with
         {
-            foreach (var place in setup.Locations)
-            {
-                Assert.True(
-                    AffairPlacement.TryParseOwner(place.OwnerRole, out _),
-                    $"{place.Id} has ownerRole '{place.OwnerRole}'");
-            }
-        }
-    }
-
-    /// <summary>An absent owner is a load error naming the field, never a defaulted room.</summary>
-    [Fact]
-    public void Validator_RejectsAPlaceWithNoOwner()
-    {
-        var json = LoadSetupJson(PartySetupId);
-        var mangled = System.Text.RegularExpressions.Regex.Replace(
-            json,
-            ",\"ownerRole\":\"[a-z-]+\"",
-            string.Empty);
-        Assert.NotEqual(json, mangled);
-
-        var error = Assert.Throws<DramaConfigurationException>(
-            () => PayloadSchemaValidator.Validate(CatalogKinds.ScenarioSetup, PartySetupId, mangled));
-
-        Assert.Contains("ownerRole", error.Message, StringComparison.Ordinal);
-    }
-
-    // ── the scoring table ───────────────────────────────────────────────────────────────────────────────────────────
-
-    /// <summary>
-    /// The four states the operator named, scored against the REAL Party pack, and the destination each one produces on
-    /// the same origin (the guest room, the room the reported night ended up in).
-    /// </summary>
-    [Fact]
-    public void TheScoringTable_ProducesTheFourOperatorDestinations()
-    {
-        var party = LoadSetup(PartySetupId);
-        var map = LocationMap.From(party.Locations);
-
-        // (i) the reported night: the pair are in the guest room, the husband is in the hall (one declared step from it),
-        // she is not reckless. The marriage bed scores 75-25=50, below the private edge, so the affair leaves it for his
-        // own room (80+18=98). This is the same state that the old `private-if-needed` policy kept in the guest room.
-        var reported = new AffairContext(
-            HasHusband: true,
-            HusbandLocationId: "hallway",
-            Window: OpportunityBand.Long,
-            Traffic: TrafficBand.None,
-            WifeArousal: 100m,
-            WifeThrill: 40m,
-            WifeDominance: 0m,
-            WifeBoundaryFirmness: 5m);
-        var reportScore = AffairPlacement.Score(Place(party, "guest-room"), reported, map);
-        Assert.Equal(50, reportScore.Score);
-        Assert.True(reportScore.MaritalRisk);
-        Assert.Equal("guest-room", ScenePlacement.TryResolve(
-            Ladder(), Bindings(), Agents("guest-room", "guest-room", "hallway"), map, "ladder.1d"));
-        Assert.Equal("den", ScenePlacement.TryResolve(
-            Ladder(),
-            Bindings(),
-            Agents("guest-room", "guest-room", "hallway"),
-            map,
-            "ladder.1d",
-            affair: AffairPlacement.ForBeat(reported, Bindings())));
-
-        // (ii) a threesome: the husband is one of THIS beat's roles (an invited participant), so the marriage bed is the
-        // deliberate choice and may outscore the den: 75+28=103 > 98.
+            WifeExhibitionism = 100m,
+            WifeThrill = 100m,
+            WifeBoundaryFirmness = 0m,
+            OtherPursuit = 100m,
+            OtherAssertiveness = 100m,
+        };
+        Assert.Equal(100m, risky.RiskTolerance);
         Assert.True(
-            AffairPlacement.Score(Place(party, "guest-room"), reported with { HusbandIsParticipant = true }, map).Score
-            > AffairPlacement.Score(Place(party, "den"), reported, map).Score);
+            AffairPlacement.Score(Place(map, "bunkie-one"), risky, map).Score
+            > AffairPlacement.Score(Place(map, "den"), risky, map).Score);
 
-        // (iii) the husband is away: the house is hers, and the marriage bed is deliberate: 75+25=100 > 98.
-        var away = reported with { HusbandLocationId = null };
-        Assert.Equal(100, AffairPlacement.Score(Place(party, "guest-room"), away, map).Score);
+        var choice = AffairPlacement.Choose(map, "hallway", risky, "test");
+        Assert.NotNull(choice);
+        Assert.StartsWith("bunkie", choice!.LocationId, StringComparison.Ordinal);
+    }
 
-        // (iv) the husband is upstairs and nearby, with a brief window: the marriage bed is a bad choice (50), the den is
-        // the destination.
-        var brief = reported with { Window = OpportunityBand.Brief, Traffic = TrafficBand.High };
-        Assert.Equal(50, AffairPlacement.Score(Place(party, "guest-room"), brief, map).Score);
-        Assert.Equal("den", ScenePlacement.TryResolve(
+    [Fact]
+    public void TheGuestRoom_IsTheHardestToExplain()
+    {
+        var map = Map();
+
+        var guest = AffairPlacement.Score(Place(map, "guest-room"), Calm(), map);
+        var bunkie = AffairPlacement.Score(Place(map, "bunkie-one"), Calm(), map);
+        var den = AffairPlacement.Score(Place(map, "den"), Calm(), map);
+
+        // The spare room's risk (95) is at least the bunkie's (85) and far above his own room's (20).
+        Assert.True(guest.Score < bunkie.Score, $"guest {guest.Score} should be below bunkie {bunkie.Score}");
+        Assert.True(guest.Score < den.Score);
+        Assert.NotEqual("guest-room", AffairPlacement.Choose(map, "hallway", Calm(), "test")!.LocationId);
+    }
+
+    [Fact]
+    public void TheHusbandNearby_RaisesTheCost()
+    {
+        var map = Map();
+        var away = Calm() with { HasHusband = false };
+        var nearby = Calm() with { HusbandLocationId = "hallway" };
+
+        var awayScore = AffairPlacement.Score(Place(map, "den"), away, map).Score;
+        var nearbyScore = AffairPlacement.Score(Place(map, "den"), nearby, map).Score;
+
+        Assert.True(nearbyScore < awayScore, $"nearby {nearbyScore} should be below away {awayScore}");
+    }
+
+    [Fact]
+    public void TheScore_IsPrivacyMinusTheContextualRisk()
+    {
+        // No husband, no traffic/discretion, no tolerance: the only factors left are privacy and the risk. The den is
+        // 80 - (20 x 0.8) = 64, not the old 80 + 18 = 98.
+        var map = Map();
+        var den = AffairPlacement.Score(Place(map, "den"), AffairContext.None, map);
+
+        Assert.Equal(64, den.Score);
+        Assert.Contains(den.Reasons, reason => reason.Contains("score 64", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void RiskTolerance_AveragesTheTwoHalves_AndFallsBackToTheWifeWhenNoOtherManIsCast()
+    {
+        var both = new AffairContext(
+            WifeExhibitionism: 100m,
+            WifeThrill: 100m,
+            WifeBoundaryFirmness: 0m,
+            OtherPursuit: 100m,
+            OtherAssertiveness: 100m);
+        Assert.Equal(100m, both.RiskTolerance);
+
+        var none = new AffairContext();
+        Assert.Equal(0m, none.RiskTolerance);
+
+        var wifeOnly = new AffairContext(
+            WifeExhibitionism: 100m,
+            WifeThrill: 100m,
+            WifeBoundaryFirmness: 0m);
+        Assert.Equal(100m, wifeOnly.RiskTolerance);
+    }
+
+    [Fact]
+    public void AHusbandsRoom_IsNotAPrivateDestination()
+    {
+        var map = Map();
+        var husbandInBunkie = Calm() with { HusbandLocationId = "bunkie-one" };
+
+        var choice = AffairPlacement.Choose(map, "hallway", husbandInBunkie, "test");
+        Assert.NotNull(choice);
+        Assert.NotEqual("bunkie-one", choice!.LocationId);
+
+        // He is one of the beat's roles, not an unwelcome witness: his room is a legal candidate again (the destination
+        // is still ranked by risk, so the den can win).
+        var participant = husbandInBunkie with { HusbandIsParticipant = true };
+        Assert.NotNull(AffairPlacement.Choose(map, "hallway", participant, "test"));
+    }
+
+    [Fact]
+    public void TheLadderBeat_ResolvesToTheDenForACalmPair()
+    {
+        var map = Map();
+        var agents = new[]
+        {
+            DramaFixtures.Agent("becky", "wife", location: "hallway"),
+            DramaFixtures.Agent("dean", "other", location: "hallway"),
+            DramaFixtures.Agent("ken", "husband", location: "hallway"),
+        };
+        var bindings = new SortedDictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["wife"] = "becky",
+            ["other"] = "dean",
+        };
+
+        var calm = ScenePlacement.TryResolve(
             Ladder(),
-            Bindings(),
-            Agents("guest-room", "guest-room", "hallway"),
+            bindings,
+            agents,
             map,
             "ladder.1d",
-            affair: AffairPlacement.ForBeat(brief, Bindings())));
-    }
+            affair: AffairPlacement.ForBeat(Calm(), bindings));
+        Assert.Equal("den", calm);
 
-    /// <summary>
-    /// The owner bonuses themselves, in isolation: his own room beats a neutral place, which beats a communal one, at
-    /// equal privacy. That is the ranking the operator asked for ("prefer the other man's own room or a neutral/private
-    /// place, then privacy").
-    /// </summary>
-    [Fact]
-    public void Owner_RanksOtherAboveNeutralAboveShared()
-    {
-        var map = LocationMap.From(
-        [
-            new LocationDefinition("his", "His room", null, 80m, [], "His.", OwnerRole: "other"),
-            new LocationDefinition("neutral", "Bunkie", null, 80m, [], "Neutral.", OwnerRole: "none"),
-            new LocationDefinition("shared", "Hot tub", null, 80m, [], "Shared.", OwnerRole: "shared"),
-        ]);
-        var context = new AffairContext();
-
-        Assert.Equal(98, AffairPlacement.Score(map.Require("his", "test"), context, map).Score);
-        Assert.Equal(90, AffairPlacement.Score(map.Require("neutral", "test"), context, map).Score);
-        Assert.Equal(80, AffairPlacement.Score(map.Require("shared", "test"), context, map).Score);
-        Assert.True(
-            AffairPlacement.Score(map.Require("his", "test"), context, map).Score
-            > AffairPlacement.Score(map.Require("neutral", "test"), context, map).Score);
-    }
-
-    /// <summary>
-    /// The reckless override: a wife escalated enough to be reckless may take her lover to the marriage bed while her
-    /// husband is one door away (75+28=103), and the destination carries the door/risk reading. A calm wife cannot.
-    /// </summary>
-    [Fact]
-    public void RecklessWife_MayChooseTheMarriageBed_WithTheDoorRisk()
-    {
-        var party = LoadSetup(PartySetupId);
-        var map = LocationMap.From(party.Locations);
-        var reckless = new AffairContext(
-            HasHusband: true,
-            HusbandLocationId: "hallway",
-            Window: OpportunityBand.Long,
-            Traffic: TrafficBand.None,
-            WifeArousal: 85m,
-            WifeThrill: 80m,
-            WifeDominance: 70m,
-            WifeBoundaryFirmness: 40m);
-        var score = AffairPlacement.Score(Place(party, "guest-room"), reckless, map);
-
-        Assert.Equal(103, score.Score);
-        Assert.True(score.MaritalRisk);
-        Assert.Contains(score.Reasons, reason => reason.Contains("reckless", StringComparison.Ordinal));
-        Assert.Equal("guest-room", ScenePlacement.TryResolve(
+        var risky = Calm() with
+        {
+            WifeExhibitionism = 100m,
+            WifeThrill = 100m,
+            WifeBoundaryFirmness = 0m,
+            OtherPursuit = 100m,
+            OtherAssertiveness = 100m,
+        };
+        var riskyPlace = ScenePlacement.TryResolve(
             Ladder(),
-            Bindings(),
-            Agents("guest-room", "guest-room", "hallway"),
+            bindings,
+            agents,
             map,
             "ladder.1d",
-            affair: AffairPlacement.ForBeat(reckless, Bindings())));
+            affair: AffairPlacement.ForBeat(risky, bindings));
+        Assert.StartsWith("bunkie", riskyPlace!, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// The marital room is never EXCLUDED: when the scenario declares no better place, it is still the destination (the
-    /// operator's "not a prohibition, a ranking"). Here the only two places are the guest room and the hallway.
-    /// </summary>
-    [Fact]
-    public void MaritalRoom_IsNotExcluded_WhenNoBetterPlaceExists()
+    // â”€â”€ helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+
+    private static AffairContext Calm() => new(
+        HasHusband: true,
+        HusbandLocationId: "hallway",
+        Window: OpportunityBand.Long,
+        Traffic: TrafficBand.Low,
+        Discretion: DiscretionLevel.Critical,
+        WifeExhibitionism: 10m,
+        WifeThrill: 10m,
+        WifeBoundaryFirmness: 80m,
+        OtherPursuit: 20m,
+        OtherAssertiveness: 20m);
+
+    private static LocationMap Map() => LocationMap.From(Places());
+
+    private static LocationDefinition Place(LocationMap map, string id)
+        => Places().Single(place => string.Equals(place.Id, id, StringComparison.Ordinal));
+
+    private static IReadOnlyList<LocationDefinition> Places()
     {
-        var map = LocationMap.From(
+        string[] every =
         [
-            new LocationDefinition("guest-room", "Guest room", null, 75m, ["hallway"], "Their room.", OwnerRole: "husband-wife"),
-            new LocationDefinition("hallway", "Hallway", null, 10m, ["guest-room"], "The hall.", OwnerRole: "shared"),
-        ]);
-        var context = new AffairContext(HasHusband: true, HusbandLocationId: "hallway");
-
-        Assert.Equal("guest-room", AffairPlacement.Choose(map, "hallway", context, "test").LocationId);
-        Assert.Equal("guest-room", ScenePlacement.TryResolve(
-            DramaFixtures.MakeStorylet(
-                "test.only",
-                roles: [DramaFixtures.Role("wife", order: 0), DramaFixtures.Role("other", order: 1)],
-                preconditions: "true",
-                relocation: StoryletRelocations.PrivateIfNeeded).Payload,
-            Bindings(),
-            Agents("hallway", "hallway", "hallway"),
-            map,
-            "test.only",
-            affair: AffairPlacement.ForBeat(context, Bindings())));
+            "living-room", "kitchen", "game-room", "garden", "hot-tub", "bunkies",
+            "bunkie-one", "bunkie-two", "bunkie-three", "den", "guest-room",
+        ];
+        return
+        [
+            new LocationDefinition("hallway", "Hallway", null, 10m, every, "The hall.", OwnerRole: "shared",
+                EncounterRisk: 10m, RiskNote: "people pass through"),
+            new LocationDefinition("living-room", "Living room", null, 20m, ["hallway"], "The party.", OwnerRole: "shared",
+                EncounterRisk: 5m),
+            new LocationDefinition("kitchen", "Kitchen", null, 15m, ["hallway"], "The kitchen.", OwnerRole: "shared",
+                EncounterRisk: 5m),
+            new LocationDefinition("game-room", "Game room", null, 25m, ["hallway"], "The games.", OwnerRole: "shared",
+                EncounterRisk: 10m),
+            new LocationDefinition("garden", "Garden", null, 90m, ["hallway", "hot-tub", "bunkies"], "The garden.", OwnerRole: "shared",
+                EncounterRisk: 40m),
+            new LocationDefinition("hot-tub", "Hot tub", null, 85m, ["garden"], "The tub.", OwnerRole: "shared",
+                EncounterRisk: 35m),
+            new LocationDefinition("bunkies", "Bunkies", null, 85m, ["garden", "hallway", "bunkie-one", "bunkie-two", "bunkie-three"], "The cabins.",
+                OwnerRole: "none", EncounterRisk: 90m),
+            new LocationDefinition("bunkie-one", "Bunkie one", null, 90m, ["bunkies"], "A cabin.", OwnerRole: "none",
+                EncounterRisk: 85m),
+            new LocationDefinition("bunkie-two", "Bunkie two", null, 90m, ["bunkies"], "A cabin.", OwnerRole: "none",
+                EncounterRisk: 80m),
+            new LocationDefinition("bunkie-three", "Bunkie three", null, 90m, ["bunkies"], "A cabin.", OwnerRole: "none",
+                EncounterRisk: 75m),
+            new LocationDefinition("den", "The den", null, 80m, ["hallway"], "His room.", OwnerRole: "other",
+                EncounterRisk: 20m, RiskNote: "his own room; she could be talking to him"),
+            new LocationDefinition("guest-room", "Guest room", null, 75m, ["hallway"], "The spare room.", OwnerRole: "husband-wife",
+                EncounterRisk: 95m, RiskNote: "another man in their room"),
+        ];
     }
-
-    // ── helpers ─────────────────────────────────────────────────────────────────────────────────────────────────────
-
-    private static ScenarioSetup LoadSetup(string id)
-    {
-        var payload = PayloadSchemaValidator.Validate(
-            CatalogKinds.ScenarioSetup,
-            id,
-            LoadSetupJson(id));
-        return Assert.IsType<ScenarioSetup>(payload);
-    }
-
-    private static string LoadSetupJson(string id)
-    {
-        var path = Path.Combine(TestRepositoryRoot.Find(), "content", "drama", "ScenarioSetup", id + ".md");
-        return ContentPackFormat.ReadEntry(File.ReadAllText(path)).PayloadJson;
-    }
-
-    private static string? OwnerOf(ScenarioSetup setup, string locationId)
-        => setup.Locations.Single(location => string.Equals(location.Id, locationId, StringComparison.Ordinal)).OwnerRole;
-
-    private static LocationDefinition Place(ScenarioSetup setup, string id)
-        => setup.Locations.Single(location => string.Equals(location.Id, id, StringComparison.Ordinal));
 
     private static Storylet Ladder()
         => new(
@@ -269,19 +252,4 @@ public sealed class AffairPlacementTests
             ClosesBasins: null,
             Relocation: StoryletRelocations.PrivateIfNeeded,
             ExclusivePair: true);
-
-    private static IReadOnlyDictionary<string, string> Bindings()
-        => new SortedDictionary<string, string>(StringComparer.Ordinal)
-        {
-            ["wife"] = "becky",
-            ["other"] = "dean",
-        };
-
-    private static IReadOnlyList<AgentRuntime> Agents(string wifeAt, string otherAt, string husbandAt)
-    {
-        var wife = DramaFixtures.Agent("becky", "wife", location: wifeAt);
-        var other = DramaFixtures.Agent("dean", "other", location: otherAt);
-        var husband = DramaFixtures.Agent("ken", "husband", location: husbandAt);
-        return [wife, other, husband];
-    }
 }

@@ -41,6 +41,44 @@ public sealed class GatheredIntegrityTests
     }
 
     [Fact]
+    public void AProseMoveThatWalksAPlacedArrivalOutOfTheScene_IsDropped()
+    {
+        // D-331 (2026-12-13, session 1af48d4a beat 7): the trail's plan arrived the husband at the den, and the prose's
+        // `moved {hallway}` ("the back hall") took the state out of the scene. The next beat's WatcherPov needs him
+        // co-located, so the watcher vanished from the act without an error.
+        var placed = Map((Wife, "den"), (Other, "den"), (Husband, "den"));
+        var moves = new[] { Move(Husband, "hallway") };
+
+        var result = GatheredIntegrity.Filter(
+            [],
+            placed,
+            moves,
+            placedAtScene: [Husband],
+            sceneLocationId: "den");
+
+        var dropped = Assert.Single(result.Dropped);
+        Assert.Equal(Husband, dropped.AgentId);
+        Assert.Empty(result.Kept);
+    }
+
+    [Fact]
+    public void AProseMoveOfAnAgentThePlanDidNotPlace_IsKept()
+    {
+        var placed = Map((Wife, "den"), (Other, "den"), (Husband, "hallway"));
+        var moves = new[] { Move(Husband, "lobby") };
+
+        var result = GatheredIntegrity.Filter(
+            [],
+            placed,
+            moves,
+            placedAtScene: [Wife],
+            sceneLocationId: "den");
+
+        Assert.Empty(result.Dropped);
+        Assert.Single(result.Kept);
+    }
+
+    [Fact]
     public void AProseMoveThatLeavesTheGatherTrue_IsKept()
     {
         var placed = Map((Wife, "living-room"), (Other, "living-room"), (Husband, "living-room"));

@@ -25,7 +25,6 @@ public sealed record DramaJournalDelta(
     IReadOnlyList<BeliefUpdate> Beliefs,
     IReadOnlyList<CooldownUpdate> Cooldowns,
     IReadOnlyList<MoveUpdate> Moves,
-    IReadOnlyList<ArcInstance> Arcs,
     Completion? Completion)
 {
     /// <summary>
@@ -37,14 +36,12 @@ public sealed record DramaJournalDelta(
         IReadOnlyList<BeliefUpdate> beliefs,
         IReadOnlyList<CooldownUpdate> cooldowns,
         IReadOnlyList<MoveUpdate> moves,
-        IReadOnlyList<ArcInstance> arcs,
-        Completion? completion)
+            Completion? completion)
     {
         ArgumentNullException.ThrowIfNull(dimensionUpdates);
         ArgumentNullException.ThrowIfNull(beliefs);
         ArgumentNullException.ThrowIfNull(cooldowns);
         ArgumentNullException.ThrowIfNull(moves);
-        ArgumentNullException.ThrowIfNull(arcs);
 
         var dimensions = new SortedDictionary<string, JournalDimensionDelta>(StringComparer.Ordinal);
         foreach (var update in dimensionUpdates)
@@ -57,7 +54,7 @@ public sealed record DramaJournalDelta(
             }
         }
 
-        return new DramaJournalDelta(dimensions, beliefs, cooldowns, moves, arcs, completion);
+        return new DramaJournalDelta(dimensions, beliefs, cooldowns, moves, completion);
     }
 
     /// <summary>Serializes the delta with the shared canonical <see cref="DramaJson"/> options.</summary>
@@ -104,7 +101,7 @@ public sealed record DramaJournalDelta(
             || delta.Beliefs is null
             || delta.Cooldowns is null
             || delta.Moves is null
-            || delta.Arcs is null)
+            )
         {
             throw new DramaConfigurationException(
                 "DRAMA-JRN-001",

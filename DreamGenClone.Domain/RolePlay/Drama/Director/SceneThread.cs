@@ -102,8 +102,9 @@ public sealed record ThreadChange(string StartKind, string? ResolveKind);
 /// <item><c>humiliation</c> — <c>content:humiliate</c>.</item>
 /// <item><c>conceal</c> — <c>content:concealment</c>, <c>agenda:conceal</c> (wife.conceal), <c>cover.pair.*</c>,
 /// <c>frame.cover.*</c>, <c>frame.near.miss</c>.</item>
-/// <item><c>watch</c> — <c>content:watch</c>, <c>frame.camera.*</c>, the remaining <c>content:frame</c> events, and an
-/// <c>agenda:watchful</c> beat that is not a concealment/humiliation/facilitation act (husband.watchful).</item>
+/// <item><c>watch</c> — the husband's voyeur path: <c>content:watch</c>, <c>frame.camera.*</c>, and an
+/// <c>agenda:watchful</c> beat that is not a concealment/humiliation/facilitation act (husband.watchful). A scene-frame
+/// event (a phone, the noise, the last guest) is world texture, not the watch; it has no thread.</item>
 /// <item><c>conflict</c> — <c>agenda:confront</c> (husband.confront, watch.confront).</item>
 /// <item><c>facilitate</c> — <c>content:facilitate</c>.</item>
 /// <item><c>exposure</c> — <c>content:display</c>.</item>
@@ -214,10 +215,15 @@ public static class SceneThread
         (Humiliation, "content:humiliate", "the humiliation family"),
         (Facilitate, "content:facilitate", "the husband's facilitating acts"),
         (Exposure, "content:display", "the exhibition focus acts"),
+        // THE ENCOUNTER'S OWN RELOCATION IS THE ESCALATION CONTINUING ELSEWHERE (D-284, 2026-12-09): the slip-away / the
+        // private-room commitment move the pair out of a place that cannot hold the next act. They are not a competing
+        // Conceal thread: mapping them to Escalation BEFORE the conceal tag rule keeps them legal under a live escalation
+        // thread (ApplyThread continues a same-kind beat) and makes the commit record a `thread-continue escalation`, so
+        // the ladder resumes in the new place instead of the scene cycling the acts the old place admits.
+        (Escalation, "content:relocation", "the encounter's own relocation (the slip / the private room)"),
         (Conceal, "content:concealment", "the cover/concealment family"),
         (Conceal, "agenda:conceal", "wife.conceal, the frame near miss and the brief-disappearance acts"),
         (Watch, "content:watch", "the four watch responses"),
-        (Watch, "content:frame", "the frame events not claimed by the id-specific rules (camera/cover/near-miss)"),
         (Watch, "agenda:watchful", "husband.watchful, the camera beats and the public-discovery acts"),
         (Conflict, "agenda:confront", "husband.confront / watch.confront"),
         (Social, "agenda:attention-seeking", "the wife-reawakening focus acts (being looked at is the social thread)"),
@@ -242,10 +248,16 @@ public static class SceneThread
     private static readonly IReadOnlyDictionary<string, IReadOnlyList<string>> ResolvesTable =
         new SortedDictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
         {
-            [Conflict] = [Conceal],
+            // D-188 (2026-12-04, operator): an exposure thread is the one thread the OTHER people in the room can end.
+            // A pursuit answers her display (the pursuit is Escalation — om.pursue/opportunity/claim already map there,
+            // the D-183 "kindless" claim was wrong), a confrontation interrupts it, and the husband seeing it (watch)
+            // takes the scene over. Before this, an exposure thread could only be continued or capped.
+            [Conflict] = [Conceal, Exposure],
+            [Watch] = [Exposure],
             // The affair's approach (the temptation and the other man's pursuit) ENDS the couple's social thread: a
             // pursuit is the opposite of couple time, so it earns the interruption rather than being locked out by it.
-            [Escalation] = [Social],
+            // D-188 adds exposure: her display is the offer, his pursuit is the acceptance.
+            [Escalation] = [Social, Exposure],
         };
 
     /// <summary>The kind a storylet's TAGS declare. Null for a world beat.</summary>
@@ -289,7 +301,29 @@ public static class SceneThread
             return Watch;
         }
 
+        // 2026-12-08 (operator): the watcher's own response beats are the husband's VOYEUR path, not the cover family.
+        // `conceal.watcher.take`/`follow` carry the concealment tags because they hide him, but their subject is the
+        // watch; mapping them to Conceal made a live watcher thread exclude the ladder (session 1d0db7c5: the
+        // bare-skin act was state-eligible and failed `thread:conceal`). The id rule puts them in the watch lane, where
+        // the D-241 watch exemption lets the encounter continue underneath.
+        if (entryId.StartsWith("conceal.watcher.", StringComparison.Ordinal))
+        {
+            return Watch;
+        }
+
         return KindOf(storylet);
+    }
+
+    /// <summary>
+    /// The husband's own watcher lane: the concealed watcher's take/follow and the four watch responses. D-241: the watch
+    /// is concurrent with the pair's encounter, in BOTH directions — a live watch never excludes the ladder, and the
+    /// pair's live escalation/conflict never excludes the watcher's own move or response.
+    /// </summary>
+    public static bool IsWatcherLane(StoryletEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        return entry.Id.StartsWith("conceal.watcher.", StringComparison.Ordinal)
+            || entry.Id.StartsWith("watch.", StringComparison.Ordinal);
     }
 
     /// <summary>

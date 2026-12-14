@@ -1,0 +1,45 @@
+using DreamGenClone.Web.Application.RolePlay.Drama.Orchestration;
+
+namespace DreamGenClone.Tests.RolePlay.Drama.Director;
+
+/// <summary>
+/// D-325 (operator 2026-12-13: *"he should have full memory of what he saw each act"*). The watcher's memory is derived
+/// from the journal, not from a summary: every committed step that carried a <c>WatcherPov</c> position for him, with the
+/// act its own <c>act-in-progress</c> fact recorded. Session `0b4c33f8` had five watched acts and his later return read
+/// as if he had seen nothing.
+/// </summary>
+public sealed class WatcherMemoryTests
+{
+    private const string Ken = "ken";
+
+    [Fact]
+    public void TheActsHeWatched_AreJournalOrdered_AndDeduped()
+    {
+        var acts = DramaStepOrchestrator.WatchedActsFor(
+            [
+                ("{\"storyletId\":\"act.gaze\",\"positions\":[{\"agentId\":\"becky\",\"kind\":\"Scene\"},{\"agentId\":\"ken\",\"kind\":\"WatcherPov\"}]}",
+                    "[{\"factTypeId\":\"act-in-progress\",\"args\":{\"what\":\"looking too long\"}}]"),
+                ("{\"storyletId\":\"act.bare-skin\",\"positions\":[{\"agentId\":\"dean\",\"kind\":\"Scene\"}]}", null),
+                ("{\"storyletId\":\"act.breast\",\"positions\":[{\"agentId\":\"ken\",\"kind\":\"WatcherPov\"}]}",
+                    "[{\"factTypeId\":\"act-in-progress\",\"args\":{\"what\":\"his mouth on her breast\"}}]"),
+                ("{\"storyletId\":\"act.breast\",\"positions\":[{\"agentId\":\"ken\",\"kind\":\"WatcherPov\"}]}",
+                    "[{\"factTypeId\":\"act-in-progress\",\"args\":{\"what\":\"his mouth on her breast\"}}]"),
+            ],
+            Ken);
+
+        Assert.Equal(["looking too long", "his mouth on her breast"], acts);
+    }
+
+    [Fact]
+    public void AStepThatDidNotCarryHisPov_IsNotHisMemory()
+    {
+        var acts = DramaStepOrchestrator.WatchedActsFor(
+            [
+                ("{\"storyletId\":\"act.gaze\",\"positions\":[{\"agentId\":\"becky\",\"kind\":\"Scene\"}]}",
+                    "[{\"factTypeId\":\"act-in-progress\",\"args\":{\"what\":\"looking too long\"}}]"),
+            ],
+            Ken);
+
+        Assert.Empty(acts);
+    }
+}

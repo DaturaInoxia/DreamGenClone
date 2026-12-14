@@ -33,6 +33,7 @@
 @inject ISessionService Sessions
 @inject IScenarioService Scenarios
 @inject NavigationManager Navigation
+@inject DreamGenClone.Application.RolePlay.IWardrobeLeanRuleRepository WardrobeLeanRules
 
 <PageTitle>Genesis review</PageTitle>
 
@@ -187,6 +188,21 @@
                             }
                             <span class="ms-2">@Labels.CharacterDefinition(agent.CharacterDefinitionId)</span>
                         </div>
+                        @{
+                            var startingOutfit = Outfit(agent);
+                        }
+                        @if (startingOutfit.Count > 0)
+                        {
+                            <div class="small text-muted mt-1">
+                                Starting outfit: @string.Join(", ", startingOutfit.Select(item => item.Garment))
+                            </div>
+                        }
+                        else if (_setup is not null)
+                        {
+                            <div class="small text-muted mt-1">
+                                No recorded outfit: this character has no linked wardrobe, so the scene's prose dresses them.
+                            </div>
+                        }
 
                             <div class="d-flex justify-content-end mt-2">
                                 <div style="min-width: 12rem;">
@@ -620,6 +636,49 @@
     private SessionSettings? _settings;
     private GenesisSeed? _seed;
     private GenesisReviewLabels? _labels;
+    private ScenarioSetup? _setup;
+    private IReadOnlyList<DreamGenClone.Domain.RolePlay.WardrobeLeanRule> _leanRules = [];
+    private readonly Dictionary<string, IReadOnlyList<StartingGarment>> _startingOutfits = new(StringComparer.Ordinal);
+
+    private static ScenarioSetup? ParseSetupOrNull(string? json)
+        => string.IsNullOrWhiteSpace(json)
+            ? null
+            : JsonSerializer.Deserialize<ScenarioSetup>(json, DramaJson.Options);
+
+    /// <summary>
+    /// D-135 section 3.8: the outfit the character will start in, computed with the same pure resolver and the same
+    /// configured lean acceptance uses, so the review screen shows exactly what the accepted seed will record.
+    /// </summary>
+    private IReadOnlyList<StartingGarment> Outfit(AgentSeed agent)
+    {
+        if (_startingOutfits.TryGetValue(agent.AgentId, out var cached))
+        {
+            return cached;
+        }
+
+        IReadOnlyList<StartingGarment> result = [];
+        if (_setup is not null
+            && _setup.Cast.FirstOrDefault(member => string.Equals(member.AgentId, agent.AgentId, StringComparison.Ordinal))
+                is { } cast)
+        {
+            var stats = new SortedDictionary<string, int>(StringComparer.Ordinal);
+            foreach (var dim in agent.Dimensions)
+            {
+                stats[dim.Key] = (int)decimal.Round(dim.Value, MidpointRounding.AwayFromZero);
+            }
+
+            var lean = DreamGenClone.Domain.RolePlay.WardrobeLeanRuleEvaluator.EvaluateDetailed(
+                _leanRules,
+                new DreamGenClone.Domain.RolePlay.WardrobeLeanCharacterState(agent.Role, stats, EncounterStats: null));
+            var start = _setup.StartPresence
+                .FirstOrDefault(presence => string.Equals(presence.AgentId, agent.AgentId, StringComparison.Ordinal))
+                ?.LocationId;
+            result = WardrobeStartResolver.Resolve(cast, start, _setup.Locations, lean, _seed?.SeedValue ?? 0);
+        }
+
+        _startingOutfits[agent.AgentId] = result;
+        return result;
+    }
     private string? _sessionTitle;
     private string? _scenarioName;
     private string? _loadErrorCode;
@@ -707,6 +766,12 @@
                     $"Session '{SessionId}' has no readable SessionSettings JSON.");
 
             _labels = await GenesisReviewLabelsLoader.LoadAsync(Store, _record.ScenarioId);
+            // D-135 section 3.8: the resolved wardrobe catalogue is pinned with the session; the starting outfit is
+            // computed exactly as acceptance will compute it (same resolver, same lean, same seed) so the review shows
+            // what will be committed.
+            _setup = ParseSetupOrNull(_record.ResolvedSetupJson);
+            _leanRules = await WardrobeLeanRules.ListAsync();
+            _startingOutfits.Clear();
 
             var seed = await Drama.GetGenesisDraftAsync(SessionId);
             if (seed is null)

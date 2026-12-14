@@ -6,7 +6,7 @@ title: A concealment he sees and does not acknowledge
 ---
 
 ## Description
-The wife carries on the concealed act with her husband present and KNOWING — he sees it and gives no sign, or he knows and she does not know he knows — so the concealment is performed for an audience of one. `a` is the wife, `b` the other man, `how` what she did under the cover.
+The wife carries on the concealed act with her husband present and KNOWING â€” he sees it and gives no sign, or he knows and she does not know he knows â€” so the concealment is performed for an audience of one. `a` is the wife, `b` the other man, `how` what she did under the cover.
 
 ## Source
 - legacy: RPThemes#infidelity-public-facade-v4 (the legacy Public Facade definition: present-and-unaware husband, adjacent space or concealed in plain sight, exhibitionist display, composed facade)

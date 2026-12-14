@@ -65,7 +65,7 @@ public sealed class ImagePipelineContractTests
         Assert.Equal(fixture.PositionInteractionId, fullTurn.SelectedInteraction.Id);
         Assert.Equal("Becky", fullTurn.SelectedInteraction.ActorName);
 
-        var narrative = Assert.Single(fullTurn.Interactions, interaction => interaction.ActorName == "Narrative");
+        var narrative = Assert.Single(fullTurn.Interactions, interaction => interaction.ActorName == "Summary");
         Assert.Equal(fixture.CloseInteractionId, narrative.Id);
         Assert.Equal(CloseText, narrative.Content);
         Assert.Equal(fixture.CloseInteractionId, fullTurn.NarrativeInteraction!.Id);

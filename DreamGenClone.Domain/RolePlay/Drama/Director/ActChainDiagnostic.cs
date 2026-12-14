@@ -32,7 +32,13 @@ public sealed record ActChainDiagnostic(
     bool RungEarned,
     string? RungWithheldReason,
     string? FinishStorylet,
-    string FirstFailedStage)
+    string FirstFailedStage,
+    /// <summary>
+    /// Investigation (2026-12-09, session a3290526 step 23): the EXACT input the <c>RungEarned</c> rule saw, so a withheld
+    /// rung that contradicts the rule can be explained from the record instead of guessed at: proseVerified, the attempt
+    /// count, the last attempt's per-violation (agent/class) and the own-clause list the rule compared against.
+    /// </summary>
+    string? RungInput = null)
 {
     public const string SelectStage = "select";
 

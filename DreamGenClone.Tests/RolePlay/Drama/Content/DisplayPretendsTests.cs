@@ -2,6 +2,7 @@ using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Cel;
 using DreamGenClone.Infrastructure.RolePlay.Drama.Catalog;
+using DreamGenClone.Infrastructure.RolePlay.Drama.Migration;
 using DreamGenClone.Tests.Architecture;
 using DreamGenClone.Tests.RolePlay.Drama.Cel;
 
@@ -40,6 +41,31 @@ public sealed class DisplayPretendsTests
         state.AddFact("hides-knows", Args(("a", Husband), ("b", Wife)), clockMinute: 10);
 
         Assert.True(Evaluate(Pretends().Preconditions, state));
+    }
+
+    /// <summary>
+    /// C (2026-12-10): the attentive-first-sighting arm must come from the CONVERTER, not only from the generated entry.
+    /// The 2026-12-01 regeneration (commit 671450d3) dropped the arm from `content/drama/Storylet/display.pretends.md`
+    /// while the converter never carried it, so the live pack lost the act and the first test in this class went red
+    /// (measured 2026-12-10 on session `b7ed8b7b`). This fact pins the source: a regeneration that omits the arm fails
+    /// here instead of silently reverting the rule.
+    /// </summary>
+    [Fact]
+    public void TheConverter_CarriesTheAttentiveFirstSightingArm()
+    {
+        var entry = DisplayStoryletConverter.Convert()
+            .Single(candidate => string.Equals(candidate.EntryId, "display.pretends", StringComparison.Ordinal));
+        var storylet = Assert.IsType<Storylet>(
+            PayloadSchemaValidator.Validate(entry.Kind, entry.EntryId, entry.PayloadJson));
+
+        Assert.Contains(
+            "or agent(husband).disposition.attentiveness >= 40",
+            storylet.Preconditions,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "exists(fact('hides-knows', {a: husband, b: wife}))",
+            storylet.Preconditions,
+            StringComparison.Ordinal);
     }
 
     private static Storylet Pretends() => Storylets()["display.pretends"];

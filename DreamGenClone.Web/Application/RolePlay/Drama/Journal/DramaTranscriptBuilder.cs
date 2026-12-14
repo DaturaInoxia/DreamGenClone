@@ -15,10 +15,14 @@ namespace DreamGenClone.Web.Application.RolePlay.Drama.Journal;
 /// not from the projected legacy rows). One line is either a clock marker or one <see cref="TranscriptEntry"/>.
 /// <para>
 /// ARCHITECTURE-V2 12.1a: the step's scene is written once in the journaled <see cref="StepProse"/> and it is read once
-/// here. The scene and the close are the same beat told in two render passes, so they become ONE narrative paragraph —
-/// the scene, then the close after a blank line — before the positions that answered it. Each position then contributes
-/// only its own material — its own public when it has one (an operator position's text, or a position's own prose when
-/// the scene render produced none), its covert segments, and its private monologue — attributed to that character.
+/// here. The scene is the beat's narrative passage; each position then contributes only its own material — its own public
+/// when it has one (an operator position's text, or a position's own prose when the scene render produced none), its covert
+/// segments, and its private monologue — attributed to that character.
+/// </para>
+/// <para>
+/// D-192 (2026-12-05): the close call's output is a RECAP, not the story. It is rendered as its own actor line after the
+/// positions (so the reader sees the beat, then the actors' internals, then the summary), never merged into the narrative
+/// passage.
 /// </para>
 /// </summary>
 public sealed record TranscriptLine(string? ClockLabel, string? Granularity, TranscriptEntry? Entry, int? StepIndex = null)
@@ -33,11 +37,11 @@ public sealed record TranscriptLine(string? ClockLabel, string? Granularity, Tra
 /// <summary>The journal-to-transcript projection the Drama workspace renders.</summary>
 public static class DramaTranscriptBuilder
 {
-    /// <summary>The display name the step's one narrative entry (its scene and close together) is attributed to.</summary>
+    /// <summary>The display name the step's one narrative entry (its scene) is attributed to.</summary>
     public const string NarrativeActorName = "Narrative";
 
-    /// <summary>The separator between the scene and the close inside the step's single narrative passage.</summary>
-    public const string NarrativeParagraphSeparator = "\n\n";
+    /// <summary>D-192: the display name the step's recap is attributed to.</summary>
+    public const string SummaryActorName = "Summary";
 
     /// <summary>
     /// Builds every committed step's reader lines in step order. <paramref name="head"/> supplies the cast's display
@@ -98,9 +102,8 @@ public static class DramaTranscriptBuilder
 
             var hasReaderText = false;
 
-            // The scene and the close are one beat told twice by two render passes (the scene render and the closing
-            // paragraph), so the reader sees one narrative passage, not two unlabelled blocks. Its text is the scene, then
-            // the close after a blank line; the positions that answered the scene follow it.
+            // D-192: the scene is the narrative passage. The close call's output is the step's recap and is added as its own
+            // actor line AFTER the positions, so the reader sees the beat, the actors' internals, then the summary.
             if (BuildNarrative(prose) is { } narrative)
             {
                 lines.Add(TranscriptLine.ForEntry(new TranscriptEntry(
@@ -140,13 +143,23 @@ public static class DramaTranscriptBuilder
                 hasReaderText = true;
             }
 
+            if (prose.Summary is { Length: > 0 } summary)
+            {
+                lines.Add(TranscriptLine.ForEntry(new TranscriptEntry(
+                    $"{step.StepIndex}:summary",
+                    SummaryActorName,
+                    TranscriptEntryKind.Narrative,
+                    [new TranscriptSegment(summary, TranscriptSegmentStyle.Normal)]), step.StepIndex));
+                hasReaderText = true;
+            }
+
             // Only a step with no reader text at all is a journal integrity failure: every position may be silent as long
-            // as the scene or the close carries the beat.
+            // as the scene or the summary carries the beat.
             if (!hasReaderText)
             {
                 throw new DramaConfigurationException(
                     "DRAMA-JRN-001",
-                    $"Committed step {step.StepIndex} has no reader text: its scene and close are empty and no position "
+                    $"Committed step {step.StepIndex} has no reader text: its scene and summary are empty and no position "
                     + "contributed public, covert, or private text.");
             }
         }
@@ -205,7 +218,10 @@ public static class DramaTranscriptBuilder
         if (step.RendersJson is { } rendersJson)
         {
             var prose = StepProse.Parse(rendersJson, $"Committed step {step.StepIndex}");
-            var words = WordsOf(BuildNarrative(prose));
+            // D-255: the word count is the narrative passage (the scene, then the close) - the doc and the operator's
+            // request say so - but BuildNarrative returns the scene only (the summary/close is its own line), so the
+            // close was never counted. Count the summary here; a null summary is zero.
+            var words = WordsOf(BuildNarrative(prose)) + WordsOf(prose.Summary);
             foreach (var position in prose.Positions)
             {
                 if (position.Public is { } ownPublic)
@@ -234,27 +250,20 @@ public static class DramaTranscriptBuilder
         return 0;
     }
 
-    /// <summary>The verifier's own word split: whitespace-separated tokens, nothing cleverer.</summary>
-    private static int WordsOf(string text)
-        => text.Length == 0 ? 0 : text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
+    /// <summary>
+    /// The verifier's own word split: whitespace-separated tokens, nothing cleverer. A step with no narrative (the scene
+    /// empty, a null position private) has zero words - the null arrives from `BuildNarrative` and from a position that
+    /// wrote no private, and a UI click must never crash on it (session 090d789d, 2026-12-08).
+    /// </summary>
+    private static int WordsOf(string? text)
+        => string.IsNullOrEmpty(text) ? 0 : text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
 
     /// <summary>
-    /// The step's one narrative passage. The scene and the close are the same beat: the scene render wrote the beat and the
-    /// close wrote its final paragraph, so a reader gets the scene, a blank line, then the close as a single paragraph.
-    /// Either half may be absent — an empty scene is the scene render producing no text, and a null close is a step with
-    /// no close — and the passage is then whichever half exists. Both absent means no narrative entry at all.
+    /// The step's narrative passage: the scene only. D-192: the summary is a recap and is rendered as its own actor line;
+    /// it is never merged into the scene's passage. A null/empty scene means no narrative entry at all.
     /// </summary>
     private static string? BuildNarrative(StepProse prose)
-    {
-        if (prose.Close is not { } closeText)
-        {
-            return prose.Scene.Length > 0 ? prose.Scene : null;
-        }
-
-        return prose.Scene.Length == 0
-            ? closeText
-            : prose.Scene + NarrativeParagraphSeparator + closeText;
-    }
+        => prose.Scene.Length > 0 ? prose.Scene : null;
 
     /// <summary>
     /// One position's reader body: its own public when the position has one, then its covert segments, then its private

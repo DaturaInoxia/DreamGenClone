@@ -262,7 +262,7 @@ public sealed class SettingAndTimePromptTests
             new ChannelFormat("public", "covert", "private"),
             [new ModelSeed("DramaRender", 0.7m, 0.9m, 2048, "none")],
             new AutoPlay(10),
-            new SessionDefaults(0.5m, 1m, 1, 5, GenesisMode.Review));
+            new SessionDefaults(0.5m, 1m, 1, 5, GenesisMode.Review), Commitments: CommitmentFixtures.Settings);
 
     private static SectionBudgets BigBudgets() => new(8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000);
 

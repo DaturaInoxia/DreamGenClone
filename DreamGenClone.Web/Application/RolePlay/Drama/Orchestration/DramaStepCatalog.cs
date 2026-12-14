@@ -42,6 +42,28 @@ public sealed record DramaStepCatalog(
     /// hard-coded place rotation the twelve per-act finish beats carried; both lists are required.
     /// </summary>
     IReadOnlyList<FinishMove> FinishMoves,
+    /// <summary>
+    /// FINISH-FACIAL MODEL (2026-12-03): the legacy facial types, keyed by state ("Eyes Closed", "Open Mouth", ...) to
+    /// their authored cues and sentence. The finish contract reads this so a facial finish carries the model's own
+    /// description; before this the writer got only the label "Facial Eyes Closed" and invented euphemism.
+    /// </summary>
+    IReadOnlyDictionary<string, string> FinishFacialTypes,
+    /// <summary>
+    /// D-220 (2026-12-07): the finish registers' authored words, keyed by the level the selector records — the man's
+    /// <c>finish-control</c> (<c>Asks</c>/<c>Leads</c>/<c>Commands</c>) and her <c>finish-receptivity</c> (<c>Begging</c> …
+    /// <c>Enduring</c>). The finish contract composes them beside the landing, so the page stages the reaction and the
+    /// control instead of only willing-vs-overridden. Empty for a fixture pack without them (no clause, never an invented
+    /// one).
+    /// </summary>
+    IReadOnlyDictionary<string, string> FinishControls,
+    IReadOnlyDictionary<string, string> FinishReceptivities,
+    /// <summary>
+    /// WRITER-FACING BAND LEXICON (D-169, 2026-12-04): the words for the ten prose-driving agent dimensions, parsed from the
+    /// pinned <c>dimension-bands</c> Vocabulary. The state keeps its numbers and the policy keeps reading them; only the
+    /// writer prompt reads this. An absent vocabulary (a fixture pack with no lexicon) renders no block; a vocabulary that
+    /// is present but malformed fails with <c>DRAMA-CFG-001</c> at load, never at render.
+    /// </summary>
+    IReadOnlyList<DimensionBandWord> DimensionBands,
     IReadOnlyDictionary<string, string> Voices,
     /// <summary>
     /// B-193 section 4.1-4.6: every pinned <c>CharacterPreset</c>'s authored description, by entry id. The SELF and
@@ -57,7 +79,14 @@ public sealed record DramaStepCatalog(
     IReadOnlyDictionary<string, string> StoryletDescriptions,
     IReadOnlyDictionary<string, decimal> LocationPrivacy,
     Prologue Prologue,
-    LocationMap Locations)
+    LocationMap Locations,
+    /// <summary>
+    /// D-171 (2026-12-04, operator: "we also need the character description"): every pinned
+    /// <c>CharacterDefinition</c> by entry id. The scene prompt's CHARACTERS block renders each present agent's
+    /// appearance and body from it; the position prompts keep the private sensation stats in BODIES. Null for a
+    /// caller that assembles no definitions (a fixture), which renders no block rather than an invented one.
+    /// </summary>
+    IReadOnlyDictionary<string, CharacterDefinition>? CharacterDefinitions = null)
 {
     /// <summary>The storylet with <paramref name="storyletId"/>, or a <c>DRAMA-CFG-001</c> diagnostic.</summary>
     public StoryletEntry RequireStorylet(string storyletId)
@@ -363,6 +392,10 @@ public sealed class DramaStepCatalogBuilder
         RequirePinned(pinned, CatalogKinds.Vocabulary, vocabularyEntries.Values);
         var vocabularies = ParseAll<Vocabulary>(CatalogKinds.Vocabulary, vocabularyEntries);
         var finishMoves = BuildFinishMoves(vocabularies, storyletList);
+        var finishFacialTypes = BuildFinishFacialTypes(vocabularies, finishMoves.Count > 0);
+        var finishControls = BuildRegister(vocabularies, "finish-control");
+        var finishReceptivities = BuildRegister(vocabularies, "finish-receptivity");
+        var dimensionBands = BuildDimensionBands(vocabularies);
 
         return new DramaStepCatalog(
             engine,
@@ -382,12 +415,17 @@ public sealed class DramaStepCatalogBuilder
             pacingMap,
             situationTable,
             finishMoves,
+            finishFacialTypes,
+            finishControls,
+            finishReceptivities,
+            dimensionBands,
             voices,
             presetDescriptions,
             storyletDescriptions,
             privacy,
             prologue,
-            LocationMap.From(setup.Locations));
+            LocationMap.From(setup.Locations),
+            CharacterDefinitions: characterDefinitions);
     }
 
     private async Task<ScenarioSetup> LoadScenarioSetupAsync(
@@ -706,6 +744,77 @@ public sealed class DramaStepCatalogBuilder
     /// THE FINISHING MOVES (2026-11-30): both authored lists, parsed. A missing list is <c>DRAMA-CFG-001</c> — the selector
     /// cannot offer an ending without it, and a code fallback would be exactly the drift that produced the per-act beats.
     /// </summary>
+    /// <summary>
+    /// FINISH-FACIAL MODEL (2026-12-03): the six authored facial states, keyed by state name. Required when the pack
+    /// carries the ending renderer, exactly like the move lists: the finish contract composes this model and has no code
+    /// fallback. A fixture with no renderer needs neither.
+    /// </summary>
+    private static IReadOnlyDictionary<string, string> BuildFinishFacialTypes(
+        SortedDictionary<string, Vocabulary> vocabularies,
+        bool required)
+    {
+        if (!vocabularies.TryGetValue("finish-facial", out var vocabulary))
+        {
+            if (required)
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-001",
+                    "Required catalog entry is missing: Kind='Vocabulary', EntryId='finish-facial'. The finish contract "
+                    + "composes the facial model; it has no code fallback.");
+            }
+
+            return new SortedDictionary<string, string>(StringComparer.Ordinal);
+        }
+
+        var result = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        foreach (var entry in vocabulary.Entries)
+        {
+            result[entry.Key] = entry.Description;
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// D-220 (2026-12-07): a finish REGISTER vocabulary, keyed by the level the selector records (<c>Asks</c>/<c>Leads</c>/
+    /// <c>Commands</c>, <c>Begging</c> … <c>Enduring</c>), to its authored description. Optional: a fixture pack without it
+    /// renders no register clause rather than an invented one; when it IS present the finish contract composes the level's
+    /// own words, so the page can only stage a register the pack authored.
+    /// </summary>
+    private static IReadOnlyDictionary<string, string> BuildRegister(
+        SortedDictionary<string, Vocabulary> vocabularies,
+        string vocabularyId)
+    {
+        if (!vocabularies.TryGetValue(vocabularyId, out var vocabulary))
+        {
+            return new SortedDictionary<string, string>(StringComparer.Ordinal);
+        }
+
+        var result = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        foreach (var entry in vocabulary.Entries)
+        {
+            result[entry.Key] = entry.Description;
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// WRITER-FACING BAND LEXICON (D-169, 2026-12-04): the ten prose-driving dimensions' band words, parsed once at load.
+    /// The vocabulary is optional only in the sense that a fixture pack without it renders no block; an entry that IS
+    /// pinned must parse, so a malformed band line is <c>DRAMA-CFG-001</c> here, never a silent absence at render.
+    /// </summary>
+    private static IReadOnlyList<DimensionBandWord> BuildDimensionBands(
+        SortedDictionary<string, Vocabulary> vocabularies)
+    {
+        if (!vocabularies.TryGetValue(DimensionBandLexicon.VocabularyId, out var vocabulary))
+        {
+            return [];
+        }
+
+        return DimensionBandLexicon.Parse(vocabulary);
+    }
+
     private static IReadOnlyList<FinishMove> BuildFinishMoves(
         SortedDictionary<string, Vocabulary> vocabularies,
         IReadOnlyList<StoryletEntry> storylets)

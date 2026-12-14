@@ -9,7 +9,7 @@ using DreamGenClone.Domain.RolePlay.Drama.Verification;
 namespace DreamGenClone.Tests.RolePlay.Drama.Verification;
 
 /// <summary>
-/// T-S2-37: table-style coverage of the deterministic verifier — one test per violation class, plus the passing render
+/// T-S2-37: table-style coverage of the deterministic verifier â€” one test per violation class, plus the passing render
 /// and the operator-position rules (ARCHITECTURE-V2 section 13).
 /// </summary>
 public sealed class DeterministicVerifierTests
@@ -207,7 +207,7 @@ public sealed class DeterministicVerifierTests
     }
 
     /// <summary>
-    /// Live message defect: <c>mustIncludeMissing: Becky's eyes came up and met his…</c> quoted the prose and named
+    /// Live message defect: <c>mustIncludeMissing: Becky's eyes came up and met hisâ€¦</c> quoted the prose and named
     /// neither the clause that was missed nor what the prose did instead, so the operator could not tell what to fix.
     /// The message must state the missed clause, and say what the prose did instead.
     /// </summary>
@@ -232,6 +232,307 @@ public sealed class DeterministicVerifierTests
         Assert.Contains("The prose instead: \"She leans in and holds his gaze", violation.Evidence, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// Session ad34b608 step 11 (2026-12-08): the plan's place was the garden, the page opened "In the guest room at the
+    /// top of the stairs", the state stayed in the garden, and the next page was back in the garden - a reader-visible
+    /// jump. The page must stay in the beat's recorded place.
+    /// </summary>
+    [Fact]
+    public void ASceneOpenedInADifferentRoom_IsAContinuityViolation()
+    {
+        const string scene =
+            "<public>In the guest room at the top of the stairs, with the door shut, she pulled him down onto the bed.</public>";
+        var contract = Contract(mustInclude: ["she pulled him down onto the bed"]);
+        var plan = DramaVerifyFixtures.Position("becky", contract);
+        var labels = new SortedDictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["garden"] = "Secluded Garden â€” Hot Tub Overlook",
+            ["guest-room"] = "Guest Room",
+        };
+
+        var violations = DeterministicVerifier.Verify(new DeterministicVerifyRequest(
+            [plan],
+            [new PositionRender("becky", scene)],
+            DramaVerifyFixtures.Presence(),
+            [],
+            DramaVerifyFixtures.Policy(),
+            DramaVerifyFixtures.Format,
+            new PositionRender(DeterministicVerifier.SceneAgentId, scene),
+            [plan],
+            SceneLocationId: "garden",
+            LocationLabels: labels));
+
+        var drift = Assert.Single(violations, v => v.Evidence.StartsWith("locationDrift: ", StringComparison.Ordinal));
+        // D-313: the drift is `Continuity` (RejectStep) so the rewind is repaired, not accepted with a deviation.
+        Assert.Equal(VerificationClass.Continuity, drift.Class);
+        Assert.Contains("guest room", drift.Evidence, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void TheBeatsOwnPlace_IsNotALocationDrift()
+    {
+        const string scene =
+            "<public>In the walled garden under the wisteria, she pulled him down onto the bench and the party went on "
+            + "behind the glass.</public>";
+        var contract = Contract(mustInclude: ["she pulled him down onto the bench"]);
+        var plan = DramaVerifyFixtures.Position("becky", contract);
+        var labels = new SortedDictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["garden"] = "Secluded Garden â€” Hot Tub Overlook",
+            ["guest-room"] = "Guest Room",
+        };
+
+        var violations = DeterministicVerifier.Verify(new DeterministicVerifyRequest(
+            [plan],
+            [new PositionRender("becky", scene)],
+            DramaVerifyFixtures.Presence(),
+            [],
+            DramaVerifyFixtures.Policy(),
+            DramaVerifyFixtures.Format,
+            new PositionRender(DeterministicVerifier.SceneAgentId, scene),
+            [plan],
+            SceneLocationId: "garden",
+            LocationLabels: labels));
+
+        Assert.DoesNotContain(violations, v => v.Evidence.StartsWith("locationDrift: ", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// D-315 (2026-12-11, session 52b3225c step 17): a movement beat's page may open at the place the arriving agent came
+    /// from. The follow's page opened in the den before the walk out to the garden; without the departure it is a
+    /// location drift, with it the page is allowed to leave the den and arrive at the beat's place.
+    /// </summary>
+    [Fact]
+    public void AMovementBeat_MayOpenAtItsDeparture_WithoutALocationDrift()
+    {
+        const string scene =
+            "<public>The Den was quiet behind him as Ken came out through the garden door and stopped at the edge of "
+            + "the lawn. The garden was dark beyond the pergola.</public>";
+        var contract = Contract(mustInclude: [], mustNot: []);
+        var plan = DramaVerifyFixtures.Position("becky", contract);
+        var labels = new SortedDictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["garden"] = "Secluded Garden â€” Hot Tub Overlook",
+            ["den"] = "The Den",
+        };
+
+        DeterministicVerifyRequest Request(IReadOnlyList<string>? departures) => new(
+            [plan],
+            [new PositionRender("becky", scene)],
+            DramaVerifyFixtures.Presence(),
+            [],
+            DramaVerifyFixtures.Policy(),
+            DramaVerifyFixtures.Format,
+            new PositionRender(DeterministicVerifier.SceneAgentId, scene),
+            [plan],
+            SceneLocationId: "garden",
+            LocationLabels: labels,
+            DepartureLocationIds: departures);
+
+        var withDeparture = DeterministicVerifier.Verify(Request(["den"]));
+        Assert.DoesNotContain(
+            withDeparture,
+            violation => violation.Evidence.StartsWith("locationDrift: ", StringComparison.Ordinal));
+
+        var without = DeterministicVerifier.Verify(Request(null));
+        Assert.Contains(
+            without,
+            violation => violation.Evidence.StartsWith("locationDrift: ", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// D-318 (2026-12-13, session 0b4c33f8 step 3): the page is in the plan's living/dining room and "Dean came back
+    /// through from the kitchen doorway" is a background/approach mention; the 320-char window used to call the page's
+    /// opening the kitchen. The opening place is the FIRST named place.
+    /// </summary>
+    [Fact]
+    public void ABackgroundPlaceMentionedInTheOpening_IsNotALocationDrift()
+    {
+        const string scene =
+            "<public>Ken and Becky stood at the end of the long dining table in the firelit living and dining room, Priya "
+            + "on the far couch and Dana at the sideboard and Graham by the entry, when Dean came back through from the "
+            + "kitchen doorway with his glass refilled and stopped a step short of them.</public>";
+
+        var violations = VerifySceneAt("living-room", scene);
+
+        Assert.DoesNotContain(
+            violations,
+            violation => violation.Evidence.StartsWith("locationDrift: ", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ASceneThatOpensInAnotherPlace_IsALocationDrift()
+    {
+        const string scene =
+            "<public>The kitchen was bright and empty when he came in, the party going on through the wall.</public>";
+
+        var violations = VerifySceneAt("living-room", scene);
+
+        Assert.Contains(
+            violations,
+            violation => violation.Evidence.StartsWith("locationDrift: ", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// The plan's label is "Living and Dining Room"; the writer naturally says "living room". The alias is the plan's
+    /// place, so the later kitchen mention is background, not a drift.
+    /// </summary>
+    [Fact]
+    public void TheLivingRoomAliasOfThePlan_IsThePlanPlace()
+    {
+        const string scene =
+            "<public>Ken and Becky stood at the end of the long table in the firelit living room when Dean came back "
+            + "through from the kitchen.</public>";
+
+        var violations = VerifySceneAt("living-room", scene);
+
+        Assert.DoesNotContain(
+            violations,
+            violation => violation.Evidence.StartsWith("locationDrift: ", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ADenPage_ThatMentionsThePartyInTheLivingRoom_HasNotDrifted()
+    {
+        // D-330 (2026-12-13, session 1af48d4a beat 8): the plan's label "The Den — Other Man's Overnight Room" produced no
+        // probe that matched "the lamplit den" (the head noun is three letters and was dropped by the four-character
+        // filter), so the party mentioned through the door ("the party out in the living room") read as the page's
+        // opening place and the step failed locationDrift on three passes with the page correctly in the den.
+        var violations = VerifySceneWithLabels(
+            "den",
+            "Becky stood backed against the low dresser in the lamplit den, Dean a step inside the door, and the party "
+            + "out in the living room was only a muffled pulse through it.");
+
+        Assert.DoesNotContain(violations, violation => violation.Evidence.Contains("locationDrift", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ATwoDoorsDownOpening_DoesNotDriftToABunkieTwoLabel()
+    {
+        // D-332 (2026-12-13, session 45e7a979 beat 7): the three-letter probe rule made "Two" (from "Bunkie Two") a probe,
+        // so an ordinary "Two doors down the hall..." read as the opening place. Numerals and ordinals are not places.
+        var violations = VerifySceneWithLabels(
+            "den",
+            "Two doors down the back hall Dean had her against the low dresser in the den and neither of them spoke.");
+
+        Assert.DoesNotContain(violations, violation => violation.Evidence.Contains("locationDrift", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AMovementBeat_IsNotJudgedByItsOpeningPlace()
+    {
+        // D-346 (2026-12-13, session fd688454 step 10): the follow opened along the hall and named the hot tub in passing;
+        // the beat is the walk, so the opening place is not evidence against it.
+        var violations = VerifySceneWithLabels(
+            "den",
+            "He came back along the hall on the balls of his feet and settled in the alcove where the linen cupboard's shadow pooled.",
+            departureLocationIds: ["hallway"]);
+
+        Assert.DoesNotContain(violations, violation => violation.Evidence.Contains("locationDrift", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void APlaceNamedOnlyInDialogue_IsNotADrift()
+    {
+        // D-345 (2026-12-13, session fd688454 step 6): the page said `"I'm going to find the game room"` inside a quote on
+        // a den beat; the old 320-character scan read the quote as the opening place and killed the step three passes.
+        var violations = VerifySceneWithLabels(
+            "den",
+            "Becky said, \"I'm going to find the game room,\" and walked out. The game room was two doors down the back hall.");
+
+        Assert.DoesNotContain(violations, violation => violation.Evidence.Contains("locationDrift", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void APageWhoseFirstSentenceIsAnotherRoom_IsADrift()
+    {
+        var violations = VerifySceneWithLabels(
+            "den",
+            "The game room was dark and cool when she stepped into it and closed the door behind her.");
+
+        Assert.Contains(violations, violation => violation.Evidence.Contains("locationDrift", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void APageThatOpensInAnotherRoom_IsStillADrift()
+    {
+        var violations = VerifySceneWithLabels(
+            "den",
+            "Becky stood in the living room with her glass and would not look at the den door.");
+
+        Assert.Contains(violations, violation => violation.Evidence.Contains("locationDrift", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AShortPlaceProbe_DoesNotMatchInsideALongerWord()
+    {
+        // "den" must not be found inside "garden": a plain-substring probe would make the plan's den match the garden
+        // sentence and hide the real drift to the kitchen.
+        var violations = VerifySceneWithLabels(
+            "den",
+            "She came in from the garden with the empty hose and set it down in the kitchen and looked at nothing.");
+
+        Assert.Contains(violations, violation => violation.Evidence.Contains("locationDrift", StringComparison.Ordinal));
+    }
+
+    private static IReadOnlyList<VerificationViolation> VerifySceneWithLabels(
+        string sceneLocationId,
+        string scene,
+        IReadOnlyList<string>? departureLocationIds = null)
+    {
+        var plan = DramaVerifyFixtures.Position("becky", Contract(mustInclude: [], mustNot: []));
+        var labels = new SortedDictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["den"] = "The Den — Other Man's Overnight Room",
+            ["living-room"] = "Living and Dining Room",
+            ["kitchen"] = "Kitchen",
+            ["garden"] = "Secluded Garden",
+            // The party's room graph includes the cabins ("Bunkie One/Two/Three"); the ordinal must not become a probe.
+            ["bunkie-two"] = "Bunkie Two",
+            ["game-room"] = "Game Room",
+        };
+
+        return DeterministicVerifier.Verify(new DeterministicVerifyRequest(
+            [plan],
+            [new PositionRender("becky", "She holds her ground and says nothing at all while the room waits.")],
+            DramaVerifyFixtures.Presence(),
+            [],
+            DramaVerifyFixtures.Policy(),
+            DramaVerifyFixtures.Format,
+            new PositionRender(DeterministicVerifier.SceneAgentId, scene),
+            [plan],
+            SceneLocationId: sceneLocationId,
+            LocationLabels: labels,
+            DepartureLocationIds: departureLocationIds));
+    }
+
+    private static IReadOnlyList<VerificationViolation> VerifySceneAt(
+        string sceneLocationId,
+        string scene,
+        IReadOnlyList<string>? departureLocationIds = null)
+    {
+        var plan = DramaVerifyFixtures.Position("becky", Contract(mustInclude: [], mustNot: []));
+        var labels = new SortedDictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["living-room"] = "Living and Dining Room",
+            ["kitchen"] = "Kitchen",
+            ["garden"] = "Secluded Garden â€” Hot Tub Overlook",
+        };
+
+        return DeterministicVerifier.Verify(new DeterministicVerifyRequest(
+            [plan],
+            [new PositionRender("becky", scene)],
+            DramaVerifyFixtures.Presence(),
+            [],
+            DramaVerifyFixtures.Policy(),
+            DramaVerifyFixtures.Format,
+            new PositionRender(DeterministicVerifier.SceneAgentId, scene),
+            [plan],
+            SceneLocationId: sceneLocationId,
+            LocationLabels: labels,
+            DepartureLocationIds: departureLocationIds));
+    }
+
     [Fact]
     public void PresentMustNotClause_IsCommitmentViolation()
     {
@@ -242,6 +543,51 @@ public sealed class DeterministicVerifierTests
         var violation = Assert.Single(violations);
         Assert.Equal(VerificationClass.Commitment, violation.Class);
         Assert.StartsWith("mustNotPresent: ", violation.Evidence, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// D-315 (2026-12-11, session 6b17084d step 14): the concealed watcher's scene said "stopped cold at the open side of
+    /// the pergola" - a discovery the contract forbids, but neither "discovery" nor "affair" was in the prose, so the
+    /// lexical rule missed it. The hidden-watch beats use their own sighting vocabulary; the unqualified discovery clause
+    /// now fires on it.
+    /// </summary>
+    [Fact]
+    public void AConcealedWatcherSceneThatStoppedColdAtTheSight_IsAMustNotDiscoveryViolation()
+    {
+        const string scene =
+            "<public>Ken came down the flagstone path and stopped cold at the open side of the pergola. Becky was on "
+            + "the stone bench with her shorts open, and Dean was tucking himself away.</public>";
+        var contract = Contract(mustInclude: [], mustNot: ["a discovery of the affair"]);
+
+        var violations = Verify(contract, scene);
+
+        var violation = Assert.Single(
+            violations,
+            violation => violation.Evidence.StartsWith("mustNotPresent: ", StringComparison.Ordinal));
+        Assert.Contains("a discovery of the affair", violation.Evidence, StringComparison.Ordinal);
+        Assert.Contains("stopped cold", violation.Evidence, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// The <c>watch.*</c> family carries the qualified clause ("a discovery of the affair the beat did not decide (the
+    /// watch.confront beat's own discovery is the exception)"); <c>watch.confront</c> is the beat that decides it, so its
+    /// own "the finish and the discovery are the same moment" is not a violation.
+    /// </summary>
+    [Fact]
+    public void TheConfrontBeatsOwnDiscovery_DoesNotFireTheDeterministicDiscoveryFamily()
+    {
+        const string scene =
+            "<public>The finish and the discovery are the same moment: she comes apart and he is there, out of the dark, "
+            + "watching her finish.</public>";
+        var contract = Contract(
+            mustInclude: [],
+            mustNot: ["a discovery of the affair the beat did not decide (the watch.confront beat's own discovery is the exception)"]);
+
+        var violations = Verify(contract, scene);
+
+        Assert.DoesNotContain(
+            violations,
+            violation => violation.Evidence.StartsWith("mustNotPresent: ", StringComparison.Ordinal));
     }
 
     /// <summary>
@@ -376,6 +722,118 @@ public sealed class DeterministicVerifierTests
             mustInclude: mustInclude,
             mustNot: mustNot,
             covertActionIds: covertActionIds);
+
+    /// <summary>
+    /// D-319 (2026-12-13, operator: "the watcher prose needs to be longer, more explicit, have much more details on what he
+    /// is seeing and hearing"). Session 0b4c33f8's covers came back at 20-90 words. A position whose covert is the
+    /// reader's material carries its own target; a short cover is a journaled Style deviation, never a step failure.
+    /// </summary>
+    [Fact]
+    public void AWatcherCovert_UnderItsFloor_IsAStyleDeviation()
+    {
+        var violations = Verify(WatcherContract(), "<public>the garden</public>\n<covert id=\"watch\">He watched.</covert>\n<private>He could not look away.</private>");
+
+        Assert.Contains(
+            violations,
+            violation => violation.Class == VerificationClass.Style
+                && violation.Evidence.Contains("under its 180-340 target", StringComparison.Ordinal)
+                && violation.Evidence.Contains("within his own vantage only", StringComparison.Ordinal)
+                && violation.Evidence.Contains("never with close-up detail from the shared scene", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AWatcherCovert_AtLength_Passes()
+    {
+        var covert = string.Join(' ', Enumerable.Repeat("detail", 200));
+        var violations = Verify(
+            WatcherContract(),
+            "<public>the garden</public>\n<covert id=\"watch\">" + covert + "</covert>\n<private>He could not look away.</private>");
+
+        Assert.DoesNotContain(violations, violation => violation.Class == VerificationClass.Style
+            && violation.Evidence.Contains("covert", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// D-320 (2026-12-13, session 0b4c33f8 step 9): with a shared scene the position's public is the engine's structural
+    /// line and is discarded, so it is not evidence for the knowledge check. The wife's public "the garden" met her
+    /// private "Ken is somewhere in that house" and read as a placed sighting, failing three passes for text the reader
+    /// never got.
+    /// </summary>
+    [Fact]
+    public void ADiscardedPublicLine_IsNotEvidenceForKnowledgeOutsideView()
+    {
+        var render = "<public>The garden at night, the fountain running.</public>\n"
+            + "<private>I should be thinking about Ken, who is somewhere in that house.</private>";
+
+        var withScene = VerifyKnowledge("garden", render, scene: "The garden at night, the fountain running.");
+
+        Assert.DoesNotContain(withScene, violation => violation.Evidence.Contains("knowledgeOutsideView", StringComparison.Ordinal));
+
+        // Without a scene the position's public IS its text, so the same words are evidence and the claim is refused.
+        var noScene = VerifyKnowledge("garden", render, scene: null);
+
+        Assert.Contains(noScene, violation => violation.Evidence.Contains("knowledgeOutsideView", StringComparison.Ordinal));
+    }
+
+    private static IReadOnlyList<VerificationViolation> VerifyKnowledge(string sceneLocationId, string render, string? scene)
+    {
+        var plan = DramaVerifyFixtures.Position("becky", Contract());
+        var labels = new SortedDictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["living-room"] = "Living and Dining Room",
+            ["garden"] = "Secluded Garden",
+            // The party's room graph includes the cabins ("Bunkie One/Two/Three"); the ordinal must not become a probe.
+            ["bunkie-two"] = "Bunkie Two",
+            ["game-room"] = "Game Room",
+        };
+        var beliefs = new List<PositionBeliefs>
+        {
+            new(
+                "becky",
+                [
+                    new BelievedPresence(
+                        "ken",
+                        "Ken",
+                        "living-room",
+                        55m,
+                        PresenceSources.LastKnown,
+                        3,
+                        "seen-1"),
+                ]),
+        };
+
+        return DeterministicVerifier.Verify(new DeterministicVerifyRequest(
+            [plan],
+            [new PositionRender("becky", render)],
+            [
+                new AgentPresence("becky", "Becky", Present: true, LocationId: "garden"),
+                new AgentPresence("dean", "Dean", Present: true, LocationId: "garden"),
+                new AgentPresence("ken", "Ken", Present: true, LocationId: "garden"),
+            ],
+            [],
+            DramaVerifyFixtures.Policy(),
+            DramaVerifyFixtures.Format,
+            scene is null ? null : new PositionRender(DeterministicVerifier.SceneAgentId, scene),
+            [plan],
+            SceneLocationId: sceneLocationId,
+            LocationLabels: labels,
+            Beliefs: beliefs));
+    }
+
+    private static BeatContract WatcherContract()
+        => new(
+            "ken",
+            MustInclude: [],
+            MustNot: [],
+            StopCondition: "His part ends when the beat ends.",
+            TempoId: "tempo.steady",
+            IntensityCeiling: 2,
+            WordTarget: new WordRange(80, 150),
+            CovertActionIds: [ContractBuilder.WatcherPovCovertId],
+            NoticedActionIds: [],
+            BoundaryRuleIds: [],
+            PrivateWordTarget: ContractBuilder.WatcherPrivateWordTarget,
+            CovertWordTarget: ContractBuilder.WatcherCovertWordTarget);
 
     private static IReadOnlyList<VerificationViolation> Verify(
         BeatContract contract,

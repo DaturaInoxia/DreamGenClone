@@ -70,7 +70,7 @@ public sealed record AgentPresence(
 /// <summary>The inputs of one deterministic verification pass (ARCHITECTURE-V2 section 13, DATA-MODEL 3.2).</summary>
 /// <param name="Scene">
 /// The shared scene render, when the caller has one. ARCHITECTURE-V2 12.1a makes the scene the step's public prose, so
-/// the scene — not each position — is held to the beat's contract: its word band, its must-include / must-not clauses,
+/// the scene â€” not each position â€” is held to the beat's contract: its word band, its must-include / must-not clauses,
 /// the absent-name check, and the hard boundaries. When it is present, position renders keep only the checks that are
 /// about perception and containment (format, covert actions, leaks, boundaries), because a position is interiority by
 /// design and can never satisfy "must include an exchange" or the scene's length. When it is null the verifier keeps
@@ -123,7 +123,25 @@ public sealed record DeterministicVerifyRequest(
     /// the orgasm, so the word band may not be failed for stopping late - the stopOverrun tempo violation is suppressed. Null or
     /// <c>stop-at-act</c> keeps every check.
     /// </summary>
-    string? StopPoint = null);
+    string? StopPoint = null,
+    /// <summary>
+    /// D-239 (2026-12-08): the plan's scene brief, so a deterministic check can read the derived scene kind and the
+    /// room's facade sightline. Null on a legacy caller (a fixture, a plan written before the brief carried it) - every
+    /// pre-existing check then behaves exactly as before.
+    /// </summary>
+    SceneBrief? Brief = null,
+    /// <summary>
+    /// D-239: the place the beat is staged in (the same definition the brief read), so the sightline check can re-read
+    /// the room instead of trusting the brief's copy. Null leaves the check silent.
+    /// </summary>
+    LocationDefinition? ScenePlace = null,
+    /// <summary>
+    /// D-315 (2026-12-11, session 52b3225c step 17): for a MOVEMENT beat (the watcher follow, a relocation), the places
+    /// the arriving agents came FROM. The page legitimately opens at the departure ("The Den") before the walk to the
+    /// beat's place ("Secluded Garden â€” Hot Tub Overlook"), so those places are not a location drift. Null keeps the
+    /// pre-existing check exactly.
+    /// </summary>
+    IReadOnlyList<string>? DepartureLocationIds = null);
 
 /// <summary>
 /// B-170 T-S2-37 / ARCHITECTURE-V2 section 13: the deterministic verifier. Per rendering position it checks the channel
@@ -276,6 +294,19 @@ public static class DeterministicVerifier
                 request.Policy.Deterministic.MustNotTermCheck,
                 violations);
 
+            // D-229 (2026-12-08, session ad34b608 step 11): the page stays in the beat's recorded place.
+            CheckScenePlace(
+                SceneAgentId,
+                sceneChannels.Public,
+                request.SceneLocationId,
+                request.LocationLabels,
+                request.DepartureLocationIds,
+                violations);
+
+            // D-239 (2026-12-08): a facade claim must be backed by the room. The brief's facade sightline is read from
+            // the place's authored graph; no cover hiding the act from a vantage the husband occupies is a contradiction.
+            CheckFacadeSightline(request.Brief, request.ScenePlace, violations);
+
             if (request.Policy.Deterministic.AbsentNameCheck)
             {
                 // The shared scene stages the beat's own bound cast even when they are under cover (the pair's beat IS
@@ -346,7 +377,13 @@ public static class DeterministicVerifier
                 // fears or decides now. The tempo word band belongs to the shared scene, so it cannot police this, and
                 // checking it ONLY on the legacy no-scene path (as the band is) left the live padding unmeasured. The
                 // cap runs on both paths, exactly as the leak checks do.
-                CheckPrivateWordCap(render.AgentId, channels, violations);
+                // D-316: a position may carry its own private target (the watcher POV's 40-160); the cast keeps 20-80.
+                CheckPrivateWordCap(render.AgentId, contract, channels, violations);
+
+                // D-319 (2026-12-13, operator: the watcher prose "needs to be longer, more explicit"): a position whose
+                // covert is the reader's material has a length of its own. Journaled as a Style deviation (the pack maps
+                // Style to AcceptWithDeviation), so a thin cover is visible without killing the beat.
+                CheckCovertWordTarget(render.AgentId, contract, channels, violations);
                 CheckCrossPositionLeak(render.AgentId, channels, parsed, publicText, violations);
 
                 if (hasSceneProse)
@@ -372,6 +409,11 @@ public static class DeterministicVerifier
                 CheckUnbelievedLocation(
                     render.AgentId,
                     channels,
+                    // D-320 (2026-12-13, session 0b4c33f8 step 9): with a shared scene the position's public segment is
+                    // the engine's structural line and is discarded at commit, so it is not evidence of what the
+                    // character believes. The wife's line "the garden" plus her private "Ken is somewhere in that house"
+                    // combined into "she places Ken in the garden" and three passes failed for text the reader never got.
+                    hasSceneProse,
                     beliefs,
                     request.Presence,
                     request.LocationLabels,
@@ -636,6 +678,7 @@ public static class DeterministicVerifier
     /// </summary>
     private static void CheckPrivateWordCap(
         string agentId,
+        BeatContract contract,
         ParsedChannels channels,
         List<VerificationViolation> violations)
     {
@@ -645,7 +688,7 @@ public static class DeterministicVerifier
         }
 
         var words = WordCount(channels.Private);
-        var target = ContractBuilder.PrivateWordTarget.Max;
+        var target = (contract.PrivateWordTarget ?? ContractBuilder.PrivateWordTarget).Max;
         if (words <= target)
         {
             return;
@@ -659,6 +702,54 @@ public static class DeterministicVerifier
                 $"{words} words in the private channel is over its private target of {target} words (at most two "
                 + "sentences; only what the character wants, fears or decides right now). Atmosphere, backstory and "
                 + "scene description belong in the public scene.")));
+    }
+
+    /// <summary>
+    /// D-319 (2026-12-13): the covert-channel length, for a position whose covert is the reader's material (the watcher
+    /// POV). Session <c>0b4c33f8</c> came back with 20-90 word covers while the position's private carried the sight of
+    /// the act; the operator: "the watcher prose needs to be longer, more explicit, have much more details on what he is
+    /// seeing and hearing". A covert under the floor (or over the ceiling) is a <see cref="VerificationClass.Style"/>
+    /// deviation, so it is journaled and never kills the beat.
+    /// </summary>
+    private static void CheckCovertWordTarget(
+        string agentId,
+        BeatContract contract,
+        ParsedChannels channels,
+        List<VerificationViolation> violations)
+    {
+        if (contract.CovertWordTarget is not { } target || channels.Covert.Count == 0)
+        {
+            return;
+        }
+
+        var words = 0;
+        foreach (var segment in channels.Covert)
+        {
+            words += WordCount(segment.Text);
+        }
+
+        if (words < target.Min)
+        {
+            violations.Add(new VerificationViolation(
+                agentId,
+                VerificationClass.Style,
+                VerificationKinds.Evidence(
+                    VerificationKinds.WordBandMissed,
+                    $"the covert is {words} words, under its {target.Min}-{target.Max} target; this character's view of "
+                    + "the act is the reader's material for this beat — write the act as he sees and hears it, within "
+                    + "his own vantage only. Lengthen it with the detail the hiding place actually gives him and his "
+                    + "effort to stay hidden, never with close-up detail from the shared scene that his vantage hides.")));
+        }
+        else if (words > target.Max)
+        {
+            violations.Add(new VerificationViolation(
+                agentId,
+                VerificationClass.Style,
+                VerificationKinds.Evidence(
+                    VerificationKinds.WordBandMissed,
+                    $"the covert is {words} words, over its {target.Min}-{target.Max} ceiling; keep it his view of the act, "
+                    + "not a second scene.")));
+        }
     }
 
     private static void CheckPrivateLeak(
@@ -774,7 +865,7 @@ public static class DeterministicVerifier
             if (!present)
             {
                 // The message names the clause that was missed. A bare quote of the prose (the live
-                // "mustIncludeMissing: Becky's eyes came up and met his…") told the operator nothing: it neither named
+                // "mustIncludeMissing: Becky's eyes came up and met hisâ€¦") told the operator nothing: it neither named
                 // the contract clause nor said what the prose did instead, so it could not be acted on.
                 violations.Add(new VerificationViolation(
                     agentId,
@@ -794,7 +885,10 @@ public static class DeterministicVerifier
                 continue;
             }
 
-            var allPresent = MustNotFires(text, words);
+            var discoveryPhrase = DiscoveryProse.IsForbiddenClause(clause)
+                ? DiscoveryProse.MatchedPhrase(text)
+                : null;
+            var allPresent = discoveryPhrase is not null || MustNotFires(text, words, clause);
 
             if (allPresent)
             {
@@ -807,8 +901,12 @@ public static class DeterministicVerifier
                         // the text after "forbidden clause '", and the parenthesised group is the MATCHED WORDS and
                         // nothing else (it is quoted back to the writer as the surgical removal). The explanation of the
                         // phrase rule therefore goes AFTER the bracket, never inside it.
-                        $"the render carries the forbidden clause '{clause}' ({JoinOrNone(words)}); it matched as a "
-                        + $"phrase, the words in that order within {MustNotPhraseGap} words of each other.")));
+                        $"the render carries the forbidden clause '{clause}' "
+                        + $"({(discoveryPhrase is null ? JoinOrNone(words) : discoveryPhrase)}); "
+                        + (discoveryPhrase is null
+                            ? $"it matched as a phrase, the words in that order within {MustNotPhraseGap} words of each other."
+                            : $"the prose stages the discovery in its own words (\"{discoveryPhrase}\"), which the "
+                              + "concealment/watch contract forbids."))));
             }
         }
     }
@@ -880,12 +978,16 @@ public static class DeterministicVerifier
     private static void CheckUnbelievedLocation(
         string agentId,
         ParsedChannels channels,
+        bool publicIsTheScene,
         IReadOnlyList<PositionBeliefs> beliefs,
         IReadOnlyList<AgentPresence> presence,
         IReadOnlyDictionary<string, string>? labels,
         List<VerificationViolation> violations)
     {
-        var text = Combine(channels);
+        // D-320: a position's public segment is discarded when the shared scene exists, so the knowledge check judges only
+        // the text the reader actually gets from him (his covert and private). Combining the two made a structural line
+        // ("the garden") meet a private aside ("Ken is somewhere in that house") and read as a placed sighting.
+        var text = publicIsTheScene ? OwnText(channels) : Combine(channels);
         if (text.Length == 0)
         {
             return;
@@ -984,6 +1086,294 @@ public static class DeterministicVerifier
         return null;
     }
 
+    /// <summary>
+    /// THE PAGE STAYS IN THE BEAT'S PLACE (2026-12-08, session <c>ad34b608</c> step 11): the scene's opening clause
+    /// establishes where the beat happens, and a different authored place named there is the page moving the beat. Only
+    /// the opening is judged - a background mention of another room later ("the party in the living room" heard from the
+    /// garden) is legitimate. The match uses the first segment of the authored label ("Secluded Garden â€” Hot Tub
+    /// Overlook" -> "Secluded Garden"), so a long label cannot fire on a common word, and the beat's own place is skipped.
+    /// </summary>
+    private static void CheckScenePlace(
+        string agentId,
+        string text,
+        string? sceneLocationId,
+        IReadOnlyDictionary<string, string>? locationLabels,
+        IReadOnlyList<string>? departureLocationIds,
+        List<VerificationViolation> violations)
+    {
+        if (string.IsNullOrWhiteSpace(text)
+            || string.IsNullOrWhiteSpace(sceneLocationId)
+            || locationLabels is not { Count: > 1 })
+        {
+            return;
+        }
+
+        // D-345 (2026-12-13, the 125-row drift audit): only the page's FIRST SENTENCE is evidence of where it opens, and a
+        // quoted line is a character speaking, not the camera. The old 320-character scan read a mention in the second
+        // sentence or inside dialogue as the setting (session fd688454 step 6: "I'm going to find the game room" inside a
+        // quote, on a page whose prompt said Location: den), which is why the journal holds 125 drifts across 22 sessions.
+        // D-346 (2026-12-13, session fd688454 step 10): A MOVEMENT BEAT IS A MOVE. Its page may open at the departure, name the
+        // route, and settle at the new vantage; the plan's place is where the beat ends, and the scene's own clause says it
+        // (D-343/D-344). Judging the page's OPENING against the destination turned every follow/slip-away into a coin flip -
+        // the follow opened "along the hall" and named the hot tub in passing, and the step died three passes.
+        if (departureLocationIds is { Count: > 0 })
+        {
+            return;
+        }
+
+        var opening = FirstSentenceOutsideQuotes(text);
+        if (opening.Length == 0)
+        {
+            return;
+        }
+
+        // D-229/D-318 (2026-12-13, session 0b4c33f8 step 3): the page's OPENING place is the FIRST named place, not any
+        // place label anywhere in the first 320 characters. A background/approach mention ("Dean came back through from
+        // the kitchen doorway") is legitimate, as this check's own doc says; the plan's label and its significant words
+        // count as the plan's place, so "living room" is the plan's "Living and Dining Room".
+        var ownIndex = locationLabels.TryGetValue(sceneLocationId, out var ownLabel)
+            ? EarliestPlaceIndex(opening, PlaceProbes(ownLabel))
+            : -1;
+        var otherIndex = int.MaxValue;
+        string? otherProbe = null;
+        foreach (var pair in locationLabels)
+        {
+            if (string.Equals(pair.Key, sceneLocationId, StringComparison.Ordinal) || string.IsNullOrWhiteSpace(pair.Value))
+            {
+                continue;
+            }
+
+            // D-315 (session 52b3225c step 17): a movement beat may open at the place it came from. The follow's page
+            // opened in the den (where Ken was hidden) before the walk out to the garden; that is the beat's departure,
+            // not a drift.
+            if (departureLocationIds is not null
+                && departureLocationIds.Contains(pair.Key, StringComparer.Ordinal))
+            {
+                continue;
+            }
+
+            foreach (var probe in PlaceProbes(pair.Value))
+            {
+                var index = IndexOfPlaceProbe(opening, probe);
+                if (index >= 0 && index < otherIndex)
+                {
+                    otherIndex = index;
+                    otherProbe = probe;
+                }
+            }
+        }
+
+        if (otherProbe is null || (ownIndex >= 0 && ownIndex <= otherIndex))
+        {
+            return;
+        }
+
+        var sceneLabel = locationLabels.TryGetValue(sceneLocationId, out var own) ? own : sceneLocationId;
+        violations.Add(new VerificationViolation(
+            agentId,
+            // D-313 (2026-12-10, session 10ce57e1 step 15): class `Continuity`, not `Presence`. The policy is
+            // AcceptWithDeviation for Presence and `RepairLoop` does not repair it, so the one check that catches
+            // a page re-opening in another room was journaled and the rewind shipped (the page re-opened in the
+            // kitchen and replayed the previous page's lead-in). `Continuity` is RejectStep: the page is repaired.
+            VerificationClass.Continuity,
+            VerificationKinds.Evidence(
+                VerificationKinds.LocationDrift,
+                $"the page opens in '{otherProbe}', but the beat is in '{sceneLabel}': the place is the plan's and the "
+                + "page must stay in it")));
+    }
+
+    /// <summary>
+    /// D-345: the page's opening SENTENCE with any double-quoted line removed. A place named in speech ("I'm going to find
+    /// the game room") is not where the page opens; only the narrative's first sentence is evidence of the setting.
+    /// </summary>
+    private static string FirstSentenceOutsideQuotes(string text)
+    {
+        var trimmed = text.TrimStart();
+        var end = trimmed.Length;
+        for (var index = 0; index < trimmed.Length; index++)
+        {
+            var c = trimmed[index];
+            if (c is '.' or '!' or '?'
+                && (index + 1 >= trimmed.Length || char.IsWhiteSpace(trimmed[index + 1])))
+            {
+                end = index + 1;
+                break;
+            }
+        }
+
+        var first = trimmed[..end];
+        var stripped = new System.Text.StringBuilder(first.Length);
+        var inQuote = false;
+        foreach (var c in first)
+        {
+            if (c is '"' or '\u201C' or '\u201D')
+            {
+                inQuote = !inQuote;
+                continue;
+            }
+
+            if (!inQuote)
+            {
+                stripped.Append(c);
+            }
+        }
+
+        return stripped.ToString().Trim();
+    }
+    private static int EarliestPlaceIndex(string text, IEnumerable<string> probes)
+    {
+        var earliest = -1;
+        foreach (var probe in probes)
+        {
+            var index = IndexOfPlaceProbe(text, probe);
+            if (index >= 0 && (earliest < 0 || index < earliest))
+            {
+                earliest = index;
+            }
+        }
+
+        return earliest;
+    }
+
+    /// <summary>
+    /// D-330 (2026-12-13, session `1af48d4a` beat 8): a place probe matches on WORD BOUNDARIES, so the plan's short "Den"
+    /// is not found inside "garden" and is found in "the lamplit den". Before this the probe search was a plain substring
+    /// scan and the short label's head noun was dropped (the word filter required four characters), so a plan place
+    /// labelled "The Den — Other Man's Overnight Room" had only the probe "The Den" — never found in "the lamplit den" —
+    /// and a legitimate mention of the party in the next room ("the party out in the living room") was read as the page's
+    /// opening place. The step failed `locationDrift` on three passes with the page correctly in the den.
+    /// </summary>
+    private static int IndexOfPlaceProbe(string text, string probe)
+    {
+        var index = 0;
+        while ((index = text.IndexOf(probe, index, StringComparison.OrdinalIgnoreCase)) >= 0)
+        {
+            var beforeOk = index == 0 || !char.IsLetterOrDigit(text[index - 1]);
+            var afterIndex = index + probe.Length;
+            var afterOk = afterIndex >= text.Length || !char.IsLetterOrDigit(text[afterIndex]);
+            if (beforeOk && afterOk)
+            {
+                return index;
+            }
+
+            index = afterIndex;
+        }
+
+        return -1;
+    }
+
+    private static IEnumerable<string> PlaceProbes(string? label)
+    {
+        if (string.IsNullOrWhiteSpace(label))
+        {
+            yield break;
+        }
+
+        var shortLabel = ShortPlaceLabel(label);
+        if (shortLabel.Length >= 4)
+        {
+            yield return shortLabel;
+        }
+
+        foreach (var word in shortLabel.Split(
+                     [' ', ',', '.', ';', ':', '/', '-', (char)0x2014, (char)0x2013],
+                     StringSplitOptions.RemoveEmptyEntries))
+        {
+            // D-330: three-letter place names are real ("Den", "Bar", "Spa"); the boundary matching above keeps
+            // them from matching inside longer words ("garden", "burden").
+            if (word.Length >= 3 && !GenericPlaceWords.Contains(word))
+            {
+                yield return word;
+            }
+        }
+    }
+
+    private static readonly HashSet<string> GenericPlaceWords = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "room", "rooms", "suite", "lounge", "area", "space", "hall", "with", "the", "and", "over",
+        // D-332 (2026-12-13, session 45e7a979 beat 7): the three-letter probe rule made the ordinal in a multiword label
+        // ("Bunkie Two") a probe, and the page's ordinary "Two doors down..." read as the opening place. Numbers and
+        // ordinals are not place names; the label's distinguishing word ("Bunkie") still probes.
+        "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+        "first", "second", "third", "last", "next", "other", "same",
+    };
+
+    private static string ShortPlaceLabel(string label)
+    {
+        foreach (var separator in new[] { " â€” ", " â€“ ", " - " })
+        {
+            var index = label.IndexOf(separator, StringComparison.Ordinal);
+            if (index > 0)
+            {
+                return label[..index].Trim();
+            }
+        }
+
+        return label.Trim();
+    }
+
+    /// <summary>
+    /// D-239 (2026-12-08): a <c>facade</c> scene claims the husband is present but the act is hidden from him. That claim
+    /// is only true if the room's authored graph records a cover zone that hides the act from a vantage he occupies. The
+    /// brief carries the reading the brief builder made (vantage, zone, state); this check re-reads the place and
+    /// rejects the beat when the reading is missing or clear. It never picks a beat and never changes the plan - it only
+    /// refuses to publish a facade the room does not support (class Continuity, a hard class).
+    /// <para>
+    /// Silent when the caller supplies no brief or no place (legacy callers), when the kind is not facade, when the place
+    /// authors no room graph, or when it records no vantage for the husband: in those cases the engine cannot know the
+    /// geometry, and a check that guessed would be worse than none.
+    /// </para>
+    /// </summary>
+    private static void CheckFacadeSightline(
+        SceneBrief? brief,
+        LocationDefinition? place,
+        List<VerificationViolation> violations)
+    {
+        if (brief is null || place is null || brief.Situation is null)
+        {
+            return;
+        }
+
+        if (!string.Equals(brief.ActKind, "facade", StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        // An APPROACH in a facade scene is not a facade act: the room's cover is not required for it.
+        if (!brief.ContactAct)
+        {
+            return;
+        }
+
+        if (!RoomGraph.IsComplete(place))
+        {
+            return;
+        }
+
+        var vantages = RoomGraph.VantagesOf(place, DramaRoles.Husband);
+        if (vantages.Count == 0)
+        {
+            return;
+        }
+
+        if (brief.FacadeSightline is { } sightline
+            && !string.Equals(sightline.State, "clear", StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        var from = vantages[0].Label;
+        var why = brief.FacadeSightline is null
+            ? "the room records no cover zone hiding this act from him"
+            : $"the sightline from '{brief.FacadeSightline.VantageLabel}' to '{brief.FacadeSightline.ZoneLabel}' is clear";
+        violations.Add(new VerificationViolation(
+            SceneAgentId,
+            VerificationClass.Continuity,
+            VerificationKinds.Evidence(
+                VerificationKinds.FacadeInPlainSight,
+                $"the scene kind is facade in '{place.Label}', but {why}; from {from} he would see the act")));
+    }
+
     private static void CheckBoundRolesPresent(
         IReadOnlyList<AgentPresence> presence,
         IReadOnlyList<string>? boundAgentIds,
@@ -1072,6 +1462,29 @@ public static class DeterministicVerifier
             + "beat contract.");
     }
 
+    /// <summary>
+    /// D-320: what the reader gets from this position â€” its covert segments and its private, never the ignored public
+    /// structural line. Used by the knowledge check when the shared scene owns the public channel.
+    /// </summary>
+    private static string OwnText(ParsedChannels channels)
+    {
+        var parts = new List<string>(channels.Covert.Count + 1);
+        foreach (var segment in channels.Covert)
+        {
+            if (segment.Text.Length > 0)
+            {
+                parts.Add(segment.Text);
+            }
+        }
+
+        if (channels.Private.Length > 0)
+        {
+            parts.Add(channels.Private);
+        }
+
+        return string.Join("\n", parts);
+    }
+
     internal static string Combine(ParsedChannels channels)
     {
         var parts = new List<string>(2 + channels.Covert.Count);
@@ -1133,8 +1546,8 @@ public static class DeterministicVerifier
 
     /// <summary>
     /// How many content words a must-not clause may have and still be read as a PHRASE. Measured, not chosen: every false
-    /// positive in the real night (session <c>abe001ae</c>) came from a clause of three words or fewer — <c>someone
-    /// heard</c> (2) and <c>physical contact with anyone</c> (3) — while a sentence-long prohibition is a LIST of
+    /// positive in the real night (session <c>abe001ae</c>) came from a clause of three words or fewer â€” <c>someone
+    /// heard</c> (2) and <c>physical contact with anyone</c> (3) â€” while a sentence-long prohibition is a LIST of
     /// elements the page must not show, and the existing pins (<c>MaritalRoomClauseTests</c>,
     /// <c>ExclusivePairContractTests</c>) prove its every-word mirror is the intended reading there.
     /// </summary>
@@ -1145,10 +1558,33 @@ public static class DeterministicVerifier
     /// every-content-word mirror it always had. See <see cref="MustNotPhraseWordCap"/> for why the line is drawn there.
     /// </summary>
     internal static bool MustNotFires(string text, IReadOnlyList<string> words)
+        => MustNotFires(text, words, clause: null);
+
+    /// <summary>
+    /// 2026-12-03 (probe `f8f8075b`): a short clause is matched as its OWN WORDS, function words included. "he comes"
+    /// reduces to the single content word "comes", which fired on "the party comesâ€¦". The full clause keeps "he" in the
+    /// match, so the phrase is the phrase.
+    /// </summary>
+    internal static bool MustNotFires(string text, IReadOnlyList<string> words, string? clause)
     {
         if (words.Count <= MustNotPhraseWordCap)
         {
-            return ContainsPhrase(text, words);
+            var phrase = clause is null ? words : ClauseWords(clause);
+            if (phrase.Count == 0)
+            {
+                return false;
+            }
+
+            // 2026-12-08 (session a68df937 step 16): a short PRONOUN + VERB clause ("he comes") is a COMPLETE predicate.
+            // When the render continues it with a motion particle ("If he comes back", "he comes to her", "he comes into
+            // the room"), the words are a different verb phrase, not the forbidden one. The old contiguous match fired on
+            // the husband's arrival, spent the repair budget, and the act never committed. The object forms with
+            // "on"/"inside" still fire ("he comes on her", "he comes inside her"); the model verifier remains the judge of
+            // the ambiguous "comes in"/"comes into" forms. A noun-phrase clause ("a kiss") is unaffected: "a kiss on the
+            // cheek" is still a kiss.
+            return IsBarePredicate(phrase)
+                ? ContainsStandalonePhrase(text, phrase)
+                : ContainsPhrase(text, phrase);
         }
 
         foreach (var word in words)
@@ -1163,19 +1599,49 @@ public static class DeterministicVerifier
     }
 
     /// <summary>
+    /// A short clause that is a subject pronoun plus a verb ("he comes", "she cums", "they spill") reads as a complete
+    /// predicate. Used only to decide whether a following motion particle changes the phrase's meaning (see
+    /// <see cref="ContainsStandalonePhrase"/>); never used to skip the clause itself.
+    /// </summary>
+    private static bool IsBarePredicate(IReadOnlyList<string> phrase)
+        => phrase.Count == 2 && PronounSubjects.Contains(phrase[0]);
+
+    /// <summary>The particles that turn "come" into a verb of motion rather than the climax ("comes back", "comes to her").</summary>
+    private static readonly HashSet<string> MotionContinuations = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "back", "to", "into", "in", "through", "along", "around", "round", "home", "forward", "down", "up",
+        "past", "by", "across", "off", "away", "out", "near", "closer",
+    };
+
+    private static readonly HashSet<string> PronounSubjects = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "he", "she", "it", "they", "we", "i", "you",
+    };
+
+    /// <summary>
+    /// The phrase match with the bare-predicate rule: an occurrence followed by a motion particle is not the clause, so
+    /// the walk continues looking for a standalone occurrence ("he comes." / "he comes, hard").
+    /// </summary>
+    internal static bool ContainsStandalonePhrase(string text, IReadOnlyList<string> phrase)
+        => ContainsPhrase(text, phrase, requireStandalone: true);
+
+    /// <summary>
     /// True when a clause's content words occur in the render IN ORDER, each within
-    /// <see cref="MustNotPhraseGap"/> words of the one before it — i.e. the render carries the forbidden PHRASE.
+    /// <see cref="MustNotPhraseGap"/> words of the one before it â€” i.e. the render carries the forbidden PHRASE.
     /// <para>
     /// THE DEFECT THIS REPLACES (D-041, 2026-11-26). The rule used to be "every content word of the clause appears
     /// SOMEWHERE in the render", a bag-of-words match with no order and no distance. Measured on a real night
     /// (session <c>abe001ae</c>): the clause <c>'someone heard'</c> fired four times on prose that merely contained the
     /// words "someone" and "heard" in unrelated sentences, and <c>'physical contact with anyone'</c> fired on the HUSBAND
-    /// putting his hand on his own wife's back — ten must-not deviations in one night, most of them false, each of which
+    /// putting his hand on his own wife's back â€” ten must-not deviations in one night, most of them false, each of which
     /// cost the repair budget three attempts and then committed as a violation the reader never saw. A must-not clause is
     /// a phrase about a thing the page must not show; it is not a bag of words about the topic.
     /// </para>
     /// </summary>
     internal static bool ContainsPhrase(string text, IReadOnlyList<string> words)
+        => ContainsPhrase(text, words, requireStandalone: false);
+
+    private static bool ContainsPhrase(string text, IReadOnlyList<string> words, bool requireStandalone)
     {
         if (string.IsNullOrWhiteSpace(text) || words.Count == 0)
         {
@@ -1232,6 +1698,15 @@ public static class DeterministicVerifier
 
             if (matched == words.Count)
             {
+                // The phrase may be followed by a word that continues the verb phrase ("he comes back"); that is a
+                // different phrase, so this occurrence does not fire and the walk keeps looking.
+                if (requireStandalone
+                    && cursor + 1 < tokens.Count
+                    && MotionContinuations.Contains(tokens[cursor + 1]))
+                {
+                    continue;
+                }
+
                 return true;
             }
         }
@@ -1279,6 +1754,22 @@ public static class DeterministicVerifier
         return tokens;
     }
 
+    /// <summary>The clause's own words (function words kept), lower-cased and stripped to letters/digits.</summary>
+    private static IReadOnlyList<string> ClauseWords(string clause)
+    {
+        var words = new List<string>();
+        foreach (var raw in clause.Split([' ', '\t', '\n', '\r', ',', '.', ';', ':', '!', '?', '"', '\'', '(', ')'], StringSplitOptions.RemoveEmptyEntries))
+        {
+            var word = new string(raw.Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant();
+            if (word.Length > 0)
+            {
+                words.Add(word);
+            }
+        }
+
+        return words;
+    }
+
     internal static IReadOnlyList<string> ContentWords(string clause)
     {
         if (string.IsNullOrWhiteSpace(clause))
@@ -1323,7 +1814,7 @@ public static class DeterministicVerifier
         }
 
         var collapsed = string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-        return collapsed.Length <= maxLength ? collapsed : collapsed[..maxLength] + "…";
+        return collapsed.Length <= maxLength ? collapsed : collapsed[..maxLength] + "â€¦";
     }
 
     private static readonly HashSet<string> StopWords = new(StringComparer.OrdinalIgnoreCase)

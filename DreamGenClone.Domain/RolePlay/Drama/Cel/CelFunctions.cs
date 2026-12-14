@@ -129,6 +129,25 @@ public static class CelFunctions
     /// predicate is the one a two-person beat needs.
     /// </para>
     /// </summary>
+    /// <summary>
+    /// D-349: whether two agents are in the same place, PERCEPTION IGNORED. The follow's catch-up gate is a place fact ("has he
+    /// got there yet?"), not a visibility fact; `together` answers the latter since D-340.
+    /// </summary>
+    public static bool CoLocated(ICelState state, string a, string b)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentException.ThrowIfNullOrWhiteSpace(a);
+        ArgumentException.ThrowIfNullOrWhiteSpace(b);
+
+        if (!state.HasAgent(a) || !state.HasAgent(b))
+        {
+            return false;
+        }
+
+        var locationA = state.LocationOf(a);
+        var locationB = state.LocationOf(b);
+        return locationA is not null && string.Equals(locationA, locationB, StringComparison.Ordinal);
+    }
     public static bool Together(ICelState state, string a, string b)
     {
         ArgumentNullException.ThrowIfNull(state);
@@ -157,7 +176,18 @@ public static class CelFunctions
             return false;
         }
 
-        return string.Equals(locationA, locationB, StringComparison.Ordinal);
+        if (!string.Equals(locationA, locationB, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        // D-340 (2026-12-13, session 0b4c33f8 steps 12/17): a concealed agent is not "together" with someone who cannot
+        // perceive him. Location equality alone let the hidden husband in the garden satisfy the pair's `together(husband,
+        // wife)` preconditions, so husband-noticing and facade beats became eligible for a man the pair could not see - the
+        // "no difference whether there is a watcher" rule broken from the other side. A dyad under its own shared cover
+        // still perceives its members (Perceives handles the group), so the pair's own acts are untouched.
+        var concealment = ConcealmentState.InForce(state.AllFacts());
+        return concealment.Perceives(a, b) && concealment.Perceives(b, a);
     }
 
     public static bool Alone(ICelState state, string a, string b)
@@ -221,6 +251,8 @@ public static class CelFunctions
                 continue;
             }
 
+            // A concealed third party is not a bystander: they can perceive the pair only if they share the pair's
+            // own cover. Unobservable's existing Perceives logic covers that case.
             if (concealment.Perceives(third, a) || concealment.Perceives(third, b))
             {
                 return false;
@@ -230,8 +262,63 @@ public static class CelFunctions
         return true;
     }
 
+    /// <summary>
+    /// <c>finish_unobservable(a, b)</c> — the FINISH family's own observability rule. The operator's watcher path
+    /// (2026-12-14, session 4f7e9d76 step 13) requires the pair to be able to finish while her concealed husband watches:
+    /// the watcher is the auditor, not an interruption, and he is released only after the scene closes. Therefore a
+    /// concealed third party does not block the finish. A VISIBLE third party still does, exactly as
+    /// <see cref="Unobservable"/> requires. The pair's own cover is handled the same way as that predicate.
+    /// </summary>
+    public static bool FinishUnobservable(ICelState state, string a, string b)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentException.ThrowIfNullOrWhiteSpace(a);
+        ArgumentException.ThrowIfNullOrWhiteSpace(b);
+
+        if (!Together(state, a, b))
+        {
+            return false;
+        }
+
+        var location = state.LocationOf(a);
+        if (location is null)
+        {
+            return false;
+        }
+
+        var concealment = ConcealmentState.InForce(state.AllFacts());
+        foreach (var third in state.PresentAt(location))
+        {
+            if (string.Equals(third, a, StringComparison.Ordinal) || string.Equals(third, b, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            // THE WATCHER PATH (operator ruling 2026-12-14): a third party hiding from the pair is not an interruption
+            // they can perceive. He remains concealed, and his release/return is still governed by scene-close.
+            if (concealment.IsConcealed(third))
+            {
+                continue;
+            }
+
+            if (concealment.Perceives(third, a) || concealment.Perceives(third, b))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// <c>sees(observer, subject)</c> - ONE-WAY perception at a shared place. It used to be an alias for
+    /// <c>together</c>; after D-340 made `together` require MUTUAL perception, that alias silently turned "he sees her"
+    /// into "they see each other" (the D-351 consumer audit). Same place and the subject is not concealed from the
+    /// observer is the predicate the old alias meant.
+    /// </summary>
     public static bool Sees(ICelState state, string observer, string subject)
-        => Together(state, observer, subject);
+        => CoLocated(state, observer, subject)
+            && ConcealmentState.InForce(state.AllFacts()).Perceives(observer, subject);
 
     /// <summary>
     /// <c>hidden(agent)</c> - the agent's IN-FORCE concealment (S4b, 2026-11-20), read from the same

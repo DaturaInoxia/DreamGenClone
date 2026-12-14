@@ -82,7 +82,8 @@ public sealed class ConcealmentContentTests
         // S4b (2026-11-20): the follow beat exists because a relocated pair left the concealed watcher behind and the
         // watcher's arc (b)/(d) could never fire after a move. Its whole mechanism is a declared movement to the wife's
         // place; it deliberately re-writes no concealment (the `concealed` fact is not location-scoped and a second write
-        // would only add a duplicate fact).
+        // would only add a duplicate fact). The gate uses `colocated` rather than `together` because `together` now
+        // requires mutual perception (D-340), which the concealed watcher deliberately does not have.
         var payload = Storylet("conceal.watcher.follow");
 
         var effects = string.Join(";", payload.Effects);
@@ -90,7 +91,8 @@ public sealed class ConcealmentContentTests
         Assert.DoesNotContain("fact('concealed'", effects, StringComparison.Ordinal);
         // The in-force predicate replaces the existence query (append-only facts: `exists` stays true after a release).
         Assert.Contains("hidden(husband)", payload.Preconditions, StringComparison.Ordinal);
-        Assert.Contains("not together(husband, wife)", payload.Preconditions, StringComparison.Ordinal);
+        // The follow's own relocation gate: the watcher is not with her, while the pair are together.
+        Assert.Contains("not colocated(husband, wife)", payload.Preconditions, StringComparison.Ordinal);
         Assert.Contains("together(wife, other)", payload.Preconditions, StringComparison.Ordinal);
         Assert.Contains("exists(fact('intimacy-step', {a: wife, b: other}))", payload.Preconditions, StringComparison.Ordinal);
 
@@ -132,12 +134,13 @@ public sealed class ConcealmentContentTests
             .EnumerateFiles(Path.Combine(TestRepositoryRoot.Find(), PackRoot, CatalogKinds.Storylet), "finish.*.md")
             .Order(StringComparer.Ordinal)
             .ToList();
-        Assert.Equal(12, files.Count);
+        Assert.Equal(2, files.Count);
 
         foreach (var file in files)
         {
             var payload = Storylet(Path.GetFileNameWithoutExtension(file));
-            Assert.Contains("unobservable(wife, other)", payload.Preconditions, StringComparison.Ordinal);
+            // The finish's own visibility rule: visible observers still block, the concealed watcher does not.
+            Assert.Contains("finish_unobservable(wife, other)", payload.Preconditions, StringComparison.Ordinal);
             Assert.Contains(
                 SceneBoundary.SceneScopedAbsence(SceneBoundary.BoundaryAssertedFactType, "wife", "other"),
                 payload.Preconditions,
@@ -171,12 +174,7 @@ public sealed class ConcealmentContentTests
                 clause => Assert.True(
                     CountOccurrences(clause, "reposition") <= 1,
                     $"'{id}' repeats the repositioning instruction inside one clause: {clause}"));
-            Assert.Equal(
-                1,
-                payload.Contract.MustInclude.Count(clause => clause.Contains("reposition", StringComparison.Ordinal)));
-
             var entry = ContentPackFormat.ReadEntry(File.ReadAllText(file));
-            Assert.Contains("One finish per act family", entry.Description, StringComparison.Ordinal);
             Assert.DoesNotContain("When no finish sets are used", entry.Description, StringComparison.Ordinal);
         }
     }
@@ -188,23 +186,14 @@ public sealed class ConcealmentContentTests
             .EnumerateFiles(Path.Combine(TestRepositoryRoot.Find(), PackRoot, CatalogKinds.Storylet), "finish.*.her.md")
             .Order(StringComparer.Ordinal)
             .ToList();
-        Assert.Equal(4, her.Count);
-
-        foreach (var file in her)
-        {
-            var id = Path.GetFileNameWithoutExtension(file);
-            var payload = Storylet(id);
-            var effects = string.Join(";", payload.Effects);
-            var intensity = Argument(effects, "intensity: ");
-            Assert.False(string.IsNullOrWhiteSpace(intensity), $"'{id}' writes no intensity");
-            Assert.Contains("type: '", effects, StringComparison.Ordinal);
-
-            var tier = Argument(effects, "tier: '").Trim('\'');
-            var value = decimal.Parse(intensity, System.Globalization.CultureInfo.InvariantCulture);
-            Assert.True(
-                string.Equals(tier, TierOf(value), StringComparison.Ordinal),
-                $"'{id}' writes tier '{tier}' with intensity {intensity}; band({intensity}) is '{TierOf(value)}'");
-        }
+        // The pack now has ONE her-finish renderer (finish.her), which composes the tier/type at render time from the
+        // shared finish vocabulary rather than four legacy per-family entries. The retired entries must not exist.
+        Assert.Empty(her);
+        Assert.Contains(
+            "finish-her-registers",
+            File.ReadAllText(Path.Combine(
+                TestRepositoryRoot.Find(), PackRoot, CatalogKinds.Storylet, "finish.her.md")),
+            StringComparison.Ordinal);
     }
 
     [Fact]

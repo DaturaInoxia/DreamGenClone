@@ -16,6 +16,23 @@ public sealed class WardrobeUiContractTests
         Root, "DreamGenClone.Web", "Components", "Pages", "WardrobeLeanRules.razor"));
     private static readonly string NavSource = File.ReadAllText(Path.Combine(
         Root, "DreamGenClone.Web", "Components", "Layout", "NavMenu.razor"));
+    private static readonly string DramaSessionOptionsSource = File.ReadAllText(Path.Combine(
+        Root, "DreamGenClone.Web", "Components", "Shared", "Drama", "DramaSessionOptions.razor"));
+
+    /// <summary>
+    /// D-135 (2026-12-03): the UI create path must pin the cast's wardrobe catalogue. Session
+    /// <c>b94d09b1</c> was created through this component with no <c>wardrobe</c> on any cast member — the
+    /// resolution lived only in the SessionHarness — so genesis recorded no outfit and the first eight steps ran
+    /// with an empty clothing state. The catalogue is resolved BEFORE the location projection, exactly as the
+    /// harness does it, and the projected setup is the one that carries it.
+    /// </summary>
+    [Fact]
+    public void DramaSessionCreation_PinsTheWardrobeCatalogue()
+    {
+        Assert.Contains("@inject ICharacterWardrobeReadinessResolver WardrobeReadiness", DramaSessionOptionsSource, StringComparison.Ordinal);
+        Assert.Contains("DramaWardrobeResolver.ResolveCatalogueAsync(", DramaSessionOptionsSource, StringComparison.Ordinal);
+        Assert.Contains("withWardrobe, Assets, CancellationToken.None", DramaSessionOptionsSource, StringComparison.Ordinal);
+    }
 
     [Fact]
     public void Panel_ManagesLinksProseAndHints()

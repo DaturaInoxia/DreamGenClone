@@ -134,6 +134,23 @@ public static class StoryletRelocations
         => string.Equals(relocation, Private, StringComparison.Ordinal)
             || string.Equals(relocation, PrivateIfNeeded, StringComparison.Ordinal)
             || string.Equals(relocation, PrivateRoom, StringComparison.Ordinal);
+
+    /// <summary>
+    /// D-316 W6b (operator 2026-12-11: "they should not be moving, the wife and other actors … it should not … try to
+    /// move them to be private area"): an ACT never relocates the pair. The act is the encounter's continuation and the
+    /// pair are already where they are; the commitment move belongs to the beat that opens the encounter (the content's
+    /// <c>world.commit.a-private-room</c>), and every act row declares only the weaker <c>private-if-needed</c>, which
+    /// still walked the pair garden -&gt; den -&gt; garden mid-encounter in session <c>52b3225c</c>.
+    /// <para>
+    /// It is a GENERAL rule: nothing here reads the cast, the concealment or the watcher. The pair stay because an act
+    /// does not move them, not because someone is watching.
+    /// </para>
+    /// </summary>
+    public static bool IsActThatNeverMoves(Storylet storylet)
+    {
+        ArgumentNullException.ThrowIfNull(storylet);
+        return storylet.Tags.Contains("ladder", StringComparer.Ordinal);
+    }
 }
 
 /// <summary>

@@ -378,6 +378,7 @@ public interface ISceneAssetService
         bool? dramaWalkIn,
         string? dramaOpportunity,
         string? dramaOwnerRole,
+        string? dramaGarmentHints,
         CancellationToken cancellationToken = default)
         => throw new NotSupportedException(
             $"'{nameof(SetDramaLocationMetadataAsync)}' is not implemented by {GetType().Name}, so this asset's Drama metadata cannot be saved.");

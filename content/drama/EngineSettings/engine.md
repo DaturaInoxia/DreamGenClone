@@ -1,4 +1,4 @@
-﻿---
+---
 kind: EngineSettings
 entryId: engine
 scope: Global
@@ -6,7 +6,7 @@ title: Engine settings
 ---
 
 ## Description
-Engine-wide settings: snapshot every committed step, prompt retention 20 steps, top-5 suggestions, tendency influence cap 0.5, genesis click spread 20, one genesis repair, the prompt section budgets, the A-35 channel tags (public/covert/private), the per-role model seeds, auto-play capped at 12 steps, and session defaults with the seeded genesis mode Review.
+Engine-wide settings: snapshot every committed step, prompt retention 20 steps, top-5 suggestions, tendency influence cap 0.5, genesis click spread 20, one genesis repair, the prompt section budgets, the A-35 channel tags (public/covert/private), the per-role model seeds, auto-play capped at 12 steps, and session defaults with the seeded genesis mode Review, plus the D-161 open-commitment policy: horizon band offsets (soon 90m, later-tonight 240m, tomorrow 720m), a 30-minute grace before a promise lapses, the importance order critical > major > minor, and at most two commitments surfaced in one beat.
 
 ## Source
 - generated: CONTENT-S2.md (EngineSettings engine)
@@ -91,6 +91,20 @@ Engine-wide settings: snapshot every committed step, prompt retention 20 steps, 
     "intensityCeiling": 5,
     "genesisMode": "Review"
   },
-  "closeExtraction": true
+  "closeExtraction": true,
+  "commitments": {
+    "horizonMinutes": {
+      "soon": 90,
+      "later-tonight": 240,
+      "tomorrow": 720
+    },
+    "graceMinutes": 30,
+    "importanceOrder": [
+      "critical",
+      "major",
+      "minor"
+    ],
+    "maxSurfaced": 2
+  }
 }
 ```

@@ -1,0 +1,194 @@
+using System.Linq;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+using DreamGenClone.Domain.RolePlay.Drama.Director;
+using DreamGenClone.Domain.RolePlay.Drama.Social;
+using DreamGenClone.Domain.RolePlay.Drama.State;
+using DreamGenClone.Infrastructure.RolePlay.Drama.Catalog;
+using DreamGenClone.Tests.Architecture;
+
+namespace DreamGenClone.Tests.RolePlay.Drama.Director;
+
+/// <summary>
+/// D-315 (2026-12-11, session `6b17084d`): the pair's private relocation leaves the concealed watcher behind. The follow
+/// is the watcher's designed response and its only eligibility window is `hidden(husband)` + `not together`; the finish
+/// reservation used to run first and exclude it, so the watcher could only follow after the finish and the page turned
+/// that into a discovery. The follow is now reserved before the finish, and the watcher lane survives the pair's thread.
+/// </summary>
+public sealed class WatcherFollowReservationTests
+{
+    private const string Wife = "becky";
+    private const string Dean = "dean";
+    private const string Ken = "ken";
+
+    [Fact]
+    public void AFollowEligibleAfterThePairsMove_ReservesTheBeatBeforeTheFinish()
+    {
+        var outcome = Select(thread: null);
+
+        var follow = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "conceal.watcher.follow");
+        Assert.True(follow.Eligible, $"eligible={follow.Eligible} salience={follow.Salience} failed={string.Join(",", follow.Failed)}");
+        Assert.Equal("conceal.watcher.follow", outcome.Result?.Storylet.Id);
+        var party = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "party.smalltalk");
+        Assert.False(party.Eligible);
+        Assert.Contains(StoryletSelector.WatcherFollowFailure, party.Failed);
+        var finish = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "finish.manual.him");
+        Assert.False(finish.Eligible);
+    }
+
+    /// <summary>
+    /// Session 6064da8e steps 8-9: `act.gaze` opened 1a and a next legal act was eligible, but the watcher follow won the
+    /// beat, so the ladder never advanced and the budget could never reach its finish. The open encounter's real act
+    /// owns the beat; the follow's designed before-finish reserve survives only when no real act is available.
+    /// </summary>
+    [Fact]
+    public void AnEligibleLadderAct_OwnsTheBeat_AndTheFollowDoesNotReplaceIt()
+    {
+        var outcome = Select(thread: null, ladderAct: true, finishPending: false);
+
+        Assert.Equal("act.continue", outcome.Result?.Storylet.Id);
+        var follow = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "conceal.watcher.follow");
+        Assert.True(follow.Eligible, string.Join(",", follow.Failed));
+        Assert.Equal(0m, follow.Salience);
+    }
+
+    [Fact]
+    public void AFollowEligibleAfterThePairsMove_IsNotExcludedByTheEscalationThread()
+    {
+        var outcome = Select(thread: new SceneThreadState(
+            new LiveSceneThread(SceneThread.Escalation, 1, Wife, Dean, null, 12, 1),
+            null));
+
+        Assert.Equal("conceal.watcher.follow", outcome.Result?.Storylet.Id);
+        var follow = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "conceal.watcher.follow");
+        Assert.DoesNotContain(follow.Failed, failure => failure.StartsWith("thread:", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// D-315 ordering: the follow and a fresh watch-response can be pending on the same step. The follow is the watcher's
+    /// MOVE, so it takes the beat and the response waits (the pass order); the next step, the follow is no longer eligible
+    /// and the response takes it. Without this order the response would render while the watcher is still in the hall.
+    /// </summary>
+    [Fact]
+    public void WhenTheFollowIsEligible_TheFollowTakesTheBeat_AndTheResponseWaits()
+    {
+        var outcome = Select(thread: null, pending: true);
+
+        Assert.Equal("conceal.watcher.follow", outcome.Result?.Storylet.Id);
+
+        // The watch beat is not the follow's competition; the response is deferred to the step after the follow (where the
+        // watcher is at the pair's place and the follow is no longer eligible).
+        var watch = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "watch.confront");
+        Assert.False(watch.Eligible);
+    }
+
+    [Fact]
+    public void AfterTheFollow_ThePendingResponseTakesTheNextBeat()
+    {
+        var outcome = Select(thread: null, pending: true, husbandAway: false);
+
+        Assert.Equal("watch.confront", outcome.Result?.Storylet.Id);
+    }
+
+    private static SelectionOutcome Select(
+        SceneThreadState? thread,
+        bool pending = false,
+        bool husbandAway = true,
+        bool ladderAct = false,
+        bool finishPending = true)
+    {
+        var agents = new List<AgentRuntime>
+        {
+            DramaFixtures.Agent(Wife, "wife", location: DramaFixtures.Garden),
+            DramaFixtures.Agent(Dean, "other", location: DramaFixtures.Garden),
+            DramaFixtures.Agent(Ken, "husband", location: husbandAway ? "hallway" : DramaFixtures.Garden),
+        };
+
+        var facts = new List<Fact>
+        {
+            DramaFixtures.MakeFact("open", "scene-open", args: [("a", (object)Wife), ("b", (object)Dean), ("scene", (object)1m)]),
+            DramaFixtures.MakeFact("act", "intimacy-step", args:
+                [("a", (object)Wife), ("b", (object)Dean), ("code", (object)"8f"), ("scene", (object)1m)]),
+            DramaFixtures.MakeFact("hidden", "concealed", args:
+                [("agent", (object)Ken), ("cover", (object)"dark")]),
+        };
+
+        var state = DramaFixtures.State(agents: agents, facts: facts, stepIndex: 13);
+        var storylets = new List<StoryletEntry>
+        {
+            LoadStorylet("conceal.watcher.follow"),
+            DramaFixtures.MakeStorylet(
+                "watch.confront",
+                tags: ["content:watch", "agenda:watchful"],
+                roles: [DramaFixtures.Role("husband")],
+                preconditions: "true",
+                interest: "40"),
+            DramaFixtures.MakeStorylet(
+                "party.smalltalk",
+                tags: ["agenda:attention-seeking"],
+                roles: [DramaFixtures.Role("wife")],
+                preconditions: "true",
+                interest: "50"),
+            DramaFixtures.MakeStorylet(
+                "finish.manual.him",
+                tags: ["finish", "finish-him", "finish-renderer", "agenda:intimacy"],
+                roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other")],
+                preconditions: "true",
+                interest: "50"),
+        };
+        if (ladderAct)
+        {
+            storylets.Add(DramaFixtures.MakeStorylet(
+                "act.continue",
+                tags: ["ladder", "agenda:pursue"],
+                roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)],
+                preconditions: "true",
+                interest: "40",
+                effects: ["fact('intimacy-step', {a: wife, b: other, code: '8g', scene: world.scene.number})"],
+                contract: new StoryletContract([], [], "stop after the act", [])));
+        }
+
+        return StoryletSelector.TrySelect(new SelectionRequest(
+            storylets,
+            agents,
+            IntentionCalculator.Compute(agents, storylets, DramaFixtures.View(state)),
+            DramaFixtures.View(state),
+            new SortedDictionary<string, Cooldown>(StringComparer.Ordinal),
+            Array.Empty<BoundaryRuleEntry>(),
+            Array.Empty<TendencyBundleEntry>(),
+            DramaFixtures.Settings(),
+            1m,
+            new IntensityWindow(1, 5),
+            DramaFixtures.ScenarioId,
+            PickedStoryletId: null,
+            13,
+            42UL,
+            0,
+            0,
+            DramaFixtures.Locations(),
+            Threads: thread,
+            Scene: new SceneSelectionContext(IsOpen: true, PairTogether: false, GapActive: false)
+            {
+                Encounter = new EncounterIdentity(1, true, 1),
+                BeatsInScene = 8,
+                LadderDepth = 6,
+                ActsLanded = finishPending ? 2 : 1,
+                ActBudget = 2,
+                ActFinishAllowed = true,
+                ActKind = "private",
+                OpenActCode = "8f",
+                FinishPending = finishPending,
+            },
+            WatchResponse: pending ? "confront" : null));
+    }
+
+    private static StoryletEntry LoadStorylet(string id)
+    {
+        var path = Path.Combine(TestRepositoryRoot.Find(), "content", "drama", "Storylet", id + ".md");
+        var entry = ContentPackFormat.ReadEntry(File.ReadAllText(path));
+        return new StoryletEntry(
+            entry.EntryId,
+            1,
+            (Storylet)PayloadSchemaValidator.Validate(entry.Kind, entry.EntryId, entry.PayloadJson));
+    }
+}

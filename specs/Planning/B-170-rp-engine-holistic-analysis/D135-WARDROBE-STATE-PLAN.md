@@ -1,9 +1,283 @@
 # D-135 — Character Wardrobe as Drama Session State — PLAN
 
-**Status: plan authored 2026-11-30; all six DECISION QUEUE rulings taken the same day (§10 RULING LOG) —
-decision-complete. No code has been touched. Awaiting the operator's explicit go-ahead to implement W1–W4 (the
-change-gate rule: once approved, the plan runs to completion in one pass).** This is the §25 (ARCHITECTURE-V2
-change control) request D-135 already names, expanded to the operator's 2026-11-30 scope.
+**Status: IMPLEMENTED 2026-12-03 (W1–W4 code landed; see section 11 for the implementation record, the deviations, and
+what remains unproven). The baseline test suite was already red before this work (93 failures at HEAD `e39ec408`, plus
+pre-existing uncommitted content edits in the working tree); this change adds no new failure beyond that pre-existing
+state — evidence in section 11.4.**
+
+## 11. IMPLEMENTATION RECORD (2026-12-03)
+
+### 11.1 What landed
+
+**Domain (pure)**
+- `Domain/RolePlay/Drama/State/Wardrobe/WornGarment.cs` — `GarmentWearState`, `WornGarment`, `CharacterWardrobe`,
+  `GarmentFactTypes`, `WardrobeArticles` (the closed canonical slot vocabulary).
+- `Domain/RolePlay/Drama/State/Wardrobe/WardrobeStateFold.cs` — the read-time fold over garment facts, with the
+  authored wardrobe prose resolved from the pinned setup. An adjusted/removed fact for an unrecorded article changes
+  nothing (no invention); an agent with no surviving article is absent (no empty entries).
+- `Domain/RolePlay/Drama/State/Wardrobe/WardrobeStartResolver.cs` — the ONE outfit chooser (place hint rank → lean
+  rank → link order → session-seeded tiebreak), the base-layer rule (bra/panties/boxers/socks/stockings/tights worn
+  under the primary garment), and `NeedsReDress` (A3 predicate).
+- `PayloadEnums.cs` — `OutcomeClass.Wardrobe`.
+- `VerificationRecord.cs` — `VerificationClass.WardrobeContinuity`, its name/parse mapping, the
+  `OutcomeClass.Wardrobe → WardrobeContinuity` mapping, and the kinds `namedNotWorn` / `wardrobeStateRegression`
+  (both model kinds).
+- `ScenarioSetup.cs` — `WardrobeGarmentDefinition`, `StartingGarment`, `CastWardrobeSnapshot`,
+  `CastMember.Wardrobe`, `LocationDefinition.GarmentHints`.
+- `ViewBuilder.cs` — `ActorFrame.Wardrobe` folded from the committed facts (this step's facts do not exist yet).
+- `GenesisStateBuilder.cs` — `BuildStepZeroFacts(seed, setup, leanRules)`: the accepted genesis writes the resolved
+  outfit as `garment-worn` facts (provenance `Genesis`, channel `Backstory`), resolved with the sampled dimensions and
+  the configured lean; `BuildState` takes the same lean list so the committed step facts and the replayed state agree.
+
+**Application**
+- `ExtractionRequest.Wardrobe`, `VerifierRequest.Wardrobe` (the folded state of dress the prose is written/judged
+  against).
+
+**Infrastructure**
+- `ExtractionPromptTemplate` — the wardrobe block (recorded state of dress) plus the rules: canonical `article` slots,
+  a new garment needs dressing evidence, never report a garment the prose does not show.
+- `VerifierPromptTemplate` — `WardrobeContinuity` in the class list, the two kinds and their rules, and the tracked
+  `wardrobe` data in the user message.
+- `EngineContentConverter` — the seeded policy gains `WardrobeContinuity = RejectStep` (Q4).
+
+**Web / engine wiring**
+- `DramaWardrobeResolver` — pins each cast member's whole linked wardrobe catalogue at session creation (the actual
+  creation path is `DramaCreateRunner`, the only path that creates Drama sessions today).
+- `DramaGenesisService` — loads the lean rules once per acceptance and passes them to both the state build and the
+  step-0 fact list (a divergence there would be `DRAMA-JRN-001`).
+- `DramaStepOrchestrator` — the scene prompt's WHAT EVERYONE IS WEARING block; extraction and verifier receive the
+  recorded wardrobe; the A3 re-dress stage (`BuildReDressFactsAsync`) declares `garment-worn`/`garment-changed` facts on
+  the night skip and on a hint-mismatched arrival, commits them with the beat, and hands the scene prompt a one-line
+  acknowledgement.
+- `DramaPromptBuilder` — "You are wearing" in the SELF block (authored prose quoted; removed articles named).
+- `DramaScenePromptBuilder` — the WHAT EVERYONE IS WEARING section, the acknowledgement line, and two system rules
+  (keep the recorded wardrobe; dress a character who has nothing recorded in one named garment).
+- `DramaServiceCollectionExtensions` — the studio wardrobe port pair registered.
+
+**Production studio**
+- `ISceneImageWardrobeContext` (Application) + `DramaSceneImageWardrobeContext` (replays the journal to the
+  interaction's step and folds; joins the pinned setup's prose), `LegacySceneImageWardrobeContext` (documented
+  not-tracked: null), `SceneImageWardrobeContext` (router by engine kind, living in `Drama/Images/` beside its narrative
+  sibling — moved there in the closing pass because the legacy-isolation guard forbids a legacy-located Drama consumer).
+- `SceneImageBeatAnalysisService` — an optional tracked-wardrobe parameter: a character with tracked state gets
+  `tracked wardrobe: …` as its authoritative clothing line (prose quoted, `[Removed]` marked) and the system prompt
+  gains the "tracked wardrobe is authoritative" rule; a legacy session is byte-identical (null).
+- `SceneImageBeatGenerationJobHandler` — resolves the tracked state per interaction and passes it.
+
+**Content (pack 1.9.26 → 1.9.27, 848 → 852 entries)**
+- `content/drama/FactType/garment-{worn,adjusted,removed,changed}.md` — LoadBearing/Observable/`Wardrobe`, empty
+  effects (the fold reads facts; no CEL), with provenance and extraction hints.
+- `content/drama/VerifierPolicy/verifier.default.md` — the `WardrobeContinuity: RejectStep` row.
+- `content/drama/pack.json` — entry count and hash recomputed over the entry payload hashes.
+
+**UI**
+- `DramaGenesisReview` — a "Starting outfit" line per agent, computed with the SAME resolver, lean and seed the
+  accepted seed will use.
+- `DramaSessionInspector` — a "Wardrobe — recorded state of dress" panel (article, garment, authored prose, detail,
+  removed marker, source asset name or engine-invented, since-step), folded from the replayed state.
+
+### 11.2 Deviations from the plan (surfaced, not hidden)
+
+1. **Seeded draw → seeded tiebreak.** The plan said "one seeded `genesis.sample` draw journaled in the seed". Adding a
+   draw at acceptance would rewrite the genesis draw journal and RNG indices; instead the tiebreak among equals is a
+   SHA-256 of `sessionSeed|assetId`, which is deterministic, replay-stable, differs across sessions, and needs no RNG
+   bookkeeping. Behaviourally equivalent for ties; no draw is journaled.
+2. **Invention (Q3a) is delegated to the prose model.** No separate proposer LLM call exists. The scene prompt directs
+   the writer to dress a character with no recorded clothing in ONE plainly stated garment; the extraction then records
+   it as `garment-worn` (the ruling's evidence bar: naming the garment is the explanation). The engine still never
+   invents a garment itself.
+3. **`DramaSessionCreation` (Web) was not changed.** It only writes session rows; the setup snapshot is produced by its
+   caller. The catalogue is pinned in `DramaCreateRunner`, the path that actually creates Drama sessions (there is no
+   Web creation page yet). A future UI creation path must call `DramaWardrobeResolver.ResolveCatalogueAsync` the same
+   way.
+4. **No scenario authors `garmentHints` yet.** Schema, guided editor field, resolver ranking and the A3 trigger are all
+   in place, but the shipped ScenarioSetup payloads carry no hints (authoring is content, P9: regenerate, never
+   hand-edit). Until hints are authored, A3's location trigger is inert and the initial outfit is chosen by lean + link
+   order (documented absence; nothing defaulted). This is the remaining W4 content item.
+5. **Studio per-beat `WardrobeContinuity` reference binding is NOT changed.** The beat analysis now carries the tracked
+   state authoritatively (the high-value half), but `SceneBeatCatalogueSnapshotBuilder` still binds the first bindable
+   linked item rather than the garment actually worn at that beat. This is the second remaining W3 item.
+6. **Enrichment `clothing` validation is NOT added.** The enrichment contract already forbids naming a garment not
+   worn and forbids negations; with the beat analysis now authoritative the residual risk is low, but the plan's
+   "returned article set disagrees → named contract violation" check is not implemented.
+
+### 11.3 Rule compliance
+
+- No fallback/default garment anywhere: absent links, unmatched hints, empty folds and unrecorded articles are all
+  documented absences ("not established"), never substituted outfits.
+- One decision path per behaviour: the fold is the only worn-state reader; `WardrobeStartResolver` is the only outfit
+  chooser (genesis start and runtime re-dress); wardrobe links resolve through `ICharacterWardrobeReadinessResolver`;
+  the studio reads one port.
+- No script (I-18): the two re-dress triggers are a declared world event (night skip) and authored location data + a
+  state predicate; no counters, stages, or arc awareness.
+- Every behaviour control is catalog/DB data (VerifierPolicy row, location hints, lean rules) through guided editors.
+
+### 11.4 Test evidence (and the pre-existing baseline)
+
+- The repository's HEAD `e39ec408` already fails **93** tests (7 707 pass, 102 skipped) — content/instrument arm
+  failures, e.g. `FinishMoveSelector.cs` `double` (NS-7), `AffairPlacementTests` (`ownerRole` absent from the committed
+  ScenarioSetup), `PackValidityTests` (a committed CRLF entry file), and two `ProfileDrivenDivergenceTests`.
+- The working tree additionally carries **pre-existing uncommitted edits** (e.g. `EngineSettings/engine.md`,
+  `FactType/intention.md`, `FactType/planned.md`, the four `act.grind.bare*` storylets, `ActStaging.cs`,
+  `ContractBuilder.cs`, `StoryletSelector.cs`) that are not part of this work.
+- This change was diffed against that baseline: after adding the new tests and fixing the in-test verifier policies,
+  the only failure not in the HEAD baseline is
+  `ProfileDrivenDivergenceTests.DoseResponse_MidScene_MoreStatDistanceChangesMoreOfTheScene`, and it was proven
+  pre-existing: running it in a clean HEAD worktree **with only the pre-existing dirty content files copied in** (no
+  code changes from this work) reproduces the identical failure ("no shared mid-scene beat was reached in 24 ordinary
+  beats"). Seeds derive from the session seed and attempt only (`RandomStreams`), so no catalog or garment change can
+  move a trajectory.
+- New tests: `DreamGenClone.Tests/RolePlay/Drama/State/WardrobeStateFoldTests.cs` (12 tests — fold ordering,
+  removal/changeover, no-invention, prose resolution, hint/lean/order/baseline-layer selection, no-catalogue absence,
+  the A3 predicate, the class/kind mapping, and the genesis step-0 facts). They pass.
+- `PackValidityTests` hash/count tests pass for the new pack (the remaining pack failure is the pre-existing CRLF
+  entry, not these files, which are LF).
+
+### 11.5 Closing pass (2026-12-03, second session — the three code items)
+
+The three code items §11.5 listed are now implemented; only the night remains.
+
+**Item 1 — authored location `garmentHints` (the A3 location trigger).**
+This exposed a rule the plan had wrong: for a Drama place, the **Asset Manager `SceneAssets` row is the single
+author** of the place (the ScenarioSetup packs ship no `locations[]`), so hints could not be authored "on the shipped
+scenarios' locations". They belong on the asset, and reach the place by projection:
+
+- `SceneAsset.DramaGarmentHints` (`DreamGenClone.Domain/RolePlay/SceneAssetModels.cs`), persisted as column
+  `DramaGarmentHints` (index 66, added to `AssetSelectColumns`, INSERT and UPDATE, plus the `ALTER TABLE` migration) in
+  `DreamGenClone.Infrastructure/RolePlay/SceneAssetRepository.cs`.
+- `SceneAssetService`/`ISceneAssetRepository`/`ISceneAssetService` carry the value through the save path.
+- `DramaLocationsProjector.ParseGarmentHints` maps asset hints → `LocationDefinition.GarmentHints` at projection, and
+  fails **by name** on a malformed hint (never a silent drop).
+- Operator surface: **Location Studio** (`LocationStudio.razor`) gained the garment-hints field, fed from the shared
+  `GarmentHintValues` vocabulary so the operator picks from the canonical article hints.
+- Dev DB: `ALTER TABLE` applied, then the `drama-garment-hints` DbQuery command
+  (`DreamGenClone.DbQuery/DramaGarmentHints.cs`) backfilled 3 rows — `hot-tub`, `beach`, `beach-change-rooms` →
+  `Swimwear`.
+- Tests: `DramaLocationsProjectorTests` (2 new — hints projected, malformed hint refused by name).
+
+**Item 2 — per-beat studio reference binding.** The studio previously bound whatever the *profile* recorded; it now
+binds the garment the session records as **worn at that beat's step**:
+
+- `SceneBeatProductionSourceSnapshot.WardrobeAssetIdByProfileKey` carries the per-profile decision.
+- `SceneBeatProductionSnapshotBuilder.BuildAsync` resolves the worn garment at the beat's `n0` evidence interaction
+  through `ISceneImageWardrobeContext`, keeping only garments that are bindable (character wardrobe, approved), then
+  calls the unchanged `BuildCore`. A resolved-but-unbindable garment is recorded as an **explicit null** ("nothing
+  bindable") — distinct from "not resolved", so the assembler never falls back to a stale profile wardrobe.
+- `SceneBeatProductionAssembler.BuildTypedReferences` prefers the map entry when present.
+- `SceneBeatProductionSnapshotBuilder` moved singleton → **scoped** (it now consumes scoped wardrobe services); the
+  pipeline service calls `BuildAsync`.
+- Tests: `WardrobeProductionBindingTests` (2 new assembler cases; `SourceSnapshot` gained a `wornWardrobe` argument).
+
+**Item 3 — enrichment `clothing` consistency check.** The beat-analysis parser accepted a description that
+re-introduces a garment the session recorded as removed (exactly what an image model would then render):
+
+- `SceneMomentEnrichmentParser.Parse(..., IReadOnlyList<SceneImageWardrobeState>? wardrobeState = null)` gained
+  `ValidateWardrobeContinuity`, which refuses an **affirmatively** named `Removed` article (matching either the article
+  or the garment name) with a message naming the character, the garment and the D-135 rule. `NamesAffirmatively` scores
+  a five-token negation window (`no`, `not`, `without`, `nude`, `naked`, `off`, `gone`, …) so "Naked; no panties on."
+  is accepted — the correct description of that state.
+- `SceneMomentEnrichmentJobHandler` resolves the wardrobe state through the same `ISceneImageWardrobeContext` port
+  (optional dependency + `ISceneBeatCatalogueRepository`), so the legacy path (no wardrobe) is byte-identical.
+- Tests: `SceneMomentEnrichmentParserTests` (4 new cases — removed garment named affirmatively refused; two negated
+  forms accepted; no tracked wardrobe skips the check). 27/27 in the file pass.
+- Known adjacent gap, **not introduced here**: `NormalizeWardrobe` strips only *leading* negations, so a *trailing*
+  form ("panties gone") is neither stripped nor caught by the continuity check. Left alone deliberately — widening the
+  negation window on the check would misread "panties and no bra" as negating "panties", losing a real contradiction.
+
+**Architecture guards exercised by this pass (and what they caught).**
+
+- `DramaIsolationTests.LegacyCode_DoesNotReferenceDrama_OutsideAllowList` caught the studio router living in a **legacy**
+  location (`Web/Application/RolePlay/SceneImageWardrobeContext.cs`). Fixed forward by moving it beside its narrative
+  sibling — `Web/Application/RolePlay/Drama/Images/SceneImageWardrobeContext.cs`, namespace
+  `...RolePlay.Drama.Images` — the same shape `SceneImageNarrativeContext` already has, so no allow-list entry was needed.
+  The two offenders the test still reports (`DreamGenClone.DbQuery/DramaSeed.cs`,
+  `DreamGenClone.Web/Components/Pages/LocationStudio.razor` line 5) are **pre-existing at HEAD** (verified with
+  `git show HEAD:`); the guard was already red for them.
+- `RolePlayNoFallbackGuardTests.DramaFolders_HaveNoFallbacks` flagged four `??` sites in the new wardrobe code. Fixed
+  rather than accepted: `WardrobeStateFold.SetWorn` now takes `detail` as a **non-null** argument and each fact case
+  passes its own recorded value (`Text(fact, "detail")` / `Text(fact, "over")`), and `Text` returns the converted arg
+  after an explicit `is string` branch. For the two **flags masks** (`LocationDefinition.GarmentHints`,
+  `SceneAsset.WardrobeHints`) the coalesce became an explicit `is null` / `HasValue` check in `HintsOf` and at the
+  catalogue build, with a comment recording the reasoning: `WardrobeGarmentHint.None` is the mask's **empty value for
+  unauthored hints**, not a substituted configuration. No wardrobe file appears in the guard's offender list; the
+  remaining offenders are pre-existing (their files are untouched by this work).
+
+**Verification.** `dotnet build DreamGenClone.sln` clean; targeted runs: `WardrobeStateFoldTests`,
+`WardrobeProductionBindingTests`, `SceneMomentEnrichmentParserTests`, `DramaLocationsProjectorTests`,
+`B168LocationNodePersistenceTests`, `PayloadSchemaValidatorTests`, `PackValidityTests`,
+`SceneBeatProductionAssembler*`, `SceneBeatProductionSnapshotBuilder*` → 113 run, 112 pass, the single failure the
+pre-existing CRLF `EngineSettings/engine.md`.
+
+**Full suite (closing pass).** 7 931 tests: **7 735 pass, 94 fail, 102 skipped**. That is the same 94-failure set as
+the §11.4 run (the 93-failure HEAD baseline plus the proven-pre-existing `DoseResponse_MidScene`), with the failing test
+names **unchanged** before and after this pass (set-diffed), and **+8 passing tests** (4 enrichment cases, 2 assembler,
+2 projector) — i.e. the closing pass introduced no new failure and no fallback/architecture regression beyond the
+pre-existing ones recorded above.
+
+**Note for the operator (not a code gap):** the git-tracked `dreamgenclone.snapshot.db` still predates column
+`DramaGarmentHints`; a fresh clone adds it on first open (the migration runs), and the snapshot refresh
+(`helpers/refresh-snapshot.ps1`) is an operator step.
+
+**Pack 1.9.27 exposed a seeder defect — total Drama-step outage, fixed the same day (D-164).** Adding the required
+`WardrobeContinuity` key to `verifier.default`'s `perClass` made the seeder upgrade the entry correctly (new version
+Active, previous version Retired), and then `DramaContentSeeder.PruneRemovedEntriesAsync` validated **every**
+`Origin='ContentPack'` row — including the retired one, whose payload predates the new required class — and deleted by
+`(Kind, EntryId)` with **no version filter**, removing the valid Active row too. `VerifierPolicy` then had zero rows and
+every Drama step failed `DRAMA-CFG-001 Required catalog entry is missing: Kind='VerifierPolicy',
+EntryId='verifier.default'` (observed on session `1665216a`; log 2026-12-03 08:43:15). Fixed forward in
+`PruneRemovedEntriesAsync`: only `Status='Active'` rows are judged (a load reads Active only) and an unreadable row is
+deleted by its own `(Kind, EntryId, Scope, Version)`. Regression test
+`DramaContentSeederTests.AnUnreadableRetiredVersion_DoesNotTakeTheActiveEntryDown`; the D-077 test (an unreadable
+*active* row is still pruned) keeps passing. Recovery is a restart — the seeder runs unconditionally at startup and
+re-inserts the entry as version 1. Full record: `DRAMA-BACKLOG.md` D-164.
+
+**Session audit 2026-12-03 (D-165) — the catalogue was never pinned on the UI path.** Auditing session
+`b94d09b1-1c52-4ecd-a77f-6d23ccbdab46` (The Party, 19 steps) showed the read path working and the write path dead: the
+prompts carried `You are wearing …` and `## WHAT EVERYONE IS WEARING` from step 9 (presence-scoped, and the prose never
+contradicted the record), but there were **zero** garment facts at step 0 and only four in nineteen steps, with
+`"wardrobe": null` in every extraction request up to step 8. `DramaWardrobeResolver.ResolveCatalogueAsync` had one
+caller — the SessionHarness — so the UI create path (`DramaSessionOptions.razor`) serialized a setup whose cast members
+had **no `wardrobe` property at all**; `WardrobeStartResolver` then short-circuits and genesis records no outfit. Fixed
+forward: the resolve call now sits between the voyeur resolver and the location projection (harness order), and the
+extraction prompt states that the `agent` argument is the **wearer**, never the person touching the garment (the same
+session recorded Becky adjusting "his shirt"). Guarded by
+`WardrobeUiContractTests.DramaSessionCreation_PinsTheWardrobeCatalogue`. Existing sessions keep their snapshot — a new
+session is needed, and the night is the proof (full record: `DRAMA-BACKLOG.md` D-165).
+
+**Session audit 2026-12-03b (D-166) — the lean never matched, and nothing said what the cast was dressing FOR.** The
+operator expected the Evening Dress for a dinner-party opening; the session opened in a Blue Sundress because (a) the
+opening place authors no hints, (b) every seeded lean rule missed — `rule.StatName` ("Exhibitionism") was looked up
+verbatim against the seed's dimension keys (`disposition.exhibitionism`) — and (c) the garments then tied and the
+wardrobe's link order decided. `ArticleFromText` also matched raw substrings, filing a lace bodysuit under "hat" via the
+word "t**hat**". Ruled and fixed the same day: `WardrobeLeanStatMap` (one place the two stat vocabularies meet, no
+invented equivalences), whole-word article matching, `ScenarioSetup.StartingGarmentHints` as the **starting occasion**
+used only at genesis (arrival re-dress keeps place hints), and base layers that follow the active lean so her stats can
+leave underwear off. The occasion value itself is data the operator authors (The Party → Opening wardrobe → Formal), and
+Yellow Sundress must lose its `Formal` tag or it still wins on link order. Full record: `DRAMA-BACKLOG.md` D-166.
+
+**D-167 (same day)** — the first session that proved the loop (`5f370443`: genesis outfit, wardrobe in every prompt, and the
+verifier rejecting "a deep green dress" against the recorded `Evening Dress`) also showed prose restating what Becky had on
+(`garment-worn` without `assetId`) erasing the wardrobe link from step 1, so the prompt lost the item's authored prose and
+the studio had nothing to bind. Fixed: the fold keeps the recorded `assetId` for a plain re-wear of an active slot (a
+changeover must name its own), and the extraction prompt no longer asks for a re-wear at all.
+
+**2026-12-14 regression, session `31de2d03-b0de-4093-a5ed-080144f408e0` — an earring extraction removed the dress.**
+The prologue extractor submitted `garment-removed {article: dress}` with the evidence **"she began to take off her
+earrings"**. The prose-grounding gate only confirmed that quote existed; the adjudicator did not receive the `article`
+claim, so it voted yes. The fold marked the Evening Dress Removed and all three step-2 attempts failed
+`WardrobeContinuity` because the page put the black dress back on without a dressing transition. `[journal]`
+
+Fixed deterministically in `GarmentClaimGrounding`: a `garment-removed` claim must name its canonical article (or the
+descriptive `garment` name) in the evidence span before grounding/adjudication. `AdjudicationPromptTemplate` now sends
+both `article` and `garment` to the verdict too. The exact earring claim is discarded without a model call; a real
+"drew the dress over her head" removal is retained. Regression:
+`DramaExtractionClientTests.Extract_GarmentRemovalClaim_MustNameTheRemovedArticle`, included in the 162/0/1 targeted
+union. The existing session is poisoned by the committed bad fact and cannot validate the fix; a fresh session after
+republish is required. `[code/test]`
+### 11.6 What remains1. **The night** (§6 W4 acceptance) — real-LLM sessions proving: a prose garment not in state is flagged by the verifier   / extraction; an authored wardrobe garment survives into the beat renders that reference it; no object/prop scope
+   creep (no jacket added that the previous step did not wear). Requires the operator (live sessions); tracked as
+   `d135-night`.
+
 
 ## 1. The operator's scope (ruling 2026-11-30, verbatim requirements)
 
@@ -230,7 +504,7 @@ The `ISceneImageNarrativeContext` pattern (DATA-MODEL §9.3) is replicated:
 | `Prompts/DramaPromptBuilder.cs` | "You are wearing" in `SelfBody` |
 | `Prompts/DramaScenePromptBuilder.cs` | `WardrobeNotes` on `ScenePromptRequest` → "WHAT EVERYONE IS WEARING" |
 | `DramaSessionCreation.cs` | resolver call + resolved-setup snapshot + seed facts |
-| `Images/SceneImageWardrobeContext.cs` + `DramaSceneImageWardrobeContext.cs` (new) | the §3.7 port pair, registered in `DramaServiceCollectionExtensions` |
+| `Images/SceneImageWardrobeContext.cs` + `DramaSceneImageWardrobeContext.cs` (new) | the §3.7 port pair, registered in `DramaServiceCollectionExtensions`; the router lives in `Drama/Images/` (it consumes the Drama namespaces) beside `SceneImageNarrativeContext` |
 | `Editors/DramaKindDescriptors.cs` | location `garmentHints` guided-editor field |
 | `Components/Pages/DramaGenesisReview.razor`, `DramaSessionInspector.razor` | §3.8 panels (razor-editing rules apply) |
 
@@ -382,6 +656,7 @@ legacy-only.
 | 2026-11-30 | Q5, Q6: operator asked for the detailed mechanics/pros-cons (§9.1, §9.2) before ruling. |
 | 2026-11-30 | **Q5 = A3** — the engine re-dresses at the declared night skip AND on arrival at a location whose authored garment hints mismatch the worn set. Reconciliation recorded: the trigger is authored location data + a state predicate (no schedule, no counters); the change is engine-declared (journaled facts, `DramaWardrobeReResolved` event) and the scene prompt acknowledges it in a line, so no swap is ever silent. The obvious-timeshift band (A2's extra setting) was NOT adopted. |
 | 2026-11-30 | **Q6 = (a)** Drama-scoped lean rule rows authored against Drama dimension paths in the existing UI-backed lean table; no hidden code mapping. |
+| 2026-12-03 | **Q7 (act staging vs the wardrobe) = the act's code wins on exposure, and the wardrobe supplies/moves it — it is not "the writer's problem".** `ActStaging`'s `Exposure` (`cloth`/`freed`/`bare`/`undressed`, capped by the place's undress limit) stays derived from the act's code depth: an act is never downgraded to `cloth` because a garment is recorded, and never flipped ineligible (that produces the "reads shallower than its code" Crossing violation). What changes is that staging is FED the folded wardrobe and, when the state does not already provide the exposure the act needs, the beat **declares the minimum transition** — `garment-adjusted` before `garment-removed`, only the slots at the point of contact — as engine-provenance facts committed WITH the step (the Q5/A3 acknowledgement contract), so the writer renders it and the extraction records it. A character with **nothing recorded** gets no garment assertion at all: staging neither blocks nor invents clothing. Evidence for "not the writer's problem": the prose was rejected for garment contradictions twice on 2026-12-03 (sessions `5f370443`, `b6253f77` — `namedNotWorn`), so a staging line that ignores the wardrobe manufactures a guaranteed repair loop. |
 | 2026-11-30 | **Q3 remainder = (a)** the genesis/step LLM proposes the rare invented garment; validated, journaled, tracked identically. |
 
 **All six decisions are ruled. The plan is decision-complete; implementation awaits the operator's explicit go-ahead
@@ -389,3 +664,17 @@ legacy-only.
 
 After the remaining rulings: the approved plan is the approval unit — every slice W1–W4 runs in one pass, tests green
 at each slice, and the result is reported once at the end (repo change-gate rule).
+
+**Rollback round-trip audit (2026-12-03, the arc implementor rolled the wardrobe wiring back and re-applied it).** Verified
+intact and singular: `StagingGarments` (`For`/`Clause`/`AssertSlots`), the `garments` parameters on `ActStaging.Select`,
+`Wardrobes` on `ContractRequest` + `Garments` on `ContractSet`, and the orchestrator chain — fold -> `contracts.Garments` ->
+`stagingGarmentFacts` -> `beatWardrobeState` -> verifier wardrobe -> `acceptedProseFacts` **once each** (no duplicated side
+effects). Every other wardrobe marker survived: the D-167 fold asset preservation, the starting occasion
+(`ScenarioSetup.StartingGarmentHints` + genesis + editor), whole-word article matching, base layers following the lean,
+`WardrobeLeanStatMap`, both extraction-prompt rules, the UI create-path catalogue call, the asset garment-hints
+column/projector/studio/DbQuery command, the studio wardrobe router under `Drama/Images`, the per-beat binding map, the
+enrichment clothing check, and the D-164 seeder prune fix with both of its regression tests. Build clean; 109 targeted +
+241 arc/wardrobe tests green; seeder 6/6. The only loss was documentation: the `StagingGarments` doc comment and
+per-branch comments (including the "never a downgrade" rationale) were dropped in the re-apply and have been restored.
+
+**D-373 follow-up (2026-12-14, session 2355abfb steps 11-13):** a real removal quoted with a pronoun (stepped out of the last of it and let it fall; drew them down and off) must not be dropped by the garment-slot gate. The gate grounds the article or the descriptive garment in the reader-visible paragraph containing the span; the garment-removed/garment-adjusted fact types carry the optional descriptive garment; the extraction prompt requires the garment word. The earring paragraph still names no dress and is still rejected. Pack 1.9.127; tests DramaExtractionClientTests 21/21.

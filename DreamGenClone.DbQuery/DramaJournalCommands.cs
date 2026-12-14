@@ -102,7 +102,7 @@ internal static class DramaJournalCommands
             $"  clock={state.Clock.Minute} step={state.StepIndex} arrangement={state.Arrangement} "
             + $"agents={state.Agents.Count} dyads={state.Dyads.Count} couples={state.Couples.Count} "
             + $"reasons={state.Reasons.Count} beliefs={state.Beliefs.Count} facts={state.Facts.Count} "
-            + $"arcs={state.Arcs.Count} cooldowns={state.Cooldowns.Count} rngStreams={state.Rng.Count}");
+            + $"arcs=0 cooldowns={state.Cooldowns.Count} rngStreams={state.Rng.Count}");
 
         foreach (var agent in state.Agents.Values)
         {

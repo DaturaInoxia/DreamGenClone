@@ -1,7 +1,21 @@
 namespace DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 
-/// <summary>B-170 DATA-MODEL 3.2 <c>FactType.args</c>: one named, typed argument of a fact.</summary>
-public sealed record FactArg(string Name, FactArgType Type, bool Required);
+/// <summary>
+/// B-170 DATA-MODEL 3.2 <c>FactType.args</c>: one named, typed argument of a fact.
+/// <para>
+/// B1b (D-161, 2026-12-02): <see cref="Values"/> declares the authored set a <see cref="FactArgType.Tag"/> may hold. It is
+/// nullable and omitted from the payload when absent, so every existing fact type keeps its exact shape. The set exists
+/// because a Tag with no vocabulary drifts: <c>intention.horizon</c> was documented <c>this-beat</c>/<c>next-beat</c> and
+/// the extractor wrote <c>tonight</c>, <c>now</c> and <c>immediate</c> in the same session.
+/// </para>
+/// </summary>
+public sealed record FactArg(
+    string Name,
+    FactArgType Type,
+    bool Required,
+    [property: System.Text.Json.Serialization.JsonIgnore(
+        Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<string>? Values = null);
 
 /// <summary>B-170 DATA-MODEL 3.2 <c>FactType.influence</c>: effects applied only to a named perceiver.</summary>
 public sealed record FactInfluence(string Perceiver, IReadOnlyList<string> Effects);

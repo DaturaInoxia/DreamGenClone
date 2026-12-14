@@ -46,6 +46,8 @@ public static class DramaDebugEvents
     public const string GenesisCompleted = "DramaGenesisCompleted";
     public const string ProjectionFailed = "DramaProjectionFailed";
     public const string ProjectionRecovered = "DramaProjectionRecovered";
+    /// <summary>D-192: the optional close/summary call failed or timed out; the step still committed without a summary.</summary>
+    public const string SummaryFailed = "DramaSummaryFailed";
     public const string StepCommitted = "DramaStepCommitted";
     public const string StepFailed = "DramaStepFailed";
     public const string ThinEligibility = "DramaEligibilityThin";
@@ -643,6 +645,28 @@ public static class DramaDebugEvents
             new { stepIndex, code, error });
 
     /// <summary>
+    /// D-192: <c>{stepIndex, code, error}</c> when the optional summary call failed or timed out. The step is committed; the
+    /// summary is absent and the beat is readable without it.
+    /// </summary>
+    public static RolePlayDebugEventRecord SummaryFailedEvent(
+        string sessionId,
+        string stepId,
+        int stepIndex,
+        string? code,
+        string? error)
+        => Create(
+            sessionId,
+            stepId,
+            SummaryFailed,
+            "Warning",
+            actorName: null,
+            modelIdentifier: null,
+            providerName: null,
+            durationMs: null,
+            $"Step {stepIndex} committed without a summary: the close call failed.",
+            new { stepIndex, code, error });
+
+    /// <summary>
     /// <c>{stepIndex, turnId}</c>: a lagging projection was drained (re-projected from the journal) before the next step
     /// played. DATA-MODEL 9.4 keeps the step committed; this event makes the recovery visible instead of silent.
     /// </summary>
@@ -779,6 +803,7 @@ public static class DramaDebugEvents
                 selectedIsAct = diagnostic.SelectedIsAct,
                 rungEarned = diagnostic.RungEarned,
                 rungWithheldReason = diagnostic.RungWithheldReason,
+                rungInput = diagnostic.RungInput,
                 finishStorylet = diagnostic.FinishStorylet,
                 firstFailedStage = diagnostic.FirstFailedStage,
             });

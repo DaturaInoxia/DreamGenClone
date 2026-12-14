@@ -57,7 +57,7 @@ public sealed record ContractRequest(
     bool MaritalRoomRisk = false,
     /// <summary>
     /// FINISH-LOCATIONS IS THE FINISH (2026-11-30): the ending the engine selected from the move catalog. When set, the scene
-    /// section states where it lands and how she takes it — the beat itself carries no place, so without this the writer has
+    /// section states where it lands and how she takes it â€” the beat itself carries no place, so without this the writer has
     /// to invent one, which is exactly the drift the per-act finish beats encoded.
     /// </summary>
     FinishChoice? Finish = null,
@@ -82,8 +82,8 @@ public sealed record ContractRequest(
     /// </summary>
     IReadOnlyList<BoundaryRuleEntry>? BoundaryRules = null,
     /// <summary>
-    /// MULTIPLE OTHER MEN (2026-11-23, THEME-MODEL §4): the scenario's other men, in pool order (<c>other</c>, then
-    /// <c>other2</c>, …). When there are two or more, every position of a beat that binds a pool role carries a clause
+    /// MULTIPLE OTHER MEN (2026-11-23, THEME-MODEL Â§4): the scenario's other men, in pool order (<c>other</c>, then
+    /// <c>other2</c>, â€¦). When there are two or more, every position of a beat that binds a pool role carries a clause
     /// naming the bound suitor and a prohibition on handing his part to the other man. Null/one means the scenario has a
     /// single other man, so every caller that predates this field builds a byte-identical contract.
     /// </summary>
@@ -91,7 +91,7 @@ public sealed record ContractRequest(
     /// <summary>
     /// THE CHEATING GRADIENT (2026-11-23): how much of a betrayal her night has reached, read from committed state by the
     /// caller (<see cref="BetrayalHistory.Of"/>). A confession beat and a discovery beat use it to name what actually
-    /// happened — "a blowjob", not "cheating" — instead of writing the binary disclosure. Null means the caller does not
+    /// happened â€” "a blowjob", not "cheating" â€” instead of writing the binary disclosure. Null means the caller does not
     /// run the scale (a fixture, a preview) and every contract is exactly as it was before this release.
     /// </summary>
     BetrayalRecord? Betrayal = null,
@@ -109,16 +109,101 @@ public sealed record ContractRequest(
     /// <summary>D-063: the mode the plan intends her to reach, written into the clause so the page shows a choice.</summary>
     string? ClaimPlannedMode = null,
     /// <summary>
-    /// D-142 spec v2 §3/§8: the act the scene has open, read from committed state by the caller
+    /// D-142 spec v2 Â§3/Â§8: the act the scene has open, read from committed state by the caller
     /// (<see cref="ActContinuity.Open"/>). While it is set, an ACT beat's own "one act per beat" sentence and its "a new
     /// act starting" prohibition are the contradiction the spec resolves: they are suppressed and replaced by the
-    /// continuity clause — named for the wife/other positions, soft (never naming the act) for the husband's. Null means no
+    /// continuity clause â€” named for the wife/other positions, soft (never naming the act) for the husband's. Null means no
     /// act is open, so every contract is exactly as it was before this input existed.
     /// </summary>
-    OpenAct? ActInProgress = null);
+    OpenAct? ActInProgress = null,
+    /// <summary>
+    /// ARC SLICE 1 (ruling 1C, 2026-12-03): the pair's derived knowledge state. Null means the caller does not assemble
+    /// a situation (a fixture, an editor preview), and no frame is composed â€” the contract stays byte-identical to the
+    /// pre-situation one. A provided state is never defaulted: it is what <see cref="SituationKnowledge.Of"/> returned.
+    /// Appended LAST so every positional caller keeps its meaning.
+    /// </summary>
+    KnowledgeState? Knowledge = null,
+    /// <summary>
+    /// D-325 (operator 2026-12-13: "he should have full memory of what he saw each act"): the acts the concealed watcher has
+    /// already watched this encounter, in order, as the journal recorded them ("his mouth on her breast", "his hands on her
+    /// bare skin"). The orchestrator derives them from the committed plans (every step that carried a <c>WatcherPov</c>
+    /// position for him) and the step's own <c>act-in-progress</c> fact. Appended to the husband's position as what he is
+    /// carrying into this moment, so his private, the return and the confrontation can name what he actually saw instead of
+    /// a vague "he knows".
+    /// </summary>
+    IReadOnlyList<string>? WatchedActs = null,
+    /// <summary>
+    /// ARC SLICE 1 (ruling 3C, 2026-12-03): the husband's scene stance (watches / excluded / serves / participates /
+    /// told), or null when the caller has no situation. A frame composes only when both this and
+    /// <see cref="Knowledge"/> are known. Appended LAST.
+    /// </summary>
+    SceneStance? Stance = null,
+    /// <summary>
+    /// Q5/A3 (2026-12-03, the wardrobe implementor's ruling): the folded garment state per agent
+    /// (<see cref="WardrobeStateFold"/>). The act's code still wins on exposure; the wardrobe lets the staging declare
+    /// the minimum garment transition that reaches it. Null means no garment state was folded (a fixture, a preview) and
+    /// the staging asserts nothing. Appended LAST.
+    /// </summary>
+    IReadOnlyDictionary<string, CharacterWardrobe>? Wardrobes = null,
+    /// <summary>
+    /// ARC SLICE 1 (Decision 1A, 2026-12-03): the husband's agent id when the watch frame is active and he is
+    /// co-located with the scene. The builder then appends a WATCHER POSITION â€” his own short contract (what he sees,
+    /// no touch, no speech) â€” so the frame has a surface to render from. Null on every other beat.
+    /// </summary>
+    string? WatcherAgentId = null,
+    /// <summary>Who controls the watcher position (the cast member's own control). Null defaults to engine when the id is set.</summary>
+    AgentControl? WatcherControl = null,
+    /// <summary>
+    /// FINISH-FACIAL MODEL (2026-12-03): the chosen facial state's authored cues and sentence, resolved by the caller from
+    /// the <c>finish-facial</c> vocabulary. Null for a non-facial finish; the finish clause then says only the place.
+    /// </summary>
+    string? FinishFacialDetail = null,
+    /// <summary>
+    /// D-220 (2026-12-07, operator: "the man can be dominant or not (get on your knees, open your mouth)"). The chosen
+    /// control level's authored example and meaning, resolved by the caller from the <c>finish-control</c> vocabulary
+    /// (<c>Asks</c>/<c>Leads</c>/<c>Commands</c>). Null on a non-finish beat.
+    /// </summary>
+    string? FinishControlDetail = null,
+    /// <summary>
+    /// D-220 (2026-12-07, operator: "different reactions from the wife role (reluctant, eager, begging for it)"). The
+    /// chosen receptivity level's authored cues and narrative, resolved by the caller from the <c>finish-receptivity</c>
+    /// vocabulary. Null on a non-finish beat.
+    /// </summary>
+    string? FinishReceptivityDetail = null,
+    /// <summary>
+    /// FINISH-RETURN RESERVATION (2026-12-03): the composed "what just happened" sentence for the return beat â€” the
+    /// finish's place, how the residue was resolved, and how many minutes ago. The return's private thought names it
+    /// against the ordinary surface ("here I am beside my husband talking about the weather").
+    /// </summary>
+    string? RecentFinishDetail = null,
+    /// <summary>
+    /// D-316 (operator 2026-12-11): the concealed husband who watches THIS beat â€” the value of
+    /// <see cref="WatcherPov.AgentId"/>, computed once by the caller. The builder then appends a
+    /// <see cref="PositionKind.WatcherPov"/> position after the pair's: his <c>&lt;covert id="watch"&gt;</c> view and his
+    /// private reaction. Null on every beat nobody is watching. This value must never feed the pair's plan â€” no scene
+    /// location, no frame choice beyond the concealment rule (W4b), no word band, no cast. Appended LAST.
+    /// </summary>
+    string? WatcherPovAgentId = null,
+    /// <summary>
+    /// D-339 (2026-12-13, session 0b4c33f8 beats 9-10): the sightline his hiding place gives him, from the `vantage` fact his
+    /// hiding beat wrote. The POV contract prints it so the cover can only describe what the vantage allows and must say
+    /// what it hides. Null (no vantage recorded) leaves the clause out - the old shape.
+    /// </summary>
+    string? WatcherVantage = null);
 
 /// <summary>The positions of one step, ordered by the storylet's role order.</summary>
-public sealed record ContractSet(IReadOnlyList<PositionPlan> Positions);
+public sealed record ContractSet(
+    IReadOnlyList<PositionPlan> Positions,
+    /// <summary>
+    /// Q5/A3 (2026-12-03): the garment transitions the staging declared for this beat, to be committed with the step as
+    /// engine facts. Empty when the wardrobe already provided the exposure or none is recorded.
+    /// </summary>
+    IReadOnlyList<GarmentAssertion>? Garments = null,
+    /// <summary>
+    /// ARC SLICE 1: the frame composed onto this beat, so the caller can commit its state (the watch frame writes
+    /// <c>watched</c>). Null when no frame applied.
+    /// </summary>
+    ActFrame? Frame = null);
 
 /// <summary>
 /// B-170 T-S2-32 / ARCHITECTURE-V2 section 12.3: builds the one-render beat contract for every rendering position.
@@ -146,7 +231,7 @@ public static class ContractBuilder
         var roles = new List<StoryletRole>(storylet.Roles);
         roles.Sort(CompareRoles);
 
-        // GROUP SCENES (2026-11-23, THEME-MODEL §2 "Group is not a theme — it is a scene shape"). A three-principal beat
+        // GROUP SCENES (2026-11-23, THEME-MODEL Â§2 "Group is not a theme â€” it is a scene shape"). A three-principal beat
         // declares its participants (in the room, wife first). The three clause groups are computed ONCE per beat and
         // attached to every PARTICIPANT's contract:
         //   - the group clause names all of them and says none is a bystander (the positive, must-include half);
@@ -155,10 +240,55 @@ public static class ContractBuilder
         //     participant's boundaries" is stated for each of them rather than as one undifferentiated list.
         // A bound witness who is NOT in the room (the excluded husband in the hall) does not get these clauses: the
         // group clause is about the room he is outside of. The catalog guarantees the first rendering role is a
-        // participant, so the scene render — which uses that role's contract — always carries them.
+        // participant, so the scene render â€” which uses that role's contract â€” always carries them.
         var group = GroupClauses(request, storylet);
 
         var positions = new List<PositionPlan>();
+        // Q5/A3 (2026-12-03): the garment transitions the staging declared for this beat. They commit with the step
+        // (same commit as the prose) so the verifier judges against the post-transition wardrobe.
+        var garmentAssertions = new List<GarmentAssertion>();
+
+        // ARC SLICE 1: the frame is selected ONCE per beat (not per position) and composed onto every position that
+        // renders the beat. It applies to every rung â€” a kiss and a blowjob answer the same visibility question.
+        var frame = request.Knowledge is { } knowledge
+            ? ActFrames.Select(knowledge, request.Stance, ActRungs.CodeOf(storylet), FramePhase.During)
+            : null;
+
+        // D-192 (2026-12-05): a cast clause (the husband outside) is only in the contract when the plan actually stages
+        // him. The excluded frame names him in every position's must-include; if the beat declares no rendering husband,
+        // the writer is told to stage a character the contract has no position for, and the clause can never be
+        // satisfied. The watch frame is different: its watcher position is appended below, so it is staged.
+        if (frame is { Id: "excluded" }
+            && !roles.Any(role => role.Renders && string.Equals(role.Name, DramaRoles.Husband, StringComparison.Ordinal)))
+        {
+            frame = null;
+        }
+
+        // The watch frame names him too, and its watcher position is appended only when the caller supplies the id. A
+        // watch clause with neither a husband role nor a watcher position is the same unsatisfiable cast clause.
+        if (frame is { Id: "watch" }
+            && string.IsNullOrWhiteSpace(request.WatcherAgentId)
+            && !roles.Any(role => role.Renders && string.Equals(role.Name, DramaRoles.Husband, StringComparison.Ordinal)))
+        {
+            frame = null;
+        }
+
+        // D-316 W4b (operator 2026-12-11: "there should be no difference wheather there is a watcher or not â€¦ as far as
+        // they know they are fully private"). When a concealed watcher is on the beat, the pair's scene is written from
+        // THEIR side: the conceal frame, whatever his derived knowledge says. Without this, the moment he learns
+        // something (Secret) the ordinary table would pick the "watch" frame â€” "he is in the room and excluded from it:
+        // he watchesâ€¦" â€” and their scene would be told he is watching. His knowledge is his; their scene is their belief.
+        if (!string.IsNullOrWhiteSpace(request.WatcherPovAgentId) && request.Knowledge is not null)
+        {
+            frame = ActFrames.ById("conceal") ?? frame;
+        }
+        // D-350 (2026-12-13, operator: "the follow steps should have had Ken Concealed Prose but did not"): the
+        // conceal.watcher family (take / trail / follow) renders the WATCHER, and his prose is his covert - his own hidden
+        // view. Its position was a Scene, so the page carried no covert segment at all. The family's husband position is the
+        // WatcherPov kind with the covert target, exactly as his POV on the act beats.
+        var concealWatcherBeat = request.Storylet.Id.StartsWith("conceal.watcher.", StringComparison.Ordinal);
+        // D-343: the scene render uses the FIRST rendering role's contract, so the place clause goes there.
+        var sceneRoleName = roles.Where(role => role.Renders).Select(role => role.Name).FirstOrDefault();
         foreach (var role in roles)
         {
             if (!role.Renders)
@@ -192,33 +322,207 @@ public static class ContractBuilder
             var mustNot = new List<string>(
                 storylet.Contract.MustNot.Select(StripHardClassMarker));
 
+            // D-354: every scene states its continuity, fragment clause or not.
+            if (string.Equals(role.Name, sceneRoleName, StringComparison.Ordinal))
+            {
+                AddDistinct(mustInclude, SceneContinuityClause);
+            }
+
+            // D-343: the scene's place, stated in the scene's own contract (the first rendering role).
+            if (string.Equals(role.Name, sceneRoleName, StringComparison.Ordinal)
+                && !string.IsNullOrWhiteSpace(request.SceneLocationLabel))
+            {
+                AddDistinct(
+                    mustInclude,
+                    ScenePlaceClause(
+                        request.SceneLocationLabel,
+                        request.ArrivedAgentIds is { Count: > 0 } || DreamGenClone.Domain.RolePlay.Drama.Journal.PairPlacementIntegrity.MoversOf(request.Storylet).Count > 0 || DreamGenClone.Domain.RolePlay.Drama.Journal.PairPlacementIntegrity.IsWorldMovement(request.Storylet)));
+            }
+
+            // D-341 (2026-12-13, session 064fd41b beat 9): where the beat's own clause names the body IN THE BODY'S OWN
+            // WORDS, a euphemism is a miss the model verifier can see - the page wrote "the wet of her" against a clause
+            // naming her pussy and her clit. The must-not says it, so the repair names it rather than leaving it in a
+            // must-include the writer can soften.
+            if (NamesTheBodyInItsOwnWords(storylet))
+            {
+                AddDistinct(mustNot, EuphemismProhibition);
+            }
+
+            // 2026-12-10 (session 6b17084d step 11): THE WATCHER IS THE HUSBAND. The concealment watcher's authored
+            // contract says "He gets himself out of their sight..." and never names the bound husband, so with a
+            // background guest present the writer gave the watch to Marcus and sent Ken to the hall. The husband's
+            // position (the scene contract's first position) now names him before the generic sentence and forbids a
+            // background guest from standing in. The wife/other positions do not get the clause: they do not know he
+            // is watching, and a must-include on their private render would leak that.
+            if (IsHusbandWatcher(request.Storylet) && IsHusbandPosition(request, agentId))
+            {
+                AddDistinct(mustInclude, HusbandWatcherClause(request));
+                AddDistinct(mustNot, HusbandWatcherSubstitutionProhibition(request));
+            }
+
+            // 2026-12-02 (the b27823f8 read): A MOVEMENT/FRAME BEAT IS NOT AN ACT. Beat 15 of that night was
+            // `conceal.watcher.take` and the page performed a handjob inside it, writing no rung and no act: the beat's
+            // own action was the hiding. The clause names the beat's kind, so an encounter cannot be staged in a beat
+            // that only moves, covers or frames the pair.
+            if (IsMovementOrFrameBeat(request.Storylet.Id))
+            {
+                AddDistinct(
+                    mustNot,
+                    "a sex act in this beat: it moves, hides or frames the pair, and its own action is the whole of it");
+            }
+
+            // D-322 (operator 2026-12-13: "the return is now different, the husband knows what she was doing he saw it"):
+            // on the return beat a husband who already knows gives her the ordinary surface and nothing else. The reader
+            // is the only one who knows he watched; she does not know he knows.
+            if (IsReturnBeat(request.Storylet) && IsHusbandPosition(request, agentId)
+                && request.WatcherPovAgentId != agentId
+                && request.Knowledge is { } returnKnowledge && returnKnowledge != KnowledgeState.Unaware)
+            {
+                AddDistinct(mustInclude, HusbandKnowsReturnClause);
+                AddDistinct(mustNot, HusbandKnowsReturnProhibition);
+            }
+
+            // D-325 (operator 2026-12-13: "he should have full memory of what he saw each act"): a husband who knows carries
+            // the knowledge AND the acts he watched, on every position of his â€” not only the return. The scene (her side)
+            // never gets either clause: she does not know he saw it.
+            if (IsHusbandPosition(request, agentId) && request.WatcherPovAgentId != agentId
+                && request.Knowledge is { } knownState && knownState != KnowledgeState.Unaware)
+            {
+                if (!IsReturnBeat(request.Storylet))
+                {
+                    AddDistinct(mustInclude, HusbandKnowledgeClause(knownState));
+                    if (knownState == KnowledgeState.Secret)
+                    {
+                        AddDistinct(mustNot, HusbandKnowsReturnProhibition);
+                    }
+                }
+
+                if (request.WatchedActs is { Count: > 0 } watchedActs)
+                {
+                    AddDistinct(mustInclude, HusbandWatchedActsClause(watchedActs));
+                }
+            }
+            if (IsMovementOrFrameBeat(request.Storylet.Id))
+            {
+                AddDistinct(
+                    mustNot,
+                    "a sex act in this beat: it moves, hides or frames the pair, and its own action is the whole of it");
+            }
+
+            // 2026-12-08 (operator): a scene-frame beat is world texture, not a teleport. Its own effects may move a
+            // character; its prose may not (session deabdb94: the phone put the husband on the road, the last-guest frame
+            // emptied a house the state still had him in, and the next beat contradicted both).
+            if (storylet.Tags.Contains("content:frame", StringComparer.Ordinal)
+                || storylet.Tags.Contains("agenda:frame", StringComparer.Ordinal))
+            {
+                AddDistinct(mustNot, FrameContinuityProhibition);
+                AddDistinct(mustInclude, FrameContinuityClause);
+            }
+
+            // 2026-12-08 (operator): the facade is an encounter in the household's presence. A facade scene's beats may
+            // not relocate the pair; the public-facade theme's own "never retreat to a private room" becomes the scene
+            // rule, so the flirt cannot end the facade before its act plays.
+            if (request.Brief is { ActKind: "facade" })
+            {
+                AddDistinct(mustNot, FacadeSharedSpaceProhibition);
+            }
+
             // B4 (2026-11-28, session 4b579265): A DISPLAY IS AN OFFER, AND THE PAGE MUST SAY WHETHER IT LANDED. Beat 5 staged
             // `display.flash.ass` aimed at Dean, the prose said Dean "did not look up", and the state recorded the display as
             // seen. Every display act now carries the sentence that makes the page answer the question, so the extraction can
             // report `missed` instead of a gaze nobody made. It is one clause for the whole family rather than twelve content
             // edits, because it is a property of what a display IS.
-            // FINISH-LOCATIONS IS THE FINISH (2026-11-30): the engine selected the move, so the page states it — where it
+            // FINISH-LOCATIONS IS THE FINISH (2026-11-30): the engine selected the move, so the page states it â€” where it
             // lands, how she takes it, whether she willed it or he took it. The beat has no place of its own by design.
             if (request.Finish is { } finish)
             {
+                // 2026-12-04 (operator: "that is not a good prompt for a finish orgasm, it is rambling"): the direct
+                // direction, not a quoted-register report. The storylet's own must-include carries the action, the build,
+                // the landing's substance, her answer and the stop; this line states the register and the landing place.
                 var where = finish.Move.Key;
-                AddDistinct(
-                    mustInclude,
-                    finish.Overridden
-                        ? $"The finish: he comes {where}. He took it rather than asked — his control is '{finish.Control}', and "
-                          + $"she reads as '{finish.Receptivity}' while it happens; the page does not pretend she wanted it."
-                        : $"The finish: he comes {where}, with his control '{finish.Control}' and her answer '{finish.Receptivity}'.");
+                // D-312 (2026-12-10, session 10ce57e1 step 15): this clause was written for the MAN'S finish on every
+                // finish. A her-finish move ("His Mouth") therefore demanded "he comes His Mouth" beside the beat's own
+                // "she comes" and "one act per beat" - unsatisfiable - and the writer resolved it by resetting the scene
+                // and replaying the previous page's lead-in. The clause now names the finisher the move belongs to, in the
+                // move list's own words; `LandingPhrase` is the man's map and emitted the raw key for hers.
+                if (IsHerFinish(finish))
+                {
+                    AddDistinct(mustInclude, $"The finish: she comes {HerLandingPhrase(where)}.");
+                }
+                else
+                {
+                    AddDistinct(
+                        mustInclude,
+                        finish.Overridden
+                            ? $"The finish: he comes {LandingPhrase(where)}. He does not ask â€” he takes it, all of it, and she yields; "
+                              + "the page does not pretend she wanted it."
+                            : $"The finish: he comes {LandingPhrase(where)}.");
+                }
+                // D-222 (operator, 2026-12-07: "the wife can ask for it"): her ask is its own instruction, so the page
+                // cannot read the landing as something done to her when she is the one who wanted it and said so.
+                if (string.Equals(finish.Willingness, "ask", StringComparison.Ordinal))
+                {
+                    AddDistinct(
+                        mustInclude,
+                        "Who asks for it: SHE does. She is the one who wants this finish and she says so â€” she asks him for "
+                        + "it, and he gives it to her. The page must not read as if he took it.");
+                }
+
+                // D-220 (2026-12-07): the man's control and her register are what distinguish one landing from another, not
+                // the position. The finish records both (`control`, `receptivity`); the vocabulary's own words make the
+                // page stage them â€” "on your knees, open your mouth" for a commanding man, her cues for the level she
+                // took it at. Without this the page only knew willing-vs-overridden.
+                if (request.FinishControlDetail is { Length: > 0 } controlDetail)
+                {
+                    AddDistinct(mustInclude, $"His control at the finish ({finish.Control}): {controlDetail}");
+                }
+
+                if (request.FinishReceptivityDetail is { Length: > 0 } receptivityDetail)
+                {
+                    AddDistinct(mustInclude, $"How she takes it ({finish.Receptivity}): {receptivityDetail}");
+                }
+                // FINISH-FACIAL MODEL (2026-12-03): a facial finish carries the authored facial state, not just its
+                // label. Session b820505c step 18: the contract said "Facial Eyes Closed" and the page said "it landed";
+                // the model's cues ("Lids pressed shut, brows furrowed or relaxed / braced or resigned") are what the
+                // page should render.
+                if (request.FinishFacialDetail is { Length: > 0 } facialDetail)
+                {
+                    AddDistinct(mustInclude, "Her face as it lands: " + facialDetail);
+                }
+
+                // The page names the substance and its coverage: a facial finish written as "it" is the report the
+                // operator rejected. Applies to every facial landing (On Face and its variants).
+                if (finish.Facial is not null
+                    || where.Contains("Facial", StringComparison.Ordinal)
+                    || string.Equals(where, "On Face", StringComparison.Ordinal))
+                {
+                    AddDistinct(
+                        mustInclude,
+                        "Name what lands: the cum itself, where it goes â€” cheek, lips, under the eye, chin â€” and how she "
+                        + "takes it. No 'it', no 'the wet', no euphemism, no cut away.");
+                }
+
                 AddDistinct(
                     mustNot,
                     "a different landing than the one the ending names, or her reaction contradicting the register given");
             }
 
+            // FINISH-RETURN (2026-12-03): the return beat names what just happened, from the engine's own record.
+            if (request.RecentFinishDetail is { Length: > 0 } recentFinish)
+            {
+                AddDistinct(mustInclude, recentFinish);
+            }
+
             // NO UNDEMANDED ENDING (2026-11-30, session 5e926fee): the writer staged his orgasm on two ACT beats whose own
-            // contracts asked for the act and nothing more — "the beat ends on this act" and a stop hint are notes the model
+            // contracts asked for the act and nothing more â€” "the beat ends on this act" and a stop hint are notes the model
             // does not obey. On every beat that is NOT the ending renderer the prohibition is now explicit AND enforceable:
             // the blunt sentence is the instruction the writer reads, the short phrases are what the deterministic verifier
             // matches (S2-11: a rule sentence is dead weight, a forbidden phrase fires).
-            if (request.Finish is null)
+            // 2026-12-03 (D-168 probe, session fcd2496d): the prohibition belongs to the ACT beats. Applied to every
+            // non-finish beat it reached the prologue, whose prose then tripped the phrase matcher ("the party comes").
+            // A conversation cannot stage an orgasm, so a non-act beat gains nothing from the clause; movement and frame
+            // beats already forbid a sex act above.
+            if (request.Finish is null && IsActBeat(request.Storylet))
             {
                 AddDistinct(
                     mustNot,
@@ -361,8 +665,8 @@ public static class ContractBuilder
                 }
             }
 
-            // D-142 spec v2 §3: THE ONE-ACT CONTRADICTION, RESOLVED. While an act is open, an act beat would carry both the
-            // act's own "one act per beat" sentence and the continuity instruction — two clauses that cannot both be
+            // D-142 spec v2 Â§3: THE ONE-ACT CONTRADICTION, RESOLVED. While an act is open, an act beat would carry both the
+            // act's own "one act per beat" sentence and the continuity instruction â€” two clauses that cannot both be
             // obeyed, which is exactly how "Dean touches her breasts while Becky is still giving him a handjob" reached the
             // page (session 7ad52cbb). The suppression is keyed on the OPEN ACT'S CODE, not on a free-text match: the beat
             // is an act beat when the storylet writes a ladder code, and an act is open when the state says so. The two
@@ -379,7 +683,20 @@ public static class ContractBuilder
                 }
                 else
                 {
-                    AddDistinct(mustInclude, ContinuityClause(open, request));
+                    var escalated = !string.Equals(ActRungs.CodeOf(storylet), open.Code, StringComparison.Ordinal);
+                    AddDistinct(mustInclude, ContinuityClause(open, request, escalated));
+                }
+            }
+
+            // D-357 (2026-12-13, session 16ca3505 step 11): the open act belongs to EVERY beat, not only act beats. A camera
+            // frame fired mid-encounter (the 69, her orgasm just landed) and the page staged the pair quiet and talking - a
+            // reset - because only act beats ever read the open act. The husband's position keeps its own knowledge
+            // clauses (D-325); every other position is told the encounter is still going on.
+            else if (request.ActInProgress is { } openAround)
+            {
+                if (!IsHusbandPosition(request, agentId))
+                {
+                    AddDistinct(mustInclude, OpenActAroundClause(openAround));
                 }
             }
 
@@ -410,18 +727,57 @@ public static class ContractBuilder
             // D-123 C (2026-11-28, operator ruling): the clause composes for EVERY physical beat - an act or a finish - not only
             // one that declares mechanics. A finish carries no mechanics and its clause must still exist, carry the bodies
             // sentence and end on its own "It ends ...". Mechanics are the optional half, not the gate.
-            if (storylet.Mechanics is { } mechanics || IsPhysicalBeat(storylet))
+            if (request.Finish is null && (storylet.Mechanics is { } mechanics || IsPhysicalBeat(storylet)))
             {
-                AddDistinct(mustInclude, PhysicalClause(storylet, storylet.Mechanics));
+                // D-359 (2026-12-13, session a87dc946 step 10): the page wrote INTERCOURSE on a mutual-oral beat and ignored the
+                // act's identity, mechanics and staging alike - all four misses were the act. The act's own clause is the beat;
+                // it goes FIRST in the must-include, before the continuity and the context, so it is the first thing the writer
+                // reads and the first thing the repair checks.
+                var physical = PhysicalClause(
+                    storylet,
+                    storylet.Mechanics,
+                    WardrobeOf(request, DramaRoles.Wife),
+                    WardrobeOf(request, DramaRoles.Other) ?? WardrobeOf(request, DramaRoles.Husband));
+                if (!mustInclude.Contains(physical, StringComparer.Ordinal))
+                {
+                    mustInclude.Insert(0, physical);
+                }
 
                 // 2026-12-02 (THE STAGING IS DATA, operator ruling): an act is a KIND of act, not a picture. Where the
-                // bodies are, who drives and what is between them at the contact are read from data — the frame's
+                // bodies are, who drives and what is between them at the contact are read from data â€” the frame's
                 // position table filtered by this place's surfaces, and the act's code depth capped by the place's
-                // undress limit — instead of being frozen into the act's own mechanics. A finish has its own move and a
+                // undress limit â€” instead of being frozen into the act's own mechanics. A finish has its own move and a
                 // warm-up rung belongs to no family, so both get no staging line; a caller with no brief gets none.
-                if (ActStaging.Select(storylet, request.Brief, RegisterKindOf(storylet)) is { } staging)
+                if (request.Brief is { } sceneBrief
+                    && ActStaging.Select(
+                        storylet,
+                        sceneBrief.PlaceSurfaces,
+                        sceneBrief.UndressLimit,
+                        RegisterKindOf(storylet),
+                        WardrobeOf(request, DramaRoles.Other),
+                        WardrobeOf(request, DramaRoles.Wife),
+                        // D-192: the act's own entry id names the position (a lap act is a lap). Without this the
+                        // staging falls back to the register/order and can contradict the act it is staging.
+                        request.Storylet.Id) is { } staging)
                 {
-                    AddDistinct(mustInclude, ActStaging.Clause(staging));
+                    foreach (var clause in ActStaging.Clauses(staging))
+                    {
+                        AddDistinct(mustInclude, clause);
+                    }
+
+                    if (staging.Garments is { Count: > 0 } declared)
+                    {
+                        garmentAssertions.AddRange(declared);
+                    }
+                }
+
+                // ARC SLICE 1 (ruling 2A, 2026-12-03): THE SITUATION FRAME, COMPOSED ONTO THE ACT. One row serves every
+                // act in its families: the act supplies the contact, the frame supplies the meaning, the POV and the
+                // state. A caller with no knowledge state (a fixture, a preview) gets no frame, so its contract is
+                // unchanged; a provided state is the derived coupling and is never defaulted.
+                if (frame is not null)
+                {
+                    AddDistinct(mustInclude, frame.Clause);
                 }
             }
 
@@ -489,7 +845,7 @@ public static class ContractBuilder
 
             // COHESION STAGE 1, defect 2 (2026-11-22): the humiliation family's receiver must be bound in WORDS, not only
             // in the fact. The measured beat recorded humiliation(a=Becky, b=Ken) while the prose staged Becky in bed
-            // with Ken and made DEAN wait outside — the humiliation landed on the other man because the contract never
+            // with Ken and made DEAN wait outside â€” the humiliation landed on the other man because the contract never
             // said which of the two men it belongs to. Every content:humiliate beat therefore carries the speaker, the
             // receiver and the other man's non-acting presence, plus the prohibition that names the swap. It is keyed by
             // TAG, so a future humiliate.* storylet cannot ship without it.
@@ -653,10 +1009,23 @@ public static class ContractBuilder
                 }
             }
 
+            // D-344 (2026-12-13, operator: "WHY WOULD there be a slip away and NOT NAME where it goes - it makes no sense"):
+            // content names WHERE the beat goes with the {place} placeholder, and the engine fills the resolved label. A
+            // clause that asks for the place on a beat with no label is a configuration error, never a silent omission.
+            var resolvedMustInclude = ResolvePlace(mustInclude, request);
+            var resolvedMustNot = ResolvePlace(mustNot, request);
+
+            var watcherPosition = concealWatcherBeat
+                && string.Equals(role.Name, DramaRoles.Husband, StringComparison.Ordinal);
+            if (watcherPosition && !covertActions.Contains(WatcherPovCovertId))
+            {
+                covertActions.Add(WatcherPovCovertId);
+            }
+
             var contract = new BeatContract(
                 agentId,
-                mustInclude,
-                mustNot,
+                resolvedMustInclude,
+                resolvedMustNot,
                 storylet.Contract.StopCondition,
                 request.TempoId,
                 request.Rung,
@@ -668,12 +1037,35 @@ public static class ContractBuilder
                 boundaryClauses,
                 inGroup ? group!.ParticipantAgentIds : null,
                 inGroup ? group!.PairClauses : null,
-                inGroup ? group!.ParticipantBoundaries : null);
+                inGroup ? group!.ParticipantBoundaries : null,
+                CovertWordTarget: watcherPosition ? WatcherCovertWordTarget : null);
 
-            positions.Add(new PositionPlan(agentId, control, contract));
+            // D-350 addendum (2026-12-13, the DRAMA-CFG-002 crash): the kind stays SCENE. SceneWordTarget counts only
+            // Scene positions (D-316), so making the family's only position a WatcherPov left the scene with none and the
+            // builder refused the beat. The concealed prose is the scene contract's COVERT SEGMENT (the covert action +
+            // target below), not a separate position.
+            positions.Add(new PositionPlan(agentId, control, contract, PositionKind.Scene));
         }
 
-        return new ContractSet(positions);
+        // D-316 (2026-12-11): the concealed watcher's POV position â€” appended LAST, after the pair's, so the scene
+        // contract (Plans[0]) stays theirs and the scene band, the cast and the transcript order are unchanged. It takes
+        // precedence over the open-watcher append: after W12 writes `hides-knows`, the ordinary table can select the
+        // "watch" frame for a concealed agent, and that path's contract has no covert at all â€” the POV must win.
+        if (request.WatcherPovAgentId is { Length: > 0 } watcherPovId
+            && !positions.Any(position => string.Equals(position.AgentId, watcherPovId, StringComparison.Ordinal)))
+        {
+            positions.Add(WatcherPovPosition(request, watcherPovId));
+        }
+        // DECISION 1A (2026-12-03): the watch frame renders from HIS position â€” a short contract of his own, appended
+        // when he is co-located with the scene and the beat does not already bind him.
+        else if (frame is { Id: "watch" }
+            && request.WatcherAgentId is { Length: > 0 } watcherId
+            && !positions.Any(position => string.Equals(position.AgentId, watcherId, StringComparison.Ordinal)))
+        {
+            positions.Add(WatcherPosition(request, watcherId, frame));
+        }
+
+        return new ContractSet(positions, garmentAssertions, frame);
     }
 
     /// <summary>
@@ -692,12 +1084,19 @@ public static class ContractBuilder
     /// <paramref name="includeWordTarget"/> is false for a position prompt: the position writes private interiority, not
     /// the beat's public prose, so the tempo word band would demand exactly the padding the private target forbids.
     /// </summary>
-    public static string Render(BeatContract contract, bool includeWordTarget = true)
+    /// <summary>
+    /// D-179 (2026-12-04, operator: "the husband's prompt is told the wife is drawn to Dean"): the SCENE prompt renders the
+    /// must-include; a POSITION prompt does not. The scene writer needs the beat's direction; a character renderer gets
+    /// the shared scene plus their own contract (the must-not, the boundaries, the stop, the cover/noticed, the resolved
+    /// outcomes), and the must-include's private "why" ("she is drawn to HIM") is the scene's knowledge, not theirs. The
+    /// must-include is what leaked the wife's desire into the oblivious husband's prompt.
+    /// </summary>
+    public static string Render(BeatContract contract, bool includeWordTarget = true, bool includeMustInclude = true)
     {
         ArgumentNullException.ThrowIfNull(contract);
 
         // Written in words the model can act on. This used to open with a raw agent GUID and render the tempo, the heat
-        // ceiling and the boundary rules as internal identifiers ("position 4a3e… | tempo tempo.steady | intensity
+        // ceiling and the boundary rules as internal identifiers ("position 4a3eâ€¦ | tempo tempo.steady | intensity
         // ceiling 3 | boundaries boundary.no-same-sex"), which carry no instruction. A section of opaque tokens teaches
         // a model to skim the very constraints it is supposed to obey.
         var text = new StringBuilder();
@@ -715,7 +1114,11 @@ public static class ContractBuilder
         // The resolved decision, before the clauses that express it. Without this line the only trace of a failure was
         // the vague branch phrase ("the attempt lands on nobody") sitting beside the template's success action (A5-03).
         AppendResolvedOutcomes(text, contract.ResolvedOutcomes);
-        AppendClauses(text, "Must include", contract.MustInclude);
+        if (includeMustInclude)
+        {
+            AppendClauses(text, "Must include", contract.MustInclude);
+        }
+
         AppendClauses(text, "Must not", contract.MustNot);
 
         // GROUP SCENES: whose limit each rule is. The lines are prohibitions attributed by person; the verifier's
@@ -726,6 +1129,17 @@ public static class ContractBuilder
         }
 
         text.Append("Stop when: ").Append(contract.StopCondition).AppendLine();
+        // D-319: a position whose covert is the reader's material (the watcher POV) gets a real length, stated as a
+        // floor â€” the night's 20-90 word covers were the writer treating "a hidden action" as one sentence.
+        if (contract.CovertWordTarget is { } covertTarget)
+        {
+            text.Append("Covert words: ").Append(covertTarget.Min).Append('-').Append(covertTarget.Max)
+                .Append("; ").Append(covertTarget.Min)
+                .Append(" is a floor, not a preference â€” the covert is this character's view of the act and the reader's ")
+                .Append("material for this beat, so give it the room the private does not have.")
+                .AppendLine();
+        }
+
         AppendClauses(text, "Cover or imply", [.. contract.CovertActionIds.Select(id => Readable(id, "action."))]);
         AppendClauses(text, "You noticed", [.. contract.NoticedActionIds.Select(id => Readable(id, "action."))]);
 
@@ -764,11 +1178,17 @@ public static class ContractBuilder
     /// <summary>
     /// The shared scene's word target: the sum of the positions the scene renders, plus
     /// <see cref="SceneCloseAllowanceWords"/>. See the design-gap note on that constant.
+    /// <para>
+    /// D-316: only <see cref="PositionKind.Scene"/> positions count. The appended watcher POV writes a covert and a
+    /// private segment, never the scene, so counting him would grow the pair's word band by his 80-150 â€” a
+    /// watcher-conditional difference in the pair's prompt, which the operator's ruling forbids.
+    /// </para>
     /// </summary>
     public static WordRange SceneWordTarget(IReadOnlyList<PositionPlan> positions)
     {
         ArgumentNullException.ThrowIfNull(positions);
-        if (positions.Count == 0)
+        var scenePositions = ScenePositionsOf(positions);
+        if (scenePositions.Count == 0)
         {
             throw new DramaConfigurationException(
                 "DRAMA-CFG-002",
@@ -777,7 +1197,7 @@ public static class ContractBuilder
 
         long min = 0;
         long max = SceneCloseAllowanceWords;
-        foreach (var position in positions)
+        foreach (var position in scenePositions)
         {
             if (position.Contract.WordTarget.Min < 0 || position.Contract.WordTarget.Max < position.Contract.WordTarget.Min)
             {
@@ -793,6 +1213,27 @@ public static class ContractBuilder
         }
 
         return new WordRange(CheckedWords(min, "minimum"), CheckedWords(max, "maximum"));
+    }
+
+    /// <summary>
+    /// D-316: the positions that make up the shared scene â€” every rendering position except the appended watcher POV.
+    /// The scene prompt, the scene word band and the scene's dimension notes all read this one list, so the watcher can
+    /// never change what the pair's writer is told.
+    /// </summary>
+    public static IReadOnlyList<PositionPlan> ScenePositionsOf(IReadOnlyList<PositionPlan> positions)
+    {
+        ArgumentNullException.ThrowIfNull(positions);
+
+        var scene = new List<PositionPlan>(positions.Count);
+        foreach (var position in positions)
+        {
+            if (position.Kind != PositionKind.WatcherPov)
+            {
+                scene.Add(position);
+            }
+        }
+
+        return scene;
     }
 
     /// <summary>
@@ -1399,6 +1840,51 @@ public static class ContractBuilder
     }
 
     /// <summary>A4.3: removes the leading hard-class marker from a clause before it is rendered to the writer.</summary>
+    /// <summary>True for a ladder act (the only beat whose prose can stage an orgasm).</summary>
+    private static bool IsActBeat(StoryletEntry entry)
+        => entry.Payload.Tags.Contains("ladder", StringComparer.Ordinal);
+
+    /// <summary>The natural-language landing for a finish place key (the move catalog's own keys).</summary>
+    private static string LandingPhrase(string where) => where switch
+    {
+        "On Ass" => "across her arse",
+        "On Tits" => "over her tits",
+        "On Stomach" => "across her stomach",
+        "On Back" => "across her back",
+        "On Thighs" => "across her thighs",
+        "On Feet" => "over her feet",
+        "On Pussy" => "on her pussy",
+        "Pull-out" => "as he pulls out, across her belly",
+        "Creampie" => "deep inside her",
+        "In Ass" => "deep inside her arse",
+        "On Face" => "across her face",
+        _ => where,
+    };
+
+    /// <summary>
+    /// D-312: true when the chosen move belongs to the HER-finish list. The list is the engine's own ownership marker
+    /// (<see cref="FinishVocabulary.HerListId"/>; the finish fact's <c>a</c> and the renderer family follow it), so the
+    /// clause names her as the finisher and never says "he comes" on a beat whose stop is her finish.
+    /// </summary>
+    private static bool IsHerFinish(FinishChoice finish)
+        => string.Equals(finish.Move.ListId, FinishVocabulary.HerListId, StringComparison.Ordinal);
+
+    /// <summary>
+    /// D-312: the authored landing words for a her-finish place key - the <c>finish-her-locations</c> descriptions, the
+    /// same way <see cref="LandingPhrase"/> carries the man's. Without it the raw key reached the page ("he comes His
+    /// Mouth"). The default keeps an unknown key verbatim rather than inventing a phrase.
+    /// </summary>
+    private static string HerLandingPhrase(string where) => where switch
+    {
+        "His Fingers" => "on his fingers",
+        "Her Own Hand" => "on her own hand",
+        "His Thigh" => "on his thigh",
+        "His Mouth" => "against his mouth",
+        "On His Face" => "on his face",
+        "Inside Her" => "around him, inside her",
+        _ => where,
+    };
+
     private static string StripHardClassMarker(string clause)
     {
         var trimmed = clause.TrimStart();
@@ -1445,13 +1931,20 @@ public static class ContractBuilder
     /// declares any, the bodies sentence ALWAYS, and a stop line - the mechanics' stopHint, else the beat's own "It ends ..."
     /// (a finish's ending), else its stopCondition. Mechanics are the optional half, never the gate.
     /// </summary>
-    public static string PhysicalClause(Storylet storylet, StoryletMechanics? mechanics)
+    public static string PhysicalClause(
+        Storylet storylet,
+        StoryletMechanics? mechanics,
+        CharacterWardrobe? her = null,
+        CharacterWardrobe? him = null)
     {
         var parts = new List<string>();
+        // D-179: the authored bodies sentence may name garments ("her skirt up"); the wardrobe state decides whether that
+        // instruction is still true. A fragment naming a garment the character is not wearing is dropped, never rewritten.
+        var bodies = GarmentClauses.Neutralise(mechanics?.Body, her, him);
         foreach (var (label, value) in new[]
                  {
                      ("hands", mechanics?.Hands),
-                     ("bodies", mechanics?.Body),
+                     ("bodies", bodies),
                      ("sound", mechanics?.Sound),
                      ("her response", mechanics?.Response),
                      ("pacing", mechanics?.Pacing),
@@ -1526,13 +2019,276 @@ public static class ContractBuilder
         || storylet.Tags.Contains("finish", StringComparer.Ordinal);
 
     /// <summary>
-    /// 2026-12-02: the register variant an act row is (<c>act.kiss.hungry</c> → <c>hungry</c>), read from the row's own
-    /// <c>act-register</c> effect rather than from its id — the fact is what a night reads, so the staging prefers the
+    /// 2026-12-02 (the b27823f8 read): the families whose beat is a move, a concealment or a frame rather than an act.
+    /// They carry the "no sex act in this beat" must-not, because a night's writer staged a handjob inside
+    /// <c>conceal.watcher.take</c> and the journal recorded nothing.
+    /// </summary>
+    private static bool IsMovementOrFrameBeat(string entryId)
+    {
+        foreach (var prefix in (string[])["conceal.", "cover.", "brief.", "world."])
+        {
+            if (entryId.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// 2026-12-02: the register variant an act row is (<c>act.kiss.hungry</c> â†’ <c>hungry</c>), read from the row's own
+    /// <c>act-register</c> effect rather than from its id â€” the fact is what a night reads, so the staging prefers the
     /// same source. Null for a base row and for every row that carries no register, which is every other family.
     /// </summary>
-    private static string? RegisterKindOf(Storylet storylet)
+    /// <summary>
+    /// Q5/A3 (2026-12-03): the folded wardrobe for a bound role, or null when no garment state was supplied or the role
+    /// is not bound. Null asserts nothing (D-135 rule 7: the state never invents clothing).
+    /// </summary>
+    private static CharacterWardrobe? WardrobeOf(ContractRequest request, string role)
     {
-        foreach (var effect in storylet.Effects)
+        return request.Wardrobes is { } wardrobes
+            && request.Bindings.TryGetValue(role, out var agentId)
+            && wardrobes.TryGetValue(agentId, out var wardrobe)
+            ? wardrobe
+            : null;
+    }
+
+    /// <summary>The watcher's word band: a POV beat, not the scene's 200-400 (Decision 1A, operator: 80-150).</summary>
+    public static readonly WordRange WatcherWordTarget = new(80, 150);
+
+    public const string WatcherPovClause =
+        "Write it from his side: what he sees, not what she feels.";
+
+    public const string WatcherNoPartClause =
+        "He does not touch her, is not spoken to, and takes no part in it.";
+
+    public const string WatcherNoJoinClause =
+        "He does not join it or touch either of them.";
+
+    /// <summary>
+    /// Decision 1A: the husband's own rendering position while he watches. It is a POV beat, not a participant: the act
+    /// is not his, so he carries none of its mechanics â€” only the watching, the no-touch, and his own reaction.
+    /// </summary>
+    private static PositionPlan WatcherPosition(ContractRequest request, string watcherId, ActFrame frame)
+    {
+        var contract = new BeatContract(
+            watcherId,
+            [frame.Clause, WatcherPovClause, WatcherNoPartClause],
+            [WatcherNoJoinClause],
+            "His part ends when the beat ends.",
+            request.TempoId,
+            request.Rung,
+            WatcherWordTarget,
+            [],
+            [],
+            request.BoundaryRuleIds);
+
+        return new PositionPlan(watcherId, request.WatcherControl ?? AgentControl.Engine, contract, PositionKind.Watcher);
+    }
+
+    // â”€â”€ D-316: the concealed watcher's POV (the Covert channel) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // Operator 2026-12-11: "i do want the same scene from his POV, i mean his view of her with the explicit acts what she
+    // is saying and how it lands with him" and "this covert channel was the intended spot for the watcher". The act's
+    // public scene stays the pair's; this position writes only his <covert id="watch"> (his view) and his <private>
+    // (how it lands). Nothing here may reach the pair: the position is appended AFTER theirs, it is not in the scene's
+    // cast, its word band is excluded from the scene's, and its presence never changes their frame (W4b).
+
+    /// <summary>The covert action id the POV position writes: the <c>display.*</c> family's own id for the same act.</summary>
+    public const string WatcherPovCovertId = "watch";
+
+    /// <summary>
+    /// D-339 (2026-12-13): his hiding place's sightline, in the hiding beat's own words. Without it the writer rebuilt the
+    /// vantage every beat (session 0b4c33f8 beats 9-10: a quarter-inch floor gap became a full view of the act by 10).
+    /// D-375 (2026-12-14, session 930219cc step 7): the repair path also supplies the shared scene. The scene is event
+    /// continuity only; it never widens the sightline. A close-up hand, sleeve, face or expression on the shared page
+    /// is still outside a floor-level vantage unless the vantage itself supplies it.
+    /// </summary>
+    public static string WatcherVantageClause(string vantage)
+        => "His vantage is what his hiding place gives him: " + vantage
+            + " He sees only what that allows and hears what carries; name the act only within it, and say plainly what it "
+            + "hides. The shared scene is event continuity only, never proof of what he can see or hear. Do not import "
+            + "its close-up actions, gestures, clothing, bodies, faces, expressions, mouths or words into his cover unless "
+            + "this vantage itself supplies them; if the page shows more, keep the event continuous but write only the "
+            + "part this vantage exposes.";
+
+    /// <summary>
+    /// D-341 (2026-12-13): the prohibition that pairs with a clause naming the body in its own words.
+    /// </summary>
+    public const string EuphemismProhibition =
+        "a euphemism where the clause above names the body in the body's own words: write the word the clause names "
+        + "(pussy, clit, cock), not 'her sex', 'her core', 'the wet of her', or 'between her legs'";
+
+    /// <summary>
+    /// D-343 (2026-12-13, session fd688454 step 6): the scene's own PLACE, stated in its contract. The writer opened a
+    /// slip-away beat in the game room while the plan's place was the den; the place anchor lived only in the setting
+    /// section and the destination was never stated. The scene contract now names the place and, for a movement beat, the
+    /// fact that the move ends there.
+    /// </summary>
+    /// <summary>
+    /// D-354 (2026-12-13, operator: "THIS IS totally DISCONNECTED FROM ANYTHING"): the scene's contract carries the
+    /// CONTINUITY of the beat. A storylet clause can be a fragment ("Stop pretending and ask."), and without this the writer
+    /// had nothing that tied the beat to the scene in motion - the page was free to stand beside it. Stated once, for every
+    /// scene, so no family needs to remember it.
+    /// </summary>
+    public const string SceneContinuityClause =
+        "The page starts from the moment the last one ended: no one else arrives, nothing resets, and this beat's own " +
+        "action happens inside the situation already in motion - the room it is in, the people already in it, and what " +
+        "they are already doing - never beside it.";
+    public static string ScenePlaceClause(string label, bool movement)
+        => movement
+            ? "This beat's moment is in " + label + ": they may be shown leaving where they were, but the move ends there. "
+                + "The scene is in " + label + ", not in another place."
+            : "This beat happens in " + label + ": the page opens there and stays there. Do not open in another place and "
+                + "do not move anyone out of it.";
+    /// <summary>D-344: the placeholder content uses to name the beat's place; the builder fills the resolved label.</summary>
+    public const string PlacePlaceholder = "{place}";
+
+    /// <summary>
+    /// D-344 (2026-12-13): resolve <see cref="PlacePlaceholder"/> in the beat's clauses. A clause that asks for the place on
+    /// a beat with no label is a configuration error (a slip-away that cannot say where it goes is the defect this closes).
+    /// </summary>
+    private static List<string> ResolvePlace(List<string> clauses, ContractRequest request)
+    {
+        var wantsPlace = false;
+        foreach (var clause in clauses)
+        {
+            if (clause.Contains(PlacePlaceholder, StringComparison.Ordinal))
+            {
+                wantsPlace = true;
+                break;
+            }
+        }
+
+        if (!wantsPlace)
+        {
+            return clauses;
+        }
+
+        if (string.IsNullOrWhiteSpace(request.SceneLocationLabel))
+        {
+            throw ConfigError(
+                $"Storylet '{request.Storylet.Id}' names {PlacePlaceholder} but the beat has no scene place label; the "
+                + "destination is the plan's and a clause cannot name it without one.");
+        }
+
+        var resolved = new List<string>(clauses.Count);
+        foreach (var clause in clauses)
+        {
+            resolved.Add(clause.Replace(PlacePlaceholder, request.SceneLocationLabel, StringComparison.Ordinal));
+        }
+
+        return resolved;
+    }
+    /// <summary>D-341: true when one of the storylet's own must-include clauses asks for the body's own words.</summary>
+    public static bool NamesTheBodyInItsOwnWords(Storylet storylet)
+    {
+        foreach (var clause in storylet.Contract.MustInclude)
+        {
+            if (clause.Contains("body's own words", StringComparison.OrdinalIgnoreCase)
+                || clause.Contains("pussy", StringComparison.OrdinalIgnoreCase)
+                || clause.Contains("clit", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+    /// <summary>What he sees: only what his vantage adds â€” never a retelling of the shared scene.</summary>
+    public const string WatcherPovSightClause =
+        "This is what he sees and hears, and it is the material the reader gets from him: the act as it happens in his "
+        + "sightline â€” the bodies, the hands and the mouths, the act named plainly at this beat's register, the angle and "
+        + "the distance he holds it from, the part of it the bamboo or the dark hides and the part it does not, what "
+        + "reaches him as sound and what the fountain or the room swallows. Be explicit and detailed â€” that is the point "
+        + "of his view. Do not copy the shared scene's sentences; write the same act in his own words, from where he "
+        + "stands.";
+
+    /// <summary>What she says, as it reaches him across the room.</summary>
+    public const string WatcherPovSpeechClause =
+        "What she says reaches him as sound across the room, not as a line spoken to him: the words as he hears them, and "
+        + "what he can and cannot make out.";
+
+    /// <summary>The effort of staying unseen â€” the act of watching is a hidden act, so it is his.</summary>
+    public const string WatcherPovHiddenClause =
+        "The cost of staying hidden belongs to him: the angle he holds, the dark, the stillness, the breath he does not "
+        + "take.";
+
+    /// <summary>How it lands: the private channel's whole job for this position.</summary>
+    public const string WatcherPovLandingClause =
+        "The private is how it lands with him â€” arousal, jealousy, shame, the thought he cannot put down. It is his body "
+        + "and his mind, not the room's.";
+
+    /// <summary>The pair never perceive him in this beat.</summary>
+    public const string WatcherPovUnseenClause =
+        "the pair seeing or hearing him in this beat: he is hidden, and nothing in the room gives him away";
+
+    /// <summary>He is a watcher, not a participant: no touch, no speech, no part in the act.</summary>
+    public const string WatcherPovNoPartInItClause =
+        "him touching either of them, speaking to them, or taking any part in the act";
+
+    /// <summary>She never learns he is watching: the ignorance is the beat.</summary>
+    public const string WatcherPovNoKnowledgeClause =
+        "any line in which she or the other man knows he is watching";
+
+    /// <summary>
+    /// D-316 (P4, operator 2026-12-11: "how it lands with him"): the watcher's private is his reaction, so it is given
+    /// more room than a cast position's two sentences (20-80) â€” 40-160 words. The cast keeps the global target.
+    /// </summary>
+    public static readonly WordRange WatcherPrivateWordTarget = new(40, 160);
+
+    /// <summary>
+    /// D-319 (2026-12-13, operator: "the watcher prose needs to be longer, more explicit, have much more details on what
+    /// he is seeing and hearing, in addition to what it is already doing"): the watcher's covert is the reader's view of
+    /// the act, so it gets a real passage, not a hidden action's one or two sentences. 180-340 words, with the floor
+    /// stated as a floor. The private stays 40-160 for the reaction.
+    /// D-375: the floor never permits filling the passage with detail outside his vantage; he can lengthen only with
+    /// what the vantage actually gives him and with his own effort to stay hidden.
+    /// </summary>
+    public static readonly WordRange WatcherCovertWordTarget = new(180, 340);
+
+    /// <summary>
+    /// D-316: the appended watcher POV position â€” his covert view of the pair's act and his private reaction. It is
+    /// deliberately NOT the open watcher's contract: no frame clause (their frame is theirs), no touch and no speech, and
+    /// the covert action is the engine's (the act rows cannot declare one for him).
+    /// </summary>
+    public static PositionPlan WatcherPovPosition(ContractRequest request, string watcherId)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentException.ThrowIfNullOrWhiteSpace(watcherId);
+
+        // D-339 (2026-12-13): the vantage first when the hiding beat recorded one, so everything the sight clause asks for
+        // is bounded by what his hiding place actually gives him.
+        var mustInclude = new List<string>(5);
+        if (request.WatcherVantage is { Length: > 0 } vantage)
+        {
+            mustInclude.Add(WatcherVantageClause(vantage));
+        }
+
+        mustInclude.Add(WatcherPovSightClause);
+        mustInclude.Add(WatcherPovSpeechClause);
+        mustInclude.Add(WatcherPovHiddenClause);
+        mustInclude.Add(WatcherPovLandingClause);
+
+        var contract = new BeatContract(
+            watcherId,
+            mustInclude,
+            [WatcherPovUnseenClause, WatcherPovNoPartInItClause, WatcherPovNoKnowledgeClause],
+            "His part ends when the beat ends.",
+            request.TempoId,
+            request.Rung,
+            WatcherWordTarget,
+            [WatcherPovCovertId],
+            [],
+            request.BoundaryRuleIds,
+            PrivateWordTarget: WatcherPrivateWordTarget,
+            CovertWordTarget: WatcherCovertWordTarget);
+
+        return new PositionPlan(watcherId, request.WatcherControl ?? AgentControl.Engine, contract, PositionKind.WatcherPov);
+    }
+
+    private static string? RegisterKindOf(Storylet storylet)
+    {        foreach (var effect in storylet.Effects)
         {
             var match = Regex.Match(effect, "fact\\('act-register'[^)]*kind:\\s*'([a-z]+)'", RegexOptions.CultureInvariant);
             if (match.Success)
@@ -1586,8 +2342,8 @@ public static class ContractBuilder
 
             return fact.FactType switch
             {
-                "noticed" => $"{perceiver} notices something about {observed} — a sign that something is wrong or hidden "
-                    + $"— and the scene shows {perceiver} registering it.",
+                "noticed" => $"{perceiver} notices something about {observed} â€” a sign that something is wrong or hidden "
+                    + $"â€” and the scene shows {perceiver} registering it.",
                 "suspected" => $"{perceiver} begins to suspect {observed}; the scene shows the suspicion forming, not merely "
                     + "being reported.",
                 "discovered" => $"{perceiver} discovers what {observed} did; the scene shows the moment of discovery "
@@ -1759,19 +2515,19 @@ public static class ContractBuilder
     }
 
     /// <summary>
-    /// Whether a success-branch clause reads as an ACTION phrase — whether it can follow "tries to" without producing a
+    /// Whether a success-branch clause reads as an ACTION phrase â€” whether it can follow "tries to" without producing a
     /// garbled sentence. There is no parser here, so the test is the conservative syntactic shape of an English
     /// imperative: a clause that opens with a base-form verb.
     /// <list type="number">
     /// <item>The first word must not be a word that can only start a noun phrase or a declarative clause: articles and
-    /// determiners ("the", "a", "this", …), possessives ("his", "her", …), pronouns ("he", "she", …), quantifiers, and
-    /// prepositions or conjunctions ("with", "and", …). "The fantasy is raised" fails here.</item>
-    /// <item>The first word must not be an auxiliary or copula ("is", "was", "has", "will", "don't", …): those open a
+    /// determiners ("the", "a", "this", â€¦), possessives ("his", "her", â€¦), pronouns ("he", "she", â€¦), quantifiers, and
+    /// prepositions or conjunctions ("with", "and", â€¦). "The fantasy is raised" fails here.</item>
+    /// <item>The first word must not be an auxiliary or copula ("is", "was", "has", "will", "don't", â€¦): those open a
     /// state or a negated clause, not an action ("is raised" is a passive state).</item>
-    /// <item>The second word must not be a finite verb — a copula/auxiliary or a third-person singular form ("tries",
-    /// "crosses", "goes", "lands", "ends"): that is what separates an imperative ("Say the thing …") from a
-    /// subject-first clause naming a character ("Ken tries to …"), which the embedding would turn into "tries to ken
-    /// tries to …".</item>
+    /// <item>The second word must not be a finite verb â€” a copula/auxiliary or a third-person singular form ("tries",
+    /// "crosses", "goes", "lands", "ends"): that is what separates an imperative ("Say the thing â€¦") from a
+    /// subject-first clause naming a character ("Ken tries to â€¦"), which the embedding would turn into "tries to ken
+    /// tries to â€¦".</item>
     /// </list>
     /// The test errs towards NOT embedding: a false negative costs specificity and falls back to the generic form,
     /// which is grammatical for any beat, while a false positive produces the garbled sentence this exists to prevent.
@@ -1814,7 +2570,7 @@ public static class ContractBuilder
             && !second.EndsWith("ss", StringComparison.Ordinal));
     }
 
-    /// <summary>The letters (and apostrophes) of one token, lower-cased: "The" → "the", "Don't" → "don't".</summary>
+    /// <summary>The letters (and apostrophes) of one token, lower-cased: "The" â†’ "the", "Don't" â†’ "don't".</summary>
     private static string WordOf(string token)
     {
         var word = new StringBuilder(token.Length);
@@ -1949,6 +2705,30 @@ public static class ContractBuilder
         + "or look away.";
 
     /// <summary>
+    /// 2026-12-08 (operator): a SCENE-FRAME beat (a phone, the noise, the last guest) is WORLD TEXTURE â€” it changes the
+    /// scene's pressure, noise or visibility, never where the cast is. The measured night teleported the husband onto the
+    /// road and emptied the house in the frame's prose while the state kept him in it, and the next beat contradicted
+    /// both. The frame's own effects may move someone; its prose may not. This is the enforceable half.
+    /// </summary>
+    public const string FrameContinuityProhibition =
+        "a character moved, left or was placed somewhere else, or the household emptied, unless this beat's own effects "
+        + "stage that move";
+
+    public const string FrameContinuityClause =
+        "This is a frame beat: change the scene's pressure, noise or visibility, not where anyone is. The people the plan "
+        + "places stay where they are; if the scene needs someone gone, the move belongs to the beat's own effects.";
+
+    /// <summary>
+    /// 2026-12-08 (operator): the facade is a full encounter in the household's presence, not a corridor to the private
+    /// room. The scene's beats may not walk the pair out of the shared space: the facade's flow is the table/the cover/
+    /// the social surface, and a beat that relocates them ends the facade before its act can play (session deabdb94
+    /// step 4's flirt walked the pair to the garden and the next plan was already private).
+    /// </summary>
+    public const string FacadeSharedSpaceProhibition =
+        "the pair leaving the shared space or retreating to a private room: this is a facade beat, and the act stays "
+        + "where the household is";
+
+    /// <summary>
     /// MULTIPLE OTHER MEN (2026-11-23): the forbidden half of the other-man binding. Two suitors in one night are two
     /// men, not one role: a line or action staged for the bound suitor may not be given to the other, and the beat may not
     /// merge them into a single lover. It is a prohibition (what must NOT happen) and never a no-second-suitor rule.
@@ -1993,24 +2773,30 @@ public static class ContractBuilder
     /// same instruction in the prompt, and this is the enforceable half. It deliberately does not name the act (the
     /// storylet's own must-include does) and does not apply to a refused branch.
     /// </summary>
+    /// <summary>
+    /// D-307 (2026-12-11): the marker the verifier parser promotes from a Commitment to <c>Continuity</c> (the
+    /// <c>Staged:</c> precedent), so a missed continuation is repairable without the model quoting the whole sentence.
+    /// </summary>
+    public const string ContinueClausePrefix = "Continue:";
+
     public const string ContinueEncounterClause =
-        "Continue the encounter already open: this beat is the next part of the same act, not a cut back to the party "
-        + "and not a restart of the moment.";
+        ContinueClausePrefix + " the encounter already open is this beat's scene - the next part of the same act, not a cut back to "
+        + "the party and not a restart of the moment.";
 
     /// <summary>
-    /// D-142 spec v2 §3: the sentence every ladder act authors as its must-include, and the prohibition it authors
+    /// D-142 spec v2 Â§3: the sentence every ladder act authors as its must-include, and the prohibition it authors
     /// beside it. They are the "one act per beat" rule and they are what makes an act read as independent. While an act is
     /// OPEN they are suppressed (removed by these exact texts) and <see cref="ContinuityClauseBody"/> takes their place.
     /// The constants live here so the builder and the tests cannot drift from the pack's own wording.
     /// </summary>
     /// <summary>
     /// THE ONE-ACT CLAUSE, UNAMBIGUOUS (2026-12-01, operator: *"could be interpreted as the sex scene ends in this beat so
-    /// add orgasms"*). The old wording — "the beat ends on this act, not on the next one" — reads like a scene ending, and the
+    /// add orgasms"*). The old wording â€” "the beat ends on this act, not on the next one" â€” reads like a scene ending, and the
     /// writer resolved it by giving the beat an orgasm (measured in session 5e926fee, twice). It now says what it means: one
     /// act per beat, the beat does NOT end the encounter, and his finish belongs to a different beat.
     /// </summary>
     public const string OneActClause =
-        "This beat stages this act and no other: do not start a second act in it. The encounter is NOT over — this beat does "
+        "This beat stages this act and no other: do not start a second act in it. The encounter is NOT over â€” this beat does "
         + "not end it, and it does not include his orgasm. The act continues past this beat; his finish is a separate beat.";
 
     /// <summary>The phrases the deterministic verifier matches when a non-ending beat stages his orgasm (2026-11-30).</summary>
@@ -2023,7 +2809,7 @@ public static class ContractBuilder
     public const string NewActProhibition = "a new act starting in this beat";
 
     /// <summary>
-    /// D-142 spec v2 §3: what replaces the one-act rule while an act is open. Additive in the sense that it forbids a
+    /// D-142 spec v2 Â§3: what replaces the one-act rule while an act is open. Additive in the sense that it forbids a
     /// different act and a stop; it never demands a new act, so it is a promotion/continuation rule, not a script (I-18).
     /// </summary>
     public const string ContinuityClauseBody =
@@ -2031,18 +2817,37 @@ public static class ContractBuilder
         + "the open one. It also does not include his orgasm: the encounter is not over, and his finish is a separate beat.";
 
     /// <summary>
-    /// D-142 spec v2 §8: the husband's position never receives the act's name — he is not a party to it and the beat is a
+    /// A BEAT THAT ESCALATES TO A NEW RUNG (2026-12-03, acceptance night 7ca0db16): the continuity clause used to name the
+    /// OPEN act ("The act is his hands on her through her clothes") even when the beat staged a different, deeper act
+    /// ("his fingers inside her") â€” the contract contradicted itself and the verifier failed a correct page. When the
+    /// rung changes, the clause must not name the old act: the new act's own mechanics clause names it.
+    /// </summary>
+    public const string EscalatedContinuityClauseBody =
+        "This beat escalates the encounter to the new act it stages. It does not return to the earlier act, start an "
+        + "unrelated one, or stop the encounter. It also does not include his orgasm: the encounter is not over, and his "
+        + "finish is a separate beat.";
+
+    /// <summary>
+    /// D-142 spec v2 Â§8: the husband's position never receives the act's name â€” he is not a party to it and the beat is a
     /// display to him, so his clause is the soft one. Tested by `HusbandPosition_NeverReceivesTheNamedAct`.
     /// </summary>
     public const string HusbandContinuityClause =
         "Something is being kept from you; do not name it.";
 
     /// <summary>
-    /// D-142 spec v2 §8: the named continuity clause for the wife and the other man — the open act's own words, then the
+    /// D-142 spec v2 Â§8: the named continuity clause for the wife and the other man â€” the open act's own words, then the
     /// dressing derived from the PLACE (its label and the audibility the brief read), never a fixed "the party audible"
     /// phrase. A garden or a corridor therefore reads its own way.
     /// </summary>
-    public static string ContinuityClause(OpenAct open, ContractRequest request)
+    /// <summary>
+    /// D-357 (2026-12-13): what a NON-act beat reads while the pair's act is open. The act's continuity clause is written for
+    /// an act beat (it escalates); this one says only that the encounter is still in progress, so a frame, a display or a
+    /// world beat cannot reset the pair to before or after it.
+    /// </summary>
+    public static string OpenActAroundClause(OpenAct open)
+        => "The encounter is still open: " + open.What + ". This beat happens around it - the pair are still in that, the "
+            + "moment has not moved on, and the page does not reset them to before or after it.";
+    public static string ContinuityClause(OpenAct open, ContractRequest request, bool escalated = false)
     {
         ArgumentNullException.ThrowIfNull(open);
         ArgumentNullException.ThrowIfNull(request);
@@ -2057,7 +2862,11 @@ public static class ContractBuilder
             _ => "The party is somewhere behind " + place + "; keep the room and the party both in the prose.",
         };
 
-        return ContinuityClauseBody + " The act is " + open.What + ". " + dressing;
+        // An escalating beat must NOT name the open act: the act's own clause names the new one, and naming the old one
+        // printed two contradictory identities in a single contract (acceptance night 7ca0db16, step 13).
+        return escalated
+            ? EscalatedContinuityClauseBody + " " + dressing
+            : ContinuityClauseBody + " The act is " + open.What + ". " + dressing;
     }
 
     /// <summary>
@@ -2080,8 +2889,8 @@ public static class ContractBuilder
     /// <summary>
     /// The marital room's PROHIBITION (split 2026-11-21 night): a short, distinctive forbidden phrase, not a description.
     /// The reported defect (seed 40, step 24) was an explanatory must-include/must-not sentence the writer echoed and the
-    /// lexical all-words mirror then failed: "This is the room she shares with her husband: his things are here…". The
-    /// prohibition now names the one mis-staging it forbids — the other man's own room (or an anonymous hotel) — so the
+    /// lexical all-words mirror then failed: "This is the room she shares with her husband: his things are hereâ€¦". The
+    /// prohibition now names the one mis-staging it forbids â€” the other man's own room (or an anonymous hotel) â€” so the
     /// prose that really does that is caught, and prose that obeys the requirement is not.
     /// </summary>
     public const string MaritalRoomProhibition =
@@ -2294,6 +3103,85 @@ public static class ContractBuilder
         return false;
     }
 
+    /// <summary>
+    /// Whether this is a husband's concealed-watcher beat (the <c>conceal.watcher.*</c> family, initiated by the husband).
+    /// The watcher's authored contract uses "he" without naming him; the bound husband is the watcher.
+    /// </summary>
+    private static bool IsHusbandWatcher(StoryletEntry storylet)
+        => storylet.Id.StartsWith("conceal.watcher.", StringComparison.Ordinal)
+            && string.Equals(storylet.Payload.Initiator?.Role, DramaRoles.Husband, StringComparison.Ordinal);
+
+    /// <summary>
+    /// D-322 (2026-12-13): the beats that put the wife back beside her husband. On a night he watched, this is where his
+    /// knowledge must show â€” and nowhere else in the pair's scene. Session `0b4c33f8` step 22 used
+    /// `brief.return-composed` (she comes back composed) rather than `finishresolve.return`, so both families count, as
+    /// does the public facade's composed return.
+    /// </summary>
+    private static bool IsReturnBeat(StoryletEntry storylet)
+        => storylet.Id.StartsWith("finishresolve.return", StringComparison.Ordinal)
+            || storylet.Id.StartsWith("brief.return-composed", StringComparison.Ordinal)
+            || storylet.Id.StartsWith("publicfacade.composed-return", StringComparison.Ordinal);
+
+    /// <summary>
+    /// D-322 (operator: "the return is now different, the husband knows what she was doing he saw it"). The husband's
+    /// clause on the return: the ordinary surface, performed, with what he saw held behind his teeth.
+    /// </summary>
+    public const string HusbandKnowsReturnClause =
+        "He knows what she was doing â€” he saw her do it â€” and he gives her the ordinary surface: the weather, the drive, "
+        + "the drinks, the game. She does not know he knows, so every ordinary line is a performance, and his private "
+        + "names what he saw and what he is not saying.";
+
+    /// <summary>The absence half of <see cref="HusbandKnowsReturnClause"/>: she never learns he saw it in this beat.</summary>
+    public const string HusbandKnowsReturnProhibition =
+        "any line in which she knows he saw it";
+
+    /// <summary>
+    /// D-325 (2026-12-13): what a husband who knows is carrying into any beat of his. The state decides the words; the
+    /// scene never carries this clause.
+    /// </summary>
+    public static string HusbandKnowledgeClause(KnowledgeState knowledge)
+        => knowledge switch
+        {
+            KnowledgeState.Secret =>
+                "He knows what she has been doing: he watched it tonight, and she does not know he knows. He shows her "
+                + "the ordinary surface, and what he saw lives in his private â€” never in the room's words.",
+            KnowledgeState.Mutual =>
+                "Both of them know and both are pretending: neither says it, and the ordinary surface between them is a "
+                + "joint performance he can see her keeping up.",
+            KnowledgeState.Open =>
+                "It is acknowledged between them: the pretending is over, and he may name what she did â€” the beat's own "
+                + "contract says how far that goes.",
+            _ => string.Empty,
+        };
+
+    /// <summary>
+    /// D-325 (operator: "he should have full memory of what he saw each act"): the act-by-act list the journal recorded while
+    /// he watched. It is what makes his private, his return and his confrontation specific instead of a vague "he knows".
+    /// </summary>
+    public static string HusbandWatchedActsClause(IReadOnlyList<string> watchedActs)
+        => "What he has already watched tonight, act by act, and remembers: "
+            + string.Join("; ", watchedActs)
+            + ". His private may name them. The room does not.";
+
+    /// <summary>
+    /// 2026-12-10 (session 6b17084d step 11): names the bound husband as the watcher before the contract's generic "he",
+    /// so a present background guest cannot take the watch (the writer gave it to Marcus and sent Ken to the hall).
+    /// </summary>
+    private static string HusbandWatcherClause(ContractRequest request)
+    {
+        var husband = NameOf(request, DramaRoles.Husband);
+        return $"{husband} is the watcher: he is the husband and he is the one who gets himself out of their sight and "
+            + $"watches them. A background guest already in the room stays where he is and does not take {husband}'s watch.";
+    }
+
+    /// <summary>The absence half of <see cref="HusbandWatcherClause"/>: no background guest stands in as the watcher.</summary>
+    private static string HusbandWatcherSubstitutionProhibition(ContractRequest request)
+    {
+        var husband = NameOf(request, DramaRoles.Husband);
+        return $"a background guest taking {husband}'s watch, standing in as the watcher, or being the one who hides "
+            + "and watches";
+    }
+
     /// <summary>The storylet-id families whose subject is the other man.</summary>
     private static readonly string[] OtherManBeatPrefixes = ["ladder.", "fling.", "om.", "display.", "theme."];
 
@@ -2308,10 +3196,27 @@ public static class ContractBuilder
         var names = string.Join(
             " and ",
             bound.Select(pair => NameOf(request, pair.Key)));
+        // D (2026-12-10): a display whose husband side is DECIDED cannot call him "background - takes no part in it": on
+        // the landed branch he sees the display, and the beat's own resolved outcome says so. The clause then defers the
+        // husband's part to that outcome instead of forbidding it, and every other beat keeps the original sentence.
+        var husbandPart = DeclaresHusbandPerception(request.Storylet)
+            ? "except her husband, whose part in it is whatever this beat's own resolved outcome says: the beat's "
+                + "Perception branch states what he registers of it, never the author's assumption."
+            : "and takes no part in it.";
         return $"In this beat the other man is {names}, and he is who this beat is about: she is drawn to HIM, so her "
             + $"attention, her words and everything the beat stages are aimed at {names} and at nobody else. Anyone else in "
-            + "the room is background - present, not a party - and takes no part in it.";
+            + $"the room is background - present, not a party - {husbandPart}";
     }
+
+    /// <summary>
+    /// Whether the storylet DECIDES the husband's perception (a <c>Perception</c> check whose subject is the husband) â€”
+    /// the D display rows. Read from the payload, never from an id, so any authored beat that decides a perception gets
+    /// the same treatment.
+    /// </summary>
+    private static bool DeclaresHusbandPerception(StoryletEntry storylet)
+        => storylet.Payload.Checks.Any(check =>
+            check.Class == OutcomeClass.Perception
+            && string.Equals(check.SubjectRole, DramaRoles.Husband, StringComparison.Ordinal));
 
     /// <summary>
     /// B13: the forbidden half. A background guest receiving her attention, or another man taking the bound man's part, is the
@@ -2337,7 +3242,7 @@ public static class ContractBuilder
     /// <item><b>the told-after forms</b> (<c>humiliate.tell-him</c>, <c>humiliate.told-blind</c>): the act binds only the
     /// couple, so naming a third person would invent a witness the beat does not have.</item>
     /// </list>
-    /// The two shapes are read off the act's own payload — the bound roles and the declared exclusion — not from a
+    /// The two shapes are read off the act's own payload â€” the bound roles and the declared exclusion â€” not from a
     /// second tag table, so a future act of either shape cannot ship with the wrong clause.
     /// </para>
     /// </summary>
@@ -2351,15 +3256,15 @@ public static class ContractBuilder
         if (!payload.Roles.Any(role => string.Equals(role.Name, "other", StringComparison.Ordinal)))
         {
             return $"The humiliation in this beat belongs to {wife} and lands on {husband}: {wife} is the one who speaks "
-                + $"and acts, and {husband} is the one it is done to. The beat is the two of them — only {wife} and "
-                + $"{husband} have positions in it — so the telling is between the two of them and the room is theirs.";
+                + $"and acts, and {husband} is the one it is done to. The beat is the two of them â€” only {wife} and "
+                + $"{husband} have positions in it â€” so the telling is between the two of them and the room is theirs.";
         }
 
         if (ExclusionPlace(payload) is { } place)
         {
             return $"The humiliation in this beat belongs to {wife} and lands on {husband}: {wife} is the one who speaks "
                 + $"and acts, {husband} is the one it is done to, and {other} is in the room with {wife}. {husband} is "
-                + $"NOT in the room: he is {place} — present and kept out of it — and the beat must not put him inside "
+                + $"NOT in the room: he is {place} â€” present and kept out of it â€” and the beat must not put him inside "
                 + "the room or give him a view of it.";
         }
 
@@ -2397,7 +3302,7 @@ public static class ContractBuilder
     }
 
     /// <summary>
-    /// COHESION STAGE 1, defect 2: the forbidden half. It names the exact mis-staging the measured beat produced — the
+    /// COHESION STAGE 1, defect 2: the forbidden half. It names the exact mis-staging the measured beat produced â€” the
     /// other man taking the humiliation (waiting outside, being sent out, being made to thank her) while the husband is
     /// the one in the room with her. It is a must-not because it describes an absence; the deterministic reconciler's
     /// planned-pair rule is the second, fact-side catch (an extracted humiliation on the wrong pair contradicts the plan).
@@ -2453,8 +3358,10 @@ public static class ContractBuilder
         // shut behind him" - an hour after the prologue had already staged exactly that. It now says which kind of arrival it
         // is and never uses the word, which is what the writer read as "arriving at the party".
         => alreadyInTheHouse
-            ? $"{name} comes into this room from elsewhere in the house during the beat: show the walk and the moment of "
-                + $"stepping in, not {name} already in place, and not {name} coming to the house again - they are already here."
+            ? $"{name} comes to where the others are from elsewhere in the house during the beat: show the walk and the "
+                + $"moment of arriving there, not {name} already in place, and not {name} coming to the house again - they "
+                + "are already here. The arrival may be a doorway, a turn, or a step out into the garden; the beat's own "
+                + "place is the destination, not necessarily a room."
             : $"{name} comes into this scene during the beat: show the approach and the moment of entering, not {name} "
                 + "already in place.";
 
@@ -2463,12 +3370,17 @@ public static class ContractBuilder
     /// <c>relocation</c>, added 2026-11-19). It names the destination and asks for the leaving as well as the arrival,
     /// because the relocation is a decision and a walk: a scene that opens with the pair already alone in another room
     /// has skipped the only part of the beat that shows the escalation choosing privacy.
+    /// <para>
+    /// 2026-12-08 (session a68df937 step 16): the origin is named as "where the previous page left them", not "where this
+    /// beat started". The beat's own place IS the destination (the brief prints it), so "where this beat started" read as
+    /// the destination and the writer opened the page already there â€” no leaving, no walk, no arrival.
+    /// </para>
     /// </summary>
     private static string RelocationClause(string name, string? place)
     {
         var where = string.IsNullOrWhiteSpace(place) ? "somewhere private" : place;
-        return $"{name} leaves where this beat started and goes to {where} during it: show the leaving, the walk and the "
-            + $"moment of arriving there, not a cut to a new place.";
+        return $"{name} leaves where the previous page left them and goes to {where} during it: show the leaving, the walk "
+            + $"and the moment of arriving there, not a cut to a new place.";
     }
 
     /// <summary>
@@ -2493,7 +3405,7 @@ public static class ContractBuilder
     /// <para>
     /// <b>Pairs.</b> One clause per participant pair the beat's own <c>intimacy-step</c> effects name (see
     /// <see cref="GroupSceneRules.Pairs"/>). A group beat that stages no pair contact (a beat about watching, a beat
-    /// about deciding) gets no pair clauses — the absence is a declaration, not a gap.
+    /// about deciding) gets no pair clauses â€” the absence is a declaration, not a gap.
     /// </para>
     /// <para>
     /// <b>Participant boundaries.</b> The step's applicable rules (<see cref="ContractRequest.BoundaryRuleIds"/>, whose
@@ -2634,7 +3546,7 @@ public static class ContractBuilder
         return sameSex ? sameOthers : oppositeOthers;
     }
 
-    /// <summary>"A", "A and B", "A, B and C" — one place, so the group clause and the tests read the same names.</summary>
+    /// <summary>"A", "A and B", "A, B and C" â€” one place, so the group clause and the tests read the same names.</summary>
     private static string JoinNames(IReadOnlyList<string> names)
     {
         if (names.Count == 1)

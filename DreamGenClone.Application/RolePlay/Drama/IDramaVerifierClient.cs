@@ -1,4 +1,5 @@
 using DreamGenClone.Domain.RolePlay.Drama.Director;
+using DreamGenClone.Domain.RolePlay.Drama.State;
 using DreamGenClone.Domain.RolePlay.Drama.Verification;
 
 namespace DreamGenClone.Application.RolePlay.Drama;
@@ -28,7 +29,29 @@ public sealed record VerifierRequest(
     string StepId,
     IReadOnlyList<VerifierPosition> Positions,
     IReadOnlyList<ResolvedCheck> Checks,
-    VerifierScene? Scene = null);
+    VerifierScene? Scene = null,
+    /// <summary>
+    /// D-135 section 3.4: the garment state each present character is recorded wearing as this pass was written, folded
+    /// from the committed facts. The verifier uses it to judge <c>WardrobeContinuity</c> — a garment the prose names that
+    /// the character is not recorded wearing (<c>namedNotWorn</c>), or a state-of-dress regression
+    /// (<c>wardrobeStateRegression</c>). Empty/null means no garment state is recorded, so the class has nothing to judge.
+    /// </summary>
+    IReadOnlyList<WornGarment>? Wardrobe = null,
+    /// <summary>
+    /// D-307 (2026-12-11): the previous page's tail, so the model can judge a rewind (a page that re-opens a moment the
+    /// previous page already closed) that the label scan cannot see. Null on the first page or a legacy caller.
+    /// </summary>
+    string? PreviousPage = null,
+    /// <summary>
+    /// D-307: each present agent's recorded place, so the verifier can compare the page's staged place with the state's.
+    /// Null when the caller has no placement to give (fixtures, legacy callers).
+    /// </summary>
+    IReadOnlyList<VerifierPlacement>? Placement = null,
+    /// <summary>D-307: the open act's label when the scene is mid-act, else null.</summary>
+    string? OpenAct = null);
+
+/// <summary>D-307 (2026-12-11): one agent's recorded place for the verifier's placement block.</summary>
+public sealed record VerifierPlacement(string AgentId, string Place);
 
 /// <summary>
 /// B-170 DATA-MODEL 8 / SLICE-S2 section 3: the verifier's violation list with evidence plus the journal-ready call

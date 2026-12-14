@@ -92,7 +92,6 @@ public static class JournalReplay
                 delta.ToStateDelta(),
                 step.StepIndex,
                 clockEnd,
-                delta.Arcs,
                 delta.Completion,
                 draws);
 

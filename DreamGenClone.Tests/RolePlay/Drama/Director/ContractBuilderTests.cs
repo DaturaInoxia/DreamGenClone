@@ -1,4 +1,4 @@
-﻿using DreamGenClone.Domain.RolePlay.Drama;
+using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
 using DreamGenClone.Domain.RolePlay.Drama.State;
@@ -754,6 +754,155 @@ public sealed class ContractBuilderTests
         }
     }
 
+    /// <summary>
+    /// 2026-12-08 (operator, session deabdb94): a scene-frame beat is world texture, not a teleport. The phone frame put
+    /// the husband on the road and the last-guest frame emptied a house the state still had him in; the next beat
+    /// contradicted both. Every frame beat carries the prohibition and the positive instruction.
+    /// </summary>
+    [Fact]
+    public void Build_ASceneFrameBeat_CarriesTheNoTeleportClause()
+    {
+        var storylet = DramaFixtures.MakeStorylet(
+            "frame.window.shrinks.phone",
+            initiatorRole: null,
+            world: true,
+            tags: ["content:frame", "agenda:frame"],
+            roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)]);
+
+        var contract = Build(storylet).Positions[0].Contract;
+
+        Assert.Contains(ContractBuilder.FrameContinuityProhibition, contract.MustNot);
+        Assert.Contains(ContractBuilder.FrameContinuityClause, contract.MustInclude);
+    }
+
+    [Fact]
+    public void Build_AnOrdinaryBeat_DoesNotCarryTheFrameNoTeleportClause()
+    {
+        var storylet = DramaFixtures.MakeStorylet(
+            "ladder.1c",
+            roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)]);
+
+        var contract = Build(storylet).Positions[0].Contract;
+
+        Assert.DoesNotContain(ContractBuilder.FrameContinuityProhibition, contract.MustNot);
+        Assert.DoesNotContain(ContractBuilder.FrameContinuityClause, contract.MustInclude);
+    }
+
+    /// <summary>
+    /// 2026-12-08 (operator): the facade is an encounter in the household's presence, and its beats may not retreat to a
+    /// private room (D-236's no-force rule is about the act, not about walking the pair out of the facade).
+    /// </summary>
+    [Fact]
+    public void Build_AFacadeSceneBeat_ForbidsRetreatingToAPrivateRoom()
+    {
+        var storylet = DramaFixtures.MakeStorylet(
+            "om.flirt",
+            roles:
+            [
+                DramaFixtures.Role("wife"),
+                DramaFixtures.Role("other", order: 1),
+                DramaFixtures.Role("husband", order: 2),
+            ]);
+
+        var contract = Build(storylet, brief: FacadeBrief()).Positions[0].Contract;
+
+        Assert.Contains(ContractBuilder.FacadeSharedSpaceProhibition, contract.MustNot);
+    }
+
+    [Fact]
+    public void Build_APrivateSceneBeat_DoesNotCarryTheFacadeProhibition()
+    {
+        var storylet = DramaFixtures.MakeStorylet(
+            "act.gaze",
+            roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)]);
+
+        var contract = Build(storylet, brief: FacadeBrief(privateScene: true)).Positions[0].Contract;
+
+        Assert.DoesNotContain(ContractBuilder.FacadeSharedSpaceProhibition, contract.MustNot);
+    }
+
+    private static SceneBrief FacadeBrief(bool privateScene = false)
+    {
+        var setup = DramaFixtures.Setup();
+        var place = setup.Locations[0];
+        var environment = setup.Environments![0];
+        var pacing = DramaFixtures.PacingBudgets().First(budget => budget.Id == "pacing.normal").Payload;
+        return SceneBriefBuilder.Build(new SceneFrame(
+            setup,
+            place,
+            environment,
+            pacing,
+            [],
+            ["becky", "dean"],
+            [],
+            HasOpenScene: false,
+            SceneNumber: 0,
+            BeatsCommittedInScene: 0,
+            Rung: 2,
+            CoverKind: null,
+            PairConcealed: false,
+            Situation: privateScene
+                ? new ActSituation(ActSituationKind.Private, 3, true, 67)
+                : new ActSituation(ActSituationKind.Facade, 2, true, 0),
+            FinishMoves:
+            [
+                new FinishMove("finish-locations", "On Thighs", ["manual", "grinding"], "nothing", 1, false, "him", null, null),
+            ]));
+    }
+
+    /// <summary>
+    /// 2026-12-10 (session 6b17084d step 11): the husband's concealed-watcher beat says "He gets himself out of their
+    /// sight..." and never names the bound husband, so a present background guest (Marcus) took the watch and Ken was
+    /// sent to the hall. The husband's position now names him before the generic sentence and forbids the substitute;
+    /// the wife's position does not carry the naming clause (she does not know he is watching).
+    /// </summary>
+    [Fact]
+    public void AHusbandWatcher_NamesTheBoundHusband_AndForbidsABackgroundSubstitute()
+    {
+        var storylet = DramaFixtures.MakeStorylet(
+            "conceal.watcher.take.reluctant",
+            initiatorRole: "husband",
+            tags: ["agenda:watchful", "content:concealment"],
+            roles:
+            [
+                DramaFixtures.Role("husband"),
+                DramaFixtures.Role("wife", order: 1),
+                DramaFixtures.Role("other", order: 2),
+            ],
+            contract: new StoryletContract(
+                ["He gets himself out of their sight without either of them noticing."],
+                [],
+                "stop once he is hidden",
+                []));
+
+        var positions = Build(
+            storylet,
+            agentNames: new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["ken"] = "Ken",
+                ["becky"] = "Becky",
+                ["dean"] = "Dean",
+            }).Positions;
+
+        var husband = positions.Single(position => position.AgentId == "ken");
+        Assert.Contains(
+            husband.Contract.MustInclude,
+            clause => clause.Contains("Ken is the watcher", StringComparison.Ordinal));
+        Assert.Contains(
+            husband.Contract.MustInclude,
+            clause => clause.Contains(
+                "He gets himself out of their sight without either of them noticing.",
+                StringComparison.Ordinal));
+        Assert.Contains(
+            husband.Contract.MustNot,
+            clause => clause.Contains("background guest", StringComparison.Ordinal));
+
+        var wife = positions.Single(position => position.AgentId == "becky");
+        Assert.DoesNotContain(
+            wife.Contract.MustInclude,
+            clause => clause.Contains("Ken is the watcher", StringComparison.Ordinal));
+    }
+
     private static ContractSet Build(
         StoryletEntry storylet,
         IReadOnlyList<ResolvedCheck>? checks = null,
@@ -762,7 +911,8 @@ public sealed class ContractBuilderTests
         IReadOnlyList<string>? boundaryRuleIds = null,
         IReadOnlyDictionary<string, string>? agentNames = null,
         IReadOnlyList<string>? arrived = null,
-        IReadOnlyCollection<string>? alreadyInTheHouse = null)
+        IReadOnlyCollection<string>? alreadyInTheHouse = null,
+        SceneBrief? brief = null)
         => ContractBuilder.Build(new ContractRequest(
             storylet,
             Bindings,
@@ -776,5 +926,6 @@ public sealed class ContractBuilderTests
             agentNames,
             null,
             arrived,
-            AlreadyInTheHouseAgentIds: alreadyInTheHouse));
+            AlreadyInTheHouseAgentIds: alreadyInTheHouse,
+            Brief: brief));
 }

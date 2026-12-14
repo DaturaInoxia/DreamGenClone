@@ -6,7 +6,7 @@ title: Look away on purpose, and be glad to
 ---
 
 ## Description
-The husband deliberately does not see, the eager register (`facilitated what=look-away mode=suggested`): his compersion and the marriage's love are the reason — same beat, same gate, same band as the base look-away.
+The husband deliberately does not see, the eager register (`facilitated what=look-away mode=suggested`): his compersion and the marriage's love are the reason â€” same beat, same gate, same band as the base look-away.
 
 ## Source
 - generated: HUSBAND-DISPOSITION (2026-11-21 facilitate.look-away.eager)

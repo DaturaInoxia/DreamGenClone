@@ -16,6 +16,11 @@ namespace DreamGenClone.Domain.RolePlay.Drama.Rendering;
 /// that produced it).
 /// </para>
 /// <para>
+/// D-192 (2026-12-05): <see cref="Summary"/> is the close call's output, and it is a RECAP, not the story. The story is
+/// the scene and the positions; the summary is rendered as its own actor line after them. It is stored here so the
+/// journal holds the whole step, but it is never appended to the narrative passage.
+/// </para>
+/// <para>
 /// <see cref="PositionProse.Public"/> exists only when a position's public text is its OWN: an operator position's input
 /// (ARCHITECTURE-V2 12.3: operator text is public by default) or a position's own render public when the scene render
 /// produced no text. An engine position whose public is the shared scene carries no <c>public</c> at all, so nothing that
@@ -26,7 +31,7 @@ namespace DreamGenClone.Domain.RolePlay.Drama.Rendering;
 public sealed record StepProse(
     string Scene,
     IReadOnlyList<PositionProse> Positions,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Close)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Summary)
 {
     /// <summary>
     /// The diagnostic a malformed payload read fails with. DATA-MODEL 12: <c>DRAMA-CFG-002</c> is "required field missing
@@ -35,7 +40,7 @@ public sealed record StepProse(
     public const string MalformedCode = "DRAMA-CFG-002";
 
     /// <summary>
-    /// Builds the payload from the step's accepted position records and its reader close. <paramref name="scene"/> is the
+    /// Builds the payload from the step's accepted position records and its summary. <paramref name="scene"/> is the
     /// shared scene public the render pass produced (empty when that render did not parse); <paramref name="planPositions"/>
     /// are the step plan's positions, which tell an operator position (whose public is its own text) from an engine
     /// position (whose public is the shared scene).
@@ -44,7 +49,7 @@ public sealed record StepProse(
         string scene,
         IReadOnlyList<PositionPlan> planPositions,
         IReadOnlyList<RenderRecord> renders,
-        string? close)
+        string? summary)
     {
         ArgumentNullException.ThrowIfNull(scene);
         ArgumentNullException.ThrowIfNull(planPositions);
@@ -58,12 +63,11 @@ public sealed record StepProse(
                 + "rendered a position.");
         }
 
-        if (close is not null && string.IsNullOrWhiteSpace(close))
+        if (summary is not null && string.IsNullOrWhiteSpace(summary))
         {
             throw new DramaConfigurationException(
                 MalformedCode,
-                "A step prose payload's close cannot be empty; a close that exists carries the reader's closing "
-                + "paragraph (DATA-MODEL 9.2).");
+                "A step prose payload's summary cannot be empty; a summary that exists carries the recap of the beat.");
         }
 
         var positions = new List<PositionProse>(renders.Count);
@@ -105,10 +109,10 @@ public sealed record StepProse(
             positions.Add(new PositionProse(render.AgentId, ownPublic, render.Covert, render.Private, render.CallIds));
         }
 
-        return new StepProse(scene, positions, close);
+        return new StepProse(scene, positions, summary);
     }
 
-    /// <summary>The payload as it is journaled: camelCase, no indentation, null public/close omitted (DATA-MODEL 0).</summary>
+    /// <summary>The payload as it is journaled: camelCase, no indentation, null public/summary omitted (DATA-MODEL 0).</summary>
     public string ToJson() => JsonSerializer.Serialize(this, DramaJson.Options);
 
     /// <summary>
@@ -211,8 +215,11 @@ public sealed record StepProse(
             positions.Add(new PositionProse(agentId, ownPublic, covert, privateText, callIds));
         }
 
-        var close = OptionalNonBlankString(root, "close", context);
-        return new StepProse(scene, positions, close);
+        // D-192 (2026-12-05): new rows write `summary`; a row written before the rename carries `close`. The old close
+        // was the narrative's final paragraph, so reading it as the summary is the honest upgrade for existing sessions.
+        var summary = OptionalNonBlankString(root, "summary", context)
+            ?? OptionalNonBlankString(root, "close", context);
+        return new StepProse(scene, positions, summary);
     }
 
     /// <summary>
@@ -273,9 +280,11 @@ public sealed record StepProse(
             positions.Add(new PositionProse(agentId, ownPublic, covert, privateText, callIds));
         }
 
-        // The old writer serialized a null close as JSON null, so a legacy null means "no close" here.
-        var close = OptionalNullableString(root, "close", context);
-        return new StepProse(scene, positions, close);
+        // The old writer serialized a null close as JSON null, so a legacy null means "no summary" here. A current
+        // payload may also carry `summary`; it wins over the legacy `close` when both exist.
+        var summary = OptionalNullableString(root, "close", context)
+            ?? OptionalNonBlankString(root, "summary", context);
+        return new StepProse(scene, positions, summary);
     }
 
     private static IReadOnlyList<CovertSegment> ParseCovert(JsonElement position, string context)
@@ -379,7 +388,7 @@ public sealed record StepProse(
 
     /// <summary>
     /// A present string value, with JSON <c>null</c> treated as absent. Only the legacy reader accepts null: the old
-    /// writer serialized a null close as <c>"close": null</c>, while the scene-once writer omits a null close.
+    /// writer serialized a null close as <c>"close": null</c>, while the scene-once writer omits a null summary.
     /// </summary>
     private static string? OptionalNullableString(JsonElement element, string property, string context)
     {

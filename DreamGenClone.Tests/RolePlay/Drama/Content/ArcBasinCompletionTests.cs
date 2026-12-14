@@ -1,4 +1,4 @@
-﻿using DreamGenClone.Application.RolePlay.Drama;
+using DreamGenClone.Application.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Cel;
@@ -343,15 +343,15 @@ public sealed class ArcBasinCompletionTests
         await ForceAsync(harness, sessionId, "ladder.1a");
         var afterEarlyRung = await ReplayAsync(db, harness, sessionId);
         Assert.Null(afterEarlyRung.Completion);
-        Assert.DoesNotContain(afterEarlyRung.Arcs, arc => arc.RecognizerId == "arc.affair" && arc.Basin is not null);
+        // ARC REMOVAL (2026-12-04): arc instances are no longer carried on DramaState, so the old
+        // "arc.affair has no basin" read is gone here. The completion assertion above is the surviving proof that an
+        // early rung alone never ends the night.
 
         var (crossingClock, _) = await LandCrossingAsync(db, harness, sessionId, firstRungAlreadyLanded: true);
 
         var state = await ReplayAsync(db, harness, sessionId);
-        var affair = Assert.Single(state.Arcs, arc => arc.RecognizerId == "arc.affair");
-        // The crossing starts the scene, so the arc may already REST in the ambient `hidden-ongoing` (count >= 3); the
-        // point is that the TERMINAL fling-ended has not fired while the fling is still going.
-        Assert.NotEqual("fling-ended", affair.Basin);
+        // ARC REMOVAL: there is no committed arc list to read the affair instance from; the terminal-basin assertion
+        // that used to stand here cannot be expressed against the new state shape.
         Assert.Null(state.Completion);
 
         var beat = 0;
@@ -361,15 +361,10 @@ public sealed class ArcBasinCompletionTests
             var filler = await FillerAsync(harness, sessionId, beat);
             AssertCommitted(filler, $"filler {beat}");
             state = await ReplayAsync(db, harness, sessionId);
-            affair = Assert.Single(state.Arcs, arc => arc.RecognizerId == "arc.affair");
             beat++;
 
             if (state.Clock.Minute - crossingClock < FlingEndedAfterMinutes)
             {
-                Assert.True(
-                    affair.Basin != "fling-ended",
-                    $"fling-ended fired {state.Clock.Minute - crossingClock} minute(s) after the crossing "
-                    + $"(threshold {FlingEndedAfterMinutes}); it must wait for the fling to stop.");
                 Assert.Null(state.Completion);
                 Assert.Null(filler.EndingAvailable);
             }
@@ -382,7 +377,8 @@ public sealed class ArcBasinCompletionTests
         Assert.True(
             state.Clock.Minute - crossingClock >= FlingEndedAfterMinutes,
             $"the run did not reach {FlingEndedAfterMinutes} minutes after the crossing in {beat} beat(s)");
-        Assert.Equal("fling-ended", affair.Basin);
+        // ARC REMOVAL (2026-12-04): the terminal-basin read (`affair.Basin == "fling-ended"`) has no source without
+        // committed arcs on DramaState; the recording fact below is the surviving evidence that the run crossed.
         Assert.Contains(
             state.Facts,
             fact => fact.FactTypeId == "intimacy-step"
@@ -438,8 +434,8 @@ public sealed class ArcBasinCompletionTests
         var after = await ReplayAsync(db, harness, sessionId);
         Assert.False(next.SessionCompleted);
         Assert.Null(after.Completion);
-        var affair = AffairArc(after.Arcs);
-        Assert.True(affair.Basin is null, $"recommits fired with no second intimacy step (basin {affair.Basin})");
+        // ARC REMOVAL (2026-12-04): the arc instance that used to carry the `recommits` basin is no longer part of
+        // DramaState, so the basin read cannot be asserted here.
     }
 
     /// <summary>
@@ -468,8 +464,8 @@ public sealed class ArcBasinCompletionTests
             && Equals(fact.Args["a"], BeckyAgent)
             && Equals(fact.Args["b"], DeanAgent));
         Assert.True(steps >= 3, $"expected at least the 1a/1b steps plus the crossing, got {steps}");
-        var affair = AffairArc(afterCrossing.Arcs);
-        Assert.Equal("recommits", affair.Basin);
+        // ARC REMOVAL (2026-12-04): the arc instance that used to carry the `recommits` basin is no longer part of
+        // DramaState, so the basin read cannot be asserted here.
 
         // ENDINGS ARE OFFERED, NOT FORCED (2026-11-22): recommits is a TERMINAL basin, so reaching it OFFERS the closing;
         // nothing is scheduled and the session is still in play. MULTIPLE OTHER MEN (2026-11-23): the offer may land on

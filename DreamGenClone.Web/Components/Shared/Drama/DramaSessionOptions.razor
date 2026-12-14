@@ -27,6 +27,7 @@
 @inject IScenarioService Scenarios
 @inject ISceneAssetService Assets
 @inject ICharacterProfileService Profiles
+@inject ICharacterWardrobeReadinessResolver WardrobeReadiness
 @inject NavigationManager Navigation
 
 <div class="drama-session-options">
@@ -723,10 +724,16 @@
             // once here and snapshotted, so neither engine has to guess from a generated dimension.
             var withVoyeurFlags = await DramaCastVoyeurResolver.ResolveAsync(
                 scenario, baseSetup, Profiles, CancellationToken.None);
+            // D-135 section 3.2: pin each character's wardrobe catalogue (every linked garment, with its authored prose
+            // and hints) before the location projection, so the setup the prompts, the genesis review and the studio read
+            // carries the wardrobe this session was accepted with. Without this step the cast has no catalogue, genesis
+            // records no outfit, and the session's clothing state starts empty.
+            var withWardrobe = await DramaWardrobeResolver.ResolveCatalogueAsync(
+                withVoyeurFlags, WardrobeReadiness, CancellationToken.None);
             // Every scenario's places come from its linked Asset Manager nodes. This is not a per-scenario opt-in:
             // the scenario's location list is the world, and the assets are the canonical place records.
             var resolvedSetup = await DramaLocationsProjector.ProjectAsync(
-                scenario, withVoyeurFlags, Assets, CancellationToken.None);
+                scenario, withWardrobe, Assets, CancellationToken.None);
             var resolvedSetupJson = JsonSerializer.Serialize(resolvedSetup, DramaJson.Options);
 
             var result = await DramaSessionCreation.CreateAsync(

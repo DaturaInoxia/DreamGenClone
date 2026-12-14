@@ -13,12 +13,12 @@ namespace DreamGenClone.Domain.RolePlay.Drama.Director;
 /// and clamps the result (see <see cref="ThemeIgnition.Probability"/>).
 /// </para>
 /// <para>
-/// <b>Every family is final.</b> THEME-MODEL MIGRATION (2026-11-24): the table holds exactly the model's NINE themes, one
-/// formula each, and none is a provisional placeholder: 1 Exhibitionism, 2 Under his nose, 3 The Affair, 4 The Fling,
-/// 5 Awakening, 6 Stag, 7 Cuckold, 8 Competition, 9 The Collection. The three legacy families that were never themes have
-/// no formula at all — <c>brief-disappearance</c> is a mode of 2, <c>public-discovery</c> is the branch, and
-/// <c>public-facade-exhibition</c> was the deleted combo — so the pool is every bundle, and a family absent from the
-/// session's tendency list is still tested (the empty list changes the probability by the small nudge only).
+/// <b>Every family is final.</b> THEME-MODEL MIGRATION (2026-11-24) held the model's NINE themes; the operator ruling of
+/// 2026-12-06 restores <c>brief-disappearance</c> as its own theme (the private-space rendezvous), so the table holds the
+/// model's NINE plus that family. The two legacy families that were never themes have no formula at all —
+/// <c>public-discovery</c> is the branch and <c>public-facade-exhibition</c> was the deleted combo — so the pool is every
+/// bundle, and a family absent from the session's tendency list is still tested (the empty list changes the probability
+/// by the small nudge only).
 /// </para>
 /// </summary>
 /// <param name="Family">The <c>theme:&lt;family&gt;</c> family the formula belongs to.</param>
@@ -145,6 +145,21 @@ public static class SparkFormulas
             Note: "THEME-MODEL theme 2, complete: her nerve (boundaryFirmness inverted) / thrill / appetite for danger "
                 + "(riskTolerance) x his presence without attention (attentiveness inverted while present).",
             Prior: 0.70m),
+
+        // Brief disappearance (operator ruling 2026-12-06): its own theme — the private-space rendezvous. The couple
+        // slips away from the party to a private room while the husband stays at the party; the acts are the slip-away,
+        // the return, the lie and the mark. Wife = nerve/thrill/manipulativeness (the legacy brief-disappearance formula);
+        // husband = presence and inattention (a party he is not watching).
+        new(
+            "brief-disappearance",
+            "clamp(0.45 * (100 - agent(wife).disposition.boundaryFirmness) / 100"
+            + " + 0.30 * agent(wife).affect.thrill / 100"
+            + " + 0.25 * agent(wife).disposition.manipulativeness / 100, 0, 1)",
+            "(present(husband) ? clamp(0.25 + 0.75 * (1 - agent(husband).disposition.attentiveness / 100), 0, 1) : 0)",
+            Provisional: false,
+            Note: "Brief disappearance (the private-space rendezvous): her nerve / thrill / manipulativeness x his "
+                + "presence and inattention (the party, not the room).",
+            Prior: 1.00m),
 
         // THEME-MODEL theme 3: The Affair. Wife = appetite + willingness to lie, and the habit of it; husband = his
         // absence or his inattention, and his suspicion if it grows. AUDITED AND FINAL (THE AFFAIR, 2026-11-23).

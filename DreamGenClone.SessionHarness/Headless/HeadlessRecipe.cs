@@ -279,7 +279,6 @@ public static class HeadlessRecipeLoader
                 fact.EvidenceSpan));
         }
 
-        var arcs = new List<ArcInstance>(recipe.State.Arcs);
 
         return new DramaState(
             recipe.SessionId,
@@ -291,7 +290,6 @@ public static class HeadlessRecipeLoader
             reasons,
             beliefs,
             facts,
-            arcs,
             cooldowns,
             new SortedDictionary<string, long>(StringComparer.Ordinal),
             recipe.State.Arrangement,

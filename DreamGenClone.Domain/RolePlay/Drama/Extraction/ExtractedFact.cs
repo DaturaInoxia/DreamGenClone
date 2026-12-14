@@ -35,6 +35,9 @@ public static class FactProvenance
 
     /// <summary>A fact an operator-supplied position originated (ARCHITECTURE-V2 A-29).</summary>
     public const string Operator = "Operator";
+
+    /// <summary>D-135: a fact the accepted genesis seed wrote at step 0 (the character's starting wardrobe).</summary>
+    public const string Genesis = "Genesis";
 }
 
 /// <summary>One extraction position: the rendered agent, the provenance its facts carry, and its rendered text.</summary>
@@ -403,6 +406,19 @@ public static class ExtractionOutputParser
                         var resolution = LocationVocabulary.Resolve(value, context.Locations);
                         args[property.Name] = resolution.Resolved ? resolution.LocationId! : value;
                         break;
+                    }
+
+                    if (declared.Type == FactArgType.Tag
+                        && declared.Values is { Count: > 0 }
+                        && !declared.Values.Contains(value!, StringComparer.Ordinal))
+                    {
+                        // B1b (D-161, 2026-12-02): a Tag with an authored set rejects anything outside it, so a bad claim
+                        // is DISCARDED with a named reason instead of reaching the commit and throwing mid-step. The
+                        // documented intention horizons were once free text and the extractor wrote "tonight" and "now".
+                        errors.Add(
+                            $"facts[{index}].args.{property.Name} of fact type '{factTypeId}' (source: {source}) must be "
+                            + $"one of {string.Join(", ", declared.Values)}; got '{value}'.");
+                        continue;
                     }
 
                     args[property.Name] = value;

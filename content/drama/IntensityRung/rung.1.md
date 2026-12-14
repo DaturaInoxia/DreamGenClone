@@ -6,7 +6,7 @@ title: Emotional
 ---
 
 ## Description
-Prioritize emotional intimacy expressed through tender gestures, lingering eye contact, and moments of vulnerability. Physical expressions remain chaste but meaningful—touches on the arm, hand-holding, closeness. Let connection build through shared experiences. Keep physical escalation minimal; focus on the emotional bond and relational depth.
+Prioritize emotional intimacy expressed through tender gestures, lingering eye contact, and moments of vulnerability. Physical expressions remain chaste but meaningfulâ€”touches on the arm, hand-holding, closeness. Let connection build through shared experiences. Keep physical escalation minimal; focus on the emotional bond and relational depth.
 
 ## Source
 - legacy: ToneProfiles#a441720bf98d49d5b599aa460114a8f6 (rung 1)

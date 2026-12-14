@@ -331,7 +331,6 @@ public static class HeadlessSimulator
                         new StateDelta(drift.DimensionUpdates, [], [], [], [], []),
                         state.StepIndex,
                         clockEnd,
-                        state.Arcs,
                         state.Completion,
                         []);
                     view = new StateCelView(state, config.Settings, config.LocationPrivacy, window);
@@ -378,8 +377,7 @@ public static class HeadlessSimulator
                 // the headless run ignites, releases and decays exactly as the real orchestrator does. THEME-ARC adds the
                 // committed arcs, which is what paces theme life now. LIVENESS adds the dud deadline and the running
                 // counters, which this loop carries forward from the previous beat's report.
-                ThemeIgnition.Read(state.Facts, stepIndex, state.Arcs) with { Counters = themeCounters },
-                state.Arcs,
+                ThemeIgnition.Read(state.Facts, stepIndex, []) with { Counters = themeCounters },
                 threadState,
                 liveArenas));
 
@@ -553,7 +551,7 @@ public static class HeadlessSimulator
                 }
             }
 
-            var basinKeys = CompletionCheck.BasinKeys(commit.State.Arcs);
+            var basinKeys = CompletionCheck.BasinKeys([]);
             foreach (var basin in basinKeys)
             {
                 basinsReached.Add(basin);

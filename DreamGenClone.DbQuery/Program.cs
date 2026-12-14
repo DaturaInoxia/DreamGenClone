@@ -1,4 +1,4 @@
-using DreamGenClone.DbQuery;
+﻿using DreamGenClone.DbQuery;
 using DreamGenClone.Domain.ModelManager;
 using DreamGenClone.Domain.RolePlay;
 using Microsoft.Data.Sqlite;
@@ -24,7 +24,7 @@ if (!File.Exists(databasePath))
 // connection level, not merely by convention.
 var rekeyApplies = string.Equals(commandName, "b127-identity-rekey", StringComparison.Ordinal)
     && args.Skip(1).Any(argument => string.Equals(argument, "apply", StringComparison.OrdinalIgnoreCase));
-var connectionMode = rekeyApplies || commandName is "provider-endpoint-update" or "provider-split-model" or "provider-timeout-update" or "provider-api-key-update" or "b100-analyzer-configure" or "b100-analyzer-openrouter-configure" or "biglust-image-configure" or "b137-krea2-configure" or "h3-video-configure" or "qwen21-lora-catalog-configure" or "qwen21-uncensored-configure" or "qwen21-envelope-configure" or "image-editor-family-configure" or "qwen-edit-serverless-configure" or "qwen-edit-local-aio-configure" or "qwen-edit-local-aio-lora-configure" or "qwen-edit-remix-aio-configure" or "qwen-edit-remix-aio-lora-configure" or "api-image-configure" or "api-image-catalog" or "turn-membership-reconcile" or "b100-settle-plan" or "scene-asset-retag" or "set-identity-strength" or "character-figure-update" or "body-axes-migrate" or "local-comfyui-configure" or "modelmanager-import" or "import-layout" or "sql" or "drama-seed" or "drama-rebuild-projections" or "drama-location-affordances" ? "ReadWrite" : "ReadOnly";
+var connectionMode = rekeyApplies || commandName is "provider-endpoint-update" or "provider-split-model" or "provider-timeout-update" or "provider-api-key-update" or "b100-analyzer-configure" or "b100-analyzer-openrouter-configure" or "biglust-image-configure" or "b137-krea2-configure" or "h3-video-configure" or "qwen21-lora-catalog-configure" or "qwen21-uncensored-configure" or "qwen21-envelope-configure" or "image-editor-family-configure" or "qwen-edit-serverless-configure" or "qwen-edit-local-aio-configure" or "qwen-edit-local-aio-lora-configure" or "qwen-edit-remix-aio-configure" or "qwen-edit-remix-aio-lora-configure" or "api-image-configure" or "api-image-catalog" or "turn-membership-reconcile" or "b100-settle-plan" or "scene-asset-retag" or "set-identity-strength" or "character-figure-update" or "body-axes-migrate" or "local-comfyui-configure" or "modelmanager-import" or "import-layout" or "sql" or "drama-seed" or "drama-rebuild-projections" or "drama-location-affordances" or "drama-garment-hints" or "drama-room-graph" or "drama-encounter-risk" ? "ReadWrite" : "ReadOnly";
 await using var connection = new SqliteConnection($"Data Source={databasePath};Mode={connectionMode}");
 await connection.OpenAsync();
 
@@ -151,6 +151,21 @@ try
         // Drama place). Read-write; idempotent; one transaction. Sub-rooms without authored values inherit their
         // nearest complete ancestor; the projection itself never defaults.
         "drama-location-affordances" => await DramaLocationAffordances.RunAsync(connection),
+        // D-239 (2026-12-08): applies the authored room graphs (cover zones, vantages, sightlines) to the location asset
+        // rows. Read-write; idempotent; one transaction; a timestamped backup first.
+        "drama-room-graph" => await DramaRoomGraph.RunAsync(
+            connection,
+            args.ElementAtOrDefault(1),
+            args.Contains("--force", StringComparer.OrdinalIgnoreCase)),
+        // D-263 (2026-12-08): applies the authored encounter-risk values (the cost of the pair being found there) to the
+        // location asset rows. Read-write; idempotent; one transaction; a timestamped backup first.
+        "drama-encounter-risk" => await DramaEncounterRisk.RunAsync(
+            connection,
+            args.ElementAtOrDefault(1),
+            args.Contains("--force", StringComparer.OrdinalIgnoreCase)),
+        // D-135 (2026-12-03): the one-time authoring pass for the shipped places' garment hints (hot tub, beach, beach
+        // changing rooms). Idempotent; never overwrites an operator edit; a timestamped backup is taken first.
+        "drama-garment-hints" => await DramaGarmentHints.RunAsync(connection),
         // B-170 T-S2-40: journal inspection and rebuild. drama-replay exits non-zero on DRAMA-JRN-001;
         // drama-rebuild-projections is the only read-write command of the four.
         "drama-steps" => await DramaJournalCommands.RunStepsAsync(
@@ -2049,7 +2064,7 @@ static async Task<int> ConfigureQwen21LoraCatalogAsync(SqliteConnection connecti
             + "many cases loses against the base model, including identity preservation' and 'I can't really recommend "
             + "it'. Civitai allowCommercialUse is EMPTY - no commercial rights granted. Disabled so the picker never "
             + "offers it; a future one-shot de-mosaic repair pass is the only reason the row survives."),
-        ("qwen21-lora-natural-skin-detail", "NaturalSkinDetail-V1（Qwen image 2.1）.safetensors", "Natural skin detail V1 (2.1)", "Style", 0.6, true,
+        ("qwen21-lora-natural-skin-detail", "NaturalSkinDetail-V1ï¼ˆQwen image 2.1ï¼‰.safetensors", "Natural skin detail V1 (2.1)", "Style", 0.6, true,
             "Civitai 3041676 / version 3457355 (NGC_2237_). Author's own numbers: 'Recommended strength: 0.6', "
             + "'Optimal range: 0.5-0.75'. Targets the opposite failure from the detail pumps: the 'AI face / AI skin' "
             + "plastic look, so it belongs on close-ups rather than wide shots, and above ~0.75 it starts flattening "
@@ -2213,7 +2228,7 @@ static async Task<int> ConfigureLocalComfyUiAsync(SqliteConnection connection, s
             (string?)"ponyrealism-ipadapter-proof-2026-09-08"),
         ("flux1-dev-fp8.safetensors", "FLUX.1-dev fp8 (Local ComfyUI)", 4, 4, true,
             "Local FLUX.1-dev fp8 checkpoint on WOOD-GAME-MAIN ComfyUI (Flux / FluxNaturalLanguage). "
-            + "Additive image model — NOT the RolePlaySceneImage default.",
+            + "Additive image model â€” NOT the RolePlaySceneImage default.",
             (string?)null),
     };
 
@@ -2925,7 +2940,7 @@ static async Task<int> SetIdentityStrengthAsync(
 
 /// <summary>
 /// Updates a scenario character's body-figure fields (BustSize, ButtSize) inside the
-/// scenario's nested PayloadJson. Targeted, validated, transactional — fails with no changes if the
+/// scenario's nested PayloadJson. Targeted, validated, transactional â€” fails with no changes if the
 /// scenario or character is missing. Keeps the legacy BustMeasurement alias in sync so it cannot
 /// clobber the canonical value on the next deserialization.
 /// </summary>
@@ -2999,7 +3014,7 @@ static async Task<int> UpdateCharacterFigureAsync(
 /// <summary>
 /// One-time migration: maps the retired scenario-character <c>BodyType</c> value onto the body axes that replaced
 /// it. <c>BodyType</c> conflated frame, fat and muscle into one list, so each legacy value is mapped to the axis it
-/// actually described. Idempotent — a character that no longer carries <c>BodyType</c> is left alone. An
+/// actually described. Idempotent â€” a character that no longer carries <c>BodyType</c> is left alone. An
 /// unrecognised value aborts the whole run with no changes: never a guessed default (repo no-fallback rule).
 /// </summary>
 static async Task<int> MigrateBodyAxesAsync(SqliteConnection connection)
@@ -3611,7 +3626,7 @@ static bool IsReadStatement(string sql)
         return token is "SELECT" or "WITH" or "PRAGMA" or "EXPLAIN" or "VALUES";
     }
 
-    return true; // empty or comment-only — treat as a no-op read
+    return true; // empty or comment-only â€” treat as a no-op read
 }
 
 static async Task<int> PrintQueryAsync(SqliteConnection connection, string sql)

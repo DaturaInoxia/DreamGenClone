@@ -1,4 +1,4 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 using DreamGenClone.Application.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.State;
@@ -333,7 +333,9 @@ public sealed class BeatChangesTheWorldTests
 
         // 2. The fact is arc.affair's first milestone, so an arc instance now exists - which is what makes an ending
         //    reachable at all, and what used to be impossible because no fact was ever written.
-        Assert.NotEmpty(state.Arcs);
+        // ARC REMOVAL (2026-12-04): arc instances are no longer carried on DramaState, so the arc-existence assertion
+        // that used to stand here cannot be expressed. The committed-fact assertion above is the surviving proof that
+        // the beat changed the world.
     }
 
     /// <summary>

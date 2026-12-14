@@ -2,14 +2,14 @@
 kind: ActSituation
 entryId: actsituation.open
 scope: Global
-title: Open — a public place, no cover, nobody else staged
+title: Open â€” a public place, no cover, nobody else staged
 ---
 
 ## Description
 The complement: a public or near-public place with no cover in force, no slip-away recorded and no husband in the scene,
 where two people are in each other's sight and everyone else's. Act budget 0 and no finish allowed, so contact only: a
 beat in this kind can be a look, a touch, a word, and cannot carry an act record or a finish. Last in precedence, which
-is what makes the four kinds exhaustive — no beat can be unclassified.
+is what makes the four kinds exhaustive â€” no beat can be unclassified.
 
 ## Source
 - generated: D-142 ACT-SITUATION (2026-11-29)

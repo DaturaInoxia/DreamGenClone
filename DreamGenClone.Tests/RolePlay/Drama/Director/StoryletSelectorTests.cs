@@ -12,6 +12,24 @@ namespace DreamGenClone.Tests.RolePlay.Drama.Director;
 
 public sealed class StoryletSelectorTests
 {
+    /// <summary>
+    /// Session <c>c165b7da</c> step 9 (2026-12-07): a PINNED beat with no scene location must fail by name, never with
+    /// the empty-string place the old <c>?? string.Empty</c> wrote. The verifier's <c>AgentPresence.ForState</c> then threw
+    /// an unhandled <see cref="ArgumentException"/> and killed the UI circuit instead of journaling a step failure.
+    /// </summary>
+    [Fact]
+    public void TrySelect_APinnedStoryletWithNoSceneLocation_FailsByName()
+    {
+        var storylet = DramaFixtures.MakeStorylet("wife.off-stage", roles: [DramaFixtures.Role("wife")]);
+        var cast = new[] { DramaFixtures.Agent("becky", "wife", location: null) };
+
+        var ex = Assert.Throws<DramaConfigurationException>(() =>
+            StoryletSelector.TrySelect(Request([storylet], cast, picked: "wife.off-stage")));
+
+        Assert.Equal("DRAMA-SEL-001", ex.Code);
+        Assert.Contains("wife.off-stage", ex.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Select_ReportsEveryCandidate_WithThePredicatesItFailed()
     {

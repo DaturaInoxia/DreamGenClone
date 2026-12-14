@@ -1,6 +1,6 @@
 # NEEDS A NIGHT — test matrix (hand to the implementer)
 
-Sixteen backlog items that **cannot be verified from the code or the pack**: each one needs a night run under a
+Seventeen backlog items that **cannot be verified from the code or the pack**: each one needs a night run under a
 specified condition, and a specific thing to look for. Hand this over as a test matrix, not as a list of fixes.
 
 **How to use it:** one night per row. Set the cast/state as the *Setup* column says, run the night, and record the
@@ -41,6 +41,7 @@ acceptance night is the first to carry it.
 | 14 | **D-116** invented wife | cast without a wife for the other man | the other man's backstory lines | no invented spouse; if he has one, genesis states it |
 | 15 | **D-021** close on prologue | any night | `DramaNarrativeClose` calls per beat | the prologue spends no close (if the ruling stands) |
 | 16 | **D-028** display attribution | display the husband cannot see | `noticed{a: husband}` and the prose | the fact means "he noticed", or it is not written |
+| 17 | **D-310 + D-311** the watchful husband behaves like an oblivious one | `husband.watchful` on the Party (pack `1.9.106`), the B6 run B with `husband.oblivious` on the same seed | run A: the eligibility of `discovery.someone-notices` (dims clear 45/45), `display.pretends` eligible on the first display with no `hides-knows`, and when `display.kneel` plays the `checks[]` branch (`lands` = saw and no sign, `falls-flat` = the explain-away) plus the `noticed`/`watched` facts; run B: the same beat's branch; then the divergence column | run A writes a `noticed` or `watched` fact where `b7ed8b7b` had none, and `display.kneel` resolves `lands` for run A and `falls-flat` for run B — `identical` is a failure of the calibration |
 
 ## Reporting format
 

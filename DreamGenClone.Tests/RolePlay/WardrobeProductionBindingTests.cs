@@ -180,9 +180,41 @@ public sealed class WardrobeProductionBindingTests
         Assert.True(wardrobe["assetId"] is null || wardrobe["assetId"]!.GetValue<string>() is null);
     }
 
+    [Fact]
+    public void Assembler_PrefersThePerBeatWornWardrobe_OverTheTurnLevelBinding()
+    {
+        var snapshot = SourceSnapshot(
+            wardrobeAssetId: "dress-1",
+            wornWardrobe: new Dictionary<string, string?>(StringComparer.Ordinal) { ["p0"] = "swimsuit-1" });
+        var assembled = SceneBeatProductionAssembler.Assemble(
+            snapshot, Structure(), Spoken(), Continuity());
+
+        var wardrobe = assembled["typedReferences"]!.AsArray()
+            .OfType<JsonObject>()
+            .Single(reference => string.Equals(reference["referenceKey"]!.GetValue<string>(), "wardrobe-p0", StringComparison.Ordinal));
+        Assert.Equal("swimsuit-1", wardrobe["assetId"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void Assembler_TreatsAnExplicitNullPerBeatEntryAsNothingBindable()
+    {
+        var snapshot = SourceSnapshot(
+            wardrobeAssetId: "dress-1",
+            wornWardrobe: new Dictionary<string, string?>(StringComparer.Ordinal) { ["p0"] = null });
+        var assembled = SceneBeatProductionAssembler.Assemble(
+            snapshot, Structure(), Spoken(), Continuity());
+
+        var wardrobe = assembled["typedReferences"]!.AsArray()
+            .OfType<JsonObject>()
+            .Single(reference => string.Equals(reference["referenceKey"]!.GetValue<string>(), "wardrobe-p0", StringComparison.Ordinal));
+        Assert.True(wardrobe["assetId"] is null || wardrobe["assetId"]!.GetValue<string>() is null);
+    }
+
     // ── Fixture ──────────────────────────────────────────────────────────────────────────
 
-    private static SceneBeatProductionSourceSnapshot SourceSnapshot(string? wardrobeAssetId) => new(
+    private static SceneBeatProductionSourceSnapshot SourceSnapshot(
+        string? wardrobeAssetId,
+        IReadOnlyDictionary<string, string?>? wornWardrobe = null) => new(
         1,
         "catalogue-1",
         1,
@@ -196,7 +228,8 @@ public sealed class WardrobeProductionBindingTests
             new SceneBeatCatalogueProfileSnapshot(
                 "p0", "character-1", "Becky", "Wife", "Female", "description", "appearance", "clothing",
                 false, "sha", wardrobeAssetId)
-        ]);
+        ],
+        wornWardrobe);
 
     private static JsonObject Structure() => new()
     {

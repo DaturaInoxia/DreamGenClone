@@ -204,6 +204,22 @@ public static class FrameBands
         _ => 32,
     };
 
+    /// <summary>
+    /// D-226 (2026-12-07, operator: "a 2 budget is meant to be a 'quickie' urgent ... a 6 or 8 budget may start at lower
+    /// rung have more slower progression"; "it short 2, medium 4, long 8"): the ACT budget the window permits. It is the
+    /// primary input for the act budget - the authored ActSituation budget is the fallback when no window resolves - and
+    /// it is what makes a brief a quickie and a long window a slow encounter. The acts themselves are still the state's
+    /// choice (D-226 retires the band gate with it); this only bounds how many act beats the encounter may play.
+    /// </summary>
+    public static int ActBudget(OpportunityBand band) => band switch
+    {
+        OpportunityBand.Brief => 2,
+        OpportunityBand.Some => 4,
+        OpportunityBand.Long => 8,
+        OpportunityBand.Open => 8,
+        _ => 8,
+    };
+
     // ── The cover vocabulary (8 kinds) and the lift each grants ─────────────────────────────────────────────
 
     /// <summary>
@@ -354,7 +370,23 @@ public static class FrameBands
         /// <summary><c>her</c>, <c>him</c> or <c>either</c> — who sets the rhythm in this position.</summary>
         string Control,
         /// <summary>The phrase a beat contract prints ("astride him, facing him").</summary>
-        string Hint);
+        string Hint,
+        /// <summary>
+        /// The intimacy CODES this position is honest for, when the family is too coarse to tell them apart. Null means
+        /// every code in <see cref="HostedActs"/>. D-293 (2026-12-10, session <c>b7ed8b7b</c> step 18): the oral family
+        /// (5a/5b/6a) is three different contacts, and the table used to stage a MUTUAL oral act (6a) in "Seated Braced"
+        /// — him in front of her, one mouth only — because the position merely listed the family "oral". The writer
+        /// followed the act's own body ("both of them on their sides"), the hard Staged: clause refused it for three
+        /// attempts and the step failed. 6a is only honest in the one mutual position; 5a (him on her) is one-way.
+        /// </summary>
+        IReadOnlyList<string>? HostedCodes = null,
+        /// <summary>
+        /// Whether this row is one of the pack's 25 finish positions. D-285 added "Seated Braced" for an ACT's own body
+        /// variant ("on her back or braced against him"); it is a staging position, not a finish move, so it is not in
+        /// the pack's <c>finish-positions</c> vocabulary. D-293 makes that exception explicit: the pin checks the 25
+        /// finish positions against the pack, and a staging-only row must carry <see cref="HostedCodes"/>.
+        /// </summary>
+        bool FinishPosition = true);
 
     /// <summary>
     /// The 25 positions and what the body needs to be on or against for each. The ACTS are the pack's own
@@ -365,7 +397,16 @@ public static class FrameBands
     public static readonly IReadOnlyList<PositionRule> Positions =
     [
         new("Missionary", ["penetrative", "manual", "grinding"], ["bed", "floor", "seat"], "either",
-            "on her back beneath him"),
+            "on her back, him over her or beside her"),
+        // D-285 (2026-12-09, session a3290526 step 9): the manual act's own body says "on her back OR braced against
+        // him"; the staging only offered the bed version and the writer staged the bench (she sits braced, he kneels in
+        // front) - a valid reading of the act that the hard Staged: clause then refused for three attempts. The bench
+        // version is a position of its own: it is chosen only where the place has a bench and the act's body names the
+        // braced variant.
+        new("Seated Braced", ["manual", "oral"], ["bench"], "either",
+            "seated and braced back on the bench, him in front of her between her knees",
+            HostedCodes: ["3b"],
+            FinishPosition: false),
         new("Doggy Style", ["penetrative", "manual"], ["bed", "floor"], "him", "on her hands and knees"),
         new("Cowgirl", ["penetrative", "grinding"], ["bed", "seat", "floor"], "her", "astride him, facing him"),
         new("Reverse Cowgirl", ["penetrative"], ["bed", "seat"], "her", "astride him with her back to him"),
@@ -378,7 +419,8 @@ public static class FrameBands
         new("Scissors", ["penetrative", "grinding", "manual"], ["bed", "floor"], "either",
             "on their sides, legs scissored together"),
         new("Piledriver", ["penetrative"], ["bed"], "him", "legs folded back over her"),
-        new("Face-Sitting", ["oral"], ["bed", "seat", "floor"], "her", "seated over his mouth"),
+        new("Face-Sitting", ["oral"], ["bed", "seat", "floor"], "her", "seated over his mouth",
+            HostedCodes: ["5a"]),
         new("Side-by-Side (Face to Face)", ["penetrative", "manual", "grinding"], ["bed", "floor"], "either",
             "face to face on their sides"),
         new("Seated Lap", ["penetrative", "grinding", "manual"], ["seat"], "her",
@@ -398,7 +440,8 @@ public static class FrameBands
         new("Standing Rear Entry", ["penetrative", "manual"], ["wall", "floor"], "him",
             "standing, bent forward for him"),
         new("Cradle", ["penetrative", "manual"], ["bed", "seat"], "him", "hips lifted into his lap"),
-        new("69 (Mutual Oral)", ["oral"], ["bed", "floor", "seat"], "either", "reversed, mouth to mouth"),
+        new("69 (Mutual Oral)", ["oral"], ["bed", "floor", "seat"], "either", "reversed, mouth to mouth",
+            HostedCodes: ["6a"]),
         new("Suspended (Lifted)", ["penetrative"], ["floor", "wall"], "him", "lifted off her feet, legs around him"),
     ];
 

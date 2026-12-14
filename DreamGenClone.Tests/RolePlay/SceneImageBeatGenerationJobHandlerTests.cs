@@ -121,6 +121,7 @@ public sealed class SceneImageBeatGenerationJobHandlerTests
             new RolePlayTestFactory.NullScenarioService(),
             new SceneImageTurnResolver(stateRepository),
             new SceneImageBeatAnalysisService(),
+            new LegacySceneImageWardrobeContext(),
             new RolePlayTestFactory.NullRolePlayDebugEventSink(),
             NullLogger<SceneImageBeatGenerationJobHandler>.Instance);
         return new TestFixture(handler, imageRepository, turn.TurnId, databasePath);

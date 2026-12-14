@@ -75,7 +75,7 @@ public sealed class PayloadSchemaValidatorTests
         yield return new object[]
         {
             CatalogKinds.VerifierPolicy,
-            """{"maxRepairs":2,"perClass":{"Crossing":"RejectStep","Disclosure":"RejectStep","Perception":"RejectStep","Commitment":"RejectStep","Presence":"RejectStep","Style":"AcceptWithDeviation","Tempo":"AcceptWithDeviation","Format":"AcceptWithDeviation","Leak":"RejectStep","Boundary":"RejectStep"},"deterministic":{"wordBandTolerancePercent":10,"absentNameCheck":true,"covertLeakCheck":true}}""",
+            """{"maxRepairs":2,"perClass":{"Crossing":"RejectStep","Disclosure":"RejectStep","Perception":"RejectStep","Commitment":"RejectStep","Presence":"RejectStep","Style":"AcceptWithDeviation","Tempo":"AcceptWithDeviation","Format":"AcceptWithDeviation","Leak":"RejectStep","Boundary":"RejectStep","WardrobeContinuity":"RejectStep"},"deterministic":{"wordBandTolerancePercent":10,"absentNameCheck":true,"covertLeakCheck":true}}""",
             """{"maxRepairs":2,"perClass":{"Crossing":"RejectStep","Disclosure":"RejectStep","Perception":"RejectStep","Commitment":"RejectStep","Presence":"RejectStep","Style":"AcceptWithDeviation","Tempo":"AcceptWithDeviation","Format":"AcceptWithDeviation","Leak":"RejectStep"},"deterministic":{"wordBandTolerancePercent":10,"absentNameCheck":true,"covertLeakCheck":true}}""",
         };
         yield return new object[]

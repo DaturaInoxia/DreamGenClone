@@ -108,12 +108,20 @@ public sealed class ForbiddenTouchExtractionTests
                 "add(agent(a).sex.libido, 1)",
                 "add(agent(a).disposition.conscience, -3)",
                 "add(agent(a).disposition.impulseControl, -1)",
+                "add(agent(a).disposition.boundaryFirmness, -1)",
+                "add(agent(b).disposition.conscience, -3)",
+                "add(agent(b).disposition.boundaryFirmness, -1)",
             },
             effects);
 
         // The defect was one libido add per legacy theme variant (+1, +2, +3 = +6) on top of the conscience add.
         Assert.Single(effects, effect => effect.StartsWith("add(agent(a).sex.libido", StringComparison.Ordinal));
         Assert.Single(effects, effect => effect.StartsWith("add(agent(a).disposition.conscience", StringComparison.Ordinal));
+
+        // D-293 (2026-12-09, operator ruling): the TOUCHED person moves too. The extraction writes the actor in `a`
+        // ({a: other man, b: wife}), so booking the whole event to `a` left the wife's line untouched.
+        Assert.Single(effects, effect => effect.StartsWith("add(agent(b).disposition.conscience", StringComparison.Ordinal));
+        Assert.Single(effects, effect => effect.StartsWith("add(agent(b).disposition.boundaryFirmness", StringComparison.Ordinal));
     }
 
     [Fact]

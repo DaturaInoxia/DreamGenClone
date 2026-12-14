@@ -6,7 +6,7 @@ title: His answer to the couple's proposition
 ---
 
 ## Description
-The other man answered the couple's proposition — asked by the husband or by the wife, with the arrangement already accepted between them — and this is his answer, given plainly and to their faces. `a` is the other man, `b` the wife, `c` the husband, and `answer` is accepted or declined. The sanctioned family (the watch, the join, the arranged vantage, the group) may not fire before the accepted answer: his decision, not the couple's wish, is what opens the mode.
+The other man answered the couple's proposition â€” asked by the husband or by the wife, with the arrangement already accepted between them â€” and this is his answer, given plainly and to their faces. `a` is the other man, `b` the wife, `c` the husband, and `answer` is accepted or declined. The sanctioned family (the watch, the join, the arranged vantage, the group) may not fire before the accepted answer: his decision, not the couple's wish, is what opens the mode.
 
 ## Source
 - generated: STAG-COMPLETE (2026-11-23) (the fact the offer acts write: his answer to the couple's proposition)

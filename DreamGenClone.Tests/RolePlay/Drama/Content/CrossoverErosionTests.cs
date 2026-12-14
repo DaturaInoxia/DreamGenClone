@@ -431,7 +431,6 @@ public sealed class CrossoverErosionTests
                 new StateDelta(drift.DimensionUpdates, [], [], [], [], []),
                 state.StepIndex,
                 clockEnd,
-                state.Arcs,
                 state.Completion,
                 []);
             samples.Add(MeasureDrift(state.Agents[BeckyAgent], step + 1, clockEnd));

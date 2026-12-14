@@ -6,7 +6,7 @@ title: Aftermath: He regrets it
 ---
 
 ## Description
-The husband's side of the aftermath, the other way: his humiliation is above his compersion, and what he thought he wanted has left him with something he cannot unsee. It raises his tension and lowers the couple's trust — the marriage is worse off for the night — and it is the exact complement of glad: the two can never both be eligible on one state.
+The husband's side of the aftermath, the other way: his humiliation is above his compersion, and what he thought he wanted has left him with something he cannot unsee. It raises his tension and lowers the couple's trust â€” the marriage is worse off for the night â€” and it is the exact complement of glad: the two can never both be eligible on one state.
 
 ## Source
 - generated: EROTIC-ARC PHASE 2 (2026-12-02) (the aftermath family's regret beat)

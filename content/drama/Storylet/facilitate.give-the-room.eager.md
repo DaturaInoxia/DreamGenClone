@@ -6,7 +6,7 @@ title: Hand them the room, and be glad of it
 ---
 
 ## Description
-The husband hands over the room, the eager register (`facilitated what=give-the-room mode=arranged`): he is glad to, because the marriage's love and his compersion are the reason — same room, same window, same band as the base handover.
+The husband hands over the room, the eager register (`facilitated what=give-the-room mode=arranged`): he is glad to, because the marriage's love and his compersion are the reason â€” same room, same window, same band as the base handover.
 
 ## Source
 - generated: HUSBAND-DISPOSITION (2026-11-21 facilitate.give-the-room.eager)

@@ -322,7 +322,7 @@ internal sealed record ReviewBeat(
     ReviewKeepDistance? KeepDistance,
     ReviewKeepDistanceEligibility Eligibility,
     string Scene,
-    string? Close,
+    string? Summary,
     IReadOnlyList<ReviewPosition> Positions,
     /// <summary>S2: the scene brief the beat was written under, verbatim from the plan (null for a pre-frame plan).</summary>
     SceneBrief? Brief = null,
@@ -483,6 +483,10 @@ internal sealed record DramaCreateServices(
     IScenarioService Scenarios,
     ISceneAssetService Assets,
     ICharacterProfileService Profiles,
+    /// <summary>D-135: the one owner to links to approved-image path, used to pin each character's wardrobe catalogue.</summary>
+    ICharacterWardrobeReadinessResolver WardrobeReadiness,
+    /// <summary>D-135: the configured, role-scoped garment lean, read at genesis acceptance to choose the first outfit.</summary>
+    IWardrobeLeanRuleRepository WardrobeLeanRules,
     IDramaCatalogStore Catalog,
     IDramaSessionStore SessionStore,
     IDramaSessionService Sessions,
@@ -530,6 +534,8 @@ internal static class DramaCreateRunner
             services.GetRequiredService<IScenarioService>(),
             services.GetRequiredService<ISceneAssetService>(),
             services.GetRequiredService<ICharacterProfileService>(),
+            services.GetRequiredService<ICharacterWardrobeReadinessResolver>(),
+            services.GetRequiredService<IWardrobeLeanRuleRepository>(),
             services.GetRequiredService<IDramaCatalogStore>(),
             services.GetRequiredService<IDramaSessionStore>(),
             services.GetRequiredService<IDramaSessionService>(),
@@ -700,7 +706,7 @@ internal static class DramaCreateRunner
             {
                 var budget = attempt == 1 ? command.MaxSteps : Math.Max(1, command.MaxSteps - committedBefore);
                 var pins = command.StoryletPins;
-                if ((pins is null || pins.Count == 0) && !command.IgnoreProseMoves)
+                if ((pins is null || pins.Count == 0) && !command.IgnoreProseMoves && !command.AgentDirected)
                 {
                     autoPlay = await DramaAutoPlay.RunAsync(
                             services.Sessions,
@@ -734,7 +740,8 @@ internal static class DramaCreateRunner
                                         new SortedDictionary<string, string>(StringComparer.Ordinal),
                                         pinnedId,
                                         command.Granularity ?? DramaGranularity.Normal,
-                                        command.IgnoreProseMoves),
+                                        command.IgnoreProseMoves,
+                                        AgentDirected: command.AgentDirected),
                                     token).ConfigureAwait(false);
                             },
                             budget,
@@ -963,8 +970,13 @@ internal static class DramaCreateRunner
         baseSetup = ApplyOtherCharacterOrder(baseSetup, command.OtherCharacters);
         var withVoyeurFlags = await DramaCastVoyeurResolver.ResolveAsync(
             scenario, baseSetup, services.Profiles, cancellationToken).ConfigureAwait(false);
+        // D-135 section 3.2: pin each character's wardrobe catalogue (all linked garments + authored prose + hints)
+        // before the location projection, so the pinned setup the prompts, the studio and the review screen read holds
+        // the wardrobe it was accepted with.
+        var withWardrobe = await DramaWardrobeResolver.ResolveCatalogueAsync(
+            withVoyeurFlags, services.WardrobeReadiness, cancellationToken).ConfigureAwait(false);
         var resolvedSetup = await DramaLocationsProjector.ProjectAsync(
-            scenario, withVoyeurFlags, services.Assets, cancellationToken).ConfigureAwait(false);
+            scenario, withWardrobe, services.Assets, cancellationToken).ConfigureAwait(false);
         var resolvedSetupJson = JsonSerializer.Serialize(resolvedSetup, DramaJson.Options);
 
         var created = await DramaSessionCreation.CreateAsync(
@@ -1063,6 +1075,15 @@ internal static class DramaCreateRunner
         if (command.HusbandPersonality is not null)
         {
             presetEdits.Add((HusbandRole, command.HusbandPersonality, null, "--husband-personality"));
+        }
+
+        // POST-CROSSING (2026-12-09): the first other man's personality preset, the same review-screen edit as
+        // --wife-personality. It is what makes the genesis "already crossed" seed reachable on the harness: the pack's
+        // history sources are the `om.old-flame` preset and the `origin.her-ex` dyad origin, and a pinned session is the
+        // only way a seeded run can start as a dyad with a past (`DyadHistory.ImpliesHistory`).
+        if (command.OtherPersonality is not null)
+        {
+            presetEdits.Add((DreamGenClone.Domain.RolePlay.Drama.DramaRoles.Other, command.OtherPersonality, null, "--other-personality"));
         }
 
         var wantPins = command.WifeDimensions.Count > 0 || command.HusbandDimensions is { Count: > 0 };
@@ -1420,7 +1441,7 @@ internal static class DramaCreateRunner
             keepDistance,
             eligibility,
             prose?.Scene ?? string.Empty,
-            prose?.Close,
+            prose?.Summary,
             positions,
             plan?.Brief,
             ReadDeviations(step),
@@ -2152,9 +2173,9 @@ internal static class DramaCreateRunner
                 }
             }
 
-            if (!string.IsNullOrWhiteSpace(beat.Close))
+            if (!string.IsNullOrWhiteSpace(beat.Summary))
             {
-                text.AppendLine($"> {beat.Close}");
+                text.AppendLine($"**Summary** — {beat.Summary}");
                 text.AppendLine();
             }
         }

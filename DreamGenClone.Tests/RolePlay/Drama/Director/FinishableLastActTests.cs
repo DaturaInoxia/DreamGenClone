@@ -127,7 +127,7 @@ public sealed class FinishableLastActTests
             ],
             Scene: new SceneSelectionContext(IsOpen: true, PairTogether: true, GapActive: false)
             {
-                SceneNumber = 1,
+                Encounter = new EncounterIdentity(1, true, 1),
                 BeatsInScene = actsLanded + 1,
                 LadderDepth = 2,
                 ActsLanded = actsLanded,

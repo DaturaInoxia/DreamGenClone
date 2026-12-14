@@ -357,7 +357,7 @@ public static class ScenePlacement
                     locations,
                     origin,
                     affair is null ? AffairContext.None : affair,
-                    $"Kind='Storylet', EntryId='{storyletId}' field 'relocation'").LocationId;
+                    $"Kind='Storylet', EntryId='{storyletId}' field 'relocation'")?.LocationId;
             }
 
             var unconditional = string.Equals(storylet.Relocation, StoryletRelocations.Private, StringComparison.Ordinal);
@@ -381,6 +381,13 @@ public static class ScenePlacement
                 origin,
                 affair is null ? AffairContext.None : affair,
                 $"Kind='Storylet', EntryId='{storyletId}' field 'relocation'");
+            if (choice is null)
+            {
+                // D-179: every private place holds her husband, so this beat has nowhere it may go. Nowhere is the
+                // honest answer; the selector refuses the candidate by name instead of staging it in his room.
+                return null;
+            }
+
             if (choice.Relocates)
             {
                 return choice.LocationId;
@@ -496,7 +503,7 @@ public static class ScenePlacement
                 Origin(storylet, bindings, agents),
                 affair is null ? AffairContext.None : affair,
                 "a storylet's 'relocation' destination");
-            return string.Equals(sceneLocationId, room.LocationId, StringComparison.Ordinal);
+            return room is not null && string.Equals(sceneLocationId, room.LocationId, StringComparison.Ordinal);
         }
 
         var choice = AffairPlacement.Choose(
@@ -504,7 +511,7 @@ public static class ScenePlacement
             Origin(storylet, bindings, agents),
             affair is null ? AffairContext.None : affair,
             "a storylet's 'relocation' destination");
-        return choice.Relocates
+        return choice is { Relocates: true }
             && string.Equals(sceneLocationId, choice.LocationId, StringComparison.Ordinal);
     }
 

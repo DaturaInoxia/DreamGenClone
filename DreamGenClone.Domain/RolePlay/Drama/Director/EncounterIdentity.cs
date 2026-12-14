@@ -1,0 +1,37 @@
+namespace DreamGenClone.Domain.RolePlay.Drama.Director;
+
+/// <summary>
+/// D-223 (2026-12-07): THE NIGHT'S ENCOUNTER IDENTITY — one value every consumer reads instead of re-deriving "which
+/// scene is this" from a pair's scene number plus an open flag.
+/// <para>
+/// <see cref="Number"/> is the pair's scene number exactly as <c>SceneBoundary.PairState</c> reports it: the open scene's
+/// number while open, the pair's open count while closed (a closed pair still carries the last encounter's number), and
+/// <c>0</c> before the night's first scene. <see cref="IsOpen"/> is the open state at the beat.
+/// </para>
+/// <para>
+/// <see cref="Epoch"/> is the night's ENCOUNTER ORDINAL: the count of committed <c>scene-open</c> facts at or before the
+/// beat, i.e. the number of encounters the night has started. It is stable across a <c>scene-close</c> (a close ends the
+/// scene, not the night's encounter run) and changes on the next <c>scene-open</c>. This is the value the one-reaction
+/// round reads: before D-223 the round compared the committed plan's <c>brief.sceneNumber</c> (the BOUND pair's number)
+/// with <c>SceneSelectionContext.SceneNumber</c> (0 while closed), so the first walk-back step after a close was always
+/// "another scene" and the round emptied itself — the reported 4b3599b7 loop.
+/// </para>
+/// <para>
+/// The brief keeps its own per-pair <see cref="SceneBrief.SceneNumber"/> for the prompt (a husband beat's brief is the
+/// husband-wife pair's, not the night's wife-other encounter); the round never reads the brief's number again.
+/// </para>
+/// </summary>
+public sealed record EncounterIdentity(int Number, bool IsOpen, int Epoch)
+{
+    /// <summary>Before the night's first scene opened (the prologue, the arrival, a fixture with no encounters).</summary>
+    public static readonly EncounterIdentity None = new(0, false, 0);
+
+    /// <summary>
+    /// The identity of a beat that OPENS the next scene. The plan records the encounter the beat is played in, so a beat
+    /// whose brief says it opens one carries the new epoch — the next beat then sees the opener as the first member of
+    /// the new round instead of breaking against it. The new scene's NUMBER is the global open ordinal (`Epoch + 1`), the
+    /// same number <c>SceneBoundary</c> stamps on the `scene-open`; a pair's own count can lag it when another pair opened
+    /// in between, so the epoch is the identity and the number is the label.
+    /// </summary>
+    public EncounterIdentity Opening() => this with { Number = Epoch + 1, IsOpen = true, Epoch = Epoch + 1 };
+}

@@ -81,6 +81,10 @@ public static class EngineContentConverter
             ["Format"] = VerifierAction.RejectStep,
             ["Leak"] = VerifierAction.RejectStep,
             ["Boundary"] = VerifierAction.RejectStep,
+            // D-135 (2026-11-30, operator ruling Q4): a garment that appears without an explanation re-renders the
+            // position before the step commits. If it survives its repairs the deviation is journaled and canon absorbs
+            // what the reader saw, so the flag is never lost.
+            ["WardrobeContinuity"] = VerifierAction.RejectStep,
         };
 
         var payload = new VerifierPolicy(

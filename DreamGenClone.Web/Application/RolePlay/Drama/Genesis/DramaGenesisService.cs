@@ -30,19 +30,32 @@ public sealed class DramaGenesisService
     private readonly IDramaGenesisClient _genesis;
     private readonly IRolePlayDebugEventSink _debugEvents;
     private readonly GenesisCatalogBuilder _catalogBuilder;
+    private readonly DreamGenClone.Application.RolePlay.IWardrobeLeanRuleRepository? _wardrobeLeanRules;
 
     public DramaGenesisService(
         IDramaSessionStore sessions,
         IDramaJournalStore journal,
         IDramaGenesisClient genesis,
         IRolePlayDebugEventSink debugEvents,
-        GenesisCatalogBuilder catalogBuilder)
+        GenesisCatalogBuilder catalogBuilder,
+        DreamGenClone.Application.RolePlay.IWardrobeLeanRuleRepository? wardrobeLeanRules = null)
     {
         _sessions = sessions;
         _journal = journal;
         _genesis = genesis;
         _debugEvents = debugEvents;
         _catalogBuilder = catalogBuilder;
+        _wardrobeLeanRules = wardrobeLeanRules;
+    }
+
+    private async Task<IReadOnlyList<DreamGenClone.Domain.RolePlay.WardrobeLeanRule>?> LoadLeanRulesAsync(
+        CancellationToken cancellationToken)
+    {
+        // D-135 (Q6 ruling): the lean is data — role-scoped rows over Drama dimension paths. A deployment with no rule
+        // repository carries no lean (documented absence); an empty rule set is the same absence, never a default.
+        return _wardrobeLeanRules is null
+            ? null
+            : await _wardrobeLeanRules.ListAsync(cancellationToken);
     }
 
     /// <summary>
@@ -523,8 +536,11 @@ public sealed class DramaGenesisService
         GenesisValidator.Validate(pinnedInput, pinned, allowOpenPairs: false);
 
         var startMinute = StartMinute(snapshot.Timeframe);
-        var state = GenesisStateBuilder.BuildState(pinned, startMinute, snapshot.Setup);
-        var facts = GenesisStateBuilder.BuildFacts(pinned);
+        // D-135: the configured lean is read once and passed into BOTH the state build and the step-0 fact list, so the
+        // committed journal facts and the state they replay to are the same list (a divergence would be DRAMA-JRN-001).
+        var leanRules = await LoadLeanRulesAsync(cancellationToken);
+        var state = GenesisStateBuilder.BuildState(pinned, startMinute, snapshot.Setup, leanRules);
+        var facts = GenesisStateBuilder.BuildStepZeroFacts(pinned, snapshot.Setup, leanRules);
         var stateHash = StateHasher.Compute(state);
         var stepId = GenesisStepId(newSessionId);
         var step = BuildGenesisStep(newSessionId, pinned, stepId, startMinute, stateHash, facts, now);
@@ -597,8 +613,9 @@ public sealed class DramaGenesisService
 
         var now = DateTime.UtcNow;
         var startMinute = StartMinute(snapshot.Timeframe);
-        var state = GenesisStateBuilder.BuildState(seed, startMinute, snapshot.Setup);
-        var facts = GenesisStateBuilder.BuildFacts(seed);
+        var leanRules = await LoadLeanRulesAsync(cancellationToken);
+        var state = GenesisStateBuilder.BuildState(seed, startMinute, snapshot.Setup, leanRules);
+        var facts = GenesisStateBuilder.BuildStepZeroFacts(seed, snapshot.Setup, leanRules);
         var stateHash = StateHasher.Compute(state);
         var stepId = GenesisStepId(sessionId);
         var step = BuildGenesisStep(sessionId, seed, stepId, startMinute, stateHash, facts, now);

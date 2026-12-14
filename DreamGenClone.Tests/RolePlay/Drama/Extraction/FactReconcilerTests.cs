@@ -298,6 +298,50 @@ public sealed class FactReconcilerTests
     }
 
     /// <summary>
+    /// D-315 (2026-12-11, session 6b17084d step 14): a must-not clause can name a FACT FAMILY rather than a phrase. The
+    /// watcher contract says "a discovery of the affair"; the extracted `discovered` fact's evidence is the sighting
+    /// ("stopped cold at the open side of the pergola"), so the lexical matcher missed it and the discovery committed over
+    /// the clause. The fact type realizes the clause's subject, so the same `mustNotPresent` violation is written.
+    /// </summary>
+    [Fact]
+    public void AProseDiscoveredFact_ViolatesTheWatchersMustNot_EvenWhenTheEvidenceIsOnlyTheSighting()
+    {
+        var plan = DramaVerifyFixtures.Plan(
+            positions:
+            [
+                DramaVerifyFixtures.Position(
+                    "becky",
+                    DramaVerifyFixtures.Contract("becky", mustNot: ["a discovery of the affair"])),
+            ]);
+
+        var result = FactReconciler.Reconcile(new ReconciliationRequest(
+            plan,
+            [
+                DramaVerifyFixtures.Fact(
+                    "ken",
+                    "discovered",
+                    args: new SortedDictionary<string, object>(StringComparer.Ordinal)
+                    {
+                        ["a"] = "ken",
+                        ["b"] = "becky",
+                        ["what"] = "him inside her",
+                    },
+                    evidence: "stopped cold at the open side of the pergola"),
+            ],
+            [DramaVerifyFixtures.FactType("discovered", OutcomeClass.Perception)],
+            DramaVerifyFixtures.Verified(),
+            DramaVerifyFixtures.Policy(perception: VerifierAction.AcceptWithDeviation)));
+
+        var violation = Assert.Single(result.Violations);
+        Assert.Equal(VerificationClass.Commitment, violation.Class);
+        Assert.StartsWith("mustNotPresent: ", violation.Evidence, StringComparison.Ordinal);
+        Assert.Contains("a discovery of the affair", violation.Evidence, StringComparison.Ordinal);
+        Assert.Single(result.Rejected);
+        Assert.Empty(result.Accepted);
+        Assert.Single(result.Deviations);
+    }
+
+    /// <summary>
     /// An addition for roles the plan never bound: no role binding names the fact's agent or its args, so no decided check
     /// can bind it and the fact commits even though its class is configured <c>RejectStep</c>.
     /// </summary>

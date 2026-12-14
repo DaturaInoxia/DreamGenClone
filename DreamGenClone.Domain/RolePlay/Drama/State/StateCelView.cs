@@ -194,22 +194,9 @@ public sealed class StateCelView : ICelState
     /// </summary>
     public bool ArcMilestoneAchieved(string binding, string milestoneId)
     {
-        foreach (var instance in _state.Arcs)
-        {
-            foreach (var pair in instance.Bindings)
-            {
-                if (!string.Equals(pair.Value, binding, StringComparison.Ordinal))
-                {
-                    continue;
-                }
-
-                if (instance.Milestones.ContainsKey(milestoneId))
-                {
-                    return true;
-                }
-            }
-        }
-
+        // NO ARC RECOGNIZER (operator, 2026-12-04): the recognizer is removed, so no arc milestone can be achieved.
+        _ = binding;
+        _ = milestoneId;
         return false;
     }
 

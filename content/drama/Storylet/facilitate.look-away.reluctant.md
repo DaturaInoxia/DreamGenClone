@@ -6,7 +6,7 @@ title: Look away on purpose, at a cost
 ---
 
 ## Description
-The husband deliberately does not see, the reluctant register (`facilitated what=look-away mode=suggested`): his tension and his humiliation are the reason — same beat, same gate, same band as the base look-away.
+The husband deliberately does not see, the reluctant register (`facilitated what=look-away mode=suggested`): his tension and his humiliation are the reason â€” same beat, same gate, same band as the base look-away.
 
 ## Source
 - generated: HUSBAND-DISPOSITION (2026-11-21 facilitate.look-away.reluctant)

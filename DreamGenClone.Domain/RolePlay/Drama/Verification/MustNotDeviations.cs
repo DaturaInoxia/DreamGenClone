@@ -164,7 +164,7 @@ public static class MustNotDeviations
         // reader would see this verdict justified by, so both have to be on the page for it to stand.
         var clause = FindClause(clauses, text, detail) ?? clauses[0];
         var words = DeterministicVerifier.ContentWords(clause);
-        return words.Count == 0 || DeterministicVerifier.MustNotFires(text, words);
+        return words.Count == 0 || DeterministicVerifier.MustNotFires(text, words, clause);
     }
 
     /// <summary>
@@ -284,8 +284,8 @@ public static class MustNotDeviations
             }
 
             // The same rule the deterministic check uses (D-041): a short clause is identified by its PHRASE, a long one
-            // by its every-word mirror.
-            if (!DeterministicVerifier.MustNotFires(sceneText, words))
+            // by its every-word mirror. Pass the clause so a short pronoun+verb clause keeps its own words (D-258).
+            if (!DeterministicVerifier.MustNotFires(sceneText, words, clause))
             {
                 continue;
             }

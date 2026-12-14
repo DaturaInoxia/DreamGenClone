@@ -171,7 +171,7 @@ public static class ArcRecognizer
     }
 
     /// <summary>The deterministic instance id: the recognizer plus the ordinal-sorted role-to-agent pairs, e.g.
-    /// <c>arc.affair:other-man=dean|wife=becky</c>. One instance per binding, never generated.</summary>
+    /// <c>arc.session:other-man=dean|wife=becky</c>. One instance per binding, never generated.</summary>
     public static string InstanceId(string recognizerId, IReadOnlyDictionary<string, string> bindings)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(recognizerId);

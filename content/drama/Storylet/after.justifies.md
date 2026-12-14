@@ -6,7 +6,7 @@ title: Aftermath: She justifies it to herself
 ---
 
 ## Description
-The wife's side of the aftermath: her guilt is at least 40, and the reason she had comes back to her — the page shows it again, in her own voice, told to nobody. EROTIC-ARC PHASE 3 (2026-12-02) adds the plan's own downstream read: when the pivotal act was done in the HESITANT register (she did it and hated herself a little), the reason is already close to the surface, so the beat also opens at guilt 25. Wife-only: no husband, no other man in the beat, because this is her interior and not a scene between the three of them. It eases her guilt slightly and writes the one aftermath record that names no husband.
+The wife's side of the aftermath: her guilt is at least 40, and the reason she had comes back to her â€” the page shows it again, in her own voice, told to nobody. EROTIC-ARC PHASE 3 (2026-12-02) adds the plan's own downstream read: when the pivotal act was done in the HESITANT register (she did it and hated herself a little), the reason is already close to the surface, so the beat also opens at guilt 25. Wife-only: no husband, no other man in the beat, because this is her interior and not a scene between the three of them. It eases her guilt slightly and writes the one aftermath record that names no husband.
 
 ## Source
 - generated: EROTIC-ARC PHASE 2 (2026-12-02) (the aftermath family's justifies beat)

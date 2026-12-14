@@ -26,9 +26,14 @@ public sealed class ActRelocationTests
 {
     private static readonly IReadOnlyDictionary<string, Storylet> Acts = LoadActs();
 
-    /// <summary>Every act: relocation exactly when the act's own precondition requires the window.</summary>
+    /// <summary>
+    /// An act relocates ONLY when its own precondition needs the window; the window no longer implies a relocation.
+    /// 2026-12-03: the window is the CIRCUMSTANCE (cover, slip-away, privacy, or being alone), and an act whose window
+    /// can be satisfied in place (the undress act's `alone(wife, other)`: the living-room with everyone in bed) stays in
+    /// the room. The reverse direction — a relocation with no window — is still the defect this test exists for.
+    /// </summary>
     [Fact]
-    public void AnActRelocates_IfAndOnlyIf_ItsPreconditionCarriesTheWindowArm()
+    public void AnActRelocates_OnlyIf_ItsPreconditionCarriesTheWindowArm()
     {
         var mismatched = new List<string>();
         foreach (var (id, storylet) in Acts)
@@ -38,7 +43,7 @@ public sealed class ActRelocationTests
                 || storylet.Preconditions.Contains("location(wife).privacy", StringComparison.Ordinal);
             var relocates = storylet.Relocation is not null;
 
-            if (needsWindow != relocates)
+            if (relocates && !needsWindow)
             {
                 mismatched.Add($"{id}: relocation={relocates}, windowArm={needsWindow}");
             }
@@ -46,7 +51,7 @@ public sealed class ActRelocationTests
 
         Assert.True(
             mismatched.Count == 0,
-            "an act relocates only when its own precondition needs the window (a warm-up act stays in the room): "
+            "an act relocates only when its own precondition needs the window: "
             + string.Join("; ", mismatched));
     }
 
@@ -59,13 +64,12 @@ public sealed class ActRelocationTests
     {
         foreach (var id in new[]
                  {
-                     "act.bare-skin", "act.breast", "act.grind.through-cloth", "act.grind.bare", "act.touch.clothed",
+                     "act.bare-skin", "act.breast", "act.grind.through-cloth", "act.touch.clothed",
                      "act.undress",
                      // EROTIC-ARC PHASE 3 (2026-12-02): every register variant of a warm-up keeps the base's warm-up
                      // shape (no window arm, no relocation), so the same rule is asserted for all of them.
                      "act.kiss.hesitant", "act.kiss.hungry", "act.kiss.performative",
                      "act.grind.through-cloth.hesitant", "act.grind.through-cloth.hungry", "act.grind.through-cloth.performative",
-                     "act.grind.bare.hesitant", "act.grind.bare.hungry", "act.grind.bare.performative",
                  })
         {
             Assert.True(Acts.ContainsKey(id), $"missing act {id}");
@@ -75,6 +79,10 @@ public sealed class ActRelocationTests
         foreach (var id in new[]
                  {
                      "act.manual.him", "act.manual.her", "act.oral.him", "act.penetrative.missionary",
+                     // 2026-12-02 (the b27823f8 read): the bare grind is no longer a warm-up that stays in the room.
+                     // It needs privacy for its contact (the window arm) and therefore moves the pair somewhere private
+                     // when the room cannot give it — the same shape as act.grind.her and the manual/oral acts.
+                     "act.grind.bare", "act.grind.bare.hesitant", "act.grind.bare.hungry", "act.grind.bare.performative",
                      // EROTIC-ARC PHASE 3: the penetrative registers keep the base's declared private destination.
                      "act.penetrative.ride.hesitant", "act.penetrative.ride.hungry", "act.penetrative.ride.performative",
                      "act.penetrative.missionary.hesitant", "act.penetrative.missionary.hungry",

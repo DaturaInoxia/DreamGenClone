@@ -16,13 +16,27 @@ It is the single entry point: where the system stands, what is in flight (and th
 backlog, the document map, the per-session validation checklist, and the plan. If a newer `HOLISTIC-STATE-*.md`
 exists, read the newest.
 
+**Then read `specs/Planning/B-170-rp-engine-holistic-analysis/DRAMA-ENGINE-INTENT.md`.** It is the north star — the
+genre, the encounter as the goal, the warm-up ladder, the manager's pick as the law, the gates-are-routes rule. It is
+**referenced by every agent prompt** (the scene and position templates carry it), so every agent call starts from it.
+Where the code, a design doc or a night disagrees with the intent page, **the page is right.**
+
+## The decision log
+
+`DECISIONS.md` at the repository root is the operator's **running decision log** — the theme axes, the `om.*`
+pricing, the arousal/libido model, the migration-code rule, the display/encounter decisions. Read it with the holistic
+page before any Drama work. It is **append-only**: when a decision changes, add a new entry and mark the old one
+superseded; never rewrite history. Where it conflicts with a design doc or the code, the decision wins until the
+operator changes it.
+
 ## Then follow the rule for the job
 
 | job | read | authority |
 |---|---|---|
 | Orientation | the holistic page, §1–§3 | — |
-| Diagnosing an issue | the page to find the id, then the item's section in `DRAMA-BACKLOG.md` | the item's evidence (session id, test, file) |
+| Diagnosing an issue | the page to find the id, then the item's section in `DRAMA-BACKLOG.md` (or the archived-item index, which names the archive) | the item's evidence (session id, test, file) |
 | Analysing prose | the page for what is already known, then the session | the **session journal/render** — a night can contradict the page, and the night wins |
+| Analysing a night beat by beat (a beat landed, the operator walks a session, or a night's alignment/continuity is in question) | the skill `.agents/skills/drama-night-analysis/SKILL.md` (intake, component flow, the operator's arc, the fix protocol), then the session | the **session journal/render** and the operator's expectation |
 | Implementing a work item | the item's handoff (`D122-ACT-CHAIN-HANDOFF.md`, `D123-ACTS-HANDOFF.md`, or the item section) and the code sites | the spec, not the page |
 | Cast-parity or variety work (D-136*, F-003, D-137, OM wiring, the second other man, funnel audit, divergence tests) | the item's section, then `specs/Planning/B-170-rp-engine-holistic-analysis/CHARACTER-DRIVEN-OUTCOMES-PLAN.md` — read its RULING LOG before anything, the tail of its SESSION LOG (§7) to resume where the last session stopped, and append your log entry in the same pass (not logged = not done) | the plan + the operator's ruling (agents propose options; the operator decides) |
 | Reporting | — | cite the session id / test name / file line — **never the page** |
@@ -34,12 +48,55 @@ exists, read the newest.
 - It is a **snapshot**. When anything lands or a night contradicts it, update the item **and** the page's §2/§4 in the
   same pass. An index that is not re-stamped becomes the next stale document — which is the problem it exists to solve.
 
+## Tag every claim (mandatory)
+
+Every factual claim about the engine, the content or a session carries one of these tags, in the same line or
+immediately before it:
+
+- `[code]` — I read it in the implementation (name the file/function).
+- `[journal]` — I queried it from the session DB (name the session/step/fact).
+- `[inference]` — I have not verified it; do not treat it as fact.
+
+A claim without a tag is unverified and must not be presented as evidence. If you cannot tag it, do not say it. When
+you catch yourself guessing, say `[inference]` and stop, or verify it and re-state it with the right tag.
+
 ## Working agreements for this area
 
+- **The migration/converter code is not the content.** Content/theme work edits `content/drama` only. Do **not** edit
+  the migration converters/catalogs (`ThemeFocusActConverter`, `ThemeBundleCatalog`, `ThemeConversionCatalog`,
+  `TendencyBundleConverter`, `ConvertRunner`, the scenario/character converters) unless the operator explicitly asks for
+  the migration source. The migration generates the pack from the legacy DB; editing it for a content change makes the
+  pack and the source diverge and the system unreadable. Before touching code, confirm the layer: a data task is data,
+  and the pack is the source.
 - **No git restore / checkout -- / reset --hard / stash.** Forward-only edits.
 - **No fallbacks or default values for gate/state inputs.** If a value is missing, fail loudly.
 - **No guessing.** If a task leaves a decision undecided, stop and ask; never pick a value and call it done.
+- **Verify before you claim.** Before saying a thing needs fixing, find it in the code; before saying it is fixed,
+  verify the result (the build, the test, the journal). A claim without evidence is a defect.
+- **Code change = design doc change.** When a code change corrects a behaviour, the design documents the agents read to
+  verify the design are updated **in the same pass** — the intent page, the component map, the relevant handoff/design
+  doc (e.g. `ACT-STAGING`), and the backlog item. A correction that is only in the code will be reverted by the next
+  agent who reads the stale doc. The doc is the authority the next change is measured against.
+- **Staging never contradicts the act.** The act owns the contact; the staging owns the position/exposure, derived
+  from the act's identity (a lap act is a lap, not "on her back"), and the one-act clause never reads as the climax
+  (see `ACT-STAGING-AND-NEXT-CONTENT-PASS.md` §1b). A contract with two contradictory instructions is a defect.
+- **A shared primitive changes only with its consumers.** A predicate, guard, selector exclusion, verifier class or
+  contract clause that more than one family reads (`together`, `hidden`, the place check, the move guard, the covert
+  target, ...) is changed only with: the consumer list (grep), one test per consumer family that fails if the old
+  behaviour was load-bearing there, and the design doc that describes it updated in the same pass. A filter on the
+  changed file is not that proof: on 2026-12-13 a perception change to `together` (D-340) silently broke the follow's
+  place gate, and the watcher fired every beat for seven beats (session `ce96016a`) because no test asserted the gate.
+- **One instruction, one scope.** Do not touch the app (publish/restart), the tests, or the tree beyond what was asked.
+  If the asked change needs more, say so and ask first.
 - **A defect closes only where observed.** Unit < orchestrator < a real night. "Tests pass" is not "fixed".
+- **Targeted tests only — never the full suite.** Run only the test(s) that prove the change, a `--filter` on the changed
+  class/namespace/test name (e.g. `dotnet test DreamGenClone.Tests --no-build --nologo --filter
+  "FullyQualifiedName~FinishMoveSelector"`); report any pre-existing reds separately. The full suite is slow and its
+  noise hides the change's own reds.
+- **The harness is opt-in — one session.** Do not run the SessionHarness (the `drama-create` nights, the seeded runs)
+  unless the operator explicitly asks to include it. When asked, run **exactly one session** (`--runs 1`) to validate;
+  no multi-seed sweeps, no repeated nights. The harness is a validation aid, not the default proof; the operator's own
+  app session is the acceptance.
 - **One night per claim.** When a night is the evidence, report the session id, the beats that mattered, and the
   observation verbatim.
 - **Do not renumber backlog items.** New items take the next free number; the implementer and the verifier share the
@@ -53,7 +110,8 @@ exists, read the newest.
 
 | document | role |
 |---|---|
-| `specs/Planning/B-170-rp-engine-holistic-analysis/DRAMA-BACKLOG.md` | the item ledger — evidence, sections, statuses |
+| `specs/Planning/B-170-rp-engine-holistic-analysis/DRAMA-BACKLOG.md` | the live item ledger — evidence, sections, statuses, and an index of archived ids; closed and session-history sections live in `DRAMA-BACKLOG-ARCHIVE-2026-Q4.md` |
+| `DECISIONS.md` | the operator's running decision log — read it with the holistic page; append-only |
 | `specs/Planning/B-170-rp-engine-holistic-analysis/NEEDS-A-NIGHT-MATRIX.md` | the 16 items provable only by a night |
 | `specs/Planning/B-170-rp-engine-holistic-analysis/D122-ACT-CHAIN-HANDOFF.md` | the act-chain brief |
 | `specs/Planning/B-170-rp-engine-holistic-analysis/D123-ACTS-HANDOFF.md` | the act-detail/bodies brief |

@@ -42,6 +42,20 @@ public static class DesireAcceptance
     /// </summary>
     public const string Slope = "1.15";
 
+    /// <summary>
+    /// D-297 (operator outcome 2026-12-09): SEXUAL FRUSTRATION MOVES HER TOWARD THE ADVANCE. A wife whose marriage gives
+    /// her little is closer to willing; a fully satisfied one is less likely to fall. The term is the couple's own
+    /// satisfaction (the dead bedroom), the husband-dyad's resentment, and the attention deficit. Read through
+    /// <c>spouse(wife)</c> so the formula does not need the husband bound in the beat (the advance binds only the pair).
+    /// </summary>
+    public const string FrustrationSatisfaction = "0.20";
+
+    /// <summary>Weight of the husband-dyad's resentment in the frustration term.</summary>
+    public const string FrustrationResentment = "0.10";
+
+    /// <summary>Weight of her unmet attention in the frustration term.</summary>
+    public const string FrustrationDeficit = "0.10";
+
     /// <summary>The propensity expression an acceptance check carries, in CEL, for the named roles.</summary>
     public static string Cel(string wife, string other, string husband)
     {
@@ -62,7 +76,13 @@ public static class DesireAcceptance
             + $" + {ResistanceExposure} * {exposure}"
             + $" + {ResistanceGuilt} * (agent({wife}).affect.guilt / 100))";
 
-        return $"clamp(0.5 + {Slope} * ({desire} - {resistance}), 0.02, 0.98)";
+        // D-297: the frustration term, on the desire side of the ramp. The spouse is the husband by definition of the
+        // genre; `spouse()` fails loudly on a cast with no couple rather than silently reading zero.
+        var frustration = $"({FrustrationSatisfaction} * (1 - (couple({wife}, spouse({wife})).intimacy.satisfaction({wife}) / 100))"
+            + $" + {FrustrationResentment} * (dyad({wife}, spouse({wife})).resentment / 100)"
+            + $" + {FrustrationDeficit} * (agent({wife}).need.attentionDeficit / 100))";
+
+        return $"clamp(0.5 + {Slope} * ({desire} - {resistance}) + {frustration}, 0.02, 0.98)";
     }
 
     /// <summary>Whether a propensity string is this formula, so the derivation test can exclude it deliberately.</summary>
@@ -89,7 +109,8 @@ public static class DesireAcceptance
     public static string AcceptanceClause(string wife, string other, string husband)
         => $"If she lets it happen, the page names what moved her - her want of it ({DesireLibido} of the vote, "
             + $"agent({wife}).sex.libido), how aroused she is right now ({DesireArousal}, agent({wife}).affect.arousal), "
-            + $"or what she feels for him (how close the pair are, {DesireAttraction}, dyad({wife}, {other}).attraction) - "
-            + "and it is the strongest of those that decides it, in her own words at the moment she decides. She does not "
-            + "give in because he argued well.";
+            + $"what she feels for him (how close the pair are, {DesireAttraction}, dyad({wife}, {other}).attraction), "
+            + "or how little the marriage is giving her (its satisfaction, her unmet attention, the resentment she "
+            + "carries) - and it is the strongest of those that decides it, in her own words at the moment she decides. "
+            + "She does not give in because he argued well.";
 }

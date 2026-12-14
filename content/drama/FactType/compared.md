@@ -6,7 +6,7 @@ title: She compared them
 ---
 
 ## Description
-She weighed the two suitors against each other — to herself, or to one of them: what one has that the other does not. `a` is the wife, `b` the suitor she is with, `c` the other suitor, `what` the comparison. The record the keeping-them-guessing beat is built on.
+She weighed the two suitors against each other â€” to herself, or to one of them: what one has that the other does not. `a` is the wife, `b` the suitor she is with, `c` the other suitor, `what` the comparison. The record the keeping-them-guessing beat is built on.
 
 ## Source
 - generated: MULTIPLE OTHER MEN / COMPETITION (2026-11-23) (the fact the competition/rivalry family writes and reads)

@@ -126,13 +126,13 @@ public sealed class FirstRunTests
         Assert.Equal(renderedPositions + renderedSteps, legacy.Interactions.Count);
 
         var narratives = legacy.Interactions
-            .Where(interaction => interaction.ActorName == "Narrative")
+            .Where(interaction => interaction.ActorName == "Summary")
             .ToList();
         Assert.Equal(renderedSteps, narratives.Count);
         Assert.All(narratives, narrative =>
         {
             Assert.Equal(InteractionType.System, narrative.InteractionType);
-            Assert.Equal("DramaClose", narrative.GeneratedByCommand);
+            Assert.Equal("DramaSummary", narrative.GeneratedByCommand);
             Assert.Equal(FirstRunFixture.CloseText, narrative.Content);
         });
 

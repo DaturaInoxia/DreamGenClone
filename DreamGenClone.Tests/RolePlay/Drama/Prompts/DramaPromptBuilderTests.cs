@@ -23,12 +23,13 @@ public sealed class DramaPromptBuilderTests
     /// </summary>
     private static readonly string[] Headings =
     [
+        // D-173 (2026-12-04): the engine's decision comes first in the user message, right after the system preamble.
+        "CONTRACT",
         "SETTING AND TIME",
         "SELF",
         "LOCATION AND PRESENT AGENTS",
         "PERCEIVED HISTORY",
         "RELEVANT BELIEFS",
-        "CONTRACT",
         "STYLE",
         "OUTPUT FORMAT",
     ];
@@ -54,6 +55,22 @@ public sealed class DramaPromptBuilderTests
     /// section budget. The history must trim instead: the newest entries are kept, the oldest are summarised away, and
     /// the prompt still builds. Verified with a window far larger than the budget allows.
     /// </summary>
+    /// <summary>
+    /// D-172 (2026-12-04): the character knows their own body, so the own appearance renders in SELF ("You look like:"),
+    /// before the wardrobe. The others' bodies are the perception's business (BODIES + the seen gating).
+    /// </summary>
+    [Fact]
+    public void TheSelfBlock_CarriesTheCharactersOwnAppearance()
+    {
+        var prompt = DramaPromptBuilder.Build(Request(View("becky"), Contract("becky")) with
+        {
+            SelfDescription = "50, 5'8\", brown hair, blue eyes; an extremely tight cunt.",
+        });
+
+        Assert.Contains("You look like: 50, 5'8", prompt.Text, StringComparison.Ordinal);
+        Assert.Contains("an extremely tight cunt", prompt.Text, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Build_OverlongHistory_TrimsTheOldestAndStillBuilds()
     {
@@ -203,6 +220,9 @@ public sealed class DramaPromptBuilderTests
             new[]
             {
                 DramaPromptSection.System,
+                // D-173 (2026-12-04): the character prompt is a response to a decided beat, so the engine's decision
+                // comes first, right after the system preamble; the perception follows as the material it uses.
+                DramaPromptSection.Contract,
                 // A5-01/A5-02: the standing setting and the current story time, its own bounded section between the
                 // role/voice rules and the character's own frame.
                 DramaPromptSection.Anchor,
@@ -212,7 +232,6 @@ public sealed class DramaPromptBuilderTests
                 DramaPromptSection.Bodies,
                 DramaPromptSection.History,
                 DramaPromptSection.Beliefs,
-                DramaPromptSection.Contract,
                 DramaPromptSection.Style,
                 DramaPromptSection.Format,
             },
@@ -262,11 +281,12 @@ public sealed class DramaPromptBuilderTests
         var contract = Contract("becky", ["knee"]);
         var prompt = DramaPromptBuilder.Build(Request(View("becky"), contract));
 
-        // The position prompt carries the contract WITHOUT the tempo word band: that band is the shared scene's, and it
-        // is what told a private-only render to fill 200-400 words. The private target replaces it.
-        var expected = ContractBuilder.Render(contract, includeWordTarget: false).TrimEnd();
+        // The position prompt carries the contract WITHOUT the tempo word band (the scene's measure) and WITHOUT the
+        // must-include (D-179: the scene's direction and its private why belong to the scene prompt; the position gets
+        // the guardrails and the resolved outcomes).
+        var expected = ContractBuilder.Render(contract, includeWordTarget: false, includeMustInclude: false).TrimEnd();
         Assert.Contains(expected, prompt.Text);
-        Assert.Contains("Must include: her hand settles on his", prompt.Text);
+        Assert.DoesNotContain("Must include: her hand settles on his", prompt.Text);
         Assert.Contains("Heat ceiling: rung ", prompt.Text);
         Assert.Contains("Must not: explicit anatomy", prompt.Text);
         Assert.Contains("Private words: 20-80", prompt.Text);
@@ -508,15 +528,12 @@ public sealed class DramaPromptBuilderTests
     }
 
     [Fact]
-    public void CloseTemplate_ForbidsRelocatingTheCloseOrAddingPeople()
+    public void CloseTemplate_WritesARecapAndDoesNotContinueTheScene()
     {
-        Assert.Contains("SAME room and the SAME moment as the scene", DramaPromptBuilder.CloseTemplate, StringComparison.Ordinal);
-        Assert.Contains("do not relocate the close", DramaPromptBuilder.CloseTemplate, StringComparison.Ordinal);
-        Assert.Contains(
-            "Do not introduce anyone who is not in the present cast",
-            DramaPromptBuilder.CloseTemplate,
-            StringComparison.Ordinal);
-        Assert.Contains("Do not re-tell what the scene already told", DramaPromptBuilder.CloseTemplate, StringComparison.Ordinal);
+        Assert.Contains("omniscient SUMMARY", DramaPromptBuilder.CloseTemplate, StringComparison.Ordinal);
+        Assert.Contains("This is a RECAP, not prose", DramaPromptBuilder.CloseTemplate, StringComparison.Ordinal);
+        Assert.Contains("do not continue the scene", DramaPromptBuilder.CloseTemplate, StringComparison.Ordinal);
+        Assert.Contains("Use only the cast present and the place given", DramaPromptBuilder.CloseTemplate, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -552,7 +569,9 @@ public sealed class DramaPromptBuilderTests
 
         var prompt = DramaPromptBuilder.Build(Request(view, Contract("becky")));
 
-        Assert.Contains("Your hidden vantage: From the closet", prompt.Text, StringComparison.Ordinal);
+        Assert.Contains("Hidden vantage OF THIS ROOM", prompt.Text, StringComparison.Ordinal);
+        Assert.Contains("From the closet", prompt.Text, StringComparison.Ordinal);
+        Assert.Contains("part of this beat", prompt.Text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -588,7 +607,113 @@ public sealed class DramaPromptBuilderTests
 
         var prompt = DramaPromptBuilder.Build(Request(view, Contract("becky")));
 
-        Assert.DoesNotContain("Your hidden vantage", prompt.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Hidden vantage OF THIS ROOM", prompt.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheSceneOnThePageSection_StatesThePageAndForbidsRestatingIt()
+    {
+        // D-326 (2026-12-13, operator "DO A"): a repaired position is given the page it must answer, so its staging
+        // cannot be rebuilt from the contract (session 064fd41b step 9: the watcher's repaired cover had Dean standing
+        // while the scene had him seated).
+        var section = DramaPromptBuilder.SceneOnThePageSection("Dean sits in the desk chair with her in his lap.");
+
+        Assert.Contains("## " + DramaPromptBuilder.SceneOnThePageHeading, section, StringComparison.Ordinal);
+        Assert.Contains("Dean sits in the desk chair with her in his lap.", section, StringComparison.Ordinal);
+        Assert.Contains("Do not restate it or copy its sentences", section, StringComparison.Ordinal);
+        Assert.Contains("never contradict it", section, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheSceneSoFarSection_ForAWatcher_IsNotSensoryEvidence()
+    {
+        // D-375 (session 930219cc step 7): the shared scene supplies the event, but the floor-level hidden vantage alone
+        // supplies what the watcher sees and hears. The initial prompt appends this block just as the repair prompt does.
+        var section = DramaPromptBuilder.SceneSoFarSection(
+            "Dean tugged the loose end of Becky's sleeve.",
+            perceiveThroughHiddenVantage: true);
+
+        Assert.Contains("EVENT CONTINUITY ONLY", section, StringComparison.Ordinal);
+        Assert.Contains("His hidden vantage is the only source of his sensory detail", section, StringComparison.Ordinal);
+        Assert.Contains("do not import its close-up actions", section, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheSceneSoFarSection_ForAnOrdinaryPosition_ContinuesTheSameScene()
+    {
+        var section = DramaPromptBuilder.SceneSoFarSection(
+            "Dean sat on the sofa.",
+            perceiveThroughHiddenVantage: false);
+
+        Assert.Contains("Continue this exact scene", section, StringComparison.Ordinal);
+        Assert.DoesNotContain("EVENT CONTINUITY ONLY", section, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheSceneOnThePageSection_ForAWatcher_KeepsTheCloseUpSceneOutOfHisSightline()
+    {
+        // D-375 (session 930219cc step 7): the floor-level watcher described Dean's sleeve tug and Becky's loosened arms
+        // from the shared scene, and the verifier correctly called that knowledgeOutsideView against the hidden
+        // vantage. The page block must tell the watcher writer that the scene is event continuity only.
+        const string scene = "Dean tugged the loose end of Becky's sleeve, and her arms dropped to her sides.";
+        var section = DramaPromptBuilder.SceneOnThePageSection(scene, perceiveThroughHiddenVantage: true);
+
+        Assert.Contains("EVENT CONTINUITY ONLY", section, StringComparison.Ordinal);
+        Assert.Contains("Never import its close-up actions", section, StringComparison.Ordinal);
+        Assert.Contains(scene, section, StringComparison.Ordinal);
+        Assert.Contains("only the part his vantage exposes", section, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheSceneOnThePageSection_ForAnOrdinaryPosition_KeepsTheOrdinaryContinuityRule()
+    {
+        var section = DramaPromptBuilder.SceneOnThePageSection(
+            "Dean sits in the desk chair with her in his lap.",
+            perceiveThroughHiddenVantage: false);
+
+        Assert.Contains("Your character's part must agree with it", section, StringComparison.Ordinal);
+        Assert.DoesNotContain("EVENT CONTINUITY ONLY", section, StringComparison.Ordinal);
+        Assert.Contains("Do not restate it or copy its sentences", section, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AWatcherPosition_IsGivenItsPovClauses_AndItsOwnPrivateTarget()
+    {
+        // D-316: a position prompt never carries the must-include (D-179) because it is the scene's direction. A watcher
+        // position is the exception: its must-include IS its instruction (what he sees, how it reaches him, that the
+        // private carries how it lands). It also carries its own private and covert targets (D-319: the cover is the
+        // reader's material, 180-340 words, not a hidden action's one sentence).
+        var watcher = new BeatContract(
+            "ken",
+            [ContractBuilder.WatcherPovSightClause],
+            [ContractBuilder.WatcherPovUnseenClause],
+            "His part ends when the beat ends.",
+            "tempo.steady",
+            3,
+            ContractBuilder.WatcherWordTarget,
+            [ContractBuilder.WatcherPovCovertId],
+            [],
+            [],
+            PrivateWordTarget: ContractBuilder.WatcherPrivateWordTarget,
+            CovertWordTarget: ContractBuilder.WatcherCovertWordTarget);
+
+        var prompt = DramaPromptBuilder.Build(Request(View("ken"), watcher) with { IncludeMustInclude = true });
+
+        Assert.Contains(ContractBuilder.WatcherPovSightClause, prompt.Text, StringComparison.Ordinal);
+        Assert.Contains("Private words: 40-160", prompt.Text, StringComparison.Ordinal);
+        Assert.Contains("Covert words: 180-340", prompt.Text, StringComparison.Ordinal);
+        Assert.Contains(ContractBuilder.WatcherPovCovertId, prompt.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ACastPosition_StillGetsNoMustInclude()
+    {
+        // D-179 is unchanged for every cast position: the scene's direction and its private "why" must not leak into a
+        // character's prompt.
+        var prompt = DramaPromptBuilder.Build(Request(View("becky"), Contract("becky")));
+
+        Assert.DoesNotContain("her hand settles on his", prompt.Text, StringComparison.Ordinal);
+        Assert.Contains("Private words: 20-80", prompt.Text, StringComparison.Ordinal);
     }
 
     private static RenderPromptRequest Request(
@@ -621,7 +746,7 @@ public sealed class DramaPromptBuilderTests
             format,
             [new ModelSeed("DramaRender", 0.7m, 0.9m, 2048, "none")],
             new AutoPlay(10),
-            new SessionDefaults(0.5m, 1m, 1, 5, GenesisMode.Review));
+            new SessionDefaults(0.5m, 1m, 1, 5, GenesisMode.Review), Commitments: CommitmentFixtures.Settings);
 
     private static SectionBudgets BigBudgets() => new(8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000);
 

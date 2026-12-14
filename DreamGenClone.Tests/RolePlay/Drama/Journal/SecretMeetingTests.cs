@@ -47,6 +47,30 @@ public sealed class SecretMeetingTests
         Assert.Empty(SecretMeeting.Fold([decided], [existing]));
     }
 
+    [Fact]
+    public void ADeferredAnswer_WritesTheAppointmentMinute()
+    {
+        // D-298 (2026-12-09): the prose deferred her ("when the house is quiet and she's had an hour to think"); the
+        // meeting must carry WHEN, so the selector can hold the approach and the appointment scene can open at its minute.
+        var decided = Fact("becky", "decided", ("a", "dean"), ("b", "becky"),
+            ("answer", "deferred"), ("mode", "secret"), ("until", "when the house is quiet and she's had an hour to think"));
+
+        var added = SecretMeeting.Fold([decided], [], clockMinute: 226);
+
+        var meeting = Assert.Single(added);
+        Assert.Equal(226 + SecretMeeting.DeferralMinutes, Assert.IsType<int>(meeting.Args["atMinute"]));
+    }
+
+    [Fact]
+    public void AnAgreedAnswer_IsAMeetingWithoutADeferralMinute()
+    {
+        var decided = Fact("becky", "decided", ("a", "dean"), ("b", "becky"), ("answer", "agreed"), ("mode", "secret"));
+
+        var meeting = Assert.Single(SecretMeeting.Fold([decided], [], clockMinute: 226));
+
+        Assert.False(meeting.Args.ContainsKey("atMinute"));
+    }
+
     private static ExtractedFact Fact(string agentId, string factTypeId, params (string Key, string Value)[] args)
     {
         var values = new SortedDictionary<string, object>(StringComparer.Ordinal);

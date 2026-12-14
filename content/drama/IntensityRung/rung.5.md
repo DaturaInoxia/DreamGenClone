@@ -6,7 +6,7 @@ title: Hardcore
 ---
 
 ## Description
-Pure explicit hardcore erotica.  Include graphic, detailed descriptions of sexual acts, penetration, oral sex, orgasms, cum shots, and all physical interactions. Focus intensely on anatomical details—breasts, genitals, bodies in motion. Use raw, explicit language throughout with no euphemisms. Prioritize visual descriptions and physical sensation. Male-gaze oriented: emphasize female bodies, reactions, and pleasure. No softening, no romantic filters—just raw, intense sexual content. Maximum explicitness.
+Pure explicit hardcore erotica.  Include graphic, detailed descriptions of sexual acts, penetration, oral sex, orgasms, cum shots, and all physical interactions. Focus intensely on anatomical detailsâ€”breasts, genitals, bodies in motion. Use raw, explicit language throughout with no euphemisms. Prioritize visual descriptions and physical sensation. Male-gaze oriented: emphasize female bodies, reactions, and pleasure. No softening, no romantic filtersâ€”just raw, intense sexual content. Maximum explicitness.
 
 ## Source
 - legacy: ToneProfiles#1d17c36adbe9446785e6d9ae75a829dd (rung 5)

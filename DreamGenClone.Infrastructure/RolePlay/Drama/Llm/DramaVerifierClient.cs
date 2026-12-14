@@ -53,12 +53,11 @@ public sealed class DramaVerifierClient : IDramaVerifierClient
             agentIds.Add(position.AgentId);
         }
 
-        if (request.Scene is not null)
-        {
-            // The scene is not a plan position, but it is the render the contract is judged against, so the model must be
-            // allowed to report violations attributed to it.
-            agentIds.Add(DeterministicVerifier.SceneAgentId);
-        }
+        // The scene is not a plan position, but the beat's scene contract is judged on it, so the model must be allowed to
+        // attribute a violation to the scene. This is unconditional (2026-12-13, session 0b4c33f8 step 19 attempt 2): a
+        // verifier answer that named the scene while the request carried no rendered scene prose was declared unusable,
+        // the repair repeated it, and the step died with DRAMA-VER-001 instead of committing or repairing.
+        agentIds.Add(DeterministicVerifier.SceneAgentId);
 
         var calls = new List<DramaLlmCallRecord>(2);
 
@@ -74,7 +73,7 @@ public sealed class DramaVerifierClient : IDramaVerifierClient
         var violations = VerifierOutputParser.Parse(first.Content, agentIds, out var error);
         if (violations is not null)
         {
-            return new VerifierCallResult(violations, calls, 1);
+            return new VerifierCallResult(WardrobeContinuityFilter.DropAdjustmentNotes(violations), calls, 1);
         }
 
         var problems = new List<string> { error };
@@ -97,7 +96,7 @@ public sealed class DramaVerifierClient : IDramaVerifierClient
                 + " A step cannot commit without a verdict (ARCHITECTURE-V2 section 7 stage 7).");
         }
 
-        return new VerifierCallResult(repairedViolations, calls, 2);
+        return new VerifierCallResult(WardrobeContinuityFilter.DropAdjustmentNotes(repairedViolations), calls, 2);
     }
 
     private async Task<ResolvedModel> ResolveModelAsync(CancellationToken cancellationToken)

@@ -276,7 +276,6 @@ public sealed class PresenceBeliefTests
             commit.BeliefUpdates,
             commit.Cooldowns,
             commit.Moves,
-            commit.Arcs,
             commit.Completion);
         var journaled = DramaJournalDelta.Parse(DramaJournalDelta.Serialize(delta), 1);
 
@@ -285,7 +284,6 @@ public sealed class PresenceBeliefTests
             journaled.ToStateDelta(),
             1,
             commit.State.Clock.Minute,
-            commit.Arcs,
             commit.Completion,
             []);
         replayed = replayed with { Facts = state.Facts.Concat(commit.NewFacts).ToList() };

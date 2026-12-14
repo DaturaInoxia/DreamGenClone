@@ -30,6 +30,53 @@ for a leg. The remedy is not better wording of the row; it is that the row no lo
 
 ---
 
+## 1b. THE RULE THAT MUST NOT BE REVERTED (D-192, 2026-12-05)
+
+**The act owns the contact; the staging owns the position + the exposure — but the staging may never contradict the
+act's own identity.**
+
+- `act.penetrative.lap` is a **lap**: the staging must put her in his lap (Seated Lap / Cowgirl / Cradle), never "on
+  her back". The position is derived from the act's own id **before** the register/order fallback
+  (`ActStaging.ChooseForAct`); the register only chooses among the positions the act permits.
+- the **wardrobe line is the act's exposure minimum**, not a hard maximum. The staging records the transition the act
+  needs (for a bare act, `garment-adjusted` — open, pulled aside — not a stripping order). The page may undress
+  **further** than the staging needs: the extractor records the removal, and the state follows. A removal is a
+  `wardrobeStateRegression` only when the staging line explicitly says the garment stays on (a clothed act), or when a
+  garment recorded removed appears worn. (Operator ruling 2026-12-06, session `abb4649d` step 42.)
+- a cast clause (the husband outside) is only in the contract when the plan actually stages him; a clause requiring an
+  absent character can never be satisfied. `ContractBuilder` suppresses the `excluded`/`watch` frame when the beat has
+  no rendering husband position (and no watcher position for `watch`).
+- **the staging is SEVERAL must-includes, and only the short position clause is the hard one** (D-258, 2026-12-08). The
+  contract carries `Staged: <position>.` on its own; the way into that position, the control, the exposure line, the
+  body naming, the garment line and the stay are separate clauses. The parser promotes a missed must-include that quotes
+  `Staged:` to the hard `Staging` class; when the whole staging was one clause, a model that found only the body naming
+  missing quoted the `Staged:` clause and refused an act that had staged its position (session `a68df937` step 16).
+  `ActStaging.Clauses` is the one composer; `ActStaging.Clause` is their joined form for a caller that prints one line.
+
+**Evidence (2026-12-05, session `abb4649d` step 25):** the pinned plan for the lap act carried *"Staged: on her back
+beneath him"*, *"Wardrobe this beat: … dress is off"*, and *"He is outside it and kept there"* while its only positions
+were the wife and the other man. The staging now derives the lap from the act id, adjusts the dress instead of removing
+it, and drops the excluded-husband clause when he is not staged.
+
+**Correction (2026-12-06, session `abb4649d` step 42):** the actor removed his trousers, which the staging had recorded
+`garment-adjusted` ("open at the waist"). The operator ruled that this is not a contradiction: the staging is the
+minimum the act needs, and the page may undress further; the extraction records the removal. The verifier no longer
+flags a Worn/Adjusted → removed on its own. The short-lived "everything else stays on" bare clause was reverted; only a
+staging line that explicitly says a garment stays on can make a removal a regression. This is the rule that must not be
+reverted now.
+
+**The one-act instruction may never read as the climax.** The old must-include "The beat ends on this act" was read as
+*the sexual act ends here* and the writer wrote the orgasm in an intermediate act's beat. The act's clause is now:
+*"This beat covers this act only: show the act, then stop at its completion. Do not write the climax or the finish here
+— the encounter continues, and the finish is its own beat."* The structural one-act rule lives in the beat model, not
+in the content's must-include.
+
+**Why this is recorded here:** the staging-vs-act contradiction and the "ends = orgasm" misreading both produced
+`DRAMA-VER-001` failures that could only be "fixed" by rewriting the contract; this section is the authority that
+prevents the regression.
+
+---
+
 ## 2. What landed (2026-12-02, pack `drama-core@1.9.21`)
 
 - **`ActStaging`** (Domain/Director): the exposure vocabulary, the selection, and the one-line contract clause.
@@ -147,8 +194,11 @@ rather than merely correct.
 ### Phase 4 — the finish side against the staging model
 - **`His Thigh`** is still a her-finish place for the `grinding` family. It described the act that no longer exists;
   the natural place is against his cock / across his stomach. DQ-2.
-- The finish **positions** and the act **positions** are now one table (`FrameBands.Positions` is pinned against the
-  pack's `finish-positions` vocabulary). Any new position must be added to both, and the pin will say so.
+- The finish **positions** and the act **positions** share one table, and the pin covers the pack's 25
+  `finish-positions` entries. Any new **finish** position must be added to both, and the pin will say so. A position
+  added for an act's own body variant (D-285's `Seated Braced`) is **staging-only**: it is not a finish move, must not
+  shadow a pack key, and must carry the act codes it is honest for (`PositionRule.HostedCodes`) so it cannot widen the
+  finish system (D-297, 2026-12-10).
 
 ### Phase 5 — register × staging on a night
 The register chooses the position; that claim is unit-proven and night-unproven. Acceptance: two registers of the same
@@ -175,3 +225,10 @@ hesitant close and hidden), and the prose obeys the `Staged:` line rather than r
 - No change to the finish move catalog beyond DQ-2.
 - No garment state (D-135's own plan owns it).
 - No prompt-budget redesign beyond the `intimacy-step` hint that gate zero adds.
+
+**D-243 (2026-12-08, session `2f921cd8` step 10): the act's MECHANICS also name the position when the id does not.** The
+`act.grind.her` body said "keeping her over him; she is over him" and the id-only D-192 rule fell through to the
+register/order ("on her back beneath him"); the writer followed the act and the verifier failed the staging for three
+attempts. `ActStaging.Select` now reads `Storylet.Mechanics.Body`; "over him" stages the top positions (`Cowgirl` first)
+before the register fallback. The same act's body said "naked" while its code (`4c`) is the `bare` exposure; it now says
+the dress is up and the underwear pulled aside, so the act text, the staging and the wardrobe minimum agree.

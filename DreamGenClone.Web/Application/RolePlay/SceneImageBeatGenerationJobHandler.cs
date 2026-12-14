@@ -20,6 +20,7 @@ public sealed class SceneImageBeatGenerationJobHandler : IBackgroundJobHandler
     private readonly IScenarioService _scenarioService;
     private readonly SceneImageTurnResolver _turnResolver;
     private readonly SceneImageBeatAnalysisService _analysisService;
+    private readonly ISceneImageWardrobeContext _wardrobeContext;
     private readonly IRolePlayDebugEventSink _debugEventSink;
     private readonly ILogger<SceneImageBeatGenerationJobHandler> _logger;
 
@@ -31,6 +32,7 @@ public sealed class SceneImageBeatGenerationJobHandler : IBackgroundJobHandler
         IScenarioService scenarioService,
         SceneImageTurnResolver turnResolver,
         SceneImageBeatAnalysisService analysisService,
+        ISceneImageWardrobeContext wardrobeContext,
         IRolePlayDebugEventSink debugEventSink,
         ILogger<SceneImageBeatGenerationJobHandler> logger)
     {
@@ -41,6 +43,7 @@ public sealed class SceneImageBeatGenerationJobHandler : IBackgroundJobHandler
         _scenarioService = scenarioService;
         _turnResolver = turnResolver;
         _analysisService = analysisService;
+        _wardrobeContext = wardrobeContext;
         _debugEventSink = debugEventSink;
         _logger = logger;
     }
@@ -73,7 +76,10 @@ public sealed class SceneImageBeatGenerationJobHandler : IBackgroundJobHandler
                 ? null
                 : await _scenarioService.GetScenarioAsync(session.ScenarioId);
             var resolved = await _modelResolutionService.ResolveImagePromptModelAsync(session.SessionModelId, cancellationToken);
-            var (systemPrompt, userPrompt) = _analysisService.BuildMessages(fullTurn, session, scenario?.Characters);
+            // D-135 section 3.7: the session's tracked wardrobe at this interaction (null for a legacy session, which
+            // keeps the pre-D-135 profile-clothing behaviour byte-identical).
+            var wardrobe = await _wardrobeContext.GetWornStateAsync(session.Id, payload.InteractionId, cancellationToken);
+            var (systemPrompt, userPrompt) = _analysisService.BuildMessages(fullTurn, session, scenario?.Characters, wardrobe);
             await WriteDebugEventAsync("SceneImageBeatAnalysisSent", session.Id, payload.InteractionId, new
             {
                 analysisRecordId = analysis.Id,

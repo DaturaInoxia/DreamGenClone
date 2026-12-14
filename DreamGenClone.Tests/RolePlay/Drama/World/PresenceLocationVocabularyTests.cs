@@ -175,7 +175,6 @@ public sealed class PresenceLocationVocabularyTests
             new StateDelta([], [fact], [], [], [], []),
             2,
             301,
-            state.Arcs,
             state.Completion,
             []);
         Assert.Equal(DramaFixtures.LivingRoom, replayed.Agents[Becky].LocationId);
@@ -201,7 +200,6 @@ public sealed class PresenceLocationVocabularyTests
             new StateDelta([], [moved], [], [], [], []),
             2,
             301,
-            state.Arcs,
             state.Completion,
             []);
 
@@ -213,7 +211,6 @@ public sealed class PresenceLocationVocabularyTests
             new StateDelta([], [moved], [], [], [], [new MoveUpdate(Becky, DramaFixtures.Garden)]),
             2,
             301,
-            state.Arcs,
             state.Completion,
             []);
 
@@ -278,7 +275,6 @@ public sealed class PresenceLocationVocabularyTests
             new StateDelta(result.DimensionUpdates, result.NewFacts, result.BeliefUpdates, [], result.Cooldowns, result.Moves),
             result.State.StepIndex,
             result.State.Clock.Minute,
-            result.Arcs,
             result.Completion,
             []);
         Assert.Equal(StateHasher.Compute(result.State), StateHasher.Compute(replayed));

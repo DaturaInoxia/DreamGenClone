@@ -404,7 +404,6 @@ public sealed class SelectionAlternationTests
             null,
             null,
             null,
-            null,
             recent));
     }
 

@@ -81,6 +81,62 @@ public sealed class MustNotPhraseTests
         Assert.Contains("matched as a phrase", violation.Evidence, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// 2026-12-08 (session a68df937 step 16): the act's must-not is "he comes" (the climax). The page said "If he comes
+    /// back" — the husband returning — and the contiguous matcher fired, spent the repair budget, and the act never
+    /// committed. A pronoun + verb clause is a COMPLETE predicate; a motion particle continues a different verb phrase.
+    /// </summary>
+    [Fact]
+    public void HeComesBack_IsNotTheClimax()
+    {
+        var violations = Verify(
+            "<public>If he comes back with a key she will have to answer the door.</public>",
+            mustNot: ["he comes"]);
+
+        Assert.DoesNotContain(violations, violation => IsMustNot(violation));
+    }
+
+    [Fact]
+    public void HeComesToHer_IsNotTheClimax()
+    {
+        var violations = Verify(
+            "<public>He comes to her at the hearth and says nothing at all.</public>",
+            mustNot: ["he comes"]);
+
+        Assert.DoesNotContain(violations, violation => IsMustNot(violation));
+    }
+
+    [Fact]
+    public void HeComesAtTheEndOfItsClause_IsStillCaught()
+    {
+        var violations = Verify(
+            "<public>She holds him and he comes.</public>",
+            mustNot: ["he comes"]);
+
+        Assert.Contains(violations, violation => IsMustNot(violation));
+    }
+
+    [Fact]
+    public void HeComesOnHer_IsStillCaught()
+    {
+        var violations = Verify(
+            "<public>She holds him and he comes on her stomach.</public>",
+            mustNot: ["he comes"]);
+
+        Assert.Contains(violations, violation => IsMustNot(violation));
+    }
+
+    [Fact]
+    public void ANounPhrase_IsNotChangedByThePredicateRule()
+    {
+        // The predicate rule is scoped to a pronoun + verb; "a kiss on the cheek" is still a kiss.
+        var violations = Verify(
+            "<public>He gave her a kiss on the cheek and left.</public>",
+            mustNot: ["a kiss"]);
+
+        Assert.Contains(violations, violation => IsMustNot(violation));
+    }
+
     private static bool IsMustNot(VerificationViolation violation)
         => violation.Evidence.StartsWith(VerificationKinds.MustNotPresent + ": ", StringComparison.Ordinal);
 

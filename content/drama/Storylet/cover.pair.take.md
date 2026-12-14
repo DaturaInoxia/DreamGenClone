@@ -6,7 +6,7 @@ title: Get out of sight together
 ---
 
 ## Description
-A pair who can be seen get under one cover — a table, a counter, the dark at the edge of the room — and the room goes on without noticing. The first content writer of `cover(a, b, kind)` (FINISH-SYSTEM-DESIGN A.1; AWARENESS-PROFILES-FIT section 2).
+A pair who can be seen get under one cover â€” a table, a counter, the dark at the edge of the room â€” and the room goes on without noticing. The first content writer of `cover(a, b, kind)` (FINISH-SYSTEM-DESIGN A.1; AWARENESS-PROFILES-FIT section 2).
 
 ## Source
 - generated: FINISH-SYSTEM-DESIGN.md (A.1 concealment path (S1b) cover.pair.take)

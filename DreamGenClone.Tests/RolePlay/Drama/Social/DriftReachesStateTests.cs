@@ -21,7 +21,7 @@ namespace DreamGenClone.Tests.RolePlay.Drama.Social;
 /// </summary>
 public sealed class DriftReachesStateTests
 {
-    private static readonly IReadOnlyList<DriftRuleEntry> Rules = LoadAffectDriftRules();
+    private static readonly IReadOnlyList<DriftRuleEntry> Rules = LoadDriftRules();
 
     [Fact]
     public void AProximityFact_OnTheWifesSide_MakesArousalDrift()
@@ -44,6 +44,30 @@ public sealed class DriftReachesStateTests
         Assert.Contains(
             result.DimensionUpdates,
             update => update.Path.EndsWith("affect.arousal", StringComparison.Ordinal) && (update.After - update.Before) > 0m);
+    }
+
+    [Fact]
+    public void AProximityFact_BetweenTheWifeAndTheOtherMan_DoesNotDriftTheHusband()
+    {
+        // D-293 (2026-12-09): the binding names the OTHER MAN, not "anyone". A touch between Dean and Becky is her
+        // exposure; it must not read as Ken's. The husband's own arousal still decays, only the proximity gain is denied.
+        var result = ApplyProximity(fact: WifeIsB, elapsedHours: 0.25m, target: "ken");
+
+        Assert.DoesNotContain(result.Applications, application => application.RuleId == "drift.affect.arousal-proximity");
+    }
+
+    [Fact]
+    public void AProximityFact_WithTheWifeAsThePartner_MovesHerBoundaryAndConscience()
+    {
+        // D-293: the same both-order predicate drives the three disposition drifts, not only arousal.
+        var result = ApplyProximity(fact: WifeIsB, elapsedHours: 0.5m);
+
+        Assert.Contains(
+            result.DimensionUpdates,
+            update => update.Path == "agent.becky.disposition.boundaryFirmness" && update.After < update.Before);
+        Assert.Contains(
+            result.DimensionUpdates,
+            update => update.Path == "agent.becky.disposition.conscience" && update.After < update.Before);
     }
 
     [Fact]
@@ -99,9 +123,9 @@ public sealed class DriftReachesStateTests
         var view = DramaFixtures.View(state);
         var rule = Assert.Single(Rules, candidate => candidate.Id == "drift.affect.arousal-proximity");
 
-        var bindings = new SortedDictionary<string, object>(StringComparer.Ordinal) { ["self"] = "becky" };
+        var bindings = new SortedDictionary<string, object>(StringComparer.Ordinal) { ["self"] = "becky", ["other"] = "dean" };
         var parsed = CelParser.Parse(rule.Payload.Applies!);
-        CelTypeChecker.Check(parsed, new CelContext(CelContextKind.DriftRule, new HashSet<string>(StringComparer.Ordinal) { "self" }));
+        CelTypeChecker.Check(parsed, new CelContext(CelContextKind.DriftRule, new HashSet<string>(StringComparer.Ordinal) { "self", "other" }));
         var applies = CelEvaluator.Evaluate(parsed, view, bindings);
 
         Assert.Equal(true, applies);
@@ -109,7 +133,7 @@ public sealed class DriftReachesStateTests
     private const string WifeIsA = "a";
     private const string WifeIsB = "b";
 
-    private static DriftResult ApplyProximity(string? fact, decimal elapsedHours)
+    private static DriftResult ApplyProximity(string? fact, decimal elapsedHours, string target = "becky")
     {
         var facts = new List<Fact>();
         if (fact is not null)
@@ -144,7 +168,7 @@ public sealed class DriftReachesStateTests
         var result = DriftApplier.Apply(
             elapsedHours,
             Rules,
-            bindings.Where(binding => binding.TargetId == "becky").ToList(),
+            bindings.Where(binding => binding.TargetId == target).ToList(),
             view,
             2,
             300,
@@ -153,11 +177,11 @@ public sealed class DriftReachesStateTests
         return result;
     }
 
-    private static IReadOnlyList<DriftRuleEntry> LoadAffectDriftRules()
+    private static IReadOnlyList<DriftRuleEntry> LoadDriftRules()
     {
         var directory = Path.Combine(TestRepositoryRoot.Find(), "content", "drama", "DriftRule");
         var rules = new List<DriftRuleEntry>();
-        foreach (var file in Directory.EnumerateFiles(directory, "drift.affect.*.md"))
+        foreach (var file in Directory.EnumerateFiles(directory, "drift.*.md"))
         {
             var entry = ContentPackFormat.ReadEntry(File.ReadAllText(file));
             var payload = (DriftRule)PayloadSchemaValidator.Validate(entry.Kind, entry.EntryId, entry.PayloadJson);

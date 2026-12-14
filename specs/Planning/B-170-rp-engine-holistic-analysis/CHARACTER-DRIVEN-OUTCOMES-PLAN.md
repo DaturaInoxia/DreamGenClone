@@ -1,4 +1,4 @@
-﻿# CHARACTER-DRIVEN OUTCOMES — the all-cast program plan
+# CHARACTER-DRIVEN OUTCOMES — the all-cast program plan
 
 | Field | Value |
 |---|---|
@@ -1244,3 +1244,16 @@ nights. Open decisions put to the operator: D1 files-vs-rows-vs-register, D2 act
   ranges or a seed rule) — a deliberate content decision, not a silent seed.
 - **Note for the operator:** only new sessions see these fixes; sessions created before the pack change keep their
   seeded state.
+
+### 2026-12-04 · DeepSeek Harness (lead) · second other man — the model question (design only)
+- Done: the second man's model re-planned in `SECOND-OTHER-MAN-DESIGN.md`. The audit found the cast model symmetric but
+  the content asymmetric: every single-man family (`act.*`, `finish.*`, `display.*`, `om.*`, `fling.*`, `affair.*`,
+  `stag.*`, the frames) binds `other` only, and `RoleBinder` makes `other` the first cast-order man (`RoleBinder.cs:36–47,
+  112–143`; the Party casts Dean then Sam). The competition family is not peer-symmetric either: `compete.chooses` writes
+  `chose {a: wife, b: other, unchosen: other2}`, so the choice can only land on `other`. The display family is therefore
+  not a display bug but the tip of the single-man layer; a display row for `other2` alone is a cul-de-sac because no act,
+  finish, or pursuit binds him. D-190 filed; HOLISTIC §4 D-150 re-stamped (E1 landed with Sam).
+- Unproven: everything — no code or content changed, and no two-suitor night has been read for this shape.
+- Next: the operator rules DQ-A..DQ-F (the M1/M2 fork first); then the ruled slice — `C` piloted (M2) or the `D`
+  competition beat (M1) — with its test and its night.
+- Rulings needed: DQ-A..DQ-F in `SECOND-OTHER-MAN-DESIGN.md` §7.

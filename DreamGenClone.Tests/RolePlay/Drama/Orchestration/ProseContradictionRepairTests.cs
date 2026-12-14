@@ -408,11 +408,13 @@ public sealed class ProseContradictionRepairTests
                 ["Perception"] = VerifierAction.RejectStep,
                 ["Commitment"] = commitment,
                 ["Presence"] = VerifierAction.AcceptWithDeviation,
+                ["Continuity"] = VerifierAction.RejectStep,
                 ["Style"] = VerifierAction.AcceptWithDeviation,
                 ["Tempo"] = VerifierAction.AcceptWithDeviation,
                 ["Format"] = VerifierAction.RejectStep,
                 ["Leak"] = VerifierAction.RejectStep,
                 ["Boundary"] = VerifierAction.RejectStep,
+                ["WardrobeContinuity"] = VerifierAction.RejectStep,
             },
             new DeterministicVerifierSettings(20, true, true));
 }

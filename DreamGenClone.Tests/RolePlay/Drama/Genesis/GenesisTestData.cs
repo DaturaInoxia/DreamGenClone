@@ -39,7 +39,7 @@ internal static class GenesisTestData
             [new ModelSeed("DramaGenesis", 0.4m, 0.9m, 2000, "none")],
             new AutoPlay(10),
             new SessionDefaults(0.5m, 1m, 1, 5, GenesisMode.Review),
-            CloseExtraction: false);
+            CloseExtraction: false, Commitments: CommitmentFixtures.Settings);
 
     public static SessionSettings Settings(GenesisMode mode = GenesisMode.Review)
         => new(

@@ -1,1 +1,7 @@
 helpers/qwen-prompt-enhancer/prompts/*.txt -text
+
+
+# Drama-engine planning docs: keep them out of GitHub language statistics.
+# No text/eol attributes here on purpose - they already round-trip as text and forcing an
+# eol rule would renormalise every file in the folder on the next commit.
+specs/Planning/B-170-rp-engine-holistic-analysis/*.md linguist-documentation

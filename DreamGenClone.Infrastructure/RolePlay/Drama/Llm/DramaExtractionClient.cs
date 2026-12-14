@@ -243,6 +243,25 @@ public sealed class DramaExtractionClient : IDramaExtractionClient
                 continue;
             }
 
+            // D-135 section 3.3 (session 31de2d03 step 1): a garment claim must name the article it changes, and the
+            // article/garment may be named in the reader-visible paragraph that holds the quoted span: a real removal
+            // is often quoted with a pronoun ("she stepped out of the last of it and let it fall"; "drew them down and
+            // off"). The paragraph, not the span alone, is the grounder's context (session 2355abfb steps 11-12: the
+            // pronoun-only spans dropped the dress and underwear removals, leaving the following beat's wardrobe
+            // stale); the earring case's paragraph names no dress.
+            var garmentReaderText = GarmentClaimGrounding.IsGarmentFact(fact.FactTypeId)
+                ? ReaderVisibleTextFor(request, fact)
+                : null;
+            if (!GarmentClaimGrounding.IsGrounded(fact, garmentReaderText))
+            {
+                discarded.Add(new ExtractionDiscard(
+                    null,
+                    fact.AgentId,
+                    fact.FactTypeId,
+                    GarmentClaimGrounding.Reason(fact)));
+                continue;
+            }
+
             if (fact.PlannedCheckId is not null)
             {
                 confirmed.Add(fact);
@@ -253,7 +272,7 @@ public sealed class DramaExtractionClient : IDramaExtractionClient
             // (RepairLoop.PositionRecord), so a claim quoting it quotes prose that never reached the page; a Public fact
             // is grounded in the shared scene (or an operator's own public input), and a Covert/Private fact in that
             // position's own covert/private channels.
-            var readerText = ReaderVisibleTextFor(request, fact);
+            var readerText = garmentReaderText ?? ReaderVisibleTextFor(request, fact);
             if (readerText.Length == 0
                 || !ProseClaimGrounding.IsGrounded(readerText, fact.EvidenceSpan))
             {

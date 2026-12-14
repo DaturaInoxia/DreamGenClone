@@ -30,6 +30,8 @@ same pass.
 | `VERIFICATION-LOG.md` | every verification, searchable by item |
 | `SESSION-45bbdd2b-PASS6.md`, `SESSION-a0be8977-PASS4.md` | beat-by-beat prose analyses of two nights |
 | `THEME-MODEL.md`, `OM-FAMILY-DESIGN.md`, `TIME-SYSTEM-DESIGN.md`, `D064-AFFECT-EROSION-HANDOFF.md`, `D063-*` | design references |
+| `DRIFT-AND-CIRCULATION-DESIGN-DISCUSSION.md` | **drift direction + act precedence landed (D-293/D-294); Q3 frustration landed (D-297); deferred appointment + skip landed (D-298); refused approach holds (D-299); approach-over is a selection law (D-300); the skip's anticipation landed (D-301); the `time-jump` fact landed (D-309, pack 1.9.104)** — session `6dfc7865` drift/circulation: the direction bug, the one-selection miss, the deferred appointment that never ends the scene, the refused approach that used to roll on, the options and the open questions |
+| `CONTINUITY-AND-DISCOVERY-DESIGN-DISCUSSION.md` | **discussion only** — session `6dfc7865` steps 10-13: the prose continuity break, the missing render continuity check, the near-catch after the find, and the discovery chain that narrates an affair the state does not contain; the design options (the `Continuity` class, the act-grounded discovery tiers) and the open questions |
 | `ISSUES.md`, `REMEDIATION-PLAN.md`, `CHECKPOINT-REPORT-*`, `SESSION-HANDOFF.md` | **superseded** — history and evidence only |
 
 ## Harnesses and agents

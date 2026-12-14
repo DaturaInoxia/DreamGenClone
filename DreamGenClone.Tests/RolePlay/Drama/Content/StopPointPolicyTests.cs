@@ -8,9 +8,9 @@ using DreamGenClone.Tests.Architecture;
 namespace DreamGenClone.Tests.RolePlay.Drama.Content;
 
 /// <summary>
-/// D-123 A3 (2026-11-28, operator ruling): THE ACT PERMITS, THE PLAN CHOOSES. An act declaring <c>finish-in-act</c> says it CAN
-/// finish; it must not turn every one of its beats into a climax, or D-121's one-finish rule silently becomes the only thing
-/// stopping a night of finishes. The plan decides, and only when the scene has not finished and she is at the top of the encounter.
+/// D-123 A3 (2026-11-28, operator ruling): THE ACT PERMITS, THE PLAN CHOOSES. The policy remains for a beat that declares
+/// <c>finish-in-act</c>; since ruling C (2026-12-06) no act in the library does — an act is stop-at-act, and the finish is
+/// its own beat, written by the finish model.
 /// </summary>
 public sealed class StopPointPolicyTests
 {
@@ -51,18 +51,18 @@ public sealed class StopPointPolicyTests
     }
 
     /// <summary>
-    /// Only an act that declares the permission carries it into the plan; the permission itself is authored on the beat, which is
-    /// what makes the split visible in the payload.
+    /// Ruling C (2026-12-06): the act library no longer carries <c>finish-in-act</c>. The pounding act is a stop-at-act
+    /// beat; its finish is the next, separate beat (the finish model), so the act cannot stamp a finish the page did not
+    /// write.
     /// </summary>
     [Fact]
-    public void ThePoundingAct_PermitsAndItsPlanWouldDecide()
+    public void ThePoundingAct_NoLongerCarriesAFinishInActStopPoint_TheFinishIsItsOwnBeat()
     {
         var pounding = Payload("act.penetrative.pounding");
-        Assert.Equal(StoryletStopPoints.FinishInAct, pounding.StopPoint);
-
-        // The plan's decision for the same act at two states - the permission is the act's, the decision is the plan's.
-        Assert.Equal(StoryletStopPoints.FinishInAct, StopPointPolicy.Decide(pounding.StopPoint, false, 90m));
-        Assert.Equal(StoryletStopPoints.StopAtAct, StopPointPolicy.Decide(pounding.StopPoint, false, 40m));
+        Assert.True(
+            pounding.StopPoint is null || string.Equals(pounding.StopPoint, StoryletStopPoints.StopAtAct, StringComparison.Ordinal),
+            $"the pounding act must be stop-at-act; found '{pounding.StopPoint}'.");
+        Assert.Equal(StoryletStopPoints.StopAtAct, StopPointPolicy.Decide(pounding.StopPoint, false, 90m));
     }
 
     private static Storylet Payload(string id)

@@ -256,9 +256,12 @@ public sealed class ThemeFocusActTests
 
         Assert.Equal("reawaken.attention-lands", outcome.Result!.Storylet.Id);
         Assert.Equal(ThemeReservationDecision.Honoured, outcome.Result.Ignition!.Reservation!.Decision);
+        // D-180 (2026-12-04, operator: "go with recommended"): the reservation reserves the ACT SLOT, not the beat. The
+        // theme's act is the reserved, drawable act; the ordinary non-act candidate stays eligible, so the theme's
+        // window cannot silence the encounter's cast.
         var ordinaryRow = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "wife.socialize");
-        Assert.False(ordinaryRow.Eligible);
-        Assert.Contains(ThemeArc.ReservedFailure(WifeReawakening), ordinaryRow.Failed);
+        Assert.True(ordinaryRow.Eligible);
+        Assert.DoesNotContain(ThemeArc.ReservedFailure(WifeReawakening), ordinaryRow.Failed);
 
         // The family's arc milestone commits with the act — Awakening is the affair arc's first flirt.
         Assert.Contains(

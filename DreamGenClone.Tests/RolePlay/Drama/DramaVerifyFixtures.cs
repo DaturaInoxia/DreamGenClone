@@ -46,6 +46,7 @@ internal static class DramaVerifyFixtures
         VerifierAction crossing = VerifierAction.RejectStep,
         VerifierAction disclosure = VerifierAction.RejectStep,
         VerifierAction presence = VerifierAction.RejectStep,
+        VerifierAction continuity = VerifierAction.RejectStep,
         int wordBandTolerancePercent = 0,
         bool absentNameCheck = true,
         bool covertLeakCheck = true)
@@ -57,11 +58,15 @@ internal static class DramaVerifyFixtures
             [nameof(VerificationClass.Perception)] = perception,
             [nameof(VerificationClass.Commitment)] = commitment,
             [nameof(VerificationClass.Presence)] = presence,
+            // D-313 (2026-12-10): the location drift is Continuity (RejectStep); the fixture missed the class, so a
+            // location drift in a fixture beat crashed the repair loop with DRAMA-CFG-002.
+            [nameof(VerificationClass.Continuity)] = continuity,
             [nameof(VerificationClass.Style)] = style,
             [nameof(VerificationClass.Tempo)] = tempo,
             [nameof(VerificationClass.Format)] = format,
             [nameof(VerificationClass.Leak)] = leak,
             [nameof(VerificationClass.Boundary)] = boundary,
+            [nameof(VerificationClass.WardrobeContinuity)] = leak,
         };
 
         return new VerifierPolicy(
@@ -262,7 +267,7 @@ internal static class DramaVerifyFixtures
             new SettingsChannelFormat("public", "covert", "private"),
             [new ModelSeed("DramaRender", 0.7m, 0.9m, 2048, "none")],
             new AutoPlay(10),
-            new SessionDefaults(0.5m, 1m, 1, 5, GenesisMode.Review));
+            new SessionDefaults(0.5m, 1m, 1, 5, GenesisMode.Review), Commitments: CommitmentFixtures.Settings);
 
     private static IntensityRung Rung()
         => new(

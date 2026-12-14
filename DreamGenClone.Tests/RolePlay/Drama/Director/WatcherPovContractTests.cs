@@ -1,0 +1,377 @@
+using DreamGenClone.Domain.RolePlay.Drama;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+using DreamGenClone.Domain.RolePlay.Drama.Director;
+using DreamGenClone.Domain.RolePlay.Drama.State;
+using StoryletEntry = DreamGenClone.Domain.RolePlay.Drama.Catalog.StoryletEntry;
+
+namespace DreamGenClone.Tests.RolePlay.Drama.Director;
+
+/// <summary>
+/// D-316 W2/W3: the appended watcher POV must not change anything the pair's scene reads â€” the word band, the scene's
+/// cast, the scene contract. The operator's ruling (2026-12-11) is that an act is watcher-independent: "there should be
+/// no difference wheather there is a watcher or not".
+/// </summary>
+public sealed class WatcherPovContractTests
+{
+    [Fact]
+    public void TheSceneWordTarget_DoesNotCountAWatcherPosition()
+    {
+        var pair = new[]
+        {
+            Position("becky", PositionKind.Scene, new WordRange(200, 400)),
+            Position("dean", PositionKind.Scene, new WordRange(200, 400)),
+        };
+        var watcher = Position("ken", PositionKind.WatcherPov, ContractBuilder.WatcherWordTarget);
+
+        var without = ContractBuilder.SceneWordTarget(pair);
+        var with = ContractBuilder.SceneWordTarget([.. pair, watcher]);
+
+        Assert.Equal(without.Min, with.Min);
+        Assert.Equal(without.Max, with.Max);
+        // 200+200 words and 400+400 + the close allowance (80), not a word of it the watcher's.
+        Assert.Equal(400, without.Min);
+        Assert.Equal(880, without.Max);
+    }
+
+    [Fact]
+    public void TheSceneWordCount_StillThrowsWhenOnlyWatchersArePlanned()
+    {
+        var watcher = Position("ken", PositionKind.WatcherPov, ContractBuilder.WatcherWordTarget);
+
+        Assert.Throws<DramaConfigurationException>(() => ContractBuilder.SceneWordTarget([watcher]));
+    }
+
+    [Fact]
+    public void ScenePositionsOf_KeepsEveryNonWatcherPosition()
+    {
+        var pair = new[]
+        {
+            Position("becky", PositionKind.Scene, new WordRange(200, 400)),
+            Position("dean", PositionKind.Scene, new WordRange(200, 400)),
+        };
+
+        var scene = ContractBuilder.ScenePositionsOf([.. pair, Position("ken", PositionKind.WatcherPov, ContractBuilder.WatcherWordTarget)]);
+
+        Assert.Equal(["becky", "dean"], scene.Select(position => position.AgentId));
+    }
+
+    [Fact]
+    public void AnActWithAConcealedWatcher_AppendsThePovPositionLast()
+    {
+        var positions = Build(Encounter(), watcherPovAgentId: "ken").Positions;
+
+        Assert.Equal(3, positions.Count);
+        Assert.Equal(["becky", "dean", "ken"], positions.Select(position => position.AgentId));
+
+        var watcher = positions[2];
+        Assert.Equal(PositionKind.WatcherPov, watcher.Kind);
+        Assert.Equal([ContractBuilder.WatcherPovCovertId], watcher.Contract.CovertActionIds);
+        Assert.Equal(ContractBuilder.WatcherPrivateWordTarget, watcher.Contract.PrivateWordTarget);
+        Assert.Equal(ContractBuilder.WatcherWordTarget, watcher.Contract.WordTarget);
+        Assert.Contains(watcher.Contract.MustNot, clause => clause == ContractBuilder.WatcherPovUnseenClause);
+        Assert.Contains(watcher.Contract.MustNot, clause => clause == ContractBuilder.WatcherPovNoPartInItClause);
+        Assert.Contains(watcher.Contract.MustNot, clause => clause == ContractBuilder.WatcherPovNoKnowledgeClause);
+    }
+
+    [Fact]
+    public void ThePairPositionsAreIdenticalWithAndWithoutTheWatcher()
+    {
+        // The operator's ruling, as a test: "there should be no difference wheather there is a watcher or not".
+        var without = Build(Encounter());
+        var with = Build(Encounter(), watcherPovAgentId: "ken");
+
+        Assert.Equal(2, without.Positions.Count);
+        Assert.Equal(3, with.Positions.Count);
+        for (var index = 0; index < without.Positions.Count; index++)
+        {
+            Assert.Equal(without.Positions[index].AgentId, with.Positions[index].AgentId);
+            Assert.Equal(without.Positions[index].Kind, with.Positions[index].Kind);
+            Assert.Equal(
+                ContractBuilder.Render(without.Positions[index].Contract),
+                ContractBuilder.Render(with.Positions[index].Contract));
+        }
+
+        // The scene's band is unchanged: the watcher writes a covert and a private, never the scene.
+        Assert.Equal(
+            ContractBuilder.SceneWordTarget(without.Positions),
+            ContractBuilder.SceneWordTarget(with.Positions));
+    }
+
+    [Fact]
+    public void AnActAfterTheWatcherLearned_CarriesTheConcealFrameNotTheWatchFrame()
+    {
+        // W4b: once the watched act records `hides-knows` (his knowledge -> Secret, stance Watches) the ordinary table
+        // would pick the "watch" frame, whose clause tells THEIR scene that he is watching. The POV beats that: their
+        // scene stays the conceal frame, written from her belief.
+        var learned = Build(
+            Encounter(),
+            watcherPovAgentId: "ken",
+            knowledge: KnowledgeState.Secret,
+            stance: SceneStance.Watches);
+
+        var wife = learned.Positions[0];
+        Assert.Contains(
+            wife.Contract.MustInclude,
+            clause => clause.Contains("Nobody knows where she is", StringComparison.Ordinal));
+        Assert.DoesNotContain(
+            wife.Contract.MustInclude,
+            clause => clause.Contains("He is in the room and excluded from it", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AWatchFrameBeat_WithAConcealedWatcher_GetsThePovPositionOnly()
+    {
+        // Both ids set (the open-watcher path and the POV path): the POV wins, because the open path's contract has no
+        // covert at all and his sight would be lost.
+        var positions = Build(
+            Encounter(),
+            watcherPovAgentId: "ken",
+            knowledge: KnowledgeState.Secret,
+            stance: SceneStance.Watches,
+            watcherAgentId: "ken").Positions;
+
+        var kens = positions.Where(position => position.AgentId == "ken").ToList();
+        Assert.Single(kens);
+        Assert.Equal(PositionKind.WatcherPov, kens[0].Kind);
+        Assert.Equal([ContractBuilder.WatcherPovCovertId], kens[0].Contract.CovertActionIds);
+    }
+
+    [Fact]
+    public void AnActUnderAConcealedWatcher_CarriesTheSameFrameAsWithoutHim()
+    {
+        // W4's guard: no frame is added or replaced for the PAIR's benefit. Their scene keeps the conceal frame (their
+        // belief) in both builds; the only difference is his appended position.
+        var without = Build(Encounter(), knowledge: KnowledgeState.Unaware, stance: SceneStance.Unaware);
+        var with = Build(
+            Encounter(),
+            watcherPovAgentId: "ken",
+            knowledge: KnowledgeState.Unaware,
+            stance: SceneStance.Unaware);
+
+        Assert.Equal(
+            ContractBuilder.Render(without.Positions[0].Contract),
+            ContractBuilder.Render(with.Positions[0].Contract));
+        Assert.Contains(
+            with.Positions[0].Contract.MustInclude,
+            clause => clause.Contains("Nobody knows where she is", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void TheFinishBeatsWatcherContract_CarriesNoFinishClause()
+    {
+        // A finish beat gives the pair "he comes <where>". The watcher POSITION must never carry it: the landing is not
+        // his act, and its presence in his contract would make his render write another man's finish.
+        var finish = new FinishChoice(
+            new FinishMove("finish-him", "On Face", ["6a"], "true", 1, Submission: false, "asks", null, "Eyes Closed"),
+            "6a",
+            "will",
+            "asks",
+            "eager",
+            "Eyes Closed",
+            Swallow: false,
+            Overridden: false);
+
+        var positions = Build(Encounter(), watcherPovAgentId: "ken", finish: finish).Positions;
+
+        Assert.Contains(
+            positions[0].Contract.MustInclude,
+            clause => clause.Contains("The finish:", StringComparison.Ordinal));
+        var watcher = positions.Single(position => position.AgentId == "ken");
+        Assert.DoesNotContain(
+            watcher.Contract.MustInclude,
+            clause => clause.Contains("The finish:", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void TheWatchersCovert_CarriesALength_AndTheExplicitDetailClause()
+    {
+        // D-319 (operator 2026-12-13): the cover was coming back at 20-90 words while the private carried the sight of
+        // the act. The POV contract now states a covert floor and an explicit, detailed sight clause.
+        var watcher = Build(Encounter(), watcherPovAgentId: "ken").Positions.Single(position => position.AgentId == "ken");
+
+        Assert.Equal(ContractBuilder.WatcherCovertWordTarget, watcher.Contract.CovertWordTarget);
+        Assert.Equal(ContractBuilder.WatcherPrivateWordTarget, watcher.Contract.PrivateWordTarget);
+
+        var render = ContractBuilder.Render(watcher.Contract);
+        Assert.Contains("Covert words: 180-340", render, StringComparison.Ordinal);
+        Assert.Contains("explicit and detailed", render, StringComparison.Ordinal);
+        Assert.Contains("what reaches him as sound", render, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AHusbandWhoKnows_CarriesTheKnowledgeAndTheActsHeWatched_OnHisPositionOnly()
+    {
+        // D-325 (operator 2026-12-13: "he should have full memory of what he saw each act"). Session 0b4c33f8's return and
+        // failed confront read him as a man who merely suspects, because his prompt carried no knowledge and no act list.
+        var storylet = DramaFixtures.MakeStorylet(
+            "husband.confront",
+            roles:
+            [
+                DramaFixtures.Role(DramaRoles.Wife, order: 0),
+                DramaFixtures.Role(DramaRoles.Husband, order: 1),
+            ]);
+        IReadOnlyList<string> acts = ["his hands on her bare skin", "his mouth on her breast"];
+
+        var positions = Build(storylet, knowledge: KnowledgeState.Secret, stance: SceneStance.Watches, watchedActs: acts).Positions;
+        var husband = positions.Single(position => position.AgentId == "ken");
+        Assert.Contains(husband.Contract.MustInclude, clause => clause == ContractBuilder.HusbandKnowledgeClause(KnowledgeState.Secret));
+        Assert.Contains(husband.Contract.MustInclude, clause => clause == ContractBuilder.HusbandWatchedActsClause(acts));
+        Assert.Contains(husband.Contract.MustNot, clause => clause == ContractBuilder.HusbandKnowsReturnProhibition);
+
+        // The wife's side never learns he watched, so neither clause reaches her position.
+        var wife = positions.Single(position => position.AgentId == "becky");
+        Assert.DoesNotContain(wife.Contract.MustInclude, clause => clause == ContractBuilder.HusbandKnowledgeClause(KnowledgeState.Secret));
+        Assert.DoesNotContain(wife.Contract.MustInclude, clause => clause == ContractBuilder.HusbandWatchedActsClause(acts));
+
+        // An unaware husband carries nothing: no knowledge, no act list.
+        var unaware = Build(storylet, knowledge: KnowledgeState.Unaware, stance: SceneStance.Unaware, watchedActs: acts).Positions;
+        var unawareHusband = unaware.Single(position => position.AgentId == "ken");
+        Assert.DoesNotContain(unawareHusband.Contract.MustInclude, clause => clause.StartsWith("What he has already watched", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AConcealWatcherFamilyBeat_RendersTheWatchersCovertProse()
+    {
+        // D-350 (2026-12-13, operator: "the follow steps should have had Ken Concealed Prose but did not"): the family's
+        // position was a Scene, so the page carried no covert segment at all. The husband's position on take/trail/follow is
+        // now the WatcherPov kind with the covert target - his own hidden prose.
+        var storylet = DramaFixtures.MakeStorylet(
+            "conceal.watcher.follow",
+            roles:
+            [
+                DramaFixtures.Role(DramaRoles.Husband, order: 0),
+                DramaFixtures.Role(DramaRoles.Wife, renders: false, order: 1),
+                DramaFixtures.Role(DramaRoles.Other, renders: false, order: 2),
+            ],
+            contract: new StoryletContract(["He follows them and settles in the dark."], [], "stop once he is hidden", []));
+
+        var positions = Build(storylet).Positions;
+
+        var ken = Assert.Single(positions, position => position.AgentId == "ken");
+        // D-350 addendum: the kind stays Scene (the scene band counts Scene positions), and the concealed prose is the
+        // scene contract's covert segment.
+        Assert.Equal(PositionKind.Scene, ken.Kind);
+        // The crash this addendum fixes: SceneWordTarget counts Scene positions only, so a WatcherPov-only beat threw
+        // DRAMA-CFG-002 ("A scene word target needs at least one rendering position").
+        var band = ContractBuilder.SceneWordTarget(positions);
+        Assert.True(band.Min > 0);
+        Assert.Equal(ContractBuilder.WatcherCovertWordTarget, ken.Contract.CovertWordTarget);
+        Assert.Contains(ContractBuilder.WatcherPovCovertId, ken.Contract.CovertActionIds);
+    }
+
+    [Fact]
+    public void TheWatchersVantage_IsStatedFirst_AndBoundsTheSight()
+    {
+        // D-339 (2026-12-13, session 0b4c33f8 beats 9-10): a quarter-inch floor gap became a full view of the act because
+        // no beat held his sightline. The POV contract now states the vantage his hiding beat recorded, before the sight.
+        const string vantage = "a gap under a baseboard: a strip of the floor edge, and the sound carries";
+        var positions = Build(Encounter(), watcherPovAgentId: "ken", watcherVantage: vantage).Positions;
+        var watcher = positions.Single(position => position.AgentId == "ken" && position.Kind == PositionKind.WatcherPov);
+
+        Assert.Equal(ContractBuilder.WatcherVantageClause(vantage), watcher.Contract.MustInclude[0]);
+        Assert.Contains("say plainly what it hides", watcher.Contract.MustInclude[0], StringComparison.Ordinal);
+        Assert.Contains("His vantage is what his hiding place gives him", ContractBuilder.Render(watcher.Contract), StringComparison.Ordinal);
+        Assert.Contains("event continuity only, never proof of what he can see or hear", watcher.Contract.MustInclude[0], StringComparison.Ordinal);
+        Assert.Contains("faces, expressions, mouths or words", watcher.Contract.MustInclude[0], StringComparison.Ordinal);
+    }
+    [Theory]
+    [InlineData("finishresolve.return")]
+    [InlineData("brief.return-composed")]
+    [InlineData("publicfacade.composed-return")]
+    public void TheReturnBeat_GivesTheHusbandWhoKnows_TheOrdinarySurfaceClause(string returnId)
+    {
+        // D-322 (operator: "the return is now different, the husband knows what she was doing he saw it"): the return is
+        // the one place his knowledge shows in the pair's scene â€” performed, never spoken. Session 0b4c33f8 step 22 used
+        // `brief.return-composed`, so the whole return family carries it.
+        var storylet = DramaFixtures.MakeStorylet(
+            returnId,
+            roles:
+            [
+                DramaFixtures.Role(DramaRoles.Wife, order: 0),
+                DramaFixtures.Role(DramaRoles.Husband, order: 1),
+            ]);
+
+        var knowing = Build(storylet, knowledge: KnowledgeState.Secret, stance: SceneStance.Watches).Positions;
+        var husband = knowing.Single(position => position.AgentId == "ken");
+        Assert.Contains(husband.Contract.MustInclude, clause => clause == ContractBuilder.HusbandKnowsReturnClause);
+        Assert.Contains(husband.Contract.MustNot, clause => clause == ContractBuilder.HusbandKnowsReturnProhibition);
+        var wife = knowing.Single(position => position.AgentId == "becky");
+        Assert.DoesNotContain(wife.Contract.MustInclude, clause => clause == ContractBuilder.HusbandKnowsReturnClause);
+
+        // An unaware husband's return carries nothing about what he saw.
+        var unaware = Build(storylet, knowledge: KnowledgeState.Unaware, stance: SceneStance.Unaware).Positions;
+        Assert.DoesNotContain(
+            unaware.Single(position => position.AgentId == "ken").Contract.MustInclude,
+            clause => clause == ContractBuilder.HusbandKnowsReturnClause);
+    }
+
+    private static StoryletEntry Encounter()
+        => DramaFixtures.MakeStorylet(
+            "act.oral.mutual",
+            tags: ["ladder"],
+            roles:
+            [
+                DramaFixtures.Role(DramaRoles.Wife, order: 0),
+                DramaFixtures.Role(DramaRoles.Other, order: 1),
+            ],
+            effects:
+            [
+                "fact('intimacy-step', {a: wife, b: other, code: '6a', scene: world.scene.number}, channel: 'Private')",
+            ]);
+
+    private static ContractSet Build(
+        StoryletEntry storylet,
+        string? watcherPovAgentId = null,
+        KnowledgeState? knowledge = null,
+        SceneStance? stance = null,
+        string? watcherAgentId = null,
+        FinishChoice? finish = null,
+        IReadOnlyList<string>? watchedActs = null,
+        string? watcherVantage = null)
+        => ContractBuilder.Build(new ContractRequest(
+            storylet,
+            new SortedDictionary<string, string>(StringComparer.Ordinal)
+            {
+                [DramaRoles.Wife] = "becky",
+                [DramaRoles.Other] = "dean",
+                [DramaRoles.Husband] = "ken",
+            },
+            [],
+            [],
+            DramaFixtures.Tempo(),
+            "tempo.steady",
+            2,
+            [],
+            DramaFixtures.Settings().AgentControl,
+            new SortedDictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["becky"] = "Becky",
+                ["dean"] = "Dean",
+                ["ken"] = "Ken",
+            },
+            Knowledge: knowledge,
+            WatchedActs: watchedActs,
+            WatcherVantage: watcherVantage,
+            Stance: stance,
+            Finish: finish,
+            WatcherAgentId: watcherAgentId,
+            WatcherPovAgentId: watcherPovAgentId));
+
+    private static PositionPlan Position(string agentId, PositionKind kind, WordRange target)
+        => new(
+            agentId,
+            AgentControl.Engine,
+            new BeatContract(
+                agentId,
+                MustInclude: [],
+                MustNot: [],
+                StopCondition: "stop",
+                TempoId: "tempo.steady",
+                IntensityCeiling: 2,
+                WordTarget: target,
+                CovertActionIds: [],
+                NoticedActionIds: [],
+                BoundaryRuleIds: []),
+            kind);
+}

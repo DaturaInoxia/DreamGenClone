@@ -1,22 +1,366 @@
 > **Note (2026-11-26):** the running beat-by-beat record for session `a0be8977-df7d-4a8c-a98a-929337854a2f`
 > (Pass 4) now lives in **`SESSION-a0be8977-PASS4.md`**. This file keeps the earlier passes and the corrections
 > made during Pass 4; where they disagree, the session file is authoritative for Pass 4.
-# DRAMA — VERIFICATION LOG
+# DRAMA â€” VERIFICATION LOG
+
+## D-372 — HER in-act climax no longer ends the encounter (2026-12-14)
+
+**The journal.** `a83efe65` step 10 committed `act.grind.her` with `finish {a: Becky, b: Dean, act: grinding,
+in-act:1}`. `DeltasJson` shows the terminal release on that step: Becky `affect.arousal 47.31 -> 32.96`, Dean
+`35.73 -> 7.00`. Step 11's eligibility report has every lower rung `ladder:down`, `4c` `ladder:repeat`, the higher
+acts `preconditions`, `finish.him` `intention`, and `world.movement.husband-cards` eligible; step 12 played `om.flirt`.
+
+**The fix.** `PostCrossing.Release` now filters `FinishTerminal.IsInAct(fact)` before selecting the release pair, so
+her in-act climax writes no release moves. Terminal releases remain unchanged. `StoryletSelector` adds
+`EnforceOpenEncounterHasAction`: a non-social ladder act or finish must be available, or an already-reserved D-284
+route / D-315 watcher transition must own the beat; otherwise selection throws `DRAMA-SEL-002` instead of admitting a
+world/social beat. Watcher-family eligibility alone is explicitly not sufficient.
+
+**Real-content proof.** `AfterHerInActFinish_TheRealStateStillHasALadderActOrFinish` builds the real act/finish
+catalog and the preserved post-`4c` state (Becky 47.31, Dean 35.73). It proves `finish.him` is eligible; with the old
+release, his 7.00 is below the authored intention gate and the open ladder collapses. This is the dynamic act/finish
+choice, not a forced beat. `PostCrossingFactsTests.TheRelease_IgnoresHerInActClimax_SoTheOpenEncounterDoesNotCollapse`
+proves the release writes nothing; `TheRelease_StillReleasesOnATerminalFinish` preserves the terminal path.
+`AnOpenAct_WithNoEligibleLadderBeat_OrFinish_FailsExplicitly` proves a world/social beat cannot fill the gap;
+D-284's route suite stays green.
+
+**Verification.** Focused tests **10 passed / 0 failed**. Affected lifecycle union **68 passed / 1 failed / 0
+skipped**; the one failure is the pre-existing `ALiveThemeReservation_NeverExcludesAnEligibleAct` theme baseline.
+The missing `watch.watch.md` fixture is the separately recorded stale test for the storylet retired by D-316/P5 W12.
+No publish/restart, harness, or new session. Acceptance is a republished non-harness session showing HER in-act
+climax, an intact next act/finish, no world beat in the open encounter, then terminal finish -> resolve/return and
+watcher release only at `scene-close`. `[code/journal/test]`
+
+## D-369 - the untagged scene that made every position replay the prior beat (2026-12-14)
+
+Session `4237d9ec-8d1f-4fe9-818d-17401fb03372` step 9 (`act.hand-brush`) had a valid open encounter and a complete
+scene response in `DramaLlmCalls` call `96f4456c...`: "The laugh stayed in the room… Becky turned… her fingertips
+trailed along his forearm…". But `RendersJson.scene` was `null`. `[journal]`
+
+The response had no `<public>` wrapper. `ChannelParser` returned CH-004 (text outside tags) + CH-001 (no public), so
+the client returned `RenderCallResult.ParseFailed`. D-259's plain-prose fallback was inside the `Rendered` branch and
+could not see it; `RenderSceneAsync` returned `string.Empty`. The position calls therefore received no scene-so-far
+and wrote the earlier wine-glass beat, which explains the commitment/continuity failures. `[code/journal]`
+
+**Fix.** `RepairLoop.UntaggedSceneText` reads only `ParseFailed` errors that are exactly CH-001/CH-004 with no `<` in
+the raw reply and restores that reply as the shared scene. Any other parser error keeps the existing empty-scene path.
+The recovered scene is passed to positions before they render. Tests:
+`RepairLoopTests.Run_UntaggedSceneProse_IsKeptAndGivenToPositions`,
+`Run_SceneWithMalformedTags_StaysEmpty`,
+`Run_SceneRenderDoesNotParse_LeavesThePositionPublicAlone`. `[code/test]`
+
+**Verification.** Build succeeded; focused union passed **65 / 0 / 0** (repair loop, scene prompts, scene-act budget,
+D-142 situations). **No republish or new session was run** - the fix is source-only; `4237d9ec` is evidence only and
+acceptance starts a fresh non-harness session. `[test]`
+
+## D-371 — a model format verdict cannot reject a parseable render, and a silent act gets no dialogue instruction (2026-12-14)
+
+Session `a83efe65-622b-4614-b4b9-a626eb56e5b2` step 8 (`act.gaze`) produced:
+
+- `[Commitment] scene: mustIncludeMissing: missed clause: Stop at: before either of them speaks` — **valid**. The prose
+  spoke twice: "You've got a way of listening that makes a man want to keep talking" and "I'm not going to rush this".
+- `[Format] scene: format: '"Dean said, ""You've got a way of listening...' — malformed, doubled quotation marks` —
+  **invalid**. The response had exactly one `<public>` segment and the parser accepted it. `[journal]`
+
+**Why the step died after one attempt.** `RepairLoop` invokes the model verifier only inside
+`if (!CarriesFormatViolation(violations))`, i.e. after deterministic channel parsing has passed. A model `Format`
+verdict at that point cannot be a channel error. It was still added to `violations`; `SceneRepairInstructions` skips
+`VerificationClass.Format`; the policy marks Format `RejectStep`; the result was `DRAMA-FMT-001` before the valid
+`Commitment` miss could be repaired. `[code]`
+
+**Fix 1.** The model-format claim is now discarded before repair/policy processing, with a
+`DramaProseDeviation` event recording that `ChannelParser` accepted the channels. Genuine unparseable renders still
+return through the deterministic path as `DRAMA-FMT-001` (the model is not called). `VerifierPromptTemplate` defines
+`format` as channel structure only and excludes dialogue punctuation/prose typos. Tests:
+`RepairLoopTests.Run_ModelFormatClaimOnParsedRender_IsDiscarded_NotRejected`,
+`Run_ChannelFormatRejected_RejectsWithDramaFmt001AndNoRender`,
+`DramaVerifierClientTests.ThePrompt_DoesNotTreatDialoguePunctuationAsChannelFormat`. `[code/test]`
+
+**Fix 2.** The generic scene prompt required dialogue while `act.gaze` required silence. `StopClauseForbidsSpeech`
+reads the composed `Stop at:` line; when it names the no-speech boundary, `INTERACTION_RULE`, `ATTRIBUTION_RULE`,
+the CONTRACT format line and the STYLE attribution line all switch to a no-dialogue rule. The act's own stop remains
+the authority: no content was edited. Tests:
+`DramaScenePromptBuilderTests.Build_AStopBeforeSpeech_OverridesTheGenericDialogueRules`,
+`Build_RequiresSpeakerAttributionAndAContinuationOpeningClause`. `[code/test]`
+
+**Verification.** Targeted prompt/repair/scene-budget union **99 passed / 0 failed**.
+**No publish, restart, harness, or new session was run.** `a83efe65` is evidence only. `[test]`
+
+## D-370 — the verifier denied a hidden vantage it had itself been given (2026-12-14)
+
+Session `90ce0319-9a58-48ad-8d78-d7c0510e5678` step 7 (`conceal.watcher.trail`) failed four attempts on
+`[Perception] knowledgeOutsideView`: "the utility-room water-heater access panel and the baseboard gap are not in this
+position's perceivedContext". `[journal]`
+
+**The journal says the opposite.** The position prompt (call `0a2ea1a7...`) and the verifier's own
+`positions[0].perceivedContext` (call `e1e986c5...`) both contain:
+
+> In the utility room, the water-heater access panel comes off with four turn-latches. Crouched in the wall cavity with
+> the insulation pushed aside, a quarter-inch gap under the den's baseboard gives a floor-level strip of the room…
+
+The render uses that route, and the room graph authors it on the den as `den.utility` (`position: the wall cavity`,
+`facing: the gap under the den's baseboard`). The bare label `Your hidden vantage:` against `Location: den` let the
+model read the utility room as a separate, unknown place. `[journal/code]`
+
+**Fix.** `DramaPromptBuilder.LocationBody` now says **"Hidden vantage OF THIS ROOM"** and explicitly frames the route
+and sightline as reachable/visible from here, entered during rather than already occupied. `VerifierPromptTemplate`
+says that a supplied hidden-vantage paragraph is inside the position's view; only details absent from
+`perceivedContext` are `knowledgeOutsideView`. Tests:
+`DramaPromptBuilderTests.Build_VoyeurProfileFlag_GetsTheCurrentRoomsHiddenVantage`,
+`DramaVerifierClientTests.ThePrompt_TreatsTheSuppliedHiddenVantageAsInsideThePositionsView`. `[code/test]`
+
+**Verification.** Prompt/verifier/parser/watcher union **124 passed / 0 failed**. No republish or new session. The
+old `90ce0319` failed row is evidence; a fresh session after republish is the acceptance. `[test]`
+
+## D-368 — one encounter frame for budget/kind, and D-367 rung ownership (2026-12-14)
+
+Session `668beaf9-51ef-47c7-be80-202e06ba02d9` step 16 was a husband-only world beat in the living-room while the
+den encounter was still open at step 15. The plan kept scene 1 but changed `actBudget 8 → 2`, `beatsRemaining 7 → 1`, and
+every plan carried `budget: null`. The separate steps 8-13 wrote `intimacy-attempt` with no `scene-open`, because an
+injected D-161 appointment clause vetoed `RungEarned`. `[journal]`
+
+**Code.** `DramaStepOrchestrator.SceneBudget` resolves the open scene's `loc` and derives kind, active budget and act
+count from it; the same context is passed to `BuildSceneBrief`, which attaches `SceneBrief.EncounterActBudget` and
+`EncounterSituation`. `SceneBriefBuilder` uses that budget for `BudgetMax` and `BeatsRemaining` and fails if only one
+encounter field is supplied. `RungOwnedClauses` excludes injected commitment clauses; `StoryletSelector.ApplyEscalationShare`
+reports a budget record on every open-scene beat and only sets `Spent`/emits the spend event at the transition.
+`[code]`
+
+**Tests.**
+- `SceneActBudgetTests.AWorldBeat_UsesTheOpenEncountersBudget_NotItsOwnLocation` — a living-room world beat keeps the
+  den's `brief`/8, act count 1, `BeatsRemaining` 7, and its own `PlaceLabel` "Living room".
+- `SceneBriefBuilderTests.AnInterruptBeat_UsesTheOpenEncountersBudgetAndKind_NotItsOwnPlace`.
+- `RungEarnedTests.AnInjectedCommitmentClause_DoesNotVetoTheActRung_ButARealActClauseStillDoes`.
+- `D142ActSituationTests.AnUnspentBudget_IsStillRecordedOnThePlan`.
+
+**Verification.** Build 0 errors. The focused union (`DramaExtractionClientTests`,
+`WardrobeContinuityPromptTests`, `WardrobeStateFoldTests`, `SceneActBudgetTests`, `SceneBriefBuilderTests`,
+`RungEarnedTests`, `D142ActSituationTests`, `DirectedSelectionIgnitionTests`, `WatcherFollowReservationTests`,
+`WatcherResponseReservationTests`, `FinishReservationTests`, `StateCommitterTests`, `NonTerminalFinishTests`) is
+**162 passed / 0 failed / 1 pre-existing skip**. No publish/restart, harness, or new session was run.
+
+**Acceptance owed.** Publish, then a fresh non-harness session from the beginning: slip → (watcher trail if enabled) →
+real acts across world beats → terminal finish → resolve → watcher release on `scene-close` → wife return; the same
+non-watcher path. The existing session `31de2d03` is a wardrobe blocker, diagnosed separately below.
+
+## D-135 regression — the extractor removed a dress from earring prose (2026-12-14)
+
+Session `31de2d03-b0de-4093-a5ed-080144f408e0` could not get past step 2. The prologue's extraction reported
+`garment-removed {article: dress}` with evidence span **"she began to take off her earrings"**. The old path accepted it:
+the prose-grounding gate only proved the quote existed, and `AdjudicationPromptTemplate` did not send the claimed
+article to the adjudicator. The fold then marked the Evening Dress Removed, and all three step-2 attempts failed
+`WardrobeContinuity` because the prose put the dress back on with no recorded dressing transition. `[journal]`
+
+**Fix.** `GarmentClaimGrounding.IsGrounded` runs before prose grounding/adjudication and requires the evidence to name the
+claimed canonical article or its descriptive `garment` name. `AdjudicationPromptTemplate` now includes `article` and
+`garment` in the claim. This is deterministic; no fallback or model judgement decides whether an earring sentence is a
+dress removal. Test: `DramaExtractionClientTests.Extract_GarmentRemovalClaim_MustNameTheRemovedArticle` — the exact
+earring claim is discarded before the verdict call, a real "drew the dress over her head" removal is retained. `[code/test]`
+
+**Verification.** Included in the 162/0/1 targeted union above. The old session is evidence only; a new session requires
+the republish.
+
+## Encounter lifecycle correction 3 — the encounter identity survives world beats (2026-12-14)
+
+Session `020dc906-5aa8-4be5-a722-7e280fb41821` showed **5 real acts** (step 8 `1a`, step 10 `6a`, step 11 `8f`,
+step 12 `8g`) and the active budget defined below, then step 13 `world.movement.stays-in-conversation` reset the plan
+to `sceneNumber:0`, `beatNumber:1`, `sceneOpen:false` with **no `scene-close` fact through step 19**. The finish and
+return never appeared. `[journal]`
+
+**Root cause.** `BuildSceneBrief` derived its `PairState` inputs from the *selected storylet's* bound roles. A world
+beat binds only `husband`, so the pair became `("", "<husband>")`; `PairState` rightly returned closed and the plan
+erased the open encounter. `[code]`
+
+**Fix.** `DramaStepOrchestrator.EncounterPrincipalsForBrief(state, headStepIndex)` now resolves the wife plus the
+other man who owns an open pair scene (or the co-located/first other man when no scene is open), independent of the
+selected beat's cast. `BuildSceneBrief` uses that pair for identity while the selected storylet still supplies its cast.
+Regression: `SceneActBudgetTests.AWorldBeat_DoesNotResetThePairsOpenScene_AndBudget` — open scene 1, four act steps,
+world beat next, assert `IsOpen`, scene 1, principals `[becky, dean]`, and `ActBeatsInScene = 4`. `[test]`
+
+**Why `actBudget: 8` is correct, not a fallback.** `SceneBudget` calls `OpportunityActBudget` first. For this session
+`[journal]`:
+- place `den.opportunity = "long"`
+- default environment `party.opportunity = "long"`
+- pair/other dyad `opportunity = 50`, which `FrameBands.Opportunity` maps to **Long**
+- `FrameBands.Narrower(Long, Long) = Long`
+- `FrameBands.ActBudget(Long) = 8`
+
+The `brief.situation.actBudget: 2` is the authored `ActSituation` row; the top-level `brief.actBudget: 8` is the active
+budget and is what `FinishPending` uses (`actsLanded >= actBudget`). No fallback is active.
+
+**Verification.** `dotnet build DreamGenClone.Tests`: **0 errors**. Scene identity + lifecycle union:
+**155 passed / 1 failed / 1 pre-existing skip**. The only failure is the documented
+`ALiveThemeReservation_NeverExcludesAnEligibleAct` baseline; the skip is the pre-existing
+`Commit_RecognizesTheBasinButDoesNotScheduleTheSessionClosing`. New world-beat regression passes 1/1.
+
+**Not changed:** no content/pack edit, no publish/restart, no harness, no new session. **Acceptance owed:** publish, then
+one fresh non-harness session: slip → (watcher trail to declared vantage) → real acts across any world beat → terminal
+finish → resolve → watcher release at scene-close → wife return, plus the non-watcher chain.
+
+## Encounter lifecycle correction 2 — open-act ownership through manager re-selection (2026-12-14)
+
+Session `6064da8e-69e9-4ee9-bace-cbdf8b8c4b1a` did not meet the shared encounter contract: step 8 opened
+`act.gaze`/`1a`; step 9 committed `conceal.watcher.follow` while `act.kiss` was rejected
+`watcher:follow-reserved`; `PlanJson.budget` was null; and the watcher's authored `move_to('husband','wife')` was
+journalled while the committed location became `hallway`/`garden`. `[journal]`
+
+| # | claim | code / test evidence | status |
+|---|---|---|---|
+| 1 | A real eligible ladder act owns the beat before watcher trail/follow/response reservations | `StoryletSelector.ApplyLadderOwnsTheOpenAct`; `WatcherFollowReservationTests.AnEligibleLadderAct_OwnsTheBeat_AndTheFollowDoesNotReplaceIt`; D-315 no-act cases still pass | landed, targeted |
+| 2 | Watcher and not-yet-promoted finish candidates stay report-eligible but cannot draw while a real act owns the beat; the manager sees only drawable (`Eligible && Salience > 0`) candidates | `StoryletSelector` zero-salience handling; `AgentDirector.Decide`; `AgentDirectorTests.ASuppressedWatcherCatchUp_IsNotAManagerCandidate_WhileTheActIsOpen` | landed, targeted |
+| 3 | Manager re-selection preserves the budget record | `DramaStepOrchestrator.WithIgnition` (`resolved.Budget ?? baseline.Budget`); `DirectedSelectionIgnitionTests.AReSelection_KeepsTheBaselinesBudgetRecord` | landed, targeted |
+| 4 | An authored move is in the working map before prose integrity, so prose cannot strand the watcher away from the planned place | `StateCommitter.Absorb`; `StateCommitterTests.Commit_AnAuthoredMoveToIsInTheWorkingMap_BeforeProsePlacementIntegrity` | landed, targeted |
+| 5 | One planned act spends one budget unit even with engine + prose rungs | `StateCommitter` extraction filter; distinct `StepIndex` count in `SceneBoundary.PairState` and `DramaStepOrchestrator.ActsLandedInKind`; distinct-step `SceneActBudgetTests` | landed, targeted |
+| 6 | The affected build and focused suite are verified | `dotnet build DreamGenClone.Tests`: **0 errors**; lifecycle union: **84 passed / 1 failed / 1 pre-existing skip**. The failure is the documented `ALiveThemeReservation_NeverExcludesAnEligibleAct` baseline; the skip is the pre-existing `Commit_RecognizesTheBasinButDoesNotScheduleTheSessionClosing`. The new manager test passes 1/1. Broad pre-existing `AgentDirectorTests.TheDirector_DoesNotProposeAnActTheManagerWouldVeto` and `EncounterPhaseTests` reds are reported separately, not hidden. | green except baseline |
+
+**Not changed:** no content/pack edit, no publish/restart, no harness, no new session. **Acceptance owed:** publish,
+then one fresh non-harness session: slip → (watcher trail to declared vantage) → real acts → terminal finish →
+resolve → watcher release at scene-close → wife return, plus the same non-watcher chain.
+
+## Night invariants — the six-invariant contract (2026-12-13)
+
+| # | claim | evidence | status |
+|---|---|---|---|
+| 1 | The night's sequence is one testable contract with a code site, targeted test and night status per invariant | `NIGHT-INVARIANTS.md`; `D142-ACT-IN-PROGRESS-SPEC.md` header corrected; D-363 added to the backlog and holistic state | landed (docs) |
+| 2 | The open encounter owns the beat through one general rule, not another per-family patch | `StoryletSelector.ApplyLadderOwnsTheOpenAct`; `EscalationIsNeverExcludedTests` (display + ordinary excluded, watcher family kept, no open act, no eligible ladder) | landed (targeted) |
+| 3 | The invariant-targeted set is green | `dotnet test DreamGenClone.Tests --nologo --filter "FullyQualifiedName~AnOpenAct_|FullyQualifiedName~NoOpenAct_|FullyQualifiedName~SceneActBudgetTests|FullyQualifiedName~D142ActSituationTests|FullyQualifiedName~FinishReservationTests|FullyQualifiedName~WatcherReturnTests|FullyQualifiedName~NonTerminalFinishTests|FullyQualifiedName~FinishSystemS1Tests"` — **52 passed / 0 failed** | green |
+| 4 | Existing separate failures are not hidden by the green targeted set | `EscalationIsNeverExcludedTests.ALiveThemeReservation_NeverExcludesAnEligibleAct` still fails (`facade:no-cover` + `theme:reserved:public-facade` in its fixture); the class is **5 passed / 1 failed**. The separate real-pack `D142ActRecordIntegrationTests` fails before its assertions on the undeclared `hallway` prologue location | baseline, reported |
+| 5 | No production behavior or session data changed in this pass | no RP-engine production files edited; no harness run; no publish/restart | scope |
+
+**Acceptance still owed:** one opt-in night (`--runs 1`) exercising all six rows of `NIGHT-INVARIANTS.md`, including
+`scene-close`-only watcher release. A row becomes night-proven only with a session id and beat observations.
+
+## Encounter lifecycle correction — in-act finish / open-act bounds / budget unit / watcher order (2026-12-13)
+
+Session `093d0854-5fc5-4d79-8230-1b003cecd83e` exposed four faults. Evidence in `[journal]`:
+
+| # | claim | code/fix | evidence/status |
+|---|---|---|---|
+| 1 | HER in-act finish must not close the encounter | `SceneBoundary.PairNamesTerminalFinish` rejects `FinishTerminal.IsInAct`; `AnInActFinish_DoesNotCloseTheScene_ButATerminalFinishDoes` | landed (targeted) |
+| 2 | An explicit close must not be resurrected by the rung fallback | `ActContinuity.CurrentOpenScene` + scene-bounded fallback; `AnExplicitClose_IsNotResurrectedByTheRungFallback` | landed (targeted) |
+| 3 | One planned act spends one budget unit even with engine+prose rungs | `DramaStepOrchestrator.ActsLandedInKind` uses distinct `StepIndex`; `ABudgetCountsAPlannedActOnce_EvenWhenTheStepCarriesTwoRungs` | landed (targeted) |
+| 4 | The watcher cannot return until the boundary has written `scene-close` | `StateCommitter` Stage 6a-prelude runs after the boundary; pre-return map for the release's away check; `AClosedEncounter_ReleasesTheConcealedWatcherAndMovesHimToTheWifesBelievedPlace` and `AClosedEncounter_WithoutASurvivingWifeSighting_DoesNotInventAWatcherReturn` | landed (targeted) |
+| 5 | The affected suite is green | `SceneBoundaryTests|D142ActSituationTests|SceneActBudgetTests|StateCommitterTests|WatcherReturnTests|NonTerminalFinishTests|FinishReservationTests` = **78 passed / 0 failed / 1 pre-existing skip** | green |
+| 6 | Pre-existing unrelated failures are not hidden | `EscalationIsNeverExcludedTests.ALiveThemeReservation_NeverExcludesAnEligibleAct` still fails (`facade:no-cover` + theme reservation); `D142ActRecordIntegrationTests` still fails on the fixture's `hallway` location | baseline |
+
+No harness run; no publish/restart. **Acceptance owed:** one opt-in night on the new build, for both the non-watcher
+path and the watcher path, proving the exact order terminal finish → resolve → (watcher return) → wife return.
+
+## D-192 / D-193 — the summary, the staging, the closing (2026-12-06)
+
+| # | claim | evidence | status |
+|---|---|---|---|
+| 1 | The summary is stored as `StepProse.Summary`, displayed as its own actor line after the positions, and never appended to the narrative | `StepProseTests.Build_SceneAndSummary_RendersTheSceneThenPositionsThenTheSummaryLine`; `DramaTranscriptBuilder`; `DramaSessionInspector` "Summary" block | fixed (unit) |
+| 2 | The summary is not validated or extracted | `SummaryIsNotExtractedTests` 3/3 (scene fact only; close-extraction answer not consumed; failed close; timed-out close); the close extraction, boundary and relocation checks are removed | fixed (unit) |
+| 3 | A failed or timed-out summary never fails the step | `SummaryIsNotExtractedTests.AFailedSummary_DoesNotFailTheStep`, `ATimedOutSummary_DoesNotFailTheStep`; `DramaClosePolicy` 45s | fixed (unit) |
+| 4 | D-192: the act id reaches `ChooseForAct`; a bare act's wardrobe cap is `garment-adjusted`; the page may undress further (the extractor records the removal); the cast clause is suppressed without a staged husband | `ActStagingTests.TheLapAct_IsStagedInALap_NotOnHerBack`; `ActStagingTests.TheBareGrind_DeclaresTheExposureCap_NotAStrippingOrder`; `WardrobeContinuityPromptTests.TheVerifier_AllowsARemovalTheStagingDidNotForbid`; `SceneFrameContentTests.Contract_AnExcludedHusband_IsNotNamedWhenTheBeatStagesOnlyThePair` | fixed (unit) |
+| 5 | The measured verifier false positive (session `abb4649d` step 33) is dropped | `DramaVerifierClientTests.Verify_ConsistentWardrobeAdjustmentNote_IsDropped`; `WardrobeContinuityFilter` | fixed (unit) |
+| 6 | The `pretends` closing now forbids the knowledge being stated aloud and a sex act | `ClosingStoryletConverter.MustNot`; `content/drama/Storylet/closing.arc.discovery.pretends.md`; pack `drama-core@1.9.44` (872 entries, hash `a6575c49…`), seed `upgraded=1` | fixed (content; new session owed) |
+| 7 | The targeted set is green | `dotnet test --filter "StepProseTests|WardrobeContinuityPromptTests|ActStagingTests|SceneFrameContentTests|DramaPromptBuilderTests|DramaScenePromptBuilderTests|CompatibilityProjectorTests|SummaryIsNotExtractedTests|PackValidityTests|DramaVerifierClientTests|DramaThemeReportTests|DramaStepOrchestratorTests|DramaProjectionDrainTests"` — **153 pass / 0 fail** | fixed (tests) |
+| 8 | The wider Drama suite is not clean | pre-existing failures remain (`FirstRun` 30-minute clock; `drive.pursuit`/gather content; prologue `hallway` location), outside the changed paths | baseline |
+
+## D-108 part 1 — the cast is not the tableau (landed 2026-12-04)
+
+Operator ruling: *"don't ignite unless the family's required cast is in the room"* (option A, over holding the window).
+
+| # | claim | evidence | status |
+|---|---|---|---|
+| 1 | A spark whose family needs a bound role in another room is refused `no-act-available`, and the slot stays free | `ThemeCastGateTests.FacadeSpark_IsRefusedNoActAvailable_WhenTheHusbandIsInAnotherRoom` — husband in the kitchen: `Blocked == no-act-available`, `IgnitedTheme == null`, **no** `theme-ignited` effect, and the roll would have caught (`Roll < Probability`). The control at the same beat with the husband in the room ignites. The test was RED before the fix (`Blocked == null`, the theme ignited) and GREEN after. `FlingSpark_IsRefusedNoActAvailable_WhenTheOtherManIsInAnotherRoom` pins the original D-108 shape | fixed (unit) |
+| 2 | The rule is per-act, not the union, so the Fling stays content-correct | `ThemeCastGateTests.FlingSpark_StillIgnites_WhenTheHusbandIsAway_BecauseItsActsBindOnlyWifeAndOther` — the husband in the kitchen, wife + other in the room, `theme-ignited {theme:'fling'}` commits. THEME-MODEL §2 #4: the husband is "present, absent, or indifferent". `FacadeSpark_StillIgnitesViaTheAdjacentMode_WhenTheHusbandIsOneRoomAwayButItsActIsPlayable` — the adjacent `slip-aside` opens at attentiveness 30, so the facade family is not refused just because he is one room away | fixed (unit) |
+| 3 | The tableau leg is unchanged: the facade still ignites as `Expected` when the only unmet condition is the cover/table | `ThemeSecondaryActsTests.AThemeWhoseOnlyUnmetConditionIsTheTableau_IgnitesAndActs_AndTheJournalSaysWhy`; `ThemeLivenessTests` 5/5; `ThemeFocusActTests`, `ThemeLifeTests`, `ThemeIgnitionTests`, `SparkEmergenceTests`, `EntryActReachabilityTests`, `ThemeCastGateTests` — focused **94/94** | fixed (unit) |
+| 4 | The ignition-beat act wrinkle is **not** fixed | The capability probe answers `Now`, but the act's `exists(fact('theme-ignited'))` precondition is assessed before the fact commits, so the ignition beat still cannot use its own act; the reservation is armed from ignition and honours on the next beat (D-108's "within two beats" holds). Deliberately separate: using the probe for selection must be paired with the D-130 destination gate (which today drops the ignition when the destination loses the witness) | open (named) |
+| 5 | The night | not run — no live Party session on this build | untestable |
+| 6 | No capability/theme test outside the pre-existing drift set moved | full `FullyQualifiedName~RolePlay.Drama` group after the change: **2 368 pass / 78 fail / 81 skip**; the 78 are the drift set below (prologue `hallway`/`guest-room`, `GEN-011` Sam id, Party-setup ids, the missing `finish.penetrative.her.md`, pack clause drift). The focused capability/theme set is 94/94; the new class is 4/4 | fixed (evidence) |
+
+**Baseline observed in the same runs (not this change).** `ThemeIgnitionAcceptanceTests`, `ThemeDudReleaseOrchestratorTests`,
+`ConcurrentArenasTests` and `OrchestratorEmergentSelectionTests` fail before any assertion with
+`DRAMA-CFG-002: Prologue ... declares no such location`; `FacadeTableauTests` / `AffairFlingCompleteTests` read a Party
+setup whose location ids are empty (`living-room` not found); `DisabledThemeTests` still finds `wife-reawakening`
+weighted; `ThemePresenceStarvationSweepTests` fails GEN-009 on the missing open pair; `AwakeningCompleteTests` /
+`StagCompleteTests` read the removed `finish.penetrative.her.md`. These are the worktree's pack 1.9.40 /
+scenario / dev-DB drift and reproduce without this change (e.g. `FacadeTableauTests.TheTableauBeat_...` runs no spark at
+all and still fails on the missing location privacy).
+
+
+## D-135 â€” Character wardrobe as session state (implemented 2026-12-03)
+
+| # | claim | evidence | status |
+|---|---|---|---|
+| 1 | The garment fact family is in the pack and schema-valid | `content/drama/FactType/garment-{worn,adjusted,removed,changed}.md` (852 entries, pack 1.9.27); `PayloadSchemaValidatorTests` + pack-hash test pass for these entries | fixed (unit) |
+| 2 | The worn state folds correctly (order, removal, changeover, no invention) | `WardrobeStateFoldTests` 12/12 | fixed (unit) |
+| 3 | The outfit chooser ranks hint â†’ lean â†’ link order, tracks base layers, and never invents an outfit | `WardrobeStateFoldTests` (`StartResolver_*`, `NeedsReDress_*`) | fixed (unit) |
+| 4 | Genesis records the resolved outfit as step-0 facts | `WardrobeStateFoldTests.Genesis_StepZeroFacts_RecordTheResolvedOutfit_AsWornFacts`; `DramaGenesisService` passes the same lean list to state + facts | fixed (unit) |
+| 5 | A prose garment not recorded is rejectable | `VerificationClass.WardrobeContinuity` + `namedNotWorn`/`wardrobeStateRegression` are model kinds mapped from `OutcomeClass.Wardrobe`; seeded policy `RejectStep` (`WardrobeStateFoldTests`; `VerificationClass` mapping test) | fixed (night - see the wardrobe acceptance note below) |
+| 6 | The studio reads the session's tracked state | `ISceneImageWardrobeContext` router + `DramaSceneImageWardrobeContext` (journal replay fold) + beat-analysis `tracked wardrobe:` line | wired, unproven on a night |
+| 7 | The location-arrival trigger (A3) fires | hints now authored on the Asset Manager `SceneAssets` row (`DramaGarmentHints`) and projected by `DramaLocationsProjector.ParseGarmentHints`; dev DB backfilled (`hot-tub`, `beach`, `beach-change-rooms` â†’ `Swimwear`) via `drama-garment-hints` | wired, unproven on a night |
+| 8 | No new failure beyond the pre-existing baseline | HEAD `e39ec408` = 93 failures; the one failure outside that baseline (`DoseResponse_MidScene`) reproduces in a clean worktree with only the pre-existing dirty content copied in | fixed (evidence) |
+
+**Closing pass (2026-12-03) â€” plan Â§11.5:**
+
+| # | claim | evidence | status |
+|---|---|---|---|
+| 9 | A place's garment hints reach `LocationDefinition.GarmentHints`, and a malformed hint fails by name | `DramaLocationsProjectorTests` (hints projected; malformed hint refused); column `DramaGarmentHints` at index 66 of `AssetSelectColumns`; `B168LocationNodePersistenceTests` round-trip passes | fixed (unit) |
+| 10 | The hints are authored where a Drama place is authored (Asset Manager), not invented in content | `SceneAsset.DramaGarmentHints` + Location Studio field; dev DB backfilled by `dotnet run --project DreamGenClone.DbQuery -- drama-garment-hints` for `hot-tub`, `beach`, `beach-change-rooms` â†’ `Swimwear` | fixed (data) |
+| 11 | The studio binds the garment worn at the beat's step, not the profile's static wardrobe | `WardrobeProductionBindingTests` (assembler prefers `WardrobeAssetIdByProfileKey`; explicit null = nothing bindable); `SceneBeatProductionSnapshotBuilder.BuildAsync` grounds on the beat's `n0` evidence interaction through `ISceneImageWardrobeContext` | fixed (unit), unproven on a night |
+| 12 | Beat analysis cannot describe a garment the session recorded as removed | `SceneMomentEnrichmentParserTests` (`Parse_RejectsAGarmentTheSessionRecordsAsRemoved`, two negated forms accepted, no-wardrobe path unchanged); 27/27 in the file | fixed (unit) |
+| 13 | The closing pass adds no failure beyond the baseline | full suite 7 931: **7 735 pass / 94 fail / 102 skipped**; failing test names set-diffed identical to the pre-pass run, and +8 passing tests. The 94 = the 93-failure HEAD `e39ec408` baseline + the proven-pre-existing `DoseResponse_MidScene` | fixed (evidence) |
+| 14 | The architecture guards are no worse than HEAD, and the new wardrobe code adds no fallback | `DramaIsolationTests`: the router was moved to `Drama/Images/SceneImageWardrobeContext.cs` (narrative-sibling shape); the two offenders still reported (`DbQuery/DramaSeed.cs`, `LocationStudio.razor` line 5) exist at HEAD (`git show HEAD:` proof). `RolePlayNoFallbackGuardTests.DramaFolders_HaveNoFallbacks`: no wardrobe file remains in the offender list (the four `??` sites were rewritten â€” explicit `detail` argument, `is string` branch, `HasValue` mask checks) | fixed (evidence) |
+| 15 | The acceptance night | not run â€” requires live sessions (`d135-night`) | untestable |
+
+### D-164 â€” seeder prune deleted an entry's active version (fixed 2026-12-03)
+
+| # | claim | evidence | status |
+|---|---|---|---|
+| 1 | The outage was caused by the 1.9.27 apply, not by a pin mismatch | log 2026-12-03 08:43:15 `Drama content seed pruned a removed pack entry: VerifierPolicy:verifier.default`; the session's `PinnedCatalogJson` has **no** `VerifierPolicy` key; `SELECT COUNT(*) â€¦ WHERE Kind='VerifierPolicy'` = 0 | fixed (evidence) |
+| 2 | A retired-but-unreadable version no longer removes the active entry | regression test `DramaContentSeederTests.AnUnreadableRetiredVersion_DoesNotTakeTheActiveEntryDown` (seed â†’ upgrade to v2 â†’ make v1 unreadable â†’ re-seed â†’ v2 still Active) | fixed (unit) |
+| 3 | An unreadable ACTIVE row is still pruned (D-077 preserved) | `DramaContentSeederTests.ARowWhosePayloadNoLongerValidates_IsPrunedOnTheNextSeed` still passes; seeder file 6/6 | fixed (unit) |
+| 4 | No other test moved | full suite after the fix: **7 932 total â†’ 7 736 pass / 94 fail / 102 skipped**; the previous run was 7 931 with 7 735 pass / 94 fail, i.e. exactly **+1 test and +1 pass** (this regression test) and an unchanged failure count â€” no test flipped to failing | fixed (evidence) |
+
+### D-165 â€” wardrobe catalogue never pinned on the UI create path (fixed 2026-12-03)
+
+Audit of session `b94d09b1-1c52-4ecd-a77f-6d23ccbdab46` (The Party, 19 steps).
+
+| # | claim | evidence | status |
+|---|---|---|---|
+| 1 | The read path works (state reaches the prompts and the prose obeys it) | render requests at steps 9â€“18 carry `You are wearing (state of dressâ€¦)` and `## WHAT EVERYONE IS WEARING`; the block is presence-scoped (Dean absent at 9â€“10 and 18, and `left` facts put him elsewhere); prose s9 `her jeans buttoned`, s15 `the denim pulled tight`, s17 `gravel warm through her jeans` | works (night) |
+| 2 | The write path never started: no catalogue, no genesis outfit | `ResolvedSetupJson.cast[*]` has no `wardrobe` property; **0** `garment-*` facts at step 0; step-1 extraction request carries `"wardrobe": null`; only 4 garment facts in 19 steps (s6â€“s8) | fixed (unit) |
+| 3 | Root cause: the resolver had one caller, the SessionHarness | `DramaWardrobeResolver.ResolveCatalogueAsync` referenced only at `DramaCreateRunner.cs:975`; `DramaSessionOptions.razor` went voyeur â†’ location projection â†’ serialize | fixed (unit) |
+| 4 | The UI create path now pins the catalogue | `DramaSessionOptions.razor` injects `ICharacterWardrobeReadinessResolver` and calls the resolver before the projection; guard `WardrobeUiContractTests.DramaSessionCreation_PinsTheWardrobeCatalogue` | fixed (unit) |
+| 5 | The wearer, not the actor, is recorded | extraction rule now names the wearer explicitly; s6 of the audited session recorded `garment-adjusted` on Becky for `her hands found the front of his shirt` | fixed (prompt) |
+| 6 | Not an id-namespace problem | scenario character `4a3e7417â€¦` (Becky) has `TemplateId = de351eb3â€¦`, which owns the 11 `CharacterWardrobeLinks` rows â€” the existing resolver resolves correctly when called | fixed (evidence) |
+| 7 | A new session is required, and the night is the proof | the wardrobe is snapshotted into `ResolvedSetupJson` at creation; re-pinning moves catalog versions only | untestable (needs a new session) |
+| 8 | No other test moved | full suite after the fix: **7 933 total â†’ 7 737 pass / 94 fail / 102 skipped** (previous run 7 932 / 7 736 pass / 94 fail) â€” exactly +1 test and +1 pass (the new UI contract guard), unchanged failure count | fixed (evidence) |
+
+### D-166 â€” the wardrobe lean never matched; no starting occasion (fixed 2026-12-03)
+
+Audit of session `ada39f9f-5d07-4af7-b0ff-b394a43960dc`; operator expected the Evening Dress for a dinner-party opening.
+
+| # | claim | evidence | status |
+|---|---|---|---|
+| 1 | The wrong garment was arithmetic, not taste | `guest-room` authors no garment hints; every seeded lean rule missed (`rule.StatName="Exhibitionism"` vs the seed's `disposition.exhibitionism`); the 11 garments tied and Blue Sundress won on **link order** (item 0) | fixed (unit) |
+| 2 | The lean now matches the Drama state | `WardrobeLeanStatMapTests` (alias exposure, the seeded `Exhibitionism â‰¥ 50` rule matching through the map, `Desire` deliberately not invented); `GenesisStateBuilder` builds the lean state through the map | fixed (unit) |
+| 3 | Articles are matched as words | `WardrobeStateFoldTests.ArticleFromText_MatchesWholeWordsOnly` â€” the Red Lingerie prose that filed a bodysuit under "hat" now yields no article; `swimsuit`/`t-shirt`/`skirt` still resolve | fixed (unit) |
+| 4 | The opening occasion outranks the room, at the start only | `StartResolver_UsesTheStartingOccasion_NotTheRoomTheyDressIn`; `StartResolver_TheOccasionOutranksThePlaceHints_ForTheStartOnly` (arrival re-dress still reads the place) | fixed (unit) |
+| 5 | Underwear follows the lean (operator ruling) | `StartResolver_SkipsABaseLayerTheLeanRulesOut` (Modest set skipped, Revealing set worn); `StartResolver_WearsUntaggedBaseLayersOnlyWhenNoLeanIsActive` | fixed (unit) |
+| 6 | The occasion is authorable | `ScenarioSetup.StartingGarmentHints` (`startingGarmentHints`) + guided editor section "Opening wardrobe" in `DramaKindDescriptors` | fixed (unit) |
+| 7 | The Evening Dress actually opening a new session | needs the operator's data: The Party â†’ Starting occasion = Formal, and Yellow Sundress loses `Formal` (it ties at tier 0 and wins on link order) | untestable (needs data + a session) |
+| 8 | No other test moved | full suite: **7 944 total â†’ 7 748 pass / 94 fail / 102 skipped** (previous 7 933 / 7 737 / 94) â€” **+11 tests, +11 passes**, same 94 failures and the same 80 distinct failing names | fixed (evidence) |
+
 
 Running record of post-implementation verification passes. One section per session. Every line names the
 evidence (JSON field, prose quote, or night-report number). Status vocabulary:
 
-- **fixed** — the original failure is gone, at the level where it was observed
-- **partial** — some of the mechanism changed, the observable failure remains
-- **not fixed** — unchanged
-- **untestable** — the session did not exercise it
-- **regressed** — worse than before
+- **fixed** â€” the original failure is gone, at the level where it was observed
+- **partial** â€” some of the mechanism changed, the observable failure remains
+- **not fixed** â€” unchanged
+- **untestable** â€” the session did not exercise it
+- **regressed** â€” worse than before
 
 ---
 
-## Pass 4 — session `a0be8977-df7d-4a8c-a98a-929337854a2f` (2026-11-26, post-D-063/D-064)
+## Pass 4 â€” session `a0be8977-df7d-4a8c-a98a-929337854a2f` (2026-11-26, post-D-063/D-064)
 
-**Genesis — D-064 part 1 verified in a real session:**
+**Genesis â€” D-064 part 1 verified in a real session:**
 
 | | presets | arousal | tension | thrill | libido | boundary | conscience |
 |---|---|---|---|---|---|---|---|
@@ -24,10 +368,10 @@ evidence (JSON field, prose quote, or night-report number). Status vocabulary:
 | Dean | dominant + high-libido | 64.9 | 40.7 | 14.9 | 87.5 | 37.3 | 20.0 |
 | Ken | oblivious + low-libido | **12.0** | 40.5 | 7.6 | 28.8 | 68.2 | 44.2 |
 
-Marriage: love 92.5 / 82.0 · trust 62.3 · resentment 13.7 / 7.0 · commitment 78.3 / 82.7. The warmest marriage
-audited so far — and the affect is derived, ordered and plausible.
+Marriage: love 92.5 / 82.0 Â· trust 62.3 Â· resentment 13.7 / 7.0 Â· commitment 78.3 / 82.7. The warmest marriage
+audited so far â€” and the affect is derived, ordered and plausible.
 
-### Prologue — good prose, seven attempts, committed failing
+### Prologue â€” good prose, seven attempts, committed failing
 
 `attempts=7, pass=false`, `Status = Committed`, 4,857 chars (~880 words).
 
@@ -37,13 +381,13 @@ audited so far — and the affect is derived, ordered and plausible.
 | **A5 / D-025** | fixed | no belief/company line at all |
 | **A4 / D-040** | **still broken** | seven attempts, all failed, committed anyway |
 | **D-059** length policy | **not implemented** | band still printed as `1050-3354; 1050 is a floor (target 1500-2580, tolerance 30%)`; length still retried |
-| **D-068** two word targets | **new, and the cause** | contract `wordTarget = {min: 750, max: 1250}` while the printed/enforced band is 1050–3354; every attempt wrote 759–802 words, i.e. inside its own contract |
-| **B11** positional clause | still present, still unenforced | *"IN THE FIRST TWO SENTENCES, before the bags or the party are mentioned"*; the prose opens with *"Becky shifted her overnight bag…"* and passed |
+| **D-068** two word targets | **new, and the cause** | contract `wordTarget = {min: 750, max: 1250}` while the printed/enforced band is 1050â€“3354; every attempt wrote 759â€“802 words, i.e. inside its own contract |
+| **B11** positional clause | still present, still unenforced | *"IN THE FIRST TWO SENTENCES, before the bags or the party are mentioned"*; the prose opens with *"Becky shifted her overnight bagâ€¦"* and passed |
 | **B7 / D-022** | **working** | `prologue-aspect:relationship` and `:wants` carry detail; both wants are spoken: hers *"one evening where he's the one who comes looking"*, his *"I'll be in the corner by the snacks by nine"* |
-| **Part 5** words not numbers | **working** | *"under her coat she was already warm, the drive and the anticipation of it settling low in her"* — arousal 64.8 shown, not stated |
+| **Part 5** words not numbers | **working** | *"under her coat she was already warm, the drive and the anticipation of it settling low in her"* â€” arousal 64.8 shown, not stated |
 | extraction | minor | `relationship` and `wants` share the same detail string (one quote reused for two aspects) |
 
-**The prose itself is the best prologue yet for *this* marriage** — warm, teasing, and specific:
+**The prose itself is the best prologue yet for *this* marriage** â€” warm, teasing, and specific:
 
 > *"You know I'm going to be the one working the room while you find a wall, and I'll be hungrier for the night
 > than you'll ever be for the snacks."*
@@ -53,47 +397,47 @@ audited so far — and the affect is derived, ordered and plausible.
 She put her tongue ring in; he puts his hand over hers. The gap is stated as a joke, both wants are audible, and
 the warmth of a high-love marriage is on the page.
 
-**Assessment:** content and state are now doing what they should. The failure is purely mechanical — two word
+**Assessment:** content and state are now doing what they should. The failure is purely mechanical â€” two word
 counts that disagree and a repair loop that retries length seven times instead of accepting a good short scene.
 
 ---
-### Beat 2 — `world.join-the-party` (living room, 17–28)
+### Beat 2 â€” `world.join-the-party` (living room, 17â€“28)
 
-`attempts=1, pass=true`, 5,705 chars, bound **Becky, Ken and Dean**. Facts: `arrived` ×4, `gathered`, `moved`,
-`theme-ignited` (**fling**, dominant), `seen` ×30.
+`attempts=1, pass=true`, 5,705 chars, bound **Becky, Ken and Dean**. Facts: `arrived` Ã—4, `gathered`, `moved`,
+`theme-ignited` (**fling**, dominant), `seen` Ã—30.
 
-- **Continuity is clean**: *"Graham… 'I was starting to think you'd driven past the house and kept going.' / 'We
-  stopped for the bags'"* — picks up the prologue; the party's interior matches the prologue's description.
+- **Continuity is clean**: *"Grahamâ€¦ 'I was starting to think you'd driven past the house and kept going.' / 'We
+  stopped for the bags'"* â€” picks up the prologue; the party's interior matches the prologue's description.
 - The three principals are on stage and the room has a life of its own (Priya, Dana, Graham banter).
 - **Observation:** no `intention` facts at all in this session, where the previous build's join beat produced two
   ("give her the one dance"; "go to the garden and see whether Dean follows us out"). Either those came from prose
   claims the extractor no longer catches, or the content no longer states them. Worth a check, not yet an item.
 
-### Beat 3 — `fling.approach` (living room, 28–41)
+### Beat 3 â€” `fling.approach` (living room, 28â€“41)
 
 `attempts=1, pass=true`, 4,098 chars, bound **Becky + Dean**. Facts: `desire-spoken`, `asked`, `courted`,
 `thread-start`, `theme-window`.
 
-**The act is mostly delivered**: Dean's private confirms the crossing — *"She picked me out of this whole room and
-walked over"* — she asks a leading question (*"You said you were good at remembering. What else…"*), Ken's
+**The act is mostly delivered**: Dean's private confirms the crossing â€” *"She picked me out of this whole room and
+walked over"* â€” she asks a leading question (*"You said you were good at remembering. What elseâ€¦"*), Ken's
 shoulder turns to the window, and the room keeps going around the two of them.
 
 **But the commitment has no object.** The close reads:
 
-> *…she was the stone now, and the fire was hot on her cheek, and she leaned the half-inch closer and **said the
+> *â€¦she was the stone now, and the fire was hot on her cheek, and she leaned the half-inch closer and **said the
 > where**.*
 
 No place is named anywhere in the beat (the only "garden" is Graham talking about the lights). So the beat commits
 her to *something* a reader cannot hold, and the journal records `asked`/`courted` but no place either. **New item:
 D-069.**
 
-**Assessment of the two beats:** the night is now behaving like a story — arrival, a room with people, the other
+**Assessment of the two beats:** the night is now behaving like a story â€” arrival, a room with people, the other
 man's attention, the wife crossing to him. The remaining problems are objects and counts, not behaviour.
 
-## Pass 3 — session `be1a52d0-919e-4408-aaf1-255865750db7` (2026-11-26, new build)
+## Pass 3 â€” session `be1a52d0-919e-4408-aaf1-255865750db7` (2026-11-26, new build)
 
-**Shape:** 7 steps — prologue, `world.join-the-party`, `reawaken.attention-lands`, `display.kneel`,
-`world.movement.stays-in-conversation`, `reawaken.detail-remembered`. Clock 0 → 77. Status `Running`.
+**Shape:** 7 steps â€” prologue, `world.join-the-party`, `reawaken.attention-lands`, `display.kneel`,
+`world.movement.stays-in-conversation`, `reawaken.detail-remembered`. Clock 0 â†’ 77. Status `Running`.
 
 Night report:
 
@@ -102,54 +446,54 @@ beats             : 7
 silent beats      : 0
 longest family run: 1
 husband-bound     : 4 of 7
-beats failing     : 1        ← beat 3 (reawaken.attention-lands) committed with pass=0
+beats failing     : 1        â† beat 3 (reawaken.attention-lands) committed with pass=0
 ```
 
 ### Genesis
 
 | | preset | libido | attentiveness | compersion |
 |---
-### Beat 4 — `om.leading-question` (living room, 41–55) — the new act fires, and its wiring is broken
+### Beat 4 â€” `om.leading-question` (living room, 41â€“55) â€” the new act fires, and its wiring is broken
 
 `attempts=2, pass=false`, `Status = Committed`, 3,329 chars, bound Becky + Dean. (The step also survived a
-**360-second hung verifier call** — provider stall, cancelled by timeout, then retried.)
+**360-second hung verifier call** â€” provider stall, cancelled by timeout, then retried.)
 
 **The prose delivers the idea.** Dean, plainly: *"You've been thinking about something all evening."* She
-answers in her own words: *"I've been thinking about how I never do this… I don't want to be that tonight."* Then
-he turns it into a proposition — *"I want you to come upstairs with me tonight"* — which the act forbids.
+answers in her own words: *"I've been thinking about how I never do thisâ€¦ I don't want to be that tonight."* Then
+he turns it into a proposition â€” *"I want you to come upstairs with me tonight"* â€” which the act forbids.
 
 | item | status | evidence |
 |---|---|---|
-| **D-071** check/fact mismatch | **new, P0** | the Disclosure check is `subjectRole: other`, but its lands-fact is `desire-spoken{a: wife}` → `proseContradiction: the check is bound to Dean, but the confirming fact was authored from Becky`, on **every** attempt |
-| **D-070** register vs clause | **new, P1** | the clause demands *"He asks ONE question… His question is not a proposition and names no act"* while the register adds *"declarative: he says the thing plainly… no question mark where a statement belongs."* The writer obeyed the register — no question, and a named act — and the verifier failed the question |
+| **D-071** check/fact mismatch | **new, P0** | the Disclosure check is `subjectRole: other`, but its lands-fact is `desire-spoken{a: wife}` â†’ `proseContradiction: the check is bound to Dean, but the confirming fact was authored from Becky`, on **every** attempt |
+| **D-070** register vs clause | **new, P1** | the clause demands *"He asks ONE questionâ€¦ His question is not a proposition and names no act"* while the register adds *"declarative: he says the thing plainlyâ€¦ no question mark where a statement belongs."* The writer obeyed the register â€” no question, and a named act â€” and the verifier failed the question |
 | **A4 / D-040** | still broken | committed with `pass=false` after two attempts |
 | **D-056** the new act exists | **working** | `om.leading-question` was selected and its clause is the one we designed |
 | the prose | good until it overreaches | her disclosure is real; the "come upstairs" proposition is the drift the register invites |
 
-**Assessment:** the act is a real improvement in vocabulary and its failure is mechanical — a check bound to the
+**Assessment:** the act is a real improvement in vocabulary and its failure is mechanical â€” a check bound to the
 wrong speaker and a register that tells the writer *not* to ask the question the act requires. Both are small,
 local fixes; neither is a behaviour problem.
 
 |---
-### Beat 5 — `ladder.1a` (living room, 55–68) — the rung is broken, recorded, and published
+### Beat 5 â€” `ladder.1a` (living room, 55â€“68) â€” the rung is broken, recorded, and published
 
 `attempts=1, pass=false`, `Status = Committed`, 4,342 chars, bound Becky + Dean. Facts: `intimacy-step`,
 `forbidden-touch{a: Dean, b: Becky}`, `boundary-asserted{a: Becky, b: Ken}`, `courted`, `activity-skipped`.
 
-**What the prose does well.** Ken reaches for her collar; she catches his wrist and puts his hand back down —
-*"I'm not cold, I'm just not done with my coat yet"* — and he laughs and drifts off to the story about the
+**What the prose does well.** Ken reaches for her collar; she catches his wrist and puts his hand back down â€”
+*"I'm not cold, I'm just not done with my coat yet"* â€” and he laughs and drifts off to the story about the
 lights. That is `boundary-asserted{a: Becky, b: Ken}`, extracted correctly, and the oblivious husband used well.
 
-**And what breaks the rung.** The beat's clause is *"Bodies close without touching — the charged air between
+**And what breaks the rung.** The beat's clause is *"Bodies close without touching â€” the charged air between
 them"*, and the prose gives the opposite:
 
-> *Dean… came back with two glasses and gave her one, and his fingers were around the glass below hers when she
-> took it, so that for a moment their ha[nds…]*
+> *Deanâ€¦ came back with two glasses and gave her one, and his fingers were around the glass below hers when she
+> took it, so that for a moment their ha[ndsâ€¦]*
 
-The extraction writes `forbidden-touch{a: Dean, b: Becky}` — so the engine **saw** the contact. It committed
+The extraction writes `forbidden-touch{a: Dean, b: Becky}` â€” so the engine **saw** the contact. It committed
 anyway. The verifier's only complaint was the *missing* clause:
 
-> `mustIncludeMissing: Noticing each other's breathing, proximity, warmth — the prose instead: 'their hands were
+> `mustIncludeMissing: Noticing each other's breathing, proximity, warmth â€” the prose instead: 'their hands were
 > on the same cold piece of glass' with no rendering of breathing or warmth`
 
 | item | status | evidence |
@@ -158,12 +502,12 @@ anyway. The verifier's only complaint was the *missing* clause:
 | **B13** must-not enforcement | **recurring** | a `forbidden-touch` fact at a no-touch rung is recorded and published; the verifier flagged the missing must-include instead |
 | **D-001** rung vs page | **recurring** | the plan said "no touching", the page touched, the journal kept both |
 | extraction | working | both the contact and the boundary are recorded accurately |
-| prose | strong | the glass hand-off is a genuinely good beat — which is the problem: it is the right scene for a later rung |
+| prose | strong | the glass hand-off is a genuinely good beat â€” which is the problem: it is the right scene for a later rung |
 
 **Assessment (corrected).** This passage is **not wrong**. Ken's hand toward her collar, her easy deflection
-(*"I'm not cold, I'm just not done with my coat yet"*), his laugh and drift to the lights — that is an
-affectionate, oblivious husband being handled gently. Dean's glass hand-off — *"his fingers were around the glass
-below hers… and did not move her hand, and he did not move his, and the ice knocked once"* — is the most deniable
+(*"I'm not cold, I'm just not done with my coat yet"*), his laugh and drift to the lights â€” that is an
+affectionate, oblivious husband being handled gently. Dean's glass hand-off â€” *"his fingers were around the glass
+below hersâ€¦ and did not move her hand, and he did not move his, and the ice knocked once"* â€” is the most deniable
 contact possible: object-mediated, unreadable as intent, in plain sight. And Ken then removes himself to fetch
 towels, which is the husband handing them the opportunity out of his own character rather than a contrivance, while
 Dana plants the hot tub.
@@ -174,32 +518,32 @@ The failures are the checkers', not the prose's:
    a steadying hand, a shared glass) separate from `intimate-contact` (holding, caress, skin). Only the second
    belongs at a no-touch rung.
 2. The must-include failed on a **word list** (*breathing, proximity, warmth*) although the prose renders nearness
-   and stillness better than stating them. The clause should accept evidence — breath, heat, stillness, the
-   deliberate effort not to move — rather than require specific nouns.
+   and stillness better than stating them. The clause should accept evidence â€” breath, heat, stillness, the
+   deliberate effort not to move â€” rather than require specific nouns.
 
 Pacing note, not a rule: if 1a wants "no touching" as a hard line, the first **intimate** touch must be reserved for
 1b. Object-mediated contact should count as proximity, so this scene stays legal at 1a and 1b still has its
 milestone.
 
 |---
-### Beat 6 — `world.movement.stays-in-conversation` (living room → garden, 68–104) — the husband gets a real interior
+### Beat 6 â€” `world.movement.stays-in-conversation` (living room â†’ garden, 68â€“104) â€” the husband gets a real interior
 
-`attempts=1, pass=true`, 4,028 chars, bound **Ken alone**. Facts: `joined-activity`, `moved` ×4 (Becky, Dean, Dana,
-**and Ken** → garden), `courted`, `overheard`, `activity-skipped`, `gathered`.
+`attempts=1, pass=true`, 4,028 chars, bound **Ken alone**. Facts: `joined-activity`, `moved` Ã—4 (Becky, Dean, Dana,
+**and Ken** â†’ garden), `courted`, `overheard`, `activity-skipped`, `gathered`.
 
-**The contract is now only the act's own clause** — *"The husband stays where he is, held by the conversation he is
-in"* — and the arrival replay of B2 is gone. The prose obeys it: Ken stands at the garden door with a towel,
+**The contract is now only the act's own clause** â€” *"The husband stays where he is, held by the conversation he is
+in"* â€” and the arrival replay of B2 is gone. The prose obeys it: Ken stands at the garden door with a towel,
 arguing about the hot-tub lid and the timer while Becky and Dean slip past him into the garden. **And the towel is
-a callback**: at the end of beat 5 he said *"There's a stack of them in the room upstairs… I'll bring the lot
+a callback**: at the end of beat 5 he said *"There's a stack of them in the room upstairsâ€¦ I'll bring the lot
 down"*, and here he is holding one. That is the tightest continuity of any beat in the audit.
 
 **The close is the best husband writing so far:**
 
 > *He thought how she used to look at him like that at parties, years ago, before the talking about lids and timers
 > had become the whole of what he had to offer. He wanted to say something that wasn't about the filter. The words
-> were there, somewhere under the noise he'd been making all night…*
+> were there, somewhere under the noise he'd been making all nightâ€¦*
 
-and his private: *"I want her to look at me the way she just looked at the garden — like there's nowhere else she'd
+and his private: *"I want her to look at me the way she just looked at the garden â€” like there's nowhere else she'd
 rather be. I don't know how to ask for that without sounding like I'm keeping score."*
 
 | item | status | evidence |
@@ -208,54 +552,54 @@ rather be. I don't know how to ask for that without sounding like I'm keeping sc
 | **D-049** husband rotation | **working** | Ken bound alone; first time since beat 2 |
 | continuity | **excellent** | the towel from beat 5; Dana brings the towels she was asked for |
 | the act | delivered | he stays; the room moves around him; he follows only in the close |
-| minor | 36-minute span | a "moment" covering 68–104 minutes of clock |
+| minor | 36-minute span | a "moment" covering 68â€“104 minutes of clock |
 
 **Assessment:** the strongest beat of this session. The husband stops being furniture: he has a want, a regret and
 a thing he cannot say, and the act that gave him the beat was *staying still*.
 
 |---
-### Beat 7 — `wife.keep-distance.witnessed` (garden, 104–124) — the erosion is on the page
+### Beat 7 â€” `wife.keep-distance.witnessed` (garden, 104â€“124) â€” the erosion is on the page
 
-`attempts=1, pass=true`, 5,806 chars, bound **Becky, Dean and Ken**. Facts: `tension-spike`, `moved` ×2,
-`intention` ×2 (**intentions are back**), `arrived`, `seen` ×2, `both-absent`.
+`attempts=1, pass=true`, 5,806 chars, bound **Becky, Dean and Ken**. Facts: `tension-spike`, `moved` Ã—2,
+`intention` Ã—2 (**intentions are back**), `arrived`, `seen` Ã—2, `both-absent`.
 
 **The contract is the eroded version of the old gate:**
 
 > *"She chooses to close the distance without letting Ken see it: she wants him, the reasons she keeps away have
 > gone quiet, and nothing shows."*
 
-**And the prose renders that erosion almost verbatim** — the thing D-064 was built for:
+**And the prose renders that erosion almost verbatim** â€” the thing D-064 was built for:
 
-> *…the reasons she kept her distance had gone quiet, all of them, one after another, like a radio turned down in
+> *â€¦the reasons she kept her distance had gone quiet, all of them, one after another, like a radio turned down in
 > another room.*
 
 Then she steps in and puts her hand flat on his chest, over the coat, feels his heart going; Dean says her name;
-she says *"Don't"* — and the witness **acts**:
+she says *"Don't"* â€” and the witness **acts**:
 
 > *From the deck past the bamboo, Ken's voice came clear: "Becky, the water's perfect, get in here."*
-> *Becky's hand slid down Dean's coat and away, and she stepped back… "Coming," … and then, to Dean, in a voice
+> *Becky's hand slid down Dean's coat and away, and she stepped backâ€¦ "Coming," â€¦ and then, to Dean, in a voice
 > that was even and ordinary, "You too."*
 
 | item | status | evidence |
 |---|---|---|
-| **D-064** erosion / transient resistance | **visible in the prose** | "the reasons she kept her distance had gone quiet… like a radio turned down" |
+| **D-064** erosion / transient resistance | **visible in the prose** | "the reasons she kept her distance had gone quietâ€¦ like a radio turned down" |
 | the act | delivered exactly | she closes the distance, the husband is present, nothing shows, and she withdraws when he calls |
-| **B10** intentions | **recording again** | two `intention` facts this beat, absent in beats 2–3 |
+| **B10** intentions | **recording again** | two `intention` facts this beat, absent in beats 2â€“3 |
 | **D-049** rotation | working | three bound roles, husband included |
 | continuity | strong | the towels, the lid, Dana already in the water |
 
-**Assessment:** the best *construction* of the session — the act's meaning, the character's state and the
+**Assessment:** the best *construction* of the session â€” the act's meaning, the character's state and the
 husband's presence all land in one scene, and the concealment is tested by the witness speaking rather than
 merely existing.
 
 |---
-### Beat 8 — `ladder.1b` (hot tub, 124–141) — three attempts, and the contract is hotter than the step
+### Beat 8 â€” `ladder.1b` (hot tub, 124â€“141) â€” three attempts, and the contract is hotter than the step
 
 `attempts=3, pass=false`, `Status = Committed`, 7,861 chars. Bound Becky + Dean. Facts: `intimacy-step`
 (code **1b**), `forbidden-touch`, `seduction-push`, `desire-spoken`, `missed`, `betrayal-act{gravity: 10,
-what: "a touch through clothes"}`, `self-justified`, `left` ×2.
+what: "a touch through clothes"}`, `self-justified`, `left` Ã—2.
 
-**Every attempt failed on the same thing — length:**
+**Every attempt failed on the same thing â€” length:**
 
 ```
 A1  stopOverrun: 1268 words against the band 280-1144
@@ -264,50 +608,50 @@ A3  stopOverrun: 1280 words  (+ a missed must-include)
 ```
 
 while the plan's own `contract.wordTarget` is **{min: 200, max: 400}**. That is the D-068 pattern again, with a
-different pair of numbers: the plan says 200–400, the verifier enforces 280–1144, the writer produces ~1,280.
+different pair of numbers: the plan says 200â€“400, the verifier enforces 280â€“1144, the writer produces ~1,280.
 
 **And the contract is a rung ahead of the step (new item D-072).** `ladder.1b`'s per-rung map is:
 
 ```
-"1"/"2": deliberate hand brush · cupping the face · tension of the first intentional touch through fabric
-"3":     hands on bare skin · breath against a throat · his weight pressing her back · buttons, straps and
+"1"/"2": deliberate hand brush Â· cupping the face Â· tension of the first intentional touch through fabric
+"3":     hands on bare skin Â· breath against a throat Â· his weight pressing her back Â· buttons, straps and
          hooks giving way
 ```
 
-The plan recorded **`rung = 3`**, so the writer was given the hot set — on a beat whose `intimacy-step` fact says
+The plan recorded **`rung = 3`**, so the writer was given the hot set â€” on a beat whose `intimacy-step` fact says
 **1b** and whose `betrayal-act` says *"a touch through clothes", gravity 10*. The prose duly delivered more than
-1b: *"Becky's pulse beat in her throat where his mouth had been"* — a mouth at her throat — while the journal
+1b: *"Becky's pulse beat in her throat where his mouth had been"* â€” a mouth at her throat â€” while the journal
 recorded a clothed touch.
 
 | item | status | evidence |
 |---|---|---|
 | **D-072** intensity rung vs ladder step | **new, P0** | `rung=3` selects the hot clause set for a `1b` beat; journal records the mild act |
-| **D-068** two word targets | **recurrence** | plan 200–400 vs band 280–1144 |
+| **D-068** two word targets | **recurrence** | plan 200â€“400 vs band 280â€“1144 |
 | **A4 / D-040** | still broken | three failed attempts, committed |
-| prose | strong | the tub geometry (Ken on her left pouring wine, Dean opposite) and *"his eyes came around — a brief, level look that had nothing of the heat in it and everything of a question answered"* |
+| prose | strong | the tub geometry (Ken on her left pouring wine, Dean opposite) and *"his eyes came around â€” a brief, level look that had nothing of the heat in it and everything of a question answered"* |
 
 **Assessment:** the scene is well written and well staged, but the engine cannot say how far it went: the contract
 asked for undressing, the page delivered a mouth at her throat, and the journal recorded a touch through clothes.
-That is the D-001 family at its most concrete — three different answers to "what happened in this beat".
+That is the D-001 family at its most concrete â€” three different answers to "what happened in this beat".
 **Corrections to the above (2026-11-26, operator review).**
 
-1. **POV error, missed by me — new item D-073.** Dean's private panel at beat 8 reads:
+1. **POV error, missed by me â€” new item D-073.** Dean's private panel at beat 8 reads:
 
    > *"**He** pulled back so fast it stung, and now **he** sits there like a stranger while Ken pours wine six
-   > feet away. I want **him** to look at me once, just once…"*
+   > feet away. I want **him** to look at me once, just onceâ€¦"*
 
    That is **Becky's interior filed under Dean's agent id**. I read the scene prose, the facts and the checks each
    beat, but I was skimming the private panels for content rather than checking whose head they were in. From now
    on every panel is read for POV agreement: the panel must be in the agent's own voice, must not refer to the
    agent in the third person, and its object pronouns must fit the other participant.
 
-2. **Length is overruled — the beat was in bounds.** The operator's reading: the prose *"read well, it used what
-   it needed"* — Dean asserting the moment it was clear, Becky not saying no, the interruption, the awkwardness
-   after, and the sense it would have escalated had Ken not come back. A 1,280-word scene against a 280–1144 band
+2. **Length is overruled â€” the beat was in bounds.** The operator's reading: the prose *"read well, it used what
+   it needed"* â€” Dean asserting the moment it was clear, Becky not saying no, the interruption, the awkwardness
+   after, and the sense it would have escalated had Ken not come back. A 1,280-word scene against a 280â€“1144 band
    is not a defect of the writing; it is the model's natural length and the band's problem. **D-059 stands as
    written:** length never causes a rejection.
 
-3. **D-072 withdrawn — the journal was right.** Nothing went under clothes and nothing came off: his hand on her
+3. **D-072 withdrawn â€” the journal was right.** Nothing went under clothes and nothing came off: his hand on her
    chest **over the coat**, her hand on his chest **over the coat**, a kiss at her throat. `betrayal-act{gravity:
    10, what: "a touch through clothes"}` describes exactly that. My "the record lags the page" reading was wrong;
    the only remaining beat-8 defects are the POV swap (D-073) and the length rejection (overruled).
@@ -319,62 +663,62 @@ That is the D-001 family at its most concrete — three different answers to "wh
 
 Marriage: love **25.8 / 21.6**, trust 23.2, resentment 20.6 / 22.5, commitment 70.4 / 62.6. Origins `null`.
 
-Trust is seeded and symmetric (D-018/D-019 hold). The **love is low** for a marriage with high commitment — a
+Trust is seeded and symmetric (D-018/D-019 hold). The **love is low** for a marriage with high commitment â€” a
 new slant this cast brings and the prologue would have to state.
 
-### Beat 1 — the prologue (4 attempts, passes on the 4th)
+### Beat 1 â€” the prologue (4 attempts, passes on the 4th)
 
 | item | status | evidence |
 |---
 
-### Beat 9 — `ladder.1c` (hot tub, 141–175) — the contract asks for what the verifier rejects
+### Beat 9 â€” `ladder.1c` (hot tub, 141â€“175) â€” the contract asks for what the verifier rejects
 
 `attempts=3, pass=false`, **`rung = 4`** with an act labelled **`1c`**, committed, 6,472 chars. Bound Becky + Dean.
 Facts: `theme-ignited`, `forbidden-touch`, `boundary-asserted`, `seduction-push`, **`near-discovery`**,
 `backed-off`, `intention`, **`husband-arousal`**, `wife-desire-other`, `scene-close`.
 
-**The staging is good.** Ken pours, hands out glasses and leaves for the game room — *"Don't be long"* — and the
+**The staging is good.** Ken pours, hands out glasses and leaves for the game room â€” *"Don't be long"* â€” and the
 beat's own best line is the near-miss: *"That was close." / "Very close."* The kiss is held *"a breath away, barely
-touching… questioning"*, Dean says *"Tell me,"* against her mouth. Both private panels are in the **right POV**
+touchingâ€¦ questioning"*, Dean says *"Tell me,"* against her mouth. Both private panels are in the **right POV**
 this time (D-073 clean).
 
 **And the checks fight each other.**
 
 | attempt | check | what it said |
 |---|---|---|
-| 1 | `ladderRungOutrun` | *the prose landed rung '5a' on a beat whose own rung is '1c'* — because his fingers reached the edge of her suit |
-| 2 | `mustIncludeMissing` | *"What the act is, in plain words — his hand between her legs, the wet of her"* — because the prose had not gone far enough |
+| 1 | `ladderRungOutrun` | *the prose landed rung '5a' on a beat whose own rung is '1c'* â€” because his fingers reached the edge of her suit |
+| 2 | `mustIncludeMissing` | *"What the act is, in plain words â€” his hand between her legs, the wet of her"* â€” because the prose had not gone far enough |
 | 3 | same | same |
 
 The contract itself contains the intensity-4 clauses (*"his hand between her legs"*, *"her fingers closed round the
-hard length of him"*, *"no fade and no cut away"*) — so attempt 1 is failed **for obeying the contract**, and
-attempts 2–3 are failed for a *different* clause the same contract contains. No draft can satisfy both.
+hard length of him"*, *"no fade and no cut away"*) â€” so attempt 1 is failed **for obeying the contract**, and
+attempts 2â€“3 are failed for a *different* clause the same contract contains. No draft can satisfy both.
 
-**New item: D-074** — the contract text is chosen by the plan's intensity (`rung = 4`) while the verifier judges
+**New item: D-074** â€” the contract text is chosen by the plan's intensity (`rung = 4`) while the verifier judges
 against the act's ladder code (`1c`). One source of truth is needed; the acceptance is that a beat's contract can
 never contain a clause its own verifier rejects.
 
 **Assessment:** the prose is in bounds and well staged; the engine's two rungs make the beat impossible. This is
 the clearest case in the whole audit of a beat failing for the engine's contradiction rather than the writing.
-**Operator review of beats 8–9 (the repetition).**
+**Operator review of beats 8â€“9 (the repetition).**
 
-The two beats are the same beat. Same place (hot tub), same pair, same shape — the husband nearby, the two of them
-close because they are alone, the husband returning or almost returning — and the clock gives them **17 + 34 = 51
+The two beats are the same beat. Same place (hot tub), same pair, same shape â€” the husband nearby, the two of them
+close because they are alone, the husband returning or almost returning â€” and the clock gives them **17 + 34 = 51
 minutes** for a conversation, a near-kiss and a kiss. It reads as five minutes, and the second beat feels like the
 first.
 
-The prose itself says so: Dean's private at beat 9 — *"Ken's gone twice now and come back twice, and the third
+The prose itself says so: Dean's private at beat 9 â€” *"Ken's gone twice now and come back twice, and the third
 time he won't."* A character is commenting on a repetition the engine produced.
 
 Logged as **D-075**: a place/scene budget (no two consecutive beats in the same place with the same pair and the
 same interruption), beat duration derived from the prose (D-006), and no consecutive near-misses.
 
-Also found while checking: at beat 9 the facts record `moved{Dean → game-room}` and `moved{Becky → garden}` while
-the close has them both still in the tub — *"Not here," she said, and her hand… found him hard under the water*.
+Also found while checking: at beat 9 the facts record `moved{Dean â†’ game-room}` and `moved{Becky â†’ garden}` while
+the close has them both still in the tub â€” *"Not here," she said, and her handâ€¦ found him hard under the water*.
 D-029/D-001 recurrence.
 |---
 
-### Beat 10 — `world.movement.wife-garden` (garden, 175–200) — the breath beat
+### Beat 10 â€” `world.movement.wife-garden` (garden, 175â€“200) â€” the breath beat
 
 `attempts=1, pass=true`, 2,350 chars (**~250 words**), bound **Becky alone**. Facts: `joined-activity`,
 `left-activity`, `scene-beat`, `theme-window`, `moved`.
@@ -384,42 +728,42 @@ show the leaving and the cold outside, and that nobody follows her out at once."
 towel, the cold hits the wet of her shoulders, the garden door stays shut, and the footsteps go *away* toward the
 house. The solo private is in the right POV and is the best line of the beat:
 
-> *"I came out here to be followed, and nobody came. That should sting more than it does — but the cold on my skin
+> *"I came out here to be followed, and nobody came. That should sting more than it does â€” but the cold on my skin
 > is honest, and I want one more minute of it before I have to decide what kind of night this is."*
 
 | item | status | evidence |
 |---|---|---|
 | the act | delivered | leaving, cold, nobody follows; a genuine breath after the near-miss |
 | **D-073** POV | clean | one panel, Becky's own voice |
-| rotation | working | solo beat, no pair, no husband — the cast breathes |
-| **length** | **passes** | ~250 words inside its own target 200–400, accepted on attempt 1 — the short path is not punished |
+| rotation | working | solo beat, no pair, no husband â€” the cast breathes |
+| **length** | **passes** | ~250 words inside its own target 200â€“400, accepted on attempt 1 â€” the short path is not punished |
 | **D-006** time | **worse evidence** | **25 minutes** of clock for a walk to a fountain and three minutes of standing still |
 
-**Assessment:** a good, quiet beat that does what a movement act should — changes the room, gives the character a
+**Assessment:** a good, quiet beat that does what a movement act should â€” changes the room, gives the character a
 private moment, and lets the night breathe. It also sharpens D-006: this is the clearest case of an advance with
 nothing to justify it (the prose stages perhaps three minutes; the clock gives twenty-five).
-**Continuity check against beats 8–9 (operator prompt — my earlier read was in isolation).**
+**Continuity check against beats 8â€“9 (operator prompt â€” my earlier read was in isolation).**
 
 The beat satisfies its own contract but **contradicts the previous beat's close**, which I had not checked:
 
 | beat | last line / fact |
 |---|---|
-| 9 close | *"…she turned and went along the boards toward the far gate with her towel clutched against her… and she did not look back to see if he followed, because the water running off her legs and the gravel under her feet and **the sound of his steps behind her on the boards** told her everything she needed."* |
-| 9 facts | `moved{Dean → game-room}`, `moved{Becky → garden}` — **the journal says Dean went to the game room**, while the close has him following her out |
+| 9 close | *"â€¦she turned and went along the boards toward the far gate with her towel clutched against herâ€¦ and she did not look back to see if he followed, because the water running off her legs and the gravel under her feet and **the sound of his steps behind her on the boards** told her everything she needed."* |
+| 9 facts | `moved{Dean â†’ game-room}`, `moved{Becky â†’ garden}` â€” **the journal says Dean went to the game room**, while the close has him following her out |
 | 10 opening | *"Behind her the garden door stayed shut. **Nobody came out after her.**"* |
-| 10 facts | `moved{Becky → garden}`; the footsteps at the end go *away* toward the house |
+| 10 facts | `moved{Becky â†’ garden}`; the footsteps at the end go *away* toward the house |
 
-So the reader is told in one beat that he is behind her, and in the next that nobody followed — with no bridge. Either
+So the reader is told in one beat that he is behind her, and in the next that nobody followed â€” with no bridge. Either
 he followed as far as the trellis and stopped, or she told him not to, and the beat must say so. **D-076** is the
 guard for this: a beat must reconcile with the previous beat's close (who was where, who was following whom), and
 the journal's movement facts must agree with the close they came from (D-029 recurrence at beat 9).
 |---|
-| **A4 / D-040** never publish a failed opening | **FIXED for this beat** | `attempts=4, pass=1`; the beat committed only when it passed. (Beat 3 still committed with `pass=0` — see below.) |
-| **A3 / D-017** band | **working** | attempts 1–3 missed the floor (785, ~820, 831 words); attempt 4 passed. The repair **grew** the prose instead of shrinking it — the opposite of the old behaviour |
+| **A4 / D-040** never publish a failed opening | **FIXED for this beat** | `attempts=4, pass=1`; the beat committed only when it passed. (Beat 3 still committed with `pass=0` â€” see below.) |
+| **A3 / D-017** band | **working** | attempts 1â€“3 missed the floor (785, ~820, 831 words); attempt 4 passed. The repair **grew** the prose instead of shrinking it â€” the opposite of the old behaviour |
 | **A1 / D-016** | **FIXED** | no belief header |
 | **A2 / D-015** | **FIXED** | no `encounter`, no `Possible here`, no `Undress limit` |
-| **B7 / D-022** | **FIXED, and detail is now recorded** | the slant is spoken as a joke in the first sentence — *"You'll be asleep by eleven… and I'll be the one still hungry for a party"* — and the facts now carry it: `prologue-aspect:relationship:"You're sure about staying over? You're not just doing it because I said yes."` plus `wants` for both (*"I want to dance…"*, *"I'll find the quiet end of the room"*) |
-| **B11 / B11a** | **NOT applied — and the clause is looser than it reads** | the contract still carries *"IN THE FIRST TWO SENTENCES, before the bags or the party are mentioned"*, yet the committed opening mentions **"her overnight bag" in its first sentence** and still passed. The verifier does not enforce the ordering it prints; my earlier "unsatisfiable" reading was too strong — it is a clause that is **ignored** rather than impossible |
+| **B7 / D-022** | **FIXED, and detail is now recorded** | the slant is spoken as a joke in the first sentence â€” *"You'll be asleep by elevenâ€¦ and I'll be the one still hungry for a party"* â€” and the facts now carry it: `prologue-aspect:relationship:"You're sure about staying over? You're not just doing it because I said yes."` plus `wants` for both (*"I want to danceâ€¦"*, *"I'll find the quiet end of the room"*) |
+| **B11 / B11a** | **NOT applied â€” and the clause is looser than it reads** | the contract still carries *"IN THE FIRST TWO SENTENCES, before the bags or the party are mentioned"*, yet the committed opening mentions **"her overnight bag" in its first sentence** and still passed. The verifier does not enforce the ordering it prints; my earlier "unsatisfiable" reading was too strong â€” it is a clause that is **ignored** rather than impossible |
 | the opening image | slightly bent | the scene now opens with dialogue and the bags arrive inside sentence one; the authored arrival image is still delivered, just subordinated |
 
 **Assessment of the prologue:** the strongest one yet, and the first that both **passes** and **records the
@@ -429,44 +773,44 @@ a *party*) rather than stated in the marriage's own terms.
 **Already visible in the rest of the run:** beat 3 (`reawaken.attention-lands`) committed with `pass=0`, so A4 is
 not universal yet; the other five beats pass, bound the husband 4 times, and there are no silent beats.
 
-### Beat 2 — `world.join-the-party` (living room, clock 17–33)
+### Beat 2 â€” `world.join-the-party` (living room, clock 17â€“33)
 
 `attempts=1, pass=true`, 5,090 chars, bound **Becky, Ken and Dean**.
 
 | item | status | evidence |
 |---|---|---|
-| **B10 / D-049** stated intention | **FIXED and working** | two `intention` facts with **concrete text**: `Ken → Becky: "give her the one dance and try to keep up"`, `Becky → Dean: "go to the garden and see whether Dean follows us out"`. The privates then read them: Dean's — *"Ken's still holding the line about one dance, and she's already looking for the door. I could take the garden and let them follow"* |
+| **B10 / D-049** stated intention | **FIXED and working** | two `intention` facts with **concrete text**: `Ken â†’ Becky: "give her the one dance and try to keep up"`, `Becky â†’ Dean: "go to the garden and see whether Dean follows us out"`. The privates then read them: Dean's â€” *"Ken's still holding the line about one dance, and she's already looking for the door. I could take the garden and let them follow"* |
 | continuity | **excellent** | *"came through the living room door together, still hand in hand"*; *"Bags are on the stairs"*; *"He said yes" / "I said yes"* picks up the prologue's *"say yes once more than usual"*; the dance intention comes from the prologue's `wants` |
 | theme | `wife-reawakening` (dominant) ignites | plausible for this cast |
 | **D-003** `arrived` duplicate | still present | 4 `arrived` facts for 2 people |
-| **D-060** invented name | **observed** | *"You're staying, **Paul** said you're staying," Dana said.* — the cast is Becky, Dean, Ken, Priya, Marcus, Dana, Graham. There is no Paul, and no check noticed |
+| **D-060** invented name | **observed** | *"You're staying, **Paul** said you're staying," Dana said.* â€” the cast is Becky, Dean, Ken, Priya, Marcus, Dana, Graham. There is no Paul, and no check noticed |
 
-**Assessment:** the strongest structured beat yet — the night now has stated intentions that the next beat's
+**Assessment:** the strongest structured beat yet â€” the night now has stated intentions that the next beat's
 privates actually read, which is what the old sessions could not do. The one blemish is a name from nowhere.
 
-### Beat 3 — `reawaken.attention-lands` (living room, clock 33–49) — a good beat failed by two false positives
+### Beat 3 â€” `reawaken.attention-lands` (living room, clock 33â€“49) â€” a good beat failed by two false positives
 
 `attempts=1, pass=false`, committed anyway, 4,463 chars. Facts include `attention-taken` (the act landed),
-`asked`, `milestone`, `thread-start`, `theme-window` ×2.
+`asked`, `milestone`, `thread-start`, `theme-window` Ã—2.
 
 **The prose does exactly what the beat is for:**
 
-> *Dean set his bottle down… and his whole face came round to Becky… his eyes came back to her over the bottle,
-> and he did not look at the room, and he did not look at Ken…*
-> *"It's a thing if you go out to it," Becky said… her body turned away from the window and toward him.*
+> *Dean set his bottle downâ€¦ and his whole face came round to Beckyâ€¦ his eyes came back to her over the bottle,
+> and he did not look at the room, and he did not look at Kenâ€¦*
+> *"It's a thing if you go out to it," Becky saidâ€¦ her body turned away from the window and toward him.*
 
 **And it was failed on this clause:**
 
-> *"…she is drawn to HIM… Anyone else in the room is background — present, not a party — and takes no part in it."*
+> *"â€¦she is drawn to HIMâ€¦ Anyone else in the room is background â€” present, not a party â€” and takes no part in it."*
 
 The background "taking part" the verifier found was:
 
-- *"Somewhere behind them Dana's laugh went up and Priya turned toward the kitchen…"*
+- *"Somewhere behind them Dana's laugh went up and Priya turned toward the kitchenâ€¦"*
 - *"he was not looking at Graham at the fireplace"*
 
 That is background colour, not participation. **False positive 1.**
 
-**And a second, stranger one** — the reconciliation records:
+**And a second, stranger one** â€” the reconciliation records:
 
 > `DRAMA-STG-021 closeRelocation: the close stages the moment in 'Kitchen' (kitchen) while the beat is in
 > 'living-room'`
@@ -481,26 +825,26 @@ door, not the scene. **False positive 2.**
 | the prose | fine | the act's own fact (`attention-taken`) was written, so the engine and the verifier disagreed about the same beat |
 
 **Assessment:** the beat is good and the checks are wrong. Worse, both checks would cause a *withhold and
-regenerate* once A4 is strict — so fixing A4 before tightening these two would burn the money the length policy
+regenerate* once A4 is strict â€” so fixing A4 before tightening these two would burn the money the length policy
 just saved.
 
-### Beat 4 — `display.kneel` (living room, clock 49–58) — the best display beat of any pass
+### Beat 4 â€” `display.kneel` (living room, clock 49â€“58) â€” the best display beat of any pass
 
 `attempts=2, pass=true` on the second, 4,381 chars. Facts: `displayed{a: Becky, b: Dean, what: 'kneel',
-deniability: 'plain', aim: 'direct'}`, `left`, `intention`, `milestone`, `thread-start`, `seen` ×20.
+deniability: 'plain', aim: 'direct'}`, `left`, `intention`, `milestone`, `thread-start`, `seen` Ã—20.
 
-**Attempt 1 failed on `Tempo / stopOverrun`** — the scene ran past *"stop once she has made the move and he has
+**Attempt 1 failed on `Tempo / stopOverrun`** â€” the scene ran past *"stop once she has made the move and he has
 answered it"* (Dean picked up his bottle, walked to the door, went out). The committed version still ends with
 him leaving, so the retry did not remove the overrun; it just passed.
 
 **The display now has all three parts the audit asked for:**
 
-> *She folded to her knees on the rug beside him… the neckline of her top dropped away from her collarbone as she
+> *She folded to her knees on the rug beside himâ€¦ the neckline of her top dropped away from her collarbone as she
 > leaned and the hem of her skirt rode up along her thigh where it pressed the rug, and it was nothing, it was
 > only the way a person kneels to talk to someone who has gone low, **and it was aimed at him**. She did not
 > touch him.*
 
-Reveal (neckline, hem on thigh) · innocent reading (*"it was nothing"*) · target (*"aimed at him"*) · no contact.
+Reveal (neckline, hem on thigh) Â· innocent reading (*"it was nothing"*) Â· target (*"aimed at him"*) Â· no contact.
 
 **And the husband is handled better than in any previous pass:**
 
@@ -511,14 +855,14 @@ Reveal (neckline, hem on thigh) · innocent reading (*"it was nothing"*) · targ
 |---|---|---|
 | **D-030** display contract | **fixed and delivered** | the three parts above |
 | must-not "the husband does not look" | **honoured on the page** | Ken looks at the window, says nothing |
-| **B10** intention | carried forward | Dean's private: *"I'll stand by the fire like she taught me and see who comes out to dance"* — a hook the next beat can take |
+| **B10** intention | carried forward | Dean's private: *"I'll stand by the fire like she taught me and see who comes out to dance"* â€” a hook the next beat can take |
 | **A4 / D-040** | clean this beat | failed attempt 1, passed attempt 2, committed on the pass |
 | Tempo stop-overrun | **not actually repaired** | both versions end with Dean leaving; the retry passed without changing that |
 
 **Assessment:** the strongest beat in the whole verification. The display is deniable, aimed, untouched; the
 husband is present and deliberately not looking; and the beat leaves a live intention for the next one.
 
-### Beat 5 — `world.movement.stays-in-conversation` (living room, clock 58–65) — the arrival replay is gone
+### Beat 5 â€” `world.movement.stays-in-conversation` (living room, clock 58â€“65) â€” the arrival replay is gone
 
 `attempts=2, pass=true` on the second, 3,741 chars. Facts: `joined-activity{Ken}`, `left{Becky, garden}`,
 `moved{Dana, kitchen}`, `moved{Graham, kitchen}`.
@@ -528,29 +872,29 @@ husband is present and deliberately not looking; and the beat leaves a live inte
 > *"The husband stays where he is, held by the conversation he is in: show him not moving while the room moves
 > around him."*
 
-The old second clause — *"Ken arrives in this scene during the beat: show the approach and the moment of
-arriving, not Ken already in place"* — is **gone**, and the prohibition on a second party arrival holds: the
+The old second clause â€” *"Ken arrives in this scene during the beat: show the approach and the moment of
+arriving, not Ken already in place"* â€” is **gone**, and the prohibition on a second party arrival holds: the
 prose has **no** bag, no *"you made it"*, no arrival. Ken stays; the room empties around him:
 
-> *Ken stood at the window with his glass while the party moved around him… The room emptied toward the back in a
-> slow drift… Ken stayed at the window. Becky stayed at his shoulder.*
+> *Ken stood at the window with his glass while the party moved around himâ€¦ The room emptied toward the back in a
+> slow driftâ€¦ Ken stayed at the window. Becky stayed at his shoulder.*
 > *"I'm going to go and see about the garden," Becky said. "You coming?" / "In a minute," Ken said.*
-> *…and she went out, and the door swung shut, and the latch caught… and he did not move.*
+> *â€¦and she went out, and the door swung shut, and the latch caughtâ€¦ and he did not move.*
 
 | item | status | evidence |
 |---|---|---|
 | **B2 / D-033** arrival clause + replay | **FIXED** | one clause only; no arrival staged; the party arrival happened once, in the prologue |
-| **B10** intention | honoured and *declined* | Ken's private: *"She asked and I said in a minute, and now the minute's here and I'm still standing"* — the stated intention is abandoned on the page, which is exactly what B10 asks for |
+| **B10** intention | honoured and *declined* | Ken's private: *"She asked and I said in a minute, and now the minute's here and I'm still standing"* â€” the stated intention is abandoned on the page, which is exactly what B10 asks for |
 | **A4 / D-040** | clean | failed attempt 1, passed attempt 2 |
-| the attempt-1 failure | **cost with no benefit** | `stopOverrun: 650 words runs past the tolerated band 140-624` — a **4%** overrun bought a full extra render. Under the new D-059 wide band this beat passes first time |
+| the attempt-1 failure | **cost with no benefit** | `stopOverrun: 650 words runs past the tolerated band 140-624` â€” a **4%** overrun bought a full extra render. Under the new D-059 wide band this beat passes first time |
 
-**Assessment:** the best *structural* beat of the run — the husband is the beat, he stays, everyone else moves,
+**Assessment:** the best *structural* beat of the run â€” the husband is the beat, he stays, everyone else moves,
 and his private makes the staying cost him something. The only waste is the 4% overrun.
 
-### Beat 6 — `reawaken.detail-remembered` (garden, clock 65–77)
+### Beat 6 â€” `reawaken.detail-remembered` (garden, clock 65â€“77)
 
 `attempts=1, pass=true`, 4,007 chars, bound **Becky + Dean**. Facts: `admired-detail`, `courted`, `noticed`,
-`thread-start`, **`thread-resolve`**, `milestone`, `theme-window` ×2, `seen` ×2.
+`thread-start`, **`thread-resolve`**, `milestone`, `theme-window` Ã—2, `seen` Ã—2.
 
 **The detail is concrete and it characterises her** (the thing the audit's beat 13 failed to record):
 
@@ -561,8 +905,8 @@ and his private makes the staying cost him something. The only waste is the 4% o
 
 And the privates close the loop:
 
-- Dean: *"She's opened a door without meaning to… Don't rush it — let her sit with being seen."*
-- Becky: *"He kept a thing I said two years ago like it was worth something… I don't want to look at him too long
+- Dean: *"She's opened a door without meaning toâ€¦ Don't rush it â€” let her sit with being seen."*
+- Becky: *"He kept a thing I said two years ago like it was worth somethingâ€¦ I don't want to look at him too long
   in case he sees how much that lands."*
 
 | item | status | evidence |
@@ -572,21 +916,21 @@ And the privates close the loop:
 | continuity | clean | garden, the man who went out first, the husband who stayed at the window |
 | **A4** | clean | one attempt, passed |
 
-**Session summary (6 story beats, clock 0 → 77):**
+**Session summary (6 story beats, clock 0 â†’ 77):**
 
 | beat | storylet | attempts | result |
 |---|---|---|---|
-| 1 | prologue | 4 | pass — A1/A2 fixed, B7 fixed with detail |
-| 2 | join-the-party | 1 | pass — three principals, intentions recorded |
-| 3 | attention-lands | 1 | **pass=false, committed** — two false positives (D-061) |
-| 4 | display.kneel | 2 | pass — D-030 delivered in full |
-| 5 | stays-in-conversation | 2 | pass — B2/D-033 fixed, no arrival replay |
-| 6 | detail-remembered | 1 | pass — admired-detail + thread-resolve |
+| 1 | prologue | 4 | pass â€” A1/A2 fixed, B7 fixed with detail |
+| 2 | join-the-party | 1 | pass â€” three principals, intentions recorded |
+| 3 | attention-lands | 1 | **pass=false, committed** â€” two false positives (D-061) |
+| 4 | display.kneel | 2 | pass â€” D-030 delivered in full |
+| 5 | stays-in-conversation | 2 | pass â€” B2/D-033 fixed, no arrival replay |
+| 6 | detail-remembered | 1 | pass â€” admired-detail + thread-resolve |
 
 No silent beats. No cast substitution. No boundary breach. No invented-name commit. The night reads as a
-continuous story across all six beats — the first session in the whole audit of which that is true.
+continuous story across all six beats â€” the first session in the whole audit of which that is true.
 
-### Beats 7–12 (clock 77 → 156, 20:17 → 21:36) — six more beats, one bad
+### Beats 7â€“12 (clock 77 â†’ 156, 20:17 â†’ 21:36) â€” six more beats, one bad
 
 | beat | storylet | scene | attempts | pass | bound |
 |---|---|---|---|---|---|
@@ -595,71 +939,71 @@ continuous story across all six beats — the first session in the whole audit o
 | 9 | `om.claim` | den | 1 | yes | Dean + Becky |
 | 10 | `wife.keep-distance` | hallway | 1 | yes | Becky + Dean |
 | 11 | `world.movement.wife-garden` | garden | 2 | yes | Becky |
-| 12 | `publicfacade.slip-aside` | garden → den | 2 | yes | Becky + Dean |
+| 12 | `publicfacade.slip-aside` | garden â†’ den | 2 | yes | Becky + Dean |
 
-**Beat 7 — the previous scene is copied verbatim (D-062, new).**
+**Beat 7 â€” the previous scene is copied verbatim (D-062, new).**
 
 The first **2,553 characters** of beat 7's scene are exactly beat 6's scene (2,555 chars), then new material
 follows. Cause, from the prompt itself:
 
 ```
-## WHAT HAS ALREADY HAPPENED (continue from this — do not re-describe what it already establishes; do not open in the same way):
-Becky stood at the edge of the flagstones…
+## WHAT HAS ALREADY HAPPENED (continue from this â€” do not re-describe what it already establishes; do not open in the same way):
+Becky stood at the edge of the flagstonesâ€¦
 ```
 
 The instruction is right there and the writer pasted the block in anyway; nothing checks for it. Attempt 1 had
 also raced the clock to midnight (`stopOverrun`), and the retry produced the copy. This is the most visible
-defect of the six and the cheapest to catch — a word-run overlap against the previous scene, no model call.
+defect of the six and the cheapest to catch â€” a word-run overlap against the previous scene, no model call.
 
-**Beat 8 — `om.opportunity`, the callback works.** Dean comes in from the garden and says *"your face is the one
-you use when someone's telling you the bar's round the corner"* — beat 6's remembered detail reused, which is
+**Beat 8 â€” `om.opportunity`, the callback works.** Dean comes in from the garden and says *"your face is the one
+you use when someone's telling you the bar's round the corner"* â€” beat 6's remembered detail reused, which is
 what continuity should look like. Facts: `arrived`, `courted`, `seduction-push`, `decided`,
 `wife-desire-other`.
 
-**Beat 9 — `om.claim` is now the strategy beat the redesign asked for.** Dean's demand:
+**Beat 9 â€” `om.claim` is now the strategy beat the redesign asked for.** Dean's demand:
 
 > *"Give me tonight. Decide now, and don't take it back at breakfast. We go out to the tub, we stay out there an
 > hour, we come back in and go up to your room, and Ken hears it from you before the coffee's on. That's the whole
-> of it. Say yes and it's tonight. Say no and we go back out there…"*
+> of it. Say yes and it's tonight. Say no and we go back out thereâ€¦"*
 
-Demand · consequence · what happens on no · her answer follows in beat 10 · `decided` recorded. **D-055 is
+Demand Â· consequence Â· what happens on no Â· her answer follows in beat 10 Â· `decided` recorded. **D-055 is
 fixed.**
 
-**Beat 10 — `wife.keep-distance`: yes, with a reason.** Her answer:
+**Beat 10 â€” `wife.keep-distance`: yes, with a reason.** Her answer:
 
-> *"You asked me in there and I said yes, and I meant it… But you stand this close to me in a hallway and I have
-> to remember what I said about the telling… I want to close the distance. I could. You know I could. And then
-> it's not the tub and the hour and Ken hearing it from me before…"*
+> *"You asked me in there and I said yes, and I meant itâ€¦ But you stand this close to me in a hallway and I have
+> to remember what I said about the tellingâ€¦ I want to close the distance. I could. You know I could. And then
+> it's not the tub and the hour and Ken hearing it from me beforeâ€¦"*
 
 `advance-refused` + `backed-off`, both earned.
 
-**Beat 11 — the promise is honoured by him.** Becky alone in the garden; Dean at the fountain:
+**Beat 11 â€” the promise is honoured by him.** Becky alone in the garden; Dean at the fountain:
 
-> *"No," Dean said. "I'm not coming over there. You said you'd stand where you said you'd stand, and I heard you…
+> *"No," Dean said. "I'm not coming over there. You said you'd stand where you said you'd stand, and I heard youâ€¦
 > I'll wait for the hour same as you."*
 
-`boundary-asserted` (prose) + `backed-off`. He is present and acting on a beat bound to the wife alone — worth
+`boundary-asserted` (prose) + `backed-off`. He is present and acting on a beat bound to the wife alone â€” worth
 noting, not a violation (presence and binding are separate), but it means the beat's cast is wider than its
 binding.
 
-**Beat 12 — `publicfacade.slip-aside`: the tub plan quietly becomes the den.**
+**Beat 12 â€” `publicfacade.slip-aside`: the tub plan quietly becomes the den.**
 
-> *"There's a den through there… we could hear the party just as well from in there and not freeze doing it."*
+> *"There's a den through thereâ€¦ we could hear the party just as well from in there and not freeze doing it."*
 
-Reasonable in story, but the stated commitment was *"the tub… an hour… then your room"*, and nobody acknowledges
-changing it. And the fact still writes the placeholder: `facade-stepped-aside{where: "the next room"}` —
+Reasonable in story, but the stated commitment was *"the tubâ€¦ an hourâ€¦ then your room"*, and nobody acknowledges
+changing it. And the fact still writes the placeholder: `facade-stepped-aside{where: "the next room"}` â€”
 **D-038 persists**.
 
-**Also this run:** `activity-skipped{cards, game-room, "nobody is there for it (missing husband, other)"}` — the
-chooser correctly skipped an empty activity. And **the husband has not been bound since beat 5** — seven beats
+**Also this run:** `activity-skipped{cards, game-room, "nobody is there for it (missing husband, other)"}` â€” the
+chooser correctly skipped an empty activity. And **the husband has not been bound since beat 5** â€” seven beats
 without Ken, so D-049's rotation is not holding on this stretch.
 
 ---
 
-## Pass 2 — session `f04216cc-fb5e-4275-b6a0-2acb7fd03c26` (2026-11-26)
+## Pass 2 â€” session `f04216cc-fb5e-4275-b6a0-2acb7fd03c26` (2026-11-26)
 
-**Shape:** 4 steps when first read — `Genesis`, `Opening` (prologue), `world.join-the-party`, `fling.approach`.
-Clock 0 → 40. Status `Running`.
+**Shape:** 4 steps when first read â€” `Genesis`, `Opening` (prologue), `world.join-the-party`, `fling.approach`.
+Clock 0 â†’ 40. Status `Running`.
 
 Night report:
 
@@ -669,7 +1013,7 @@ silent beats      : 0
 longest family run: 1
 husband-bound     : 2 of 4
 finish facts      : 0
-beats failing     : 2      ← both published
+beats failing     : 2      â† both published
 last storylet     : fling.approach
 ```
 
@@ -681,7 +1025,7 @@ last storylet     : fling.approach
 | Dean | `om.experienced` + `sexself.high-libido` | 77.4 | 72.6 | 48.9 | 76.5 |
 | Ken | `husband.oblivious` + `sexself.low-libido` | **12.1** | **0.8** | 6.7 | 56.6 |
 
-Marriage: love 61.9 / 54.0 · **trust 27.3 / 27.3** · resentment 38.3 / 41.5 · commitment 53.5 / 67.6.
+Marriage: love 61.9 / 54.0 Â· **trust 27.3 / 27.3** Â· resentment 38.3 / 41.5 Â· commitment 53.5 / 67.6.
 Backstory: `otherman-charmer`, `otherman-confidante`, `husband-neglect-felt`, `wife-desire-other`.
 Dyad origins: **null** (no `originTypeId` on any pair).
 
@@ -689,37 +1033,37 @@ Dyad origins: **null** (no `originTypeId` on any pair).
 |---|---|---|
 | **D-018 / D-024** trust seeded | **FIXED** | trust 27.3, non-zero, on both marriage vectors |
 | **D-019** dyad symmetry | **FIXED for trust** | 27.3 = 27.3; love and resentment remain per-agent as documented |
-| **D-020** origin fits the scenario | **changed, not fixed** | origins are now **null** — nothing frames how they know Dean at all |
+| **D-020** origin fits the scenario | **changed, not fixed** | origins are now **null** â€” nothing frames how they know Dean at all |
 | cast for the slant | **excellent** | libido 81 vs 12.1 and attentiveness 0.8 is the strongest drive/attention mismatch of any session so far |
 
-### Beat 1 — the prologue
+### Beat 1 â€” the prologue
 
-`attempts=2, pass=false` — **published anyway** (6,632 chars of prose). Two failures:
+`attempts=2, pass=false` â€” **published anyway** (6,632 chars of prose). Two failures:
 
 ```
-attempt 1  Style:       wordBandMissed — 850 words below 1050 (target 1500-2580)
-attempt 2  Commitment:  mustIncludeMissing — the gap line "in the first two sentences, before the bags"
+attempt 1  Style:       wordBandMissed â€” 850 words below 1050 (target 1500-2580)
+attempt 2  Commitment:  mustIncludeMissing â€” the gap line "in the first two sentences, before the bags"
 ```
 
 | item | status | evidence |
 |---|---|---|
-| **A1 / D-016** belief header | **FIXED** | the header is gone; the frame opens at *"The scene: beat 1 (Normal)"* — no solitude claim at all |
+| **A1 / D-016** belief header | **FIXED** | the header is gone; the frame opens at *"The scene: beat 1 (Normal)"* â€” no solitude claim at all |
 | **A2 / D-015** encounter wording | **FIXED** | no `encounter` anywhere; the block now reads *"This beat opens nothing between them yet: no private moment is open."* |
 | **A3 / D-017, D-023** prologue band | **improved, still failing once** | band is now `1050-3354` (target 1500-2580), close to the operator's brief; attempt 1 wrote **850** and failed; attempt 2 was inside the band |
 | **A4 / D-040** never publish a failed beat | **NOT FIXED** | two attempts, both `pass=false`, committed; the night report already reads `beats failing: 2` at beat 3 of the run |
 | **B7 / D-022** prologue states the couple's situation | **content FIXED, contract unsatisfiable** | see below |
-| facts | 3 aspects only | `prologue-aspect:relationship`, `:wants` ×2, `seen` ×2 — the aspect set is now relationship+wants by design (arrival/situation are covered by other clauses) |
+| facts | 3 aspects only | `prologue-aspect:relationship`, `:wants` Ã—2, `seen` Ã—2 â€” the aspect set is now relationship+wants by design (arrival/situation are covered by other clauses) |
 
-**B7 — the slant is on the page.** The new clause is state-shaped (*"she is hungrier than he asks for, or he is
+**B7 â€” the slant is on the page.** The new clause is state-shaped (*"she is hungrier than he asks for, or he is
 quieter than she needs"*) and the prose delivers it, spoken:
 
 > *"What do you want out of tonight? And don't say 'a good time,' because that's not an answer, that's a shrug
 > in a shirt."*
 > *"I want to stand in a corner with a drink and watch you be the best-liked person in the room. That's
 > genuinely what I want."*
-> *"I always want you," Becky said, and then she made a face at herself… "That came out heavier than I meant
+> *"I always want you," Becky said, and then she made a face at herselfâ€¦ "That came out heavier than I meant
 > it."*
-> *"I want to say yes to things I'd normally say no to, just once, just for the shape of it… Say yes once more
+> *"I want to say yes to things I'd normally say no to, just once, just for the shape of itâ€¦ Say yes once more
 > than usual tonight."*
 > *"Yes," he said. "To whatever it is."*
 
@@ -729,22 +1073,22 @@ whole audit that has a marriage in it.**
 
 **But the contract cannot be satisfied.** Two must-includes are mutually exclusive:
 
-1. *"Establish the situation exactly as the scenario's authored opening 'Arrival' does: … in the hall with their
-   bags, coats still on…"*
+1. *"Establish the situation exactly as the scenario's authored opening 'Arrival' does: â€¦ in the hall with their
+   bags, coats still onâ€¦"*
 2. *"IN THE FIRST TWO SENTENCES, **before the bags or the party are mentioned**: one of them SAYS a line that
-   states the gap out loud…"*
+   states the gap out loudâ€¦"*
 
 The writer opened with the gap line (*"I could have stayed home and been bored there for free"*) **and** the bags,
-so it failed clause 2 — and there was never a version that satisfies both. The verifier is right; the contract is
-wrong. **New item: B11 — mutually exclusive must-includes.**
+so it failed clause 2 â€” and there was never a version that satisfies both. The verifier is right; the contract is
+wrong. **New item: B11 â€” mutually exclusive must-includes.**
 
 **Assessment of beat 1:** the two frame fixes (A1, A2) are real and visible; the prologue content is the best in
 the audit; the band is close. What breaks it is (a) a self-contradicting contract and (b) A4, which published the
 failure and therefore hides both.
 
-### Beat 2 — `world.join-the-party` (living room, clock 11–29)
+### Beat 2 â€” `world.join-the-party` (living room, clock 11â€“29)
 
-`attempts=1, **pass=true**`, 4,577 chars. Bound: **Becky, Ken and Dean** — all three principals.
+`attempts=1, **pass=true**`, 4,577 chars. Bound: **Becky, Ken and Dean** â€” all three principals.
 
 | item | status | evidence |
 |---|---|---|
@@ -756,50 +1100,50 @@ failure and therefore hides both.
 | **duplicate `arrived`** | still present | 4 `arrived` facts for 2 people again |
 | **B1 / D-057** role integrity | clean here | the prose's actors are the bound ones |
 
-**Assessment:** the best beat of either verification pass so far — three principals on stage, the marriage's
+**Assessment:** the best beat of either verification pass so far â€” three principals on stage, the marriage's
 spoken promise carried into the privates, and the other man given a concrete move (*"Come here and tell your
 husband he's allowed to enjoy himself"*).
 
-### Beat 3 — `fling.approach` (living room, clock 29–40) — FAILED, and the retries made it worse
+### Beat 3 â€” `fling.approach` (living room, clock 29â€“40) â€” FAILED, and the retries made it worse
 
-`attempts=3, pass=false`, **`Status = Failed`**, `FactsJson` empty — but `RendersJson` holds 5,304 chars of prose.
+`attempts=3, pass=false`, **`Status = Failed`**, `FactsJson` empty â€” but `RendersJson` holds 5,304 chars of prose.
 
 The must-include, which all three attempts missed:
 
-> *"She goes to a man she has never had and makes the first move — the decision first, then the crossing of the
-> room, then the words that commit her… she is the one who starts it."*
+> *"She goes to a man she has never had and makes the first move â€” the decision first, then the crossing of the
+> room, then the words that commit herâ€¦ she is the one who starts it."*
 
 **What the three attempts actually wrote:**
 
 | attempt | opening line | verdict |
 |---|---|---|
-| 1 | *"The game room, the door, the two of them in the better light."* → *"The game room door clicked shut…"* | closest: she takes him somewhere private, but never says the words |
-| 2 | **50 words** — `wordBandMissed` (band 168–754) | degenerate retry |
-| 3 | *"Ken, Becky, Dean, Priya, Dana and Graham stood in the living room…"* → Becky goes to the **kitchen and talks to Priya** | lost the beat entirely |
+| 1 | *"The game room, the door, the two of them in the better light."* â†’ *"The game room door clicked shutâ€¦"* | closest: she takes him somewhere private, but never says the words |
+| 2 | **50 words** â€” `wordBandMissed` (band 168â€“754) | degenerate retry |
+| 3 | *"Ken, Becky, Dean, Priya, Dana and Graham stood in the living roomâ€¦"* â†’ Becky goes to the **kitchen and talks to Priya** | lost the beat entirely |
 
 | item | status | evidence |
 |---|---|---|
-| **A4 / D-040** never publish a failed beat | **partially fixed** | normal beats now end `Status = Failed` instead of `Committed` (step 3) — but the **prologue still commits with `pass=false`**, and a failed step still writes `RendersJson` (5,304 chars) with `FactsJson` empty |
+| **A4 / D-040** never publish a failed beat | **partially fixed** | normal beats now end `Status = Failed` instead of `Committed` (step 3) â€” but the **prologue still commits with `pass=false`**, and a failed step still writes `RendersJson` (5,304 chars) with `FactsJson` empty |
 | repair loop | **degrades** | attempt 1 is the best of the three; attempt 2 is 50 words; attempt 3 abandons the target and the man. The retry does not re-anchor on the beat's premise, and may return less prose than the attempt it replaces |
-| **new — B12** retry drift | **observed** | three attempts, three different scenes; the last is not the storylet at all |
+| **new â€” B12** retry drift | **observed** | three attempts, three different scenes; the last is not the storylet at all |
 | facts | correct to be empty | a failed step writes no facts (good), but the prose in `RendersJson` is a trap for anything that reads the transcript |
 | session state | **stuck** | last step is the failed one; the night cannot continue past it |
 
-**Assessment:** the pipeline now *knows* the beat failed — which is real progress — but everything around that
+**Assessment:** the pipeline now *knows* the beat failed â€” which is real progress â€” but everything around that
 knowledge is wrong: the opening commits anyway, the repair shrinks and wanders, and the failed prose is still
 stored. A user reaching beat 3 sees the night stop.
 
-### Beat 3, redo (a second `DramaSteps` row, `Attempt=2`, same plan) — WORSE, and it breaches a boundary
+### Beat 3, redo (a second `DramaSteps` row, `Attempt=2`, same plan) â€” WORSE, and it breaches a boundary
 
 `attempts=3, pass=false`, yet **`Status = Committed`** with 9 fact types written (11,209 chars of facts) and
 4,564 chars of prose. The engine failed the beat three times and then committed it.
 
-**What the redone prose staged.** Becky crosses the living room to **Dana** — a background woman — and the beat
+**What the redone prose staged.** Becky crosses the living room to **Dana** â€” a background woman â€” and the beat
 becomes an intimate exchange between them:
 
-> *"Then come and be warm over here, where I can hear you…"*
+> *"Then come and be warm over here, where I can hear youâ€¦"*
 > *"Ask me properly, and I'll answer properly."*
-> *Dana's hand came up and rested light on Becky's forearm, just above the wrist, and stayed…*
+> *Dana's hand came up and rested light on Becky's forearm, just above the wrist, and stayedâ€¦*
 > *"Then I'll save the answer for you," Becky said, and she did not move her arm, and Dana did not move her hand.*
 
 Mentions: **Dana 17, Dean 10, Ken 6, Marcus 0.**
@@ -813,12 +1157,12 @@ boundaryRuleIds: ["boundary.deal-breaker.gay", "boundary.no-same-sex"]
 **And the facts are split between two different men and one woman:**
 
 ```
-desire-spoken{a: Becky, b: Dean}        ← the desire was spoken to Dana
-intention{a: Becky, b: Dean}            ← the intention was to cross to Dana
-courted{a: guest-3, b: Becky}           ← guest-3 is Dana
+desire-spoken{a: Becky, b: Dean}        â† the desire was spoken to Dana
+intention{a: Becky, b: Dean}            â† the intention was to cross to Dana
+courted{a: guest-3, b: Becky}           â† guest-3 is Dana
 asked{a: guest-3, b: Becky}
-forbidden-touch{a: guest-3, b: Becky}   ← the same-sex touch, recorded, and published anyway
-husband-attentive{a: Ken, b: Becky}     ← Ken watching (the close)
+forbidden-touch{a: guest-3, b: Becky}   â† the same-sex touch, recorded, and published anyway
+husband-attentive{a: Ken, b: Becky}     â† Ken watching (the close)
 ```
 
 | item | status | evidence |
@@ -826,7 +1170,7 @@ husband-attentive{a: Ken, b: Becky}     ← Ken watching (the close)
 | **A4 / D-040** | **NOT FIXED** | three failed attempts, `Status = Committed`, facts written |
 | **B1 / D-057** role substitution | **worse** | the bound other man is replaced by a background **woman**; `desire-spoken`/`intention` still go to Dean, `courted`/`asked`/`forbidden-touch` go to guest-3 |
 | **same-sex boundary** | **BREACHED and published** | charged Becky/Dana touch with `boundary.no-same-sex` in the contract; the verifier raised only a Disclosure contradiction, not the boundary |
-| scene vs private | **contradictory** | her private: *"Dean. Not Dana's husband, not some stranger — Dean… I'm going to cross this room"* — while the scene has her crossing to Dana |
+| scene vs private | **contradictory** | her private: *"Dean. Not Dana's husband, not some stranger â€” Deanâ€¦ I'm going to cross this room"* â€” while the scene has her crossing to Dana |
 | **B12** repair drift | confirmed | the redo is a different scene again; attempt 1 was 796 words (band max 754), the redo 4,564 chars |
 | prose quality | irrelevant | the writing is competent; the beat is not the beat |
 
@@ -837,10 +1181,10 @@ orchestrator must refuse to commit a beat whose participants or boundary checks 
 
 ---
 
-## Pass 1 — session `4b579265-5bd1-4195-aa75-3453d2e7696e` (2026-11-25)
+## Pass 1 â€” session `4b579265-5bd1-4195-aa75-3453d2e7696e` (2026-11-25)
 
-**Shape:** 3 steps total — `Genesis`, `Opening` (prologue), `world.join-the-party`. Status `Running`, clock
-0 → 29. Nothing after beat 2, so this pass can only speak to the first two beats.
+**Shape:** 3 steps total â€” `Genesis`, `Opening` (prologue), `world.join-the-party`. Status `Running`, clock
+0 â†’ 29. Nothing after beat 2, so this pass can only speak to the first two beats.
 
 Night report:
 
@@ -857,56 +1201,56 @@ closing/end fact  : False
 
 | item | status | evidence |
 |---|---|---|
-| **D-015** encounter frame on a prologue | **partial** | `Possible here` and `Undress limit` are gone; `The scene: beat 1 (Normal)` no longer says "2 beats to reach the finish". Still present: *"Cover as much of the encounter as fits in this beat; the encounter keeps its own story time"*, two lines above *"This beat is not an encounter"* — self-contradictory |
+| **D-015** encounter frame on a prologue | **partial** | `Possible here` and `Undress limit` are gone; `The scene: beat 1 (Normal)` no longer says "2 beats to reach the finish". Still present: *"Cover as much of the encounter as fits in this beat; the encounter keeps its own story time"*, two lines above *"This beat is not an encounter"* â€” self-contradictory |
 | **D-016** "alone" contradicts PRESENT | **not fixed** | PRESENT = `Becky (wife)`, `Ken (husband)`; frame = *"You believe no one else is in this room."* |
 | **D-017** prologue word band unreachable | **not fixed** | `Words: 935-1932`; model wrote **682** words; `wordBandMissed` again |
 | **D-023** prologue should allow a longer scene | **not fixed** | band ceiling unchanged (1932); the failure is a *floor* miss, not a ceiling |
 | **D-040** failed verification still publishes | **not fixed** | beat 1: `attempts=1, lastpass=0`, committed with `wordBandMissed` + `stopOverrun` |
 | **D-022** prologue establishes the couple's sexual situation | **partial** | `prologue-aspect:relationship` and `:wants` exist; the *scene* says nothing about their sex life or the drive mismatch (privates carry the desire only) |
 | **D-003** per-beat presence recorded | **not fixed** | beat 2 `arrivedAgentIds = []` while the facts record both arrivals |
-| **D-001** state follows the page | **improved** | prologue now writes 4 aspects + `moved` ×2 + `gathered`; beat 2 writes `arrived`, `gathered`, `moved`, `seen` ×30 |
+| **D-001** state follows the page | **improved** | prologue now writes 4 aspects + `moved` Ã—2 + `gathered`; beat 2 writes `arrived`, `gathered`, `moved`, `seen` Ã—30 |
 | **D-034 / D-045** close extracted; scene closes resolved | **untested** | no scene closed in 2 beats |
 | **D-046 / D-051** gradient read, monotonic | **untested** | no `betrayal-act` at all |
 | **D-047 / D-052** finish recorded; night ends | **untested** | 2 beats |
 | **D-048 / D-049** alternation; husband rotation | **untested** | 2 beats |
 | **D-044** consent is a decision | **untested** | no participation yet |
-| **D-032** pretence reachable | **untested** | — |
+| **D-032** pretence reachable | **untested** | â€” |
 
 **New observations (log, not yet items):**
 
-1. **Duplicate `arrived` facts.** Beat 2 writes each arrival twice — once without `loc`
+1. **Duplicate `arrived` facts.** Beat 2 writes each arrival twice â€” once without `loc`
    (`arrived{a}`, `arrived{b}`) and once with (`arrived{a, loc: living-room}`). Four facts for two people.
 2. **Theme ignition moved.** Beat 2 ignites `stag-vixen` (dominant) where the previous session ignited
    `exhibitionism` at the same beat, same cast presets. One sample cannot tell calibration from noise.
 3. **Prose quality holds.** Beat 1 (682 words) and beat 2 (5,002 chars) read well; beat 2's arrival and the
    closing tableau are clean. The regression here is structural, not stylistic.
 
-### Step 3 — `display.kneel` (living-room → game room, clock 29–39)
+### Step 3 â€” `display.kneel` (living-room â†’ game room, clock 29â€“39)
 
-Passes verification (`attempts=1, pass=true`), 7,493 chars, band 510–1472. Facts: `displayed`, `milestone`,
-`theme-window`, `thread-start`, `moved` ×3, `left`, `arrived`, `seen` ×6, `both-absent`.
+Passes verification (`attempts=1, pass=true`), 7,493 chars, band 510â€“1472. Facts: `displayed`, `milestone`,
+`theme-window`, `thread-start`, `moved` Ã—3, `left`, `arrived`, `seen` Ã—6, `both-absent`.
 
 | item | status | evidence |
 |---|---|---|
-| **D-030** display must specify the reveal and keep an innocent reading | **improved** | she kneels for a fallen box of chalk — *"she reached for the little box of chalk that had fallen there, and she stayed down… and she turned her head and looked up at Dean"* — *"She let him look."* Innocent reading present, offer present, no touch. Still no concrete reveal (thigh/underwear); the clause says "close enough to be looked at" |
+| **D-030** display must specify the reveal and keep an innocent reading | **improved** | she kneels for a fallen box of chalk â€” *"she reached for the little box of chalk that had fallen there, and she stayed downâ€¦ and she turned her head and looked up at Dean"* â€” *"She let him look."* Innocent reading present, offer present, no touch. Still no concrete reveal (thigh/underwear); the clause says "close enough to be looked at" |
 | **D-015** encounter frame | **partial (unchanged)** | still *"Cover as much of the encounter as fits in this beat"* immediately above *"This beat is not an encounter"* |
-| **D-025** company line names the principals | **not fixed** | *"You believe you are not alone: Priya, Dana, Graham are here with you."* — Becky, Dean and Ken are present and unlisted |
-| **D-029** prose relocates the scene | **recurrence** | plan scene = `living-room`; the prose moves all three to the **game room**, then Ken to the hall. `moved` ×3 and `both-absent{a: Becky, b: Ken}` record the drift |
+| **D-025** company line names the principals | **not fixed** | *"You believe you are not alone: Priya, Dana, Graham are here with you."* â€” Becky, Dean and Ken are present and unlisted |
+| **D-029** prose relocates the scene | **recurrence** | plan scene = `living-room`; the prose moves all three to the **game room**, then Ken to the hall. `moved` Ã—3 and `both-absent{a: Becky, b: Ken}` record the drift |
 | **D-026 / D-028** role attribution | **recurrence, but caught** | extractor proposed `husband-attentive` **for Dean**; the adjudicator discarded it. The check works; the extractor still mislabels |
 | **D-003** presence recorded | **not fixed** | `arrivedAgentIds = []` on a beat with three people in it |
-| **D-032** pretence reachable | **not exercised** | Ken is written out with a phone call — a clean way to honour "the husband must not see", but not the pretence path |
+| **D-032** pretence reachable | **not exercised** | Ken is written out with a phone call â€” a clean way to honour "the husband must not see", but not the pretence path |
 
 **Good sign:** the scene clears the husband naturally (Ken takes a call and steps into the hall) instead of
 staging him present and forbidding him to look. That is the shape the design wants.
 
-### Step 4 — `display.upskirt` (game room, clock 39–49)
+### Step 4 â€” `display.upskirt` (game room, clock 39â€“49)
 
 Passes (`attempts=1, pass=true`), 5,256 chars. Facts: `displayed`, `milestone`, `theme-window`,
-`thread-continue`, `seen` ×12. No discards.
+`thread-continue`, `seen` Ã—12. No discards.
 
 | item | status | evidence |
 |---|---|---|
-| **D-030** display must specify the reveal, keep the innocent reading, name who it is for | **FIXED** | The clause now reads: *"She shifts and her skirt rides up so the other man can see between her legs; it could have been the way she sat, and the husband does not look."* The prose delivers all three: *"the hem riding high, and she did not pull it down… the shadow of the table's edge fell across her knees and the pale inside of her thigh"*; Ken *"did not look up"* with his back half-turned; Dean's single glance *"and his cue knocked against the leg of the table"* |
+| **D-030** display must specify the reveal, keep the innocent reading, name who it is for | **FIXED** | The clause now reads: *"She shifts and her skirt rides up so the other man can see between her legs; it could have been the way she sat, and the husband does not look."* The prose delivers all three: *"the hem riding high, and she did not pull it downâ€¦ the shadow of the table's edge fell across her knees and the pale inside of her thigh"*; Ken *"did not look up"* with his back half-turned; Dean's single glance *"and his cue knocked against the leg of the table"* |
 | **stranger watching** (from D-030's scope) | **handled in prose** | Marcus is in the room and the writer turns him to the window: *"he did not look away from the window for a while, and when he did look back it was at the table and nowhere else"* |
 | **D-025** company line names the principals | **not fixed** | PRESENT = Becky, Dean, Ken, Marcus; line = *"You believe you are not alone: Marcus is here with you."* |
 | **D-003** presence recorded | **not fixed** | `arrivedAgentIds = []` |
@@ -914,26 +1258,26 @@ Passes (`attempts=1, pass=true`), 5,256 chars. Facts: `displayed`, `milestone`, 
 | **D-029** scene relocation | **clean this beat** | plan `game-room` matches the prose (the step-3 drift resolved in the next plan) |
 
 **Assessment (corrected after checking the whole family).** The display *family* was rewritten, not just this act:
-all twelve display.* contracts now carry the same three-part shape — a concrete reveal, a deniable/innocent
+all twelve display.* contracts now carry the same three-part shape â€” a concrete reveal, a deniable/innocent
 reading, and who it is for / who must not see it. Eleven of the twelve do; **display.kneel is the outlier**
-(*"kneels near him, close enough to be looked at"* — no concrete reveal), which is why the backlog still lists D-030
+(*"kneels near him, close enough to be looked at"* â€” no concrete reveal), which is why the backlog still lists D-030
 as open. The prose at step 4 honours all three parts. DisplayContentTests guards the family's *structure* (tags,
 Private channel, deniability chain, no-touch clause) but **not the specificity of the reveal**, so a future content
 edit could quietly regress it.
 
-### Step 5 — `display.flash.ass` (game room, clock 49–61) — FAILED AND PUBLISHED
+### Step 5 â€” `display.flash.ass` (game room, clock 49â€“61) â€” FAILED AND PUBLISHED
 
 `attempts=1, pass=false`, 5,983 chars, verdict Skip. Two violations: `Commitment` (missed must-include) and
 `Tempo`.
 
-**What the prose did.** Becky bends to pick up her glass — *"the dress pulled up and the room's small gold light
-lay along the back of her and the pale tops of her thighs"* — holding it *"a moment longer than the glass
+**What the prose did.** Becky bends to pick up her glass â€” *"the dress pulled up and the room's small gold light
+lay along the back of her and the pale tops of her thighs"* â€” holding it *"a moment longer than the glass
 needed"*. Then:
 
 - **Dean did not look**: *"Dean was at the far end of the table with his back half-turned, chalking his cue, and he
   did not look up."*
 - Ken did not look: at the bar, watching the window.
-- **Marcus saw it**: *"Marcus stood at the corner of the table… and he had seen it, and he did not move… his eyes
+- **Marcus saw it**: *"Marcus stood at the corner of the tableâ€¦ and he had seen it, and he did not moveâ€¦ his eyes
   came up to her face and stayed there."*
 
 | item | status | evidence |
@@ -941,7 +1285,7 @@ needed"*. Then:
 | **D-030** flash.ass clause | **clause right, prose missed it** | the clause demands *"so the other man sees her bare ass; it is aimed at him and the husband does not see it"*; the target never looked, and "bare ass" became "the pale tops of her thighs" |
 | **a stranger watching** (must-not) | **violated, NOT flagged** | Marcus saw it; the verifier raised only the missed must-include. A must-not breach went unnoticed |
 | **D-040** published after failure | **still open** | `attempts=1, pass=false`, committed anyway (implementer's status is `in-progress`) |
-| **D-001 / D-046** state follows the page | **state contradicted the page** | fact written: `displayed{a: Becky, b: Dean, aim: 'direct', what: 'flash.ass'}` — the state now believes Dean saw a display he explicitly did not look at |
+| **D-001 / D-046** state follows the page | **state contradicted the page** | fact written: `displayed{a: Becky, b: Dean, aim: 'direct', what: 'flash.ass'}` â€” the state now believes Dean saw a display he explicitly did not look at |
 | **D-026** discards | one, arguably right | `suspected` for Ken discarded (he is not suspicious in the prose) |
 | **D-003** presence | **not fixed** | `arrivedAgentIds = []` |
 
@@ -949,10 +1293,10 @@ needed"*. Then:
 a bystander saw it, and the beat published with the fact claiming the target saw. This is the clearest remaining
 case of page and state disagreeing, and of a must-not breach going unflagged.
 
-### Step 6 — `world.movement.stays-in-conversation` (living room, clock 61–69) — the arrival is replayed
+### Step 6 â€” `world.movement.stays-in-conversation` (living room, clock 61â€“69) â€” the arrival is replayed
 
 `attempts=1, pass=true`, 3,943 chars, husband bound. Facts: `joined-activity`, `scene-beat`, `theme-window`,
-`arrived`, `moved` ×3, `left`, `seen` ×2.
+`arrived`, `moved` Ã—3, `left`, `seen` Ã—2.
 
 **The contract still contains both clauses**, unchanged from the audit (D-033):
 
@@ -964,12 +1308,12 @@ case of page and state disagreeing, and of a must-not breach going unflagged.
 **The prose obeyed the second one and replayed the opening:**
 
 > *Ken stood at the mouth of the living room with his bag still in his hand, the front door not yet shut behind
-> him…*
-> *Priya came through the crowd toward him… "You made it. I was starting to think you'd driven past the house
+> himâ€¦*
+> *Priya came through the crowd toward himâ€¦ "You made it. I was starting to think you'd driven past the house
 > twice."*
 > *"Two hours," Ken said. "And a wrong turn."*
 
-At **20:01**, an hour after the prologue, Ken arrives at the party again — with his bag, greeted as newly
+At **20:01**, an hour after the prologue, Ken arrives at the party again â€” with his bag, greeted as newly
 arrived, telling Priya about the drive. "bag" appears 7 times in the beat.
 
 | item | status | evidence |
@@ -977,48 +1321,48 @@ arrived, telling Priya about the drive. "bag" appears 7 times in the beat.
 | **D-033** arrival clause contradicts the act | **still present, now producing a visible break** | both clauses quoted above; the writer followed the arrival one |
 | continuity | **broken** | the prologue (beat 1) already staged this exact arrival; beat 6 stages it again |
 | verification | **did not catch it** | `pass=true`, no violations; nothing compares the beat's staged event with facts already held (`arrived`) |
-| **D-025** company line | **defensible here, wrong elsewhere** | PRESENT = Ken + 3 guests; line = *"Priya, Dana, Graham are here with you"*. Correct if "you" is the bound husband; the same builder lists only background in multi-principal scenes (beats 2–4), which is where it is wrong |
-| **D-003** presence | `["e5043e83…"]` — populated (husband only), while 3 guests are in the prose |
+| **D-025** company line | **defensible here, wrong elsewhere** | PRESENT = Ken + 3 guests; line = *"Priya, Dana, Graham are here with you"*. Correct if "you" is the bound husband; the same builder lists only background in multi-principal scenes (beats 2â€“4), which is where it is wrong |
+| **D-003** presence | `["e5043e83â€¦"]` â€” populated (husband only), while 3 guests are in the prose |
 
 **Assessment:** this is the worst continuity failure in the new session so far, and it happens on an ordinary
 movement beat, not a display. The engine holds an `arrived` fact for Ken from beat 2 and still accepted a beat in
 which he arrives.
 
-### Step 7 — `wife.get-air` (game room, clock 69–85)
+### Step 7 â€” `wife.get-air` (game room, clock 69â€“85)
 
-`attempts=1, pass=true`, 4,581 chars, verdict Play. Facts: `advance-refused`, `theme-window`, `seen` ×6.
+`attempts=1, pass=true`, 4,581 chars, verdict Play. Facts: `advance-refused`, `theme-window`, `seen` Ã—6.
 
-**What the prose did.** Becky plays pool with Dean; Marcus is at the bar. The "air" arrives only at the end —
-*"Becky went to the window and opened it a hand's width and the night air came in cool… and she took a breath of
+**What the prose did.** Becky plays pool with Dean; Marcus is at the bar. The "air" arrives only at the end â€”
+*"Becky went to the window and opened it a hand's width and the night air came in coolâ€¦ and she took a breath of
 it, deep"*. She never leaves the room; the garden is talked about (*"She'll have him in the garden by the
 roses"*) but not entered.
 
 | item | status | evidence |
 |---|---|---|
 | **D-029** scene relocation | **clean** | plan `game-room` matches the prose |
-| **D-026** discards | **recurrence** | `courted` for Becky refused by the adjudicator, on prose where Dean is unmistakably working on her (*"You look better than fine… I'm a generous winner"*) |
-| **facts vs page** | **`advance-refused` without a refusal** | the recorded refusal is a moment where their palms press and let go — no advance is made and refused that a reader could point at |
-| **continuity** | **the replayed arrival propagates** | *"I'm still in my travelling clothes"*, *"I drove here and lost a wrong turn"* — at 20:09 she is still dressed from the journey, because beat 6 replayed the arrival |
+| **D-026** discards | **recurrence** | `courted` for Becky refused by the adjudicator, on prose where Dean is unmistakably working on her (*"You look better than fineâ€¦ I'm a generous winner"*) |
+| **facts vs page** | **`advance-refused` without a refusal** | the recorded refusal is a moment where their palms press and let go â€” no advance is made and refused that a reader could point at |
+| **continuity** | **the replayed arrival propagates** | *"I'm still in my travelling clothes"*, *"I drove here and lost a wrong turn"* â€” at 20:09 she is still dressed from the journey, because beat 6 replayed the arrival |
 | **D-040** | clean this beat | one attempt, passed |
 
 **Assessment:** a competent scene on its own, but it inherits the arrival replay and records a refusal the page
 does not show. Two acts in a row now have facts that overstate what happened.
 
-### Step 8 — `om.claim` (game room, clock 85–95) — the best beat of this session
+### Step 8 â€” `om.claim` (game room, clock 85â€“95) â€” the best beat of this session
 
 `attempts=1, pass=true`, 4,234 chars, verdict **Deviate** with a correct reason (*"the activity's missing people
 are together in game-room, not in kitchen; the reroute is accepted"*). Facts: `stepped-out`, `asked`,
-`thread-start`, `left`, `seen` ×6.
+`thread-start`, `left`, `seen` Ã—6.
 
 **What the prose did.** Dean puts down the rack and makes her choose:
 
-> *"So choose one thing tonight that isn't on anybody's schedule, and I'll get out of the way of it… Not the
+> *"So choose one thing tonight that isn't on anybody's schedule, and I'll get out of the way of itâ€¦ Not the
 > polite thing. The thing you'd pick if the night belonged to you and not to the drive and the bags and the being
 > good."*
 
 And then the move that matters for the whole engine:
 
-> *"And while you're choosing — push him. Whoever's got him out there by the roses. Push him at something. He'll
+> *"And while you're choosing â€” push him. Whoever's got him out there by the roses. Push him at something. He'll
 > say yes to you before he says yes to anybody in this house."*
 
 Her private: *"first I want to see Ken's face when I put a dare in his hands and watch him decide whether he's
@@ -1027,34 +1371,34 @@ brave enough to take it."* She leaves to find her husband.
 | item | status | evidence |
 |---|---|---|
 | **D-049** husband rotation | **working in prose** | the other man's agenda sends her to the husband; the next beat should be Ken's. If it is not, the rotation is still cosmetic |
-| **D-026** discards | **recurrence (third this session)** | `husband-attentive` for **Dean** refused again — the extractor keeps offering a husband fact for the other man |
+| **D-026** discards | **recurrence (third this session)** | `husband-attentive` for **Dean** refused again â€” the extractor keeps offering a husband fact for the other man |
 | **continuity** | **arrival replay still echoing** | *"not to the drive and the bags"* |
 | **verification** | clean | one attempt, passed |
 
-**Assessment:** the strongest beat of the new session — a decision, a strategy, and a hand-off to the third
+**Assessment:** the strongest beat of the new session â€” a decision, a strategy, and a hand-off to the third
 principal. It is the first evidence that the loop can be broken by content rather than by a cap.
 
-### Step 9 — `om.more-time` (game room → garden, clock 95–114) — the bound man is replaced by a bystander
+### Step 9 â€” `om.more-time` (game room â†’ garden, clock 95â€“114) â€” the bound man is replaced by a bystander
 
 `attempts=1, pass=true`, 3,869 chars, verdict Deviate (reroute reason correct). Bound: **Dean + Becky**. Facts:
-`stepped-out`, `asked` ×2, `thread-continue`, `moved` ×3, `courted`, `seduction-push`, `forbidden-touch`,
-`arrived` ×2, `noticed`, `seen` ×6.
+`stepped-out`, `asked` Ã—2, `thread-continue`, `moved` Ã—3, `courted`, `seduction-push`, `forbidden-touch`,
+`arrived` Ã—2, `noticed`, `seen` Ã—6.
 
 **The prose is about Marcus, not Dean.** Marcus picks her up at the door, walks her to the garden, and gets the
 proposition:
 
-> *"There she is," Marcus said… "Come on. I'll walk you out to the garden…"*
-> *"He asked me to pick something… And then he told me to come push you at something, so here I am, pushing."*
-> *Marcus laughed… "He's a clever one. He knows I'd say yes to you." … his shoulder brushed hers…*
-> *"Come back to the game room with me… and when the night's done being polite, we go upstairs."*
+> *"There she is," Marcus saidâ€¦ "Come on. I'll walk you out to the gardenâ€¦"*
+> *"He asked me to pick somethingâ€¦ And then he told me to come push you at something, so here I am, pushing."*
+> *Marcus laughedâ€¦ "He's a clever one. He knows I'd say yes to you." â€¦ his shoulder brushed hersâ€¦*
+> *"Come back to the game room with meâ€¦ and when the night's done being polite, we go upstairs."*
 
 Mentions: **Marcus 9, Dean 4, Ken 0.**
 
 **And every fact is written to the bound pair anyway:**
 
 ```
-asked{a: Dean, b: Becky} ×2 · courted{a: Dean, b: Becky} · seduction-push{a: Dean, b: Becky}
-forbidden-touch{a: Dean, b: Becky}  ← the shoulder that brushed hers was Marcus's
+asked{a: Dean, b: Becky} Ã—2 Â· courted{a: Dean, b: Becky} Â· seduction-push{a: Dean, b: Becky}
+forbidden-touch{a: Dean, b: Becky}  â† the shoulder that brushed hers was Marcus's
 noticed{a: Becky, b: Dean}
 ```
 
@@ -1062,12 +1406,12 @@ noticed{a: Becky, b: Dean}
 |---|---|---|
 | **D-057** role substitution (new, P0) | **observed** | bound Dean, prose Marcus; facts written to Dean; verifier passed |
 | **D-049** husband rotation | **not working** | beat 8 sent her to find Ken; beat 9 has **0** mentions of Ken and never binds him |
-| continuity | **broken twice** | (a) "push **him**… whoever's got him out there by the roses" (Ken) became "push **you**" (Marcus); (b) the promise of a Ken beat is dropped |
+| continuity | **broken twice** | (a) "push **him**â€¦ whoever's got him out there by the roses" (Ken) became "push **you**" (Marcus); (b) the promise of a Ken beat is dropped |
 | **om.more-time** object | **wrong object** | the act is "suggest they see each other again"; the prose propositions Marcus for tonight ("we go upstairs") |
 | verification | **failed to notice** | `pass=true`, no violations, on a beat whose bound man is off-page |
 
 **Assessment:** the most serious state-integrity failure of the new session. The engine recorded Dean courting,
-asking and touching his wife in the garden, none of which Dean did — and a beat that should have brought the
+asking and touching his wife in the garden, none of which Dean did â€” and a beat that should have brought the
 husband back instead handed his role to a bystander.
 
 
@@ -1077,13 +1421,13 @@ principal. Those require a full night (20+ beats, ideally to breakfast).
 
 ---
 
-## Pass 2 — *(pending: same session extended, or a new full night)*
+## Pass 2 â€” *(pending: same session extended, or a new full night)*
 
 To be filled with: session id, night report, per-beat findings, and the item statuses above re-scored.
 
 ---
 
-## D-142 (spec v2) — built, tested, and one real night (2026-11-29)
+## D-142 (spec v2) â€” built, tested, and one real night (2026-11-29)
 
 **Session ids:** `368f2886-64bc-4c7d-9952-2dfbc1d0131b` (night 1, unpinned, 40 beats, seed 51, The Party,
 wife.uninhibited + sexself.exhibitionist, husband.oblivious). Failed pinned attempts: `7c1d437e-f998-4d9c-93db-635da21666ec`,
@@ -1092,24 +1436,24 @@ wife.uninhibited + sexself.exhibitionist, husband.oblivious). Failed pinned atte
 | item | status | evidence |
 |---|---|---|
 | the scene kind is derived per beat and all four kinds occur | **fixed / working** | night 1: facade 17, brief 4, private 8, open 6 of 40 beats; each beat's plan carries `brief.actKind` and `brief.actBudget` (private 3, brief 2, facade/open 0) |
-| an act's own "one act per beat" rule is replaced while an act is open | **working (unit + orchestrator)** | `OpenAct_SuppressesTheOneActClause_AndReplacesIt`; `D142ActRecordIntegrationTests` on the real pack — `act.kiss` then `act.neck` gives `act-in-progress 1d` after `act-closed 1c how=escalated`, and the second contract has no one-act clause and carries the continuity clause naming "a kiss" |
+| an act's own "one act per beat" rule is replaced while an act is open | **working (unit + orchestrator)** | `OpenAct_SuppressesTheOneActClause_AndReplacesIt`; `D142ActRecordIntegrationTests` on the real pack â€” `act.kiss` then `act.neck` gives `act-in-progress 1d` after `act-closed 1c how=escalated`, and the second contract has no one-act clause and carries the continuity clause naming "a kiss" |
 | the husband's position never receives the act's name | **working (unit)** | `HusbandPosition_NeverReceivesTheNamedAct` |
-| the act budget promotes the matching finish | **working (unit)** | `BudgetSpent_PromotesTheMatchingFinish`: the eligible finish keeps 10 × 3 × 1.5 = 45 and outranks the rung, below the ceiling |
+| the act budget promotes the matching finish | **working (unit)** | `BudgetSpent_PromotesTheMatchingFinish`: the eligible finish keeps 10 Ã— 3 Ã— 1.5 = 45 and outranks the rung, below the ceiling |
 | the exemption is once per scene | **working (unit)** | `BudgetFinishExemption_IsOncePerScene` |
 | a budget-spent beat with no eligible finish promotes nothing | **working (unit)** | `BudgetSpent_NoEligibleFinish_ClosesWithTheReturn` |
-| §11 brief acceptance (1–2 acts, then a finish) | **untestable in a night on this build** | night 1 selected **zero acts** in 40 beats; three pinned attempts to force one failed on `presence:other` (twice) and on the public-facade spark (once). Act selection is D-139/D-140/D-141 |
-| §11 private acceptance (3–6 acts then a finish) | **untestable, same cause** | night 1's 8 private beats played display/om/fling prose, no `intimacy-step` |
-| §11 facade acceptance (no finish, husband present) | **passes by construction** | night 1's 17 facade beats: zero acts, zero finishes |
-| §11 open acceptance (contact only, no finish) | **passes by construction** | night 1's 6 open beats: zero acts, zero finishes |
+| Â§11 brief acceptance (1â€“2 acts, then a finish) | **untestable in a night on this build** | night 1 selected **zero acts** in 40 beats; three pinned attempts to force one failed on `presence:other` (twice) and on the public-facade spark (once). Act selection is D-139/D-140/D-141 |
+| Â§11 private acceptance (3â€“6 acts then a finish) | **untestable, same cause** | night 1's 8 private beats played display/om/fling prose, no `intimacy-step` |
+| Â§11 facade acceptance (no finish, husband present) | **passes by construction** | night 1's 17 facade beats: zero acts, zero finishes |
+| Â§11 open acceptance (contact only, no finish) | **passes by construction** | night 1's 6 open beats: zero acts, zero finishes |
 
 **Honest reading of the night:** the new machinery is correct where it can be exercised (unit and orchestrator on the real
 pack), and the derivation is visible on every beat of a real night. The one thing the night cannot show is the thing the
-spec's acceptance is about — an act actually being played — because on this build the selector still does not choose one.
+spec's acceptance is about â€” an act actually being played â€” because on this build the selector still does not choose one.
 That claim is unchanged by D-142 and remains the P0 the backlog already carries.
 
 ---
 
-## D-142, second pass — the act chain starts (2026-11-29)
+## D-142, second pass â€” the act chain starts (2026-11-29)
 
 **Sessions:** `368f2886-64bc-4c7d-9952-2dfbc1d0131b` (before), `75af4199-185d-4eb5-beb6-bd05984ebdd0` (6 beats, act drawn),
 `316170b2-3ad9-4529-ad45-16a602355592` (40 beats, chain running), `0a8b2607-ffa7-42ec-b87c-8d7fdb07941c` (40 beats, final build).
@@ -1127,57 +1471,57 @@ That claim is unchanged by D-142 and remains the P0 the backlog already carries.
 
 **Honest reading:** the act chain now starts, climbs and finishes in a real night on the shipped build. Two things remain
 named rather than fixed: the over-performing prose (the page goes further than the recorded rung, so some beats take 7
-attempts and some earn no rung — D-122 change 3), and the return beat not being reachable after a long brief (content).
+attempts and some earn no rung â€” D-122 change 3), and the return beat not being reachable after a long brief (content).
 
 ---
 
-## The operator's session 8df71e24 — acts fire, then fail on a walk they never needed (2026-11-29)
+## The operator's session 8df71e24 â€” acts fire, then fail on a walk they never needed (2026-11-29)
 
 **Session:** `8df71e24-d0af-4d33-a698-ed8bd1361054` (9 beats at the time of reading; its plans carry `brief.actKind`, so it
 is on the D-142 build). It contains **one act beat**: step 3, `act.touch.clothed` (kind `private`, plan place `den`).
 
 **Why it did not read as an act.** The beat committed with `attempts=1, pass=false` on one violation:
-`mustIncludeMissing: "Becky leaves where this beat started and goes to The Den — Other Man's Overnight Room during it: show the leaving, the walk and the moment of arriving there"`.
+`mustIncludeMissing: "Becky leaves where this beat started and goes to The Den â€” Other Man's Overnight Room during it: show the leaving, the walk and the moment of arriving there"`.
 No `intimacy-step` and no `act-in-progress` fact exists for the session, so the rung was withheld (D-122 change 4) and no
-scene opened — the night played on as non-act beats. The clause came from the act's authored
+scene opened â€” the night played on as non-act beats. The clause came from the act's authored
 `relocation: private-if-needed`: a **clothed touch** relocated the pair from the living room to the den, and the contract
 then required the writer to stage the walk.
 
 **Cause, and the rule that fixes it:** an act must relocate **if and only if its own precondition needs the window**
-(`cover` / `slipped-away` / `privacy >= 50`). The 3x+ acts carry that arm — relocating them is how a private act becomes
-legal — but six warm-ups carried `relocation: private-if-needed` with no window arm: `act.bare-skin`, `act.breast`,
+(`cover` / `slipped-away` / `privacy >= 50`). The 3x+ acts carry that arm â€” relocating them is how a private act becomes
+legal â€” but six warm-ups carried `relocation: private-if-needed` with no window arm: `act.bare-skin`, `act.breast`,
 `act.grind.clothed`, `act.grind.naked`, `act.touch.clothed`, `act.undress`. Their relocation is removed; the 3x+ acts keep
-theirs. Pack `drama-core@1.7.1`, hash `09492271…`, 6 entries upgraded.
+theirs. Pack `drama-core@1.7.1`, hash `09492271â€¦`, 6 entries upgraded.
 
 **Tests:** `ActRelocationTests` 2/2 (relocation <=> the act's own window arm; the six warm-ups stay in the room and the
 private acts still relocate), `FinishFollowsTheActTests` 3/3 (the finish family is restricted to the finish that ends the
-OPEN act), `PackValidityTests` 4/4 — 9/9.
+OPEN act), `PackValidityTests` 4/4 â€” 9/9.
 
 **Not yet observed:** a night on 1.7.1. The operator runs it.
 
 ---
 
-## She refused, the encounter ends — the lock at session 25b8846b (2026-11-29)
+## She refused, the encounter ends â€” the lock at session 25b8846b (2026-11-29)
 
-**Session:** `25b8846b-25e6-47c6-9943-fedf925ec472` (18 beats). The act chain worked (1d → 1e → 1f, three scenes' worth of
+**Session:** `25b8846b-25e6-47c6-9943-fedf925ec472` (18 beats). The act chain worked (1d â†’ 1e â†’ 1f, three scenes' worth of
 records), then at step 11 a `boundary-asserted` fact landed and **every act became ineligible for the rest of the night**:
 from step 11 to 18, all 29 act candidates failed `preconditions`, so no act could open the next encounter. The night only
 restarted when `fling.first-time` (not a ladder act) happened to write a rung at step 15 and bump `world.scene.number`.
 
 **Cause.** The acts' guard is `not exists(fact('boundary-asserted', {a: wife, b: other, scene: world.scene.number}))`, and
 `world.scene.number` is the count of scene OPENS. Closing the encounter does not advance that number, so the assertion from
-the closed scene kept matching every later beat — and acts are the only thing that can open a new scene. A closed loop.
+the closed scene kept matching every later beat â€” and acts are the only thing that can open a new scene. A closed loop.
 
 **Fix (operator's ruling: "she refused, the encounter ends"):**
 
 1. `SceneBoundary.CloseReason` now closes the pair's encounter as `declared` when the step commits a `boundary-asserted`
-   or an `advance-refused` naming that pair — the refusal ends the encounter in the same step (and ends the open act record
+   or an `advance-refused` naming that pair â€” the refusal ends the encounter in the same step (and ends the open act record
    `how: scene-closed`).
 2. The 41 `boundary-asserted` guards and the 12 `advance-refused` guards in the pack are now scoped to an OPEN encounter:
    `(count(scene-open{pair}) <= count(scene-close{pair}) or not exists(...))`. The refusal bites inside the scene she
    refused; once that scene is closed it is spent, so the next act may open the next encounter.
 
-Pack `drama-core@1.7.2`, hash `5c374d0b…`, 41 entries upgraded.
+Pack `drama-core@1.7.2`, hash `5c374d0bâ€¦`, 41 entries upgraded.
 
 **Tests (targeted):** `SceneBoundaryTests` 18/18 (`ABoundaryAssertion_ClosesTheEncounterAsDeclared`: a boundary assertion
 and a refused advance each close with reason `declared`, and the open act record closes `scene-closed`),
@@ -1187,29 +1531,29 @@ legal again once it is closed; the same for a finish with `advance-refused`), `P
 **Not yet observed:** a night on 1.7.2. Expected: after a refusal the next beat can draw an act again, and the encounter
 that follows is a NEW scene (number advanced), so its ladder may open at any code.
 
-### 11. FIFTH PASS (2026-11-29) — the display now has an answer (`act.show.him`), the ladder lets it play, and a display costs her something
+### 11. FIFTH PASS (2026-11-29) â€” the display now has an answer (`act.show.him`), the ladder lets it play, and a display costs her something
 
 Operator directions, implemented:
 
-1. **`act.show.him`, a rung at `2c`** — the empty slot between her bare skin (2a) and her breasts (2d). Initiated by the
-   other man, gated on `exists(fact(displayed, {a: wife, b: other, what: flash.pussy}))` — only the pussy flash — and it
+1. **`act.show.him`, a rung at `2c`** â€” the empty slot between her bare skin (2a) and her breasts (2d). Initiated by the
+   other man, gated on `exists(fact(displayed, {a: wife, b: other, what: flash.pussy}))` â€” only the pussy flash â€” and it
    writes `intimacy-step 2c` plus `displayed{a: other, b: wife, what: cock}`. Content: he takes it out, strokes it, she
    watches / touches herself / puts her hand or mouth to him. No relocation: it plays where they are.
 2. **A display costs her something.** All nine `display.*` acts now write `wife-desire-others{a: wife, b: other}` as an
-   engine effect, so the fact's own drift (`libido +2, conscience −2, selfRegard −2`) lands deterministically instead of
+   engine effect, so the fact's own drift (`libido +2, conscience âˆ’2, selfRegard âˆ’2`) lands deterministically instead of
    being withheld as a prose-decided interpretation. (The extraction rule is unchanged: prose still cannot decide a reading;
    the engine now decides it because the engine chose the display.)
-3. **No private room, no scene-close for a display** — dropped, per the operator: the place is fine, the encounter begins
+3. **No private room, no scene-close for a display** â€” dropped, per the operator: the place is fine, the encounter begins
    where they are.
 4. **The ladder exception**: a rung tagged `display-answer` may play from ANY anchor while the display it answers is in
    force (`LadderPolicy.Deny(..., displayAnswer: true)`), because a display is not a rung and the answer would otherwise
    have to wait for the code order. A scene a finish closed still refuses it.
 
-Pack `drama-core@1.7.3`, hash `d604f3d3…`, 682 entries (`inserted=1`, `upgraded=9`).
+Pack `drama-core@1.7.3`, hash `d604f3d3â€¦`, 682 entries (`inserted=1`, `upgraded=9`).
 
 **Tests (targeted):** `DisplayAnswerTests` 3/3 (`act.show.him` exists at 2c with the tag and reads only the flash; the
 ladder allows it from any anchor but never after a finish; the selector offers it only when she has flashed him),
-`PackValidityTests` 4/4, `PackCatalogValidationTests` 4/4, `LadderPolicyTests` + `RefusalEndsTheEncounterTests` green — 21/21.
+`PackValidityTests` 4/4, `PackCatalogValidationTests` 4/4, `LadderPolicyTests` + `RefusalEndsTheEncounterTests` green â€” 21/21.
 
 **Named for the next pass:** after `act.show.him` (2c) the ladder continues to 2d/2e/3a, so "she goes down on him" still
 needs those codes first; if the operator wants the hand/mouth directly from the answer, the next step is a second
@@ -1231,26 +1575,26 @@ cock" (`3a`): the natural answer was not the next code.
 
 | rule | before | now |
 |---|---|---|
-| skip forward | refused (`ladder:not-next (anchor 1e, expected 1f)`) | **allowed** (`2c` → `3a`, `1c` → `5b`) — the act's own arousal/boundary gate is the comfort rule |
-| jump back | refused | refused (`ladder:backwards (anchor 2a)`) — going back reads as a reset (session 65f7ef4d) |
+| skip forward | refused (`ladder:not-next (anchor 1e, expected 1f)`) | **allowed** (`2c` â†’ `3a`, `1c` â†’ `5b`) â€” the act's own arousal/boundary gate is the comfort rule |
+| jump back | refused | refused (`ladder:backwards (anchor 2a)`) â€” going back reads as a reset (session 65f7ef4d) |
 | same code twice | refused | refused (`ladder:repeat (anchor 2a)`) |
 | finish closes the ladder | yes | yes |
 | any act opens a scene | yes | yes |
 
 The strict signature (`Deny(..., implementedCodes)`) is kept as a delegating overload so callers/tests need no churn; the
-implemented set is no longer consulted. The `display-answer` special case added an hour earlier is deleted — a forward skip
+implemented set is no longer consulted. The `display-answer` special case added an hour earlier is deleted â€” a forward skip
 is now legal for every act, which is the same rule without the exception.
 
 **Tests (targeted):** `LadderPolicyTests` 8/8 (skips legal, backwards/repeat refused, anchor is the deepest code, finish
-closes, holes no longer matter), `DisplayAnswerTests` 3/3, orchestrator suite green, `PackValidityTests` 4/4 — 74/74 in the
+closes, holes no longer matter), `DisplayAnswerTests` 3/3, orchestrator suite green, `PackValidityTests` 4/4 â€” 74/74 in the
 targeted set. The one red in the wider targeted run is the pre-existing `ActCycleTests.APublicPlace_AllowsTheActsOnlyInsideAWindow`
 (content drift, unrelated).
 
 **Risk to watch in a night:** with skips legal and D-140's `+ tier*8` interest term, the deepest eligible act can win early,
 which could make scenes jump to penetration and become samey in a new way. If a night shows that, the tuning knob is a
-next-rung interest preference (e.g. the next code keeps ×1.0 and a skip ×0.75) — a guide that guides the draw, not a gate.
+next-rung interest preference (e.g. the next code keeps Ã—1.0 and a skip Ã—0.75) â€” a guide that guides the draw, not a gate.
 
-## D-134 / operator ruling B — the Asset Manager is the single author of a Drama place (2026-11-30)
+## D-134 / operator ruling B â€” the Asset Manager is the single author of a Drama place (2026-11-30)
 
 **The change:** `DramaLocationsProjector` reads the six place affordances and the owner role from the asset row (one
 shared rule set, `PayloadSchemaValidator.ValidatePlaceAffordanceSet`, fail-fast `DRAMA-CFG-002` naming the node); the
@@ -1261,17 +1605,17 @@ shipped setups `[]`) and the arena/presence place checks moved into the projecti
 `drama-location-affordances` DbQuery command valued the 18 linked rows (15 sub-rooms inherited their nearest complete
 ancestor; backup taken; re-run verified 0 changes); the pack regenerated with a new `pack-manifest` command that
 rebuilds `pack.json` from the directory (the pack is converter output plus 55 authored entries; the 1.8.1 manifest had
-been hand-maintained) — `drama-core@1.9.0`.
+been hand-maintained) â€” `drama-core@1.9.0`.
 
 **Verified:** `DramaLocationsProjectorTests` 9/9 (asset-sourced affordances; sub-room projection without setup
-authoring — fails on the pre-ruling code; named failures for a missing surface and an activity naming an unknown
+authoring â€” fails on the pre-ruling code; named failures for a missing surface and an activity naming an unknown
 place; drama-only retention; privacy derivation; owner from the asset row). `ScenarioSetupConverterTests` asserts the
 empty locations. `B168LocationNodePersistenceTests` round-trips all seven columns and survives an ordinary upsert.
 Solution build 0 errors. Dev DB inspection: all 12 Party rows and 9 Campground rows carry values; the bunkies inherit
 `none`/`full`/`[lock]`/`muffled`/`long`; the one unvalued Drama-included row is unlinked and inert. Targeted suite
 (projector, converter, validator, catalog, B168, pack seeding, session creation): 134/134.
 
-**Not proven / open:** (1) the content-test migration — ~35 real-pack test files read the pack setup directly or create
+**Not proven / open:** (1) the content-test migration â€” ~35 real-pack test files read the pack setup directly or create
 snapshot-less sessions; under B they must run the projection the app runs (`DramaPartyAssets` helper built; ~40 such
 failures in the 2026-11-30 full run, alongside the concurrent D-146 session's own in-flight reds and its mid-flight
 `SceneBriefBuilder` test migration, which briefly broke the test build and then cleared); a night on the new build is
@@ -1299,23 +1643,23 @@ its plan (arrival recorded) and the prose invents no door, lock or partition. Th
 session `5e926fee` step 4, whose prose wrote a living-room door the place record does not have.
 ---
 
-## G1 — the four-flip acceptance table (recorded 2026-12-01, deterministic runs)
+## G1 â€” the four-flip acceptance table (recorded 2026-12-01, deterministic runs)
 
 **What this is.** The program's completion criterion: one scenario, four reruns, each flipping exactly ONE thing, with the
 four divergence columns recorded. The table below is the **deterministic** evidence (the divergence instrument suite,
-seed `20261118`, the real pack `drama-core@1.9.8`); the **night** — the same four flips played with a live model so the
-prose can be read — is the one step still owed to the operator, and it is called out per row.
+seed `20261118`, the real pack `drama-core@1.9.8`); the **night** â€” the same four flips played with a live model so the
+prose can be read â€” is the one step still owed to the operator, and it is called out per row.
 
 | flip | what changed | measured column | red / green | evidence |
 |---|---|---|---|---|
-| **W — the wife's preset** | `wife.uninhibited`+`sexself.high-libido` vs `wife.curious`+`sexself.balanced` vs `wife.reserved`+`sexself.low-libido` (same seed, same scenario) | opening: stat distance 0 / 509.5 / 1099.5; end-state 0 / **616.9** / **1188.46**; changed beats 0 → **5/6** → **5/6**. Mid-scene: 0 / **458.6** / **993.42**; changed 0 → **4/4** → **4/4** | **GREEN** (monotone; trajectory moves) | `ProfileDrivenDivergenceTests.TwoProfiles_SameScenarioAndSeed_DivergeEarly`, `DoseResponse_*` |
-| **H — the husband's preset** | `husband.oblivious`+low-libido vs `husband.observer`+low-libido, same seed, noticing beat pinned | `husband.watchful` propensity **0.1000 → 0.8500**; at draw 0.4422 the branch is **`falls-flat` vs `lands`** (`husband.games` 0.1833 → 0.7000) | **GREEN** (the drama/knowledge moves) | `HusbandDivergence_MeasuresTheNoticingChannel`, `HusbandDivergence_NoticingOutcomesDiverge` |
-| **OM — the other man's preset** | `om.nice-guy` vs `om.dominant` (Dean, balanced libido held), same seed | mechanism: `om.flirt`/`om.pursue` **0.4818 → 0.2901**, `om.claim` **0.60 → 0.925**; **sequence identical** on the acceptance seed (the +1 pool means the acting man can change) | **MECHANISM GREEN / SEQUENCE RED** (B3; the red is the +1 lever E2's pool content addresses) | `OtherManDivergence_MeasuresHisChannel`, `OtherManDivergence_HisOwnBeatsDiverge` |
-| **+1 — the topology** | one other man vs two (Dean + Sam, both proper Party characters) | with one man the `other2`-bound acts (`compete.compare`) are **ineligible by name**; with two the same act is reachable. Flipping **Sam's** own preset changes the beats **he** initiates | **GREEN at unit level**; the night-level same-seed comparison still needs the one-suitor session harness | `MultiOtherMenCompleteTests.E4_OneOtherManCannotReachTheOther2Acts_AndTwoCan`, `SecondOtherManDivergence_HisOwnBeatsDiverge` |
+| **W â€” the wife's preset** | `wife.uninhibited`+`sexself.high-libido` vs `wife.curious`+`sexself.balanced` vs `wife.reserved`+`sexself.low-libido` (same seed, same scenario) | opening: stat distance 0 / 509.5 / 1099.5; end-state 0 / **616.9** / **1188.46**; changed beats 0 â†’ **5/6** â†’ **5/6**. Mid-scene: 0 / **458.6** / **993.42**; changed 0 â†’ **4/4** â†’ **4/4** | **GREEN** (monotone; trajectory moves) | `ProfileDrivenDivergenceTests.TwoProfiles_SameScenarioAndSeed_DivergeEarly`, `DoseResponse_*` |
+| **H â€” the husband's preset** | `husband.oblivious`+low-libido vs `husband.observer`+low-libido, same seed, noticing beat pinned | `husband.watchful` propensity **0.1000 â†’ 0.8500**; at draw 0.4422 the branch is **`falls-flat` vs `lands`** (`husband.games` 0.1833 â†’ 0.7000) | **GREEN** (the drama/knowledge moves) | `HusbandDivergence_MeasuresTheNoticingChannel`, `HusbandDivergence_NoticingOutcomesDiverge` |
+| **OM â€” the other man's preset** | `om.nice-guy` vs `om.dominant` (Dean, balanced libido held), same seed | mechanism: `om.flirt`/`om.pursue` **0.4818 â†’ 0.2901**, `om.claim` **0.60 â†’ 0.925**; **sequence identical** on the acceptance seed (the +1 pool means the acting man can change) | **MECHANISM GREEN / SEQUENCE RED** (B3; the red is the +1 lever E2's pool content addresses) | `OtherManDivergence_MeasuresHisChannel`, `OtherManDivergence_HisOwnBeatsDiverge` |
+| **+1 â€” the topology** | one other man vs two (Dean + Sam, both proper Party characters) | with one man the `other2`-bound acts (`compete.compare`) are **ineligible by name**; with two the same act is reachable. Flipping **Sam's** own preset changes the beats **he** initiates | **GREEN at unit level**; the night-level same-seed comparison still needs the one-suitor session harness | `MultiOtherMenCompleteTests.E4_OneOtherManCannotReachTheOther2Acts_AndTwoCan`, `SecondOtherManDivergence_HisOwnBeatsDiverge` |
 
 **Reading the table.** Three of the four columns are green as measured, and the fourth (OM) is green on its mechanism
 with its *sequence* red for a cause the +1 flip itself explains: with two suitors the man who acts can change, so the
-pair-level sequence is not the right unit. The night claim — the prose each flip produces — is not in this table and
+pair-level sequence is not the right unit. The night claim â€” the prose each flip produces â€” is not in this table and
 cannot be: it needs live sessions and the operator's read, exactly as the plan's G1 says.
 
 
@@ -1376,3 +1720,417 @@ The operator closed D-147 without a further night: the reproduction (session `5e
 living-room door) remains the observed evidence, the pin test and the seeded `drama-core@1.9.1` payload are the
 recorded proof, and the relocation machinery the beat now exercises is the ladder`s own tested path. Reopen only on NEW
 night evidence of invented architecture.
+
+**Wardrobe acceptance observed (2026-12-03, session `5f370443-2cf2-488a-a515-58623bf62882`)** — the D-135 mechanism on a
+live session, and the strongest evidence so far:
+
+- Genesis wrote the outfit from the LINKED wardrobe, chosen by the authored occasion (`startingGarmentHints = Formal`) and
+  the stat lean: Becky `dress: Evening Dress` + `underwear: Lacy Underwear` (asset ids recorded); Dean `dress: Sleek Semi
+  Formal` from his own linked catalogue.
+- Every render from step 1 carried `You are wearing …` and `## WHAT EVERYONE IS WEARING`, presence-scoped (Dean appears
+  only while he is in the room).
+- **The verifier caught a real wardrobe contradiction.** Step 1 attempt 1 failed `WardrobeContinuity / namedNotWorn`:
+  *"The dress was a deep green, the one that came in at the waist and fell to just below the knee — wardrobe records
+  Becky's Evening Dress as a semi-formal black dress"*. The re-render is correct: *"The dress was the black one,
+  semi-formal…"*. That is the D-135 acceptance criterion, observed (not inferred).
+- Continuity held across steps 1-6: the same `dress` slot, step 3/4 adjustments accumulating as its detail, underwear
+  unchanged.
+- **Open degradation (fix proposed, not approved):** step 1's extraction re-reported the already-worn dress and underwear
+  as `garment-worn` WITHOUT `assetId`, which replaces the slot record — so from step 2 the prompt loses the authored
+  wardrobe prose (`A semi-formal black dress …`) and the studio's per-beat binding has no asset id to bind (this session
+  generated no beats, so the studio leg is unexercised here). Fix: the fold keeps the existing `assetId` when a
+  `garment-worn` for an active slot omits it, plus an extraction-prompt rule not to re-report a garment the wardrobe
+  already records as worn.
+
+**D-167 (fixed the same day).** Both halves of that fix are in: `WardrobeStateFold.SetWorn` keeps the recorded `assetId`
+(and re-resolves the authored prose) when a `garment-worn` for an already-active slot omits one, while a
+`garment-changed` changeover does NOT inherit; and the extraction prompt no longer asks for a `garment-worn` restating a
+garment the wardrobe already records as worn in that slot. Evidence: `WardrobeStateFoldTests.ARewearWithoutAnAssetId_KeepsTheRecordedWardrobeLink`,
+`AChangeoverWithoutAnAssetId_DoesNotInheritTheReplacedGarmentsLink`; wardrobe + enrichment suites 78/78. Still unexercised:
+a studio beat on a new session (this one generated none).
+Full suite after the fix: **7 946 total → 7 750 pass / 94 fail / 102 skipped** (previous 7 944 / 7 748 / 94) — +2 tests,
++2 passes, the same 94 failures and the same 80 distinct failing names.
+
+**Live confirmation (session `b6253f77-0af1-44c1-b1eb-5156813b155e`, 7 steps, same day).** The wardrobe ran clean:
+- step 0: Becky `dress: Evening Dress` + `underwear: Lacy Underwear`, Dean `dress: Sleek Semi Formal` — all with asset ids;
+- steps 1-6: `## WHAT EVERYONE IS WEARING` in every render, presence-scoped; `You are wearing` carries the authored prose;
+- step 1 attempt 1 **rejected** `WardrobeContinuity` (*"Her dress was a deep blue that went well with the evening"*) and the
+  accepted render describes the black dress — the second live proof of the class;
+- step 4 extraction re-reported the dress as `garment-worn` with NO assetId, and steps 5-6 still read
+  `dress: her evening dress - A semi-formal black dress ... (changed for the night into her evening dress)`: D-167 holds,
+  the asset and its prose survive the re-wear;
+- steps 4-6 committed with `Commitment`/`Tempo` deviations (accepted-with-deviation classes), no wardrobe deviation after
+  step 1;
+- the studio still has 0 beats for this session, so the wardrobe-to-render binding remains the one unexercised leg.
+
+**D-179 — the step-18 contract could not be satisfied (landed 2026-12-04).** Session `c8bc01b4` step 18 failed five
+clauses; read against the journal, three were the engine contradicting itself. Evidence and fix:
+- **The destination.** The plan moved the pair to `bunkie-one` while Ken stood in it (snapshot 17 `agents[husband].locationId
+  = bunkie-one`; step 14 `arrived {a: husband, loc: bunkie-one}`), and the same contract carried "goes to Bunkie One" and
+  "he is somewhere else in the house" (`ActFrames.cs:92`, `ContractBuilder.cs:2703`). Cause: `AffairPlacement.Score` prices
+  a place by privacy + owner and penalises a nearby husband only for a `husband-wife` room, so `bunkie-one` (`owner=none`,
+  privacy 90 → 100) won while `PresenceFor` computed `CoPresent` and nothing read it. Fixed by `OccupiedByHusband` +
+  nullable `Choose`/`ChooseRoom` (nowhere ⇒ `presence:scene`).
+- **The promise.** Two `planned` facts (steps 8 and 10) named one appointment in different words; `OpenCommitments.For`
+  treated them as two open commitments and both surfaced. Fixed: one per (declarer, aimed-at), newest supersedes, after
+  settlement consumption.
+- **The garments.** `act.manual.her`'s mechanics says "her skirt up" while step 15 recorded the dress removed; the
+  verifier checks the mechanics as a must-include. Fixed by `GarmentClauses.Neutralise` at compose time (fragment dropped,
+  empty wardrobe unchanged).
+- **Two of the five were the writer's**: the walk was cut, and "the length of him" is the exact euphemism the staging clause
+  forbids. **One is data, not changed:** genesis recorded Dean's outfit as `article: dress`
+  (`WardrobeStartResolver.DefaultArticleFor(Formal)` returns "dress" for every character), so a jacket is unrecorded and
+  the `WardrobeContinuity` refusal is right for a wrong record.
+- **Tests.** `AffairPlacementTests` + `OpenCommitmentsTests` + `GarmentClausesTests` 14/14 (new); Director+World 438/442
+  (the 4 reds are the pre-existing Party-setup `locations: []` migration reds); orchestration 61/61;
+  relocation/staging/arc/commitment 117/118 (the same empty-setup throw); prompts/verification/journal 284/284. Content
+  suite 661/820 with the worktree's pre-existing reds (baseline 94 failing tests / 80 names); no failing stack names the
+  changed code.
+- **Orchestrator evidence.** A scripted harness step on a copy of the dev DB re-planned step 18 on the fixed build: walk
+  `bunkie-one` → **`bunkie-three`**, one appointment clause instead of two, conceal clause true, committed
+  `intimacy-step 3c`. The live app still runs the old build; a live night is the remaining acceptance.
+
+**D-179 continuation — Dean's article and the echoed euphemism (landed 2026-12-04, operator "do 1 and 2").**
+- **Dean's outfit.** `WardrobeStartResolver.DefaultArticleFor(hints, role)` is role-aware: a male role's fallback article
+  is a his slot (`formal`/`sleepwear`/default → `trousers`, `athletic` → `shorts`) instead of `dress`; the wife's slots are
+  unchanged; a role that declares no sex keeps the old fallback. `ArticleOf(item, role)` still prefers the name, then the
+  prose, then the fallback, and `Resolve` passes `member.Role`. Acceptance: `WardrobeArticleByRoleTests` 5/5. **Scope:** a
+  session created before this keeps its committed step-0 `article: dress`; only a new session gets `trousers`.
+- **The euphemism.** `ActStaging.Clause`'s bare/undressed sentence dropped the quotable anti-example ("a drag, a seam or a
+  length of him") that the writer had echoed verbatim; it is now positive only: "Name what is touching what: his cock, her
+  pussy, the hand, the mouth — the body's own word for it." Acceptance:
+  `ActStagingTests.TheBareClause_NamesTheBodies_WithoutAQuotableAntiExample`.
+- **Suites.** State/Director/Genesis/Orchestration/Wardrobe **695/695**; the new tests **6/6**; a re-planned step 18 on a
+  DB copy carries the new sentence and no "length of him", still walking to `bunkie-three` with one appointment clause.
+- **Still owed:** a live night (the running app is on the old build).
+
+**D-182 — the wife proposes her own display (landed 2026-12-04, operator: "Becky should be proposing the Display in this
+situation").** `AgentPolicy.Alignment` for `OwnPleasure` gave a display a flat 0.70 while every ladder act had 0.90+; on
+`9726c493` her policy therefore proposed `act.gaze` on steps 3, 4 and 5 and the manager vetoed it each time, leaving the
+display to the fallback. The display now aligns `0.70 + 0.30 x exhibitionism/100` (0.70 at 0, 1.00 at 100, crossing the
+ladder at the engine's HIGH edge 67); a missing dimension keeps the base. Evidence:
+`AgentPolicyTests.TheExhibitionistWife_ProposesHerDisplay_OverTheLadderAct` (exh 99 -> `display.kneel` over `act.gaze`),
+`TheReservedWife_ProposesTheLadderAct_OverTheDisplay` (exh 20 -> the gaze); Director + Orchestration **442/442**. One
+proposal per agent is by design and the ranked-out candidates are not journaled (recorded in D-182's Open).
+
+**D-184 — a directed re-selection dropped the ignition's effects (landed 2026-12-04).** Session `3027399c` steps 3, 4 and 7
+journal `ignited: exhibitionism` / `fling` / `exhibitionism` but hold no `theme-ignited` fact; step 5 (`public-facade`)
+does. Cause: `AgentDirectedSelection`'s pinned re-selection does not roll ignition, so its `IgnitionEffects` is an empty
+list (not null) and `WithIgnition`'s `??` kept the empty list over the baseline's `theme-ignited`/`theme-window`, while
+inheriting the report. Fixed: the merge keeps the baseline's effects when the resolved list is empty; `WithIgnition` is
+internal for the test. Evidence: `DirectedSelectionIgnitionTests` 2/2; orchestration + director **444/444**.
+
+**D-185 — the fallback can no longer play a manager-blocked beat (landed 2026-12-04).** Session `3027399c` step 5 journaled
+`act.hold@privacy` (and four `@cast-exclusive`) yet committed `act.hold`: with no proposal, `AgentDirectedSelection`
+returned the first pass. `ManagerBlockedIds` now collects the blocked ids and both fallback paths re-select with them
+excluded; with no act surviving, `ApplyThread`'s `survivors == 0` escape hatch releases the story/world beats, and if the
+re-selection has nothing either the ordinary `DRAMA-SEL-001` is thrown instead of publishing a vetoed beat. Evidence:
+`DirectedSelectionIgnitionTests` 3/3; orchestration + director **445/445**. Owed: a night showing the fallback drawing a
+story beat (the escape hatch has no direct test yet).
+
+**D-187 — cast exclusivity now reads the act's band (landed 2026-12-04).** `EncounterManager.Check` vetoed every ladder act
+when >2 agents were co-located (session `3027399c` step 5: `act.gaze`/`act.hand-brush`/`act.kiss`/`act.neck`
+`@cast-exclusive`, all band 1-2). The condition now applies only when `IntensityBand.Max > 2`: a band 1-2 act is legal in
+company (the public-facade tier), band 3+ still needs the room. Evidence:
+`AgentPolicyTests.TheManager_AllowsALowBandAct_InCompany`; Director + Orchestration **446/446**. Composes with D-185: legal
+acts play, illegal ones fall to a story beat.
+
+**D-183 corrected — the other man's family maps to `escalation`, not kindless (2026-12-04).** `agenda:pursue` /
+`agenda:opportunity` / `agenda:claim` are in `SceneThread.TagRules` (the AWAKENING COMPLETE rows) and map to
+`escalation`; the earlier "kindless" read came from printing the tag table without its tail. The operator's ruling was
+still implemented as one table edit: an exposure thread is now interruptible — `[Escalation] = [Social, Exposure]` (her
+display is the offer, his pursuit the acceptance), `[Watch] = [Exposure]`, `[Conflict] = [Conceal, Exposure]`. Evidence:
+`SceneThreadTests.AnExposureThread_CanBeInterruptedByAPursuit_AConfrontation_OrAWatch`, 47/47. Still open: WHY `om.pursue`
+was ineligible in `9726c493` step 3 (the step's eligibility report says `eligible=0`; the failing clause is not yet
+extracted).
+
+**D-186 — the eight idle beats shipped (pack `drama-core@1.9.42`, 2026-12-04).** Added `husband.look-for-wife` (Watch),
+`husband.settle-in` / `husband.drifts-off` (Social), `husband.hears-something` (Watch, `overheard`), `om.read-the-room` /
+`om.follow-her` (Escalation), `ambient.time-pass` and `world.activity-moves` (world/ambient time beats). No new fact types.
+Dropped as duplicates: `om.back-off` (exists), `om.wait-for-her` (`om.pursue.patient`), `world.room-shift` (`world.movement.*`).
+Evidence: pack validity + mapping audit 14/14; `SceneThreadTests` 54/54 (kinds pinned); `drama-seed` inserted=8, pack
+1.9.42 hash 3f32df1b…; eight rows Active v1 in `DramaCatalogEntries`. **Risk:** hand-authored — a `convert` run must gain
+an `IdleStoryletConverter` first or the entries are pruned (D-156/D-164 shape).
+
+**D-186 defect fixed — `husband.hears-something`'s CEL apostrophe (pack 1.9.43, 2026-12-04).** Session `3e77521e` died with
+`DRAMA-CEL-001 expected '}' at line 1, column 75`: the `overheard` effect had `what: '... a man's voice ...'` and the raw
+apostrophe closed the CEL string. The pack validator and mapping audit only regex-scan, so nothing parsed it. Fixed the
+clause (pack 1.9.43, 874 entries, hash a728939c…); added `PackCelSyntaxTests`, which parses every storylet expression
+(preconditions, interest, intention, effects, check propensities, outcome effects). Evidence: `PackCelSyntaxTests` 1/1;
+pack validity + audit + thread 69/69; seed upgraded=1. Sessions pinned to 1.9.42 keep the broken row.
+**D-219 — the finish outcome space (pack 1.9.55, 2026-12-07).** `Pull-out` reads `Acts: penetrative | Requires:
+penetration` [content/drama/Vocabulary/finish-locations.md]; `FinishMoveSelector.Select` draws a tier-weighted landing
+over the permitted set instead of taking the highest tier; the facial gate reads the pre-finish `sex.ejaculationIntensity`
+(never `memory.lastFinishIntensity`), the dominance line and her hard limit; the resolves follow the recorded place.
+Evidence: `FinishOutcomeSpaceTests` 8/8 (`PullOut_IsAPenetrationOnlyLanding`,
+`ANonPenetrativeFinish_LandsOnlyOnAPlaceItsOwnFamilyLists`, `ANoCreampieLimit_TurnsThePenetrativeFinishIntoAPullOut`,
+`TheBodyTheMouthAndTheFace_AreAllReachable`, `TheFacial_IsOfferedOnlyWhenTheStateAdmitsIt`,
+`TheFacialGate_ReadsThePreFinishIntensity_NotTheFinishMemory`, `TheSameState_LandsDifferentPlacesAcrossDraws`,
+`TheDraw_IsWeightedByTier_...`); `FinishResolvePreconditionTests` 22 cases (incl. the 16-landing resolve coverage);
+`FinishMoveSelectorTests` 7/7 adapted to the draw — **37/37** in the one targeted run. Pack `drama-core@1.9.55` (874,
+hash `9af79096...`); `drama-seed` `upgraded=1 skippedOperatorEdited=1 unchanged=872`, `--check` 874, `finish-locations` v2
+Active. Harness round 5 (seed 110, 3 runs, 20 steps): grinding finishes land On Stomach / On Thighs / On Pussy, no
+`Pull-out`, no penetration page, each with its body resolve (sessions `bba7e43b`, `8ccb497f`; run `58eabfe5` crashed on a
+malformed model JSON). Round 5b (seed 120, the wife's assertiveness pinned to 40 / selfRegard 55) lands **On Ass** with
+`willingness: comply` / `receptivity: Reluctant` (dominance line: his 58.96 vs 40 + 15) and On Pussy/On Stomach with
+`will` — the line routes the landing on a night; a mouth landing and the facial still need a night whose open act is
+manual or oral (the facial's `Acts:` list). Pre-existing reds untouched: the Drama namespace's 166 failures (the retired per-act finish files,
+the prologue-locations fixture, GEN-011's Sam id, the deleted ArcRecognizer, NS-1/NS-7) — none names the finish selection.
+**D-221 — the mouth and the face are not position-specific (pack 1.9.56, 2026-12-07).** Every landing's `Acts` carries
+`manual, oral, penetrative, grinding` (the penetration-born `Creampie`/`In Ass`/`Pull-out` stay bound); `Requires: oral` is
+gone from the mouth. The registers reach the page: `WillingRegister` uses the whole scale including `Begging` (>= 85);
+`DramaStepCatalog.BuildRegister` loads `finish-control`/`finish-receptivity`; `ContractBuilder` composes "His control at the
+finish (X)" and "How she takes it (Y)" from the level's own words. Evidence: `FinishOutcomeSpaceTests` 10/10 (the parity
+fact, the whole-scale register fact, the contract fact), `FinishMoveSelectorTests` 7/7 (two adapted),
+`FinishResolvePreconditionTests` 22/22 — **39/39** targeted. Pack `drama-core@1.9.56` (874, hash `174ec7b7...`); seed
+`upgraded=2`, `--check` 874. Harness round 6 (seed 150, 3 runs, 24 steps): **In Mouth Swallow after a grinding act** in
+sessions `70c80076` and `cab4b997`, each with `finishresolve.mouth.swallow`; session `4b0bfd67` landed On Thighs; the facial
+was permitted in two of them but not drawn. All three failed a later step on pre-existing staging/wardrobe or disclosure
+defects, not on the finish.
+**D-222 — the submission landings are offered to every man; the line sets the register; she can ask (2026-12-07).** The
+`Submission` flag no longer gates the offer: `On Face` (+ aliases), `In Mouth No Swallow`, `On Ass`, `Pearl Necklace` are
+offered to any man; the dominance line records `comply`+Leads/Commands (taken) or `will`+Asks (given), and a `Begging`
+register records `willingness: 'ask'` + `control: 'her'` (her initiative, which wins over the taken reading). Her HARD
+limit stays absolute; a SOFT limit still needs the line. The contract says "Who asks for it: SHE does …" on an ask. No
+pack change (`willingness`/`control` are free Text args), pack stays `drama-core@1.9.56`. Evidence:
+`FinishOutcomeSpaceTests` 12/12 (`TheWifeCanAskForIt`, `TheFinishContract_SaysWhenSheAsks`, the offered-without-the-line
+facts), `FinishMoveSelectorTests` 7/7, `FinishResolvePreconditionTests` 22/22 — **41/41** targeted. Acceptance: a new
+session (harness opt-in; no night run).
+**D-258 - three verifier/contract defects refused a correctly staged lap act (2026-12-08; session `a68df937` step 16).**
+`[journal, a68df937 step:16:1]` the night's first act of a new encounter (`act.penetrative.lap`, Bunkie One) failed
+`DRAMA-VER-001` 3x with: (1) `mustNotPresent "he comes"` on "If he comes back"; (2) `[Staging] mustIncludeMissing` of the
+whole `Staged:` clause although the model's own evidence said "the move is rendered" (it was flagging the body naming);
+(3) `mustIncludeMissing` of the relocation walk ("already in Bunkie One; no leaving, walk, or arrival"). Code fixes:
+`DeterministicVerifier` treats a short pronoun+verb clause as a complete predicate (a following motion particle does not
+fire; "he comes on her" still does); `ActStaging.Clauses` splits the staging so only the short `Staged: <position>` clause
+is the hard `Staging` class; `RelocationClause` names "where the previous page left them"; the brief says "not a replay
+of the last encounter"; a scene-opening encounter act drops `INTERACTION HISTORY`. Tests: `MustNotPhraseTests` 10/10 (5
+new: `HeComesBack_IsNotTheClimax`, `HeComesToHer_IsNotTheClimax`, `HeComesAtTheEndOfItsClause_IsStillCaught`,
+`HeComesOnHer_IsStillCaught`, `ANounPhrase_IsNotChangedByThePredicateRule`); `ActStagingTests` (the split fact);
+`VerifierOutputParserTests.ABodyNamingMiss_IsNotPromotedToStaging`; `SceneFrameContentTests` (the new sentence + the
+adapted cloth fact); the contract/prompt/orchestrator set **142/142**, the core four **53/53**. Separate reds in the same
+wider run: `CloseRelocationTests.ACommittedCloseThatRelocates_JournalsTheNamedDeviation` (close journaling) and four
+`ProseContradictionRepairTests` that count scene requests through `StartsWith(SceneTemplate)` - `DramaLlmDoubles`' own
+comment says the substituted scene system does not start with the template, and the must-not repair in the test still
+made its two attempts; both are outside this change's path and are not claimed as passes. Pack unchanged 1.9.74; code
+only. **Acceptance:** a new session's first act of a new encounter commits on attempt 1 and the page shows the walk to
+the private place.
+
+**D-262 - the display is an exchange: his answer to the display (2026-12-08).** Operator: item 2 of the facilitator
+handoff - the display must get the other man's answer, one answer per display, and the display repeats per family
+(D-261). New fact type `display-answered` (a=wife, b=other, what=the display family she showed, how=taken|refused) and
+`om.touch` becomes the answer: its gate now reads `count(fact('displayed', {a: wife, b: other})) >
+count(fact('display-answered', {a: wife, b: other}))` - it opens only while there is a display he has not answered, and a
+NEW display reopens it (the per-family repeat). The `lands` outcome writes `display-answered {how: taken}` beside the
+`facade-cover-touch` and the `intimacy-step 1f`; `falls-flat` writes `display-answered {how: refused}` beside the
+`advance-refused` and ends the encounter. Evidence: `DisplayAnswerChainTests` 2/2 (flagged, unanswered, answered,
+new-display), `OmTouchReactionTests` 6/6 (the two answer facts + the gate), the pack/display/ease/round set 34/34. Pack
+**`drama-core@1.9.76`** (`3763f995...`, 876 entries), `drama-seed` `inserted=1 upgraded=1`. Known wider reds in
+the same run, NOT caused by this change: `StoryletSelectorTests` 2 (the pick-is-law/band, pre-existing), the
+`AgentDirectorTests` manager-veto fact (pre-existing, reproduced with the old gate), and the three
+`PublicFacadeCompleteTests` fixture gaps (FakeCelState missing `ken|disposition.perceptiveness`, D-242 slice 4's own
+record). **Acceptance:** a session on the republished app + 1.9.76 - the display lands, the other man answers (his hand
+or a refusal), and the answer is in the journal as `display-answered`. **Open:** the refactored app republish.
+
+## D-283 - the post-crossing state (2026-12-09)
+
+| # | claim | evidence | status |
+|---|---|---|---|
+| 1 | The first genital contact writes `sexual-contact {what}` + `crossed`, per pair, whether or not the encounter finishes | `PostCrossingFactsTests.TheWritePoint_IsTheFirstGenitalContact_NotTheRelease`, `TheContactOfACode_IsAHandAMouthOrPenetration_AndNothingElse`, `APairIsCrossedOnce_AndTheSecondManIsNot`, `TheCommit_WritesTheCrossingAtTheLandedRung`, `TheCommit_DoesNotCrossOnARungThatWasNotVerified`; night `5763a182` step 12 (oral contact + crossed) | fixed (unit + night) |
+| 2 | The release moves the actors by the plan's numbers, names the man the finish named, and writes no cooldown/counter/timer | `PostCrossingFactsTests.TheRelease_MovesTheActors_ByThePlansNumbers`, `TheRelease_LeavesHerHighWhenSheDidNotCome...`, `TheRelease_MovesTheManTheFinishNamed_NotTheFirstOtherMan`, `TheRelease_IsStatsOnly...`; night `5763a182` step 20/24 deltas (her 92.90 -> 67.75; the man 55.48 -> 20.76 arousal, 30.78 -> 19.06 tension; the husband +2 attentiveness exactly) | fixed (unit + night) |
+| 3 | An encounter interrupted before the release writes `unfinished` for that scene - and only when the scene had its own genital act | `PostCrossingFactsTests.AnInterruptedEncounter_LeavesOneUnfinishedForThatScene` (the interrupted case, the finished case, the no-act case, the genesis-history and gaze-only refusals) and `TheCommit_WritesUnfinished_WhenTheSceneSeparatesBeforeTheRelease` (two real commits: the act opens and crosses, the wife leaves and the scene closes unfinished); night `5763a182` step 14 `unfinished {scene: 2}`; the over-broad first version was caught on night `55779a03` scene 1 and fixed | fixed (unit + night) |
+| 4 | The crossing changes the actors, not the rules: courtship x0.35, direct/invitation x1.5, nothing excluded | `CrossingUtilityShiftTests` 3/3 (all candidates stay in the report; per-pair; the neutral beat untouched); night `1906a2ac` steps 4/5/16 commit the new beats | fixed (unit + night) |
+| 5 | The return plays her composure then his read; the reveal/secret are his state; the watcher family stops at a reveal | `CrossingContentTests.TheReturn_PlaysHerComposureThenHisRead`, `TheRevealAndTheSecret_AreHisState_NotAPlayerChoice`, `TheWatcherFamily_RequiresTheSecretKnowledge_AndStopsWhenHeHasRevealed`; `wife.composes` falls-flat -> `noticed`, `husband.reads` lands -> `noticed` + stance `suspects` | fixed (unit) |
+| 6 | The catch writes `mutual-pretense`, which opens the pretence display | `CrossingContentTests.TheCatch_IsTheKnowledgeRegister_AndOpensThePretence`; `SituationKnowledge` derives `mutual` from the fact (its existing derivation) | fixed (unit) |
+| 7 | A genesis history starts the pair already crossed, and another man in the same cast stays uncrossed | `PostCrossingFactsTests.Genesis_StartsAlreadyCrossed_ForTheHistoryManOnly`, `TheGenesisStepZero_SeedsTheCrossingAndTheScenarioLine`; night `05916abc` step 0 (`crossed`+`sexual-contact` for the old flame only) | fixed (unit + night) |
+| 8 | `cheatingLine` is the scenario's story (default manual), read only by the handjob rationalisation, never by a gate | `PostCrossingFactsTests.TheCheatingLine_DefaultsToManual_AndNeverGates`, `CrossingContentTests.TheHandjobRationalisation_ReadsTheContactAndALineItDoesNotReach`; every other storylet is checked to not read it | fixed (unit); a night at line > contact is owed (the dev setup defaults to manual) |
+| 9 | The pack and the broader audits are consistent with the additions | `PackValidityTests` 6/6, `PackMappingAuditTests` 8/8, `ObservabilityCatalogueTests` 3/3 (173 fact types, `mutual-pretense` interpretive), the `ConsequenceWiringTests` husband guard 15/19 | fixed (tests) |
+| 10 | The seeded run could be pinned to the history preset (the harness gap) | `DramaCreateRunner.ApplyProfileAsync` now applies `--other-personality`; night `05916abc` step 0 proves it | fixed (harness) |
+
+## D-284 - the scene that cannot end must let the pair leave (2026-12-09)
+
+| # | claim | evidence | status |
+|---|---|---|---|
+| 1 | A facade scene whose cover admits only non-finishable acts locks the ladder (the journal: 18 `facade:no-cover`, `finish:no-permitted-move`/`unobservable`, slip `thread:escalation`, private room `scene-continuity`) | session `9e544698` step 16 eligibility + facts; the beat ledger in `artifacts/analysis/9e544698-beat-by-beat-notes.md` | observed (pre-capability) |
+| 2 | The pair's relocation is the escalation continuing, not a competing thread | `content:relocation` on the four entries; `SceneThread.KindOf` -> Escalation; `EncounterRouteTests.TheRouteEntries_CarryTheTag_AndAreTheEscalationsContinuation` | fixed (unit) |
+| 3 | A scene with no finish and no finishable act reserves the route; a finish/finishable act keeps the beat | `EncounterRouteTests.ASceneWithNoFinishableAct_ReservesTheRoute...`, `AFacadeWhoseCoverAdmitsNoFinishableAct...`, `AFinishableAct_KeepsTheBeat...`, `AnEligibleHisFinish_KeepsTheBeat...` | fixed (unit) |
+| 4 | The manager does not block the route as `phase:not-the-encounter`; an ordinary non-act still does not serve | `EncounterRouteTests.TheRoute_ServesThePhase...`; `EncounterPhaseTests` unchanged (its 2 reds are D-195's approach expectation) | fixed (unit) |
+| 5 | A live watch does not stop the pair leaving | `EncounterRouteTests.AWatchedScene_StillLetsThePairLeave` | fixed (unit) |
+| 6 | The fix does not regress the selector/thread/manager paths | the targeted batch 134 passed / 8 pre-existing reds (`EncounterPhaseTests` 2, `EscalationIsNeverExcludedTests` 1, `SceneThreadTests` 3, `StoryletSelectorTests` 2, `AgentDirectorTests` 1) | verified (tests) |
+| 7 | The pack and seed carry the tag | pack `drama-core@1.9.96` (876, `477625c8...`), `drama-seed` `upgraded=4` | fixed (pack) |
+
+## D-285 - the staging must offer every position the act names (2026-12-09)
+
+| # | claim | evidence | status |
+|---|---|---|---|
+| 1 | `act.manual.her`'s body names two positions ("on her back or braced against him"); the staging only offered the first, and the writer's bench version failed the hard Staged: clause 3 times | session `a3290526` step 9 (the failure text + the act payload) | observed |
+| 2 | On a bench the manual act stages the braced variant; on a bed it keeps on-her-back | `ActStagingTests.TheManualAct_OnABench_StagesTheBracedVariantTheActNames`, `TheManualAct_OnABed_KeepsTheOnHerBackVariant` | fixed (unit) |
+| 3 | The body-words clause names the act's own contact, not a generic organ list | `ActStagingTests.TheBodyWords_NameTheActsOwnContact_NotAGenericOrganList` (manual: her pussy/her clit, no his cock; penetration: his cock/her pussy; oral: his mouth/her pussy) | fixed (unit) |
+| 4 | No silent contract change for a caller that does not derive the naming | the generic list remains when `ContactNaming` is null (`TheBareClause_NamesTheBodies...` still passes; `ActStagingTests` 23/23) | verified (tests) |
+| 5 | The staging/prompt paths are not regressed | the batch 108 passed; the 2 failures are pre-existing (`FinishContractDirectnessTests`, `D137MoodVoiceTests.RealStep`) | verified (tests) |
+
+## D-286 - the follow's contract is a direction, not a house chase (2026-12-09)
+
+| # | claim | evidence | status |
+|---|---|---|---|
+| 1 | The follow clause assumed a house chase while the beat moves him to her current place, and its authored "Staged:" prefix made the miss a hard Staging refusal | session `a3290526` step 22 (failure + raw verifier) and the act's `move_to(other, wife)` | observed |
+| 2 | The clause is place-agnostic, direction-explicit, and not a hard staging clause | `FollowHerContractTests.TheFollowContract_IsPlaceAgnostic_AndNotAHardStagedClause` | fixed (content) |
+| 3 | The effect still moves him to her and records the follow | `FollowHerContractTests.TheFollowStillMovesHimToHer_AndRecordsTheFollow` | verified (content) |
+| 4 | The pack carries the change | `drama-core@1.9.97` (876, `56bdaef6...`), `drama-seed upgraded=1`, `PackValidityTests` 6/6 | fixed (pack) |
+| 5 | The crossing state is live in the same session | `a3290526` step 9 `sexual-contact {what: manual}` + `crossed`, step 11 finish, step 16-17 a second encounter | verified (journal) |
+
+## D-287 - `finishresolve.mouth.show` is the show of the swallow (2026-12-09)
+
+| # | claim | evidence | status |
+|---|---|---|---|
+| 1 | The old resolve offered swallow / spit into her hand / hold, and the page took the spit | session `a3290526` step 12 prose; the pre-fix contract | observed |
+| 2 | The contract is show -> swallow -> show, with the hand-spit and the hold-back named as must-nots | `MouthShowResolveTests.TheMouthShow_IsShowSwallowShow_NotASpit` | fixed (content) |
+| 3 | The beat still resolves the `In Mouth No Swallow` finish with `finish-resolved how: 'show'` | `MouthShowResolveTests.TheMouthShow_StillResolvesTheInMouthNoSwallowFinish` | verified (content) |
+| 4 | The pack carries the change | `drama-core@1.9.98` (876, `528df42e...`), `drama-seed upgraded=1`, `PackValidityTests` 6/6 | fixed (pack) |
+
+## D-288/D-289/D-290 - the assessment of session a3290526 (2026-12-09)
+
+| # | claim | evidence | status |
+|---|---|---|---|
+| 1 | "In Mouth No Swallow" recorded `swallow: yes` because of a substring test | `a3290526` step 11 fact; `FinishMoveSelector` `Key.Contains("Swallow")` | fixed (D-288) |
+| 2 | The swallow flag is false for In Mouth No Swallow and true for In Mouth Swallow | `FinishMoveSelectorTests.InMouthNoSwallow_DoesNotRecordASwallow` | verified (test) |
+| 3 | The return happened but the composure/read did not: `om.follow-her` took the next beat | `a3290526` steps 13-14; `aftermath {kind:'return'}` | observed |
+| 4 | The settle owns the beat before a pursuit, and the two entries carry the tag | `ReturnSettleTests` 3/3 | fixed (D-289) |
+| 5 | Her orgasms were recorded (11, 33, 34, shared 36) but no `finish.her` beat ever played; every ending was his | `a3290526` facts/beats | observed (D-290 OPEN) |
+| 6 | Ken's attentiveness was 15.28 at the return, below the read's 45 gate | `a3290526` state snapshot step 13; `husband.reads` precondition | observed - his read is a separate condition |
+| 7 | The pack carries the settle tags | `drama-core@1.9.99` (876, `1760359f...`), `drama-seed upgraded=2`, `PackValidityTests` 6/6 | fixed (pack) |
+
+## D-291 - the return ends the slip (2026-12-09)
+
+| # | claim | evidence | status |
+|---|---|---|---|
+| 1 | The slip was cleared only by `returned-composed`, written by a beat that can be skipped; the return at step 13 did not clear it | `a3290526` step 13 `aftermath {kind:'return'}`; `SceneSituationFacts` loop; the composure never played | observed |
+| 2 | The hot-tub and bunkie scenes derived `brief` because the slip stayed live | `a3290526` scene kinds/plans 22-34; the derivation's brief precedence | observed |
+| 3 | The return aftermath or the composure ends the slip; a later slip re-opens it | `D142ActSituationTests.TheReturn_EndsTheSlip_EvenWithoutTheComposure` | fixed (unit) |
+| 4 | The orchestrator reads the rule from one tested place | `DramaStepOrchestrator.SceneSituationFacts` calls `ActSituationDerivation.SlipIsLive`; build 0 errors | fixed (code) |
+| 5 | The D142 suite and the return/settle/pack tests stay green | 24/24 | verified (tests) |
+
+## D-292 - the discovery chain is one-way (2026-12-09)
+
+| # | claim | evidence | status |
+|---|---|---|---|
+| 1 | Step 11 found her in the den and the extraction wrote `discovered` + `husband-stance confronts`; step 12 replayed `discovery.near-catch` ("nothing seen", Ken at the door calling) | session `6dfc7865` steps 11-12 (plans, renders, verification) | observed |
+| 2 | The near-catch's precondition did not exclude `discovered` | the entry's precondition before the fix; the chain of `someone-notices`/`evidence-appears` | observed |
+| 3 | The near-catch is now ineligible after the discovery; the first two chain members were already one-way | `DiscoveryChainTests` 2/2 (eligible without, ineligible with, `preconditions`; the chain strings) | fixed (content) |
+| 4 | The pack carries the change | `drama-core@1.9.100` (876, `2a00f40a...`), `drama-seed upgraded=1`, `PackValidityTests` 6/6 | fixed (pack) |
+| 5 | The class remains | the `husband.look-for-wife` mustInclude "he comes upon her" vs its mustNot "a discovery of the affair"; the discovery-without-an-act knowledge state | OPEN (discussion doc F5) |
+
+## D-297 - mutual oral was staged one-way; the conceal frame assumed a room (2026-12-10)
+
+| # | claim | evidence | status |
+|---|---|---|---|
+| 1 | Step 18 of `b7ed8b7b` failed after 3 attempts on `[Staging]` "seated and braced …, him in front of her between her knees" while the act's body says "both of them on their sides" | session `b7ed8b7b` step 18 plan (both positions' contracts), verification records, `act.oral.mutual` payload | observed |
+| 2 | The table chose a one-way position for a mutual act because the filter read only the family "oral" | `ActStaging.Select` before the fix; `FrameBands.Positions` (`Seated Braced`/`Face-Sitting` list oral, `69` is mutual) | observed |
+| 3 | 6a now stages `69 (Mutual Oral)`; 5b gets no staging line rather than a receiving position | `ActStagingTests.TheMutualOralAct_IsStagedMutual_NotInAOneWayPosition`, `TheOralOnHim_IsNotStagedInAReceivingPosition` | fixed (unit) |
+| 4 | The conceal clause is place-agnostic (no "room she is in") | `SceneFrameContentTests.TheConcealFrame_IsPlaceAgnostic_NotBoundToARoom` | fixed (unit) |
+| 5 | The table pin covers the pack's 25 finish positions and allows a staging-only row only with codes | `SceneFrameContentTests.FramePositions_EveryPackFinishPositionHasASurfaceReading_AndTheActsMatchThePack`; `FrameBands.Positions` 26 rows (25 finish + `Seated Braced`) | fixed (test) |
+| 6 | The staging/contract/prompt paths are not regressed | the batch **179 passed / 0 failed**; build 0 errors | verified (tests) |
+| 7 | The step's contract now stages mutual oral; a retry is the acceptance | the plan's place has `floor`, so `69` is hostable; the conceal clause no longer names a room | pending (night) |
+
+## D-298 - the finish-pending place override moved a world beat off its own place (2026-12-10)
+
+| # | claim | evidence | status |
+|---|---|---|---|
+| 1 | Step 8 of `6b17084d` failed `DRAMA-CFG-002` because its only engine position (`guest-1`) was not at the scene location | the failure message; `drama-state` head 7 (wife/other/husband at `game-room`, `guest-1` at `living-room`); the `DramaContractIssued` event for `guest-1` | observed |
+| 2 | The scene kind was facade, the budget was spent and the finish was pending but unpromoted | `DramaBudgetSpent` event (`actKind facade`, `actBudget 2`, `actsLanded 2`, `finishPromoted false`); the eligibility report's `finish:no-permitted-move` | observed |
+| 3 | The finish-place override moved the selected world beat to the wife's game room | the pre-fix `DramaStepOrchestrator` override ran on `finishPending` alone; the world beat is `world.misses-the-couple` bound to `guest-1` | observed |
+| 4 | The override now applies only to a `finish`-tagged beat; a world beat keeps its own place | `FinishBeatPlaceTests.OnlyAFinishBeat_TakesTheFinishOverridesPlace` | fixed (unit) |
+| 5 | The prose-presence exemption is likewise finish-only | the gate at the prose gate's `ignoreProsePresenceMoves` argument; orchestrator batch 21/21 | fixed (code) |
+| 6 | The orchestrator/finish/scene-loop paths stay green | `DramaStepOrchestratorTests` + `FinishReservationTests` + `SceneLoopTests` **21/21**; build 0 errors | verified (tests) |
+| 7 | The retry is the acceptance | republish, retry step 8: the guest notices the couple in the living room, no `DRAMA-CFG-002` | pending (night) |
+
+## D-299 - a scene kind's act budget counted another kind's acts (2026-12-10)
+
+| # | claim | evidence | status |
+|---|---|---|---|
+| 1 | The two acts at steps 4/5 landed under the `Open` kind, not `Facade` | steps 4/5 plans (`SituationKind Open`, budget 0); steps 4/5 `intimacy-step` facts (`act.gaze` 1a, `act.bare-skin` 2a, `scene:1`) | observed |
+| 2 | The facade kind first appears at step 7 and its act budget was already reported spent | step 7 plan (`Facade`, budget 2); step 8 `DramaBudgetSpent` (`actsLanded 2`, `FinishPending true`) | observed |
+| 3 | `SceneBudget` counted every `intimacy-step` in the scene, not the current kind's acts | the pre-fix count loop (`scene == scene.Encounter.Number`, no kind) | observed |
+| 4 | The count is now kind-aware; a step with no recorded kind keeps the old count | `SceneActBudgetTests.AFacadeBudget_DoesNotSpendTheOpenKindsActs` | fixed (unit) |
+| 5 | The place override stays finish-only (D-298) | `FinishBeatPlaceTests.OnlyAFinishBeat_TakesTheFinishOverridesPlace` | fixed (unit) |
+| 6 | The orchestrator/finish/scene-loop paths stay green | the batch **23/23**; build 0 errors | verified (tests) |
+| 7 | The retry is the acceptance | republish, retry step 8: no false finish, the living room beat renders | pending (night) |
+
+## D-313 - the watcher contract names the bound husband (2026-12-10)
+
+| # | claim | evidence | status |
+|---|---|---|---|
+| 1 | Step 11's watcher contract used "he" and never named the bound husband | session `6b17084d` step 11 plan, both positions' must-include; the storylet's `Contract.MustInclude` | observed |
+| 2 | The page gave the watch to Marcus (background) and sent Ken to the hall | step 11 scene/summary; Ken's private; the `moved {Ken, hallway}` fact | observed |
+| 3 | The engine recorded the watcher as Ken anyway | `concealed {agent: Ken, cover: dark}` (Engine), `thread-start watch`; step 11 passed verification | observed |
+| 4 | The husband's position now names the bound husband and forbids the background substitute | `ContractBuilderTests.AHusbandWatcher_NamesTheBoundHusband_AndForbidsABackgroundSubstitute` | fixed (unit) |
+| 5 | The wife/other positions do not receive the naming clause | the same test (the wife's must-include does not name the watcher) | verified (unit) |
+| 6 | The contract builder class stays green | `ContractBuilderTests` **47/47**; build 0 errors | verified (tests) |
+| 7 | A new session with the watcher and a background guest is the acceptance | the page stages Ken hidden and watching; the `concealed` fact and the page agree | pending (night) |
+
+## D-314 - the stop-at-act prose finish is recorded when the extractor misses it (2026-12-10)
+
+| # | claim | evidence | status |
+|---|---|---|---|
+| 1 | Step 12's scene says "He finished inside her" on a stop-at-act beat | step 12 committed scene; the plan's must-not "Do NOT write his orgasm"; the final verifier `{"violations":[]}` | observed |
+| 2 | The extraction returned no finish; the facts have no finish | step 12 extraction response (only moved/husband-neglect-felt); the facts (`intimacy-step 8f`, `act-in-progress 8f`) | observed |
+| 3 | A completed his-inside-her prose finish on a penetrative stop-at-act beat is now recovered as a finish fact | `ProseFinishScanTests.ACompletedHisFinishInsideHer_IsRecoveredAsANonTerminalFinish` | fixed (unit) |
+| 4 | Hypotheticals, other places, other families and missing bindings do not scan | `ProseFinishScanTests.Hypotheticals_OtherPlaces_AndOtherFamilies_DoNotScan` | fixed (unit) |
+| 5 | The ladder path stamps it in-act and journals the ladderClimax deviation | the existing `FinishTerminal`/ladder path (unchanged) receives the scanned fact; the wire is in `RunProseGateAsync` | fixed (code) |
+| 6 | The scan/non-terminal/orchestrator paths stay green | `ProseFinishScanTests` + `NonTerminalFinishTests` + `DramaStepOrchestratorTests` **17/17**; build 0 errors | verified (tests) |
+| 7 | A new session with a stop-at-act penetrative beat whose scene says "He finished inside her" | the `finish` fact commits `in-act: 1`, the `ladderClimax` deviation is journaled, the act stays open | pending (night) |
+
+## D-315 - the watcher husband path (first slice, 2026-12-11)
+
+| # | claim | evidence | status |
+|---|---|---|---|
+| 1 | The watcher is left behind by the pair's private relocation: `concealed(Ken)` in the hallway, the pair in the garden, so `WatcherPass.Witnesses` (co-location) sees no witness and no `watch-response`/`watch.*` ever plays | session `6b17084d` steps 11-14; `drama-state`/facts (`concealed {Ken}`, `moved {Ken, hallway}`, no `watch-response`); `WatcherPass.Witnesses` requires co-location | observed |
+| 2 | The follow is only eligible after the pair move, and the finish reservation used to exclude it, so it played after the finish | the `conceal.watcher.follow` precondition (`hidden`, `not together`); the old `ApplyFinishReservation` order; step 14 | observed |
+| 3 | The follow now reserves the beat before the finish and the finish waits one beat | `WatcherFollowReservationTests.AFollowEligibleAfterThePairsMove_ReservesTheBeatBeforeTheFinish`; the follow's salience floor | fixed (unit) |
+| 4 | The watcher lane survives the pair's escalation/conflict thread (D-241 in both directions) | `WatcherFollowReservationTests.AFollowEligibleAfterThePairsMove_IsNotExcludedByTheEscalationThread`; `SceneThread.IsWatcherLane` | fixed (unit) |
+| 5 | All six `conceal.watcher.*` contracts name the bound husband and forbid the background substitute | `WatcherContractTests` 6/6 (`take`, `take.reluctant`, `take.predatory`, `follow`, `follow.ashamed`, `follow.hunting`) | fixed (unit) |
+| 6 | A `husband-stance` fact about another man is discarded, not committed as the husband's | `HusbandStanceBindingTests` 2/2; `RunProseGateAsync` wiring | fixed (unit) |
+| 7 | The selector/thread/finish and orchestrator/S4/finish paths stay green | **44/44**; the wider selector batch **130/124 passed**, the 6 reds pre-existing (`SceneThreadTests` 3, `StoryletSelectorTests` 2, the known 1) | verified (tests) |
+| 8 | The full watcher path (follow -> witness -> `watch-response` -> `watch.*` while the ladder continues) is the acceptance | a new session on the republished build; the watcher is co-located, witnessed, a `watch-response` is written and a `watch.*` beat renders | pending (night) |
+| 9 | A `watch-response` fact on the head step reserves the matching `watch.*` beat before the pair's next act/finish (one-shot) | `WatcherResponseReservationTests.APendingWatchResponse_ReservesTheResponseBeatBeforeTheFinish`; `StoryletSelector.ApplyWatchResponseReservation`; `SelectionRequest.WatchResponsePending` | fixed (unit) |
+| 10 | The orchestrator sets the flag only for the step after the response fact | `DramaStepOrchestrator` (`WatcherPass.ResponseFactType` at `journal.StepIndex - 1`); the watcher/finish/S4/orchestrator batch 66/66 | fixed (code) |
+| 11 | A prose `discovered`/`found-out` fact violates the watcher's "a discovery of the affair" by FACT FAMILY even when its evidence is only the sighting | `FactReconcilerTests.AProseDiscoveredFact_ViolatesTheWatchersMustNot_EvenWhenTheEvidenceIsOnlyTheSighting`; `MustNotFactFamilies`; `FactReconciler.ViolatedMustNotClause` | fixed (unit) |
+| 12 | A close recap that says "Ken walked in on…" is discarded when the beat forbids a discovery, and the next beat's scene memory never receives it; `watch.confront`'s own discovery is exempt | `SummaryGuardTests` 4/4; `SummaryGuard.Forbidden`; `DramaStepOrchestrator` close path (`summary:forbidden-discovery`) | fixed (unit + code) |
+| 13 | A concealed-watcher scene that stages the discovery in the writer's own sighting words ("stopped cold", "walked in on") draws the `mustNotPresent` violation; the `watch.confront` qualified clause does not | `DeterministicVerifierTests.AConcealedWatcherSceneThatStoppedColdAtTheSight_IsAMustNotDiscoveryViolation` + the confront negative; `DiscoveryProse`; the verifier/reconciler batch 53/53 | fixed (unit) |
+| 14 | If both the follow and a fresh `watch-response` are pending, the follow takes the beat and the response waits; after the follow the response takes the next beat | `WatcherFollowReservationTests.WhenTheFollowIsEligible_TheFollowTakesTheBeat_AndTheResponseWaits` + `AfterTheFollow_ThePendingResponseTakesTheNextBeat`; `WatcherFollowReservationTests` 4/4 | fixed (unit) |
+| 15 | The follow's contract and the arrival clause are place-agnostic (the pair may be in the garden), and the location check accepts the movement's departure without a `locationDrift`; the `52b3225c` step-17 garden follow becomes viable | `DeterministicVerifierTests.AMovementBeat_MayOpenAtItsDeparture_WithoutALocationDrift`; `DeterministicVerifyRequest.DepartureLocationIds`; `ContractBuilder.ArrivalClause`; `conceal.watcher.follow*.md`; verifier/reconciler/contract batch **54/54** | fixed (unit) |
+| 16 | A watcher-only beat does not carry another man's pending appointment; a Removed-shown-worn claim whose quoted prose does not name the removed garment is dropped | `WardrobeContinuityPromptTests.ARemovedShownWornClaim_TheProseDoesNotCorroborate_IsDropped`; the orchestrator's promiser-renders guard; `WardrobeContinuityPromptTests` 6/6; the commitment/orchestrator batch 34/35 (the 1 red is the known `ConcurrentArenasTests` no-private-room) | fixed (unit) |
+| 17 | Two concurrent `PlayStepAsync` calls on one session serialize and produce two distinct consecutive steps (no duplicate-insert `DRAMA-STEPS` unique crash) | `DramaStepOrchestratorTests.TwoConcurrentPlaySteps_AreSerialized_AndDoNotDuplicateTheStep`; the `WithSessionStepGateAsync` gate; `DramaStepOrchestratorTests` **13/13** | fixed (unit + code) |
+| 18 | The page's opening place is the **first named place** (not any label in the first 320 chars), with the plan's alias ("living room" = "Living and Dining Room"); a background/approach mention is not a drift; the display's stop is one reaction line/look, no bottle/flirt exchange; pack `1.9.109` | `DeterministicVerifierTests` **27/27** (the step-3 scene → no drift; a page opening "The kitchen…" → drift; the alias → no drift); `pack-manifest --version 1.9.109`; `drama-seed --check` 877 entries; the seeded `DramaCatalogEntries.display.kneel` 1.9.109 | fixed (unit + content) |
+
+## 2026-12-13 - the watcher night (D-337..D-351)
+
+| item | claim | proof | status |
+|---|---|---|---|
+| D-337 | The page's rung is the record: a prose `intimacy-step` above the plan's is kept, the chain advances, the deviation journals `DRAMA-EXT-015 proseRung` | extraction/rung/reconciliation **125 passed, 1 skipped** | fixed (unit); night pending |
+| D-338 | A prose movement may not walk a principal out of the staged place (`DRAMA-PLACE-002`); off-stage departures and background agents untouched | `PairPlacementIntegrityTests` 4 | fixed (unit) |
+| D-339 | The watcher's vantage is a `vantage` fact, written by take/trail and stated first in the POV contract | `WatcherPovContractTests.TheWatchersVantage_IsStatedFirst_AndBoundsTheSight`; trail/pack 24/24 | fixed (unit) |
+| D-340 | `together` = co-location AND mutual perception; a dyad under its own cover still perceives itself | `TogetherConcealmentTests` 3; concealment/presence/CEL batch (known pre-existing reds only) | fixed (unit) |
+| D-341 | A clause asking for the body's own words attaches `EuphemismProhibition` to the contract | `EuphemismProhibitionTests` 2; contract builder 49/49 | fixed (unit) |
+| D-343 | The scene's contract states its place (stationary: opens and stays; movement: the move ends there) | `ScenePlaceClauseTests` 2 | fixed (unit) |
+| D-344 | Content names the destination with `{place}`; a placeholder on a beat with no label is `DRAMA-CFG-002` | `ScenePlaceClauseTests` 4 | fixed (unit) |
+| D-345 | The drift scan reads the first sentence outside quotes (the 125-drift audit) | `DeterministicVerifierTests` 39/39 | fixed (unit) |
+| D-346 | A movement beat is not judged by its opening place; the departure list includes the storylet's own movers | `DeterministicVerifierTests.AMovementBeat_IsNotJudgedByItsOpeningPlace`; 40/40 | fixed (unit) |
+| D-347 | A watcher move moves the watcher: per-agent movers; the follow family names its destination | `PairPlacementIntegrityTests` 5; verifier 40/40 | fixed (unit) |
+| D-348 | The scene prompt prints the garment's authored description (the wardrobe check's own fact) | `TheSceneWardrobe_PrintsTheGarmentsAuthoredDescription`; prompts 26/26 | fixed (unit) |
+| D-349 | The follow's catch-up gate is the PLACE (`colocated`), not visibility: the family fires once, not every beat | `AConcealedHusbandAtHerPlace_IsStillCoLocated`; `PackCelSyntaxTests`; CEL/verifier/pack 50/50 | fixed (unit); the operator's night caught the repetition first |
+| D-350 | The conceal-watcher family renders his covert prose: the husband's position is `WatcherPov` + covert target | `AConcealWatcherFamilyBeat_RendersTheWatchersCovertProse`; watcher batch 28/28 | fixed (unit) |
+| D-351 | `sees` is one-way perception (the D-340 consumer audit): the concealed husband sees the pair, the pair cannot see him | `SeesIsOneWay_TheConcealedHusbandSeesHer_AndSheDoesNotSeeHim`; CEL/verifier/watcher 61/61 | fixed (unit) |
+
+**Acceptance for all of the above:** one new session on the republished build - the acts open the scene, the watcher follows once and renders his covert, no display or "hears something" interleaves, and the pair stay in the staged room.
+| D-355 | A storylet whose must-include is under 15 words cannot ship unless it is on the known-fragment debt list; the list equals the detected set | `PackFragmentContractTests.NoNewStorylet_MayShipAFragmentContract` (1/1, fails on a new fragment); debt 54 | fixed (build guard) |
+| 19 | The D-135 garment gate grounds the article/descriptive garment in the reader-visible paragraph; a pronoun-quoted dress/underwear removal commits; the following beat folds it Removed; the earring claim still rejected | `DramaExtractionClientTests` **21/21** (the pronoun dress; the pronoun underwear + `garment:panties`; the earring negative); the `garment-removed`/`garment-adjusted` FactTypes with `garment`; `pack-manifest --version 1.9.127`; `drama-seed --check` 878; seed upgraded=2 | fixed (unit + content) |
+
+## 2026-12-14 - D-374 dynamic/lateral ladder + D-375 watcher sightline
+
+| item | claim | proof | status |
+|---|---|---|---|
+| D-374 | Same band is lateral; higher band legal under D-226; lower band refused; the authored top rung `8g` promotes the finish even with budget left | `LadderPolicyTests` (lateral oral/penetrative, higher, lower, top rung); `SceneActBudgetTests.ATopRung_PromotesTheFinish_EvenWhenTheBudgetHasUnitsLeft`; `EscalationIsNeverExcludedTests.AtTheTopRung_TheFinishOwnsTheBeat_AndNoWorldBeatDoes` (real content) | fixed (unit + content) |
+| D-374 | A concealed watcher does not block the terminal finish; a visible third party still does | `FinishWillingGateTests` (concealed watcher allowed, visible observer blocked); `finish_unobservable` CEL | fixed (unit + content) |
+| D-375 | The shared scene is event continuity, not sensory evidence for the watcher; the hidden vantage alone bounds sight/hearing | `DramaPromptBuilderTests.TheSceneSoFarSection_ForAWatcher_IsNotSensoryEvidence`; `TheSceneOnThePageSection_ForAWatcher_KeepsTheCloseUpSceneOutOfHisSightline`; the two ordinary-position negatives; `WatcherPovContractTests.TheWatchersVantage_IsStatedFirst_AndBoundsTheSight`; `DeterministicVerifierTests.AWatcherCovert_UnderItsFloor_IsAStyleDeviation` | fixed (unit) |
+| D-374/D-375 | Combined targeted union, excluding the pre-existing ALiveThemeReservation baseline | build 0 errors; **145 passed / 0 failed**; full union 145/1 (the baseline) | verified (tests + baseline reported); night/republish owed |

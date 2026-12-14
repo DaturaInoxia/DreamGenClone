@@ -326,7 +326,10 @@ internal sealed class ScriptedCompletionClient : ICompletionClient
         Calls++;
         Requests.Add((systemMessage, userMessage));
 
-        if (systemMessage.StartsWith(DramaScenePromptBuilder.SceneTemplate, StringComparison.Ordinal))
+        // The scene system is the SceneTemplate with {{OPENING_RULE}} substituted (the continuation vs the
+        // establishing rule), so it does not START with the template constant. Match the template's own stable body
+        // sentence instead: a position, verifier, close or extraction prompt does not carry it.
+        if (systemMessage.Contains("You write one moment of a live drama as a single scene", StringComparison.Ordinal))
         {
             var scene = _scenes.Count > 0 ? _scenes.Dequeue() : SceneText ?? SceneRender;
             return Task.FromResult(ContractAware.PadToBand(scene, userMessage));

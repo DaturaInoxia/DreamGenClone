@@ -26,10 +26,20 @@ public static class SecretMeeting
     /// <summary>The mode on <c>decided</c> that means secrecy.</summary>
     public const string SecretMode = "secret";
 
+    /// <summary>
+    /// D-298 (2026-12-09): a DEFERRED answer is an appointment, not just a secrecy state. The prose in session `6dfc7865`
+    /// step 17 said *"when the house is quiet and she's had an hour to think"* and the engine kept playing the same
+    /// approach; the fact carried no time. A deferred answer now writes <c>atMinute</c> (the decision minute plus this
+    /// gap), and the selector holds the approach in <c>EncounterPhase.Deferred</c> until the clock reaches it. The gap is
+    /// a default until the time cue is parsed (TIME-SYSTEM-DESIGN Phase B).
+    /// </summary>
+    public const int DeferralMinutes = 60;
+
     /// <summary>The decisions the fold wrote, as facts to append to the committed set.</summary>
     public static IReadOnlyList<ExtractedFact> Fold(
         IReadOnlyList<ExtractedFact> facts,
-        IReadOnlyList<Fact> committedFacts)
+        IReadOnlyList<Fact> committedFacts,
+        int? clockMinute = null)
     {
         ArgumentNullException.ThrowIfNull(facts);
         ArgumentNullException.ThrowIfNull(committedFacts);
@@ -76,6 +86,16 @@ public static class SecretMeeting
             if (fact.Args.TryGetValue("place", out var place) && place is string placeText && !string.IsNullOrWhiteSpace(placeText))
             {
                 args["place"] = placeText;
+            }
+
+            // D-298: a DEFERRED answer names a later time. The default gap stands in until the prose cue is parsed; the
+            // selector's Deferred phase and the appointment scene read this minute.
+            if (clockMinute is not null
+                && fact.Args.TryGetValue("answer", out var answer)
+                && answer is string answerText
+                && string.Equals(answerText, "deferred", StringComparison.OrdinalIgnoreCase))
+            {
+                args["atMinute"] = clockMinute.Value + DeferralMinutes;
             }
 
             added.Add(new ExtractedFact(

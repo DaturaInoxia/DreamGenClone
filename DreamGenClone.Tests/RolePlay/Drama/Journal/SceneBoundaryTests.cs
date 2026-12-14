@@ -160,6 +160,60 @@ public sealed class SceneBoundaryTests
         Assert.Equal(SceneBoundary.SatietyReason, Assert.Single(flooded.NewFacts).Args["reason"]);
     }
 
+    /// <summary>
+    /// A FINISH ENDS THE ENCOUNTER (2026-12-07, session c645aadc step 9): the finish's act was <c>grinding</c>, the Party's
+    /// authored satiety names only <c>manual</c>/<c>oral</c>, and the scene stayed open while every act was refused
+    /// <c>ladder:closed-by-finish</c> — the night re-slipped inside its own encounter and the return could not be selected.
+    /// A finish closes an already-open pair scene whatever the act family.
+    /// </summary>
+    [Fact]
+    public void AFinishInAnOpenScene_ClosesIt_EvenWhenTheSatietyDoesNotNameTheAct()
+    {
+        var satiety = ShippedSatiety();
+        var open = Apply([Fact("f0", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1a"))]).NewFacts;
+
+        var finish = Apply(
+            [Fact("f1", SceneBoundary.FinishFactType, ("a", Other), ("b", Wife), ("place", "Facial Eyes Closed"), ("act", "grinding"))],
+            prior: open,
+            satiety: satiety,
+            view: SatietyView(arousal: 60m, oversensitivity: 0m));
+
+        // The authored predicate does NOT fire for a grinding finish (arousal 60, oversensitivity 0, no manual/oral finish).
+        var close = Assert.Single(finish.NewFacts, fact => fact.FactTypeId == SceneBoundary.CloseFactType);
+        Assert.Equal(SceneBoundary.SatietyReason, close.Args["reason"]);
+        Assert.Equal(1m, close.Args["scene"]);
+    }
+
+    [Fact]
+    public void AnInActFinish_DoesNotCloseTheScene_ButATerminalFinishDoes()
+    {
+        var opened = Apply([Fact("f0", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1a"))]).NewFacts;
+
+        var inAct = Apply(
+            [Fact("f1", SceneBoundary.FinishFactType, ("a", Wife), ("b", Other), ("in-act", 1m), ("place", "none"))],
+            prior: opened);
+        Assert.DoesNotContain(inAct.NewFacts, fact => fact.FactTypeId == SceneBoundary.CloseFactType);
+
+        var terminal = Apply(
+            [Fact("f2", SceneBoundary.FinishFactType, ("a", Other), ("b", Wife), ("place", "Facial Eyes Closed"))],
+            prior: opened);
+        var close = Assert.Single(terminal.NewFacts, fact => fact.FactTypeId == SceneBoundary.CloseFactType);
+        Assert.Equal(SceneBoundary.SatietyReason, close.Args["reason"]);
+    }
+
+    [Fact]
+    public void AFinishThatOpenedTheScene_DoesNotAlsoCloseItInTheSameStep()
+    {
+        // The retry guard: a finish that opened the scene in this step keeps it open. Closing it here would make the
+        // pair-scoped count guard open a second scene on a re-commit of the same step (S1b's idempotence).
+        var step = new List<Fact> { Fact("f1", SceneBoundary.FinishFactType, ("a", Other), ("b", Wife), ("place", "On Stomach"), ("act", "grinding")) };
+
+        var result = Apply(step);
+
+        Assert.Single(result.NewFacts, fact => fact.FactTypeId == SceneBoundary.OpenFactType);
+        Assert.DoesNotContain(result.NewFacts, fact => fact.FactTypeId == SceneBoundary.CloseFactType);
+    }
+
     [Fact]
     public void FinishWithNoOpenScene_OpensOne_AndStampsTheNewNumber()
     {
@@ -408,6 +462,107 @@ public sealed class SceneBoundaryTests
         return args;
     }
 
+    /// <summary>
+    /// D-242 (2026-12-08, operator's facade brainstorm): the room itself can end the facade. A character who moves into
+    /// the beat's place and takes a vantage with a CLEAR sightline to the pair's cover has seen them; a partial line is
+    /// the risk, not an ending; a blocked line is nothing.
+    /// </summary>
+    [Fact]
+    public void AClearSightlineFromAnApproachersVantage_ClosesTheSceneAsInterruption()
+    {
+        var prior = new List<Fact>
+        {
+            Fact("open", SceneBoundary.OpenFactType, ("a", Wife), ("b", Other), ("loc", GuestRoom), ("scene", 1)),
+            Fact("cover", "cover", ("a", Wife), ("b", Other), ("kind", "table")),
+        };
+
+        var result = Apply(
+            [],
+            prior: prior,
+            locations: new Dictionary<string, string?> { [Wife] = GuestRoom, [Other] = GuestRoom, ["guest-1"] = GuestRoom },
+            moves: [new MoveUpdate("guest-1", GuestRoom)],
+            sceneLocation: GuestRoom,
+            scenePlace: RoomWithSightline("clear"),
+            agentRoles: new Dictionary<string, string> { ["guest-1"] = "guest" });
+
+        var close = Assert.Single(result.NewFacts, fact => fact.FactTypeId == SceneBoundary.CloseFactType);
+        Assert.Equal(SceneBoundary.InterruptionReason, close.Args["reason"]);
+    }
+
+    [Fact]
+    public void APartialOrBlockedSightline_DoesNotCloseTheScene()
+    {
+        var prior = new List<Fact>
+        {
+            Fact("open", SceneBoundary.OpenFactType, ("a", Wife), ("b", Other), ("loc", GuestRoom), ("scene", 1)),
+            Fact("cover", "cover", ("a", Wife), ("b", Other), ("kind", "table")),
+        };
+
+        foreach (var state in new[] { "partial", "blocked" })
+        {
+            var result = Apply(
+                [],
+                prior: prior,
+                locations: new Dictionary<string, string?> { [Wife] = GuestRoom, [Other] = GuestRoom, ["guest-1"] = GuestRoom },
+                moves: [new MoveUpdate("guest-1", GuestRoom)],
+                sceneLocation: GuestRoom,
+                scenePlace: RoomWithSightline(state),
+                agentRoles: new Dictionary<string, string> { ["guest-1"] = "guest" });
+
+            Assert.DoesNotContain(result.NewFacts, fact => fact.FactTypeId == SceneBoundary.CloseFactType);
+        }
+    }
+
+    private static LocationDefinition RoomWithSightline(string state)
+        => new(
+            GuestRoom,
+            "Guest room",
+            null,
+            75m,
+            [],
+            "A guest room.",
+            CoverZones:
+            [
+                new CoverZone(
+                    "table",
+                    "The table",
+                    "table",
+                    "waist",
+                    "opaque",
+                    "fixed",
+                    ["lap", "lower-body", "standing-grope", "seated-act"],
+                    "against the wall"),
+            ],
+            Vantages:
+            [
+                new Vantage("guest-chair", "The chair", "chair", "seated", ["guests"], "the table", "by the door"),
+            ],
+            Sightlines:
+            [
+                new Sightline("guest-chair-table", "guest-chair", "table", [], state, "the table"),
+            ]);
+
+    /// <summary>
+    /// D-245 (2026-12-08, session 2f921cd8 steps 7-8): the pair's scene state counts the encounter's ACTS separately from
+    /// the narrative beats. A world frame in the same scene must not spend the act budget; the step-7 frame did, so the
+    /// step-8 brief printed 0 beats left and the observer watch took the pair's beat.
+    /// </summary>
+    [Fact]
+    public void ThePairSceneState_CountsThePairsActs_NotTheWorldBeats()
+    {
+        var facts = new List<Fact>
+        {
+            Fact("open", SceneBoundary.OpenFactType, ("a", Wife), ("b", Other), ("loc", GuestRoom), ("scene", 1)),
+            Fact("act", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1a"), ("scene", 1)),
+            Fact("frame", "opportunity-change", ("a", Wife), ("b", Other), ("to", "open")),
+        };
+
+        var state = SceneBoundary.PairState(facts, Wife, Other, headStepIndex: 3);
+
+        Assert.Equal(3, state.BeatsInScene);
+        Assert.Equal(1, state.ActBeatsInScene);
+    }
+
     private static SceneBoundaryResult Apply(
         IReadOnlyList<Fact> step,
         IReadOnlyList<Fact>? prior = null,
@@ -415,7 +570,10 @@ public sealed class SceneBoundaryTests
         IReadOnlyList<MoveUpdate>? moves = null,
         string? satiety = null,
         ICelState? view = null,
-        bool endsEncounter = false)
+        bool endsEncounter = false,
+        string? sceneLocation = null,
+        LocationDefinition? scenePlace = null,
+        IReadOnlyDictionary<string, string>? agentRoles = null)
     {
         var factId = 0;
         return SceneBoundary.Apply(new SceneBoundaryRequest(
@@ -429,7 +587,10 @@ public sealed class SceneBoundaryTests
             endsEncounter,
             StepIndex: 1,
             ClockMinute: 300,
-            NextFactId: () => "boundary-" + (++factId)));
+            NextFactId: () => "boundary-" + (++factId),
+            SceneLocationId: sceneLocation,
+            ScenePlace: scenePlace,
+            AgentRoles: agentRoles));
     }
 
     private static FakeCelState SatietyView(decimal arousal, decimal oversensitivity)

@@ -1,0 +1,17 @@
+---
+kind: Storylet
+entryId: om.asks-again
+scope: Global
+title: He asks her plainly for it again
+---
+
+## Description
+POST-CROSSING (2026-12-09, `POST-CROSSING-PLAN` §3/§5): the plain direct move for a pair that has already crossed. He does not court her, does not test her and does not guess — he asks for it in plain words, and HER ANSWER is the check. The answer is read from her live state (arousal, receptivity, boundary firmness, conscience, guilt), never from a stored willingness score: the crossing removed the question, not her right to say no. A no is a real refusal and ends the encounter; it is not a timer.
+
+## Source
+- generated: POST-CROSSING-PLAN.md (section 3, what the crossing changes; section 5, additive content)
+
+## Payload
+```json
+{"initiator":{"role":"other","world":null},"intention":{"predicate":"agent(other).affect.arousal >= 0","strength":"clamp(agent(other).affect.arousal + agent(other).disposition.assertiveness, 1, 150)"},"roles":[{"name":"other","eligibility":"true","renders":true,"order":0},{"name":"wife","eligibility":"true","renders":true,"order":1}],"preconditions":"present(other) and present(wife) and together(other, wife) and exists(fact('crossed', {a: wife, b: other}))","interest":"clamp(8 + 8 * (agent(other).affect.arousal / 100) + 6 * (agent(other).sex.sexualConfidence / 100) + 4 * (agent(wife).affect.arousal / 100) + 4 * (dyad(wife, other).attraction / 100) + 6 * (exists(fact('unfinished', {a: wife, b: other})) ? 1 : 0), 0, 30)","duration":{"min":5,"max":12},"tempo":"tempo.steady","gap":{"min":0,"max":0},"intensityBand":{"min":2,"max":4},"cooldown":{"minutes":null,"steps":2,"scope":"Storylet"},"milestones":[],"closesBasins":[],"tags":["agenda:pursue","content:om"],"checks":[{"id":"answer","class":"Commitment","subjectRole":"wife","propensity":"clamp((agent(wife).affect.arousal / 100 + agent(wife).disposition.receptivity / 100 + (100 - agent(wife).affect.guilt) / 100 + (100 - agent(wife).disposition.conscience) / 100 + (100 - agent(wife).disposition.boundaryFirmness) / 100) / 5, 0, 1)","outcomes":[{"id":"lands","effects":["fact('desire-spoken', {a: wife, b: other}, channel: 'Private')","add(agent(wife).affect.arousal, 6)","add(agent(wife).affect.thrill, 3)","add(agent(other).affect.confidence, 3)"],"contract":{"mustInclude":["He asks for it plainly, in his own register, and she answers - YES or NO - in words he can hear. The page shows the answer, not the question repeated and not a private intention."],"mustNot":["a test of her feelings","a question about whether she wants him","a private intention in place of the answer","her answer only thought and not given","the husband hearing it"]},"endsEncounter":false},{"id":"falls-flat","effects":["fact('advance-refused', {a: other, b: wife, beat: 'crossed'}, channel: 'Private')","add(agent(other).affect.confidence, -3)","add(agent(other).affect.tension, 4)","add(agent(wife).affect.tension, 2)"],"contract":{"mustInclude":["She says no, and it is a real no: a word, a hand staying down, a step back. He takes it and does not ask again in this encounter."],"mustNot":["a threat","a bargain","a no that is only a delay"]},"endsEncounter":true}]}],"effects":[],"contract":{"mustInclude":["The crossed pair's plain ask and her answer."],"mustNot":["a sexual act in this beat","a discovery by the husband"],"stopCondition":"Stop the moment her answer has landed - no departure and no next act.","covertActions":[]}}
+```

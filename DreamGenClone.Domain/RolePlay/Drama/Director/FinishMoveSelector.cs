@@ -70,10 +70,16 @@ public sealed record FinishMoveRequest(
 /// <item>only moves whose <c>Acts</c> include the open act's family;</item>
 /// <item>only moves whose <c>Requires</c> the state satisfies (oral, penetration, ejaculation intensity, act availability);</item>
 /// <item><b>her HARD limits are absolute</b> — a move they forbid is never offered, however dominant he is;</item>
-/// <item>a <c>Submission</c> move (or one her soft limits forbid) needs the dominance line: his assertiveness ≥ hers +
-/// <see cref="DominanceMargin"/>, her arousal/thrill/selfRegard above their floors — that is how he overrides what she would
-/// have offered, and the fact records <c>willingness: 'comply'</c>;</item>
-/// <item>among the permitted moves the highest tier wins, ties broken by the step's draw;</item>
+/// <item>a SUBMISSION-flavoured landing (<c>Submission: yes</c> — On Face, In Mouth No Swallow, On Ass, Pearl Necklace) is
+/// offered to every man; it reads as TAKEN (<c>comply</c>, Leads/Commands) when the dominance line holds — his
+/// assertiveness ≥ hers + <see cref="DominanceMargin"/>, her arousal/thrill/selfRegard above their floors — and as GIVEN
+/// (<c>will</c>, Asks) when it does not. A move her SOFT limit stands against is offered only past the line, because a
+/// preference she will not volunteer needs him to lead (D-222);</item>
+/// <item>her state can make it HER ask: at the <see cref="BeggingRegister"/> level she is the one who wants it and says so,
+/// and the fact records <c>willingness: 'ask'</c> with <c>control: 'her'</c> (D-222, operator: "the wife can ask for it");
+/// </item>
+/// <item>the permitted set is the state's whole offer, and the landing is a TIER-WEIGHTED DRAW over it (D-219): the
+/// explicitness the state admits still leads the odds, but it does not decide alone (see <see cref="Select"/>);</item>
 /// <item>her state sets the outcome register (Enthusiastic → CumDodging), his sets <c>control</c>.</item>
 /// </list>
 /// </summary>
@@ -90,6 +96,31 @@ public static class FinishMoveSelector
 
     /// <summary>Facials and pearl necklaces need a finish with enough volume to land there.</summary>
     public const decimal FacialIntensity = 30m;
+
+    /// <summary>
+    /// The <c>finish-receptivity</c> level that reads as HER initiative (D-222): at this level she is the one asking for
+    /// the finish, so the choice records <c>willingness: 'ask'</c> and <c>control: 'her'</c> instead of the man's.
+    /// </summary>
+    public const string BeggingRegister = "Begging";
+
+    /// <summary>
+    /// D-198 (2026-12-07, harness iteration 5, session 5177b839 step 9): the finish's place comes from ITS OWNER's list.
+    /// The man's finish (<c>finish.him</c>, the fact's <c>a: other</c>) reads <c>finish-locations</c> - "On Face" is
+    /// across HER face; her finish (<c>finish.her</c>, <c>a: wife</c>) reads <c>finish-her-locations</c> - "On His Face"
+    /// is her on him. Both lists were offered to both renderers, so the man's finish recorded the woman's place
+    /// ("On His Face") instead of the facial ("On Face"). A filtered-out move is not retried from the other list: the
+    /// finish then has no permitted move (the selector's <c>finish:no-permitted-move</c>).
+    /// </summary>
+    public static IReadOnlyList<FinishMove> ForOwner(string storyletId, IReadOnlyList<FinishMove> moves)
+    {
+        ArgumentNullException.ThrowIfNull(moves);
+        var listId = storyletId.Contains(".him", StringComparison.Ordinal) ? FinishVocabulary.HisListId
+            : storyletId.Contains(".her", StringComparison.Ordinal) ? FinishVocabulary.HerListId
+            : null;
+        return listId is null
+            ? moves
+            : moves.Where(move => string.Equals(move.ListId, listId, StringComparison.Ordinal)).ToList();
+    }
 
     /// <summary>
     /// The readings the selector needs, assembled from the step's cast and the act in progress. Both callers (the selector's
@@ -193,11 +224,13 @@ public static class FinishMoveSelector
                 continue;
             }
 
-            var submits = move.Submission || limit is { Hard: false };
-            if (submits && !request.DominanceOverride)
+            // D-222 (operator, 2026-12-07: "the man can be dominant or not" / "Asks and she gives it, vs Commands and she
+            // does it"). A SUBMISSION-FLAVOURED landing (On Face, In Mouth No Swallow, On Ass, Pearl Necklace) is no
+            // longer gated by the dominance line: it is offered to every man, and the line decides only HOW it reads -
+            // past the line he takes it (`comply`, Leads/Commands), below it he asks and she gives it (`will`, Asks).
+            // Her SOFT limit is a different thing - a preference she will not volunteer - so that still needs him to lead.
+            if (limit is { Hard: false } && !request.DominanceOverride)
             {
-                // A submission move, or a move her soft limit stands against, is offered ONLY when he can take it:
-                // his assertiveness past hers by the margin and her arousal/thrill/selfRegard above their floors.
                 continue;
             }
 
@@ -212,25 +245,64 @@ public static class FinishMoveSelector
                 + "authored moves lists that family. The encounter cannot end on a finish in this state.");
         }
 
-        // The highest tier he can reach, with the draw breaking ties so equal-tier moves vary.
-        permitted.Sort((left, right) => right.Tier.CompareTo(left.Tier));
-        var best = permitted[0].Tier;
-        var top = permitted.Where(move => move.Tier == best).ToList();
-        var chosen = top[Math.Min((int)(request.Draw * top.Count), top.Count - 1)];
+        // THE LANDING IS THE DRAW, NOT THE CEILING (D-219, 2026-12-07, review item 3). The old rule sorted the permitted
+        // moves by tier and used the draw only to break ties INSIDE the highest tier, so one state always landed the same
+        // family: whenever the dominance line held, the facial family (tier 4) was the only outcome, and the body landings
+        // existed only for a state that could not take a submission move. Round 4 measured the other side of the same
+        // rule — every finish was `place: Pull-out`, the only non-submission tier-3 move that listed the open family
+        // (tmp/round4, sessions a9985d99/3eca3038/b092d11d) — and the operator's earlier note is the same complaint:
+        // "the finish is the same" (D-217).
+        //
+        // The tier is now the WEIGHT of a lottery over the permitted set. The permitted set is the state's whole offer (the
+        // act family, the intensity, her limits and the dominance line have already decided what is in it); the draw
+        // decides which of those landings he takes. So the same state can land her tits on one finish and her face on the
+        // next, the body/mouth/face families are all reachable whenever the state admits them, and the higher tier is
+        // still the likelier landing.
+        var total = 0;
+        foreach (var move in permitted)
+        {
+            total += Math.Max(1, move.Tier);
+        }
 
-        var overridden = chosen.Submission || LimitFor(chosen, request.HerLimits) is { Hard: false };
+        var point = Math.Clamp(request.Draw, 0d, 0.999999d) * total;
+        var chosen = permitted[^1];
+        var running = 0d;
+        foreach (var move in permitted)
+        {
+            running += Math.Max(1, move.Tier);
+            if (point < running)
+            {
+                chosen = move;
+                break;
+            }
+        }
+
+        // D-222 (operator, 2026-12-07: "the man can be dominant or not" / "Asks and she gives it, vs Commands and she does
+        // it" / "the wife can ask for it"). Three willingnesses decide the page, not the offer:
+        //   SHE ASKS  - her state is at the begging level ("She begs him not to stop … desire overrides all restraint"),
+        //               so the finish is what SHE wants and says out loud; control is hers;
+        //   HE TAKES  - the dominance line holds over a submission-flavoured landing, or over one her soft limit stands
+        //               against (a preference she would not volunteer); control is Leads/Commands;
+        //   SHE GIVES - everything else: he asks, she consents; control is Asks.
+        var taken = (chosen.Submission && request.DominanceOverride)
+            || LimitFor(chosen, request.HerLimits) is { Hard: false };
+        var asks = !taken && string.Equals(WillingRegister(request.HerArousal), BeggingRegister, StringComparison.Ordinal);
         return new FinishChoice(
             chosen,
             request.ActFamily,
-            overridden ? "comply" : "will",
-            overridden
-                ? (request.HisAssertiveness >= request.HerAssertiveness + 2 * DominanceMargin ? "Commands" : "Leads")
-                : "Asks",
-            overridden ? OverriddenRegister(request.HerArousal) : WillingRegister(request.HerArousal),
+            asks ? "ask" : taken ? "comply" : "will",
+            asks ? "her"
+                : taken
+                    ? (request.HisAssertiveness >= request.HerAssertiveness + 2 * DominanceMargin ? "Commands" : "Leads")
+                    : "Asks",
+            taken ? OverriddenRegister(request.HerArousal) : WillingRegister(request.HerArousal),
             chosen.Facial,
+            // D-288 (2026-12-09): "In Mouth No Swallow" CONTAINS the word "Swallow"; a substring test recorded
+            // `swallow: yes` on the very landing that says she did NOT swallow (session a3290526 step 11: place
+            // "In Mouth No Swallow" + swallow "yes"). Only the swallow landing swallows.
             chosen.Requires.Contains("swallow", StringComparison.Ordinal)
-                || chosen.Key.Contains("Swallow", StringComparison.Ordinal),
-            overridden);
+                || string.Equals(chosen.Key, "In Mouth Swallow", StringComparison.Ordinal),
+            taken);
     }
 
     /// <summary>
@@ -311,8 +383,14 @@ public static class FinishMoveSelector
 
     private static string Slug(string key) => key.ToLowerInvariant().Replace(' ', '-');
 
+    /// <summary>
+    /// Her register when she gave it (D-220, 2026-12-07, operator: "there should be different reactions from the wife role
+    /// (reluctant, eager, begging for it)"). The scale is the pack's own eight-level <c>finish-receptivity</c>; the old
+    /// mapping stopped at Enthusiastic, so <c>Begging</c> — the level the vocabulary leads with — could never be recorded.
+    /// </summary>
     private static string WillingRegister(decimal arousal) => arousal switch
     {
+        >= 85m => "Begging",
         >= 70m => "Enthusiastic",
         >= 50m => "Eager",
         _ => "Accepting",

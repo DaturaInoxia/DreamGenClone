@@ -34,8 +34,8 @@ public sealed class CompatibilityProjector : IDramaStepProjector
     private const string ProjectionFailureCode = "DRAMA-PRJ-001";
     private const string TurnKind = "DramaStep";
     private const string RenderCommand = "DramaRender";
-    private const string CloseCommand = "DramaClose";
-    private const string CloseActorName = "Narrative";
+    private const string CloseCommand = "DramaSummary";
+    private const string CloseActorName = "Summary";
 
     private readonly ISessionService _sessions;
     private readonly IRolePlayStateRepository _turns;
@@ -308,14 +308,14 @@ public sealed class CompatibilityProjector : IDramaStepProjector
             interactions.Add(interaction);
         }
 
-        if (request.CloseText is not null)
+        if (request.SummaryText is not null)
         {
-            var closeText = request.CloseText.Trim();
-            if (closeText.Length == 0)
+            var summaryText = request.SummaryText.Trim();
+            if (summaryText.Length == 0)
             {
                 throw new DramaConfigurationException(
                     ProjectionFailureCode,
-                    $"Step '{request.StepId}' has an empty reader close; a close that exists must carry text.");
+                    $"Step '{request.StepId}' has an empty summary; a summary that exists must carry text.");
             }
 
             var close = new RolePlayInteraction
@@ -323,12 +323,12 @@ public sealed class CompatibilityProjector : IDramaStepProjector
                 Id = DramaProjectionIds.CloseInteractionId(request.StepId),
                 InteractionType = InteractionType.System,
                 ActorName = CloseActorName,
-                Content = closeText,
+                Content = summaryText,
                 CreatedAt = DateTime.UtcNow,
                 GeneratedByCommand = CloseCommand,
             };
 
-            ApplyModel(close, calls, request.CloseCallId, request.StepId, CloseActorName);
+            ApplyModel(close, calls, request.SummaryCallId, request.StepId, CloseActorName);
             interactions.Add(close);
         }
 

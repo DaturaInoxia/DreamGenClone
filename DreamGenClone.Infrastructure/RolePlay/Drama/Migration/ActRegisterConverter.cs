@@ -91,6 +91,12 @@ public static partial class ActRegisterConverter
         /// </summary>
         string? ExtraPresenceGate = null,
         /// <summary>
+        /// CIRCUMSTANCE (2026-12-03, operator: "it is not just the room on its own, it is the circumstance"): an extra
+        /// disjunct inside the window arm — the state in which the act is legal even though the room is not private.
+        /// The undress act uses <c>alone(wife, other)</c>: the living-room at 3am with everybody in bed is a window.
+        /// </summary>
+        string? ExtraWindowGate = null,
+        /// <summary>
         /// The CEL path the beat's intention reads. The acts are wife-initiated, so it is her arousal — except
         /// <c>act.show.him</c>, whose pull is HIS arousal (he is the one showing himself). Copied from the base so a
         /// variant is never more or less salient than the act it varies, for a reason the register did not name.
@@ -102,7 +108,12 @@ public static partial class ActRegisterConverter
         /// actor, so an initiator/intention mismatch (wife initiating on <c>agent(other)</c>) throws DRAMA-CEL-003 on
         /// every step, before any beat is even selected.
         /// </summary>
-        string Initiator = "wife");
+        string Initiator = "wife",
+        /// <summary>
+        /// RULING C (2026-12-06): the finish is its own model. An act that CAN finish declares it here; the variant must
+        /// copy it, or the same rung would finish in one register and never in another. Null = stop-at-act.
+        /// </summary>
+        string? StopPoint = null);
 
     /// <summary>The two clauses every act's contract carries (the authored bases' shared text).</summary>
     private const string WillingParticipant =
@@ -207,7 +218,10 @@ public static partial class ActRegisterConverter
         new("act.grind.bare",
             "act.grind.bare",
             GateBase: 48,
-            NeedsWindow: false,
+            // 2026-12-02 (D-160/the b27823f8 read): bare at the contact needs somewhere the pair can be bare. The
+            // window arm is what makes the rung legal only where there is cover, a slip-away, or real privacy — the
+            // living-room night wrote it in a public party room, because a bare-rung act had no privacy requirement.
+            NeedsWindow: true,
             Code: "2e",
             IntimacyStep: "fact('intimacy-step', {a: wife, b: other, code: '2e', scene: world.scene.number}, channel: 'Private')",
             Effects:
@@ -220,7 +234,9 @@ public static partial class ActRegisterConverter
                 "add(agent(other).affect.tension, 3)",
             ],
             Band: new IntensityBand(2, 4),
-            Relocation: null,
+            // The window arm above and the relocation belong together (ActRelocationTests' invariant): an act that
+            // needs privacy for its contact MOVES the pair somewhere private when the room cannot give it.
+            Relocation: StoryletRelocations.PrivateIfNeeded,
             ExclusivePair: true,
             Tags: BaseTags,
             Mechanics: new StoryletMechanics(
@@ -497,7 +513,13 @@ public static partial class ActRegisterConverter
         {
             gate += " and (exists(fact('cover', {a: wife, b: other}))"
                 + " or exists(fact('slipped-away', {a: wife}))"
-                + " or location(wife).privacy >= 50)";
+                + " or location(wife).privacy >= 50";
+            if (!string.IsNullOrWhiteSpace(act.ExtraWindowGate))
+            {
+                gate += " or " + act.ExtraWindowGate;
+            }
+
+            gate += ")";
         }
 
         return gate;
@@ -578,6 +600,7 @@ public static partial class ActRegisterConverter
             // and a private act that needs the window still declares `private-if-needed`.
             Relocation: act.Relocation,
             ExclusivePair: act.ExclusivePair ? true : null,
+            StopPoint: act.StopPoint,
             BetrayalGravity: act.BetrayalGravity,
             BetrayalWhat: act.BetrayalWhat,
             // The base act's own mechanics, adjusted for the register's response. The hands, body, sound, pacing and stop

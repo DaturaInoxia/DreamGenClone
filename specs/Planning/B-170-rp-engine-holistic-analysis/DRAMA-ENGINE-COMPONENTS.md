@@ -1,0 +1,242 @@
+# The Drama Engine — components: what each does, how, and why
+
+**Status: reference, 2026-12-05.** Paired with `DRAMA-ENGINE-INTENT.md` (the north star). For every part: **the user's
+intent** (what the player should feel/get), **the design** (the rule it must follow), **how it does it** (the code), and
+**the current state** (whether it behaves).
+
+---
+
+## 0. The layers
+
+```
+content pack (Storylet / Location / Character / FactType / Theme / Vocabulary)
+  -> Domain (the state, the facts, the journal, the replay, the CEL, the models)
+    -> Director (the selector, the agent policies, the manager, the scheduler, the intensity)
+      -> Web (the orchestrator, the prompt builders, the panel, the editors)
+        -> SessionHarness (the headless simulator, the runner)
+```
+
+The **state** is the truth; the **journal** is the record; the **prose** is the rendering; the **content** is the world.
+
+---
+
+## 1. The content pack
+
+**The user's intent:** the world and the people — who they are, where they are, what can happen — authored as data, so
+the engine stages a story rather than inventing one.
+
+**The design:** every entry is a situation or a fact of the world, with preconditions/effects; the engine never needs
+code for new content.
+
+| kind | what it is | its part |
+|---|---|---|
+| `Storylet` | one authored beat (an act, a display, a world event, a finish) | the unit the selector picks |
+| `Location` | a place (privacy, surfaces, undress limit) | where a beat happens |
+| `Character` | a persona (personality, sexual self, stats, limits) | who the people are |
+| `FactType` | a fact family (intimacy-step, knows, cover, …) | the state's vocabulary |
+| `Theme` | a family of staged beats (legacy) | now a label/register, not the driver |
+| `Vocabulary` | the finish moves, the registers, the rungs | the act's own data |
+
+**Current state:** the content is rich but the **theme-keyed** organisation remains legacy; the situations/terms
+coexist alongside it.
+
+---
+
+## 2. The Domain — the state and the record
+
+### 2.1 `DramaState`
+
+**Intent:** the one truth of the night — who is where, what they feel, what they know, what has happened.
+
+**Design:** immutable, derived from the committed facts; every step produces a new state.
+
+**How:** `DramaState` holds the agents (`AgentRuntime`: role, location, dims), the dyads/couples, the beliefs, the
+facts (append-only), the cooldowns, the RNG, the clock, the step index, the completion. The `Arcs` field is
+**removed** (the recognizer is gone).
+
+**State:** the state is the authority; the arcs removal is in, the tests are being repaired.
+
+### 2.2 `AgentRuntime` / the state's people
+
+**Intent:** each character is an actor with a persona and a state (`Dims`), not a script.
+
+**How:** the `Dims` dictionary carries the stats (desire, restraint, arousal, guilt, …); the location/presence; the
+knowledge is derived from the facts.
+
+**State:** the dims are read by the acts' preconditions (the arousal gate) — the warm-up ladder's mechanism.
+
+### 2.3 The facts / the journal / the replay
+
+**Intent:** what happened is recorded and can be replayed exactly.
+
+**Design:** facts are append-only events; the step journal is the truth; replay re-applies the journaled deltas.
+
+**How:** `Fact` + `DramaJournalDelta` + `StateCommitter.ApplyDelta` + `JournalReplay`; the state hash pins the step.
+
+**State:** the replay works; the `Arcs` removal touched the delta/replay and is being settled.
+
+### 2.4 The CEL (the condition language)
+
+**Intent:** the content declares conditions over the state (who is present, what is known, the privacy), and the
+engine evaluates them without code.
+
+**How:** `CelEvaluator`/`CelFunctions` — `present`, `together`, `alone`, `unobservable`, `location(x).privacy`, `has`,
+`count(fact(...))`, `beats_since(...)`.
+
+**State:** correct; the `unobservable`/`privacy` clauses are the ones the acts use.
+
+### 2.5 The situations / the terms (`SituationTerms`/`SituationResolver`)
+
+**Intent:** the scenario type (the exhibition/the under-his-nose/the affair/the fling/the threesome/the cuckold/the
+stag/the awakening/the competition/the collection) derived from the people + state.
+
+**How:** the `SituationTerms` (the situation + the modes: the proximity/knowledge/stance/duration/visibility); the
+resolver derives the type.
+
+**State:** the model exists; it is **not yet the engine's input** — the manager still builds the terms inline.
+
+---
+
+## 3. The Director
+
+### 3.1 `StoryletSelector` — the resolver
+
+**Intent:** choose the beat that serves the moment — the escalation, the finish, the interruption, the warm-up.
+
+**Design:** eligibility (the authored preconditions) → salience (the five-term product: the intention × the interest ×
+the envelope × the tendency) → the coherence passes (the thread/the scene/the escalation/the pacing) → the draw.
+
+**How:** `TrySelect`; the `PickedStoryletId` is the explicit override (the pin).
+
+**State:** the layers can still **zero/exclude an eligible beat** (the envelope zeroes the salience; the coherence
+passes set `Eligible=false`); the pin now bypasses them.
+
+### 3.2 `IntensityExecutor` — the envelope
+
+**Intent:** the night's intensity arc — the early party is the lower rungs, the late night the higher.
+
+**Design:** `EnvelopeFit(band, window)` = the overlap fraction; **a salience weight, never an eligibility**.
+
+**How:** the timeframe's `IntensityEnvelope`; the fit multiplies the salience.
+
+**State:** **the bug** — a band outside the window returns 0, zeroing the salience (the act can never be drawn). It
+should floor, not zero.
+
+### 3.3 The coherence passes — the thread/the scene/the escalation/the pacing
+
+**Intent:** the night coheres — the scene forms, the escalation lands, the beats don't repeat, the husband returns.
+
+**Design:** the exclusions/weights for the **ordinary draw**; a pin is an explicit override.
+
+**How:** `ApplyThread`/the scene-continuity/`ApplyEscalationShare`/`ApplyAlternation`/`ApplyHusbandRotation`/
+`ApplyRecentRepeatExclusion`/`ApplyFinishVariation`/the reservations.
+
+**State:** they still apply to a pinned beat (the bug class); the pin now returns early.
+
+### 3.4 `AgentDirector` / `AgentPolicy` / `TurnScheduler` — the characters propose
+
+**Intent:** each principal acts on its own goal (the other man's pursuit, the wife's pleasure, the husband's agenda);
+the scheduler plays the highest utility, one reaction per round.
+
+**Design:** the policy proposes; the manager checks; the scheduler picks.
+
+**How:** `AgentPolicy.Propose` (the goal-alignment × the urgency × the feasibility); the `AgentGoals.ForRole`; the
+`TurnScheduler.Next`.
+
+**State:** works; the goals/weights are code constants (the pack weights are a planned move).
+
+### 3.5 `EncounterManager` / `EncounterIntentBuilder` — the manager
+
+**Intent:** the manager decides what the encounter needs — the goal, with whom, the outcome, the secrecy, the
+conditions — and the pick is the law.
+
+**Design:** the intent is **data** (the goal/with/outcome/secrecy/urgency/conditions); the hard no is the genuine
+boundary/limit/consent; the soft conditions (the privacy/the cast/the alone/the cover) are **reported and routed**.
+
+**How:** the `EncounterIntentBuilder.Build(terms)` from the situation terms; `EncounterManager.Check` returns
+`Allowed`/`Unmet`; the `AgentDirectedSelection` pins the pick and routes the unmet.
+
+**State:** the intent is derived from the terms (the first slice, hard-wired to the under-his-nose); the routing exists
+(the `brief.slip-away`); the pick is now unconditional.
+
+### 3.6 `CompletionCheck` — the ending
+
+**Intent:** the night ends when it has ended — the span end/the horizon — and the operator takes the ending.
+
+**Design:** the ending is offered (the basin/the operator's take) or forced at the span end; **no stored progress**.
+
+**How:** `CompletionCheck.Evaluate`; the terminal-basin offer **removed** with the recognizer (the `DramaState.Arcs`
+gone).
+
+**State:** the completion is the timeline end/the take; the offer-from-basin is dead.
+
+---
+
+## 4. The Web
+
+### 4.1 `DramaStepOrchestrator` — the step
+
+**Intent:** one step = one beat: the state → the selection → the director/manager → the contract → the prose → the
+verification → the commit.
+
+**How:** `PlayStepAsync` → the selector/`AgentDirectedSelection` → the plan → the prompt builders → the LLM → the
+verifier → the `StateCommitter` → the journal.
+
+**State:** works; the agent-directed path has the intent/the routing/the pin.
+
+### 4.2 The prompt builders — the prose
+
+**Intent:** each render is a character's view (the scene: the room's view), under the contract, with the verifier.
+
+**Design:** the scene prompt (the room) and the position prompts (each character); the contract; the style; the
+output format; **the engine's intent in every call**.
+
+**How:** `DramaScenePromptBuilder` (the `SceneTemplate`) / `DramaPromptBuilder.RenderPrompt` (the `RendererTemplate`);
+the sections; the budgets.
+
+**State:** the intent block is added to both; the render pipeline works.
+
+### 4.3 The panel / the inspector
+
+**Intent:** the operator can see why a beat was chosen — the director's proposals, the manager's intent/the unmet, the
+pick.
+
+**How:** the `DirectorPanelView`/the `DirectorPanel.razor` (the proposals/the chosen/the verdict/the intent/the unmet).
+
+**State:** the intent/the unmet fields exist; the running build's journal doesn't carry the intent yet.
+
+### 4.4 The editors
+
+**Intent:** the content is authorable in the UI.
+
+**How:** the `DramaKindDescriptors`/the purpose-built editors/the CEL plain language.
+
+**State:** the ArcRecognizer kind removed.
+
+---
+
+## 5. The SessionHarness
+
+**Intent:** prove the night headless (the A-44) — no LLM, the planned facts committed.
+
+**How:** the `HeadlessSimulator`/the `DramaRunner` — the same selector/the state/the completion, with the facts.
+
+**State:** builds; the arc removal touched it.
+
+---
+
+## 6. What is right and what is wrong (the honest audit)
+
+**Right:** the state/the journal/the facts/the CEL; the prompt view/the contract/the verifier; the director/the
+policies/the manager; the intent doc.
+
+**Wrong (the bugs):**
+1. the **envelope zeroing** the salience (the warm-up acts can't be drawn);
+2. the **coherence passes** applying to a pin (the pick lost) — now bypassed;
+3. the **intent not journaled** (the panel can't show it);
+4. the **situation terms not the input** (the manager builds the under-his-nose inline);
+5. the **tests** still carrying the removed arcs;
+6. the **situations/themes** still mixed (the legacy theme families).
+
+**The order to fix:** 1 (the envelope floor) → 3 (the intent journal) → 4 (the terms input) → 5 (the tests) → 6 (the
+content).

@@ -8,7 +8,7 @@ using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 namespace DreamGenClone.Domain.RolePlay.Drama.Rendering;
 
 /// <summary>One other agent at the view's location (ARCHITECTURE-V2 section 12.2 "present agents").</summary>
-public sealed record PresentAgent(string AgentId, string DisplayName, string Role);
+public sealed record PresentAgent(string AgentId, string DisplayName, string Role, bool BodyExposed = false);
 
 /// <summary>
 /// ARCHITECTURE-V2 section 12.2 "self frame": the part of an agent's own state a view carries — needs, affect,
@@ -35,7 +35,12 @@ public sealed record ActorFrame(
     /// view so the SELF prompt can state who the character is instead of only the numbers that were sampled from it.
     /// Empty only for a caller that builds a view without a genesis seed (unit tests).
     /// </summary>
-    IReadOnlyList<string> Preset);
+    IReadOnlyList<string> Preset,
+    /// <summary>
+    /// D-135 section 3.5: what this character is wearing right now, folded from the session's garment facts (empty when
+    /// the state records no garment — a documented absence, so the prompt writes no clothing line and invents none).
+    /// </summary>
+    IReadOnlyList<WornGarment>? Wardrobe = null);
 
 /// <summary>One relevant belief of the view's holder (DATA-MODEL 4.3 <c>Belief</c>).</summary>
 public sealed record BeliefView(
@@ -166,6 +171,11 @@ public static class ViewBuilder
         var covertActors = CovertActors(request);
         var noticedObservers = NoticedObservers(request.Noticing);
 
+        // D-135 section 3.5: the wardrobe each character is wearing as this step's render begins. It folds the committed
+        // facts (this step's garment facts do not exist until its prose is extracted), so the prompt can never be told
+        // about clothing the state has not recorded.
+        var wardrobe = WardrobeStateFold.Build(request.State.Facts, request.Setup);
+
         var anchorStep = request.State.StepIndex;
         var anchorClock = request.State.Clock.Minute;
         foreach (var fact in request.StepFacts)
@@ -230,7 +240,8 @@ public static class ViewBuilder
                 castNames,
                 factHints,
                 concealment,
-                beatIndex));
+                beatIndex,
+                wardrobe));
         }
 
         return views;
@@ -247,7 +258,8 @@ public static class ViewBuilder
         IReadOnlyDictionary<string, string> castNames,
         IReadOnlyDictionary<string, string> factHints,
         ConcealmentState concealment,
-        int beatIndex)
+        int beatIndex,
+        IReadOnlyDictionary<string, CharacterWardrobe> wardrobe)
     {
         var history = new List<ViewSegment>();
         int? lastStep = null;
@@ -329,7 +341,16 @@ public static class ViewBuilder
             }
 
             scenePresent.Add(pair.Key);
-            present.Add(new PresentAgent(pair.Value.AgentId, pair.Value.DisplayName, pair.Value.Role));
+            present.Add(new PresentAgent(
+                pair.Value.AgentId,
+                pair.Value.DisplayName,
+                pair.Value.Role,
+                // D-172: the body is the perception's business. An agent's genitals are known to the viewer only
+                // when the recorded wardrobe exposes them (the man's cock out, the woman's cunt bare); a clothed
+                // body stays out of another character's BODIES until the scene shows it.
+                BodyExposed: WardrobeExposure.BodyExposed(
+                    WardrobeStateFold.For(wardrobe, pair.Value.AgentId),
+                    string.Equals(pair.Value.Role, "wife", StringComparison.Ordinal))));
         }
 
         var beliefs = new List<BeliefView>();
@@ -374,7 +395,8 @@ public static class ViewBuilder
             new List<string>(agent.Attractions),
             new List<string>(agent.TraitTags),
             intentions,
-            PresetLines(request, agent.AgentId));
+            PresetLines(request, agent.AgentId),
+            WardrobeStateFold.For(wardrobe, agent.AgentId).Articles);
 
         return new ActorView(
             agent.AgentId,

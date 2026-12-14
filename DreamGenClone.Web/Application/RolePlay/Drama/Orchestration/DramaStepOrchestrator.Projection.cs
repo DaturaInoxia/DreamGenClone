@@ -246,14 +246,14 @@ public sealed partial class DramaStepOrchestrator
             step.StepIndex,
             step.Kind,
             renders,
-            prose?.Close,
+            prose?.Summary,
             // The plan's recorded place is authoritative (ARCHITECTURE-V2 section 16.1 rule 1): the drain never derives a
             // place from live state. A pre-amendment row has none and the projector only uses the place as metadata.
             plan.SceneLocationId,
             initiator,
             InputKind(ParseRetryRequest(session.SessionId, step.InputJson)),
             displayNames,
-            FindCloseCallId(calls, step.StepId));
+            FindSummaryCallId(calls, step.StepId));
     }
 
     /// <summary>
@@ -302,8 +302,8 @@ public sealed partial class DramaStepOrchestrator
         return null;
     }
 
-    /// <summary>The journaled close call of a step, or null when the step had no close (a time skip).</summary>
-    private static string? FindCloseCallId(IReadOnlyList<DramaLlmCallRecord> calls, string stepId)
+    /// <summary>The journaled close call of a step, or null when the step had no summary (a time skip or a failed call).</summary>
+    private static string? FindSummaryCallId(IReadOnlyList<DramaLlmCallRecord> calls, string stepId)
     {
         foreach (var call in calls)
         {

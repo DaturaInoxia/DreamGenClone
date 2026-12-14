@@ -6,7 +6,7 @@ title: The front is intact
 ---
 
 ## Description
-The wife is composed and ordinary in front of her husband — serving, laughing, talking about something else — and the secret is still hers. `a` is the wife, `b` the other man who shares it, `how` the composure she put back on.
+The wife is composed and ordinary in front of her husband â€” serving, laughing, talking about something else â€” and the secret is still hers. `a` is the wife, `b` the other man who shares it, `how` the composure she put back on.
 
 ## Source
 - legacy: RPThemes#infidelity-public-facade-v4 (the legacy Public Facade definition: present-and-unaware husband, adjacent space or concealed in plain sight, exhibitionist display, composed facade)

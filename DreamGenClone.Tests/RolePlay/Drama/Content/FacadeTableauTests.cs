@@ -272,8 +272,7 @@ public sealed class FacadeTableauTests
             setup.Locations,
             new SceneSelectionContext(IsOpen: false, PairTogether: false, GapActive: false),
             Affair: null,
-            Themes: themes,
-            Arcs: null));
+            Themes: themes));
     }
 
     private static AgentRuntime Located(AgentRuntime agent, params (string Path, decimal Value)[] dimensions)

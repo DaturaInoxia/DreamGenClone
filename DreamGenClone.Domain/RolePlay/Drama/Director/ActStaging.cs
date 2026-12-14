@@ -1,4 +1,5 @@
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+using DreamGenClone.Domain.RolePlay.Drama.State;
 
 namespace DreamGenClone.Domain.RolePlay.Drama.Director;
 
@@ -42,6 +43,18 @@ public static class ActStaging
             ["undressed"] = "Both of them are out of their clothes.",
         };
 
+    /// <summary>The place's undress cap, from its authored limit (<c>none</c>/<c>partial</c>/<c>full</c>).</summary>
+    public static int CapOf(string undressLimit) => undressLimit switch
+    {
+        "none" => 0,
+        "partial" => 2,
+        "full" => 3,
+        _ => throw new DramaConfigurationException(
+            "DRAMA-CFG-002",
+            $"ActStaging: unknown undress limit '{undressLimit}'. The place affordance is authored as none, partial or "
+            + "full; a different value is a configuration error, not a default."),
+    };
+
     /// <summary>The act family a storylet belongs to, or null when it is not an act in a finish-bearing family.</summary>
     public static string? FamilyOf(Storylet storylet) => FinishMoveSelector.ActFamilyOf(ActRungs.CodeOf(storylet));
 
@@ -64,7 +77,10 @@ public static class ActStaging
         Storylet storylet,
         IReadOnlyList<string>? placeSurfaces,
         string undressLimit,
-        string? registerKind)
+        string? registerKind,
+        CharacterWardrobe? him = null,
+        CharacterWardrobe? her = null,
+        string? entryId = null)
     {
         ArgumentNullException.ThrowIfNull(storylet);
 
@@ -73,24 +89,104 @@ public static class ActStaging
             return null;
         }
 
+        var code = ActRungs.CodeOf(storylet);
+
+        // FINISH/UNDRESS GAP (2026-12-03, session b820505c step 21): the undress act is the one warm-up that changes
+        // the wardrobe, and it had no staging line and no declared transition — the page taking her lace off was then a
+        // wardrobe regression. It gets an explicit staging and a removal assertion for every garment still on her.
+        if (string.Equals(code, "2b", StringComparison.Ordinal))
+        {
+            var cap = CapOf(undressLimit);
+            if (cap < 2)
+            {
+                return null;
+            }
+
+            var undress = StagingGarments.ForHerUndress(her);
+            return new StagingChoice(
+                "Standing",
+                "her",
+                "standing, undressing for him",
+                "undressed",
+                "She undresses for him: the garment comes off and she does not cover herself after.",
+                undress,
+                StagingGarments.Clause(undress));
+        }
+
         var family = FamilyOf(storylet);
         if (family is null)
         {
             return null;
         }
 
+        // D-293 (2026-12-10, session b7ed8b7b step 18): when a position names the CODES it is honest for, the family
+        // alone is not enough. The oral family is three different contacts (5a him on her, 5b her on him, 6a mutual);
+        // staging 6a in a one-way position was a contract contradiction the writer could not satisfy.
         var candidates = FrameBands.Positions
             .Where(rule => rule.HostedActs.Contains(family, StringComparer.Ordinal)
-                && FrameBands.HasAny(surfaces, rule.Surfaces))
+                && FrameBands.HasAny(surfaces, rule.Surfaces)
+                && (rule.HostedCodes is null
+                    || (code is not null && rule.HostedCodes.Contains(code, StringComparer.Ordinal))))
             .ToList();
         if (candidates.Count == 0)
         {
             return null;
         }
 
-        var position = Choose(candidates, registerKind);
-        var (exposure, step) = ReadingOf(ActRungs.CodeOf(storylet), family, undressLimit);
-        return new StagingChoice(position.Key, position.Control, position.Hint, exposure, step);
+        // D-192 (operator, 2026-12-05, session abb4649d step 25): the act's IDENTITY names the position. The lap act
+        // must be a lap (Seated Lap / Cowgirl), not "on her back beneath him" - the writer was told to ride him in his
+        // lap and then told the staging was on her back, so the two clauses contradicted. The act's own id carries the
+        // word; derive the position from it before falling back to the register/order.
+        //
+        // D-243 (2026-12-08, session 2f921cd8 step 10): the same defect where the ID does not carry the word but the
+        // act's own MECHANICS do. `act.grind.her` says "keeping her over him; she is over him" in its body, and the
+        // fallback staged it "on her back beneath him" - the writer followed the act (her on top) and the verifier
+        // failed the staging; the repair then oscillated between the two contradictory clauses for three attempts.
+        // When the act's body says she is over him, the top positions are the honest staging.
+        var overHim = storylet.Mechanics?.Body?.Contains("over him", StringComparison.OrdinalIgnoreCase) == true;
+        // D-250 (2026-12-08, session 090d789d step 10): the same rule for the STANDING acts. `act.grind.through-cloth`
+        // says "his hands on her hips, holding her in to him ... her hips pushed into his" - a standing clothed grind -
+        // and the fallback staged it "on her back beneath him ... the fall onto the bed" in a facade scene whose mustNot
+        // forbids leaving the shared space. The writer resolved the contradiction by finding a bed in the potting shed.
+        var standing = storylet.Mechanics?.Body?.Contains("pushed into his", StringComparison.OrdinalIgnoreCase) == true;
+        // D-285 (2026-12-09, session a3290526 step 9): the manual act's body names a SECOND position ("on her back or
+        // braced against him"). The chooser only saw the first, staged her on her back, and the writer's bench version
+        // (she sits braced, he kneels in front) then failed the hard Staged: clause for three attempts. When the body
+        // names the braced variant and the place has a bench, that is the act's own position.
+        var braced = storylet.Mechanics?.Body?.Contains("braced against him", StringComparison.OrdinalIgnoreCase) == true;
+        var position = ChooseForAct(candidates, entryId, code, registerKind, overHim, standing, braced);
+        var (exposure, step) = ReadingOf(code, family, undressLimit);
+        if (exposure is null)
+        {
+            // 2026-12-02 (the b27823f8 read): the place cannot allow the contact this act is. A staging line that
+            // said "the cloth stays" on a bare-rung act put two contradictory instructions in one contract, and the
+            // writer obeyed each of them on different beats. No staging line is better than a lie.
+            return null;
+        }
+
+        // Q5/A3 (2026-12-03): the exposure stays the act code's; the wardrobe supplies the transition that reaches it,
+        // declared as facts committed with the step. Nothing recorded asserts nothing (D-135 rule 7).
+        var desired = exposure switch
+        {
+            "cloth" => ContactExposure.Cloth,
+            "freed" => ContactExposure.Freed,
+            "bare" => ContactExposure.Bare,
+            "undressed" => ContactExposure.Undressed,
+            _ => throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"ActStaging: unknown exposure '{exposure}'."),
+        };
+        var garments = StagingGarments.For(desired, WardrobeExposure.Of(him, her), him, her);
+
+        return new StagingChoice(
+            position.Key,
+            position.Control,
+            position.Hint,
+            exposure,
+            step,
+            garments,
+            StagingGarments.Clause(garments),
+            ContactNaming(code));
     }
 
     /// <summary>
@@ -99,18 +195,79 @@ public static class ActStaging
     /// cannot disagree about what is happening, only about where and how dressed.
     /// </summary>
     public static string Clause(StagingChoice choice)
+        => string.Join(' ', Clauses(choice));
+
+    /// <summary>
+    /// The staging as SEPARATE must-include clauses, one instruction per clause (2026-12-08, session <c>a68df937</c>
+    /// step 16). The verifier promotes a missed clause that quotes "Staged:" to the HARD <c>Staging</c> class; when the
+    /// whole staging (position + the way into it + control + exposure + the body naming + the stay) was one clause, a
+    /// model that found only the body naming missing quoted the whole clause and the act was refused after three
+    /// repairs even though it had staged the position. The short POSITION clause is the one the hard class judges; the
+    /// transition, the control, the body naming and the stay are ordinary, repairable must-includes. <see cref="Clause"/>
+    /// keeps the joined form for callers that print it as one line.
+    /// </summary>
+    public static IReadOnlyList<string> Clauses(StagingChoice choice)
     {
         ArgumentNullException.ThrowIfNull(choice);
 
-        var text = "Staged: " + choice.Hint + ". " + ControlClause(choice.Control) + " "
-            + ExposureClauses[choice.Exposure];
+        var clauses = new List<string>(8)
+        {
+            "Staged: " + choice.Hint + ".",
+            "Get them into it from where the previous page left them: show the small move that takes them there (the "
+                + "turn, the step, the push) before the act - do not open already in this staging.",
+            ControlClause(choice.Control),
+            ExposureClauses[choice.Exposure],
+        };
+
         if (choice.Step is { Length: > 0 })
         {
-            text += " " + choice.Step;
+            clauses.Add(choice.Step);
         }
 
-        return text + " Stay in that staging for the beat.";
+        if (choice.GarmentClause is { Length: > 0 })
+        {
+            clauses.Add(choice.GarmentClause);
+        }
+
+        // 2026-12-02 (the b27823f8 read): "the drag of her" is not the act. At skin contact the contract names the
+        // bodies, in the pack's own words, or the page reads as rubbing between vague shapes.
+        //
+        // D-179 (2026-12-04, session c8bc01b4 step 18): the negative examples are GONE. The clause listed "a drag, a seam
+        // or a length of him" and the writer echoed the last one back ("her palm round the long heat of him" / "the length
+        // of him") on every attempt — a long anti-example is copied as readily as a positive one, the same echo the
+        // contract's other clauses already measured. What remains is the positive rule: name the bodies, in their words.
+        if (choice.Exposure is "bare" or "undressed")
+        {
+            // D-285 (2026-12-09, session a3290526 step 9): the generic list ("his cock, her pussy, the hand, the mouth")
+            // names organs that are NOT in a manual act, and the writer answered "his fingers found her" - the act was
+            // refused on the body's word three times. The act's own family decides what is touching what; a caller that
+            // did not derive it (a fixture) keeps the generic list.
+            clauses.Add(choice.ContactNaming is { Length: > 0 } naming
+                ? "Name what is touching what, in the body's own words: " + naming + "."
+                : "Name what is touching what: his cock, her pussy, the hand, the mouth — the body's own word for it.");
+        }
+
+        clauses.Add("Stay in that staging for the beat.");
+        return clauses;
     }
+
+    /// <summary>
+    /// D-285 (2026-12-09): the body's own words for the act's contact, from its own intimacy code. The clause exists to
+    /// stop "the drag of her" readings; a list that names his cock in a fingering act invites the wrong picture instead.
+    /// </summary>
+    internal static string? ContactNaming(string? code) => code switch
+    {
+        "3a" => "her hand and her fingers, his cock",
+        "3b" => "his hand and his fingers, her pussy, her clit",
+        "3c" => "his hand and her hand, his cock and her pussy",
+        "5a" => "his mouth and his tongue, her pussy, her clit",
+        "5b" => "her mouth, his cock",
+        "6a" => "his mouth and her mouth, his cock and her pussy",
+        "1g" => "his cock and her pussy, through the cloth",
+        "2e" or "4c" => "his cock against her pussy, bare skin",
+        _ when code is { Length: >= 2 } && code[0] >= '6' && code[0] <= '8' => "his cock, her pussy",
+        _ => null,
+    };
 
     /// <summary>Who sets the rhythm, in the writer's language.</summary>
     public static string ControlClause(string control) => control switch
@@ -143,6 +300,93 @@ public static class ActStaging
         _ => [],
     };
 
+    /// <summary>
+    /// D-192: the act's id names the position when it does. `act.penetrative.lap` -> a lap; `...cowgirl`/`...riding` ->
+    /// the riding positions; `...doggy`/`...behind` -> the rear-entry. Only when the act's id names nothing does the
+    /// register/order fallback run, so the staging can never tell the writer to ride in his lap on her back.
+    /// </summary>
+    private static FrameBands.PositionRule ChooseForAct(
+        IReadOnlyList<FrameBands.PositionRule> candidates,
+        string? entryId,
+        string? code,
+        string? registerKind,
+        bool overHim = false,
+        bool standing = false,
+        bool braced = false)
+    {
+        var id = string.IsNullOrWhiteSpace(entryId) ? (code ?? string.Empty) : entryId;
+        var named = id switch
+        {
+            _ when id.Contains("lap", StringComparison.OrdinalIgnoreCase)
+                => new[] { "Seated Lap", "Cradle", "Cowgirl" },
+            _ when id.Contains("cowgirl", StringComparison.OrdinalIgnoreCase)
+                => new[] { "Cowgirl", "Reverse Cowgirl" },
+            _ when id.Contains("doggy", StringComparison.OrdinalIgnoreCase) || id.Contains("behind", StringComparison.OrdinalIgnoreCase)
+                => new[] { "Doggy Style", "Kneeling Behind", "Standing Rear Entry" },
+            _ when id.Contains("spoon", StringComparison.OrdinalIgnoreCase)
+                => new[] { "Spooning" },
+            _ when id.Contains("missionary", StringComparison.OrdinalIgnoreCase)
+                => new[] { "Missionary" },
+            _ when id.Contains("wall", StringComparison.OrdinalIgnoreCase)
+                => new[] { "Against the Wall", "Standing" },
+            _ => [],
+        };
+        foreach (var key in named)
+        {
+            var hit = candidates.FirstOrDefault(candidate => string.Equals(candidate.Key, key, StringComparison.Ordinal));
+            if (hit is not null)
+            {
+                return hit;
+            }
+        }
+
+        // D-243: the act's own body says she is over him; stage her over him. The id did not carry the word, and the
+        // register/order fallback picked a position the act's mechanics contradict.
+        if (overHim)
+        {
+            foreach (var key in new[] { "Cowgirl", "Seated Lap", "Chair Straddle", "Amazon", "Lotus", "Reverse Cowgirl" })
+            {
+                var hit = candidates.FirstOrDefault(candidate =>
+                    string.Equals(candidate.Key, key, StringComparison.Ordinal));
+                if (hit is not null)
+                {
+                    return hit;
+                }
+            }
+        }
+
+        // D-285: the act's body names the braced bench version ("on her back or braced against him"); stage the bench when
+        // the place has one, instead of the bed version the act also allows.
+        if (braced)
+        {
+            foreach (var key in new[] { "Seated Braced", "Seated Lap", "Chair Straddle", "Missionary" })
+            {
+                var hit = candidates.FirstOrDefault(candidate =>
+                    string.Equals(candidate.Key, key, StringComparison.Ordinal));
+                if (hit is not null)
+                {
+                    return hit;
+                }
+            }
+        }
+
+        // D-250: the act's body says the hips are pushed into his; stage it standing, where the shared space can host it.
+        if (standing)
+        {
+            foreach (var key in new[] { "Standing", "Against the Wall", "Seated Lap", "Chair Straddle" })
+            {
+                var hit = candidates.FirstOrDefault(candidate =>
+                    string.Equals(candidate.Key, key, StringComparison.Ordinal));
+                if (hit is not null)
+                {
+                    return hit;
+                }
+            }
+        }
+
+        return Choose(candidates, registerKind);
+    }
+
     private static FrameBands.PositionRule Choose(
         IReadOnlyList<FrameBands.PositionRule> candidates,
         string? registerKind)
@@ -167,7 +411,7 @@ public static class ActStaging
     /// it. A place that allows nothing below the waist therefore writes a clothed grind even on the bare rung — a
     /// contradiction the caller can see in the clause rather than a default the engine hides.
     /// </summary>
-    private static (string Exposure, string? Step) ReadingOf(string? code, string family, string undressLimit)
+    private static (string? Exposure, string? Step) ReadingOf(string? code, string family, string undressLimit)
     {
         var cap = undressLimit switch
         {
@@ -196,11 +440,18 @@ public static class ActStaging
             _ => family switch
             {
                 "manual" or "oral" => 2,
-                "penetrative" => 3,
+                "penetrative" => 2,
                 "grinding" => 2,
                 _ => 0,
             },
         };
+
+        // The place must allow the contact the act needs. If it does not, there is no honest staging for it: a bare
+        // act staged as "the cloth stays" put two contradictory instructions in one contract (the b27823f8 read).
+        if (floor > cap)
+        {
+            return (null, null);
+        }
 
         var exposure = ExposureOrder[Math.Clamp(floor, 0, cap)];
         // Bare grinding is not the penetration rung that follows it: the clothes come aside, not off, and nobody is
@@ -219,4 +470,12 @@ public sealed record StagingChoice(
     string Control,
     string Hint,
     string Exposure,
-    string? Step);
+    string? Step,
+    IReadOnlyList<GarmentAssertion>? Garments = null,
+    string? GarmentClause = null,
+    /// <summary>
+    /// D-285 (2026-12-09): the body's own words for THIS act's contact (his fingers and her pussy for 3b, his cock and
+    /// her pussy for penetration, ...). Null for a caller that did not derive it (a fixture), which keeps the generic
+    /// list the clause has always printed.
+    /// </summary>
+    string? ContactNaming = null);

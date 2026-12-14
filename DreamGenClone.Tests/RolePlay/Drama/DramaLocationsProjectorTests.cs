@@ -1,4 +1,4 @@
-using DreamGenClone.Domain.RolePlay;
+﻿using DreamGenClone.Domain.RolePlay;
 using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Web.Application.RolePlay;
@@ -18,8 +18,8 @@ namespace DreamGenClone.Tests.RolePlay.Drama;
 public sealed class DramaLocationsProjectorTests
 {
     /// <summary>
-    /// The editors' place list. It must offer exactly what the projection would create — linked nodes plus every
-    /// descendant, in the authored order, by the same ids and labels — but WITHOUT the projection's content checks:
+    /// The editors' place list. It must offer exactly what the projection would create â€” linked nodes plus every
+    /// descendant, in the authored order, by the same ids and labels â€” but WITHOUT the projection's content checks:
     /// an authoring form has to list a place whose prose is not written yet, and it must carry each place's legacy id so
     /// a setup written before the place-id rule still shows which place its opening names.
     /// </summary>
@@ -56,7 +56,7 @@ public sealed class DramaLocationsProjectorTests
                 narrative: "The kitchen is muffled and warm.", voyeur: "From the back hall, the kitchen door is open."),
             Node("node-guest", "Guest Room", dramaId: "guest-room", sort: 2,
                 narrative: "A quiet upstairs bedroom.", voyeur: "From the closet, the bed is in a narrow line of sight.",
-                scenarioLocationId: "loc-guest", privacy: 75),
+                scenarioLocationId: "loc-guest", privacy: 75, encounterRisk: 95),
         };
         var setup = DramaFixtures.Setup() with
         {
@@ -152,7 +152,7 @@ public sealed class DramaLocationsProjectorTests
         var assets = new[]
         {
             Node("node-secret", "Secluded Room", dramaId: "secret", narrative: "A private room.",
-                hints: LocationPathHint.FullySecludedPrivate | LocationPathHint.SafeSecure),
+                hints: LocationPathHint.FullySecludedPrivate | LocationPathHint.SafeSecure, encounterRisk: 80),
         };
 
         var resolved = await DramaLocationsProjector.ProjectAsync(
@@ -290,6 +290,131 @@ public sealed class DramaLocationsProjectorTests
         Assert.Equal(50m, DramaLocationsProjector.PrivacyFromPathHints(null));
     }
 
+    /// <summary>
+    /// D-135 (2026-12-03): the place's garment hints ride on the asset row like the affordances. An authored mask
+    /// projects to <see cref="LocationDefinition.GarmentHints"/>; an absent one stays null (documented absence).
+    /// </summary>
+    [Fact]
+    public void Project_CarriesTheAssetGarmentHints_OntoThePlace()
+    {
+        var scenario = Scenario(
+            Location("loc-tub", "Hot Tub", "node-tub"),
+            Location("loc-living", "Living", "node-living"));
+        var assets = new[]
+        {
+            Node("node-tub", "Hot Tub", dramaId: "hot-tub", sort: 0, scenarioLocationId: "loc-tub",
+                garmentHints: "Swimwear"),
+            Node("node-living", "Living", dramaId: "living-room", sort: 1, scenarioLocationId: "loc-living"),
+        };
+
+        var resolved = DramaLocationsProjector.Project(scenario, DramaFixtures.Setup(), assets);
+
+        Assert.Equal(WardrobeGarmentHint.Swimwear,
+            resolved.Locations.Single(place => place.Id == "hot-tub").GarmentHints);
+        Assert.Null(resolved.Locations.Single(place => place.Id == "living-room").GarmentHints);
+    }
+
+    /// <summary>A hint the vocabulary does not know is a named projection failure, never a silently ignored value.</summary>
+    [Fact]
+    public void Project_WithAnUnknownGarmentHint_FailsByName()
+    {
+        var scenario = Scenario(Location("loc-tub", "Hot Tub", "node-tub"));
+        var assets = new[]
+        {
+            Node("node-tub", "Hot Tub", dramaId: "hot-tub", sort: 0, scenarioLocationId: "loc-tub",
+                garmentHints: "Beachwear"),
+        };
+
+        var error = Assert.Throws<DramaConfigurationException>(
+            () => DramaLocationsProjector.Project(scenario, DramaFixtures.Setup(), assets));
+
+        Assert.Contains("garment hints", error.Message, StringComparison.Ordinal);
+        Assert.Contains("Beachwear", error.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// D-239 (2026-12-08): the room graph rides on the asset row like the affordances. The three columns project onto
+    /// <see cref="LocationDefinition.CoverZones"/>/<see cref="LocationDefinition.Vantages"/>/
+    /// <see cref="LocationDefinition.Sightlines"/>; the ids and vocabulary survive exactly.
+    /// </summary>
+    [Fact]
+    public void Project_CarriesTheAuthoredRoomGraph_OntoThePlace()
+    {
+        var scenario = Scenario(Location("loc-game", "Game Room", "node-game"));
+        var assets = new[]
+        {
+            Node("node-game", "Game Room", dramaId: "game-room", sort: 0, scenarioLocationId: "loc-game",
+                coverJson: """[{"id":"game-room.card-table","label":"the card table","kind":"table","height":"waist","opacity":"opaque","fixed":"fixed","covers":["lap","seated-act"],"position":"by the window","note":"Thirty inches"}]""",
+                vantagesJson: """[{"id":"game-room.card-chair","label":"the chair at the card table","kind":"chair","height":"seated","occupiedBy":["husband"],"facing":"the table","position":"the east wall"}]""",
+                sightlinesJson: """[{"id":"game-room.card-chair->card-table","from":"game-room.card-chair","to":"game-room.card-table","blockedBy":["game-room.card-table"],"state":"partial","reveals":"faces and hands above the table; the lap hidden","note":"Seated eye at three feet"}]"""),
+        };
+
+        var resolved = DramaLocationsProjector.Project(scenario, DramaFixtures.Setup(), assets);
+        var place = resolved.Locations.Single(location => location.Id == "game-room");
+
+        var zone = Assert.Single(place.CoverZones!);
+        Assert.Equal("game-room.card-table", zone.Id);
+        Assert.Equal(["lap", "seated-act"], zone.Covers);
+        var vantage = Assert.Single(place.Vantages!);
+        Assert.Equal(["husband"], vantage.OccupiedBy);
+        var sightline = Assert.Single(place.Sightlines!);
+        Assert.Equal("partial", sightline.State);
+        Assert.Equal(["game-room.card-table"], sightline.BlockedBy);
+    }
+
+    /// <summary>A half-authored graph (cover without vantages/sightlines) is a named projection failure, never a guess.</summary>
+    [Fact]
+    public void Project_WithHalfARoomGraph_FailsByName()
+    {
+        var scenario = Scenario(Location("loc-game", "Game Room", "node-game"));
+        var assets = new[]
+        {
+            Node("node-game", "Game Room", dramaId: "game-room", sort: 0, scenarioLocationId: "loc-game",
+                coverJson: """[{"id":"game-room.card-table","label":"the card table","kind":"table","height":"waist","opacity":"opaque","fixed":"fixed","covers":["lap"],"position":"by the window"}]"""),
+        };
+
+        var error = Assert.Throws<DramaConfigurationException>(
+            () => DramaLocationsProjector.Project(scenario, DramaFixtures.Setup(), assets));
+
+        Assert.Contains("three parts", error.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>D-263: the risk is carried onto the place with its authored reason.</summary>
+    [Fact]
+    public void Project_CarriesTheEncounterRisk_OntoThePlace()
+    {
+        var scenario = Scenario(Location("loc-den", "Den", "node-den"));
+        var assets = new[]
+        {
+            Node("node-den", "Den", dramaId: "den", sort: 0, scenarioLocationId: "loc-den",
+                privacy: 80, ownerRole: "other", encounterRisk: 20,
+                riskNote: "his own room; she could be talking to him"),
+        };
+
+        var resolved = DramaLocationsProjector.Project(scenario, DramaFixtures.Setup(), assets);
+        var place = resolved.Locations.Single(location => location.Id == "den");
+
+        Assert.Equal(20m, place.EncounterRisk);
+        Assert.Equal("his own room; she could be talking to him", place.RiskNote);
+    }
+
+    /// <summary>A private place that authors no risk is a named projection failure â€” never ranked as harmless.</summary>
+    [Fact]
+    public void Project_WithAPrivatePlaceAndNoEncounterRisk_FailsByName()
+    {
+        var scenario = Scenario(Location("loc-den", "Den", "node-den"));
+        var assets = new[]
+        {
+            Node("node-den", "Den", dramaId: "den", sort: 0, scenarioLocationId: "loc-den",
+                privacy: 80, ownerRole: "other"),
+        };
+
+        var error = Assert.Throws<DramaConfigurationException>(
+            () => DramaLocationsProjector.Project(scenario, DramaFixtures.Setup(), assets));
+
+        Assert.Contains("encounterRisk", error.Message, StringComparison.Ordinal);
+    }
+
     private static Scenario Scenario(params DreamGenClone.Web.Domain.Scenarios.Location[] locations) => new()
     {
         Id = "party",
@@ -327,7 +452,15 @@ public sealed class DramaLocationsProjectorTests
         string? sound = "carries",
         bool? walkIn = true,
         string? opportunity = "brief",
-        string? ownerRole = "shared") => new()
+        string? ownerRole = "shared",
+        string? garmentHints = null,
+        // D-239 (2026-12-08): the authored room graph (cover zones, vantages, sightlines). All three or none.
+        string? coverJson = null,
+        string? vantagesJson = null,
+        string? sightlinesJson = null,
+        // D-263 (2026-12-08): the encounter risk (the cost of the pair being found here). Required for a private place.
+        int? encounterRisk = null,
+        string? riskNote = null) => new()
     {
         Id = id,
         Name = name,
@@ -346,6 +479,12 @@ public sealed class DramaLocationsProjectorTests
         DramaWalkIn = walkIn,
         DramaOpportunity = opportunity,
         DramaOwnerRole = ownerRole,
+        DramaGarmentHints = garmentHints,
+        DramaCoverJson = coverJson,
+        DramaVantagesJson = vantagesJson,
+        DramaSightlinesJson = sightlinesJson,
+        DramaEncounterRisk = encounterRisk,
+        DramaRiskNote = riskNote,
         LocationNodeKind = parent is null ? LocationNodeKind.Location : LocationNodeKind.SubSpace,
         NarrativeDescription = narrative,
         VoyeurNarrativeDescription = voyeur,

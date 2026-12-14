@@ -54,6 +54,16 @@ public static class SceneBriefBuilder
                 + "every beat (D-142 spec v2 §2) and the brief has no fallback for it.");
         }
 
+        // D-368: the encounter's budget and kind are one pair. A frame that supplies only one is not a resolved
+        // encounter frame; failing here is the explicit diagnostic, never a silent per-beat substitution.
+        if ((frame.EncounterActBudget is null) != (frame.EncounterSituation is null))
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"SceneFrame for place '{frame.Place.Id}' supplies only one of EncounterActBudget/EncounterSituation. "
+                + "The open encounter's budget and kind are resolved together.");
+        }
+
         var place = frame.Place;
         var environment = frame.Environment;
         var pacing = frame.Pacing;
@@ -83,12 +93,28 @@ public static class SceneBriefBuilder
         var (budgetMin, budgetMax) = pacing.TargetBeats.Min > ceiling
             ? (1, ceiling)
             : (pacing.TargetBeats.Min, Math.Min(pacing.TargetBeats.Max, ceiling));
-        var beatsRemaining = budgetMax - frame.BeatsCommittedInScene;
+        // D-245: the ACT budget counts the pair's acts, not every committed beat. A world frame or an observer watch in
+        // the same scene must not spend the encounter's printed budget (session 2f921cd8: the last-guest frame took the
+        // second act beat, the brief printed 0 left, and the observer watch filled the beat the pair's act had lost).
+        var actBeats = frame.ActBeatsInScene ?? frame.BeatsCommittedInScene;
+        // D-245 counts the pair's ACT beats against the scene's budget. D-368 uses the same ENCOUNTER budget the selector
+        // uses, not the interrupting beat's place/window budget (session 668beaf9 step 16: the world beat in the
+        // living-room printed budgetMax 2 / beats-left 1 while the den's open encounter was at 8).
+        var beatsBudget = frame.EncounterActBudget ?? budgetMax;
+        var beatsRemaining = beatsBudget - actBeats;
         if (beatsRemaining < 0)
         {
             // The scene has outlived its printed budget. It is REPORTED (0 beats left) and nothing is closed on it
             // (SCENE-FRAMING §D.13); this is a display floor, not a fallback for a missing value.
             beatsRemaining = 0;
+        }
+
+        // The printed scene budget is the same encounter budget: with D-368 active the prompt must not say "beat 1 of up
+        // to 2" beside "7 beats left". A fixture/standalone frame has no override and keeps the pacing reading.
+        if (frame.EncounterActBudget is not null)
+        {
+            budgetMax = beatsBudget;
+            budgetMin = Math.Min(budgetMin, beatsBudget);
         }
 
         var beatNumber = frame.BeatsCommittedInScene + 1;
@@ -101,7 +127,9 @@ public static class SceneBriefBuilder
         var coverLift = FrameBands.LiftOf(coverKind);
         var concealmentBand = frame.ConcealmentReading is { } concealmentReading
             ? FrameBands.Concealment(concealmentReading)
-            : (frame.PairConcealed ? FrameBands.BandOf(coverLift) : ConcealmentBand.Exposed);
+            : frame.PairAlone
+                ? ConcealmentBand.Hidden
+                : (frame.PairConcealed ? FrameBands.BandOf(coverLift) : ConcealmentBand.Exposed);
         var limit = FrameBands.Lift(placeLimit, FrameBands.LiftOf(concealmentBand));
         // S3: audibility is the dyad's noise floored by the place's sound (a loud room hides sound) when noise exists;
         // the S2 sound-plus-heat reading is the fallback when the dimension is absent.
@@ -113,6 +141,36 @@ public static class SceneBriefBuilder
         // sightline even when its door can open - the door is the interruption reading, not the exposure one.
         var plainSight = place.Privacy <= 33m;
         var exposure = Exposure(plainSight, concealmentBand, limit);
+        // D-239 (2026-12-08): the room's own facade geometry. When the scene kind is facade and the picked act has a
+        // cover zone that hides its contact from a vantage the husband occupies, the pair are not in PLAIN sight: the
+        // exposure reading drops from seen to glimpsed. The room describes; it never chooses the beat or refuses one.
+        // A warm-up rung has no finish family but is still a contact act, so it reads as "warm-up" rather than as no act.
+        var facadeFamily = frame.Selected is { } picked
+            ? ActStaging.FamilyOf(picked.Payload)
+              ?? (ActRungs.CodeOf(picked.Payload) is null ? null : "warm-up")
+            : null;
+        // D-242 (2026-12-08, operator's facade brainstorm): A FINISH IN A FACADE is hidden by the cover of the act it
+        // ends, so the finish reads the open act's family (the manual/oral/penetrative act in progress) rather than its
+        // own null. The finish can then be glimpsed (and the verifier's facade sightline can judge it) when the cover
+        // fits the act - the brainstorm's "a finish is rare, not restricted" (the mouth under the blanket, the bar wall).
+        if (facadeFamily is null
+            && frame.Selected is { } finish
+            && finish.Payload.Tags.Contains("finish", StringComparer.Ordinal))
+        {
+            facadeFamily = OpenActFamily(frame);
+        }
+        // The verifier's facade check only applies to a CONTACT beat: an approach inside a facade scene is not a facade
+        // act and needs no cover.
+        var contactAct = frame.Selected is { } beat
+            && (ActRungs.CodeOf(beat.Payload) is not null
+                || beat.Payload.Tags.Contains("finish", StringComparer.Ordinal));
+        var facadeSightline = frame.Situation?.Kind == ActSituationKind.Facade && facadeFamily is not null
+            ? RoomGraph.ReadFacade(place, DramaRoles.Husband, facadeFamily)
+            : null;
+        if (facadeSightline is not null && exposure == ExposureBand.Seen)
+        {
+            exposure = ExposureBand.Glimpsed;
+        }
         var interruption = Interruption(traffic, place.WalkIn is true, audibility, concealmentBand, frame.BeatsCommittedInScene, budgetMax, frame.MaritalRoomRisk);
         var urgency = Urgency(opportunity, traffic, discretion, frame.BeatsCommittedInScene, pacing.TargetBeats.Max);
         var (windowMove, coverEvent) = Movers(frame.Facts, frame.PrincipalAgentIds, frame.HasOpenScene, frame.SceneOpenedAtStepIndex);
@@ -201,7 +259,52 @@ public static class SceneBriefBuilder
             AftermathNote(frame),
             // 2026-12-02 (THE STAGING IS DATA): the place's authored surfaces, so an act beat's staging can pick a
             // position the room can host instead of one the writer invents.
-            place.Surfaces);
+            place.Surfaces,
+            // D-239: the room's facade sightline for this beat (null when the kind is not facade or the room hides nothing).
+            facadeSightline,
+            // D-239: whether the picked beat is a contact act, so the verifier does not demand cover for an approach.
+            contactAct,
+            // D-251: the plan's place label, so the page is bound to this place.
+            place.Label,
+            // D-368: the open encounter's resolved budget and kind, so a world beat cannot re-derive either.
+            frame.EncounterActBudget,
+            frame.EncounterSituation);
+    }
+
+    /// <summary>
+    /// D-242 (2026-12-08): the family of the act in progress, read from the newest <c>intimacy-step</c> code in the
+    /// frame's facts. A finish in a facade reads this because a finish has no family of its own; the cover must hide the
+    /// act it ends for the finish to be a plausible facade beat.
+    /// </summary>
+    private static string? OpenActFamily(SceneFrame frame)
+    {
+        ArgumentNullException.ThrowIfNull(frame);
+        if (frame.Facts is not { } facts)
+        {
+            return null;
+        }
+
+        string? code = null;
+        foreach (var fact in facts)
+        {
+            if (string.Equals(fact.FactTypeId, "intimacy-step", StringComparison.Ordinal)
+                && fact.Args.TryGetValue("code", out var value)
+                && value is string text
+                && text.Length > 0)
+            {
+                code = text;
+            }
+        }
+
+        return code?[0] switch
+        {
+            '1' or '2' => "warm-up",
+            '3' => "manual",
+            '4' => "grinding",
+            '5' or '6' => "oral",
+            '8' => "penetrative",
+            _ => null,
+        };
     }
 
     /// <summary>

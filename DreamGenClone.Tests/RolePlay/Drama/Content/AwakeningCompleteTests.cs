@@ -384,7 +384,6 @@ public sealed class AwakeningCompleteTests
             journaled,
             last.State.StepIndex,
             last.State.Clock.Minute,
-            last.State.Arcs,
             last.State.Completion,
             []);
         Assert.Equal(StateHasher.Compute(last.State), StateHasher.Compute(resumed));
@@ -1189,7 +1188,6 @@ public sealed class AwakeningCompleteTests
             new StateDelta(updates, [], [], [], [], []),
             state.StepIndex + 1,
             state.Clock.Minute,
-            state.Arcs,
             state.Completion,
             []);
     }

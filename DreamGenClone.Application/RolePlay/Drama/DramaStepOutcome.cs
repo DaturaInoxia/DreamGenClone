@@ -28,13 +28,23 @@ public sealed record DramaStepRequest(
     /// the existing preference rule at the moment the ending is taken) and the session becomes <c>Completed</c>. It is
     /// never set by auto-play: a terminal basin only OFFERS the ending, and the span end is the only forced closing.
     /// </summary>
-    bool EndSession = false)
+    bool EndSession = false,
+    /// <summary>
+    /// D-168 (2026-12-03): run the AGENT DIRECTOR for this step instead of the selector's global argmax. Off by default;
+    /// the harness enables it for the intent-based probe until the director is proven and the UI turns it on.
+    /// </summary>
+    bool AgentDirected = false)
 {
     /// <summary>The plain Continue request: no operator input and no forced storylet.</summary>
-    public static DramaStepRequest Continue(string sessionId, DramaGranularity? granularity = null)
+    public static DramaStepRequest Continue(string sessionId, DramaGranularity? granularity = null, bool agentDirected = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
-        return new DramaStepRequest(sessionId, new SortedDictionary<string, string>(StringComparer.Ordinal), null, granularity);
+        return new DramaStepRequest(
+            sessionId,
+            new SortedDictionary<string, string>(StringComparer.Ordinal),
+            null,
+            granularity,
+            AgentDirected: agentDirected);
     }
 
     /// <summary>
@@ -109,11 +119,11 @@ public sealed record DramaAutoPlayResult(
 
 /// <summary>
 /// B-170 DATA-MODEL 9.4 / T-S2-41: the projection stage's input — the reader-facing material of one committed step.
-/// <see cref="Renders"/> are the accepted position records (all channels), <see cref="CloseText"/> is the reader close
-/// (null on a step with no moment), and the names come from the plan so the projector can write the turn's trigger
-/// source and initiator without re-reading the journal. <see cref="AgentDisplayNames"/> is the cast's display name per
-/// agent id, and <see cref="CloseCallId"/> is the journaled close call (null when there is no close) so the projected
-/// rows carry the model that produced them.
+/// <see cref="Renders"/> are the accepted position records (all channels), <see cref="SummaryText"/> is the step's recap
+/// (null when the optional close call failed or the step has no summary), and the names come from the plan so the
+/// projector can write the turn's trigger source and initiator without re-reading the journal.
+/// <see cref="AgentDisplayNames"/> is the cast's display name per agent id, and <see cref="SummaryCallId"/> is the
+/// journaled close call (null when there is no summary) so the projected rows carry the model that produced them.
 /// </summary>
 public sealed record DramaProjectionRequest(
     string SessionId,
@@ -121,12 +131,12 @@ public sealed record DramaProjectionRequest(
     int StepIndex,
     DramaStepKind Kind,
     IReadOnlyList<RenderRecord> Renders,
-    string? CloseText,
+    string? SummaryText,
     string SceneLocationId,
     string InitiatorDisplayName,
     string TriggerSource,
     IReadOnlyDictionary<string, string> AgentDisplayNames,
-    string? CloseCallId);
+    string? SummaryCallId);
 
 /// <summary>
 /// The projector's answer. A failure is a value (never an exception) so the orchestrator can retry it and emit
@@ -175,4 +185,18 @@ public sealed record DramaProjectionPolicy(
 
     /// <summary>The wall-clock bound on one whole catch-up drain (however many steps are pending).</summary>
     public TimeSpan DrainTimeout => TimeSpan.FromSeconds(DrainTimeoutSeconds);
+}
+
+/// <summary>
+/// D-192 (2026-12-05): the close call writes the step's SUMMARY, so it is optional by design. A summary that fails or
+/// times out never fails the step; the step commits without one, and the failure is journaled as a
+/// <c>SummaryFailed</c> event. <see cref="TimeoutSeconds"/> bounds one call so a hung model cannot stall a beat.
+/// </summary>
+public sealed record DramaClosePolicy(double TimeoutSeconds = 45)
+{
+    /// <summary>The production policy: one close call, bounded at 45 seconds.</summary>
+    public static DramaClosePolicy Default { get; } = new();
+
+    /// <summary>The wall-clock bound on the close call.</summary>
+    public TimeSpan Timeout => TimeSpan.FromSeconds(TimeoutSeconds);
 }

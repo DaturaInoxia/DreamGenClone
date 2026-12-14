@@ -376,6 +376,21 @@
                                     }
                                 </select>
                             </div>
+                            <div class="col-sm-6">
+                                <label class="form-label small fw-semibold" for="drama-garments">Garment hints</label>
+                                <select id="drama-garments" class="form-select form-select-sm mb-1" @bind="_dramaGarmentHints">
+                                    <option value="">Not authored</option>
+                                    @foreach (var value in GarmentHintValues)
+                                    {
+                                        <option value="@value">@value</option>
+                                    }
+                                </select>
+                                <div class="form-text">
+                                    The wardrobe this place calls for (a hot tub: Swimwear; a bedroom: Sleepwear). It ranks the
+                                    character's garments when the outfit is resolved and re-resolves the outfit when someone
+                                    arrives here not matching it (D-135).
+                                </div>
+                            </div>
                         </div>
                         <button class="btn btn-sm btn-outline-primary" @onclick="SaveDramaAsync" disabled="@_busy">
                             Save Drama metadata
@@ -430,6 +445,7 @@
     private string? _dramaWalkIn;
     private string? _dramaOpportunity;
     private string? _dramaOwnerRole;
+    private string? _dramaGarmentHints;
 
     // The picker vocabularies come from the Domain enums the projection validates against (FrameBands' bands are
     // case-insensitive enum names, lowercase in the payload); the owner vocabulary is AffairPlacement's.
@@ -440,6 +456,11 @@
     private static readonly string[] OpportunityBandValues =
         Enum.GetNames<OpportunityBand>().Select(n => n.ToLowerInvariant()).ToArray();
     private static readonly string[] OwnerRoleValues = ["husband-wife", "other", "shared", "none"];
+    /// <summary>D-135: the per-place garment expectations, from the one fixed hint vocabulary (no second list).</summary>
+    private static readonly string[] GarmentHintValues =
+        Enum.GetNames<DreamGenClone.Domain.RolePlay.WardrobeGarmentHint>()
+            .Where(name => !string.Equals(name, nameof(DreamGenClone.Domain.RolePlay.WardrobeGarmentHint.None), StringComparison.Ordinal))
+            .ToArray();
 
     // B-169 vantages (flag-gated).
     private bool _vantagePickerEnabled;
@@ -505,6 +526,7 @@
             };
             _dramaOpportunity = _asset.DramaOpportunity;
             _dramaOwnerRole = _asset.DramaOwnerRole;
+            _dramaGarmentHints = _asset.DramaGarmentHints;
 
             _parent = string.IsNullOrWhiteSpace(_asset.ParentAssetId)
                 ? null
@@ -636,7 +658,8 @@
                 string.IsNullOrWhiteSpace(_dramaSound) ? null : _dramaSound.Trim(),
                 string.IsNullOrWhiteSpace(_dramaWalkIn) ? null : _dramaWalkIn == "yes",
                 string.IsNullOrWhiteSpace(_dramaOpportunity) ? null : _dramaOpportunity.Trim(),
-                string.IsNullOrWhiteSpace(_dramaOwnerRole) ? null : _dramaOwnerRole.Trim());
+                string.IsNullOrWhiteSpace(_dramaOwnerRole) ? null : _dramaOwnerRole.Trim(),
+                string.IsNullOrWhiteSpace(_dramaGarmentHints) ? null : _dramaGarmentHints.Trim());
             _dramaStatus = "Drama metadata saved. The next Drama session will project it.";
             await LoadAsync();
         }

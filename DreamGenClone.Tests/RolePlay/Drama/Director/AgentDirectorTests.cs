@@ -1,0 +1,449 @@
+using DreamGenClone.Domain.RolePlay.Drama.Catalog;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+using DreamGenClone.Domain.RolePlay.Drama.Director;
+using DreamGenClone.Domain.RolePlay.Drama.State;
+using DreamGenClone.Infrastructure.RolePlay.Drama.Catalog;
+using DreamGenClone.Tests.Architecture;
+
+namespace DreamGenClone.Tests.RolePlay.Drama.Director;
+
+/// <summary>
+/// D-168: the director bridge â€” the selector's eligible report becomes per-agent proposals, the scheduler plays the
+/// highest, the manager vetoes hard conditions. The agents decide; the selector resolves.
+/// </summary>
+public sealed class AgentDirectorTests
+{
+    private const string Wife = "becky";
+    private const string Husband = "ken";
+    private const string Other = "dean";
+
+    [Fact]
+    public void TheDirector_PlaysTheOtherMansProposal_WhenItOutranksTheWifes()
+    {
+        var turn = AgentDirector.Decide(new AgentTurnInput(
+            [Entry("om.pursue"), Entry("wife.conceal")],
+            [Candidate("om.pursue", ("other", Other)), Candidate("wife.conceal", ("wife", Wife))],
+            [
+                Agent(Wife, "wife", ("affect.arousal", 20m)),
+                Agent(Other, "other", ("drive.pursuit", 80m), ("need.sexual", 70m)),
+                Agent(Husband, "husband", ("disposition.attentiveness", 50m)),
+            ],
+            PlaceUndressLimit: "full",
+            CoLocatedAgentIds: [Wife, Other],
+            Intent([EncounterManager.Privacy])));
+
+        Assert.NotNull(turn.Proposal);
+        Assert.Equal("om.pursue", turn.Proposal.Candidate.Entry.Id); // the wife's conceal is the only other candidate
+        Assert.Equal(Other, turn.Proposal.AgentId);
+        Assert.True(turn.Verdict?.Allowed);
+    }
+
+    [Fact]
+    public void TheDirector_DoesNotProposeAnActTheManagerWouldVeto()
+    {
+        // D-177 (2026-12-04, operator: "why would manager pick something it would veto why not just not pick it in the
+        // first place"): the manager is a CANDIDATE FILTER, not a veto after the pick. act.grind.bare (band 2-4) needs
+        // undress, and the place allows none, so it never reaches the policy or the scheduler: no proposal, no veto.
+        var turn = AgentDirector.Decide(new AgentTurnInput(
+            [Entry("act.grind.bare")],
+            [Candidate("act.grind.bare", ("other", Other), ("wife", Wife))],
+            [
+                Agent(Wife, "wife", ("affect.arousal", 70m)),
+                Agent(Other, "other", ("drive.pursuit", 80m), ("need.sexual", 70m)),
+                Agent(Husband, "husband", ("disposition.attentiveness", 50m)),
+            ],
+            PlaceUndressLimit: "none",
+            CoLocatedAgentIds: [Wife, Husband, Other],
+            Intent([EncounterManager.Privacy, EncounterManager.CastExclusive])));
+
+        Assert.Null(turn.Proposal);
+        Assert.Empty(turn.Proposals);
+        Assert.Null(turn.Verdict);
+
+        // D-178: the blocked candidate is RECORDED, with the condition it failed, so an empty proposal list is
+        // explainable ("the manager blocked every candidate" is not the same as "no eligible candidate").
+        var blocked = Assert.Single(turn.Blocked!);
+        Assert.Equal("act.grind.bare", blocked.StoryletId);
+        Assert.Equal(EncounterManager.Privacy, blocked.Condition);
+    }
+
+    [Fact]
+    public void AnAgentWhoAlreadyActed_DoesNotPlayAgainThisRound()
+    {
+        var input = new AgentTurnInput(
+            [Entry("om.pursue"), Entry("wife.conceal")],
+            [Candidate("om.pursue", ("other", Other)), Candidate("wife.conceal", ("wife", Wife))],
+            [
+                Agent(Wife, "wife", ("affect.arousal", 10m)),
+                Agent(Other, "other", ("drive.pursuit", 80m), ("need.sexual", 70m)),
+                Agent(Husband, "husband", ("disposition.attentiveness", 50m)),
+            ],
+            PlaceUndressLimit: "full",
+            CoLocatedAgentIds: [Wife, Other],
+            Intent([EncounterManager.Privacy]));
+
+        var turn = AgentDirector.Decide(input, new HashSet<string>([Other], StringComparer.Ordinal));
+
+        Assert.NotEqual(Other, turn.Proposal?.AgentId);
+    }
+
+    /// <summary>
+    /// D-195 (2026-12-07, session f92d5108): the pre-scene is the warm-up. The other man's proposition is an
+    /// <c>agenda:pursue</c> beat (his approach) and is priced beside the legal act; it is no longer filtered as
+    /// <c>phase:not-the-encounter</c>. The scheduler then plays the higher utility (the pursuit in this setup, which is
+    /// the operator's wanted "his flirt" after her flash). The old Â§12.3 rule blocked it; the one-pager's WarmUp lists
+    /// the om cover beats as legal other beats.
+    /// </summary>
+    [Fact]
+    public void AnAvailableAct_DoesNotBlockThePursuit_InThePreScene()
+    {
+        var turn = AgentDirector.Decide(new AgentTurnInput(
+            [Entry("act.grind.bare"), Entry("om.proposition")],
+            [
+                Candidate("act.grind.bare", ("other", Other), ("wife", Wife)),
+                Candidate("om.proposition", ("other", Other), ("wife", Wife)),
+            ],
+            [
+                Agent(Wife, "wife", ("affect.arousal", 80m)),
+                Agent(Other, "other", ("drive.pursuit", 80m), ("need.sexual", 70m), ("need.attention", 80m)),
+                Agent(Husband, "husband", ("disposition.attentiveness", 50m)),
+            ],
+            PlaceUndressLimit: "full",
+            CoLocatedAgentIds: [Wife, Other],
+            Intent([EncounterManager.Privacy]),
+            Phase: EncounterPhase.None));
+
+        Assert.NotNull(turn.Proposal);
+        Assert.Contains(
+            turn.Proposals,
+            proposal => proposal.Candidate.Entry.Id == "om.proposition");
+        Assert.DoesNotContain(
+            turn.Blocked ?? [],
+            blocked => blocked.StoryletId == "om.proposition" && blocked.Condition == "phase:not-the-encounter");
+    }
+
+    /// <summary>
+    /// The exhibitionism theme's own display is a sex act (the wife seducing), not a non-act to be filtered. With both a
+    /// display and the ladder gaze legal, her policy (D-182 alignment) proposes the display, and the manager does not
+    /// block it.
+    /// </summary>
+    [Fact]
+    public void TheExhibitionistWife_ProposesHerDisplay_WhenTheActIsLegal()
+    {
+        var turn = AgentDirector.Decide(new AgentTurnInput(
+            [Entry("display.kneel"), Entry("act.gaze")],
+            [
+                Candidate("display.kneel", ("wife", Wife), ("other", Other)),
+                Candidate("act.gaze", ("wife", Wife), ("other", Other)),
+            ],
+            [
+                Agent(Wife, "wife", ("disposition.exhibitionism", 90m), ("affect.arousal", 60m), ("need.climax", 80m)),
+                Agent(Other, "other", ("drive.pursuit", 60m), ("need.sexual", 50m)),
+                Agent(Husband, "husband", ("disposition.attentiveness", 15m)),
+            ],
+            PlaceUndressLimit: "full",
+            CoLocatedAgentIds: [Wife, Other],
+            Intent([EncounterManager.Privacy]),
+            Phase: EncounterPhase.None));
+
+        Assert.NotNull(turn.Proposal);
+        Assert.Equal("display.kneel", turn.Proposal.Candidate.Entry.Id);
+    }
+
+    /// <summary>
+    /// 2026-12-07 (session efa0d961): the pre-scene is the warm-up. The wife's display is the ENTRY and must not make a
+    /// ladder/finish act "available" (ActAvailable), or the whole non-act pool - the other man's pursuit included - is
+    /// filtered as phase:not-the-encounter. With no ladder act legal, his pursuit is priced; the display still outranks
+    /// it in the pre-scene (D-182), but it is a real proposal rather than a filtered one.
+    /// </summary>
+    [Fact]
+    public void TheOtherMansPursuit_IsPricedBesideTheWifesDisplay_WhenNoActIsLegal()
+    {
+        var turn = AgentDirector.Decide(new AgentTurnInput(
+            [Entry("display.kneel"), Entry("om.pursue")],
+            [
+                Candidate("display.kneel", ("wife", Wife), ("other", Other)),
+                Candidate("om.pursue", ("other", Other), ("wife", Wife)),
+            ],
+            [
+                Agent(Wife, "wife", ("disposition.exhibitionism", 90m), ("affect.arousal", 60m), ("need.climax", 80m)),
+                Agent(Other, "other", ("drive.pursuit", 60m), ("need.sexual", 50m)),
+                Agent(Husband, "husband", ("disposition.attentiveness", 15m)),
+            ],
+            PlaceUndressLimit: "full",
+            CoLocatedAgentIds: [Wife, Other],
+            Intent([EncounterManager.Privacy]),
+            Phase: EncounterPhase.None));
+
+        Assert.Contains(turn.Proposals, proposal =>
+            proposal.AgentId == Other && proposal.Candidate.Entry.Id == "om.pursue");
+        Assert.Equal("display.kneel", turn.Proposal!.Candidate.Entry.Id);
+    }
+
+    /// <summary>
+    /// 2026-12-07 (session efa0d961): once the wife's entry display has been used in the encounter, it is not offered
+    /// again (the display is the invitation, not the loop); the other man's pursuit is then the beat.
+    /// </summary>
+    [Fact]
+    public void TheOtherMansPursuit_IsChosen_OnceTheEncountersDisplayIsConsumed()
+    {
+        var turn = AgentDirector.Decide(
+            new AgentTurnInput(
+                [Entry("display.kneel"), Entry("om.pursue")],
+                [
+                    Candidate("display.kneel", ("wife", Wife), ("other", Other)),
+                    Candidate("om.pursue", ("other", Other), ("wife", Wife)),
+                ],
+                [
+                    Agent(Wife, "wife", ("disposition.exhibitionism", 90m), ("affect.arousal", 60m), ("need.climax", 80m)),
+                    Agent(Other, "other", ("drive.pursuit", 60m), ("need.sexual", 50m)),
+                    Agent(Husband, "husband", ("disposition.attentiveness", 15m)),
+                ],
+                PlaceUndressLimit: "full",
+                CoLocatedAgentIds: [Wife, Other],
+                Intent([EncounterManager.Privacy]),
+                Phase: EncounterPhase.None),
+            displayConsumedFamilies: new HashSet<string>(StringComparer.Ordinal) { "kneel" });
+
+        Assert.NotNull(turn.Proposal);
+        Assert.Equal("om.pursue", turn.Proposal.Candidate.Entry.Id);
+        Assert.Equal(Other, turn.Proposal.AgentId);
+    }
+
+    /// <summary>
+    /// 2026-12-07 (session efa0d961): with the display consumed, the wife proposes the ladder act - the warm-up becomes
+    /// the encounter (ENCOUNTER-MODEL-ONE-PAGE: WarmUp = the cover, Open = the acts).
+    /// </summary>
+    [Fact]
+    public void TheWifesDisplay_IsConsumed_AndHerLadderActIsProposed()
+    {
+        var turn = AgentDirector.Decide(
+            new AgentTurnInput(
+                [Entry("display.kneel"), Entry("act.gaze")],
+                [
+                    Candidate("display.kneel", ("wife", Wife), ("other", Other)),
+                    Candidate("act.gaze", ("wife", Wife), ("other", Other)),
+                ],
+                [
+                    Agent(Wife, "wife", ("disposition.exhibitionism", 90m), ("affect.arousal", 60m), ("need.climax", 80m)),
+                    Agent(Other, "other", ("drive.pursuit", 60m), ("need.sexual", 50m)),
+                    Agent(Husband, "husband", ("disposition.attentiveness", 15m)),
+                ],
+                PlaceUndressLimit: "full",
+                CoLocatedAgentIds: [Wife, Other],
+                Intent([EncounterManager.Privacy]),
+                Phase: EncounterPhase.None),
+            displayConsumedFamilies: new HashSet<string>(StringComparer.Ordinal) { "kneel" });
+
+        Assert.NotNull(turn.Proposal);
+        Assert.Equal("act.gaze", turn.Proposal.Candidate.Entry.Id);
+    }
+
+    /// <summary>
+    /// D-195 (2026-12-07, session f92d5108): the pre-scene is the warm-up. With a ladder act legal, the other man's
+    /// approach used to be filtered as phase:not-the-encounter on every beat (the journal's blocked list named his whole
+    /// om family). The one-pager's WarmUp lists the om cover beats beside the first act, and her flash is answerable by
+    /// his pursuit (D-011/D-181), so the approach serves in the pre-scene.
+    /// </summary>
+    [Fact]
+    public void TheOtherMansPursuit_ServesInThePreScene_EvenWhenAnActIsLegal()
+    {
+        var turn = AgentDirector.Decide(new AgentTurnInput(
+            [Entry("display.kneel"), Entry("act.gaze"), Entry("om.pursue")],
+            [
+                Candidate("display.kneel", ("wife", Wife), ("other", Other)),
+                Candidate("act.gaze", ("wife", Wife), ("other", Other)),
+                Candidate("om.pursue", ("other", Other), ("wife", Wife)),
+            ],
+            [
+                Agent(Wife, "wife", ("disposition.exhibitionism", 90m), ("affect.arousal", 60m), ("need.climax", 80m)),
+                Agent(Other, "other", ("drive.pursuit", 60m), ("need.sexual", 50m)),
+                Agent(Husband, "husband", ("disposition.attentiveness", 15m)),
+            ],
+            PlaceUndressLimit: "full",
+            CoLocatedAgentIds: [Wife, Other],
+            Intent([EncounterManager.Privacy]),
+            Phase: EncounterPhase.None));
+
+        Assert.Contains(turn.Proposals, proposal =>
+            proposal.AgentId == Other && proposal.Candidate.Entry.Id == "om.pursue");
+        Assert.DoesNotContain(turn.Blocked ?? [], blocked => blocked.Condition == "phase:not-the-encounter");
+    }
+
+    /// <summary>
+    /// D-294 (operator ruling 2026-12-09): the seeking act outranks the pursuit while it is eligible. The pursuit is
+    /// still proposed (the fallback), but the wife's gaze plays even though his pursuit has the higher utility - the
+    /// step-7 miss in session 6dfc7865 (her act.gaze 0.5165 lost to om.flirt 0.6458 after the manager routed her).
+    /// </summary>
+    [Fact]
+    public void AServingAct_OutranksTheOtherMansPursuit_WhenBothAreEligible()
+    {
+        var turn = AgentDirector.Decide(new AgentTurnInput(
+            [Entry("act.gaze"), Entry("om.pursue")],
+            [
+                Candidate("act.gaze", ("wife", Wife), ("other", Other)),
+                Candidate("om.pursue", ("other", Other), ("wife", Wife)),
+            ],
+            [
+                Agent(Wife, "wife", ("affect.arousal", 30m), ("need.climax", 60m)),
+                Agent(Other, "other", ("drive.pursuit", 100m), ("need.sexual", 100m)),
+                Agent(Husband, "husband", ("disposition.attentiveness", 15m)),
+            ],
+            PlaceUndressLimit: "full",
+            CoLocatedAgentIds: [Wife, Other],
+            Intent([EncounterManager.Privacy]),
+            Phase: EncounterPhase.None));
+
+        Assert.Equal("act.gaze", turn.Proposal?.Candidate.Entry.Id);
+
+        // The pursuit is still a legal proposal and the fallback; only outranked.
+        Assert.Contains(turn.Proposals, proposal => proposal.Candidate.Entry.Id == "om.pursue");
+    }
+
+    /// <summary>
+    /// D-364 (2026-12-14, session 6064da8e step 9): the selector's open-act ownership suppresses a watcher catch-up in the
+    /// report (Salience 0) while leaving it Eligible for diagnosis. The manager must read DRAWABLE candidates only:
+    /// otherwise it proposes the suppressed follow and the pin bypasses the open encounter's ownership.
+    /// </summary>
+    [Fact]
+    public void ASuppressedWatcherCatchUp_IsNotAManagerCandidate_WhileTheActIsOpen()
+    {
+        var turn = AgentDirector.Decide(new AgentTurnInput(
+            [Entry("act.gaze"), Entry("conceal.watcher.follow")],
+            [
+                Candidate("act.gaze", ("wife", Wife), ("other", Other)),
+                Candidate("conceal.watcher.follow", ("husband", Husband), ("wife", Wife), ("other", Other))
+                    with { Salience = 0m },
+            ],
+            [
+                Agent(Wife, "wife", ("affect.arousal", 70m), ("need.climax", 80m)),
+                Agent(Other, "other", ("drive.pursuit", 100m), ("need.sexual", 100m)),
+                Agent(Husband, "husband", ("affect.tension", 80m)),
+            ],
+            PlaceUndressLimit: "full",
+            CoLocatedAgentIds: [Wife, Other, Husband],
+            Intent([EncounterManager.Privacy]),
+            Phase: EncounterPhase.Act));
+
+        Assert.Equal("act.gaze", turn.Proposal?.Candidate.Entry.Id);
+        Assert.DoesNotContain(turn.Proposals, proposal => proposal.Candidate.Entry.Id == "conceal.watcher.follow");
+    }
+
+    /// <summary>
+    /// D-298 (2026-12-09): in the deferred phase the filter is inverted - the husband's couple beat is what serves, and the
+    /// other man's pursuit is blocked as phase:not-the-encounter. This is the "the appointment ends the approach" shape.
+    /// </summary>
+    [Fact]
+    public void InTheDeferredPhase_TheHusbandsCoupleBeatIsChosen_AndThePursuitIsBlocked()
+    {
+        var turn = AgentDirector.Decide(new AgentTurnInput(
+            [Entry("husband.check-in"), Entry("om.pursue")],
+            [
+                Candidate("husband.check-in", ("husband", Husband), ("wife", Wife)),
+                Candidate("om.pursue", ("other", Other), ("wife", Wife)),
+            ],
+            [
+                Agent(Wife, "wife", ("affect.arousal", 20m)),
+                Agent(Other, "other", ("drive.pursuit", 100m), ("need.sexual", 100m)),
+                Agent(Husband, "husband", ("disposition.attentiveness", 80m), ("need.attention", 80m)),
+            ],
+            PlaceUndressLimit: "full",
+            CoLocatedAgentIds: [Wife, Other],
+            Intent([EncounterManager.Privacy]),
+            Phase: EncounterPhase.Deferred));
+
+        Assert.Equal("husband.check-in", turn.Proposal?.Candidate.Entry.Id);
+        Assert.Contains(
+            turn.Blocked ?? [],
+            blocked => blocked.StoryletId == "om.pursue" && blocked.Condition == "phase:not-the-encounter");
+    }
+
+    /// <summary>
+    /// D-195 (2026-12-07, session f92d5108 step 4): when every proposer has already acted this round, the round is
+    /// complete. The scheduler used to return no proposal, and the orchestrator fell through to the selector's baseline
+    /// draw (act.hand-brush played while the wife's act.gaze 0.818 was a real proposal). The round now resets and the
+    /// highest proposal plays.
+    /// </summary>
+    [Fact]
+    public void TheScheduler_ResetsTheRound_WhenEveryProposerHasActed()
+    {
+        var turn = AgentDirector.Decide(
+            new AgentTurnInput(
+                [Entry("display.kneel"), Entry("act.gaze")],
+                [
+                    Candidate("display.kneel", ("wife", Wife), ("other", Other)),
+                    Candidate("act.gaze", ("wife", Wife), ("other", Other)),
+                ],
+                [
+                    Agent(Wife, "wife", ("disposition.exhibitionism", 90m), ("affect.arousal", 60m), ("need.climax", 80m)),
+                    Agent(Other, "other", ("drive.pursuit", 60m), ("need.sexual", 50m)),
+                    Agent(Husband, "husband", ("disposition.attentiveness", 15m)),
+                ],
+                PlaceUndressLimit: "full",
+                CoLocatedAgentIds: [Wife, Other],
+                Intent([EncounterManager.Privacy]),
+                Phase: EncounterPhase.None),
+            agentsActedThisRound: new HashSet<string>([Wife], StringComparer.Ordinal));
+
+        Assert.NotNull(turn.Proposal);
+        Assert.Equal("display.kneel", turn.Proposal.Candidate.Entry.Id);
+    }
+
+    private static EncounterIntent Intent(IReadOnlyList<string> conditions) =>
+        new("encounter", "other", "finish", "concealed", 1m, conditions);
+
+    private static StoryletEntry Entry(string entryId)
+    {
+        var path = Path.Combine(TestRepositoryRoot.Find(), "content", "drama", "Storylet", entryId + ".md");
+        var entry = ContentPackFormat.ReadEntry(File.ReadAllText(path));
+        var storylet = Assert.IsType<Storylet>(
+            PayloadSchemaValidator.Validate(entry.Kind, entry.EntryId, entry.PayloadJson));
+        return new StoryletEntry(entry.EntryId, 1, storylet);
+    }
+
+    private static EligibilityCandidate Candidate(string entryId, params (string Role, string AgentId)[] bindings)
+    {
+        var map = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (role, agentId) in bindings)
+        {
+            map[role] = agentId;
+        }
+
+        return new EligibilityCandidate(
+            StoryletId: entryId,
+            Bindings: map,
+            Eligible: true,
+            Failed: [],
+            IntentionStrength: 50m,
+            Interest: 50m,
+            EnvelopeFit: 1m,
+            TendencyBias: 1m,
+            Salience: 100m,
+            FailedClauses: []);
+    }
+
+    private static AgentRuntime Agent(string agentId, string role, params (string Path, decimal Value)[] dims)
+    {
+        var values = new SortedDictionary<string, decimal>(StringComparer.Ordinal);
+        foreach (var (path, value) in dims)
+        {
+            values[path] = value;
+        }
+
+        return new AgentRuntime(
+            agentId,
+            role,
+            AgentControl.Engine,
+            Principal: true,
+            DisplayName: agentId,
+            CharacterDefinitionId: null,
+            LocationId: "living-room",
+            Dims: values,
+            Enums: new SortedDictionary<string, string>(StringComparer.Ordinal),
+            Desires: [],
+            Fantasies: [],
+            Limits: [],
+            Attractions: [],
+            TraitTags: []);
+    }
+}

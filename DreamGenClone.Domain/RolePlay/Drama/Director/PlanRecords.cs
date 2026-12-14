@@ -107,10 +107,57 @@ public sealed record BeatContract(
     /// <see cref="BoundaryClauses"/> because the attribution is the point: the verifier's lexicon stays the single
     /// source of what is forbidden, and these lines say whose conduct each rule constrains.
     /// </summary>
-    IReadOnlyList<string>? ParticipantBoundaries = null);
+    IReadOnlyList<string>? ParticipantBoundaries = null,
+    /// <summary>
+    /// D-316: this position's private-channel word target, when it differs from
+    /// <see cref="Director.ContractBuilder.PrivateWordTarget"/> (the cast's 20-80). The appended watcher POV sets
+    /// 40-160: his private is the reaction the whole feature exists for, so two sentences cannot hold it. Null means the
+    /// global target, which keeps every other contract's shape.
+    /// </summary>
+    WordRange? PrivateWordTarget = null,
+    /// <summary>
+    /// D-319 (2026-12-13, operator: "the watcher prose needs to be longer, more explicit, have much more details on what
+    /// he is seeing and hearing"): the covert-channel word target, when the position's covert is the reader's material
+    /// rather than a hidden beat. The appended watcher POV sets 180-340: his <c>&lt;covert id="watch"&gt;</c> is his view
+    /// of the act and it was coming back at 20-90 words. Null keeps the old shape — a cast position's covert is a hidden
+    /// action, not a passage.
+    /// </summary>
+    WordRange? CovertWordTarget = null);
+
+/// <summary>
+/// D-316: what a rendering position IS. <see cref="Scene"/> is every position the beat's own roles produce — the pair of
+/// an act, the display's cast, the husband's own watcher beats. <see cref="WatcherPov"/> is the position the engine
+/// appends for a concealed observer of someone else's act: it writes only a covert and a private segment, and — because
+/// the operator's ruling is that the act is watcher-independent — it must never be counted as part of the scene's cast,
+/// its word band or its dimension notes.
+/// </summary>
+public enum PositionKind
+{
+    /// <summary>A position the beat's roles produce: it is part of the scene the reader sees.</summary>
+    Scene,
+
+    /// <summary>
+    /// The open watcher the <c>watch</c> frame appends: he is visible in the room, so he counts as scene cast and in the
+    /// scene's band exactly as before — but his own contract carries the "write it from his side" clauses, which a
+    /// position prompt normally does not render.
+    /// </summary>
+    Watcher,
+
+    /// <summary>The appended watcher POV: his covert view of the scene, and his private reaction. Not part of the scene.</summary>
+    WatcherPov,
+}
 
 /// <summary>ARCHITECTURE-V2 section 9 <c>PositionPlan</c>: one rendering position (an engine agent or the operator).</summary>
-public sealed record PositionPlan(string AgentId, AgentControl Control, BeatContract Contract);
+/// <param name="Kind">
+/// D-316: <see cref="PositionKind.Scene"/> unless this is the appended watcher POV. Journaled with the plan, so a replay,
+/// the scene-side derivations and the transcript read one answer. A plan written before the field existed reads as
+/// <see cref="PositionKind.Scene"/>, which is what every such plan is.
+/// </param>
+public sealed record PositionPlan(
+    string AgentId,
+    AgentControl Control,
+    BeatContract Contract,
+    PositionKind Kind = PositionKind.Scene);
 
 /// <summary>
 /// ARCHITECTURE-V2 section 9 <c>StepPlan</c>: everything stage 4 decides for one step. It is pure data; the
@@ -212,7 +259,57 @@ public sealed record StepPlan(
     /// from the escalation reservation. Plan data, so a replay and the analyser read the same decision the draw used.
     /// Null for a beat with no open scene or no budget (the prologue, a pinned beat, a pre-D-142 journal).
     /// </summary>
-    BudgetPromotion? Budget = null);
+    BudgetPromotion? Budget = null,
+    /// <summary>
+    /// D-168 (2026-12-04, operator: "the proposals are not journaled - that needs to change"): the AGENT DIRECTOR's
+    /// decision for this beat — every agent's proposal with its utility and urgency, the scheduler's pick, and the
+    /// manager's verdict. Null on a beat the director did not decide (the market path, the prologue, a pre-D-168
+    /// journal). Plan data, like the ignition and the brief, so the transcript and the panel read the decision the
+    /// engine actually made instead of inferring it from the drawn storylet.
+    /// </summary>
+    AgentTurnJournal? AgentDirection = null,
+    /// <summary>
+    /// D-223 (2026-12-07): THE encounter identity this beat was selected in (<see cref="EncounterIdentity"/>): the pair's
+    /// scene number, its open state, and the night's encounter epoch. Plan data, so the one-reaction round reads the
+    /// encounter the beat belongs to instead of the BOUND pair's <c>brief.sceneNumber</c> (which is the husband-wife
+    /// pair's number on a husband beat and the wife-other pair's on an act beat). Null only for a plan written before
+    /// the identity existed (a replay of an old journal, a hand-built fixture, the headless path); the round treats such
+    /// a beat as belonging to no round rather than guessing one.
+    /// </summary>
+    EncounterIdentity? Encounter = null);
+
+/// <summary>D-168: one agent's proposal as the journal records it.</summary>
+public sealed record AgentProposalRecord(
+    string AgentId,
+    string Goal,
+    string StoryletId,
+    decimal Utility,
+    decimal Urgency);
+
+/// <summary>
+/// D-178 (2026-12-04, operator: "record blocked candidates"): one candidate the manager removed BEFORE the proposal,
+/// with the hard condition it failed. Recording it is what tells "no eligible candidate" apart from "the manager
+/// blocked every one".
+/// </summary>
+public sealed record AgentBlockedRecord(string AgentId, string StoryletId, string Condition);
+
+/// <summary>D-168: the director's whole decision for one beat.</summary>
+public sealed record AgentTurnJournal(
+    IReadOnlyList<AgentProposalRecord> Proposals,
+    string? ChosenAgentId,
+    string? ChosenStoryletId,
+    bool? ManagerAllowed,
+    string? ManagerFailedCondition,
+    string? Note = null,
+    IReadOnlyList<AgentBlockedRecord>? Blocked = null,
+    EncounterIntent? Intent = null,
+    IReadOnlyList<string>? Unmet = null,
+    bool? IntentMatch = null,
+    /// <summary>
+    /// D-223 (2026-12-07): the agents who had ALREADY acted in the current round when the scheduler chose this beat (the
+    /// set it excluded). Journaled so the inspector can answer "why did the same agent play again?" from the record.
+    /// </summary>
+    IReadOnlyList<string>? RoundActed = null);
 
 /// <summary>
 /// B-170 DATA-MODEL section 8 <c>EligibilityReport.candidates</c>: one gathered candidate with every salience term and

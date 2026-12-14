@@ -16,12 +16,17 @@ public static class DriftRuleConverter
     /// <summary>
     /// W2: "Arousal fades when nothing sustains it" is now the rule's actual predicate instead of an unconditional clock.
     /// A landed intimacy step or a forbidden touch that names this agent within the last story hour is the sustainer;
-    /// below a resting 5 there is nothing left to fade (which also stops the drift from pinning the dimension at 0). The
-    /// fact patterns are partial matches, so any intimacy-step/forbidden-touch whose <c>a</c> is this agent counts.
+    /// below a resting 5 there is nothing left to fade (which also stops the drift from pinning the dimension at 0).
+    /// <para>
+    /// D-293 (2026-12-09): the touch is read in BOTH slot orders. The extraction writes the actor first, so a touch on the
+    /// wife is <c>{a: other, b: wife}</c> and an <c>{a: self}</c>-only pattern missed it — she kept cooling through the one
+    /// fact that should have paused it while the man who touched her got the gain.
+    /// </para>
     /// </summary>
     private const string ArousalSustainedRecently =
         "since(fact('intimacy-step', {a: self}), none: 9999) >= 60"
-        + " and since(fact('forbidden-touch', {a: self}), none: 9999) >= 60"
+        + " and since(fact('forbidden-touch', {a: other, b: self}), none: 9999) >= 60"
+        + " and since(fact('forbidden-touch', {a: self, b: other}), none: 9999) >= 60"
         + " and agent(self).affect.arousal > 5";
 
     /// <summary>
@@ -44,17 +49,18 @@ public static class DriftRuleConverter
 
     /// <summary>
     /// The crossover path's exposure predicate: an agent whose recent history carries a charged two-hander is under
-    /// exposure and its resistance drifts down. An agent-bound drift rule binds only <c>self</c>, so the literal pair
-    /// predicate <c>together(wife, other)</c> cannot be written here; the facts the together-gated temptation beat (and
-    /// the crossings it can open) write ARE the self-keyed exposure signal, and they are true only while the pair have
-    /// been in one room recently and false otherwise:
+    /// exposure and its resistance drifts down. The agent binding now carries <c>other</c> (D-293), so the pair can be
+    /// NAMED instead of assumed: the two <c>forbidden-touch</c>/<c>desire-spoken</c> terms read BOTH slot orders, because
+    /// the extraction writes the actor first (a touch on her is <c>{a: other, b: self}</c>) while the engine writes the
+    /// subject first (<c>desire-spoken</c> from her check is <c>{a: self, b: other}</c>). Before this, only facts she
+    /// originated counted, so a night where he touched her never moved her.
     /// <list type="bullet">
     /// <item><c>advance-refused {a: self, beat: 'agenda:keep-distance'}</c> - she stayed where she was while he was near;
     /// the refusal is exposure too, which is what lets a LOYAL wife's resistance start moving before she has crossed
     /// anything (the defect this exists for: only the crossing events used to move conscience, so a wife who never
     /// crossed could never become willing).</item>
     /// <item><c>tension-spike {a: self}</c> - she closed the distance and the charged moment landed.</item>
-    /// <item><c>forbidden-touch</c> / <c>desire-spoken {a: self}</c> - the named crossings the brief calls out.</item>
+    /// <item><c>forbidden-touch</c> / <c>desire-spoken</c> in either order - the named crossings the brief calls out.</item>
     /// </list>
     /// The 240-minute window is "recent history" in story time: eight 30-minute beats, far longer than the beat that
     /// produced the fact and much shorter than a night, so the erosion stops when the exposure stops.
@@ -62,8 +68,10 @@ public static class DriftRuleConverter
     private const string ExposedToTemptation =
         "since(fact('advance-refused', {a: self, beat: 'agenda:keep-distance'}), none: 9999) <= 240"
         + " or since(fact('tension-spike', {a: self}), none: 9999) <= 240"
-        + " or since(fact('forbidden-touch', {a: self}), none: 9999) <= 240"
-        + " or since(fact('desire-spoken', {a: self}), none: 9999) <= 240";
+        + " or since(fact('forbidden-touch', {a: other, b: self}), none: 9999) <= 240"
+        + " or since(fact('forbidden-touch', {a: self, b: other}), none: 9999) <= 240"
+        + " or since(fact('desire-spoken', {a: other, b: self}), none: 9999) <= 240"
+        + " or since(fact('desire-spoken', {a: self, b: other}), none: 9999) <= 240";
 
     public static async Task<IReadOnlyList<ContentPackEntry>> ConvertAsync(SqliteConnection connection, CancellationToken ct)
     {

@@ -29,18 +29,20 @@ public sealed class FinishAliasFolderTests
             Fact("husband-attentive", Wife, ("a", Wife)),
         };
 
-        var fold = FinishAliasFolder.Fold(facts, stepPlansFinish: true);
+        var fold = FinishAliasFolder.Fold(facts, stepPlansFinish: true, plannedFinisher: Other);
 
-        // The plan's finish is the event. The extracted one is not committed (a journaled deviation) and no alias is.
+        // The plan's HIS finish is the event. The extracted copy is superseded; a same-finisher alias folds; the wife's
+        // release is a DIFFERENT finisher and is KEPT as its own record (ruling A, 2026-12-06).
         Assert.Empty(fold.Facts.Where(fact => fact.FactTypeId == FinishAliasFolder.FinishFactType));
-        Assert.Equal(2, fold.Folded.Count);
-        Assert.Equal(2, fold.Folded.Count(folded => FinishAliasFolder.AliasFactTypes.Contains(folded.AliasFactTypeId)));
         var superseded = Assert.Single(fold.Superseded);
         Assert.Contains(FinishAliasFolder.SupersededByPlanCode, superseded.Reason, StringComparison.Ordinal);
-
-        // Everything that is not an event fact still survives, in input order.
-        var survivor = Assert.Single(fold.Facts);
-        Assert.Equal("husband-attentive", survivor.FactTypeId);
+        var folded = Assert.Single(fold.Folded);
+        Assert.Equal("encounter-completed", folded.AliasFactTypeId);
+        Assert.Contains(fold.Facts, fact => fact.FactTypeId == "wife-orgasm");
+        Assert.Contains(fold.Facts, fact => fact.FactTypeId == "husband-attentive");
+        var kept = Assert.Single(fold.Kept!);
+        Assert.Equal("wife-orgasm", kept.AliasFactTypeId);
+        Assert.Equal(2, fold.Facts.Count);
     }
 
     [Fact]
@@ -68,10 +70,10 @@ public sealed class FinishAliasFolderTests
     }
 
     [Fact]
-    public void AnAliasWithNoFinishToFoldInto_IsDropped_AndJournalsItsCode()
+    public void AnAliasWithNoFinishToFoldInto_IsKeptAsTheRecord()
     {
-        // Inventing place/act for an alias is the defect the S1 render exposed (`place=inside her`, `act=intercourse`), so
-        // the alias is not committed and a reason is recorded instead.
+        // Ruling A (2026-12-06): the release the page shows is RECORDED even when no finish of the same finisher exists.
+        // Inventing place/act for it is still wrong, so the alias commits as its own non-terminal fact.
         var facts = new List<ExtractedFact>
         {
             Fact("wife-orgasm", Wife, ("a", Wife), ("b", Other)),
@@ -80,16 +82,18 @@ public sealed class FinishAliasFolderTests
 
         var fold = FinishAliasFolder.Fold(facts, stepPlansFinish: false);
 
-        Assert.Empty(fold.Facts);
-        Assert.Equal(2, fold.Folded.Count);
-        Assert.All(fold.Folded, folded => Assert.Contains(
+        Assert.Equal(2, fold.Facts.Count);
+        Assert.Empty(fold.Folded);
+        Assert.NotNull(fold.Kept);
+        Assert.Equal(2, fold.Kept!.Count);
+        Assert.All(fold.Kept, kept => Assert.Contains(
             FinishAliasFolder.AliasWithoutFinishCode,
-            folded.Detail,
+            kept.Detail,
             StringComparison.Ordinal));
     }
 
     [Fact]
-    public void TheLegacyTypes_NeverSurviveAnyFold()
+    public void TheLegacyTypes_FoldOnlyIntoAFinishOfTheSameFinisher_AndADifferentFinisherIsKept()
     {
         var facts = new List<ExtractedFact>
         {
@@ -101,14 +105,19 @@ public sealed class FinishAliasFolderTests
             Fact("encounter-completed", Other, ("a", Other), ("b", Wife)),
         };
 
-        foreach (var stepPlansFinish in new[] { false, true })
-        {
-            var fold = FinishAliasFolder.Fold(facts, stepPlansFinish);
-            Assert.DoesNotContain(fold.Facts, fact => FinishAliasFolder.AliasFactTypes.Contains(fact.FactTypeId));
-            Assert.True(
-                fold.Facts.Count(fact => fact.FactTypeId == FinishAliasFolder.FinishFactType) <= 1,
-                "at most one finish fact per event");
-        }
+        // No planned finish: the HIS aliases fold into the HIS finish; the wife's release has no her-finish and is KEPT
+        // as the record (ruling A, 2026-12-06).
+        var noPlan = FinishAliasFolder.Fold(facts, stepPlansFinish: false);
+        Assert.Contains(noPlan.Facts, fact => fact.FactTypeId == "wife-orgasm");
+        Assert.DoesNotContain(noPlan.Facts, fact => fact.FactTypeId is "orgasm" or "sexual-release" or "cum-on-face" or "encounter-completed");
+
+        // A planned HIS finish: the same finisher's aliases fold; the wife's release is a different finisher and is KEPT.
+        var planned = FinishAliasFolder.Fold(facts, stepPlansFinish: true, plannedFinisher: Other);
+        Assert.Contains(planned.Facts, fact => fact.FactTypeId == "wife-orgasm");
+        Assert.DoesNotContain(planned.Facts, fact => fact.FactTypeId is "orgasm" or "sexual-release" or "cum-on-face" or "encounter-completed");
+        Assert.True(
+            planned.Facts.Count(fact => fact.FactTypeId == FinishAliasFolder.FinishFactType) <= 1,
+            "at most one finish fact per event");
     }
 
     private static ExtractedFact Fact(string factTypeId, string agentId, params (string Key, string Value)[] args)

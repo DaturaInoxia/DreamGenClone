@@ -1,0 +1,1869 @@
+{
+  "scenarioId": "a3f6e87d-a6b0-4161-9888-efec7db35039",
+  "scenarioLabel": "The Party",
+  "note": "D-239 room graph. Authored per place; applied to the Asset Manager location rows by 'drama-room-graph'. cover/vantages/sightlines are all three or none. Vocabulary is RoomGraph.CoverHeights / Opacities / Fixities / CoveredParts / VantageHeights / SightlineStates.",
+  "rooms": [
+    {
+      "assetId": "a1b2c3d4e5f6478899aabbccddeeff01",
+      "dramaId": "living-room",
+      "label": "Living and Dining Room",
+      "description": "The front of the house is one open room: a long dining table pushed to one side, two couches around a fireplace, and a wide front window with the drive beyond. The party is loudest here. The kitchen is through a doorway at the back; the stairs and the back hall are off the entry.",
+      "cover": [
+        {
+          "id": "living-room.dining-table",
+          "label": "the long dining table",
+          "kind": "table",
+          "height": "waist",
+          "opacity": "opaque",
+          "fixed": "fixed",
+          "covers": [
+            "lap",
+            "lower-body",
+            "seated-act"
+          ],
+          "position": "along the front wall under the window",
+          "note": "A long thirty-inch table; a pair on its room side is hidden to the waist from the hearth, and the table runs the length of them, not across."
+        },
+        {
+          "id": "living-room.couch-back-hearth",
+          "label": "the long couch's back",
+          "kind": "sofa",
+          "height": "chest",
+          "opacity": "opaque",
+          "fixed": "fixed",
+          "covers": [
+            "lap",
+            "lower-body",
+            "seated-act"
+          ],
+          "position": "the long couch facing the hearth, its back to the open floor",
+          "note": "A thirty-four-inch back; a couple on the floor behind it is hidden to the shoulders from the couch side, with the heads over the back."
+        },
+        {
+          "id": "living-room.couch-back-window",
+          "label": "the second couch's back",
+          "kind": "sofa",
+          "height": "chest",
+          "opacity": "opaque",
+          "fixed": "fixed",
+          "covers": [
+            "lap",
+            "lower-body",
+            "seated-act"
+          ],
+          "position": "the second couch, its back to the dining end",
+          "note": "The same back, facing the other way; it hides a seated pair from the dining end, not from the hearth."
+        },
+        {
+          "id": "living-room.chimney-alcove",
+          "label": "the chimney-breast alcove",
+          "kind": "wall",
+          "height": "full",
+          "opacity": "opaque",
+          "fixed": "fixed",
+          "covers": [
+            "whole-body"
+          ],
+          "position": "the chimney breast on the west wall",
+          "note": "The breast stands out a foot; the alcove behind it is out of the hearth's line and open to the entry."
+        },
+        {
+          "id": "living-room.front-window",
+          "label": "the wide front window",
+          "kind": "window",
+          "height": "full",
+          "opacity": "translucent",
+          "fixed": "fixed",
+          "covers": [
+            "faces",
+            "whole-body"
+          ],
+          "position": "the front wall, over the drive",
+          "note": "The glass passes the room's light; from the drive the room is shapes, not detail."
+        }
+      ],
+      "vantages": [
+        {
+          "id": "living-room.hearth-couch",
+          "label": "the long couch at the hearth",
+          "kind": "seat",
+          "height": "seated",
+          "occupiedBy": [
+            "husband"
+          ],
+          "facing": "the fire and the open floor",
+          "position": "the west side of the room, the fire at its face",
+          "note": "His back is to the open floor and the dining end."
+        },
+        {
+          "id": "living-room.dining-end",
+          "label": "the end of the dining table",
+          "kind": "standing",
+          "height": "standing",
+          "occupiedBy": [
+            "guests"
+          ],
+          "facing": "down the room toward the hearth",
+          "position": "the north-east corner by the window"
+        },
+        {
+          "id": "living-room.entry",
+          "label": "the entry by the stairs",
+          "kind": "standing",
+          "height": "standing",
+          "occupiedBy": [
+            "guests"
+          ],
+          "facing": "west across the open floor",
+          "position": "the east wall at the stairs"
+        },
+        {
+          "id": "living-room.kitchen-door",
+          "label": "the kitchen doorway",
+          "kind": "door",
+          "height": "standing",
+          "occupiedBy": [],
+          "facing": "north into the room",
+          "position": "the south-east corner"
+        },
+        {
+          "id": "living-room.window",
+          "label": "the front window",
+          "kind": "window",
+          "height": "standing",
+          "occupiedBy": [],
+          "facing": "south into the room",
+          "position": "the front wall, outside and in"
+        },
+        {
+          "id": "living-room.couch-window",
+          "label": "the second couch",
+          "kind": "seat",
+          "height": "seated",
+          "occupiedBy": [
+            "guests"
+          ],
+          "facing": "the hearth across the room",
+          "position": "the north side, under the window"
+        }
+      ],
+      "sightlines": [
+        {
+          "id": "living-room.hearth-couch->dining-table",
+          "from": "living-room.hearth-couch",
+          "to": "living-room.dining-table",
+          "blockedBy": [
+            "living-room.dining-table"
+          ],
+          "state": "partial",
+          "reveals": "faces and hands above the table; the lap and legs below its top hidden",
+          "note": "Seated eye about four feet, the table thirty inches at eighteen feet, the pair on the far side."
+        },
+        {
+          "id": "living-room.hearth-couch->couch-back-hearth",
+          "from": "living-room.hearth-couch",
+          "to": "living-room.couch-back-hearth",
+          "blockedBy": [
+            "living-room.couch-back-hearth"
+          ],
+          "state": "blocked",
+          "reveals": "nothing while he faces the fire; if he turns, the heads over the back and the movement",
+          "note": "His own back is to the spot."
+        },
+        {
+          "id": "living-room.dining-end->couch-back-hearth",
+          "from": "living-room.dining-end",
+          "to": "living-room.couch-back-hearth",
+          "blockedBy": [
+            "living-room.couch-back-hearth"
+          ],
+          "state": "partial",
+          "reveals": "heads above the back; the hands and lap behind it hidden",
+          "note": "Standing at the table end, the couch back between."
+        },
+        {
+          "id": "living-room.entry->couch-back-hearth",
+          "from": "living-room.entry",
+          "to": "living-room.couch-back-hearth",
+          "blockedBy": [
+            "living-room.couch-back-hearth"
+          ],
+          "state": "partial",
+          "reveals": "the back and the heads over it; the near end of the couch shows a lap at the angle",
+          "note": "The entry is high and side-on to the couch."
+        },
+        {
+          "id": "living-room.entry->dining-table",
+          "from": "living-room.entry",
+          "to": "living-room.dining-table",
+          "blockedBy": [],
+          "state": "clear",
+          "reveals": "the whole table and anyone behind it",
+          "note": "The open floor gives the entry the long view."
+        },
+        {
+          "id": "living-room.kitchen-door->dining-table",
+          "from": "living-room.kitchen-door",
+          "to": "living-room.dining-table",
+          "blockedBy": [
+            "living-room.dining-table"
+          ],
+          "state": "partial",
+          "reveals": "the near end of the table and the heads beyond it; the far side's lap hidden by the top",
+          "note": "The doorway is at the table's end."
+        },
+        {
+          "id": "living-room.window->couch-back-hearth",
+          "from": "living-room.window",
+          "to": "living-room.couch-back-hearth",
+          "blockedBy": [],
+          "state": "clear",
+          "reveals": "the room from the front: the couch back, the heads, the floor behind",
+          "note": "The window looks down the room."
+        },
+        {
+          "id": "living-room.hearth-couch->chimney-alcove",
+          "from": "living-room.hearth-couch",
+          "to": "living-room.chimney-alcove",
+          "blockedBy": [
+            "living-room.chimney-alcove"
+          ],
+          "state": "blocked",
+          "reveals": "nothing in the alcove; a step to the side and the opening shows",
+          "note": "The breast stands between."
+        },
+        {
+          "id": "living-room.dining-end->chimney-alcove",
+          "from": "living-room.dining-end",
+          "to": "living-room.chimney-alcove",
+          "blockedBy": [],
+          "state": "clear",
+          "reveals": "the alcove mouth and anyone standing in it",
+          "note": "The dining end sees past the breast into the alcove."
+        }
+      ]
+    },
+    {
+      "assetId": "b2c3d4e5f6a7489900aabbccddeeff02",
+      "dramaId": "kitchen",
+      "label": "Kitchen",
+      "description": "The kitchen runs behind the dining room: a long counter, a stove, a fridge covered in magnets, and a back door onto the garden path. The party is muffled here. A short hall at the far end leads to the den and the back door.",
+      "cover": [
+        {
+          "id": "kitchen.counter",
+          "label": "the long counter",
+          "kind": "counter",
+          "height": "waist",
+          "opacity": "opaque",
+          "fixed": "fixed",
+          "covers": [
+            "lap",
+            "lower-body",
+            "standing-grope"
+          ],
+          "position": "along the back wall",
+          "note": "Thirty-six inches; a pair at it is hidden to the waist from the dining doorway, and to the chest where the counter ends by the fridge."
+        },
+        {
+          "id": "kitchen.fridge",
+          "label": "the fridge",
+          "kind": "fridge",
+          "height": "full",
+          "opacity": "opaque",
+          "fixed": "fixed",
+          "covers": [
+            "whole-body"
+          ],
+          "position": "the end of the counter run, by the back hall",
+          "note": "It stands out thirty inches; it hides the end of the counter from the hall."
+        },
+        {
+          "id": "kitchen.back-door",
+          "label": "the back door",
+          "kind": "doorway",
+          "height": "full",
+          "opacity": "opaque",
+          "fixed": "door-swing",
+          "covers": [
+            "whole-body"
+          ],
+          "position": "the garden path door at the far end",
+          "note": "Open against the wall, the door shields the corner by the fridge from the path."
+        }
+      ],
+      "vantages": [
+        {
+          "id": "kitchen.dining-door",
+          "label": "the doorway from the dining room",
+          "kind": "door",
+          "height": "standing",
+          "occupiedBy": [
+            "guests",
+            "husband"
+          ],
+          "facing": "into the kitchen",
+          "position": "the south doorway"
+        },
+        {
+          "id": "kitchen.counter-work",
+          "label": "at the counter",
+          "kind": "standing",
+          "height": "standing",
+          "occupiedBy": [
+            "wife"
+          ],
+          "facing": "the counter and the wall",
+          "position": "the back wall"
+        },
+        {
+          "id": "kitchen.back-hall",
+          "label": "the short hall by the den",
+          "kind": "standing",
+          "height": "standing",
+          "occupiedBy": [
+            "husband"
+          ],
+          "facing": "back along the counter",
+          "position": "the east end"
+        },
+        {
+          "id": "kitchen.garden-door",
+          "label": "the garden door",
+          "kind": "door",
+          "height": "standing",
+          "occupiedBy": [],
+          "facing": "into the kitchen",
+          "position": "the north end"
+        }
+      ],
+      "sightlines": [
+        {
+          "id": "kitchen.dining-door->counter",
+          "from": "kitchen.dining-door",
+          "to": "kitchen.counter",
+          "blockedBy": [
+            "kitchen.counter"
+          ],
+          "state": "partial",
+          "reveals": "heads and shoulders over the counter; hands at the top; hips hidden",
+          "note": "The doorway is low and the counter runs across the view."
+        },
+        {
+          "id": "kitchen.back-hall->counter",
+          "from": "kitchen.back-hall",
+          "to": "kitchen.counter",
+          "blockedBy": [
+            "kitchen.fridge"
+          ],
+          "state": "partial",
+          "reveals": "the near end of the counter hidden by the fridge; the far end and heads visible",
+          "note": "The fridge stands out at the hall's corner."
+        },
+        {
+          "id": "kitchen.garden-door->counter",
+          "from": "kitchen.garden-door",
+          "to": "kitchen.counter",
+          "blockedBy": [],
+          "state": "clear",
+          "reveals": "the whole run of the counter",
+          "note": "The door opens along the counter."
+        },
+        {
+          "id": "kitchen.dining-door->garden-door",
+          "from": "kitchen.dining-door",
+          "to": "kitchen.garden-door",
+          "blockedBy": [],
+          "state": "clear",
+          "reveals": "the back door and the floor between",
+          "note": "The kitchen is one open run."
+        },
+        {
+          "id": "kitchen.counter-work->dining-door",
+          "from": "kitchen.counter-work",
+          "to": "kitchen.dining-door",
+          "blockedBy": [
+            "kitchen.counter"
+          ],
+          "state": "partial",
+          "reveals": "the doorway past the counter's end; whoever is in it",
+          "note": "She is behind the counter."
+        }
+      ]
+    },
+    {
+      "assetId": "7a1f3c9e5b2d4f6081a2b3c4d5e6f708",
+      "dramaId": "hallway",
+      "label": "Hallway",
+      "description": "A narrow carpeted hall at the centre of the house: a low lamp at the far end, coats heaped on the newel post, and doors to the living room, game room, guest room and kitchen. The party is a muffled roar through the walls; the stairs to the guest room are at the front.",
+      "cover": [
+        {
+          "id": "hallway.coats",
+          "label": "the coat heap on the newel post",
+          "kind": "coats",
+          "height": "waist",
+          "opacity": "opaque",
+          "fixed": "movable",
+          "covers": [
+            "lap",
+            "lower-body",
+            "seated-act"
+          ],
+          "position": "the stair foot at the front",
+          "note": "A shoulder-high pile; it hides a pair crouched behind it from the lamp end, not from the stair side."
+        },
+        {
+          "id": "hallway.stair-turn",
+          "label": "the stair-turn wall",
+          "kind": "wall",
+          "height": "full",
+          "opacity": "opaque",
+          "fixed": "fixed",
+          "covers": [
+            "whole-body"
+          ],
+          "position": "the turn of the stairs at the front",
+          "note": "The stairwell wall breaks the line from the front doors to the back hall."
+        }
+      ],
+      "vantages": [
+        {
+          "id": "hallway.lamp-end",
+          "label": "the far end by the low lamp",
+          "kind": "standing",
+          "height": "standing",
+          "occupiedBy": [],
+          "facing": "down the hall",
+          "position": "the north end"
+        },
+        {
+          "id": "hallway.newel",
+          "label": "the newel post and coats",
+          "kind": "standing",
+          "height": "standing",
+          "occupiedBy": [],
+          "facing": "the hall",
+          "position": "the stair foot at the front"
+        },
+        {
+          "id": "hallway.game-door",
+          "label": "the game room door",
+          "kind": "door",
+          "height": "standing",
+          "occupiedBy": [],
+          "facing": "into the hall",
+          "position": "the west side"
+        },
+        {
+          "id": "hallway.kitchen-door",
+          "label": "the kitchen door",
+          "kind": "door",
+          "height": "standing",
+          "occupiedBy": [],
+          "facing": "into the hall",
+          "position": "the east side"
+        }
+      ],
+      "sightlines": [
+        {
+          "id": "hallway.lamp-end->newel",
+          "from": "hallway.lamp-end",
+          "to": "hallway.newel",
+          "blockedBy": [
+            "hallway.coats"
+          ],
+          "state": "partial",
+          "reveals": "the stair foot and the newel; a pair crouched behind the coats hidden, a head over the heap visible",
+          "note": "The coats break the low line."
+        },
+        {
+          "id": "hallway.game-door->kitchen-door",
+          "from": "hallway.game-door",
+          "to": "hallway.kitchen-door",
+          "blockedBy": [
+            "hallway.stair-turn"
+          ],
+          "state": "blocked",
+          "reveals": "nothing along the straight run; the stair wall turns the hall",
+          "note": "The hall bends at the stairs."
+        },
+        {
+          "id": "hallway.newel->game-door",
+          "from": "hallway.newel",
+          "to": "hallway.game-door",
+          "blockedBy": [],
+          "state": "clear",
+          "reveals": "the game room door and the floor before it",
+          "note": "The stair foot looks down the west run."
+        },
+        {
+          "id": "hallway.lamp-end->game-door",
+          "from": "hallway.lamp-end",
+          "to": "hallway.game-door",
+          "blockedBy": [],
+          "state": "clear",
+          "reveals": "the game room door",
+          "note": "The lamp end sees the west side."
+        },
+        {
+          "id": "hallway.game-door->newel",
+          "from": "hallway.game-door",
+          "to": "hallway.newel",
+          "blockedBy": [],
+          "state": "clear",
+          "reveals": "the newel and the coats",
+          "note": "The west door looks back to the stair foot."
+        }
+      ]
+    },
+    {
+      "assetId": "7f12b3288b4647619a40bb79f2f47906",
+      "dramaId": "game-room",
+      "label": "Game Room",
+      "description": "A converted back room with a pool table under a low green pendant, a card table by the window, a low couch against the south wall, and a small bar in the corner. The door closes, but the party is still audible through the wall. The window looks out on the side yard and the path to the garden.",
+      "cover": [
+        {
+          "id": "game-room.pool-table",
+          "label": "the pool table",
+          "kind": "pool-table",
+          "height": "waist",
+          "opacity": "opaque",
+          "fixed": "fixed",
+          "covers": [
+            "lap",
+            "lower-body",
+            "standing-grope"
+          ],
+          "position": "the centre of the room, under the low pendant",
+          "note": "Thirty-two inches of slate and rail; from the north side it hides everything below the waist of a pair on its far side."
+        },
+        {
+          "id": "game-room.card-table",
+          "label": "the card table",
+          "kind": "table",
+          "height": "waist",
+          "opacity": "opaque",
+          "fixed": "fixed",
+          "covers": [
+            "lap",
+            "lower-body",
+            "seated-act"
+          ],
+          "position": "by the window on the east wall",
+          "note": "Thirty inches; a pair on its far side is hidden to the waist from the pool table and the door."
+        },
+        {
+          "id": "game-room.bar",
+          "label": "the bar",
+          "kind": "bar",
+          "height": "waist",
+          "opacity": "opaque",
+          "fixed": "fixed",
+          "covers": [
+            "lap",
+            "lower-body",
+            "standing-grope"
+          ],
+          "position": "the north-west corner",
+          "note": "Forty-two inches of counter; a pair behind it is hidden to the chest from the card table and the door, and to the waist from the pool table."
+        },
+        {
+          "id": "game-room.couch",
+          "label": "the low couch",
+          "kind": "sofa",
+          "height": "chest",
+          "opacity": "opaque",
+          "fixed": "fixed",
+          "covers": [
+            "lap",
+            "lower-body",
+            "seated-act"
+          ],
+          "position": "against the south wall between the door and the card table, its back to the pool table",
+          "note": "A thirty-two-inch back; a seated couple is hidden to the shoulders from the north side of the pool table, and visible from the card table and the window."
+        }
+      ],
+      "vantages": [
+        {
+          "id": "game-room.pool-side",
+          "label": "at the pool table",
+          "kind": "standing",
+          "height": "standing",
+          "occupiedBy": [
+            "husband",
+            "other",
+            "guests"
+          ],
+          "facing": "the table and the room",
+          "position": "the north rail"
+        },
+        {
+          "id": "game-room.card-chair",
+          "label": "the chair at the card table",
+          "kind": "chair",
+          "height": "seated",
+          "occupiedBy": [
+            "husband"
+          ],
+          "facing": "the table and the window",
+          "position": "the east wall"
+        },
+        {
+          "id": "game-room.bar-stool",
+          "label": "the stool at the bar",
+          "kind": "stool",
+          "height": "seated",
+          "occupiedBy": [
+            "guests"
+          ],
+          "facing": "the room",
+          "position": "the north-west corner"
+        },
+        {
+          "id": "game-room.door",
+          "label": "the doorway",
+          "kind": "door",
+          "height": "standing",
+          "occupiedBy": [
+            "guests"
+          ],
+          "facing": "into the room",
+          "position": "the south-west"
+        },
+        {
+          "id": "game-room.window",
+          "label": "the side window",
+          "kind": "window",
+          "height": "standing",
+          "occupiedBy": [],
+          "facing": "into the room",
+          "position": "the east wall, outside and in"
+        }
+      ],
+      "sightlines": [
+        {
+          "id": "game-room.pool-side->couch",
+          "from": "game-room.pool-side",
+          "to": "game-room.couch",
+          "blockedBy": [
+            "game-room.pool-table",
+            "game-room.couch"
+          ],
+          "state": "partial",
+          "reveals": "her head and shoulders above the couch back; the hands in her lap and everything below the back hidden",
+          "note": "Standing at the north rail, eye about five and a half feet, the couch back thirty-two inches at twelve feet."
+        },
+        {
+          "id": "game-room.card-chair->couch",
+          "from": "game-room.card-chair",
+          "to": "game-room.couch",
+          "blockedBy": [],
+          "state": "clear",
+          "reveals": "them on the couch from the side; her lap in view past the couch's arm",
+          "note": "The card chair is side-on to the couch, not behind it."
+        },
+        {
+          "id": "game-room.bar-stool->couch",
+          "from": "game-room.bar-stool",
+          "to": "game-room.couch",
+          "blockedBy": [
+            "game-room.pool-table"
+          ],
+          "state": "partial",
+          "reveals": "the heads above the couch back; the pool table's rail cuts the floor between",
+          "note": "The bar is across the room at an angle."
+        },
+        {
+          "id": "game-room.door->couch",
+          "from": "game-room.door",
+          "to": "game-room.couch",
+          "blockedBy": [
+            "game-room.couch"
+          ],
+          "state": "partial",
+          "reveals": "the couch back and the heads over it; the near end shows a lap side-on",
+          "note": "The door is side-on at the couch's end."
+        },
+        {
+          "id": "game-room.card-chair->card-table",
+          "from": "game-room.card-chair",
+          "to": "game-room.card-table",
+          "blockedBy": [
+            "game-room.card-table"
+          ],
+          "state": "partial",
+          "reveals": "faces, shoulders and hands above the table; the lap and below the top hidden",
+          "note": "Seated eye about four feet, the table thirty inches at three feet."
+        },
+        {
+          "id": "game-room.pool-side->card-table",
+          "from": "game-room.pool-side",
+          "to": "game-room.card-table",
+          "blockedBy": [
+            "game-room.card-table"
+          ],
+          "state": "partial",
+          "reveals": "her head and her hands on the table top; the lap hidden by the far edge",
+          "note": "Standing eye at twelve feet."
+        },
+        {
+          "id": "game-room.bar-stool->bar",
+          "from": "game-room.bar-stool",
+          "to": "game-room.bar",
+          "blockedBy": [
+            "game-room.bar"
+          ],
+          "state": "partial",
+          "reveals": "heads and shoulders over the bar; hands and hips hidden",
+          "note": "The bar is at his own side."
+        },
+        {
+          "id": "game-room.door->bar",
+          "from": "game-room.door",
+          "to": "game-room.bar",
+          "blockedBy": [
+            "game-room.bar"
+          ],
+          "state": "partial",
+          "reveals": "heads over the bar; the pair behind it hidden to the chest",
+          "note": "The door is across the room."
+        },
+        {
+          "id": "game-room.pool-side->bar",
+          "from": "game-room.pool-side",
+          "to": "game-room.bar",
+          "blockedBy": [
+            "game-room.pool-table",
+            "game-room.bar"
+          ],
+          "state": "partial",
+          "reveals": "heads over the bar; the pool table cuts the low line",
+          "note": "The diagonal crosses the table."
+        },
+        {
+          "id": "game-room.window->couch",
+          "from": "game-room.window",
+          "to": "game-room.couch",
+          "blockedBy": [],
+          "state": "clear",
+          "reveals": "the couch, the heads and the lap, from the side yard",
+          "note": "The window looks in."
+        },
+        {
+          "id": "game-room.window->card-table",
+          "from": "game-room.window",
+          "to": "game-room.card-table",
+          "blockedBy": [],
+          "state": "clear",
+          "reveals": "the card table and the pair behind it",
+          "note": "The window is at the card table."
+        }
+      ]
+    },
+    {
+      "assetId": "9ad981cc7450441ca0ca7ad39c6dfb08",
+      "dramaId": "garden",
+      "label": "Secluded Garden - Hot Tub Overlook",
+      "description": "A walled garden behind the house: a flagstone path, jasmine and climbing roses on cedar trellises, a stone bench under a wisteria-draped pergola, and a small fountain. A dense screen of bamboo separates it from the hot tub deck; from the bench, the stalks open at eye level.",
+      "cover": [
+        {
+          "id": "garden.pergola",
+          "label": "the wisteria pergola",
+          "kind": "pergola",
+          "height": "full",
+          "opacity": "translucent",
+          "fixed": "fixed",
+          "covers": [
+            "whole-body",
+            "faces"
+          ],
+          "position": "over the stone bench",
+          "note": "The wisteria hangs to head height at the open sides; from the house door the bench is a dark shape, not a body."
+        },
+        {
+          "id": "garden.bamboo",
+          "label": "the bamboo screen",
+          "kind": "screen",
+          "height": "full",
+          "opacity": "opaque",
+          "fixed": "fixed",
+          "covers": [
+            "whole-body"
+          ],
+          "position": "between the garden and the hot tub deck",
+          "note": "Dense stalks; at eye level a gap opens where the screen was thinned."
+        },
+        {
+          "id": "garden.fountain",
+          "label": "the fountain",
+          "kind": "fountain",
+          "height": "waist",
+          "opacity": "opaque",
+          "fixed": "fixed",
+          "covers": [
+            "lower-body"
+          ],
+          "position": "the centre of the garden",
+          "note": "A low basin; crouched behind it a body is hidden to the chest from the path."
+        },
+        {
+          "id": "garden.roses",
+          "label": "the rose trellis",
+          "kind": "trellis",
+          "height": "shoulder",
+          "opacity": "translucent",
+          "fixed": "fixed",
+          "covers": [
+            "standing-grope"
+          ],
+          "position": "along the wall by the path",
+          "note": "Climbing roses on cedar trellis; the flowers break the view at shoulder height, not below."
+        }
+      ],
+      "vantages": [
+        {
+          "id": "garden.bench",
+          "label": "the stone bench under the pergola",
+          "kind": "bench",
+          "height": "seated",
+          "occupiedBy": [
+            "wife",
+            "other"
+          ],
+          "facing": "the fountain and the garden",
+          "position": "the west end"
+        },
+        {
+          "id": "garden.house-door",
+          "label": "the garden door from the house",
+          "kind": "door",
+          "height": "standing",
+          "occupiedBy": [],
+          "facing": "the garden and the bench",
+          "position": "the east end"
+        },
+        {
+          "id": "garden.path",
+          "label": "the flagstone path",
+          "kind": "standing",
+          "height": "standing",
+          "occupiedBy": [
+            "guests"
+          ],
+          "facing": "the bench and the pergola",
+          "position": "the middle of the garden"
+        },
+        {
+          "id": "garden.bamboo-gap",
+          "label": "the gap in the bamboo",
+          "kind": "pass-through",
+          "height": "standing",
+          "occupiedBy": [],
+          "facing": "the hot tub deck",
+          "position": "the north edge"
+        }
+      ],
+      "sightlines": [
+        {
+          "id": "garden.house-door->bench",
+          "from": "garden.house-door",
+          "to": "garden.bench",
+          "blockedBy": [
+            "garden.pergola"
+          ],
+          "state": "partial",
+          "reveals": "the bench under the vines as a shape; a couple on it hidden above the waist from the door, the heads a dark mass",
+          "note": "The vines hang between the door and the bench."
+        },
+        {
+          "id": "garden.path->bench",
+          "from": "garden.path",
+          "to": "garden.bench",
+          "blockedBy": [],
+          "state": "clear",
+          "reveals": "the bench from the open side of the pergola; the whole of anyone on it",
+          "note": "The path approaches the pergola's open mouth."
+        },
+        {
+          "id": "garden.bench->bamboo-gap",
+          "from": "garden.bench",
+          "to": "garden.bamboo-gap",
+          "blockedBy": [
+            "garden.bamboo"
+          ],
+          "state": "partial",
+          "reveals": "the hot tub deck in vertical slices: steam, the rim light, bodies shifting",
+          "note": "The bamboo opens at eye level from the bench."
+        },
+        {
+          "id": "garden.bamboo-gap->bench",
+          "from": "garden.bamboo-gap",
+          "to": "garden.bench",
+          "blockedBy": [
+            "garden.pergola"
+          ],
+          "state": "partial",
+          "reveals": "the bench and a body on it, the vines across",
+          "note": "The gap looks back through the vines."
+        },
+        {
+          "id": "garden.house-door->bamboo-gap",
+          "from": "garden.house-door",
+          "to": "garden.bamboo-gap",
+          "blockedBy": [],
+          "state": "clear",
+          "reveals": "the path and the gap in the bamboo",
+          "note": "The path runs straight."
+        }
+      ]
+    },
+    {
+      "assetId": "c3d4e5f6a7b849aa11aabbccddeeff03",
+      "dramaId": "hot-tub",
+      "label": "Hot Tub Deck",
+      "description": "A cedar deck six feet beyond the bamboo, with a four-seat hot tub, steam rising and the jets running. The bamboo reads as a solid green wall from here, and the deck is private from the house. A single low light warms the water.",
+      "cover": [
+        {
+          "id": "hot-tub.water",
+          "label": "the tub water",
+          "kind": "water",
+          "height": "chest",
+          "opacity": "opaque",
+          "fixed": "fixed",
+          "covers": [
+            "lap",
+            "lower-body",
+            "seated-act"
+          ],
+          "position": "the four-seat tub",
+          "note": "The waterline is at the seated chest; under it nothing shows from the deck or the bamboo."
+        },
+        {
+          "id": "hot-tub.steam",
+          "label": "the steam",
+          "kind": "steam",
+          "height": "full",
+          "opacity": "translucent",
+          "fixed": "fixed",
+          "covers": [
+            "faces",
+            "whole-body"
+          ],
+          "position": "rising off the tub",
+          "note": "The steam thickens at the far end; shapes, not faces."
+        },
+        {
+          "id": "hot-tub.bamboo",
+          "label": "the bamboo wall",
+          "kind": "screen",
+          "height": "full",
+          "opacity": "opaque",
+          "fixed": "fixed",
+          "covers": [
+            "whole-body"
+          ],
+          "position": "the garden side of the deck",
+          "note": "Dense stalks to the deck edge."
+        }
+      ],
+      "vantages": [
+        {
+          "id": "hot-tub.tub",
+          "label": "in the hot tub",
+          "kind": "seat",
+          "height": "seated",
+          "occupiedBy": [
+            "wife",
+            "other",
+            "guests"
+          ],
+          "facing": "the bamboo and the house",
+          "position": "the four seats"
+        },
+        {
+          "id": "hot-tub.ledge",
+          "label": "the deck ledge and steps",
+          "kind": "standing",
+          "height": "standing",
+          "occupiedBy": [],
+          "facing": "the tub",
+          "position": "the deck's edge"
+        },
+        {
+          "id": "hot-tub.bamboo-gap",
+          "label": "the gap in the bamboo",
+          "kind": "pass-through",
+          "height": "standing",
+          "occupiedBy": [],
+          "facing": "the tub",
+          "position": "the garden edge"
+        }
+      ],
+      "sightlines": [
+        {
+          "id": "hot-tub.bamboo-gap->tub",
+          "from": "hot-tub.bamboo-gap",
+          "to": "hot-tub.tub",
+          "blockedBy": [
+            "hot-tub.steam"
+          ],
+          "state": "partial",
+          "reveals": "heads and shoulders above the waterline, the steam blurring the far seats; hands under the water invisible",
+          "note": "The gap is at eye level six feet beyond the bamboo."
+        },
+        {
+          "id": "hot-tub.ledge->tub",
+          "from": "hot-tub.ledge",
+          "to": "hot-tub.tub",
+          "blockedBy": [],
+          "state": "clear",
+          "reveals": "the near seats and the waterline; the far seats in steam",
+          "note": "The ledge is at the tub's side."
+        },
+        {
+          "id": "hot-tub.tub->bamboo-gap",
+          "from": "hot-tub.tub",
+          "to": "hot-tub.bamboo-gap",
+          "blockedBy": [
+            "hot-tub.steam"
+          ],
+          "state": "partial",
+          "reveals": "the gap and the dark garden beyond",
+          "note": "The steam rises between."
+        }
+      ]
+    },
+    {
+      "assetId": "0418de7f155a4544a9ac65bbbecdb14a",
+      "dramaId": "bunkies",
+      "label": "Bunkie's - Tiny Cabins on the Property",
+      "description": "Three small sleeping cabins stand in a row along the tree line at the back of the property. Wood siding, metal roofs, one door and one window each, with a narrow strip of grass and pine needles between them and the trees.",
+      "cover": [
+        {
+          "id": "bunkies.cabin-wall-one",
+          "label": "Cabin One's back wall",
+          "kind": "wall",
+          "height": "full",
+          "opacity": "opaque",
+          "fixed": "fixed",
+          "covers": [
+            "whole-body"
+          ],
+          "position": "the back of the first cabin, closest to the house",
+          "note": "Shrunk pine boards leave vertical gaps at eye level when crouched."
+        },
+        {
+          "id": "bunkies.cabin-wall-two",
+          "label": "Cabin Two's back wall",
+          "kind": "wall",
+          "height": "full",
+          "opacity": "opaque",
+          "fixed": "fixed",
+          "covers": [
+            "whole-body"
+          ],
+          "position": "the back of the middle cabin",
+          "note": "The same shrunk boards and vertical gaps."
+        },
+        {
+          "id": "bunkies.cabin-wall-three",
+          "label": "Cabin Three's back wall",
+          "kind": "wall",
+          "height": "full",
+          "opacity": "opaque",
+          "fixed": "fixed",
+          "covers": [
+            "whole-body"
+          ],
+          "position": "the back of the far cabin, against the trees",
+          "note": "The tree line is a few steps from the boards."
+        },
+        {
+          "id": "bunkies.cabin-doors",
+          "label": "the cabin doors",
+          "kind": "doorway",
+          "height": "full",
+          "opacity": "opaque",
+          "fixed": "door-swing",
+          "covers": [
+            "whole-body"
+          ],
+          "position": "the front of each cabin",
+          "note": "Solid doors; they lock from inside."
+        }
+      ],
+      "vantages": [
+        {
+          "id": "bunkies.strip",
+          "label": "the grass strip between the cabins",
+          "kind": "standing",
+          "height": "standing",
+          "occupiedBy": [],
+          "facing": "the cabins",
+          "position": "the row's front"
+        },
+        {
+          "id": "bunkies.tree-line",
+          "label": "the tree line behind the cabins",
+          "kind": "kneeling",
+          "height": "kneeling",
+          "occupiedBy": [],
+          "facing": "the cabin backs",
+          "position": "the dark edge of the yard"
+        },
+        {
+          "id": "bunkies.door-one",
+          "label": "Cabin One's door",
+          "kind": "door",
+          "height": "standing",
+          "occupiedBy": [],
+          "facing": "the strip",
+          "position": "the first cabin"
+        }
+      ],
+      "sightlines": [
+        {
+          "id": "bunkies.tree-line->cabin-wall-one",
+          "from": "bunkies.tree-line",
+          "to": "bunkies.cabin-wall-one",
+          "blockedBy": [
+            "bunkies.cabin-wall-one"
+          ],
+          "state": "partial",
+          "reveals": "vertical strips of the interior: light, movement crossing the gaps, the bed frame's creak; not a whole body",
+          "note": "Crouched at the back wall, the gaps at eye level."
+        },
+        {
+          "id": "bunkies.tree-line->cabin-wall-two",
+          "from": "bunkies.tree-line",
+          "to": "bunkies.cabin-wall-two",
+          "blockedBy": [
+            "bunkies.cabin-wall-two"
+          ],
+          "state": "partial",
+          "reveals": "the same vertical strips in the middle cabin",
+          "note": "The middle cabin's back."
+        },
+        {
+          "id": "bunkies.tree-line->cabin-wall-three",
+          "from": "bunkies.tree-line",
+          "to": "bunkies.cabin-wall-three",
+          "blockedBy": [
+            "bunkies.cabin-wall-three"
+          ],
+          "state": "partial",
+          "reveals": "the strips in the far cabin; the tree line is a few steps from its boards",
+          "note": "The far cabin, closest to the trees."
+        },
+        {
+          "id": "bunkies.strip->door-one",
+          "from": "bunkies.strip",
+          "to": "bunkies.door-one",
+          "blockedBy": [],
+          "state": "clear",
+          "reveals": "Cabin One's door and whoever is before it",
+          "note": "The strip runs along the fronts."
+        },
+        {
+          "id": "bunkies.door-one->strip",
+          "from": "bunkies.door-one",
+          "to": "bunkies.strip",
+          "blockedBy": [],
+          "state": "clear",
+          "reveals": "the strip and the next cabin",
+          "note": "The door opens onto the grass."
+        }
+      ]
+    },
+    {
+      "assetId": "d4e5f6a7b8c94abb22aabbccddeeff04",
+      "dramaId": "bunkie-one",
+      "label": "Bunkie One",
+      "description": "The first cabin, closest to the house: a full mattress on a simple frame, a dresser, a wall heater, and a hook on the door. Pine paneling, a plywood floor, one window facing the yard. The heater ticks; the room is close and warm.",
+      "cover": [
+        {
+          "id": "bunkie-one.door",
+          "label": "the door",
+          "kind": "doorway",
+          "height": "full",
+          "opacity": "opaque",
+          "fixed": "door-swing",
+          "covers": [
+            "whole-body"
+          ],
+          "position": "the cabin door",
+          "note": "Solid pine; it locks from inside."
+        },
+        {
+          "id": "bunkie-one.dresser",
+          "label": "the dresser",
+          "kind": "dresser",
+          "height": "waist",
+          "opacity": "opaque",
+          "fixed": "fixed",
+          "covers": [
+            "lower-body",
+            "seated-act"
+          ],
+          "position": "against the wall opposite the bed",
+          "note": "A low dresser; it hides a body crouched behind it from the window."
+        },
+        {
+          "id": "bunkie-one.bed",
+          "label": "the bed",
+          "kind": "bed",
+          "height": "lap",
+          "opacity": "opaque",
+          "fixed": "fixed",
+          "covers": [
+            "lower-body",
+            "seated-act"
+          ],
+          "position": "the full mattress on its low frame",
+          "note": "From the door the bed hides little standing; from a crouch in front of it, the lap."
+        }
+      ],
+      "vantages": [
+        {
+          "id": "bunkie-one.on-bed",
+          "label": "the bed",
+          "kind": "bed-edge",
+          "height": "seated",
+          "occupiedBy": [
+            "wife",
+            "other"
+          ],
+          "facing": "the door",
+          "position": "the room's centre"
+        },
+        {
+          "id": "bunkie-one.at-door",
+          "label": "the door",
+          "kind": "door",
+          "height": "standing",
+          "occupiedBy": [],
+          "facing": "the bed",
+          "position": "the south wall"
+        },
+        {
+          "id": "bunkie-one.window",
+          "label": "the window",
+          "kind": "window",
+          "height": "standing",
+          "occupiedBy": [],
+          "facing": "the bed",
+          "position": "the side wall"
+        }
+      ],
+      "sightlines": [
+        {
+          "id": "bunkie-one.door->bed",
+          "from": "bunkie-one.at-door",
+          "to": "bunkie-one.on-bed",
+          "blockedBy": [],
+          "state": "clear",
+          "reveals": "the bed and anyone on it",
+          "note": "A small room, the bed in view."
+        },
+        {
+          "id": "bunkie-one.window->bed",
+          "from": "bunkie-one.window",
+          "to": "bunkie-one.on-bed",
+          "blockedBy": [],
+          "state": "clear",
+          "reveals": "the bed from the side",
+          "note": "The window looks across the room."
+        },
+        {
+          "id": "bunkie-one.window->dresser",
+          "from": "bunkie-one.window",
+          "to": "bunkie-one.dresser",
+          "blockedBy": [
+            "bunkie-one.dresser"
+          ],
+          "state": "blocked",
+          "reveals": "nothing behind the dresser",
+          "note": "The dresser stands against the wall."
+        },
+        {
+          "id": "bunkie-one.door->dresser",
+          "from": "bunkie-one.at-door",
+          "to": "bunkie-one.dresser",
+          "blockedBy": [
+            "bunkie-one.dresser"
+          ],
+          "state": "partial",
+          "reveals": "the dresser and the floor before it; a body behind it hidden",
+          "note": "The dresser's low bulk."
+        }
+      ]
+    },
+    {
+      "assetId": "e5f6a7b8c9da4bcc33aabbccddeeff05",
+      "dramaId": "bunkie-two",
+      "label": "Bunkie Two",
+      "description": "The middle cabin: a full mattress, a dresser, a wall heater, a hook on the door. Pine paneling and a plywood floor, one window facing the yard and the other two cabins. The heater ticks; the room is close and warm.",
+      "cover": [
+        {
+          "id": "bunkie-two.door",
+          "label": "the door",
+          "kind": "doorway",
+          "height": "full",
+          "opacity": "opaque",
+          "fixed": "door-swing",
+          "covers": [
+            "whole-body"
+          ],
+          "position": "the cabin door",
+          "note": "Solid pine; it locks from inside."
+        },
+        {
+          "id": "bunkie-two.dresser",
+          "label": "the dresser",
+          "kind": "dresser",
+          "height": "waist",
+          "opacity": "opaque",
+          "fixed": "fixed",
+          "covers": [
+            "lower-body",
+            "seated-act"
+          ],
+          "position": "against the wall opposite the bed",
+          "note": "A low dresser; it hides a body crouched behind it from the window."
+        },
+        {
+          "id": "bunkie-two.bed",
+          "label": "the bed",
+          "kind": "bed",
+          "height": "lap",
+          "opacity": "opaque",
+          "fixed": "fixed",
+          "covers": [
+            "lower-body",
+            "seated-act"
+          ],
+          "position": "the full mattress on its low frame",
+          "note": "From the door the bed hides little standing; from a crouch in front of it, the lap."
+        }
+      ],
+      "vantages": [
+        {
+          "id": "bunkie-two.on-bed",
+          "label": "the bed",
+          "kind": "bed-edge",
+          "height": "seated",
+          "occupiedBy": [
+            "wife",
+            "other"
+          ],
+          "facing": "the door",
+          "position": "the room's centre"
+        },
+        {
+          "id": "bunkie-two.at-door",
+          "label": "the door",
+          "kind": "door",
+          "height": "standing",
+          "occupiedBy": [],
+          "facing": "the bed",
+          "position": "the front wall"
+        },
+        {
+          "id": "bunkie-two.window",
+          "label": "the window",
+          "kind": "window",
+          "height": "standing",
+          "occupiedBy": [],
+          "facing": "the bed",
+          "position": "the side wall, onto the other cabins"
+        }
+      ],
+      "sightlines": [
+        {
+          "id": "bunkie-two.door->bed",
+          "from": "bunkie-two.at-door",
+          "to": "bunkie-two.on-bed",
+          "blockedBy": [],
+          "state": "clear",
+          "reveals": "the bed and anyone on it",
+          "note": "A small room, the bed in view."
+        },
+        {
+          "id": "bunkie-two.window->bed",
+          "from": "bunkie-two.window",
+          "to": "bunkie-two.on-bed",
+          "blockedBy": [],
+          "state": "clear",
+          "reveals": "the bed from the side",
+          "note": "The window looks across the room."
+        },
+        {
+          "id": "bunkie-two.window->dresser",
+          "from": "bunkie-two.window",
+          "to": "bunkie-two.dresser",
+          "blockedBy": [
+            "bunkie-two.dresser"
+          ],
+          "state": "blocked",
+          "reveals": "nothing behind the dresser",
+          "note": "The dresser stands against the wall."
+        },
+        {
+          "id": "bunkie-two.door->dresser",
+          "from": "bunkie-two.at-door",
+          "to": "bunkie-two.dresser",
+          "blockedBy": [
+            "bunkie-two.dresser"
+          ],
+          "state": "partial",
+          "reveals": "the dresser and the floor before it; a body behind it hidden",
+          "note": "The dresser's low bulk."
+        }
+      ]
+    },
+    {
+      "assetId": "f6a7b8c9daeb4cdd44aabbccddeeff06",
+      "dramaId": "bunkie-three",
+      "label": "Bunkie Three",
+      "description": "The far cabin, back against the trees: a full mattress, a dresser, a wall heater, a hook on the door. Pine paneling, a plywood floor, one window facing the yard and the dark tree line beyond. The heater ticks; the room is close and warm.",
+      "cover": [
+        {
+          "id": "bunkie-three.door",
+          "label": "the door",
+          "kind": "doorway",
+          "height": "full",
+          "opacity": "opaque",
+          "fixed": "door-swing",
+          "covers": [
+            "whole-body"
+          ],
+          "position": "the cabin door",
+          "note": "Solid pine; it locks from inside."
+        },
+        {
+          "id": "bunkie-three.dresser",
+          "label": "the dresser",
+          "kind": "dresser",
+          "height": "waist",
+          "opacity": "opaque",
+          "fixed": "fixed",
+          "covers": [
+            "lower-body",
+            "seated-act"
+          ],
+          "position": "against the wall opposite the bed",
+          "note": "A low dresser; it hides a body crouched behind it from the window."
+        },
+        {
+          "id": "bunkie-three.bed",
+          "label": "the bed",
+          "kind": "bed",
+          "height": "lap",
+          "opacity": "opaque",
+          "fixed": "fixed",
+          "covers": [
+            "lower-body",
+            "seated-act"
+          ],
+          "position": "the full mattress on its low frame",
+          "note": "From the door the bed hides little standing; from a crouch in front of it, the lap."
+        }
+      ],
+      "vantages": [
+        {
+          "id": "bunkie-three.on-bed",
+          "label": "the bed",
+          "kind": "bed-edge",
+          "height": "seated",
+          "occupiedBy": [
+            "wife",
+            "other"
+          ],
+          "facing": "the door",
+          "position": "the room's centre"
+        },
+        {
+          "id": "bunkie-three.at-door",
+          "label": "the door",
+          "kind": "door",
+          "height": "standing",
+          "occupiedBy": [],
+          "facing": "the bed",
+          "position": "the front wall"
+        },
+        {
+          "id": "bunkie-three.window",
+          "label": "the window",
+          "kind": "window",
+          "height": "standing",
+          "occupiedBy": [],
+          "facing": "the bed",
+          "position": "the side wall, onto the tree line"
+        }
+      ],
+      "sightlines": [
+        {
+          "id": "bunkie-three.door->bed",
+          "from": "bunkie-three.at-door",
+          "to": "bunkie-three.on-bed",
+          "blockedBy": [],
+          "state": "clear",
+          "reveals": "the bed and anyone on it",
+          "note": "A small room, the bed in view."
+        },
+        {
+          "id": "bunkie-three.window->bed",
+          "from": "bunkie-three.window",
+          "to": "bunkie-three.on-bed",
+          "blockedBy": [],
+          "state": "clear",
+          "reveals": "the bed from the side",
+          "note": "The window looks across the room."
+        },
+        {
+          "id": "bunkie-three.window->dresser",
+          "from": "bunkie-three.window",
+          "to": "bunkie-three.dresser",
+          "blockedBy": [
+            "bunkie-three.dresser"
+          ],
+          "state": "blocked",
+          "reveals": "nothing behind the dresser",
+          "note": "The dresser stands against the wall."
+        },
+        {
+          "id": "bunkie-three.door->dresser",
+          "from": "bunkie-three.at-door",
+          "to": "bunkie-three.dresser",
+          "blockedBy": [
+            "bunkie-three.dresser"
+          ],
+          "state": "partial",
+          "reveals": "the dresser and the floor before it; a body behind it hidden",
+          "note": "The dresser's low bulk."
+        }
+      ]
+    },
+    {
+      "assetId": "d80dd80e401c477a91dbfcab4f114c04",
+      "dramaId": "den",
+      "label": "The Den - Other Man's Overnight Room",
+      "description": "A ground-floor room off the back hall, converted from a home office: a sleeper sofa made up with sheets, a low dresser, and a desk under a window with the blinds drawn. The door is solid and locks from inside. The wall it shares with the utility room has a water-heater access panel.",
+      "cover": [
+        {
+          "id": "den.door",
+          "label": "the solid door",
+          "kind": "doorway",
+          "height": "full",
+          "opacity": "opaque",
+          "fixed": "door-swing",
+          "covers": [
+            "whole-body"
+          ],
+          "position": "the back hall door",
+          "note": "It locks from inside."
+        },
+        {
+          "id": "den.sofa",
+          "label": "the sleeper sofa",
+          "kind": "sofa",
+          "height": "waist",
+          "opacity": "opaque",
+          "fixed": "fixed",
+          "covers": [
+            "lap",
+            "lower-body",
+            "seated-act"
+          ],
+          "position": "made up with sheets, the centre of the room",
+          "note": "A low sleeper; from the door it hides the lap of a pair on it at the angle, not the heads."
+        },
+        {
+          "id": "den.dresser",
+          "label": "the low dresser",
+          "kind": "dresser",
+          "height": "waist",
+          "opacity": "opaque",
+          "fixed": "fixed",
+          "covers": [
+            "lower-body"
+          ],
+          "position": "against the wall by the door",
+          "note": "The low dresser hides a body crouched behind it from the desk."
+        },
+        {
+          "id": "den.blinds",
+          "label": "the drawn blinds",
+          "kind": "blind",
+          "height": "full",
+          "opacity": "translucent",
+          "fixed": "fixed",
+          "covers": [
+            "faces",
+            "whole-body"
+          ],
+          "position": "the desk window",
+          "note": "The blinds are drawn; the desk lamp throws shapes on them, not detail."
+        }
+      ],
+      "vantages": [
+        {
+          "id": "den.on-sofa",
+          "label": "the sleeper sofa",
+          "kind": "bed-edge",
+          "height": "seated",
+          "occupiedBy": [
+            "other"
+          ],
+          "facing": "the door",
+          "position": "the centre"
+        },
+        {
+          "id": "den.desk",
+          "label": "the desk",
+          "kind": "chair",
+          "height": "seated",
+          "occupiedBy": [],
+          "facing": "the sofa",
+          "position": "under the window"
+        },
+        {
+          "id": "den.at-door",
+          "label": "the door",
+          "kind": "door",
+          "height": "standing",
+          "occupiedBy": [],
+          "facing": "the sofa",
+          "position": "the back hall side"
+        },
+        {
+          "id": "den.utility",
+          "label": "the utility-room access panel",
+          "kind": "pass-through",
+          "height": "kneeling",
+          "occupiedBy": [],
+          "facing": "the gap under the den's baseboard",
+          "position": "the wall cavity"
+        }
+      ],
+      "sightlines": [
+        {
+          "id": "den.door->sofa",
+          "from": "den.at-door",
+          "to": "den.on-sofa",
+          "blockedBy": [],
+          "state": "clear",
+          "reveals": "the sofa and anyone on it",
+          "note": "The den is one room."
+        },
+        {
+          "id": "den.desk->sofa",
+          "from": "den.desk",
+          "to": "den.on-sofa",
+          "blockedBy": [],
+          "state": "clear",
+          "reveals": "the sofa from the window side",
+          "note": "The desk looks across."
+        },
+        {
+          "id": "den.utility->sofa",
+          "from": "den.utility",
+          "to": "den.on-sofa",
+          "blockedBy": [],
+          "state": "partial",
+          "reveals": "a floor-level strip: the edge of the sleeper sofa, feet, movement in the desk-lamp glow",
+          "note": "The gap under the baseboard is a quarter inch."
+        },
+        {
+          "id": "den.desk->sofa-blinds",
+          "from": "den.desk",
+          "to": "den.blinds",
+          "blockedBy": [
+            "den.blinds"
+          ],
+          "state": "partial",
+          "reveals": "shapes on the blinds, the lamp glow; no detail",
+          "note": "The blinds are drawn."
+        }
+      ]
+    },
+    {
+      "assetId": "930bde5e5c3b4674ae5ed60ba1c3e7a6",
+      "dramaId": "guest-room",
+      "label": "Guest Room",
+      "description": "A quiet upstairs bedroom at the front of the house: a double bed with a quilted coverlet, a pine dresser and mirror, a closet with louvered doors, and a window over the drive. The party is a murmur through the floor; the door has a privacy lock.",
+      "cover": [
+        {
+          "id": "guest-room.bed",
+          "label": "the double bed",
+          "kind": "bed",
+          "height": "lap",
+          "opacity": "opaque",
+          "fixed": "fixed",
+          "covers": [
+            "lower-body",
+            "seated-act"
+          ],
+          "position": "the centre of the room",
+          "note": "A low bed; from the door it hides the lap at the angle, not the heads."
+        },
+        {
+          "id": "guest-room.dresser",
+          "label": "the pine dresser",
+          "kind": "dresser",
+          "height": "waist",
+          "opacity": "opaque",
+          "fixed": "fixed",
+          "covers": [
+            "lower-body"
+          ],
+          "position": "against the wall",
+          "note": "It hides a body crouched behind it from the door."
+        },
+        {
+          "id": "guest-room.mirror",
+          "label": "the dresser mirror",
+          "kind": "mirror",
+          "height": "full",
+          "opacity": "reflective",
+          "fixed": "fixed",
+          "covers": [
+            "whole-body"
+          ],
+          "position": "above the dresser, facing the bed",
+          "note": "It hides nothing; it returns the room to the door and the closet."
+        },
+        {
+          "id": "guest-room.closet",
+          "label": "the closet's louvered doors",
+          "kind": "closet",
+          "height": "full",
+          "opacity": "translucent",
+          "fixed": "door-swing",
+          "covers": [
+            "whole-body",
+            "faces"
+          ],
+          "position": "the east wall",
+          "note": "The slats give a narrow line of sight to the bed and the mirror."
+        },
+        {
+          "id": "guest-room.curtain",
+          "label": "the thin curtain",
+          "kind": "curtain",
+          "height": "full",
+          "opacity": "translucent",
+          "fixed": "fixed",
+          "covers": [
+            "whole-body",
+            "faces"
+          ],
+          "position": "the window over the drive",
+          "note": "The porch roof is level with the sash; the lit room shows shapes through the curtain."
+        }
+      ],
+      "vantages": [
+        {
+          "id": "guest-room.on-bed",
+          "label": "the bed",
+          "kind": "bed-edge",
+          "height": "seated",
+          "occupiedBy": [
+            "husband",
+            "wife"
+          ],
+          "facing": "the door",
+          "position": "the room's centre"
+        },
+        {
+          "id": "guest-room.door",
+          "label": "the door",
+          "kind": "door",
+          "height": "standing",
+          "occupiedBy": [],
+          "facing": "the bed",
+          "position": "the hall side"
+        },
+        {
+          "id": "guest-room.at-dresser",
+          "label": "the dresser",
+          "kind": "standing",
+          "height": "standing",
+          "occupiedBy": [],
+          "facing": "the bed",
+          "position": "the north wall"
+        },
+        {
+          "id": "guest-room.in-closet",
+          "label": "inside the closet",
+          "kind": "standing",
+          "height": "standing",
+          "occupiedBy": [],
+          "facing": "the bed through the louvres",
+          "position": "the east wall"
+        },
+        {
+          "id": "guest-room.window",
+          "label": "the window",
+          "kind": "window",
+          "height": "standing",
+          "occupiedBy": [],
+          "facing": "the bed",
+          "position": "the front wall"
+        }
+      ],
+      "sightlines": [
+        {
+          "id": "guest-room.door->bed",
+          "from": "guest-room.door",
+          "to": "guest-room.on-bed",
+          "blockedBy": [],
+          "state": "clear",
+          "reveals": "the bed and anyone on it",
+          "note": "The room is small and the bed faces the door."
+        },
+        {
+          "id": "guest-room.closet->bed",
+          "from": "guest-room.in-closet",
+          "to": "guest-room.on-bed",
+          "blockedBy": [
+            "guest-room.closet"
+          ],
+          "state": "partial",
+          "reveals": "a narrow line through the louvres: the bed, the dresser mirror, movement",
+          "note": "The slats are narrow."
+        },
+        {
+          "id": "guest-room.door->mirror",
+          "from": "guest-room.door",
+          "to": "guest-room.mirror",
+          "blockedBy": [
+            "guest-room.mirror"
+          ],
+          "state": "partial",
+          "reveals": "the bed reflected in the glass: the whole room from the door's angle",
+          "note": "The mirror is a reflective cover; it returns the line, not blocks it."
+        },
+        {
+          "id": "guest-room.window->bed",
+          "from": "guest-room.window",
+          "to": "guest-room.on-bed",
+          "blockedBy": [
+            "guest-room.curtain"
+          ],
+          "state": "partial",
+          "reveals": "shapes through the curtain; the lit room, the bed's movement",
+          "note": "The porch roof is level with the sash."
+        },
+        {
+          "id": "guest-room.dresser->bed",
+          "from": "guest-room.at-dresser",
+          "to": "guest-room.on-bed",
+          "blockedBy": [],
+          "state": "clear",
+          "reveals": "the bed from beside the mirror",
+          "note": "Standing at the dresser."
+        }
+      ]
+    }
+  ]
+}

@@ -6,7 +6,7 @@ title: char.sam
 ---
 
 ## Description
-The second other man of the Party: his stats are all 50 (Desire, Restraint, Dominance, Loyalty, SelfRespect) — an outgoing, loyal, approachable man who is easy to like.
+The second other man of the Party: his stats are all 50 (Desire, Restraint, Dominance, Loyalty, SelfRespect) â€” an outgoing, loyal, approachable man who is easy to like.
 
 ## Source
 - generated: CONTENT-S2.md (section 3.15 char.sam)

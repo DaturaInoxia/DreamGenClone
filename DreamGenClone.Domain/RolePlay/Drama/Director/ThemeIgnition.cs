@@ -591,7 +591,8 @@ public sealed record ThemeIgnitionReport(
 /// its only unmet conditions are cast-state readings). The spark is refused <c>no-act-available</c>.</item>
 /// <item><see cref="Expected"/> — an act of the family is ineligible NOW, but its only unmet condition is the
 /// scene/place/tableau state, so a later beat can make it playable (<see cref="SceneTableau.MaySatisfy"/>). The spark may
-/// take the slot; the journal marks it <c>act=expected</c>.</item>
+/// take the slot; the journal marks it <c>act=expected</c>. D-108 (2026-12-04): a bound role away from the beat's place
+/// is CAST, not tableau — <c>presence:&lt;role&gt;</c> disqualifies the act, so the family answers <see cref="None"/>.</item>
 /// <item><see cref="Now"/> — an act of the family is eligible and drawable on this beat (counting the ignition fact the
 /// spark itself writes). The spark may take the slot.</item>
 /// </list>
@@ -694,7 +695,10 @@ public sealed record ThemeIgnitionPlan(
 /// eligible NOW — an act whose only unmet condition is the scene/place/tableau state counts as
 /// <see cref="ActCapability.Expected"/> and lets the spark take the slot (journaled <c>act=expected</c>), because a
 /// higher-scoring theme must not lose to a lower-scoring one just because its tableau is one beat later.
-/// <see cref="SceneTableau"/> is the feasibility read.</item>
+/// <see cref="SceneTableau"/> is the feasibility read. <b>D-108 (2026-12-04):</b> a CAST reading is not tableau — an act
+/// whose family needs a bound role who is in another room is not expected, so a theme can no longer ignite into a scene
+/// it has nobody to play with (the measured <c>fling</c> with the other man absent and <c>public-facade</c> with the
+/// husband in the kitchen).</item>
 /// <item><b>Dud release.</b> If no act of the family lands within <see cref="ThemeArc.DudBeats"/> beats of going live, the
 /// theme is released with the named reason <see cref="ThemeArc.DudReason"/> (<c>dud</c>), the slot is freed and the normal
 /// per-theme cooldown (<see cref="CooldownBeats"/>) starts from the deadline beat.</item>
@@ -796,10 +800,31 @@ public static class ThemeIgnition
     /// </summary>
     private static readonly IReadOnlySet<string> CompatiblePairs = new HashSet<string>(StringComparer.Ordinal)
     {
-        Pair("public-facade", "exhibitionism"),
-        Pair("public-facade", "wife-reawakening"),
-        Pair("exhibitionism", "wife-reawakening"),
-        // THEME-MODEL MIGRATION (2026-11-24): every pair that named `public-discovery` or `public-facade-exhibition` is
+        
+        // D-260 (2026-12-08, operator ruling): the exhibitionism is a FACILITATOR, not a slot theme. It is exempt from
+        // the slot check (see IsFacilitatorTheme) and needs no companion pair; it may display alongside any dominant and
+        // its effect is to make the brief/facade/private easier to choose, never to force one.
+        // The fling/brief-disappearance pairs below remain the two-theme nights where the display was the companion.
+        // D-257 (2026-12-08, operator ruling): the wife-reawakening is removed from the pairings. `wife-reawakening` is
+        // not a companion of the public-facade or the exhibitionism; it is its own arc, and the pairing table must not
+        // offer it as a second slot.
+        // D-249 (2026-12-08, operator ruling): the wife's display during a fling is coherent - the fling is the
+        // situation and the exhibitionism is her display behaviour. Without this pair the fling dominant refused the
+        // exhibitionism `slots-full` on a free secondary slot, so the display family lost its theme and the night
+        // played one display and stopped.
+        
+        // D-256 (2026-12-08, session a68df937): the situation themes admit the display. D-249 named only the fling; the
+        // night's dominant was `brief-disappearance` (a scene-opening theme), the exhibitionism was refused `slots-full`
+        // with the second slot free, and no display appeared after the first. The wife's display during a brief
+        // disappearance (the party, the cover) is the same "her display behaviour inside the situation", so the pair is
+        // named for every situation theme whose night can host it.
+        
+        // D-270 (2026-12-09, operator): the situation labels have SLOTS. The fling is the night''s situation and the
+        // facade/brief are its forms, so a form must be able to take the free secondary beside it - and the two forms
+        // beside each other. (The display layer, the exhibitionism, needs none of these: it is not a slot theme.)
+        Pair("brief-disappearance", "fling"),
+        Pair("fling", "public-facade"),
+        Pair("brief-disappearance", "public-facade"),        // THEME-MODEL MIGRATION (2026-11-24): every pair that named `public-discovery` or `public-facade-exhibition` is
         // removed with those families. Discovery is not a theme (THEME-MODEL §1 principle 4) — it is the branch where the
         // husband finds out, carried by the discovery acts rather than by a live slot — so it can never be the companion
         // of a running theme. No NEW pair is invented: the four themes the pack gained (affair, fling, competition,
@@ -834,6 +859,7 @@ public static class ThemeIgnition
     public static IReadOnlyList<string> CompatibleTable()
     {
         var pairs = new List<string>(CompatiblePairs);
+        pairs.AddRange(CompatiblePairs);
         pairs.Sort(StringComparer.Ordinal);
         return pairs;
     }
@@ -1361,7 +1387,8 @@ public static class ThemeIgnition
         IReadOnlyDictionary<string, decimal> themeWeights,
         int stepIndex,
         ulong sessionSeed,
-        IReadOnlyList<ArcInstance>? arcs = null)
+        IReadOnlyList<ArcInstance>? arcs = null,
+        string? situationTheme = null)
     {
         ArgumentNullException.ThrowIfNull(sparks);
         ArgumentNullException.ThrowIfNull(state);
@@ -1377,6 +1404,10 @@ public static class ThemeIgnition
         {
             var themeClass = ParseClass(spark.ThemeClass);
             themeWeights.TryGetValue(spark.Theme, out var weight);
+            // D-268 (2026-12-09, operator): the scene's own FORM is not a drawn theme. A facade scene IS the facade form
+            // and a brief scene IS the brief form; the label is forced on every beat of that kind, so the form can
+            // actually happen. It takes the free situation slot (D-267) and none of the spark's eligibility blocks apply:
+            // a form is not a candidate, it is what the scene already is.
 
             // EMERGENT-SELECTION (2026-11-23): the probability is the WIFE half times the HUSBAND half, both read from
             // live state by the family's formula. No side alone can produce a theme, and the tendency weight is only the
@@ -1443,11 +1474,17 @@ public static class ThemeIgnition
                 // cast-state-blocked acts — is refused by name, and the slot stays free.
                 blocked = NoActFailure;
             }
-            else if (!CanTakeSlot(live, spark.Theme))
+            else if (!CanTakeSlot(live, spark.Theme) && !IsFacilitatorTheme(spark.Theme))
             {
                 // SECONDARY-THEMES (2026-11-23): the only concurrency limit left. Both slots are live (or the live
                 // dominant is not compatible with this family), so the spark cannot take one now — the slot, not a
                 // session budget, is what refuses it. A freed slot is retried on every later beat.
+                //
+                // D-246 (2026-12-08, session 2f921cd8): the SCENE'S OWN SITUATION THEME is exempt. The scene kind is
+                // facade (the husband present) but the fling — the affair's label — held the dominant and its class
+                // refused the public-facade spark `slots-full`; the facade acts then failed `theme-ignited` on every
+                // beat and the session played display/observer/act instead. The situation's label is not a competing
+                // family; it takes the free secondary and is forced on (below).
                 blocked = "slots-full";
             }
 
@@ -1486,6 +1523,9 @@ public static class ThemeIgnition
         string? sceneCondition = null;
         foreach (var survivor in caught)
         {
+            // D-267 (2026-12-09, operator ruling): the scene's own SITUATION LABEL is not a competing theme - it may take
+            // the free secondary slot even when the dominant is not in its pairing table, because it names where the beat
+            // happens, not what the night is. The fling (the night's situation) therefore cannot starve the facade/brief.
             var slot = FreeSlot(live, survivor.Spark.Theme);
             if (slot is null)
             {
@@ -1564,6 +1604,23 @@ public static class ThemeIgnition
     public static string IgnitionStream(int stepIndex, string sparkId)
         => "select.ignite." + stepIndex.ToString(System.Globalization.CultureInfo.InvariantCulture) + "." + sparkId;
 
+    /// <summary>
+    /// D-246 (2026-12-08): is this spark the SCENE'S OWN SITUATION theme (the public-facade label for a facade scene)?
+    /// Such a theme is exempt from the dominant's class incompatibility and is forced on when its spark is admissible,
+    /// so the scene's situation can actually label itself.
+    /// </summary>
+    private static bool IsSituationTheme(string theme, string? situationTheme)
+        => situationTheme is not null && string.Equals(theme, situationTheme, StringComparison.Ordinal);
+
+    /// <summary>
+    /// D-260 (2026-12-08, operator ruling): THE FACILITATOR. The exhibitionism is the display layer, not a slot theme.
+    /// It may display alongside any dominant, repeats across the night (once per display family), and the other man's
+    /// response is part of each display. It is EXEMPT from `CanTakeSlot` but is never forced: its own spark still draws,
+    /// and its effect is to make the brief/facade/private easier to choose - never to route or force the next beat.
+    /// </summary>
+    public static bool IsFacilitatorTheme(string theme)
+        => string.Equals(theme, "exhibitionism", StringComparison.Ordinal);
+
     /// <summary>The next stage after a stage code, or the same code for the final stage (callers release on "after").</summary>
     public static string NextStage(string stage)
     {
@@ -1599,8 +1656,50 @@ public static class ThemeIgnition
     /// The slot a theme could take now, or null: a free dominant slot always, a free secondary slot only when the live
     /// dominant theme is compatible with it.
     /// </summary>
+    /// <summary>
+    /// D-267: the slot a SITUATION LABEL may take - the dominant slot when nothing is live, else the free secondary.
+    /// Deliberately blind to the pairing table: the label is where the beat happens, not a competing family.
+    /// </summary>
+    private static ThemeSlot? FreeSituationSlot(IReadOnlyList<LiveTheme> live)
+    {
+        var hasDominant = false;
+        var hasSecondary = false;
+        foreach (var entry in live)
+        {
+            if (IsFacilitatorTheme(entry.Theme))
+            {
+                continue;
+            }
+
+            if (entry.Slot == ThemeSlot.Dominant)
+            {
+                hasDominant = true;
+            }
+            else
+            {
+                hasSecondary = true;
+            }
+        }
+
+        if (!hasDominant)
+        {
+            return ThemeSlot.Dominant;
+        }
+
+        return hasSecondary ? null : ThemeSlot.Secondary;
+    }
+
     private static ThemeSlot? FreeSlot(IReadOnlyList<LiveTheme> live, string theme)
     {
+        // D-270 (2026-12-09, operator: "facade, brief have slots, exhibitionism is allowed without a slot"): the DISPLAY
+        // layer takes no slot - it is allowed to happen beside any dominant (Compatible returns true for it) and its own
+        // draw decides, so it can never be forced by a reservation. The situation labels (facade/brief) are ordinary slot
+        // themes and compete for the two slots like every other family.
+        if (IsFacilitatorTheme(theme))
+        {
+            return null;
+        }
+
         LiveTheme? dominant = null;
         LiveTheme? secondary = null;
         foreach (var entry in live)

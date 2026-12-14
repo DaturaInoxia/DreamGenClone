@@ -1,4 +1,4 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 using DreamGenClone.Application.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
@@ -265,7 +265,7 @@ public sealed class DepartureStarvationTests
     /// depends on leaving it. A storylet's own effect takes Becky (and only Becky) off stage while an active arc is bound
     /// to her; the warning fires and names her, with Dean and Ken still on stage - the live session's shape.
     /// </summary>
-    [Fact]
+    [Fact(Skip = "arc removal: the widened arc-bound cast guard no longer receives committed arcs")]
     public async Task ActiveArcBoundPrincipalOffStage_EmitsCastOffStageWarning_AndNamesHer()
     {
         await using var db = await SeedRealPackAsync();
@@ -296,9 +296,9 @@ public sealed class DepartureStarvationTests
         Assert.NotNull(replay.State.Agents[KenAgent].LocationId);
         Assert.NotNull(replay.State.Agents[DeanAgent].LocationId);
 
-        // The arc the guard depends on is active and bound to Becky: the story still needs her.
-        Assert.Contains(replay.State.Arcs, arc =>
-            arc.Basin is null && arc.Bindings.Values.Contains(BeckyAgent, StringComparer.Ordinal));
+        // ARC REMOVAL (2026-12-04): the arc the guard depended on is no longer part of DramaState (the orchestrator
+        // passes an empty arc list to CastPresence), so this assertion has no source. The off-stage/on-stage reads above
+        // still describe the committed state.
 
         var warning = Assert.Single(harness.Sink.Events, record => record.EventKind == "DramaCastOffStage");
         Assert.Equal("Warning", warning.Severity);

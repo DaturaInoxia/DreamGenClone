@@ -316,7 +316,8 @@ builder.Services.AddScoped<SceneImageTurnResolver>();
 builder.Services.AddScoped<SceneImageBeatAnalysisService>();
 builder.Services.AddScoped<SceneBeatCatalogueSnapshotBuilder>();
 builder.Services.AddScoped<SceneBeatCatalogueContract>();
-builder.Services.AddSingleton<SceneBeatProductionSnapshotBuilder>();
+// D-135: scoped — it resolves the session's tracked wardrobe per beat (scoped services) when it builds a snapshot.
+builder.Services.AddScoped<SceneBeatProductionSnapshotBuilder>();
 builder.Services.AddSingleton<SceneBeatProductionContract>();
 builder.Services.AddSingleton<SceneBeatProductionParser>();
 builder.Services.AddSingleton<SceneMomentDiscoverySnapshotBuilder>();

@@ -294,19 +294,6 @@ internal static class DramaRunner
             if (replayState is not null)
             {
                 stateHashes.AddRange(replayState.HashChain.Select(entry => entry.StateHash));
-                foreach (var arc in replayState.State.Arcs)
-                {
-                    if (arc.Basin is not null)
-                    {
-                        basins.Add($"{arc.RecognizerId}:{arc.Basin}");
-                    }
-
-                    foreach (var milestone in arc.Milestones.Keys)
-                    {
-                        milestones.Add($"{arc.RecognizerId}:{milestone}");
-                    }
-                }
-
                 basins = basins.Distinct(StringComparer.Ordinal).OrderBy(key => key, StringComparer.Ordinal).ToList();
                 milestones = milestones.Distinct(StringComparer.Ordinal).OrderBy(key => key, StringComparer.Ordinal).ToList();
             }

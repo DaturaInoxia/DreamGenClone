@@ -50,7 +50,23 @@ public sealed record RepairRequest(
     /// pair-scoped boundary rule's lexicon ("no same-sex") can judge the participants of a contact term. Null keeps the
     /// legacy behaviour: a pair-agnostic lexicon still flags, a pair-scoped rule cannot.
     /// </summary>
-    IReadOnlyList<BoundaryAgent>? BoundaryAgents = null);
+    IReadOnlyList<BoundaryAgent>? BoundaryAgents = null,
+    /// <summary>
+    /// D-135 section 3.4: the garment state each character is recorded wearing as this pass is written (folded from the
+    /// committed facts). Forwarded to the verifier's <c>WardrobeContinuity</c> class; null means no garment state is
+    /// recorded and the class has nothing to judge.
+    /// </summary>
+    IReadOnlyList<WornGarment>? Wardrobe = null,
+    /// <summary>
+    /// D-239 (2026-12-08): the place the beat is staged in, forwarded to the deterministic verifier's facade sightline
+    /// check. Null keeps the check silent (legacy callers, fixtures).
+    /// </summary>
+    LocationDefinition? ScenePlace = null,
+    /// <summary>
+    /// D-315 (2026-12-11, session 52b3225c step 17): the places the beat's arriving agents came from, so a movement
+    /// beat's page may open at its departure without being a location drift. Null keeps the check exactly.
+    /// </summary>
+    IReadOnlyList<string>? DepartureLocationIds = null);
 
 /// <summary>
 /// One pass's prose as the <see cref="ProseGate"/> judges it: the shared scene, the accepted records, the raw render
@@ -335,16 +351,20 @@ public sealed class RepairLoop
                     ? new PositionRender(DeterministicVerifier.SceneAgentId, sceneText)
                     : null,
                 // The band the scene prompt was built with (BuildScenePrompt in the orchestrator): the sum of the plan's
-                // rendering positions plus the close allowance, widened by the same policy tolerance. Passing both the
+                // SCENE positions plus the close allowance, widened by the same policy tolerance. Passing both the
                 // positions and the band makes the prompt and this check enforce one band, never one position's band.
-                request.Plan.Positions,
+                // D-316: the appended watcher POV is not part of the scene and must not widen it.
+                ContractBuilder.ScenePositionsOf(request.Plan.Positions),
                 SceneWordBand(request),
                 // ARCHITECTURE-V2 section 16.1 rules 1 and 5: the verifier judges presence against the plan's recorded
                 // location, and every role the scene STAGES (the engine positions this pass renders) must be there. A
                 // plan position whose character is off stage was filtered out above; an operator position is the
-                // player's own input and is never staged by the engine (A-29).
+                // player's own input and is never staged by the engine (A-29). D-316: the watcher POV is not scene
+                // cast — the pair's scene may not stage him (the prompt's absent-character rule keeps him out), and
+                // keeping him off this list keeps "the scene's cast" honest if the policy is ever re-enabled.
                 Plans(request)
                     .Where(position => position.Control != AgentControl.Operator)
+                    .Where(position => position.Kind != PositionKind.WatcherPov)
                     .Select(position => position.AgentId)
                     .ToList(),
                 request.Plan.SceneLocationId,
@@ -358,7 +378,12 @@ public sealed class RepairLoop
                 // character is caught instead of writing the facts in the bound man's name.
                 request.Plan.RoleBindings,
                 // D-123 (2026-11-28): the plan's stop point, so a finish-in-act beat is not failed for running to the orgasm.
-                request.Plan.StopPoint)));
+                request.Plan.StopPoint,
+                // D-239: the plan's scene brief and the place it was read from, for the facade sightline check.
+                request.Plan.Brief,
+                request.ScenePlace,
+                // D-315: the movement beat's departure places, so the page may open at its origin.
+                request.DepartureLocationIds)));
 
             if (!CarriesFormatViolation(violations))
             {
@@ -368,6 +393,15 @@ public sealed class RepairLoop
                 calls.AddRange(verdict.Calls);
                 foreach (var violation in verdict.Violations)
                 {
+                    // D-371 (2026-12-14, session a83efe65 step 8): this model call happens only after
+                    // DeterministicVerifier's ChannelParser has accepted every render (the `if (!CarriesFormatViolation)`
+                    // gate above). The model's Format verdict is therefore a prose/dialogue reading, not a channel
+                    // failure the engine can repair. Strip it before the violation list is used for repair/candidates,
+                    // so the false claim cannot spend a re-render or reach the policy. Real parser failures remain owned
+                    // by the deterministic path and return DRAMA-FMT-001 before this call.
+                    // D-371 rename: this is deliberately the only place that knows the model's Format class is unusable.
+                    // It must be applied to the local list, not just skipped in this loop.
+
                     // BOUNDARY-PROSE (2026-11-22): the deterministic lexicon is the boundary rule's source of truth, so a
                     // MODEL boundary claim is kept only when that matcher confirms it in the text it is about. A measured
                     // rendered run rejected a Ken/Becky reader close with a self-contradicting "no same-sex content
@@ -418,6 +452,21 @@ public sealed class RepairLoop
                                     violation,
                                     request.Plan,
                                     TextFor(violation, texts, sceneText))),
+                            cancellationToken);
+                        continue;
+                    }
+
+                    if (violation.Class == VerificationClass.Format)
+                    {
+                        await _debugEvents.WriteAsync(
+                            DramaDebugEvents.ProseDeviationEvent(
+                                request.SessionId,
+                                request.Plan.StepId,
+                                violation.AgentId,
+                                violation.Class,
+                                VerifierAction.AcceptWithDeviation,
+                                "format-owner: ChannelParser accepted this render's channels; model format verdict is not "
+                                + "a channel error: " + violation.Evidence),
                             cancellationToken);
                         continue;
                     }
@@ -596,7 +645,9 @@ public sealed class RepairLoop
                 : engine.Prompt with
                 {
                     UserMessage = engine.Prompt.UserMessage
-                        + DramaPromptBuilder.SceneSoFarSection(string.Join("\n\n", sceneSoFar)),
+                        + DramaPromptBuilder.SceneSoFarSection(
+                            string.Join("\n\n", sceneSoFar),
+                            HasHiddenVantage(engine.Prompt)),
                 };
 
             var result = await _render.RenderAsync(prompt, cancellationToken);
@@ -699,14 +750,51 @@ public sealed class RepairLoop
 
         calls.Add(result.Call);
 
-        if (result is RenderCallResult.Rendered rendered)
+        var sceneText = result switch
         {
-            var sceneText = SceneText(rendered.Record.Public);
+            RenderCallResult.Rendered rendered => SceneText(rendered.Record.Public),
+            RenderCallResult.ParseFailed failed => UntaggedSceneText(failed),
+            _ => string.Empty,
+        };
+
+        // D-259 (2026-12-08, session a68df937 step 17): the scene render came back as PLAIN PROSE with no
+        // <public> tags; the parsed Public was empty, so the beat committed scene:"" while a 3,563-char scene
+        // sat in the same reply. An untagged scene render IS the scene - fall back to the raw reply.
+        // D-369 (2026-12-14, session 4237d9ec step 9): that same untagged reply is normally ParseFailed, because
+        // the parser reports text outside tags (CH-004) and no public segment (CH-001). The old fallback only ran
+        // for Rendered, so every position lost the scene and replayed the previous beat. Recover only a genuinely
+        // untagged reply; malformed material inside channel tags keeps the existing empty-scene path.
+        if (string.IsNullOrWhiteSpace(sceneText)
+            && result is RenderCallResult.Rendered blank
+            && !string.IsNullOrWhiteSpace(blank.Call.ResponseText))
+        {
+            sceneText = SceneText(blank.Call.ResponseText);
+        }
+
+        if (!string.IsNullOrWhiteSpace(sceneText))
+        {
             sceneSoFar.Insert(0, sceneText);
             return sceneText;
         }
 
         return string.Empty;
+    }
+
+    /// <summary>
+    /// D-369: the scene submit contract has one public segment and no text outside it, so an entirely untagged reply
+    /// surfaces only as CH-004 (text outside tags) plus CH-001 (no public segment). Any other parse error means the
+    /// reply had tag material and is malformed rather than an untagged scene.
+    /// </summary>
+    private static string UntaggedSceneText(RenderCallResult.ParseFailed failed)
+    {
+        if (failed.Errors.Any(error => error.Code is not ("CH-001" or "CH-004"))
+            || string.IsNullOrWhiteSpace(failed.RawText)
+            || failed.RawText.Contains('<'))
+        {
+            return string.Empty;
+        }
+
+        return SceneText(failed.RawText);
     }
 
     /// <summary>
@@ -744,12 +832,23 @@ public sealed class RepairLoop
             var engine = candidate.Position;
             await EmitRepairAttemptAsync(request, engine.Plan.AgentId, attempt, candidate.Violations, cancellationToken);
 
+            // D-326 + D-375 (session 930219cc): the shared scene is continuity, but a watcher's hidden vantage is the
+            // only source of what he sees and hears. Appending the ordinary page block above the vantage-specific one
+            // would still invite the close-up leak the verifier correctly rejects, so the original prompt is split
+            // before the appended blocks on each attempt.
+            var originalUserMessage = WithoutPositionPageContext(engine.Prompt.UserMessage);
+
             var repairPrompt = engine.Prompt with
             {
                 UserMessage = VerifierFeedback.BuildRepairMessage(
-                    engine.Prompt.UserMessage,
+                    originalUserMessage,
                     request.Format,
-                    candidate.Violations),
+                    candidate.Violations)
+                    + (string.IsNullOrWhiteSpace(sceneText)
+                        ? string.Empty
+                        : DramaPromptBuilder.SceneOnThePageSection(
+                            sceneText,
+                            HasHiddenVantage(engine.Prompt))),
             };
 
             var result = await _render.RenderAsync(repairPrompt, cancellationToken);
@@ -758,6 +857,34 @@ public sealed class RepairLoop
             ApplyRender(engine.Plan.AgentId, result, records, sceneText);
             await EmitRenderCompletedAsync(request, engine.Plan.AgentId, result, sceneText, cancellationToken);
         }
+    }
+
+    /// <summary>
+    /// D-375: removes the two position-only page blocks from the prompt before another one is appended. The shared scene
+    /// may be needed on every attempt, but only the current attempt's block may state how the position may use it.
+    /// </summary>
+    private static bool HasHiddenVantage(RenderRequest prompt)
+        => prompt.ViewSummary.Contains("Hidden vantage OF THIS ROOM", StringComparison.Ordinal);
+
+    private static string WithoutPositionPageContext(string userMessage)
+    {
+        var markers = new[]
+        {
+            "\n\n## " + DramaPromptBuilder.SceneOnThePageHeading + "\n",
+            "\n\nSCENE SO FAR (this same moment, already written by the characters who acted before you)\n",
+        };
+
+        var cut = userMessage.Length;
+        foreach (var marker in markers)
+        {
+            var index = userMessage.IndexOf(marker, StringComparison.Ordinal);
+            if (index >= 0)
+            {
+                cut = Math.Min(cut, index);
+            }
+        }
+
+        return cut == userMessage.Length ? userMessage : userMessage[..cut];
     }
 
     /// <summary>
@@ -987,11 +1114,27 @@ private const decimal ShrinkFloor = 0.5m;
     // its own printed target was re-rendered seven times for a number the prompt contradicted (D-068). A short scene is accepted
     // with a deviation note; asking a model to pad is how seven attempts produced worse prose than the first.
     /// <summary>D-059: whether a violation is only about the length of the scene.</summary>
+    // 2026-12-07 (session efa0d961 step 4): a stop OVERRUN is two different faults that share one kind. The deterministic
+    // word-band check writes "... words runs past the tolerated band ... the position overran its stop condition ...",
+    // which is a length fault and must not be repaired (D-059). The verifier's SEMANTIC stop overrun quotes the prose
+    // that ran past the moment; the writer can delete that passage, so it is a shape fault - RepairableThoughAccepted
+    // names it. Classifying both as length made the semantic one silently unrepairable and published it.
     private static bool IsLengthViolation(VerificationViolation violation)
-        => VerificationKinds.TrySplit(violation.Evidence, out var kind, out _)
-            && (string.Equals(kind, VerificationKinds.WordBandMissed, StringComparison.Ordinal)
-                || string.Equals(kind, VerificationKinds.StopOverrun, StringComparison.Ordinal)
-                || string.Equals(kind, VerificationKinds.TempoOverrun, StringComparison.Ordinal));
+    {
+        if (!VerificationKinds.TrySplit(violation.Evidence, out var kind, out var detail))
+        {
+            return false;
+        }
+
+        if (string.Equals(kind, VerificationKinds.WordBandMissed, StringComparison.Ordinal)
+            || string.Equals(kind, VerificationKinds.TempoOverrun, StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        return string.Equals(kind, VerificationKinds.StopOverrun, StringComparison.Ordinal)
+            && detail.Contains("runs past the tolerated band", StringComparison.Ordinal);
+    }
 
     private static bool RepairableThoughAccepted(VerificationViolation violation)
         => VerificationKinds.TrySplit(violation.Evidence, out var kind, out _)
@@ -1612,7 +1755,36 @@ private const decimal ShrinkFloor = 0.5m;
                 ? new VerifierScene(
                     sceneText,
                     request.Plan.Positions[0].Contract with { WordTarget = SceneWordBand(request) })
-                : null);
+                : null,
+            request.Wardrobe,
+            // D-307 (2026-12-11): the previous page's tail and the placement, so the model can judge a rewind and a place
+            // drift the label scan misses. Both come from data the writer's prompt already assembled.
+            PreviousPageOf(request),
+            PlacementOf(request),
+            request.Plan.Brief is { SceneOpen: true } ? request.Plan.StoryletId : null);
+    }
+
+    /// <summary>D-307: the previous page's tail, from the writer's SCENE MEMORY section.</summary>
+    private static string? PreviousPageOf(RepairRequest request)
+        => request.Scene.Sections
+            .FirstOrDefault(section => string.Equals(
+                section.Heading,
+                DramaScenePromptBuilder.SceneMemoryHeading,
+                StringComparison.Ordinal))?.Body;
+
+    /// <summary>D-307: each present agent's recorded place.</summary>
+    private static IReadOnlyList<VerifierPlacement>? PlacementOf(RepairRequest request)
+    {
+        var places = new List<VerifierPlacement>();
+        foreach (var presence in request.Presence)
+        {
+            if (presence.LocationId is { Length: > 0 } place)
+            {
+                places.Add(new VerifierPlacement(presence.AgentId, place));
+            }
+        }
+
+        return places.Count > 0 ? places : null;
     }
 
     /// <summary>

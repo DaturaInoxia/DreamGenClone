@@ -107,6 +107,26 @@ internal static class DramaFixtures
         (ActSituation.EntryIdOf(ActSituationKind.Open), new ActSituation(ActSituationKind.Open, 0, false, 0)),
     ];
 
+    /// <summary>
+    /// D-169 (2026-12-04): the REAL authored writer-facing band lexicon, loaded from the shipped pack, so a fixture catalog
+    /// that needs it (the prompt wiring test) reads the same words the game reads instead of a second hand-kept copy.
+    /// </summary>
+    internal static Vocabulary DimensionBandsVocabulary()
+    {
+        var path = Path.Combine(
+            DreamGenClone.Tests.Architecture.TestRepositoryRoot.Find(),
+            "content",
+            "drama",
+            "Vocabulary",
+            DimensionBandLexicon.VocabularyId + ".md");
+        var entry = DreamGenClone.Infrastructure.RolePlay.Drama.Catalog.ContentPackFormat.ReadEntry(
+            File.ReadAllText(path));
+        return (Vocabulary)DreamGenClone.Domain.RolePlay.Drama.Catalog.PayloadSchemaValidator.Validate(
+            entry.Kind,
+            entry.EntryId,
+            entry.PayloadJson);
+    }
+
     internal const string ScenarioId = "the-party";    internal const string LivingRoom = "living-room";
     internal const string Kitchen = "kitchen";
     internal const string Garden = "garden";
@@ -317,7 +337,6 @@ internal static class DramaFixtures
         IReadOnlyList<DyadRuntime>? dyads = null,
         IReadOnlyList<CoupleRuntime>? couples = null,
         IReadOnlyList<Fact>? facts = null,
-        IReadOnlyList<ArcInstance>? arcs = null,
         IReadOnlyDictionary<string, Cooldown>? cooldowns = null,
         int clockMinute = 300,
         int stepIndex = 1,
@@ -360,7 +379,6 @@ internal static class DramaFixtures
         }
 
         var factList = facts is null ? Array.Empty<Fact>() : facts;
-        var arcList = arcs is null ? Array.Empty<ArcInstance>() : arcs;
 
         return new DramaState(
             "session-1",
@@ -372,7 +390,6 @@ internal static class DramaFixtures
             new SortedDictionary<string, ReasonTrack>(StringComparer.Ordinal),
             new SortedDictionary<string, Belief>(StringComparer.Ordinal),
             factList,
-            arcList,
             cooldownMap,
             new SortedDictionary<string, long>(StringComparer.Ordinal),
             "monogamous",

@@ -319,16 +319,27 @@ public sealed class DramaContentSeeder
                 }
             }
 
-            // D-077 (2026-11-26): PRUNE WHAT CANNOT BE READ, not only what is gone. A retired row - or a row seeded before a schema
-            // tightened - is invisible until the next load, and then it takes the whole pack down. "No longer in the pack" and "no
-            // longer valid" are the same kind of stale: both must go, or the versioning that makes retiring safe also makes the
-            // damage permanent.
+            // D-077 (2026-11-26): PRUNE WHAT CANNOT BE READ, not only what is gone. A row seeded before a schema tightened
+            // is invisible until the next load, and then it takes the whole pack down. "No longer in the pack" and "no
+            // longer valid" are the same kind of stale: both must go, or the versioning that makes retiring safe also
+            // makes the damage permanent.
+            //
+            // 2026-12-03: ONLY THE ACTIVE ROW IS JUDGED, and it is deleted BY VERSION. A load reads Status='Active'
+            // (DramaStepCatalog.LoadScopedAsync), so a retired row can never take a load down - but judging one could: the
+            // first content change that made an older payload unreadable under the current validator (VerifierPolicy
+            // verifier.default, pack 1.9.27, where the validator had begun requiring a policy for a new class) marked the
+            // entry stale and the delete below removed EVERY version of that entry id, including the valid version the
+            // same seed had just written. The whole kind then had no row and every Drama step failed with
+            // DRAMA-CFG-001 "Required catalog entry is missing".
+            var unreadable = new List<(string EntryId, string Scope, int Version)>();
             await using (var invalid = connection.CreateCommand())
             {
                 invalid.CommandText =
-                    "SELECT EntryId, PayloadJson FROM DramaCatalogEntries WHERE Kind = $kind AND Origin = $origin;";
+                    "SELECT EntryId, Scope, Version, PayloadJson FROM DramaCatalogEntries "
+                    + "WHERE Kind = $kind AND Origin = $origin AND Status = $status;";
                 invalid.Parameters.AddWithValue("$kind", group.Key);
                 invalid.Parameters.AddWithValue("$origin", DramaCatalogOrigin.ContentPack.ToString());
+                invalid.Parameters.AddWithValue("$status", DramaCatalogStatus.Active.ToString());
                 await using var reader = await invalid.ExecuteReaderAsync(cancellationToken);
                 while (await reader.ReadAsync(cancellationToken))
                 {
@@ -343,13 +354,26 @@ public sealed class DramaContentSeeder
                         DreamGenClone.Domain.RolePlay.Drama.Catalog.PayloadSchemaValidator.Validate(
                             group.Key,
                             entryId,
-                            reader.GetString(1));
+                            reader.GetString(3));
                     }
                     catch (DramaConfigurationException)
                     {
-                        stale.Add(entryId);
+                        unreadable.Add((entryId, reader.GetString(1), reader.GetInt32(2)));
                     }
                 }
+            }
+
+            foreach (var (entryId, scope, version) in unreadable)
+            {
+                await using var delete = connection.CreateCommand();
+                delete.CommandText =
+                    "DELETE FROM DramaCatalogEntries WHERE Kind = $kind AND EntryId = $entryId AND Scope = $scope AND Version = $version;";
+                delete.Parameters.AddWithValue("$kind", group.Key);
+                delete.Parameters.AddWithValue("$entryId", entryId);
+                delete.Parameters.AddWithValue("$scope", scope);
+                delete.Parameters.AddWithValue("$version", version);
+                await delete.ExecuteNonQueryAsync(cancellationToken);
+                pruned.Add($"{group.Key}:{entryId}@{version}");
             }
 
             foreach (var entryId in stale)

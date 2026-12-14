@@ -40,6 +40,7 @@ public sealed class CastPresenceTests
     [Fact]
     public void OneOffStagePrincipalBoundToAnActiveArc_IsNamed_AndTheOthersAreNot()
     {
+        var arcs = new[] { Arc(bindings: [("wife", "becky"), ("other", "dean")], basin: null) };
         var state = DramaFixtures.State(
             agents:
             [
@@ -47,10 +48,9 @@ public sealed class CastPresenceTests
                 DramaFixtures.Agent("ken", "husband"),
                 DramaFixtures.Agent("dean", "other"),
                 DramaFixtures.Agent("host", "background", principal: false),
-            ],
-            arcs: [Arc(bindings: [("wife", "becky"), ("other", "dean")], basin: null)]);
+            ]);
 
-        var offStage = CastPresence.PrincipalsOffStage(state, Cast, state.Arcs);
+        var offStage = CastPresence.PrincipalsOffStage(state, Cast, arcs);
 
         Assert.Equal(["becky"], offStage);
 
@@ -62,6 +62,7 @@ public sealed class CastPresenceTests
     [Fact]
     public void OneOffStagePrincipalBoundOnlyToAClosedArc_IsNotNamed()
     {
+        var arcs = new[] { Arc(bindings: [("wife", "becky")], basin: "recommitted") };
         var state = DramaFixtures.State(
             agents:
             [
@@ -69,15 +70,15 @@ public sealed class CastPresenceTests
                 DramaFixtures.Agent("ken", "husband"),
                 DramaFixtures.Agent("dean", "other"),
                 DramaFixtures.Agent("host", "background", principal: false),
-            ],
-            arcs: [Arc(bindings: [("wife", "becky")], basin: "recommitted")]);
+            ]);
 
-        Assert.Empty(CastPresence.PrincipalsOffStage(state, Cast, state.Arcs));
+        Assert.Empty(CastPresence.PrincipalsOffStage(state, Cast, arcs));
     }
 
     [Fact]
     public void OneOffStagePrincipalBoundToAnotherPrincipalsActiveArc_IsNotNamed()
     {
+        var arcs = new[] { Arc(bindings: [("husband", "ken"), ("other", "dean")], basin: null) };
         var state = DramaFixtures.State(
             agents:
             [
@@ -85,15 +86,15 @@ public sealed class CastPresenceTests
                 DramaFixtures.Agent("ken", "husband"),
                 DramaFixtures.Agent("dean", "other"),
                 DramaFixtures.Agent("host", "background", principal: false),
-            ],
-            arcs: [Arc(bindings: [("husband", "ken"), ("other", "dean")], basin: null)]);
+            ]);
 
-        Assert.Empty(CastPresence.PrincipalsOffStage(state, Cast, state.Arcs));
+        Assert.Empty(CastPresence.PrincipalsOffStage(state, Cast, arcs));
     }
 
     [Fact]
     public void BackgroundCharacterOffStage_IsNeverNamed()
     {
+        var arcs = new[] { Arc(bindings: [("background", "host")], basin: null) };
         var state = DramaFixtures.State(
             agents:
             [
@@ -101,10 +102,9 @@ public sealed class CastPresenceTests
                 DramaFixtures.Agent("ken", "husband"),
                 DramaFixtures.Agent("dean", "other"),
                 DramaFixtures.Agent("host", "background", location: null, principal: false),
-            ],
-            arcs: [Arc(bindings: [("background", "host")], basin: null)]);
+            ]);
 
-        Assert.Empty(CastPresence.PrincipalsOffStage(state, Cast, state.Arcs));
+        Assert.Empty(CastPresence.PrincipalsOffStage(state, Cast, arcs));
     }
 
     private static CastMember Member(string agentId, bool principal)

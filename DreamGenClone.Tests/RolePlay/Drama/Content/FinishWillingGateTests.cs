@@ -85,6 +85,20 @@ public sealed class FinishWillingGateTests
         // The release puts them back in the room's view.
         watched.AddFact("cover", ArgsWithScene(("a", Wife), ("b", Other), ("kind", "none")), clockMinute: 290);
         Assert.Equal(false, CelEvaluator.Evaluate(expression, watched, Bindings()));
+
+        // THE WATCHER PATH (operator 2026-12-14, session 4f7e9d76): a concealed husband may be on the other side of
+        // the wall watching; he is the auditor, not an interruption. The finish stays eligible, while the ordinary
+        // unobservable predicate still says the watching pair is observable.
+        var watcher = State();
+        watcher.AddAgent("ken");
+        watcher.SetPresence("ken", "guest-room");
+        watcher.AddFact(
+            "concealed",
+            ArgsWithScene(("agent", (object)"ken"), ("cover", (object)"dark")),
+            clockMinute: 295);
+        Assert.False(CelFunctions.Unobservable(watcher, Wife, Other));
+        Assert.True(CelFunctions.FinishUnobservable(watcher, Wife, Other));
+        Assert.Equal(true, CelEvaluator.Evaluate(expression, watcher, Bindings()));
     }
 
     /// <summary>

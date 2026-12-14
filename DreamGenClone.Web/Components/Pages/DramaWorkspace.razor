@@ -632,6 +632,15 @@
             await LoadAsync();
             SetFailure(ex.Code, ex.Message);
         }
+        catch (Exception ex)
+        {
+            // 2026-12-11 (session 9ca16636): an infrastructure/step error - the concurrent duplicate-step insert, a DB
+            // failure, a lock timeout - must not kill the Blazor circuit ("An unhandled error has occurred. Reload").
+            // The per-session gate prevents the duplicate at its source; this catch keeps any residual error on the page
+            // as a normal failure message.
+            await LoadAsync();
+            SetFailure("DRAMA-APP-001", ex.Message);
+        }
         finally
         {
             EndBusy();

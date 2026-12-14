@@ -3,11 +3,10 @@ using DreamGenClone.Domain.RolePlay.Drama.Director;
 namespace DreamGenClone.Tests.RolePlay.Drama.Content;
 
 /// <summary>
-/// THE LADDER IS A GUIDE, NOT A SCRIPT (2026-11-29, operator clarification). It orders a scene — nearness, skin, hand and
-/// mouth, penetration — and every act's own arousal/boundary gate is the comfort rule; the code order is not. Inside a scene
-/// an act may be ANY code at or above the deepest one recorded: a skip forward is legal (that is how "he shows it" can be
-/// answered by "she takes him in her hand"), a jump back is not (session 65f7ef4d's oscillation), a repeat is not, and a
-/// finish still closes the ladder.
+/// THE LADDER ONLY ASCENDS (operator 2026-12-13: "ALSO GOING DOWN THE LADDER NOT UP WRONG", D-361 - superseding ruling B's
+/// "a lower rung is legal"): a higher code is legal, a code below the one just played is refused. The act just
+/// played is the only repeat refused; a finish still closes the ladder. The act's own arousal/boundary gate is the
+/// comfort rule, not the code order.
 /// </summary>
 public sealed class LadderPolicyTests
 {
@@ -22,42 +21,65 @@ public sealed class LadderPolicyTests
     }
 
     [Fact]
-    public void AnyAct_MayOpenAScene()
+    public void TheSceneMayOpenAtAnyBand()
     {
+        // D-226 (2026-12-07, operator): "it does not have to start at 1, it can start at 5. It can start anywhere." A
+        // 2-budget quickie may open at a high rung; the act's own state gate decides whether she would. The D-213 band-1
+        // opening check is retired.
         Assert.Null(LadderPolicy.Deny("1a", [], false, false));
         Assert.Null(LadderPolicy.Deny("1c", [], false, false));
-        Assert.Null(LadderPolicy.Deny("2a", [], false, false)); // D-140: any act may open a scene; the willingness ceiling decides
+        Assert.Null(LadderPolicy.Deny("2a", [], false, false));
+        Assert.Null(LadderPolicy.Deny("5b", [], false, false));
         Assert.Null(LadderPolicy.Deny("8g", [], false, false));
     }
 
     [Fact]
-    public void AnActAtOrAboveTheAnchor_IsAllowed_IncludingASkipForward()
+    public void TheSameBandAndTheNextBand_AreAllowed()
     {
-        // The next rung, as the guide suggests.
+        // The same band: the variety within the tier (D-213).
         Assert.Null(LadderPolicy.Deny("2b", ["2a"], sceneFinished: false, isFinish: false));
-        // A skip forward: 2a -> 3a, the "he shows it, she takes him in her hand" case.
+        // A same-band move can be lateral below the top: 7b -> 7a and the now-retired D-361 exact-code cases below it.
+        Assert.Null(LadderPolicy.Deny("7a", ["7b"], sceneFinished: false, isFinish: false));
+        Assert.Null(LadderPolicy.Deny("3a", ["3c"], sceneFinished: false, isFinish: false));
+        // The next band: the climb.
         Assert.Null(LadderPolicy.Deny("3a", ["2a"], sceneFinished: false, isFinish: false));
-        // A far skip: 1c -> 5b.
+        // A lower band after a deeper one is now REFUSED (D-361: the ladder only ascends).
+        Assert.Equal("ladder:down", LadderPolicy.Deny("3a", ["8f"], sceneFinished: false, isFinish: false));
+    }
+
+    [Fact]
+    public void LateralMovement_AndAnyHigherBand_AreLegal_ButADescentIsNot()
+    {
+        Assert.Null(LadderPolicy.Deny("3b", ["3a"], sceneFinished: false, isFinish: false)); // lateral
+        Assert.Null(LadderPolicy.Deny("4c", ["3c"], sceneFinished: false, isFinish: false)); // next band
+        // D-226 removed the band-jump gate: a higher band the state admits is legal.
         Assert.Null(LadderPolicy.Deny("5b", ["1c"], sceneFinished: false, isFinish: false));
+        Assert.Equal("ladder:at-top", LadderPolicy.Deny("5a", ["4c", "8g"], sceneFinished: false, isFinish: false));
+        Assert.Equal("ladder:down", LadderPolicy.Deny("3a", ["8f"], sceneFinished: false, isFinish: false));
+        // The anti-repeat still stands: the exact act just played cannot be drawn again on the immediate next beat.
+        Assert.StartsWith(
+            "ladder:repeat",
+            LadderPolicy.Deny("1a", ["1a"], sceneFinished: false, isFinish: false),
+            StringComparison.Ordinal);
     }
 
     [Fact]
-    public void ARepeatedRung_AndALowerRung_AreRefused()
+    public void TheLastRung_IsRefused_AndALowerRungIsRefused()
     {
-        // Repeat.
+        // Repeat of the act just played.
         Assert.StartsWith("ladder:repeat", LadderPolicy.Deny("2a", ["2a"], false, false), StringComparison.Ordinal);
-        // Backwards (the 65f7ef4d oscillation).
-        Assert.StartsWith("ladder:backwards", LadderPolicy.Deny("1g", ["2a"], false, false), StringComparison.Ordinal);
+        // A lower band than the last one is REFUSED (D-361: the ladder only ascends).
+        Assert.Equal("ladder:down", LadderPolicy.Deny("1g", ["2a"], false, false));
     }
 
     [Fact]
-    public void TheHighestRecordedCode_IsTheAnchor_NotTheLastOne()
+    public void TheDeepestBandReached_IsTheFloor_NotTheLastCode()
     {
-        // 2a then 1g recorded (the oscillation): the anchor is 2a, so 2b is forward (allowed) and 2a again is a repeat.
-        Assert.Null(LadderPolicy.Deny("2b", ["2a", "1g"], false, false));
-        Assert.StartsWith("ladder:repeat", LadderPolicy.Deny("2a", ["2a", "1g"], false, false), StringComparison.Ordinal);
-        // And anything below the anchor is backwards.
-        Assert.StartsWith("ladder:backwards", LadderPolicy.Deny("1f", ["2a", "1g"], false, false), StringComparison.Ordinal);
+        // A LATERAL same-band move does not lower the floor: after 8f -> 8e the floor remains band 8, so band 7 is still
+        // refused. The exact act just played is the repeat.
+        Assert.Null(LadderPolicy.Deny("8e", ["8f"], false, false));
+        Assert.Equal("ladder:down", LadderPolicy.Deny("7a", ["8f", "8e"], false, false));
+        Assert.StartsWith("ladder:repeat", LadderPolicy.Deny("8e", ["8f", "8e"], false, false), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -74,17 +96,37 @@ public sealed class LadderPolicyTests
         Assert.Null(LadderPolicy.Deny(null, [], sceneFinished: false, isFinish: false));
     }
 
-    /// <summary>
-    /// The holes in the 32-code order (2c used to be one, 4a/4b/4d still are) no longer need adjacency logic: any forward
-    /// code is legal, so crossing a hole and skipping over an implemented code are the same case.
-    /// </summary>
     [Fact]
-    public void TheHolesNoLongerMatter_AnyForwardCodeIsLegal()
+    public void TheBandsClimb_AndTheHolesDontMatter()
     {
         Assert.Null(LadderPolicy.Deny("2d", ["2b"], false, false));
         Assert.Null(LadderPolicy.Deny("2c", ["2b"], false, false));
         Assert.Null(LadderPolicy.Deny("4c", ["3c"], false, false));
         Assert.Null(LadderPolicy.Deny("5a", ["4c"], false, false));
-        Assert.StartsWith("ladder:backwards", LadderPolicy.Deny("3b", ["4c"], false, false), StringComparison.Ordinal);
+        // A lower band after a deeper one is REFUSED (D-361).
+        Assert.Equal("ladder:down", LadderPolicy.Deny("3b", ["4c"], false, false));
+    }
+
+    [Fact]
+    public void OralAndPenetrativePositions_AreLateralWithinTheirOwnBands()
+    {
+        // oral.her -> oral.him -> oral.mutual is laterally free, but jumping from oral to penetrative is a band skip.
+        Assert.Null(LadderPolicy.Deny("5b", ["5a"], false, false));
+        Assert.Null(LadderPolicy.Deny("6a", ["5b"], false, false));
+        // The higher band is legal under D-226; it is not constrained to a lateral-only lane.
+        Assert.Null(LadderPolicy.Deny("8f", ["6a"], false, false));
+        // Penetrative positions move laterally within band 8: lap -> behind/bend/prone.
+        Assert.Null(LadderPolicy.Deny("8d", ["8f"], false, false));
+        Assert.Null(LadderPolicy.Deny("8c", ["8f"], false, false));
+    }
+
+    [Fact]
+    public void TheTopRung_HasNoLateralSuccessor_TheFinishIsNext()
+    {
+        // D-374 (2026-12-14, session 4f7e9d76 step 13): 8g is the authored top rung. After it lands, no 8x position can
+        // be played; the finish is the only continuation.
+        Assert.Equal("ladder:at-top", LadderPolicy.Deny("8f", ["8g"], false, false));
+        Assert.Equal("ladder:at-top", LadderPolicy.Deny("7a", ["8g"], false, false));
+        Assert.Null(LadderPolicy.Deny(null, ["8g"], false, isFinish: true));
     }
 }

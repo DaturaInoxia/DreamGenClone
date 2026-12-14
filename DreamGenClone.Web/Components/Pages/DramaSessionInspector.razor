@@ -1,7 +1,9 @@
 @page "/drama/session/{SessionId}/inspect"
+@using System.Globalization
 @using System.Text.Json
 @using DreamGenClone.Application.Abstractions
 @using DreamGenClone.Application.RolePlay.Drama
+@using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads
 @using DreamGenClone.Domain.RolePlay.Drama.Rendering
 @using DreamGenClone.Domain.RolePlay.Drama.State
 @using DreamGenClone.Domain.RolePlay.Drama.Verification
@@ -94,6 +96,34 @@ else
 
         <div class="row mb-3">
             <div class="col-md-6">
+                <h2 class="h6">Wardrobe — recorded state of dress</h2>
+                @if (_wardrobe.Count == 0)
+                {
+                    <p class="small text-muted mb-0">
+                        No garment state is recorded for this session: the state is unknown, and the prompts write no
+                        clothing line rather than inventing one.
+                    </p>
+                }
+                else
+                {
+                    @foreach (var character in _wardrobe.Values)
+                    {
+                        <div class="small mb-2">
+                            <strong>@_displayNames.GetValueOrDefault(character.AgentId, character.AgentId)</strong>
+                            <ul class="list-unstyled ms-3 mb-0">
+                                @foreach (var article in character.Articles)
+                                {
+                                    <li>@ArticleLine(article)</li>
+                                }
+                            </ul>
+                        </div>
+                    }
+                }
+            </div>
+        </div>
+
+        <div class="row mb-3">
+            <div class="col-md-6">
                 <h2 class="h6">Facts in state (@_state.Facts.Count)</h2>
                 <ul class="list-unstyled small mb-0">
                     @foreach (var fact in _state.Facts.TakeLast(15))
@@ -102,15 +132,7 @@ else
                     }
                 </ul>
             </div>
-            <div class="col-md-6">
-                <h2 class="h6">Arcs (@_state.Arcs.Count)</h2>
-                <ul class="list-unstyled small mb-0">
-                    @foreach (var arc in _state.Arcs)
-                    {
-                        <li>@arc.RecognizerId · basin @(arc.Basin ?? "-") · milestones @arc.Milestones.Count</li>
-                    }
-                </ul>
-            </div>
+            
         </div>
     }
 
@@ -145,6 +167,12 @@ else
                 <h3 class="h6">What was decided</h3>
                 <div>@_renderSummaries[step.StepId]</div>
                 <div class="text-muted">checks: @Checks(step.PlanJson)</div>
+
+                @if (_summaries[step.StepId] is { Length: > 0 } summary)
+                {
+                    <h3 class="h6 mt-3">Summary</h3>
+                    <div>@summary</div>
+                }
 
                 @if (WithheldSummary(step.VerificationJson) is { } withheld)
                 {
@@ -214,9 +242,14 @@ else
     private IReadOnlyList<DramaLlmCallRecord> _calls = [];
     private IReadOnlyDictionary<string, string> _renderSummaries =
         new SortedDictionary<string, string>(StringComparer.Ordinal);
+    private IReadOnlyDictionary<string, string> _summaries =
+        new SortedDictionary<string, string>(StringComparer.Ordinal);
     private IReadOnlyDictionary<string, string> _displayNames =
         new SortedDictionary<string, string>(StringComparer.Ordinal);
     private DramaState? _state;
+    private ScenarioSetup? _wardrobeSetup;
+    private IReadOnlyDictionary<string, CharacterWardrobe> _wardrobe =
+        new SortedDictionary<string, CharacterWardrobe>(StringComparer.Ordinal);
     private int? _replayAt;
     private string? _error;
     private IReadOnlyList<string> _endingEvents = [];
@@ -233,17 +266,21 @@ else
             // The step's prose summary is read here, not in markup: a malformed payload is a named DRAMA-CFG-xxx error
             // on the page, not an exception thrown while rendering.
             var summaries = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            var recaps = new SortedDictionary<string, string>(StringComparer.Ordinal);
             foreach (var step in _steps)
             {
                 summaries[step.StepId] = RenderSummary(step);
+                recaps[step.StepId] = Summary(step);
             }
 
             _renderSummaries = summaries;
+            _summaries = recaps;
             if (_record is not null)
             {
                 var replay = await Replayer.ReplayToAsync(SessionId, _record.HeadStepIndex);
                 _state = replay.State;
                 _displayNames = DisplayNames(_state);
+                RefreshWardrobe();
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -321,13 +358,13 @@ else
         }
     }
 
-    private async Task ReplayToAsync(int stepIndex)
-    {
+    private async Task ReplayToAsync(int stepIndex)    {
         try
         {
             var replay = await Replayer.ReplayToAsync(SessionId, stepIndex);
             _state = replay.State;
             _displayNames = DisplayNames(_state);
+            RefreshWardrobe();
             _replayAt = stepIndex;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -338,6 +375,60 @@ else
 
     private IReadOnlyList<DramaLlmCallRecord> CallsFor(string stepId) =>
         _calls.Where(c => string.Equals(c.StepId, stepId, StringComparison.Ordinal)).ToList();
+
+    /// <summary>
+    /// D-135 section 3.8: the recorded state of dress per character at the displayed step, folded from the journal's
+    /// garment facts. The pinned setup supplies the authored wardrobe prose and the linked asset name.
+    /// </summary>
+    private void RefreshWardrobe()
+    {
+        if (_state is null)
+        {
+            _wardrobe = new SortedDictionary<string, CharacterWardrobe>(StringComparer.Ordinal);
+            return;
+        }
+
+        if (_wardrobeSetup is null && _record is not null && !string.IsNullOrWhiteSpace(_record.ResolvedSetupJson))
+        {
+            try
+            {
+                _wardrobeSetup = JsonSerializer.Deserialize<ScenarioSetup>(_record.ResolvedSetupJson, DramaJson.Options);
+            }
+            catch (JsonException)
+            {
+                _wardrobeSetup = null;
+            }
+        }
+
+        _wardrobe = WardrobeStateFold.Build(_state.Facts, _wardrobeSetup);
+    }
+
+    private string ArticleLine(WornGarment article)
+    {
+        var text = article.Article + ": " + article.Garment;
+        if (!string.IsNullOrWhiteSpace(article.Description))
+        {
+            text += " — " + article.Description!.Trim();
+        }
+
+        if (!string.IsNullOrWhiteSpace(article.Detail))
+        {
+            text += " (" + article.Detail!.Trim() + ")";
+        }
+
+        if (article.State == GarmentWearState.Removed)
+        {
+            text += " [removed]";
+        }
+
+        var source = string.IsNullOrWhiteSpace(article.AssetId)
+            ? "engine-invented"
+            : _wardrobeSetup?.Cast
+                .SelectMany(member => member.Wardrobe?.Catalogue ?? [])
+                .FirstOrDefault(item => string.Equals(item.AssetId, article.AssetId, StringComparison.Ordinal))
+                ?.Name ?? article.AssetId!;
+        return text + " — " + source + ", step " + article.SinceStep.ToString(CultureInfo.InvariantCulture);
+    }
 
     /// <summary>
     /// The Director panel names people, not agent ids: the replayed state is the one place the display names live.
@@ -416,6 +507,20 @@ else
         }
 
         return string.Join(", ", parts);
+    }
+
+    /// <summary>
+    /// D-192: the step's summary (the close call's recap), or an empty string when the optional call failed. It is shown
+    /// as its own "Summary" block; the narrative above is the scene and the positions only.
+    /// </summary>
+    private static string Summary(DramaStepRecord step)
+    {
+        if (string.IsNullOrWhiteSpace(step.RendersJson))
+        {
+            return string.Empty;
+        }
+
+        return StepProse.Parse(step.RendersJson, $"Step {step.StepIndex}").Summary ?? string.Empty;
     }
 
     /// <summary>

@@ -1,4 +1,5 @@
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+using DreamGenClone.Domain.RolePlay.Drama.State;
 
 namespace DreamGenClone.Domain.RolePlay.Drama.Director;
 
@@ -108,13 +109,167 @@ public sealed record ActSituationTable(
 /// </summary>
 public static class ActSituationDerivation
 {
+    /// <summary>
+    /// D-291 (2026-12-09, session <c>a3290526</c>): THE RETURN ENDS THE SLIP, not a beat that may never play. The slip was
+    /// a durable fact whose only exit was <c>returned-composed</c> - written by the composure beat, which needs its own
+    /// cover check and a beat to run in. In the session the pair returned at step 13 (<c>aftermath {kind: 'return'}</c>)
+    /// and the slip stayed live for the rest of the night, so every later scene kept deriving <c>brief</c> (hot tub,
+    /// bunkie). The physical return is the end of the brief: this reading treats the return aftermath as the superseding
+    /// fact, and keeps <c>returned-composed</c> for the composure/read. Newest fact wins, so a later slip re-opens it.
+    /// </summary>
+    public static bool SlipIsLive(IReadOnlyList<Fact> facts, string? wifeId)
+    {
+        ArgumentNullException.ThrowIfNull(facts);
+        if (wifeId is null)
+        {
+            return false;
+        }
+
+        var live = false;
+        foreach (var fact in facts)
+        {
+            if (!fact.Args.TryGetValue("a", out var subject)
+                || subject is not string who
+                || !string.Equals(who, wifeId, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (string.Equals(fact.FactTypeId, "slipped-away", StringComparison.Ordinal))
+            {
+                live = true;
+            }
+            else if (string.Equals(fact.FactTypeId, "returned-composed", StringComparison.Ordinal)
+                || (string.Equals(fact.FactTypeId, "aftermath", StringComparison.Ordinal)
+                    && fact.Args.TryGetValue("kind", out var kind)
+                    && kind is string returnKind
+                    && string.Equals(returnKind, "return", StringComparison.Ordinal)))
+            {
+                live = false;
+            }
+        }
+
+        return live;
+    }
+
+    /// <summary>
+    /// D-317 (operator 2026-12-11: "the actors have a belief of where others are, this may not be actually where they
+    /// are"): builds the four readings from the cast and the concealment in force, using the **visible** cast. A
+    /// concealed agent (the husband behind the curtain) is at the place but is not perceived by anyone outside his own
+    /// cover, so he is not "an audience" and he is not "in the room" for the pair: the pair believe they are alone, and
+    /// the derivation reads their side, not the truth. The pair themselves always count — the scene is theirs even when
+    /// they are the ones under a cover.
+    /// </summary>
+    /// <param name="wifeId">The wife's agent id, or null when the cast has none.</param>
+    /// <param name="otherId">The other man's agent id, or null when the cast has none.</param>
+    /// <param name="husbandId">The husband's agent id, or null when the cast has none.</param>
+    /// <param name="presence">The beat's presence entries (present at the scene, and concealed from whom).</param>
+    /// <param name="concealment">The concealment in force at the beat.</param>
+    /// <param name="locationPrivacy">The authored place's privacy (the number <c>location(agent).privacy</c> reads).</param>
+    /// <param name="coverInForce">The pair share a dyad <c>cover</c> that is not <c>none</c>.</param>
+    /// <param name="slippedAway">The recorded slip-away the return has not superseded.</param>
+    public static ActSituationFacts Facts(
+        string? wifeId,
+        string? otherId,
+        string? husbandId,
+        IReadOnlyList<Verification.AgentPresence> presence,
+        ConcealmentState concealment,
+        decimal locationPrivacy,
+        bool coverInForce,
+        bool slippedAway)
+    {
+        ArgumentNullException.ThrowIfNull(presence);
+        ArgumentNullException.ThrowIfNull(concealment);
+
+        var visible = new List<string>(presence.Count);
+        foreach (var person in presence)
+        {
+            if (!person.Present)
+            {
+                continue;
+            }
+
+            var isParticipant = string.Equals(person.AgentId, wifeId, StringComparison.Ordinal)
+                || string.Equals(person.AgentId, otherId, StringComparison.Ordinal);
+            if (isParticipant || !concealment.IsConcealed(person.AgentId))
+            {
+                visible.Add(person.AgentId);
+            }
+        }
+
+        var pairPresent = wifeId is not null
+            && otherId is not null
+            && visible.Contains(wifeId, StringComparer.Ordinal)
+            && visible.Contains(otherId, StringComparer.Ordinal);
+        var nobodyElse = pairPresent && visible.Count == 2;
+
+        // He counts as in the room only when he is not hiding: a concealed husband is physically there but is not part
+        // of the cast anyone (least of all the pair) perceives.
+        var husbandPresent = husbandId is not null
+            && presence.Any(person => person.Present && string.Equals(person.AgentId, husbandId, StringComparison.Ordinal))
+            && !concealment.IsConcealed(husbandId);
+
+        return new ActSituationFacts(
+            CoverInForce: coverInForce,
+            SlippedAway: slippedAway,
+            LocationPrivacy: locationPrivacy,
+            NobodyElsePresent: nobodyElse,
+            HusbandPresent: husbandPresent);
+    }
+
+    /// <summary>
+    /// D-317: "the pair alone at their place" — the circumstance reading that makes a place Hidden, so its undress limit
+    /// lifts. It is the pair's BELIEF, so only a **visible** third party at that place breaks it: a concealed watcher in
+    /// the room does not, and counting him made the pair's brief read "exposed" because he was hiding in it.
+    /// </summary>
+    /// <param name="state">The state whose committed locations are read.</param>
+    /// <param name="first">One of the pair.</param>
+    /// <param name="second">The other of the pair.</param>
+    /// <param name="concealment">The concealment in force; null derives it from the state.</param>
+    public static bool PairAlone(
+        DramaState state,
+        string first,
+        string second,
+        ConcealmentState? concealment = null)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentException.ThrowIfNullOrWhiteSpace(first);
+        ArgumentException.ThrowIfNullOrWhiteSpace(second);
+
+        if (!state.Agents.TryGetValue(first, out var firstAgent)
+            || !state.Agents.TryGetValue(second, out var secondAgent)
+            || firstAgent.LocationId is not { } place
+            || !string.Equals(firstAgent.LocationId, secondAgent.LocationId, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var inForce = concealment ?? ConcealmentState.InForce(state);
+        foreach (var agent in state.Agents.Values)
+        {
+            if (string.Equals(agent.AgentId, first, StringComparison.Ordinal)
+                || string.Equals(agent.AgentId, second, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (string.Equals(agent.LocationId, place, StringComparison.Ordinal) && !inForce.IsConcealed(agent.AgentId))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     /// <summary>The kind this beat is in. Never null, never a default: <see cref="ActSituationKind.Open"/> is the complement.</summary>
     public static ActSituationKind Derive(ActSituationTable table, ActSituationFacts facts)
     {
         ArgumentNullException.ThrowIfNull(table);
         ArgumentNullException.ThrowIfNull(facts);
 
-        // 1. BRIEF: the pair have made a window for themselves.
+        // 1. BRIEF: the pair have made a window for themselves. A slipped-away IS the brief encounter (operator
+        // 2026-12-13: "slipped-away IS BRIEF ENCOUNTER"), whether or not the room is private - the window is the point.
         if (facts.CoverInForce || facts.SlippedAway)
         {
             return ActSituationKind.Brief;

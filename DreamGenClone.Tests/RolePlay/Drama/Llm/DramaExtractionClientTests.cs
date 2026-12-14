@@ -266,6 +266,157 @@ public sealed class DramaExtractionClientTests
     /// An infrastructure fault from the completion client is not an unreadable answer: it must propagate so the step
     /// fails loudly, instead of being swallowed as extraction silence.
     /// </summary>
+    /// <summary>
+    /// D-135 section 3.3 (session 31de2d03 step 1): the extractor claimed
+    /// <c>garment-removed {article: dress}</c> from "she began to take off her earrings". The quote exists, so the old
+    /// grounding gate passed it, and the adjudicator did not see the article. The slot gate must reject it before the
+    /// model call; a dress actually removed stays valid.
+    /// </summary>
+    [Fact]
+    public async Task Extract_GarmentRemovalClaim_MustNameTheRemovedArticle()
+    {
+        const string EarringRemovalAsDress = """
+            {"facts":[
+              {"agentId":"becky","factTypeId":"garment-removed","plannedCheckId":null,
+               "args":{"agent":"becky","article":"dress"},"channel":"Public","confidence":0.6,
+               "evidenceSpan":"she began to take off her earrings"}
+            ]}
+            """;
+        const string ActualDressRemoval = """
+            {"facts":[
+              {"agentId":"becky","factTypeId":"garment-removed","plannedCheckId":null,
+               "args":{"agent":"becky","article":"dress"},"channel":"Public","confidence":0.9,
+               "evidenceSpan":"she drew the dress over her head and let it fall"}
+            ]}
+            """;
+        var garment = new FactTypeEntry(
+            "garment-removed",
+            new FactType(
+                FactCategory.LoadBearing,
+                FactObservability.Observable,
+                OutcomeClass.Wardrobe,
+                [
+                    new FactArg("agent", FactArgType.Agent, true),
+                    new FactArg("article", FactArgType.Tag, true),
+                    new FactArg("garment", FactArgType.Text, false),
+                ],
+                [],
+                [],
+                MilestoneCandidate: false,
+                ExtractionHint: "A character takes off an article of clothing; the prose shows it coming off the body."));
+        var completion = new ScriptedCompletionClient(EarringRemovalAsDress);
+        var client = new DramaExtractionClient(completion, new FixedModelResolver(AppFunction.DramaExtraction));
+        var request = Request(scene: "she began to take off her earrings") with
+        {
+            FactTypes = [garment],
+        };
+
+        var result = await client.ExtractAsync(request);
+
+        Assert.Empty(result.Facts);
+        var discard = Assert.Single(result.Discarded);
+        Assert.Equal("garment-removed", discard.FactTypeId);
+        Assert.Contains("garment-slot grounding", discard.Reason, StringComparison.Ordinal);
+        Assert.Equal(1, completion.Calls);
+
+        var real = new DramaExtractionClient(
+            new ScriptedCompletionClient(ActualDressRemoval, ProseClaimConfirmed),
+            new FixedModelResolver(AppFunction.DramaExtraction));
+        var kept = await real.ExtractAsync(request with
+        {
+            SceneText = "she drew the dress over her head and let it fall",
+        });
+
+        var fact = Assert.Single(kept.Facts);
+        Assert.Equal("dress", fact.Args["article"]);
+    }
+
+    /// <summary>
+    /// D-135 follow-up (session 2355abfb steps 11-12): the dress removal is quoted with a pronoun ("stepped out of the
+    /// last of it and let it fall"), but the same reader paragraph names the black dress. The pronoun-only span is
+    /// grounded by the paragraph, so the removal is not dropped and the following beat's wardrobe can carry it.
+    /// </summary>
+    [Fact]
+    public async Task Extract_PronounGarmentRemoval_IsGroundedByTheSceneParagraph()
+    {
+        const string PronounDressRemoval = """
+            {"facts":[
+              {"agentId":"becky","factTypeId":"garment-removed","plannedCheckId":null,
+               "args":{"agent":"becky","article":"dress"},"channel":"Public","confidence":0.9,
+               "evidenceSpan":"she stepped out of the last of it and let it fall to the boards"}
+            ]}
+            """;
+        const string Scene =
+            "She gathered the black dress in both hands and drew it up her thighs, over her hips, and she stepped "
+            + "out of the last of it and let it fall to the boards, and the red lace of the bra and the red lace of "
+            + "the panties were all that was left on her.";
+        var client = new DramaExtractionClient(
+            new ScriptedCompletionClient(PronounDressRemoval, ProseClaimConfirmed),
+            new FixedModelResolver(AppFunction.DramaExtraction));
+
+        var result = await client.ExtractAsync(Request(scene: Scene) with
+        {
+            FactTypes = [GarmentRemovedFactType()],
+        });
+
+        var fact = Assert.Single(result.Facts);
+        Assert.Equal("garment-removed", fact.FactTypeId);
+        Assert.Equal("dress", fact.Args["article"]);
+    }
+
+    /// <summary>
+    /// The underwear removal is quoted with a pronoun ("drew them down and off"), the article is the recorded slot
+    /// ("underwear") and the prose's word is "panties" (the descriptive garment). The paragraph names the panties, so
+    /// the removal grounds and commits; the following beat sees the underwear removed, not still adjusted.
+    /// </summary>
+    [Fact]
+    public async Task Extract_DescriptiveGarmentNameRemoval_IsGroundedByTheSceneParagraph()
+    {
+        const string PronounUnderwearRemoval = """
+            {"facts":[
+              {"agentId":"becky","factTypeId":"garment-removed","plannedCheckId":null,
+               "args":{"agent":"becky","article":"underwear","garment":"panties"},"channel":"Public","confidence":0.9,
+               "evidenceSpan":"She hooked her thumbs in the waistband and drew them down her thighs and off, one leg and then the other, and dropped them on the boards beside the dress."}
+            ]}
+            """;
+        const string Scene =
+            "Dean sat. Her red lace panties were the only thing between her and the open cloth. She hooked her "
+            + "thumbs in the waistband and drew them down her thighs and off, one leg and then the other, and dropped "
+            + "them on the boards beside the dress. The bra she left on.";
+        var client = new DramaExtractionClient(
+            new ScriptedCompletionClient(PronounUnderwearRemoval, ProseClaimConfirmed),
+            new FixedModelResolver(AppFunction.DramaExtraction));
+
+        var result = await client.ExtractAsync(Request(scene: Scene) with
+        {
+            FactTypes = [GarmentRemovedFactType()],
+        });
+
+        Assert.True(
+            result.Facts.Count == 1,
+            string.Join("\n", result.Discarded.Select(discard => $"{discard.FactTypeId}: {discard.Reason}")));
+        var fact = result.Facts[0];
+        Assert.Equal("underwear", fact.Args["article"]);
+        Assert.Equal("panties", fact.Args["garment"]);
+    }
+
+    private static FactTypeEntry GarmentRemovedFactType()
+        => new(
+            "garment-removed",
+            new FactType(
+                FactCategory.LoadBearing,
+                FactObservability.Observable,
+                OutcomeClass.Wardrobe,
+                [
+                    new FactArg("agent", FactArgType.Agent, true),
+                    new FactArg("article", FactArgType.Tag, true),
+                    new FactArg("garment", FactArgType.Text, false),
+                ],
+                [],
+                [],
+                MilestoneCandidate: false,
+                ExtractionHint: "A character takes off an article of clothing; the prose shows it coming off the body."));
+
     [Fact]
     public async Task Extract_InfrastructureFault_Propagates()
     {

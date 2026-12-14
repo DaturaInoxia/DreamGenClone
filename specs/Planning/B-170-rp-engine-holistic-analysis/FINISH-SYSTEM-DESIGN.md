@@ -1,6 +1,16 @@
 # FINISH SYSTEM DESIGN — the finish event, the attributes behind it, and the vocabulary that names it
 
-**Status:** design and plan only. No product code changed, no content edited, no pack regenerated.
+**Status:** historical design baseline; implementation has since landed. The 2026-12-13 lifecycle correction below is
+binding for the shared in-act/terminal finish behavior; the rest of this file is the original 2026-11-19 design record.
+
+## Lifecycle correction — the in-act finish is not the terminal finish (2026-12-13)
+
+An in-act prose orgasm is recorded as `finish {in-act: 1}` but leaves the act and the encounter open. The scene
+boundary's close trigger now requires a finish for which `FinishTerminal.IsInAct` is false (`PairNamesTerminalFinish`
+in `SceneBoundary`). A HER in-act climax therefore no longer closes the encounter; his terminal finish, a
+`finish-in-act` plan, an explicit `EndsEncounter`, separation, interruption, or the authored satiety still does.
+The test is `SceneBoundaryTests.AnInActFinish_DoesNotCloseTheScene_ButATerminalFinishDoes`. This is a shared rule;
+the watcher variant does not customize it.
 **Date:** 2026-11-19
 **Scope:** how the adopted legacy finish vocabulary (16 locations, 8 receptivity levels, 3 control levels, 7
 transition actions, 6 facial states, the matrix rows) becomes a *Drama* sub-system: a finish **event** with
@@ -51,6 +61,13 @@ oversensitivity is hers, there is no rounds object, and her orgasm has both a qu
 | 22 | **One willingness model, two projections — SETTLED.** Finish locations and positions are **one** willingness surface: the same state, the same three-tier evaluation, the same metadata schema. They are two *projections* of it — the positions she will go to, and where his finish may land. There are no two matrices sharing or not sharing thresholds; there is one. | §A.7.1, §C.1, §C.5.1 |
 | 23 | **Re-defined to the new system, not fitted to the legacy matrices — SETTLED.** We do not have to use the legacy matrices and make them fit; the model is re-cut to the engine's own state. The 54 live position rows, the 108 archived rows and the 81 finish-matrix rows are **evidence for the rule's shape, not content**: no legacy band strings, no `Any` wildcard, no position GUIDs, no 54-row contradictions. What is adopted is the *concept* (a state-driven admission over her state and his) and the *vocabulary* (25 positions, 16 locations, 6 her-locations verbatim). | §C.1, §C.4, §G.3 |
 | 24 | **The three tiers, and submission without destruction — SETTLED.** Every option is evaluated **will / comply / refuse**: she would choose it; she would not choose it but allows it when he leads (his assertiveness over hers by a stated margin, arousal and thrill above floors, `selfRegard` intact, no `boundary-asserted` this scene); or neither, in which case the option is not offered and an attempt writes a refused advance — **never a fade**. Submission-flavoured options live in the **comply** tier and are reached through the margin, **never** by destroying her self-regard: §A.7's `selfRegard >= 40` gate stands, and destroyed self-regard refuses. | §A.7.1-§A.7.4, §C.2, §C.4 |
+> **Correction (D-222, 2026-12-07, operator ruling).** Row 24's OFFER half is superseded: a submission-flavoured option
+> (`Submission: yes`) is no longer reachable only through the comply tier — it is offered to every man, and the dominance
+> line decides only HOW it reads: past the line he takes it (`comply`, Leads/Commands); below it he asks and she gives it
+> (`will`, Asks); and when her state is at the `finish-receptivity` `Begging` level SHE is the one asking (`willingness:
+> 'ask'`, `control: 'her'`). Her HARD limit remains absolute and her SOFT limit still needs the line (a preference she would
+> not volunteer). The three-tier will/comply/refuse concept, the `selfRegard >= 40` floor and "never a fade" are unchanged.
+> Code: `FinishMoveSelector.Select`; record: DECISIONS **D-222**.
 | 25 | **WITHDRAWN (2026-11-19)** — scene-aware ladder cooldown + between-scene gap + scene-length bound. Written against the ladder-as-selection-chain reading, which the operator corrected: rungs and stages are guidance vocabulary and the pacing setting sets the beat budget. Reverted before pack `1.3.0`; the 32 ladder payloads are byte-identical to `1.2.2`. | §0.1 (correction), C-1/C-3 |
 | 26 | **WITHDRAWN (2026-11-19)** — first-class interruption *as a balance measure against ladder chaining* (risk-scaled interest competing with the chain). Interruptions stay first-class as decision 10's close trigger; the balance argument died with the chain. | §0.1 (correction), C-5 |
 
@@ -2969,3 +2986,15 @@ Read before the design, and cited so the next reviewer can re-check the claims r
 | the RECENT INTIMACY section is facts-only, knowledge-gated, clock-free, and bounded (design) | §D.7; decision 13 |
 | legacy summary failures (35K dump → 81K slot → 149K prompt) are why no summary job is built | `ENCOUNTER-LESSONS` §B.6; `RolePlayMemoryOptions.cs:44-53` |
 | attribute→dimension precedent (Desire/SelfRespect/Dominance) | `EventTypeConverter.cs:24-32` |
+
+## Top-rung promotion and watcher visibility (D-374, 2026-12-14)
+
+The finish promotion has two independent terminal conditions: the act budget is spent **or** the open act is the
+authored top rung (`8g`). `ActRungs.IsTop(openActCode)` feeds `SceneBudget.FinishPending`; `ApplyFinishReservation`
+then chooses only an eligible finish. Lateral movement below the top remains a live possibility: same band is legal,
+higher band is D-226, lower band is refused by D-361. A finish is not pressure-made eligible by the top rung; it only
+becomes the reserved continuation when its own preconditions pass. **[code]**
+
+The finish's visibility predicate is `finish_unobservable(wife, other)`. A **concealed** watcher does not count as a
+visible observer and therefore cannot block his own path's finish. A visible third party still blocks it. This is
+specific to the finish; ordinary `unobservable` for concealment and cover remains untouched. **[code]**

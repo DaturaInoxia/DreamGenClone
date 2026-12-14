@@ -2,7 +2,7 @@
 kind: ActSituation
 entryId: actsituation.private
 scope: Global
-title: Private — a private place and nobody else in it
+title: Private â€” a private place and nobody else in it
 ---
 
 ## Description

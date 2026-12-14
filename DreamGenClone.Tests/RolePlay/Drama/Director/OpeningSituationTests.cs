@@ -82,18 +82,68 @@ public sealed class OpeningSituationTests
             ]);
 
         // The fact sits on step 1: live at step 2, no longer owed at step 3.
-        Assert.Equal("ken", StatedIntention.Target(DramaFixtures.View(state), 2));
-        Assert.Null(StatedIntention.Target(DramaFixtures.View(state), 3));
+        var live = StatedIntention.Live(DramaFixtures.View(state), 2);
+        Assert.NotNull(live);
+        Assert.Equal("becky", live.AgentId);
+        Assert.Equal("ken", live.AimedAtAgentId);
+        Assert.Equal("push him first", live.What);
+        Assert.Null(StatedIntention.Live(DramaFixtures.View(state), 3));
     }
 
+    /// <summary>
+    /// D-161 T0.3 (2026-12-02): the clause names what was promised and offers BOTH branches. Session 9373e52d step 9
+    /// promised "I'll be right behind you"; step 10 bound Ken for unrelated reasons and the old single-branch clause never
+    /// fired, so the break was never marked.
+    /// </summary>
     [Fact]
-    public void TheAbandonClause_NamesTheAbandonmentAsSomethingToStage()
+    public void TheClause_NamesThePromiseAndBothBranches()
     {
-        var clause = StatedIntention.AbandonClause("Becky");
+        var commitment = new LiveCommitment("becky", "push him first", "ken");
+
+        var clause = StatedIntention.Clause(commitment, "Becky", "Ken");
 
         Assert.Contains("NOT discharged", clause, StringComparison.Ordinal);
+        Assert.Contains("push him first", clause, StringComparison.Ordinal);
+        Assert.Contains("it is kept", clause, StringComparison.Ordinal);
         Assert.Contains("abandoned on the page", clause, StringComparison.Ordinal);
         Assert.Contains("Becky", clause, StringComparison.Ordinal);
+        Assert.Contains("to Ken", clause, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A commitment is addressed only by a beat that binds EVERYONE it names. A promise given to someone names two agents;
+    /// a self-directed intention names one.
+    /// </summary>
+    [Fact]
+    public void NamedAgents_IncludesThePersonThePromiseWasGivenTo()
+    {
+        var promise = new LiveCommitment("becky", "push him first", "ken");
+        Assert.Equal(["becky", "ken"], StatedIntention.NamedAgents(promise));
+
+        var plan = promise with { AimedAtAgentId = null };
+        Assert.Equal(["becky"], StatedIntention.NamedAgents(plan));
+    }
+
+    /// <summary>
+    /// D-161 T0.3 (2026-12-02), the s10 case exactly: Ken promised "I'll be right behind you". The next beat bound Ken in
+    /// the living room for its own reasons, and the old rule counted that as a discharge. Binding the declarer - or the
+    /// person promised - alone is NOT addressing the promise.
+    /// </summary>
+    [Fact]
+    public void Addresses_RequiresEveryNamedAgent_NotJustTheDeclarerOrTheTarget()
+    {
+        var promise = new LiveCommitment("ken", "watch her feet on the gravel", "becky");
+
+        Assert.True(StatedIntention.Addresses(promise, ["ken", "becky"]));
+        Assert.True(StatedIntention.Addresses(promise, ["becky", "ken", "guest-1"]));
+        Assert.False(StatedIntention.Addresses(promise, ["ken"]));
+        Assert.False(StatedIntention.Addresses(promise, ["becky"]));
+        Assert.False(StatedIntention.Addresses(promise, []));
+
+        // A self-directed plan is addressed by binding its one named agent.
+        var plan = promise with { AimedAtAgentId = null };
+        Assert.True(StatedIntention.Addresses(plan, ["ken"]));
+        Assert.False(StatedIntention.Addresses(plan, ["becky"]));
     }
 
     private static DramaState State(

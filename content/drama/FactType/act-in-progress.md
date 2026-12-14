@@ -8,10 +8,10 @@ title: The act that is still happening
 ## Description
 The physical act a pair are in the middle of, as state: which two people, the ladder code the act writes (`3a`), what the
 act is in the act's own authored words, the step it started at, and the scene it belongs to. It is written by the engine
-when an act lands and superseded by `act-closed` when the act ends, escalates, or the scene closes — never edited in
+when an act lands and superseded by `act-closed` when the act ends, escalates, or the scene closes â€” never edited in
 place. Its one consumer is the contract: while an act is open, the act's own "one act per beat" clause and its "a new act
-starting" prohibition are replaced by the continuity clause (D-142 spec v2 §3), and the matching finish is promoted once
-the scene kind's act budget is spent (spec §4/§5). It never gates a beat on its own.
+starting" prohibition are replaced by the continuity clause (D-142 spec v2 Â§3), and the matching finish is promoted once
+the scene kind's act budget is spent (spec Â§4/Â§5). It never gates a beat on its own.
 
 ## Source
 - generated: D-142 ACT-IN-PROGRESS (2026-11-29)

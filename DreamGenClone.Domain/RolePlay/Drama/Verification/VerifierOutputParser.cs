@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using DreamGenClone.Domain.RolePlay.Drama.Director;
 
 namespace DreamGenClone.Domain.RolePlay.Drama.Verification;
 
@@ -164,6 +165,31 @@ public static class VerifierOutputParser
         {
             errors.Add($"violations[{index}].evidence is required (a short verbatim quote or one-line reason).");
             return;
+        }
+
+        // THE STAGING NEVER CONTRADICTS THE ACT (2026-12-07, session c645aadc step 8): the contract's "Staged:" clause is
+        // a position/exposure statement, and a page that stages a different position is a contract contradiction. The
+        // model reports the missed clause as a Commitment; promoting it to Staging lets the policy reject it (the
+        // ordinary missed must-indlude stays AcceptWithDeviation). D-258 (2026-12-08, session a68df937 step 16): the
+        // staging is several must-includes now, but only the short "Staged: <position>" clause starts with the marker;
+        // the transition, control, body-naming and stay clauses do not, so a body-naming miss stays an ordinary
+        // Commitment and cannot refuse an act whose position was staged.
+        if (parsedClass == VerificationClass.Commitment
+            && evidence.Contains("Staged:", StringComparison.OrdinalIgnoreCase))
+        {
+            parsedClass = VerificationClass.Staging;
+        }
+
+        // THE ENCOUNTER CONTINUES (D-238, 2026-12-08, session 1d4bfe43 step 21): the continuation clause is the beat's
+        // continuity, not an ordinary missed must-include. Session step 21 cut back to the game-room card game and moved
+        // the act to the guest room; the verifier reported the missed clause as a Commitment, the policy accepted it, and
+        // the step committed. Promoting it to Continuity (RejectStep) makes the page repair instead of shipping.
+        // D-307 (2026-12-11): the promotion is by the clause's "Continue:" PREFIX (the Staged: precedent), so the class is
+        // reachable without the model quoting the whole sentence.
+        if (parsedClass == VerificationClass.Commitment
+            && evidence.Contains(ContractBuilder.ContinueClausePrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            parsedClass = VerificationClass.Continuity;
         }
 
         violations.Add(new VerificationViolation(

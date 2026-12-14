@@ -23,6 +23,43 @@ namespace DreamGenClone.Tests.RolePlay.Drama.Director;
 /// </summary>
 public sealed class D142ActSituationTests
 {
+    [Fact]
+    public void AnActThatLandedWithoutItsInProgressFact_IsStillTheOpenAct()
+    {
+        // D-358 (2026-12-13, session 16ca3505 step 10): the 6a oral act landed, 2a closed, and no act-in-progress was written
+        // for 6a - so the encounter read as closed and a camera frame took the next beat. The newest intimacy-step in the scene
+        // is the act in progress.
+        var facts = new List<Fact>
+        {
+            DramaFixtures.MakeFact("o-1", "scene-open", 9, ("a", "becky"), ("b", "dean"), ("scene", 1m)),
+            DramaFixtures.MakeFact("a-1", "intimacy-step", 10, ("a", "becky"), ("b", "dean"), ("code", "6a"), ("scene", 1m)),
+        };
+
+        var open = ActContinuity.Open(facts, "becky", "dean");
+
+        Assert.NotNull(open);
+        Assert.Equal("6a", open!.Code);
+        Assert.Equal("becky", open.A);
+        Assert.Equal("dean", open.B);
+    }
+
+    [Fact]
+    public void AnExplicitClose_IsNotResurrectedByTheRungFallback()
+    {
+        // Session 093d0854 steps 10-11: the scene closed at step 9, but the fallback re-read the act's own
+        // intimacy-step and the writer was told the encounter was still open. An explicit close must win.
+        var facts = new List<Fact>
+        {
+            DramaFixtures.MakeFact("o-1", "scene-open", 8, ("a", "becky"), ("b", "dean"), ("scene", 1m)),
+            DramaFixtures.MakeFact("ip-1", "act-in-progress", 8, ("a", "becky"), ("b", "dean"), ("code", "4c"), ("what", "grinding"), ("started", 8m), ("scene", 1m)),
+            DramaFixtures.MakeFact("is-1", "intimacy-step", 8, ("a", "becky"), ("b", "dean"), ("code", "4c"), ("scene", 1m)),
+            DramaFixtures.MakeFact("ac-1", "act-closed", 9, ("a", "becky"), ("b", "dean"), ("code", "4c"), ("how", "finished"), ("scene", 1m)),
+            DramaFixtures.MakeFact("sc-1", "scene-close", 9, ("a", "becky"), ("b", "dean"), ("scene", 1m), ("reason", "satiety")),
+        };
+
+        Assert.Null(ActContinuity.Open(facts, "becky", "dean"));
+    }
+
     private const string Wife = "becky";
     private const string Other = "dean";
     private const string Husband = "ken";
@@ -165,6 +202,29 @@ public sealed class D142ActSituationTests
             clause => clause.StartsWith(ContractBuilder.ContinuityClauseBody, StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void OpenAct_EscalatingBeat_DoesNotNameTheEarlierAct()
+    {
+        // Acceptance night 7ca0db16, step 13: the beat escalated 1f -> 3b and the continuity clause still named the old
+        // act ("his hands on her through her clothes"), so the contract contradicted the new act's own clause.
+        var storylet = ActStorylet(); // 3a
+        var open = new OpenAct(Wife, Other, "2b", "his hands on her through her clothes", StartedStep: 2, Scene: 1);
+
+        var escalated = Build(storylet, open).Positions.Single(position => position.AgentId == Wife).Contract;
+
+        Assert.Contains(
+            escalated.MustInclude,
+            clause => clause.StartsWith(ContractBuilder.EscalatedContinuityClauseBody, StringComparison.Ordinal));
+        Assert.DoesNotContain(
+            escalated.MustInclude,
+            clause => clause.Contains("his hands on her through her clothes", StringComparison.Ordinal));
+
+        // A same-act beat still names the open act's words: nothing changed for the continuation case.
+        var same = Build(storylet, new OpenAct(Wife, Other, "3a", "her hand on him", StartedStep: 2, Scene: 1))
+            .Positions.Single(position => position.AgentId == Wife).Contract;
+        Assert.Contains(same.MustInclude, clause => clause.Contains("her hand on him", StringComparison.Ordinal));
+    }
+
     /// <summary>
     /// §10.6 <c>HusbandPosition_NeverReceivesTheNamedAct</c>: the husband's position carries the soft clause and never the
     /// act's name or its mechanics. A facade beat binds him, so this is the position that must not be told what he cannot
@@ -300,6 +360,22 @@ public sealed class D142ActSituationTests
         var atCeiling = SelectBrief(spent: true, finishEligible: true, ladderDepth: 5);
         var ceilingFinish = atCeiling.Report.Candidates.Single(candidate => candidate.StoryletId == "finish.manual.her");
         Assert.Equal(finish.Interest, ceilingFinish.Interest);
+    }
+
+    /// <summary>
+    /// D-368 (2026-12-14): the plan carries the budget on EVERY open-scene beat, not only the spend beat. Session
+    /// 668beaf9 journaled `budget: null` on all ten acts; the encounter read as if it had no budget until too late.
+    /// </summary>
+    [Fact]
+    public void AnUnspentBudget_IsStillRecordedOnThePlan()
+    {
+        var outcome = SelectBrief(spent: false, finishEligible: true);
+
+        Assert.NotNull(outcome.Result!.Budget);
+        Assert.False(outcome.Result!.Budget!.Spent);
+        Assert.Equal("brief", outcome.Result!.Budget!.ActKind);
+        Assert.Equal(2, outcome.Result!.Budget!.ActBudget);
+        Assert.Equal(1, outcome.Result!.Budget!.ActsLanded);
     }
 
     /// <summary>
@@ -620,7 +696,7 @@ public sealed class D142ActSituationTests
 
         var scene = new SceneSelectionContext(IsOpen: true, PairTogether: true, GapActive: false)
         {
-            SceneNumber = 1,
+            Encounter = new EncounterIdentity(1, true, 1),
             BeatsInScene = beatsInScene,
             LadderDepth = ladderDepth,
             Finishes = finishesInScene ?? [],
@@ -703,4 +779,25 @@ public sealed class D142ActSituationTests
             IsMilestone: false,
             PlannedCheckId: null,
             EvidenceSpan: null);
+    /// <summary>
+    /// D-291 (2026-12-09, session a3290526): the slip is a durable fact whose end was tied to `returned-composed` - a
+    /// composure beat that can be skipped. The pair returned at step 13 and stayed "brief" through the hot tub and the
+    /// bunkie. The return itself ends the slip; a later slip re-opens it.
+    /// </summary>
+    [Fact]
+    public void TheReturn_EndsTheSlip_EvenWithoutTheComposure()
+    {
+        var slip = DramaFixtures.MakeFact("s1", "slipped-away", 10, ("a", Wife));
+        Assert.True(ActSituationDerivation.SlipIsLive([slip], Wife));
+
+        var composed = DramaFixtures.MakeFact("s2", "returned-composed", 12, ("a", Wife));
+        Assert.False(ActSituationDerivation.SlipIsLive([slip, composed], Wife));
+
+        var slippedAgain = DramaFixtures.MakeFact("s3", "slipped-away", 14, ("a", Wife));
+        Assert.True(ActSituationDerivation.SlipIsLive([slip, composed, slippedAgain], Wife));
+
+        var returned = DramaFixtures.MakeFact("s4", "aftermath", 16, ("a", Wife), ("kind", "return"));
+        Assert.False(ActSituationDerivation.SlipIsLive([slip, composed, slippedAgain, returned], Wife));
+        Assert.False(ActSituationDerivation.SlipIsLive([returned], Wife));
+    }
 }

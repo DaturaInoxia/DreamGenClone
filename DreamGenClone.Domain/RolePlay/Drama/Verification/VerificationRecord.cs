@@ -3,9 +3,10 @@ using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 namespace DreamGenClone.Domain.RolePlay.Drama.Verification;
 
 /// <summary>
-/// B-170 DATA-MODEL 3.2 <c>VerifierPolicy.perClass</c>: the ten violation classes. Every violation carries exactly one of
+/// B-170 DATA-MODEL 3.2 <c>VerifierPolicy.perClass</c>: the violation classes. Every violation carries exactly one of
 /// them, so the repair loop's per-class policy lookup is total and DATA-MODEL 8's <c>violations[].class</c> value is
-/// always a policy key.
+/// always a policy key. <see cref="WardrobeContinuity"/> is D-135's class for a garment the prose names that the
+/// character is not recorded wearing (<c>namedNotWorn</c>) or a state-of-dress regression (<c>wardrobeStateRegression</c>).
 /// </summary>
 public enum VerificationClass
 {
@@ -19,6 +20,26 @@ public enum VerificationClass
     Format,
     Leak,
     Boundary,
+    WardrobeContinuity,
+
+    /// <summary>
+    /// THE STAGING NEVER CONTRADICTS THE ACT (2026-12-07, session c645aadc step 8): the contract's "Staged:" clause is a
+    /// POSITION/EXPOSURE statement, and a page that stages a different position ("she stood at the dresser" against "on
+    /// her back beneath him") is a contract contradiction, not an ordinary missed flavour. It gets its own class so the
+    /// policy can reject it without making every missed must-include blocking; the parser promotes a `mustIncludeMissing`
+    /// whose quoted clause is the staging clause from <see cref="VerificationClass.Commitment"/> to this class.
+    /// </summary>
+    Staging,
+
+    /// <summary>
+    /// THE ENCOUNTER CONTINUES (2026-12-08, session 1d4bfe43 step 21): the contract's "Continue the encounter already
+    /// open: this beat is the next part of the same act, not a cut back to the party and not a restart of the moment"
+    /// clause is the beat's continuity, not an ordinary missed flavour. A page that cuts back to the party and restarts
+    /// the moment was reported as a Commitment and committed (the policy accepts Commitment), so the step-21 finish
+    /// shipped with the party replay. The class is RejectStep and the parser promotes the clause's missed-must-include
+    /// from Commitment to this class (see <c>ContractBuilder.ContinueEncounterClause</c>).
+    /// </summary>
+    Continuity,
 }
 
 /// <summary>
@@ -148,12 +169,44 @@ public static class VerificationKinds
     public const string CastIsolated = "castIsolated";
 
     /// <summary>
-    /// ARCHITECTURE-V2 section 14 (2026-11-18): a committed extraction claim whose Agent argument names an agent the
+    /// ARCHITECTURE-V2 section 14 (D-135, 2026-11-30): a committed extraction claim whose Agent argument names an agent the
     /// session does not contain. The commit boundary refuses the FACT and journals it here; the step commits. Session
     /// <c>840bd051</c> step 17 died with <c>DRAMA-CEL-003 agent 'Ken' does not exist</c> on exactly this claim, because a
     /// per-fact mistake was reaching the fact type's own effects as if it were a plan violation.
     /// </summary>
     public const string FactRejected = "factRejected";
+
+    /// <summary>
+    /// D-135 (2026-11-30): the prose names or interacts with a garment the character is not recorded wearing, with no
+    /// dressing shown (the "jacket appears" case). Class: <see cref="VerificationClass.WardrobeContinuity"/>.
+    /// </summary>
+    public const string NamedNotWorn = "namedNotWorn";
+
+    /// <summary>
+    /// D-135 (2026-11-30): the prose contradicts the recorded state of dress — a garment described as worn after it was
+    /// removed, or re-fastened with no dressing prose. Class: <see cref="VerificationClass.WardrobeContinuity"/>.
+    /// </summary>
+    public const string WardrobeStateRegression = "wardrobeStateRegression";
+
+    /// <summary>
+    /// THE PAGE STAYS IN THE BEAT'S PLACE (2026-12-08, session <c>ad34b608</c> step 11): the beat's place is the plan's
+    /// recorded location (ARCHITECTURE-V2 section 16.1), and a page that opens the scene in a different authored room has
+    /// moved the beat. Session step 11 planned <c>garden</c> and the page opened "In the guest room at the top of the
+    /// stairs"; the state stayed in the garden and the next page was back in the garden - the reader saw a jump. The
+    /// deterministic verifier reports this on the SCENE's opening clause (a background mention of another room later is
+    /// legitimate), class <see cref="VerificationClass.Continuity"/> (D-313), so the step is repaired rather than shipped.
+    /// It was <see cref="VerificationClass.Presence"/> (AcceptWithDeviation) until 2026-12-10, when session
+    /// <c>10ce57e1</c> step 15 shipped a page that re-opened in the kitchen and replayed the previous page's lead-in.
+    /// </summary>
+    public const string LocationDrift = "locationDrift";
+
+    /// <summary>
+    /// D-239 (2026-12-08): a beat whose scene kind is <c>facade</c> (the husband present but unseeing) is staged where the
+    /// room records no cover hiding it from a vantage he occupies - the line is clear, or no cover zone fits the act. The
+    /// room graph is the evidence: a facade claim in plain sight is a contradiction. Class:
+    /// <see cref="VerificationClass.Continuity"/>.
+    /// </summary>
+    public const string FacadeInPlainSight = "facadeInPlainSight";
 
     /// <summary>Every kind the engine writes, in a fixed order (the deterministic verifier, extraction, and the model).</summary>
     public static readonly IReadOnlyList<string> All =
@@ -185,12 +238,17 @@ public static class VerificationKinds
         CastOffStage,
         CastIsolated,
         FactRejected,
+        NamedNotWorn,
+        WardrobeStateRegression,
+        LocationDrift,
+        FacadeInPlainSight,
     ];
 
     /// <summary>
     /// The kinds the <c>DramaVerifier</c> model may return (ARCHITECTURE-V2 section 13: must-include, must-not, stop,
-    /// tempo, knowledge outside the view, contract leaks, boundaries, and format). The deterministic-only kinds are not
-    /// in this list because the model's verdict on them would duplicate a check the engine already ran.
+    /// tempo, knowledge outside the view, contract leaks, boundaries, format, and D-135's wardrobe continuity). The
+    /// deterministic-only kinds are not in this list because the model's verdict on them would duplicate a check the
+    /// engine already ran.
     /// </summary>
     public static readonly IReadOnlyList<string> Model =
     [
@@ -203,6 +261,8 @@ public static class VerificationKinds
         KnowledgeOutsideView,
         BoundaryHit,
         Format,
+        NamedNotWorn,
+        WardrobeStateRegression,
     ];
 
     /// <summary>Builds the evidence text of one violation: the kind prefix plus its human detail.</summary>
@@ -305,6 +365,9 @@ public static class VerificationClasses
             VerificationClass.Format => nameof(VerificationClass.Format),
             VerificationClass.Leak => nameof(VerificationClass.Leak),
             VerificationClass.Boundary => nameof(VerificationClass.Boundary),
+            VerificationClass.WardrobeContinuity => nameof(VerificationClass.WardrobeContinuity),
+            VerificationClass.Staging => nameof(VerificationClass.Staging),
+            VerificationClass.Continuity => nameof(VerificationClass.Continuity),
             _ => throw new DramaConfigurationException(
                 "DRAMA-CFG-002",
                 $"Kind='VerifierPolicy' field 'perClass': unknown verification class '{(int)value}'."),
@@ -356,6 +419,7 @@ public static class VerificationClasses
             OutcomeClass.Perception => VerificationClass.Perception,
             OutcomeClass.Commitment => VerificationClass.Commitment,
             OutcomeClass.Presence => VerificationClass.Presence,
+            OutcomeClass.Wardrobe => VerificationClass.WardrobeContinuity,
             _ => throw new DramaConfigurationException(
                 "DRAMA-CFG-002",
                 $"Kind='VerifierPolicy' field 'perClass': unknown outcome class '{(int)outcomeClass}'."),

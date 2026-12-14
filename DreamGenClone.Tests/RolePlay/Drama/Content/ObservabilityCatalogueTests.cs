@@ -98,11 +98,26 @@ public sealed class ObservabilityCatalogueTests
         // was done — hesitant / hungry / performative — written by the eighteen act register variants), so 155 -> 156 and
         // load-bearing 97 -> 98; texture stays 58. It is a beat's own record, not a reading of the scene, so it does not
         // join the interpretive list.
-        Assert.Equal(156, payloads.Count); // +2 D-076; +1 D-123; +2 D-142; +2 D-156/E2; +2 Phase 2; +1 Phase 3
+        // +1 for D-161 (2026-12-02): `commitment-settled` (LoadBearing/Observable: the outcome of a promise — kept,
+        // kept-early, broken, superseded or lapsed — written by the engine on a lapse and by the extraction when the page
+        // shows the outcome), so 156 -> 157 and load-bearing 98 -> 99; texture stays 58.
+        // +4 for D-135 (2026-11-30): the wardrobe family — `garment-worn`, `garment-adjusted`, `garment-removed` and
+        // `garment-changed`, all LoadBearing/Observable (a change of dress the prose shows), so 157 -> 161 and
+        // load-bearing 99 -> 103; texture stays 58. None is interpretive: each names an event on the page.
+        // POST-CROSSING (2026-12-09): +5 fact types. `sexual-contact`, `crossed` and `unfinished` are
+        // LoadBearing/Observable (the engine's records of the first contact, the model shift and the interrupted
+        // encounter); `mutual-pretense` is LoadBearing/Interpretive (both know and both pretend — a reading of the
+        // couple's scene, so it joins the design's interpretive list); `cheating-line` is Texture/Interpretive (the
+        // scenario's authored line, never an event). The pack held 168 before this change - 7 more than the 161 this count
+        // recorded, a pre-existing drift this audit had not caught up with - so 168 -> 173, load-bearing 108 -> 112,
+        // texture 60 -> 61.
+        // +1 for D-309 (2026-12-10): `time-jump` is Texture/Observable - the engine's record that a beat passed its scene
+        // band (a declared skip/montage/clamp or an over-band draw); 173 -> 174, texture 61 -> 62.
+        Assert.Equal(174, payloads.Count); // +1 D-309; +5 POST-CROSSING (and +7 pre-existing drift); +2 D-076; +1 D-123; +2 D-142; +2 D-156/E2; +2 Phase 2; +1 Phase 3; +1 D-161; +4 D-135
         Assert.All(payloads.Values, payload => Assert.NotNull(payload.Observability));
-        // B10 + B4 + B5 + D-063: all load-bearing, including husband-stance and secret-meeting.
-        Assert.Equal(98, payloads.Values.Count(payload => payload.Category == FactCategory.LoadBearing));
-        Assert.Equal(58, payloads.Values.Count(payload => payload.Category == FactCategory.Texture));
+        // B10 + B4 + B5 + D-063 + D-161 + D-135: all load-bearing, including husband-stance, secret-meeting, commitment-settled and the garment family.
+        Assert.Equal(112, payloads.Values.Count(payload => payload.Category == FactCategory.LoadBearing));
+        Assert.Equal(62, payloads.Values.Count(payload => payload.Category == FactCategory.Texture));
     }
 
     /// <summary>
@@ -141,6 +156,7 @@ public sealed class ObservabilityCatalogueTests
                 "husband-neglect-felt",
                 "kept-guessing",
                 "mark-hidden",
+                "mutual-pretense",
                 "no-exclusion",
                 "resistance-breaks",
                 "self-justified",

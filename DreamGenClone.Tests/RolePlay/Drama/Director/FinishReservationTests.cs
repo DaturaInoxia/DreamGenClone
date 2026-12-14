@@ -146,7 +146,7 @@ public sealed class FinishReservationTests
                     .ToList(),
             Scene: new SceneSelectionContext(IsOpen: true, PairTogether: true, GapActive: false)
             {
-                SceneNumber = 1,
+                Encounter = new EncounterIdentity(1, true, 1),
                 BeatsInScene = 4,
                 LadderDepth = 3,
                 ActsLanded = 3,

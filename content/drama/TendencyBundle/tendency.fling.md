@@ -6,10 +6,10 @@ title: The Fling
 ---
 
 ## Description
-The first time with this man — no history, no routine, nothing to fall back on.
+The first time with this man â€” no history, no routine, nothing to fall back on.
 
 ## Source
-- legacy: RPThemes#theme-model-2026-11-24 (theme fling (THEME-MODEL.md §1-§2 and §6))
+- legacy: RPThemes#theme-model-2026-11-24 (theme fling (THEME-MODEL.md Â§1-Â§2 and Â§6))
 - generated: theme-conversion (B-170 THEME-MODEL migration: nine themes)
 
 ## Payload

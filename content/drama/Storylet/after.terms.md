@@ -6,7 +6,7 @@ title: Aftermath: The new terms of the marriage
 ---
 
 ## Description
-What the night permits, said out loud: his acceptance has reached the stance ladder's terms band (40) or his compersion is at the glad threshold, so the two of them can name what the marriage now allows — who she may have, what he may watch, what they will not do again. It writes the permission fact a later night can read, and it is the beat that leaves the marriage CHANGED rather than merely survived.
+What the night permits, said out loud: his acceptance has reached the stance ladder's terms band (40) or his compersion is at the glad threshold, so the two of them can name what the marriage now allows â€” who she may have, what he may watch, what they will not do again. It writes the permission fact a later night can read, and it is the beat that leaves the marriage CHANGED rather than merely survived.
 
 ## Source
 - generated: EROTIC-ARC PHASE 2 (2026-12-02) (the aftermath family's terms beat)

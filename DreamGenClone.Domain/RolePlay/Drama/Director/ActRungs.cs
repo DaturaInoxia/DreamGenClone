@@ -81,6 +81,26 @@ public static class ActRungs
         return null;
     }
 
+    /// <summary>
+    /// The highest rung in the authored order. Reaching it ends the act ladder: the next beat is the finish, not another
+    /// lateral position (operator, session 4f7e9d76: "the highest rung and step should trigger the finish").
+    /// </summary>
+    public static string TopCode => Order[^1];
+
+    /// <summary>True when <paramref name="code"/> is the authored top rung (<c>8g</c>).</summary>
+    public static bool IsTop(string? code)
+        => string.Equals(code, TopCode, StringComparison.Ordinal);
+
+    /// <summary>
+    /// The explicitness BAND of a code (D-213): the leading digit is the band, so every 8x act is one lateral tier even
+    /// though the rungs are distinct positions. D-361's later "only ascends" rule must therefore compare bands, not the
+    /// code's position in <see cref="Order"/>: 8g -> 8f is a lateral position change, not a descent.
+    /// </summary>
+    public static int? BandOf(string? code)
+        => code is { Length: >= 2 } && char.IsAsciiDigit(code[0])
+            ? code[0] - '0'
+            : null;
+
     /// <summary>The index of a code in <see cref="Order"/>, or -1 when it is not a ladder code.</summary>
     public static int IndexOf(string? code)
     {

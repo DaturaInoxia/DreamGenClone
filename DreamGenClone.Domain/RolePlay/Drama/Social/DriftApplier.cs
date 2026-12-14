@@ -30,10 +30,21 @@ public static class DriftApplier
     /// <summary>The provenance recorded on anything a drift rule commits (drift rules are add-only, so in practice none).</summary>
     public const string Provenance = "Drift";
 
+    /// <summary>The cast role the <c>other</c> binding resolves to (D-293).</summary>
+    private const string OtherRole = "other";
+
     /// <summary>
-    /// Builds the rule/owner pairs for a state: agent rules for every agent (binding <c>self</c>), dyad rules for every
-    /// dyad, couple rules for every couple (bindings <c>a</c>, <c>b</c>). Ordering is deterministic: catalog rule order,
-    /// then owner id ordinal, so two runs over the same state produce the same delta list.
+    /// Builds the rule/owner pairs for a state: agent rules for every agent (binding <c>self</c>, and <c>other</c> = the
+    /// primary other man's id, or <c>self</c> when the cast has none), dyad rules for every dyad, couple rules for every
+    /// couple (bindings <c>a</c>, <c>b</c>). Ordering is deterministic: catalog rule order, then owner id ordinal, so two
+    /// runs over the same state produce the same delta list.
+    /// <para>
+    /// D-293 (2026-12-09): <c>other</c> exists because a fact has two slots and the extraction writes the actor first — a
+    /// forbidden touch on the wife is <c>{a: other, b: wife}</c>, so an agent rule keyed only on <c>{a: self}</c> could
+    /// never see her exposure to him. Binding the primary other man (the lowest-id <c>role: other</c> agent, or
+    /// <c>self</c> when none is cast) lets a rule name the pair without knowing which slot the producer used. The
+    /// predicate still has to read both orders; the binding does not choose one.
+    /// </para>
     /// </summary>
     public static IReadOnlyList<DriftBinding> BindingsFor(
         IReadOnlyList<DriftRuleEntry> rules,
@@ -143,12 +154,19 @@ public static class DriftApplier
         switch (rule.Payload.Owner)
         {
             case DriftOwner.Agent:
+                var otherMan = PrimaryOtherManId(agents);
                 foreach (var agent in agents)
                 {
                     yield return new DriftBinding(
                         rule.Id,
                         agent.AgentId,
-                        new SortedDictionary<string, object>(StringComparer.Ordinal) { ["self"] = agent.AgentId });
+                        new SortedDictionary<string, object>(StringComparer.Ordinal)
+                        {
+                            ["self"] = agent.AgentId,
+                            // D-293: `other` is the primary other man, or the agent itself when the cast has none, so a
+                            // predicate naming the pair is false (never an unbound identifier) for every such state.
+                            ["other"] = otherMan ?? agent.AgentId,
+                        });
                 }
 
                 break;
@@ -181,6 +199,24 @@ public static class DriftApplier
 
     private static SortedDictionary<string, object> PairBindings(string a, string b)
         => new(StringComparer.Ordinal) { ["a"] = a, ["b"] = b };
+
+    /// <summary>
+    /// The primary other man's id, or null when no agent carries the <c>other</c> role. <paramref name="agents"/> is
+    /// already ordinal-sorted by the caller, so two other men resolve deterministically to the lower id: D-293 covers the
+    /// primary suitor only; a second suitor's facts are a named follow-up.
+    /// </summary>
+    private static string? PrimaryOtherManId(IReadOnlyList<AgentRuntime> agents)
+    {
+        foreach (var agent in agents)
+        {
+            if (string.Equals(agent.Role, OtherRole, StringComparison.Ordinal))
+            {
+                return agent.AgentId;
+            }
+        }
+
+        return null;
+    }
 
     private static bool Applies(DriftRuleEntry rule, DriftBinding binding, ICelState state)
     {

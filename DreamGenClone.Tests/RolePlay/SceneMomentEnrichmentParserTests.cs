@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using DreamGenClone.Application.RolePlay;
 using DreamGenClone.Domain.RolePlay;
 using DreamGenClone.Web.Application.RolePlay;
 
@@ -276,6 +277,53 @@ public sealed class SceneMomentEnrichmentParserTests
     public void NormalizeWardrobe_KeepsTheAffirmativePart(string clothing, string expected)
         => Assert.Equal(expected, SceneMomentEnrichmentParser.NormalizeWardrobe(clothing, "Becky"));
 
+    // Reported (D-135, operator 2026-11-30): "articles of clothing can not just appear in scenes without an
+    // explanation, should not add jackets or change clothes that the character was not wearing in the previous step."
+    // A garment the session recorded as removed is the exact case an image model would render back into the picture.
+    [Fact]
+    public void Parse_RejectsAGarmentTheSessionRecordsAsRemoved()
+    {
+        var response = Mutate(root => root["characters"]![0]!["clothing"] = "White cotton panties.");
+
+        var error = Assert.Throws<InvalidOperationException>(() => Parse(response, RemovedPanties()));
+
+        Assert.Contains("panties", error.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("removed", error.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData("Naked; no panties on.")]
+    [InlineData("Bare beneath her dress, without panties or bra")]
+    public void Parse_AcceptsANegatedRemovedGarment(string clothing)
+    {
+        var response = Mutate(root => root["characters"]![0]!["clothing"] = clothing);
+
+        var frozen = JsonSerializer.Deserialize<SceneMomentFrozenStateContract>(
+            Parse(response, RemovedPanties()).FrozenStateContractJson, JsonOptions)!;
+
+        Assert.DoesNotContain("panties", frozen.Characters[0].Clothing, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Parse_SkipsTheConsistencyCheckWhenTheEngineTracksNoWardrobe()
+    {
+        // The legacy path reports no wardrobe; its beat analysis must stay byte-identical to pre-D-135 behaviour.
+        var response = Mutate(root => root["characters"]![0]!["clothing"] = "White cotton panties.");
+
+        Assert.Contains(
+            "panties",
+            Parse(response).FrozenStateContractJson,
+            StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static IReadOnlyList<SceneImageWardrobeState> RemovedPanties() =>
+    [
+        new SceneImageWardrobeState(
+            "character-becky",
+            "Becky",
+            [new SceneImageWardrobeArticle("panties", "Cotton Panties", null, "Removed", null)]),
+    ];
+
     [Fact]
     public void NormalizeWardrobe_LeavesAnAffirmativeStatementAlone()
     {
@@ -298,6 +346,13 @@ public sealed class SceneMomentEnrichmentParserTests
 
     private static SceneMomentEnrichmentData Parse(string response)
         => new SceneMomentEnrichmentParser().Parse(response, SceneMomentEnrichmentTestFixture.CreateSnapshot());
+
+    /// <summary>D-135: parses with the session's tracked wardrobe available to the consistency check.</summary>
+    private static SceneMomentEnrichmentData Parse(
+        string response,
+        IReadOnlyList<SceneImageWardrobeState> wardrobe)
+        => new SceneMomentEnrichmentParser().Parse(
+            response, SceneMomentEnrichmentTestFixture.CreateSnapshot(), wardrobe);
 
     private static string Mutate(Action<JsonObject> mutation)
     {

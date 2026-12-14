@@ -6,9 +6,9 @@ title: The act that has ended
 ---
 
 ## Description
-The superseding record that an open act is over: the same pair and code, the scene, and how it ended — `finished` (a
+The superseding record that an open act is over: the same pair and code, the scene, and how it ended â€” `finished` (a
 finish landed), `escalated` (a deeper act replaced it), or `scene-closed` (the encounter ended under it). Clearing is an
-appended fact, never an edit of the open record (D-142 spec v2 §9), so the journal keeps the whole sequence and a replay
+appended fact, never an edit of the open record (D-142 spec v2 Â§9), so the journal keeps the whole sequence and a replay
 reads the same open/closed history. The contract stops emitting the continuity clause as soon as the newest pair record
 is a close.
 

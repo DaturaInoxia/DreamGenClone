@@ -3,6 +3,7 @@ using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 using DreamGenClone.Domain.RolePlay.Drama.World;
 using FrameBands = DreamGenClone.Domain.RolePlay.Drama.Director.FrameBands;
+using RoomGraph = DreamGenClone.Domain.RolePlay.Drama.Director.RoomGraph;
 using UndressLimit = DreamGenClone.Domain.RolePlay.Drama.Director.UndressLimit;
 using SoundBand = DreamGenClone.Domain.RolePlay.Drama.Director.SoundBand;
 using OpportunityBand = DreamGenClone.Domain.RolePlay.Drama.Director.OpportunityBand;
@@ -42,7 +43,7 @@ public static class CatalogKinds
     public const string PacingBudget = "PacingBudget";
 
     /// <summary>
-    /// D-142 (spec v2 §1, 2026-11-29): the scene-kind table — four entries (<c>facade</c>, <c>brief</c>,
+    /// D-142 (spec v2 Ã‚Â§1, 2026-11-29): the scene-kind table Ã¢â‚¬â€ four entries (<c>facade</c>, <c>brief</c>,
     /// <c>private</c>, <c>open</c>), each carrying the act budget the kind allows before a finish is promoted, whether a
     /// finish may be promoted at all, and the privacy floor the kind needs. A second Global table beside
     /// <c>PacingBudget</c>; that kind is deliberately untouched (its <c>mode</c> is non-nullable and consumed by the
@@ -63,7 +64,7 @@ public static class PayloadSchemaValidator
     private static readonly string[] VerifierClasses =
     {
         "Crossing", "Disclosure", "Perception", "Commitment", "Presence",
-        "Style", "Tempo", "Format", "Leak", "Boundary",
+        "Style", "Tempo", "Format", "Leak", "Boundary", "WardrobeContinuity",
     };
 
     public static object Validate(string kind, string entryId, string payloadJson)
@@ -308,6 +309,23 @@ public static class PayloadSchemaValidator
         RequireItems(kind, entryId, "args", p.Args, (i, arg) =>
         {
             RequireString(kind, entryId, $"args[{i}].name", arg.Name);
+
+            // B1b (D-161, 2026-12-02): a Tag may declare the authored set it accepts. The set must be non-empty, and an
+            // arg that is not a Tag must not carry one Ã¢â‚¬â€ both are catalog faults that would otherwise surface as a silent
+            // free-text value at runtime.
+            if (arg.Values is not null)
+            {
+                RequireStringList(kind, entryId, $"args[{i}].values", arg.Values);
+                if (arg.Values.Count == 0)
+                {
+                    throw Invalid(kind, entryId, $"args[{i}].values", "must name at least one value when declared.");
+                }
+
+                if (arg.Type != FactArgType.Tag)
+                {
+                    throw Invalid(kind, entryId, $"args[{i}].values", "is only meaningful for a Tag argument.");
+                }
+            }
         });
 
         RequireCelList(kind, entryId, "effects", p.Effects);
@@ -342,7 +360,7 @@ public static class PayloadSchemaValidator
 
         RequireString(kind, entryId, "preconditions", p.Preconditions);
 
-        // STEP 10 (TIME-AND-OCCASIONS §3.1): only the WORLD ends a day. A character's action does not close the calendar,
+        // STEP 10 (TIME-AND-OCCASIONS Ã‚Â§3.1): only the WORLD ends a day. A character's action does not close the calendar,
         // so a beat that declares `dayEnd` must be world-initiated; the check is at load, not at play.
         if (p.DayEnd is true && p.Initiator.World is not true)
         {
@@ -547,7 +565,7 @@ public static class PayloadSchemaValidator
         // GROUP SCENES (2026-11-23): three or more principals in one room. The declaration is all-or-nothing: a beat
         // that is a group beat must name its participants (at least three role names, wife first), and a beat that is
         // not one may not carry the declaration. The role-level checks (they must be rendering roles and one of them the
-        // wife) need the payload's roles, so they live in GroupSceneRules' caller — CatalogValidator — where a named
+        // wife) need the payload's roles, so they live in GroupSceneRules' caller Ã¢â‚¬â€ CatalogValidator Ã¢â‚¬â€ where a named
         // failure can cite the offending role.
         if (p.GroupScene is true)
         {
@@ -795,7 +813,7 @@ public static class PayloadSchemaValidator
         if (p.SpanMinutes <= 0)
             throw Invalid(kind, entryId, "spanMinutes", "must be positive.");
 
-        // STEP 10 (TIME-AND-OCCASIONS §3.2): a span declares what one chapter of play is, and how many the span holds.
+        // STEP 10 (TIME-AND-OCCASIONS Ã‚Â§3.2): a span declares what one chapter of play is, and how many the span holds.
         // Required, never defaulted: the chapter unit is the scenario's SHAPE (one night versus a fourteen-day stay), and
         // a code default would be the engine guessing the shape the design says the content must declare.
         if (string.IsNullOrWhiteSpace(p.ChapterUnit))
@@ -1132,6 +1150,19 @@ public static class PayloadSchemaValidator
         // CatalogValidator, so a thesaurus of misspelled dimensions fails at load, not mid-session.
         RequireOptionalString(kind, entryId, "sceneSatiety", p.SceneSatiety);
 
+        // POST-CROSSING (2026-12-09): the scenario's authored cheating line is the STORY, never a gate. Absent is the
+        // plan's default (`manual`); a present value must be one of the authored values, because a typo would otherwise
+        // become a line no rationalisation beat can ever read and the "it was only a handjob" story would silently never
+        // play.
+        if (p.CheatingLine is not null && !DreamGenClone.Domain.RolePlay.Drama.Director.CheatingLine.IsKnown(p.CheatingLine))
+        {
+            throw Invalid(
+                kind,
+                entryId,
+                "cheatingLine",
+                "must be one of flirt, kiss, manual, oral, penetrative (or absent for the default manual).");
+        }
+
         RequireItems(kind, entryId, "cast", p.Cast, (i, member) =>
         {
             RequireString(kind, entryId, $"cast[{i}].agentId", member.AgentId);
@@ -1187,7 +1218,7 @@ public static class PayloadSchemaValidator
 
         // The cast cross-reference rule (2026-12-01): every relationship, marriage and start presence is about the setup's
         // OWN cast. Removing a cast row used to leave these rows behind, and the setup then looked valid here and failed
-        // much later inside genesis (GEN-011) with raw agent ids — so this is the right layer to refuse it, before a
+        // much later inside genesis (GEN-011) with raw agent ids Ã¢â‚¬â€ so this is the right layer to refuse it, before a
         // session can be created against content that cannot start.
         var dangling = ScenarioSetupReferences.FindDanglingReferences(p);
         if (dangling.Count > 0)
@@ -1246,7 +1277,7 @@ public static class PayloadSchemaValidator
         ValidateEnvironments(kind, entryId, p);
 
         // THE PARTY AS CONCURRENT ARENAS (2026-11-23): the activity schedule is OPTIONAL (a scenario may declare no
-        // timetable, and then nothing about arenas exists), but a declared one is fully checked — an arena with a blank
+        // timetable, and then nothing about arenas exists), but a declared one is fully checked Ã¢â‚¬â€ an arena with a blank
         // id, an equal open/close pair or a draw outside 0..1 would make "is this live?" ambiguous at play time.
         ValidateActivities(kind, entryId, p);
     }
@@ -1254,7 +1285,7 @@ public static class PayloadSchemaValidator
     /// <summary>
     /// THE PARTY AS CONCURRENT ARENAS: the authored activity schedule. Minutes are wall-clock minutes of the day the
     /// timeframe starts at (0..1439), a window whose close is before its open wraps midnight, and an EQUAL pair is
-    /// rejected (a zero-length window is a typo, and "always available" is what the private rooms are — they are not
+    /// rejected (a zero-length window is a typo, and "always available" is what the private rooms are Ã¢â‚¬â€ they are not
     /// arenas). Expected roles and tags are non-blank strings; the draw is a 0..1 pull. Location existence and the
     /// role vocabulary are cross-references, checked by <see cref="CatalogValidator"/>.
     /// </summary>
@@ -1312,7 +1343,7 @@ public static class PayloadSchemaValidator
                 throw Invalid(kind, entryId, $"activities[{i}].draw", "must be between 0 and 1.");
             }
 
-            // STEP 11 (TIME-AND-OCCASIONS §3.4): the ONE SENTENCE a PASS writes for this activity. It is REQUIRED: a
+            // STEP 11 (TIME-AND-OCCASIONS Ã‚Â§3.4): the ONE SENTENCE a PASS writes for this activity. It is REQUIRED: a
             // montage is prose the content authored, and an activity with no fragment can only ever be skipped, which
             // would silently remove the chooser's middle verdict from half a schedule.
             RequireString(kind, entryId, $"activities[{i}].passProse", arena.PassProse);
@@ -1403,6 +1434,217 @@ public static class PayloadSchemaValidator
                 $"is required and must be one of husband-wife, other, shared, none (found "
                 + $"'{location.OwnerRole ?? "(absent)"}').");
         }
+
+        // D-239: the room graph is OPTIONAL per place (a pre-existing scenario authors none), but it is all-or-nothing:
+        // a place that authors cover zones without the vantages/sightlines they are seen from is half a room and would
+        // make the reader guess the missing half. Empty lists are real authored values (a corridor has no cover zone).
+        ValidateRoomGraph(prefix, location, invalid);
+
+        // D-263 (2026-12-08): the encounter risk is REQUIRED for a private-enough place. The private relocation can
+        // choose it; a missing risk would rank it as harmless, which is the exact defect the attribute exists to fix.
+        if (location.Privacy >= LocationMap.PrivateEnoughPrivacy && location.EncounterRisk is null)
+        {
+            throw invalid(
+                $"{prefix}.encounterRisk",
+                "is required for a place at or above the private edge (privacy >= 67): say what being caught there "
+                + "would cost (0 = explainable, 100 = unexplainable).");
+        }
+
+        if (location.EncounterRisk is < 0m or > 100m)
+        {
+            throw invalid($"{prefix}.encounterRisk", "must be between 0 and 100.");
+        }
+    }
+
+    /// <summary>
+    /// D-239: the authored room graph - cover zones, vantages and sightlines. A place either authors none of the three
+    /// (the documented absence: the old affordances alone speak) or all three. Every id is checked, every sightline's
+    /// endpoints resolve, and the vocabularies are the narrow authored ones (<see cref="RoomGraph"/>); an unknown value
+    /// is a named failure, never a default. This is shared by the pack path and the asset projection, so both callers
+    /// name their own source.
+    /// </summary>
+    public static void ValidateRoomGraph(
+        string prefix,
+        LocationDefinition location,
+        Func<string, string, DramaConfigurationException> invalid)
+    {
+        if (!RoomGraph.HasAny(location))
+        {
+            return;
+        }
+
+        if (!RoomGraph.IsComplete(location))
+        {
+            throw invalid(
+                $"{prefix}.coverZones",
+                "the room graph is authored in three parts (coverZones, vantages, sightlines); author all three or none.");
+        }
+
+        var endpointIds = new HashSet<string>(StringComparer.Ordinal);
+        var zones = location.CoverZones!;
+        for (var i = 0; i < zones.Count; i++)
+        {
+            var zone = zones[i];
+            var field = $"{prefix}.coverZones[{i}]";
+            if (string.IsNullOrWhiteSpace(zone.Id))
+            {
+                throw invalid($"{field}.id", "is required.");
+            }
+
+            if (!endpointIds.Add(zone.Id))
+            {
+                throw invalid($"{field}.id", $"'{zone.Id}' is already used by another cover zone or vantage.");
+            }
+
+            if (string.IsNullOrWhiteSpace(zone.Label))
+            {
+                throw invalid($"{field}.label", "is required.");
+            }
+
+            if (string.IsNullOrWhiteSpace(zone.Kind))
+            {
+                throw invalid($"{field}.kind", "is required (e.g. table, bar, counter, sofa, chair-back, bed, curtain).");
+            }
+
+            RequireRoomValue($"{field}.height", zone.Height, RoomGraph.CoverHeights, invalid);
+            RequireRoomValue($"{field}.opacity", zone.Opacity, RoomGraph.Opacities, invalid);
+            RequireRoomValue($"{field}.fixed", zone.Fixed, RoomGraph.Fixities, invalid);
+            if (zone.Covers is null || zone.Covers.Count == 0)
+            {
+                throw invalid($"{field}.covers", "must name at least one part it hides.");
+            }
+
+            for (var j = 0; j < zone.Covers.Count; j++)
+            {
+                RequireRoomValue($"{field}.covers[{j}]", zone.Covers[j], RoomGraph.CoveredParts, invalid);
+            }
+
+            if (string.IsNullOrWhiteSpace(zone.Position))
+            {
+                throw invalid($"{field}.position", "is required: the room's own terms for where the object is.");
+            }
+        }
+
+        var vantages = location.Vantages!;
+        for (var i = 0; i < vantages.Count; i++)
+        {
+            var vantage = vantages[i];
+            var field = $"{prefix}.vantages[{i}]";
+            if (string.IsNullOrWhiteSpace(vantage.Id))
+            {
+                throw invalid($"{field}.id", "is required.");
+            }
+
+            if (!endpointIds.Add(vantage.Id))
+            {
+                throw invalid($"{field}.id", $"'{vantage.Id}' is already used by another cover zone or vantage.");
+            }
+
+            if (string.IsNullOrWhiteSpace(vantage.Label))
+            {
+                throw invalid($"{field}.label", "is required.");
+            }
+
+            if (string.IsNullOrWhiteSpace(vantage.Kind))
+            {
+                throw invalid($"{field}.kind", "is required (e.g. chair, stool, door, window, hearth, bench).");
+            }
+
+            RequireRoomValue($"{field}.height", vantage.Height, RoomGraph.VantageHeights, invalid);
+            if (vantage.OccupiedBy is null)
+            {
+                throw invalid(
+                    $"{field}.occupiedBy",
+                    "is required: declare an empty list for a position no cast role is assigned.");
+            }
+
+            for (var j = 0; j < vantage.OccupiedBy.Count; j++)
+            {
+                RequireRoomValue($"{field}.occupiedBy[{j}]", vantage.OccupiedBy[j], RoomGraph.VantageRoles, invalid);
+            }
+
+            if (string.IsNullOrWhiteSpace(vantage.Facing))
+            {
+                throw invalid($"{field}.facing", "is required: the room's own terms for which way they face.");
+            }
+
+            if (string.IsNullOrWhiteSpace(vantage.Position))
+            {
+                throw invalid($"{field}.position", "is required: the room's own terms for where they are.");
+            }
+        }
+
+        var seenPairs = new HashSet<string>(StringComparer.Ordinal);
+        var sightlineIds = new HashSet<string>(StringComparer.Ordinal);
+        var sightlines = location.Sightlines!;
+        for (var i = 0; i < sightlines.Count; i++)
+        {
+            var sightline = sightlines[i];
+            var field = $"{prefix}.sightlines[{i}]";
+            if (string.IsNullOrWhiteSpace(sightline.Id))
+            {
+                throw invalid($"{field}.id", "is required.");
+            }
+
+            if (!sightlineIds.Add(sightline.Id))
+            {
+                throw invalid($"{field}.id", $"'{sightline.Id}' is declared twice.");
+            }
+
+            if (RoomGraph.VantageOf(location, sightline.From) is null)
+            {
+                throw invalid(
+                    $"{field}.from",
+                    $"'{sightline.From}' is not a vantage of this place; a sightline starts at a vantage.");
+            }
+
+            if (RoomGraph.VantageOf(location, sightline.To) is null && RoomGraph.Zone(location, sightline.To) is null)
+            {
+                throw invalid(
+                    $"{field}.to",
+                    $"'{sightline.To}' is neither a vantage nor a cover zone of this place.");
+            }
+
+            if (!seenPairs.Add($"{sightline.From}\u001f{sightline.To}"))
+            {
+                throw invalid(
+                    $"{field}.from",
+                    $"a sightline from '{sightline.From}' to '{sightline.To}' is already declared; one row per pair.");
+            }
+
+            if (sightline.BlockedBy is null)
+            {
+                throw invalid($"{field}.blockedBy", "is required: declare an empty list when nothing is between.");
+            }
+
+            for (var j = 0; j < sightline.BlockedBy.Count; j++)
+            {
+                if (RoomGraph.Zone(location, sightline.BlockedBy[j]) is null)
+                {
+                    throw invalid(
+                        $"{field}.blockedBy[{j}]",
+                        $"'{sightline.BlockedBy[j]}' is not a cover zone of this place.");
+                }
+            }
+
+            RequireRoomValue($"{field}.state", sightline.State, RoomGraph.SightlineStates, invalid);
+            if (string.IsNullOrWhiteSpace(sightline.Reveals))
+            {
+                throw invalid($"{field}.reveals", "is required: say what is visible along the line.");
+            }
+        }
+    }
+
+    private static void RequireRoomValue(
+        string field,
+        string? value,
+        IReadOnlyList<string> allowed,
+        Func<string, string, DramaConfigurationException> invalid)
+    {
+        if (string.IsNullOrWhiteSpace(value) || !allowed.Contains(value, StringComparer.Ordinal))
+        {
+            throw invalid(field, $"must be one of {string.Join(", ", allowed)} (found '{value ?? "(absent)"}').");
+        }
     }
 
     /// <summary>
@@ -1452,7 +1694,7 @@ public static class PayloadSchemaValidator
     /// <summary>
     /// S2: the environment declarations. At least one, unique ids, each band authored, each <c>when</c> non-blank (its CEL
     /// is type-checked by the catalog validator), and a <c>defaultEnvironmentId</c> that names the LAST declared entry whose
-    /// predicate is a literal <c>true</c> — which is what makes "no environment matched" impossible by construction rather
+    /// predicate is a literal <c>true</c> Ã¢â‚¬â€ which is what makes "no environment matched" impossible by construction rather
     /// than by a runtime fallback.
     /// </summary>
     private static void ValidateEnvironments(string kind, string entryId, ScenarioSetup p)
@@ -1579,7 +1821,7 @@ public static class PayloadSchemaValidator
     }
 
     /// <summary>
-    /// D-142 (spec v2 §1/§7): the scene-kind table. Four entries, one per kind; budget bounded to 0..6 (the operator's
+    /// D-142 (spec v2 Ã‚Â§1/Ã‚Â§7): the scene-kind table. Four entries, one per kind; budget bounded to 0..6 (the operator's
     /// bound: at most six act beats before a finish is promoted), privacy floor 0..100, and the coherence rule that a
     /// kind which allows no finish cannot carry a budget that would spend acts waiting for one.
     /// <para>

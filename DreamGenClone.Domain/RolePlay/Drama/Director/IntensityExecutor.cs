@@ -276,10 +276,20 @@ public static class IntensityExecutor
     }
 
     /// <summary>
-    /// How much of the storylet's band the permitted window overlaps, as a fraction in <c>[0, 1]</c>: <c>1</c> when the
-    /// whole band is permitted, a fraction when only part of it is, and <c>0</c> when nothing in the band is permitted.
-    /// This is the salience term; it never makes a storylet ineligible (ARCHITECTURE-V2 section 11 item 2).
+    /// How much of the storylet's band the permitted window overlaps, as a fraction in <c>[EnvelopeFitFloor, 1]</c>:
+    /// <c>1</c> when the whole band is permitted, a fraction when only part of it is, and the FLOOR when nothing in the
+    /// band is permitted. This is the salience term; it never makes a storylet ineligible (ARCHITECTURE-V2 section 11
+    /// item 2).
+    /// <para>
+    /// THE FLOOR (2026-12-05, operator: "the wife's desire is high — if the manager picked it, it must be used"): the old
+    /// rule returned 0, which multiplied the salience to zero and made the beat effectively UNDRAWABLE — a warm-up act
+    /// the night needed could never be picked. The envelope is a PACING WEIGHT, never a kill switch: a band outside the
+    /// window gets a small weight, so the state/the manager can still climb the warm-up ladder.
+    /// </para>
     /// </summary>
+    /// <summary>The lowest envelope weight: an out-of-window band is unlikely, never undrawable. See EnvelopeFit.</summary>
+    public const decimal EnvelopeFitFloor = 0.05m;
+
     public static decimal EnvelopeFit(IntensityBand band, IntensityWindow window)
     {
         ArgumentNullException.ThrowIfNull(band);
@@ -296,7 +306,7 @@ public static class IntensityExecutor
         var overlap = upper - lower + 1;
         if (overlap <= 0)
         {
-            return 0m;
+            return EnvelopeFitFloor;
         }
 
         var size = band.Max - band.Min + 1;

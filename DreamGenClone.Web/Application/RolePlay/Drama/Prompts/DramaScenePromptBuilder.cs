@@ -4,6 +4,7 @@ using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
 using DreamGenClone.Domain.RolePlay.Drama.Rendering;
+using DreamGenClone.Domain.RolePlay.Drama.State;
 using DreamGenClone.Web.Application.RolePlay.Drama.Genesis;
 
 namespace DreamGenClone.Web.Application.RolePlay.Drama.Prompts;
@@ -54,14 +55,55 @@ public sealed record ScenePromptRequest(
     /// <c>HusbandStance.Note</c> ("Ken's stance right now: unaware."), rendered in the PRESENT block so the writer knows
     /// what the man knows before it writes what he does. Null when he is not in the scene, or for a caller with no state.
     /// </summary>
-    string? StanceNote = null);
+    string? StanceNote = null,
+    /// <summary>
+    /// D-135 section 3.5: agent id to the articles that agent is wearing, folded from the session's garment facts. The
+    /// WHAT EVERYONE IS WEARING block renders one line per present character so the scene writer keeps the clothing
+    /// continuous. Null/empty renders no block (a documented absence: no garment state is recorded), never an invented
+    /// outfit; it is appended LAST so every positional caller keeps its meaning.
+    /// </summary>
+    IReadOnlyDictionary<string, IReadOnlyList<WornGarment>>? Wardrobe = null,
+    /// <summary>
+    /// D-135 section 3.6: the one-line acknowledgment of an engine-declared re-dress (the night skip or a place whose
+    /// garment hints the worn set did not match). Printed so the reader gets an explanation for the new clothing instead
+    /// of a silent swap. Null on an ordinary beat.
+    /// </summary>
+    string? WardrobeAcknowledgement = null,
+    /// <summary>
+    /// D-169 (2026-12-04): agent id to that agent's state in the writer's words, composed by <see cref="DimensionBandLexicon"/>
+    /// from the ten prose-driving dimensions ("Ken: need.climax=about to break; ..."). The state keeps its numbers and the
+    /// policy keeps reading them, but a number tells a novelist nothing. Null or empty renders no block, never an invented
+    /// one.
+    /// </summary>
+    IReadOnlyDictionary<string, string>? DimensionBandNotes = null,
+    /// <summary>
+    /// D-171 (2026-12-04, operator: "we also need the character description"): agent id to that character's appearance
+    /// and observable body (the CharacterDefinition's physical attributes + the authored description). Rendered in the
+    /// CHARACTERS block after PRESENT. Null/empty renders no block; the private sensation stats stay in the position
+    /// prompts' BODIES.
+    /// </summary>
+    IReadOnlyDictionary<string, string>? CharacterDescriptions = null,
+    /// <summary>
+    /// D-174 (2026-12-04, operator: "ok how many should we include 5?"): the last 5 committed beats' prose before the
+    /// previous scene, oldest first. The previous scene itself is SCENE MEMORY; this carries the escalation that led to
+    /// it (approach, flirt, touch, undress, act) so the finish/act is not written from one scene. Null renders no
+    /// section; over the history budget the oldest beats are truncated with a marker.
+    /// </summary>
+    string? InteractionHistory = null,
+    /// <summary>
+    /// D-231 (2026-12-08, operator): THE ENCOUNTER ACT'S opening rule. True only for the ladder acts, the finish and the
+    /// finish resolve - the sex acts inside an encounter - so the encounter continues from the previous page's last
+    /// sentence and flows; every other beat keeps the establishing opening (a cold open is the right shape for a new
+    /// moment).
+    /// </summary>
+    bool ContinueFromPreviousPage = false);
 
 /// <summary>
 /// The most recent committed prose, for continuity. <see cref="Scene"/> is what the previous scene established and
 /// <see cref="Close"/> is its closing paragraph when it had one. Either may be empty; when both are, there is no memory
 /// block at all (a previous step whose scene render failed must not emit an empty heading).
 /// </summary>
-public sealed record SceneMemory(string Scene, string? Close);
+public sealed record SceneMemory(string Scene, string? Summary);
 
 /// <summary>
 /// ARCHITECTURE-V2 12.1a: the ONE writer of the public channel. Until this existed every rendering position wrote its
@@ -77,7 +119,26 @@ public static class DramaScenePromptBuilder
 {
     /// <summary>The scene render's role: one shared moment, prose only, no interiority of any single character.</summary>
     public const string SceneTemplate =
-        "You write one moment of a live drama as a single scene that everyone present experiences together.\n"
+        // 2026-12-04 (operator: "the first thing ... is the System prompt and section that describes what the sections
+        // are for at the top"): the legacy preamble — identity, the no-same-sex HARD CONSTRAINT, the build/release
+        // guidance, and the section-priority legend that tells the writer what each labeled section is for.
+        "You are an expert creative writer specializing in immersive erotic fiction.\n"
+        + "THE ENGINE'S INTENT (every call): this is an erotic drama in the NTR / cheating-wife / cuckold genre, and the erotic encounter is the goal. The characters and their state decide what is possible; the warm-up ladder is the design (a loyal low-desire wife allows a grope/grind/handjob, that act raises her desire and lowers her resistance, and the next rung opens). The manager decides the beat and the chosen beat is played; a beat is only ever refused for a genuine boundary/limit/consent, and the place/privacy/cast/drive are conditions to route around, never refusals.\n\n"
+
+        + "Write the scene in the third person, as the room experiences it. Never break the scene, never write any one "
+        + "character's interior, and stay in the moment.\n\n"
+        + "HARD CONSTRAINT — No same-sex content. All sexual and romantic content is strictly heterosexual. Male characters "
+        + "never engage in sexual, romantic, or homoerotic contact with each other. Physical contact between male characters "
+        + "is limited to non-sexual, platonic gestures only.\n\n"
+        + "This prompt contains labeled sections. Use them with this priority:\n"
+        + "- HARD CONSTRAINT blocks — non-negotiable rules. They override everything else in this prompt.\n"
+        + "- Scene Context (SETTING AND TIME, PLACE, PRESENT, SCENE FRAME, STATE RIGHT NOW, WHAT EVERYONE IS WEARING) — where "
+        + "you are and what is true. Build on it, do not re-describe it.\n"
+        + "- SCENE MEMORY — what already happened in prior beats; continue from it, never repeat or contradict it.\n"
+        + "- The CONTRACT — the beat's direction: its must-include is what must happen this beat, its must-not is absolute.\n"
+        + "- STYLE — prose quality, voice, heat and the word target. Match it.\n"
+        + "- OUTPUT FORMAT — the return.\n\n"
+        + "You write one moment of a live drama as a single scene that everyone present experiences together.\n"
         + "You are not writing any one character's interior. You write what happens: who moves, who speaks, what is said, "
         + "what the room does. Interior thoughts belong to the character renders and must not appear here.\n\n"
         + "Rules:\n"
@@ -88,15 +149,61 @@ public static class DramaScenePromptBuilder
         + "- Obey every must-not clause and every boundary without exception.\n"
         + "- Meet the word target. Its minimum is a floor: a scene under it is rejected, however good the prose.\n"
         + "- Write plain prose. No markdown, no emphasis, no headings.\n"
-        + "- Write the people in the room INTERACTING: who speaks and what is said back, what one does and how the other "
-        + "answers, hands and looks and the room changing between them. This is an exchange, not a narrated tableau.\n"
-        + "- Open the scene by establishing, in one clause, who is present and where they are. One clause, not a "
-        + "paragraph of setting: the reader must know the room and the people in it before anything happens in it.\n"
-        + "- Every line of dialogue names its speaker in the sentence itself - \"Ken said\", \"Becky said\" - never a bare "
-        + "quoted line and never an outside tag or label. A reader must never have to infer who spoke, or to whom.\n"
+        + "- {{INTERACTION_RULE}}\n"
+        + "- {{OPENING_RULE}}\n"
+        + "- {{ATTRIBUTION_RULE}}\n"
         + "- Continue the moment from the current situation. Do not open as though nothing has happened yet, and do not "
-        + "re-describe a room or a person the scene before it already established.\n"
+        + "re-describe a room or a person the scene before it already established. A change of position or of clothes is "
+        + "an EVENT on the page (the move, the hand, the garment coming off), never an opening re-description.\n"
+        + "- WHAT EVERYONE IS WEARING is the session's recorded wardrobe: keep it. Never add an article, remove one, or "
+        + "swap garments the prose does not show happening. A garment recorded as [taken off] is not on the body. If a "
+        + "character has no recorded clothing at all, dress them in ONE plainly stated garment in this scene and name it, "
+        + "so the state can record it; never leave them dressed by implication.\n"
         + "- Return only the channel segment the OUTPUT FORMAT section defines.";
+
+    /// <summary>The ordinary scene rule: people interact, while a beat's stop clause remains the boundary.</summary>
+    public const string InteractiveSceneRule =
+        "Write the people in the room INTERACTING: who speaks and what is said back, what one does and how the other "
+        + "answers, hands and looks and the room changing between them. This is an exchange, not a narrated tableau.";
+
+    /// <summary>
+    /// D-371 (2026-12-14, session a83efe65 step 8): a stop clause that prohibits speech supersedes the generic
+    /// interaction instruction. `act.gaze` says "Stop at: before either of them speaks", but the old scene template
+    /// always demanded dialogue, so the writer could not satisfy both. This rule keeps the beat silent while still
+    /// requiring a reaction rather than an empty tableau.
+    /// </summary>
+    public const string SilentSceneRule =
+        "The contract's stop clause ends this beat BEFORE anyone speaks: no dialogue, no quoted words, and no "
+        + "character breaking the silence. Write the held moment through movement, breath and the room answering it. "
+        + "Do not have anyone speak.";
+
+    /// <summary>The ordinary scene attribution rule.</summary>
+    public const string DialogueAttributionRule =
+        "Every line of dialogue names its speaker in the sentence itself - \"Ken said\", \"Becky said\" - never a bare "
+        + "quoted line and never an outside tag or label. A reader must never have to infer who spoke, or to whom.";
+
+    /// <summary>The matching rule when the stop clause forbids speech; it must not recreate a dialogue instruction.</summary>
+    public const string SilentAttributionRule =
+        "No line of dialogue is required: do not write spoken words or quoted lines in this beat. Keep the prose plain "
+        + "and let the held silence be the beat.";
+
+    /// <summary>
+    /// THE DEFAULT OPENING (every beat that is not an encounter act): establish the room and the people in one clause.
+    /// </summary>
+    public const string SceneEstablishingRule =
+        "Open the scene by establishing, in one clause, who is present and where they are. One clause, not a paragraph of "
+        + "setting: the reader must know the room and the people in it before anything happens in it.";
+
+    /// <summary>
+    /// THE ENCOUNTER ACT'S OPENING (D-231, operator 2026-12-08: the change is for the SEX ACTS in an encounter, so the
+    /// encounter flows): the scene opens mid-moment, continuing the previous page's last sentence; it does not
+    /// re-establish the room/position/clothes. Applied only to the ladder acts, the finish and the finish resolve - not to
+    /// every beat, where a cold open is the right shape.
+    /// </summary>
+    public const string SceneContinuationRule =
+        "CONTINUE FROM THE LAST SENTENCE. The scene opens mid-moment, the first sentence continuing the last one of the "
+        + "previous page. Do not re-establish the room, the people, the position or the clothes; do not open with \"In the "
+        + "<room>...\"; the previous page ends where this one begins.";
 
     /// <summary>
     /// The continuity heading the previous scene (and its close) sit under. It says plainly that the prose continues,
@@ -105,6 +212,16 @@ public static class DramaScenePromptBuilder
     public const string SceneMemoryHeading =
         "WHAT HAS ALREADY HAPPENED (continue from this — do not re-describe what it already establishes; do not open in "
         + "the same way):";
+
+    /// <summary>
+    /// D-169 (2026-12-04): the heading and lead line of the writer-facing band lexicon block. It sits beside STATE RIGHT NOW
+    /// because it says the same thing in the words a novelist writes from; the numbers it derives from never appear here.
+    /// </summary>
+    public const string StateInWordsHeading = "STATE IN WORDS";
+
+    /// <summary>The lead line that says what the band block is for: a register to match, never an action to stage.</summary>
+    public const string DimensionBandPurpose =
+        "The register each character is in right now. Write to it; never turn a state into an action or a beat.";
 
     /// <summary>
     /// The marker a bounded memory body starts with when it had to keep only the tail of the previous scene. The end is
@@ -133,8 +250,21 @@ public static class DramaScenePromptBuilder
         ArgumentNullException.ThrowIfNull(request.Timeframe);
 
         var sections = new List<PromptSection>(7);
+        var silent = StopClauseForbidsSpeech(request.Contract);
 
-        var system = new StringBuilder(SceneTemplate);
+        var system = new StringBuilder(SceneTemplate
+            .Replace(
+                "{{INTERACTION_RULE}}",
+                silent ? SilentSceneRule : InteractiveSceneRule,
+                StringComparison.Ordinal)
+            .Replace(
+                "{{OPENING_RULE}}",
+                request.ContinueFromPreviousPage ? SceneContinuationRule : SceneEstablishingRule,
+                StringComparison.Ordinal)
+            .Replace(
+                "{{ATTRIBUTION_RULE}}",
+                silent ? SilentAttributionRule : DialogueAttributionRule,
+                StringComparison.Ordinal));
         var premise = request.Setup.Premise;
         if (premise is not null)
         {
@@ -262,6 +392,19 @@ public static class DramaScenePromptBuilder
                 request.Settings.SectionBudgets.History));
         }
 
+        if (request.InteractionHistory is { Length: > 0 } interactionHistory)
+        {
+            var budget = request.Settings.SectionBudgets.History;
+            var body = interactionHistory.Length > budget
+                ? "[earlier beats truncated] " + interactionHistory[^(budget - 26)..]
+                : interactionHistory;
+            sections.Add(new PromptSection(
+                DramaPromptSection.History,
+                "INTERACTION HISTORY",
+                body,
+                budget));
+        }
+
         var place = new StringBuilder();
         place.Append("Location: ").Append(request.LocationId).AppendLine();
         var here = request.Setup.Locations.FirstOrDefault(location =>
@@ -269,6 +412,20 @@ public static class DramaScenePromptBuilder
         if (here is not null && here.Description.Length > 0)
         {
             place.Append(here.Description).AppendLine();
+        }
+
+        // D-239 (2026-12-08): the room's authored geometry — what the furniture hides, who sees from where, and which
+        // lines are blocked. It is the writer's basis for staging a plausible facade (or an honest open act); it is
+        // descriptive and never orders a beat. A place that authors no room graph prints nothing extra.
+        if (here is not null)
+        {
+            var room = RoomGraph.Describe(here);
+            if (room.Length > 0)
+            {
+                place.AppendLine();
+                place.AppendLine("THE ROOM FROM HERE");
+                place.AppendLine(room);
+            }
         }
 
         sections.Add(new PromptSection(DramaPromptSection.Location, "PLACE", place.ToString().TrimEnd(), request.Settings.SectionBudgets.Location));
@@ -324,6 +481,30 @@ public static class DramaScenePromptBuilder
 
         sections.Add(new PromptSection(DramaPromptSection.Self, "PRESENT", cast.ToString().TrimEnd(), request.Settings.SectionBudgets.Self));
 
+        // D-171 (2026-12-04, operator: "we also need the character description"): the present characters' APPEARANCE and
+        // observable body, so the scene prose can say what Dean looks like and what Becky's body is. The private
+        // sensation stats stay in the position prompts' BODIES; this block is what a room can see.
+        if (request.CharacterDescriptions is { Count: > 0 })
+        {
+            var characters = new StringBuilder();
+            foreach (var line in request.CharacterDescriptions.Values)
+            {
+                if (!string.IsNullOrWhiteSpace(line))
+                {
+                    characters.Append(line.Trim()).AppendLine().AppendLine();
+                }
+            }
+
+            if (characters.Length > 0)
+            {
+                sections.Add(new PromptSection(
+                    DramaPromptSection.Self,
+                    "CHARACTERS",
+                    characters.ToString().TrimEnd(),
+                    request.Settings.SectionBudgets.Self));
+            }
+        }
+
         // D-064 part 5: the bound principals' state, in words. Only present when the caller supplies it, so a fixture or a
         // preview renders exactly what it did before. D-137 (2026-12-01): every line is already NAMED and written in that
         // agent's own voice (AffectMood.Line), so the heading is neutral: it used to say "HER STATE RIGHT NOW" above lines
@@ -351,6 +532,95 @@ public static class DramaScenePromptBuilder
             }
         }
 
+        // D-169 (2026-12-04): the dimensions that drive prose, in the WORDS of the register rather than the numbers. The
+        // state keeps its 0-100 values and the policy keeps reading them; this block is the writer's half, one line per
+        // rendering position's agent, and only the dimensions that agent actually carries (a missing one is skipped).
+        if (request.DimensionBandNotes is { Count: > 0 })
+        {
+            var bandLines = request.DimensionBandNotes.Values
+                .Where(line => !string.IsNullOrWhiteSpace(line))
+                .Select(line => line.Trim())
+                .ToList();
+            if (bandLines.Count > 0)
+            {
+                var banded = new System.Text.StringBuilder(DimensionBandPurpose);
+                foreach (var line in bandLines)
+                {
+                    banded.AppendLine().Append(line);
+                }
+
+                sections.Add(new PromptSection(
+                    DramaPromptSection.Self,
+                    StateInWordsHeading,
+                    banded.ToString(),
+                    request.Settings.SectionBudgets.Self));
+            }
+        }
+
+        // D-135 section 3.5: what everyone present is actually wearing, folded from the session's garment state. Printed
+        // so the scene writer cannot reinvent clothing between beats; a removed article is named as taken off so it
+        // cannot reappear. No recorded garment → no block (the writer still gets the "dress whoever has nothing
+        // recorded" rule from the system prompt).
+        if (request.Wardrobe is { Count: > 0 })
+        {
+            var wardrobe = new System.Text.StringBuilder();
+            foreach (var person in request.Present)
+            {
+                if (!request.Wardrobe.TryGetValue(person.AgentId, out var articles) || articles.Count == 0)
+                {
+                    continue;
+                }
+
+                wardrobe.Append(person.DisplayName).Append(':');
+                foreach (var article in articles)
+                {
+                    wardrobe.Append(' ').Append(article.Article).Append(" — ").Append(article.Garment);
+
+                    // D-348 (2026-12-13, session ce96016a step 1: "The evening dress was a deep green" against a wardrobe of
+                    // "a semi-formal black dress"): the POSITION prompt prints the authored description and the SCENE prompt
+                    // did not, so the scene writer never saw the colour and invented one - and the wardrobe check then failed
+                    // it for a colour the prompt had withheld. The description is the state the check enforces.
+                    if (!string.IsNullOrWhiteSpace(article.Description))
+                    {
+                        wardrobe.Append(" — ").Append(article.Description.Trim());
+                    }
+                    // A REMOVED ARTICLE PRINTS NO FIT DETAIL (2026-12-08, session ad34b608 step 13): the detail is the
+                    // last ON-body state ("shoved up around her waist"), and printing it beside "[taken off]" made the
+                    // writer re-use it as current clothing. The removal is the state; the detail belongs to it only
+                    // while the garment is on.
+                    if (article.State != GarmentWearState.Removed && !string.IsNullOrWhiteSpace(article.Detail))
+                    {
+                        wardrobe.Append(" (").Append(article.Detail.Trim()).Append(')');
+                    }
+
+                    if (article.State == GarmentWearState.Removed)
+                    {
+                        wardrobe.Append(" [taken off]");
+                    }
+
+                    wardrobe.Append(';');
+                }
+
+                // Drop the trailing separator for a clean line.
+                wardrobe.Length -= 1;
+                wardrobe.AppendLine();
+            }
+
+            if (wardrobe.Length > 0)
+            {
+                if (!string.IsNullOrWhiteSpace(request.WardrobeAcknowledgement))
+                {
+                    wardrobe.AppendLine(request.WardrobeAcknowledgement.Trim());
+                }
+
+                sections.Add(new PromptSection(
+                    DramaPromptSection.Self,
+                    "WHAT EVERYONE IS WEARING",
+                    wardrobe.ToString().TrimEnd(),
+                    request.Settings.SectionBudgets.Self));
+            }
+        }
+
         // The contract's format lines: the must-include clauses say what happens, these two say how the reader must be
         // able to follow it. They are scene-only (the character renders write no dialogue and establish no place).
         // D-068 (2026-11-26, session a0be8977): TWO WORD TARGETS IN ONE PROMPT. This line rendered the contract, whose
@@ -360,8 +630,13 @@ public static class DramaScenePromptBuilder
         // from the band the verifier reads - so the contract is rendered here without its word line.
         var contractText = ContractBuilder.Render(request.Contract, includeWordTarget: false).TrimEnd()
             + Environment.NewLine
-            + "Format: every line of dialogue names its speaker in the sentence itself (\"Ken said\"); the scene opens by "
-            + "establishing, in one clause, who is present and where they are.";
+            + (silent
+                ? "Format: the stop clause forbids speech - do not write any dialogue or quoted words; "
+                : "Format: every line of dialogue names its speaker in the sentence itself (\"Ken said\"); ")
+            + (request.ContinueFromPreviousPage
+                ? "the scene opens by continuing the previous page's last sentence - it does not re-establish the room, the "
+                  + "position or the clothes."
+                : "the scene opens by establishing, in one clause, who is present and where they are.");
 
         sections.Add(new PromptSection(
             DramaPromptSection.Contract,
@@ -369,10 +644,27 @@ public static class DramaScenePromptBuilder
             contractText,
             request.Settings.SectionBudgets.Contract));
 
+        var styleText = FormatStyle(
+            request.Style,
+            request.Rung,
+            request.Contract.WordTarget,
+            request.ContinueFromPreviousPage,
+            silent);
+        // D-231 (2026-12-08, session ad34b608 steps 11-12): a 2-budget ENCOUNTER ACT is a quickie. The window says "now",
+        // but the writer still wrote it slow ("he went in slow, deep"). The register is part of the contract's budget,
+        // not a mood the SCENE FRAME line alone carries.
+        if (request.ContinueFromPreviousPage && request.Brief is { ActBudget: 2 })
+        {
+            styleText += Environment.NewLine
+                + "Urgency: this is a quickie - urgent and frenzied. They want each other off and know they have no time. "
+                + "Write the hurry: the friction, the half-undone clothes, the short breath, the clock at the back of it. "
+                + "Do not write it slow or leisurely.";
+        }
+
         sections.Add(new PromptSection(
             DramaPromptSection.Style,
             "STYLE",
-            FormatStyle(request.Style, request.Rung, request.Contract.WordTarget),
+            styleText,
             request.Settings.SectionBudgets.Style));
 
         sections.Add(new PromptSection(
@@ -400,15 +692,15 @@ public static class DramaScenePromptBuilder
             scene = sceneText.Trim();
         }
 
-        var close = memory.Close?.Trim();
-        var closeBlock = string.IsNullOrWhiteSpace(close) ? string.Empty : "Then it closed: " + close;
-        if (scene.Length == 0 && closeBlock.Length == 0)
+        var summary = memory.Summary?.Trim();
+        var summaryBlock = string.IsNullOrWhiteSpace(summary) ? string.Empty : "In summary: " + summary;
+        if (scene.Length == 0 && summaryBlock.Length == 0)
         {
             return null;
         }
 
-        var separator = scene.Length > 0 && closeBlock.Length > 0 ? "\n\n" : string.Empty;
-        var full = scene + separator + closeBlock;
+        var separator = scene.Length > 0 && summaryBlock.Length > 0 ? "\n\n" : string.Empty;
+        var full = scene + separator + summaryBlock;
         if (full.Length <= budget)
         {
             return full;
@@ -420,32 +712,32 @@ public static class DramaScenePromptBuilder
             return markerLine[..budget];
         }
 
-        // Keep the close whole where possible; if it alone cannot fit, keep its tail. The scene then gets the remaining
+        // Keep the summary whole where possible; if it alone cannot fit, keep its tail. The scene then gets the remaining
         // room, again as a tail.
-        var closeToKeep = closeBlock;
-        if (markerLine.Length + closeToKeep.Length > budget)
+        var summaryToKeep = summaryBlock;
+        if (markerLine.Length + summaryToKeep.Length > budget)
         {
-            closeToKeep = Tail(closeBlock, budget - markerLine.Length);
+            summaryToKeep = Tail(summaryBlock, budget - markerLine.Length);
         }
 
         var body = new StringBuilder(markerLine);
         var separatorLength = 0;
-        if (scene.Length > 0 && closeToKeep.Length > 0)
+        if (scene.Length > 0 && summaryToKeep.Length > 0)
         {
             separatorLength = 2;
         }
 
-        var roomForScene = budget - body.Length - closeToKeep.Length - separatorLength;
+        var roomForScene = budget - body.Length - summaryToKeep.Length - separatorLength;
         if (scene.Length > 0 && roomForScene > 0)
         {
             body.Append(Tail(scene, roomForScene));
-            if (closeToKeep.Length > 0)
+            if (summaryToKeep.Length > 0)
             {
                 body.Append("\n\n");
             }
         }
 
-        body.Append(closeToKeep);
+        body.Append(summaryToKeep);
         return body.ToString();
     }
 
@@ -687,8 +979,16 @@ public static class DramaScenePromptBuilder
         return agentId;
     }
 
-    private static string FormatStyle(WritingStyle style, IntensityRung rung, WordRange wordTarget)
+    private static string FormatStyle(
+        WritingStyle style,
+        IntensityRung rung,
+        WordRange wordTarget,
+        bool continueFromPreviousPage,
+        bool silent)
     {
+        ArgumentNullException.ThrowIfNull(style);
+        ArgumentNullException.ThrowIfNull(rung);
+        ArgumentNullException.ThrowIfNull(wordTarget);
         var body = new StringBuilder();
 
         // THE BAND THE VERIFIER WILL JUDGE (D-017, 2026-11-28). The scene prompt used to say "meet the word target" and never
@@ -704,21 +1004,94 @@ public static class DramaScenePromptBuilder
             .AppendLine("). A scene that comes up short because the beat is complete is fine; padding it is not.");
 
         // The operator's two readability requirements, restated where the style directives live so the scene writer sees
-        // them beside the voice and heat rules, not only in the system block.
-        body.Append("Attribution: every line of dialogue names its speaker in the sentence itself - \"Ken said\", "
-            + "\"Becky said\" - never a bare quoted line and never an outside tag. Open the scene by establishing, in one "
-            + "clause, who is present and where they are (one clause, not a paragraph of setting).").AppendLine();
+        // them beside the voice and heat rules, not only in the system block. A silent stop overrides attribution, or the
+        // generic instruction would undo the stop clause in the STYLE section itself.
+        body.Append(silent
+                ? "Attribution: no dialogue is required or wanted - do not write spoken or quoted words. "
+                : "Attribution: every line of dialogue names its speaker in the sentence itself - \"Ken said\", "
+                  + "\"Becky said\" - never a bare quoted line and never an outside tag. ")
+            .Append(continueFromPreviousPage
+                ? "Continue from the previous page's last sentence: no establishing clause, no re-description of the room, "
+                  + "the position or the clothes."
+                : "Open the scene by establishing, in one clause, who is present and where they are (one clause, not a "
+                  + "paragraph of setting).")
+            .AppendLine();
         body.Append("Perspective: ").Append(style.Perspective)
             .Append(" | Tense: ").Append(style.Tense).AppendLine();
+        // 2026-12-04 (operator: "this is the legacy hardcore style ... matched exactly"): the scene prompt prints the
+        // legacy Style Guide's five fields for the beat's intensity rung, not a compressed scene/heat pair. The rung
+        // entries carry the legacy's exact text (Prose Style / Voice / Tone / Focus / Heat Level).
         body.Append("Rung ").Append(rung.Rung.ToString(CultureInfo.InvariantCulture))
-            .Append(" (").Append(rung.Label).Append("): scene=").Append(rung.Directives.Scene)
-            .Append("; heat=").Append(rung.Directives.Heat).AppendLine();
+            .Append(" (").Append(rung.Label).Append(")").AppendLine();
+        body.Append("Prose Style: ").Append(rung.Directives.Prose).AppendLine();
+        body.Append("Voice: ").Append(rung.Directives.Voice).AppendLine();
+        body.Append("Tone: ").Append(rung.Directives.Tone).AppendLine();
+        body.Append("Focus: ").Append(rung.Directives.Focus).AppendLine();
+        body.Append("Heat Level: ").Append(rung.Directives.Heat).AppendLine();
+        body.Append("Scene guidance: ").Append(rung.Directives.Scene).AppendLine();
         foreach (var directive in style.DirectivesFor(rung.Rung))
         {
             body.Append("- ").Append(directive).AppendLine();
         }
 
         return body.ToString().TrimEnd();
+    }
+
+    /// <summary>
+    /// D-371: whether the composed contract's stop line forbids speech. It reads the same `Stop at:` text the writer
+    /// receives, so the scene template does not advise dialogue in the same prompt where the act orders silence.
+    /// </summary>
+    public static bool StopClauseForbidsSpeech(BeatContract contract)
+    {
+        ArgumentNullException.ThrowIfNull(contract);
+
+        if (IsSpeechFree(contract.StopCondition))
+        {
+            return true;
+        }
+
+        foreach (var clause in contract.MustInclude)
+        {
+            var index = clause.IndexOf("Stop at:", StringComparison.OrdinalIgnoreCase);
+            if (index >= 0 && IsSpeechFree(clause[(index + "Stop at:".Length)..]))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsSpeechFree(string stopLine)
+    {
+        if (string.IsNullOrWhiteSpace(stopLine))
+        {
+            return false;
+        }
+
+        var words = new[]
+        {
+            "before either of them speaks",
+            "before anyone speaks",
+            "before a word",
+            "before they speak",
+            "no one speaks",
+            "nobody speaks",
+            "without speaking",
+            "no dialogue",
+            "in silence",
+            "in complete silence",
+        };
+
+        foreach (var token in words)
+        {
+            if (stopLine.Contains(token, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }
 

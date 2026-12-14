@@ -1,4 +1,4 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 using DreamGenClone.Application.Abstractions;
 using DreamGenClone.Application.RolePlay.Drama;
 using DreamGenClone.Domain.ModelManager;
@@ -116,6 +116,18 @@ internal sealed class DramaStepHarness : IAsyncDisposable
         => CreateCoreAsync(maxRepairs, storylets, [], null, head, responses);
 
     /// <summary>
+    /// D-298: the same harness with an explicit head state AND extra pinned fact types. The deferred-appointment test seeds a
+    /// <c>secret-meeting</c> fact before the session plays, so the fact type must be in the catalog the step reads.
+    /// </summary>
+    internal static Task<DramaStepHarness> CreateWithStateAndFactTypesAsync(
+        int maxRepairs,
+        IReadOnlyList<StoryletEntry> storylets,
+        IReadOnlyList<FactTypeEntry> factTypes,
+        DramaState head,
+        params string[] responses)
+        => CreateCoreAsync(maxRepairs, storylets, [], null, head, responses, null, factTypes);
+
+    /// <summary>
     /// The same harness with an explicit head state and pinned arc recognizers. Completion needs the recognizers to
     /// choose a span-end unnamed closing and to keep an existing arc instance across a commit.
     /// </summary>
@@ -140,9 +152,9 @@ internal sealed class DramaStepHarness : IAsyncDisposable
         => CreateCoreAsync(maxRepairs, storylets, [], null, null, responses, null, factTypes);
 
     /// <summary>
-    /// The same harness with the CLOSE EXTRACTION setting on (D-034/D-045): the prose gate judges scene + close in a second
-    /// extraction, so the closing paragraph's facts commit. The fixture script must carry one more extraction answer for
-    /// that second pass - which is exactly why every other fixture leaves the setting off.
+    /// A legacy harness factory kept for the retired close-extraction test. D-192 removed the close extraction, so the
+    /// setting has no effect; the name remains so older fixtures still compile and the summary-not-extracted proof can
+    /// reuse its script shape.
     /// </summary>
     internal static Task<DramaStepHarness> CreateWithCloseExtractionAsync(
         int maxRepairs,
@@ -150,6 +162,29 @@ internal sealed class DramaStepHarness : IAsyncDisposable
         IReadOnlyList<FactTypeEntry> factTypes,
         params string[] responses)
         => CreateCoreAsync(maxRepairs, storylets, [], null, null, responses, null, factTypes, null, closeExtraction: true);
+
+    /// <summary>
+    /// D-192: a harness with a supplied close client and close policy, so a failed or timed-out summary can be proven
+    /// non-fatal without changing the shared fixture.
+    /// </summary>
+    internal static Task<DramaStepHarness> CreateWithCloseAsync(
+        int maxRepairs,
+        IReadOnlyList<StoryletEntry> storylets,
+        IReadOnlyList<FactTypeEntry> factTypes,
+        IDramaCloseClient closeClient,
+        DramaClosePolicy closePolicy,
+        params string[] responses)
+        => CreateCoreAsync(
+            maxRepairs,
+            storylets,
+            [],
+            null,
+            null,
+            responses,
+            null,
+            factTypes,
+            closeClient: closeClient,
+            closePolicy: closePolicy);
 
     /// <summary>
     /// The same harness with an explicit verifier policy. A test that needs the permissive seeded policy (Commitment
@@ -175,7 +210,9 @@ internal sealed class DramaStepHarness : IAsyncDisposable
         IReadOnlyList<FactTypeEntry>? extraFactTypes = null,
         VerifierPolicy? policy = null,
         bool declareBoundariesInSetup = true,
-        bool closeExtraction = false)
+        bool closeExtraction = false,
+        IDramaCloseClient? closeClient = null,
+        DramaClosePolicy? closePolicy = null)
     {
         var db = await DramaTestDb.CreateAsync();
         var completionClient = new ScriptedCompletionClient(responses);
@@ -183,7 +220,7 @@ internal sealed class DramaStepHarness : IAsyncDisposable
 
         var render = new DramaRenderClient(completionClient, new FixedModelResolver(AppFunction.DramaRender));
         var verifier = new DramaVerifierClient(completionClient, new FixedModelResolver(AppFunction.DramaVerifier));
-        var close = new DramaCloseClient(completionClient, new FixedModelResolver(AppFunction.DramaNarrativeClose));
+        var close = closeClient ?? new DramaCloseClient(completionClient, new FixedModelResolver(AppFunction.DramaNarrativeClose));
         var extraction = new DramaExtractionClient(completionClient, new FixedModelResolver(AppFunction.DramaExtraction));
         var repairLoop = new RepairLoop(render, verifier, sink);
         var catalog = BuildCatalog(maxRepairs, storylets, boundaryRules, recognizers, extraFactTypes, policy, declareBoundariesInSetup, closeExtraction);
@@ -241,7 +278,9 @@ internal sealed class DramaStepHarness : IAsyncDisposable
             extraction,
             repairLoop,
             new NoOpHarnessProjector(),
-            sink);
+            sink,
+            DramaProjectionPolicy.Default,
+            closePolicy: closePolicy);
 
         return new DramaStepHarness(db, completionClient, sink, replayer, orchestrator, head);
     }
@@ -331,6 +370,14 @@ internal sealed class DramaStepHarness : IAsyncDisposable
         }
 
         catalog.AddPayload(CatalogKinds.ScenarioSetup, ScenarioId, "Scenario:" + ScenarioId, BuildScenarioSetup(storylets[0].Id, boundaryRules, declareBoundariesInSetup));
+
+        // D-169: the writer-facing band lexicon the real pack ships, so the scene prompt's STATE IN WORDS block can be
+        // asserted through a real step instead of only at the builder's unit level.
+        catalog.AddPayload(
+            CatalogKinds.Vocabulary,
+            DimensionBandLexicon.VocabularyId,
+            "Global",
+            DramaFixtures.DimensionBandsVocabulary());
 
         // The real catalog's disclosure fact type, so an end-to-end step can commit told{a,b} (Private) and watch the
         // influence block run exactly as it does over the content pack.
@@ -470,7 +517,7 @@ internal sealed class DramaStepHarness : IAsyncDisposable
             ModelSeeds: [],
             AutoPlay: new AutoPlay(5),
             SessionDefaults: new SessionDefaults(0m, 1m, 1, 5, GenesisMode.Review),
-            CloseExtraction: closeExtraction);
+            CloseExtraction: closeExtraction, Commitments: CommitmentFixtures.Settings);
 
     private static VerifierPolicy BuildVerifierPolicy(int maxRepairs)
         => new(
@@ -482,11 +529,14 @@ internal sealed class DramaStepHarness : IAsyncDisposable
                 ["Perception"] = VerifierAction.RejectStep,
                 ["Commitment"] = VerifierAction.RejectStep,
                 ["Presence"] = VerifierAction.AcceptWithDeviation,
+                // D-313 (2026-12-10): the location drift is Continuity; every policy needs an explicit entry for every class.
+                ["Continuity"] = VerifierAction.RejectStep,
                 ["Style"] = VerifierAction.AcceptWithDeviation,
                 ["Tempo"] = VerifierAction.AcceptWithDeviation,
                 ["Format"] = VerifierAction.RejectStep,
                 ["Leak"] = VerifierAction.RejectStep,
                 ["Boundary"] = VerifierAction.RejectStep,
+                ["WardrobeContinuity"] = VerifierAction.RejectStep,
             },
             new DeterministicVerifierSettings(20, true, true));
 

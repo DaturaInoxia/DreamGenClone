@@ -57,5 +57,31 @@ public sealed record EngineSettings(
     /// omit facts the first pass found. It is therefore OFF in the pack until the pass MERGES the close own facts into the
     /// existing verdict instead of replacing it.
     /// </para>
+    /// <para>
+    /// D-192 (2026-12-05): the close is now the step's SUMMARY, a recap, and it is never extracted, boundary-checked or
+    /// relocation-checked. The field remains accepted for pack compatibility and has no effect; do not turn it on.
+    /// </para>
     /// </summary>
-    bool? CloseExtraction = null);
+    bool? CloseExtraction = null
+    ,
+    /// <summary>
+    /// D-161 §6 B6 (2026-12-02): the open-commitment policy. NULLABLE ON PURPOSE, like
+    /// <see cref="CloseExtraction"/>: a pack that does not say how a promise comes due must fail with a named
+    /// configuration error, never run on a silent default.
+    /// <para>
+    /// <see cref="CommitmentsSettings.HorizonMinutes"/> maps every authored horizon tag to the minutes added to the
+    /// commitment's commit clock. The numbers are operational policy the operator can tune in the catalogs; the pack
+    /// states them explicitly and the reader refuses an unknown tag.
+    /// </para>
+    /// </summary>
+    CommitmentsSettings? Commitments = null);
+
+/// <summary>
+/// D-161 §6 B6: how an open commitment becomes due and how many may reach one beat. Every field is authored data (I-02);
+/// the engine supplies no literal.
+/// </summary>
+public sealed record CommitmentsSettings(
+    IReadOnlyDictionary<string, int> HorizonMinutes,
+    int GraceMinutes,
+    IReadOnlyList<string> ImportanceOrder,
+    int MaxSurfaced);

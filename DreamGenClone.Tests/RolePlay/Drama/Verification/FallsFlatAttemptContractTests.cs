@@ -156,7 +156,7 @@ public sealed class FallsFlatAttemptContractTests
                 new SettingsChannelFormat("public", "covert", "private"),
                 [new ModelSeed("DramaRender", 0.7m, 0.9m, 2048, "none")],
                 new AutoPlay(10),
-                new SessionDefaults(0.5m, 1m, 1, 5, GenesisMode.Review));
+                new SessionDefaults(0.5m, 1m, 1, 5, GenesisMode.Review), null, CommitmentFixtures.Settings);
 
         internal static IntensityRung Rung()
             => new(

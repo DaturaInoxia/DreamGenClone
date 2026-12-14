@@ -187,7 +187,6 @@ public sealed class DeparturePresenceTests
                 result.Moves),
             result.State.StepIndex,
             result.State.Clock.Minute,
-            result.Arcs,
             result.Completion,
             []);
         Assert.Equal(StateHasher.Compute(result.State), StateHasher.Compute(replayed));
@@ -249,7 +248,6 @@ public sealed class DeparturePresenceTests
                 result.Moves),
             result.State.StepIndex,
             result.State.Clock.Minute,
-            result.Arcs,
             result.Completion,
             []);
         Assert.Equal(StateHasher.Compute(result.State), StateHasher.Compute(replayed));
@@ -315,7 +313,6 @@ public sealed class DeparturePresenceTests
                 result.Moves),
             result.State.StepIndex,
             result.State.Clock.Minute,
-            result.Arcs,
             result.Completion,
             []);
         Assert.Equal(StateHasher.Compute(result.State), StateHasher.Compute(replayed));

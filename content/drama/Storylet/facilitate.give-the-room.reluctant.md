@@ -6,7 +6,7 @@ title: Hand them the room, and let it cost him
 ---
 
 ## Description
-The husband hands over the room, the reluctant register (`facilitated what=give-the-room mode=arranged`): his tension and his humiliation are the reason — same room, same window, same band as the base handover.
+The husband hands over the room, the reluctant register (`facilitated what=give-the-room mode=arranged`): his tension and his humiliation are the reason â€” same room, same window, same band as the base handover.
 
 ## Source
 - generated: HUSBAND-DISPOSITION (2026-11-21 facilitate.give-the-room.reluctant)

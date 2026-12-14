@@ -775,3 +775,16 @@ the unit tests.
 | The boundary and its triggers | `FSD` §A.1 (including the `near-discovery` close trigger this document flags in §D.10) |
 | Pacing budget must not become a cap | `FSD` §0.1 C-3, decision 25.3 (withdrawn) |
 | The pack baseline | `content/drama/pack.json` (`drama-core@1.3.0`, 471, `2cdad6787e6f68c0980f12d82afd239c46e975dce6cd8e09c4774f93a8146205`) |
+
+## 2026-12-08 (D-241) - the frame family is world texture, not the watch
+
+A scene-frame beat (a phone, the noise, the last guest) is **world texture**: it changes the scene's pressure, noise or
+visibility, never where the cast is. It is a kindless world beat (0.35x while a scene thread is live, never
+thread-excluded, no thread start/continue); the `watch` kind is the husband's secret voyeur path only
+(`content:watch`, `frame.camera.*`, `agenda:watchful`). A live watch thread never excludes an eligible ladder act. A
+frame's own effects may move a character; its prose may not (the no-teleport clause).
+
+**D-244 (2026-12-08, session `2f921cd8` step 7): the party-end frame is timing based.** `frame.window.opens.last-guest`
+played at 20:06 with only the opportunity gate, so the prose ended the party while it was starting. The frame now
+requires `world.clock.hour >= 22` and weights its interest by the hour; the interruption frames (`shrinks.phone`,
+`shrinks.approach`, `ends.lock`) remain opportunity-only - they are not the party's end and may happen at any hour.

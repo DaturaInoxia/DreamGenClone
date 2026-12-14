@@ -637,8 +637,8 @@ public static class FactReconciler
                     VerificationKinds.Evidence(
                         VerificationKinds.MustNotPresent,
                         $"the prose-originated fact '{fact.FactTypeId}' violates the beat's must-not clause "
-                        + $"'{mustNotClause}': every content word of the clause appears in the fact's evidence "
-                        + $"(evidence: \"{fact.EvidenceSpan}\")."));
+                        + $"'{mustNotClause}': the fact type realizes the clause's subject and/or every content word "
+                        + $"of the clause appears in the fact's evidence (evidence: \"{fact.EvidenceSpan}\")."));
                 rejected.Add(fact);
                 violations.Add(violation);
                 contradictions.Add(new ProseContradiction(
@@ -1081,6 +1081,15 @@ public static class FactReconciler
             if (words.Count == 0)
             {
                 continue;
+            }
+
+            // D-315 (2026-12-11, session 6b17084d step 14): a clause may name a FACT FAMILY rather than a phrase. "A
+            // discovery of the affair" is realized by `discovered`/`found-out`; the step-14 fact's evidence was the
+            // sighting ("stopped cold at the open side of the pergola"), so the lexical rule alone let the discovery
+            // through. The family match is checked first; the lexical rule still covers every other clause.
+            if (MustNotFactFamilies.Matches(words, fact.FactTypeId))
+            {
+                return clause;
             }
 
             var allPresent = true;

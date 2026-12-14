@@ -141,7 +141,7 @@ public sealed class HeadlessCommandTests
             state.Reasons.Values.ToList(),
             state.Beliefs.Values.ToList(),
             [],
-            state.Arcs,
+            [],
             state.Cooldowns
                 .Select(pair => new HeadlessCooldown(pair.Key, pair.Value.UntilMinute, pair.Value.UntilStep))
                 .ToList(),

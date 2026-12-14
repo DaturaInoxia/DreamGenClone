@@ -456,7 +456,6 @@ public sealed class RefusalWearAndNeglectTests
             new StateDelta(updates, [], [], [], [], []),
             state.StepIndex + 1,
             state.Clock.Minute,
-            state.Arcs,
             state.Completion,
             []);
     }

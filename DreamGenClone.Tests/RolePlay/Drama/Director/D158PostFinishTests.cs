@@ -1,4 +1,4 @@
-﻿using DreamGenClone.Domain.RolePlay.Drama;
+using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 using DreamGenClone.Tests.Architecture;
@@ -6,9 +6,9 @@ using DreamGenClone.Tests.Architecture;
 namespace DreamGenClone.Tests.RolePlay.Drama.Director;
 
 /// <summary>
-/// D-158 (2026-12-01, operator ruling (c)): a finished encounter keeps a floor. The selector's opening gate reads three
-/// pieces of the closed scene â€” why it closed, the deepest code it reached, and how many beats have passed since his finish
-/// â€” and this class pins the policy, the refractory twin, and the fact reads the gate depends on.
+/// D-158 (2026-12-01, operator ruling (c)): the post-finish state. The opening floor itself was RETIRED by ruling 2
+/// (operator, 2026-12-06: "lower than last scene allowed"); this class keeps the refractory twin and the closed-scene
+/// reads (why it closed, the deepest code it reached, the beats since his finish). The selector no longer applies a floor.
 /// </summary>
 public sealed class D158PostFinishTests
 {
@@ -34,32 +34,7 @@ public sealed class D158PostFinishTests
 
     // â”€â”€ The opening rule â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
-    [Theory]
-    [InlineData("1a", "1g", true)]   // below the closed encounter's anchor: refused
-    [InlineData("1g", "1g", true)]   // the same code again: refused (a repeat, not a new encounter)
-    [InlineData("2a", "1g", false)]  // above it: allowed
-    public void OpeningBelowOrAtTheClosedEncountersAnchor_IsRefused(string candidate, string anchor, bool refused)
-    {
-        var verdict = LadderPolicy.DenyOpening(candidate, anchor, isFinish: false);
-        if (refused)
-        {
-            Assert.NotNull(verdict);
-            Assert.StartsWith("ladder:", verdict, StringComparison.Ordinal);
-            Assert.Contains(anchor, verdict, StringComparison.Ordinal);
-        }
-        else
-        {
-            Assert.Null(verdict);
-        }
-    }
-
-    [Fact]
-    public void AnOpeningWithNoFloor_OrAFinish_IsLeftToItsOwnGate()
-    {
-        Assert.Null(LadderPolicy.DenyOpening("1a", null, isFinish: false));
-        Assert.Null(LadderPolicy.DenyOpening(null, "1g", isFinish: false));
-        Assert.Null(LadderPolicy.DenyOpening("1a", "1g", isFinish: true));
-    }
+    // The D-158 opening floor was retired by ruling 2 (2026-12-06); a new scene may start lower than the last one.
 
     // â”€â”€ What the selector reads from the closed scene â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 

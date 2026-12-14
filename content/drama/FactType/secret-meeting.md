@@ -13,5 +13,5 @@ The pair has agreed to be alone together without the husband knowing: `a` is the
 
 ## Payload
 ```json
-{"category":"LoadBearing","observability":"Observable","outcomeClass":"Commitment","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true},{"name":"place","type":"Text","required":false}],"effects":[],"influence":[],"milestoneCandidate":false,"extractionHint":"Extracted when the page shows the pair arranging to be alone without the husband knowing - a time, a room, a plan. NOT a private thought and NOT a kiss: the ARRANGEMENT is this fact. If she only thinks about it, it is not this fact; if she agrees out loud and they name where and when, it is."}
+{"category":"LoadBearing","observability":"Observable","outcomeClass":"Commitment","args":[{"name":"a","type":"Agent","required":true},{"name":"b","type":"Agent","required":true},{"name":"place","type":"Text","required":false},{"name":"atMinute","type":"Number","required":false}],"effects":[],"influence":[],"milestoneCandidate":false,"extractionHint":"Extracted when the page shows the pair arranging to be alone without the husband knowing - a time, a room, a plan. NOT a private thought and NOT a kiss: the ARRANGEMENT is this fact. If she only thinks about it, it is not this fact; if she agrees out loud and they name where and when, it is."}
 ```

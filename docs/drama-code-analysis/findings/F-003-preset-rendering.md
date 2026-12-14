@@ -251,3 +251,49 @@ the converter**; and the stance-writing facts from `husband.confront` / `affair.
 
 **Still owed:** a night (the prose effect — does the writer render the explain-away, and does the observer read as
 noticing), and the stance work (D-124/D-090 + D-149).
+
+## Update 2026-12-10 - A and C landed (D-310, from session `b7ed8b7b`)
+
+The operator ("Husband was Watchful but did not behave any different than Oblivious") re-opened the husband's
+preset causality, and the audit found the two remaining walls were **content**, not the check:
+
+1. **The preset's own numbers.** `husband.watchful` authored perceptiveness 35-55 / attentiveness 15-35, while the two
+   gates that read them sit ABOVE that ceiling: `discovery.someone-notices` needs `>= 45` on both (the D-016 ruling) and
+   `display.pretends` needs `attentiveness >= 40` (the complement of `display.unaware`'s `<= 39`). A watchful husband
+   could therefore never notice or discover. The ranges are now **50-70 / 50-70** (content only, `drama-core@1.9.105`),
+   still strictly between `oblivious` (0-20) and `observer` (75-95); `HusbandWatchfulCalibrationTests` pins the relation
+   to both gates and the ordering.
+2. **The D-032 arm was lost.** `display.pretends` had been hand-fixed to open on an attentive husband, but commit
+   `671450d3` (2026-12-01 "checkpoint") regenerated the entry without the arm and the converter never carried it - so the
+   live pack had `hides-knows` alone (a fact only a prior sighting writes) and
+   `DisplayPretendsTests.TheFirstSighting_WithAnAttentiveHusband_CanPlayThePretence` was red on the real pack. The arm is
+   now in `DisplayStoryletConverter` (`AttentiveHusbandFloor = 40`) as well as the content file, proved by
+   `TheConverter_CarriesTheAttentiveFirstSightingArm`.
+
+**Still open (deliberately):** the policy's flat `0.80` alignment for `agenda:watchful` and the manager-urgency override
+(`AgentPolicy.Alignment` line 141, lines 99-101), which keep the watchful beat losing the selection to a display or the
+other man's pursuit; the display family's base must-nots; and D-115's sightline clause, which is in no display content
+(`DisplaySightlineTests` 2/2 red, pre-existing). The acceptance is a night on 1.9.105 where the watchful husband is
+eligible for the discovery and for the first-sighting display and writes a `noticed`/`watched` fact.
+## Update 2026-12-10 (second pass) - D landed: the display's husband side is decided (D-311)
+
+The A+C pass made the watchful husband able to notice and to see a display. The operator then chose option **D**, which
+is the F-003 shape applied to the display family: the husband's perception of a display is now a **check**, not a
+contract clause.
+
+The kneel pivot - `display.kneel`, `.unaware`, `.daring`, the family's first display - carries a `Perception` check on
+him (`clamp((perceptiveness/100 + attentiveness/100)/2, 0, 1)`; the average, because a co-located sighting is not an act
+of vigilance). `lands` = he sees it and gives no sign (the position is told to render the sighting, and `watched` is
+written on the Covert channel); `falls-flat` = the moment passes and he explains it away, with the blindness clause only
+in that branch. The top-level contract is neutral, so the scene never states his perception either way, and the B13
+"anyone else is background - takes no part in it" clause now defers his part to the resolved outcome
+(`ContractBuilder.TheOtherManIsTheTargetClause`).
+
+This supersedes D-248 for those three rows (the husband renders now; his private IS the decided outcome, so it cannot
+invent a sighting the contract forbade). The other eight display acts keep the authored blindness until the slice is
+extended. The `lands` branch has no covert action, so `watched` has no perceiver yet: the state records the sighting,
+his next prompt does not learn it (a per-outcome `covertActions` is the follow-up).
+
+Proofs: `DisplayPerceptionDecisionTests` 4/4 (the landed position sees and nothing forbids it; the failed position
+explains it away; the scene position is neutral in both; the B13 clause defers his part); `ComposedPromptMatrixTests`
+rewritten for the new invariant. Pack `drama-core@1.9.106`.

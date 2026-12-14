@@ -54,6 +54,11 @@ public static class AdjudicationPromptTemplate
                     channel = fact.Channel,
                     outcomeClass = factType.Payload.OutcomeClass?.ToString(),
                     definition = factType.Payload.ExtractionHint,
+                    // D-135 section 3.3: the claimed garment args are part of the claim. The extractor reported
+                    // garment-removed {article: dress} from "she began to take off her earrings"; without the args
+                    // the adjudicator could only judge "a removal", and it confirmed the wrong slot.
+                    article = fact.Args.TryGetValue("article", out var askedArticle) ? askedArticle : null,
+                    garment = fact.Args.TryGetValue("garment", out var askedGarment) ? askedGarment : null,
                 },
                 passage = fact.EvidenceSpan,
                 render = renderText,

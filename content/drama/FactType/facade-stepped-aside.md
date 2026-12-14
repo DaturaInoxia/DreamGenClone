@@ -6,7 +6,7 @@ title: Briefly separated at the party
 ---
 
 ## Description
-The wife and the other man are through the door — the hallway, the garden, the den — while the husband is still in the party room one room away. The leaving was casual and nobody explained it. `a` is the wife, `b` the other man, `where` the room they stepped into.
+The wife and the other man are through the door â€” the hallway, the garden, the den â€” while the husband is still in the party room one room away. The leaving was casual and nobody explained it. `a` is the wife, `b` the other man, `where` the room they stepped into.
 
 ## Source
 - legacy: RPThemes#infidelity-public-facade-v4 (the legacy Public Facade definition: present-and-unaware husband, adjacent space or concealed in plain sight, exhibitionist display, composed facade)

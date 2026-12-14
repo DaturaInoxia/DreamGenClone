@@ -16,6 +16,9 @@
             @if (View.StoryletDescription is { } description)
             {
                 <div class="text-muted">@description</div>
+                <div class="text-muted fst-italic">
+                    Catalog description — the writer's prompt is built from the contract below, not from this text.
+                </div>
             }
         </dd>
         <dt class="col-sm-2">Place</dt>
@@ -46,6 +49,175 @@
                 }
             </ul>
             <div class="text-muted">This block is the truth, for the operator only. A character's prompt carries that character's belief, never this.</div>
+        }
+    </details>
+
+    @* D-178 (2026-12-04, operator: "update the inspect and Step Details to show all the details of the Director and
+       Manager ... use proper names not GUID's"): the AgentDirector / EncounterManager decision, named. *@
+    <details class="mt-2" open>
+        <summary>The director and the manager (agent-directed)</summary>
+        @if (View.AgentDirection is not { } agentDirection)
+        {
+            <div class="text-muted">This step has no agent-direction journal (the manager/director did not run).</div>
+        }
+        else
+        {
+            <dl class="row mb-2 mt-1">
+                @if (agentDirection.IntentGoal is not null)
+                {
+                    <dt class="col-sm-3">Manager intent</dt>
+                    <dd class="col-sm-9">
+                        goal <strong>@agentDirection.IntentGoal</strong>
+                        · with <strong>@Dash(agentDirection.IntentWith)</strong>
+                        · outcome <strong>@Dash(agentDirection.IntentOutcome)</strong>
+                        · secrecy <strong>@Dash(agentDirection.IntentSecrecy)</strong>
+                        @if (agentDirection.IntentUrgency is { } urgency)
+                        {
+                            <span>· urgency @urgency.ToString("0.00")</span>
+                        }
+                        @if (agentDirection.IntentConditions is { Count: > 0 } conditions)
+                        {
+                            <div class="text-muted">Conditions: @string.Join(", ", conditions)</div>
+                        }
+                        @if (agentDirection.UnmetConditions is { Count: > 0 } unmet)
+                        {
+                            <div class="text-warning">Unmet (routed, not vetoed): @string.Join(", ", unmet)</div>
+                        }
+                    </dd>
+                }
+                <dt class="col-sm-3">Chosen</dt>
+                <dd class="col-sm-9">
+                    @if (agentDirection.ChosenAgentId is null || agentDirection.ChosenStoryletId is null)
+                    {
+                        <span class="text-muted">No agent picked a storylet this beat.</span>
+                    }
+                    else
+                    {
+                        <strong>@Dash(agentDirection.ChosenDisplayName)</strong>
+                        <span class="text-muted">→</span>
+                        <strong>@agentDirection.ChosenStoryletId</strong>
+                        @if (!string.IsNullOrWhiteSpace(agentDirection.ChosenStoryletTitle)
+                            && agentDirection.ChosenStoryletTitle != agentDirection.ChosenStoryletId)
+                        {
+                            <div class="text-muted">@agentDirection.ChosenStoryletTitle</div>
+                        }
+                    }
+                </dd>
+                <dt class="col-sm-3">Manager</dt>
+                <dd class="col-sm-9">
+                    @if (agentDirection.ManagerAllowed is null)
+                    {
+                        <span class="text-muted">No verdict (no proposal to check).</span>
+                    }
+                    else if (agentDirection.ManagerAllowed == true)
+                    {
+                        <span class="badge text-bg-success">allowed</span>
+                    }
+                    else
+                    {
+                        <span class="badge text-bg-warning">blocked</span>
+                        <span>@agentDirection.ManagerConditionLabel</span>
+                    }
+                </dd>
+                @if (agentDirection.RoundActed is { } roundActed)
+                {
+                    <dt class="col-sm-3">Round acted</dt>
+                    <dd class="col-sm-9">
+                        @if (roundActed.Count == 0)
+                        {
+                            <span class="text-muted">Nobody yet — this beat opened the round.</span>
+                        }
+                        else
+                        {
+                            <span>@string.Join(", ", roundActed)</span>
+                            <span class="text-muted"> (excluded this beat)</span>
+                        }
+                    </dd>
+                }
+                @if (agentDirection.Note is { } note)
+                {
+                    <dt class="col-sm-3">Note</dt>
+                    <dd class="col-sm-9">@note</dd>
+                }
+            </dl>
+
+            <div class="fw-semibold mt-2">Proposals (@agentDirection.Proposals.Count)</div>
+            @if (agentDirection.Proposals.Count == 0)
+            {
+                <div class="text-muted">-</div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-sm table-striped align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th>Agent</th>
+                                <th>Goal</th>
+                                <th>Storylet</th>
+                                <th>Utility</th>
+                                <th>Urgency</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var proposal in agentDirection.Proposals)
+                            {
+                                <tr>
+                                    <td><strong>@Dash(proposal.DisplayName)</strong></td>
+                                    <td>@proposal.Goal</td>
+                                    <td>
+                                        <strong>@proposal.StoryletId</strong>
+                                        @if (!string.IsNullOrWhiteSpace(proposal.StoryletTitle)
+                                            && proposal.StoryletTitle != proposal.StoryletId)
+                                        {
+                                            <div class="text-muted">@proposal.StoryletTitle</div>
+                                        }
+                                    </td>
+                                    <td>@Number(proposal.Utility)</td>
+                                    <td>@Number(proposal.Urgency)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+
+            <div class="fw-semibold mt-2">Blocked before the proposal (@agentDirection.Blocked.Count)</div>
+            @if (agentDirection.Blocked.Count == 0)
+            {
+                <div class="text-muted">-</div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-sm table-striped align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th>Agent</th>
+                                <th>Storylet</th>
+                                <th>Condition</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var blocked in agentDirection.Blocked)
+                            {
+                                <tr>
+                                    <td><strong>@Dash(blocked.DisplayName)</strong></td>
+                                    <td>
+                                        <strong>@blocked.StoryletId</strong>
+                                        @if (!string.IsNullOrWhiteSpace(blocked.StoryletTitle)
+                                            && blocked.StoryletTitle != blocked.StoryletId)
+                                        {
+                                            <div class="text-muted">@blocked.StoryletTitle</div>
+                                        }
+                                    </td>
+                                    <td><span class="badge text-bg-warning">@blocked.ConditionLabel</span></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
         }
     </details>
 
@@ -113,8 +285,8 @@
         }
     </details>
 
-    <details class="mt-2">
-        <summary>Contract and resolved outcome</summary>
+    <details class="mt-2" open>
+        <summary>What the writer is told (contract and resolved outcome)</summary>
         @if (View.Contracts.Count == 0)
         {
             <div class="text-muted">-</div>

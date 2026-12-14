@@ -1,4 +1,4 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 using DreamGenClone.Application.Abstractions;
 using DreamGenClone.Application.RolePlay.Drama;
 using DreamGenClone.Components.Shared;
@@ -60,6 +60,70 @@ public sealed class DramaStepOrchestratorTests
 
         var replay = await new DramaReplayer(harness.Db.Journal).ReplayToAsync(SessionId, step.StepIndex);
         Assert.Equal(step.StateHashAfter, replay.StateHash);
+    }
+
+    /// <summary>
+    /// 2026-12-11 (session 9ca16636): two circuits - or a double-clicked Auto-Play - called PlayStepAsync on the same
+    /// session, both read the same head, both planned the same step index, and the second insert hit
+    /// <c>UNIQUE constraint failed: DramaSteps.SessionId, DramaSteps.StepIndex</c>, which escaped the component and
+    /// killed the Blazor circuit ("An unhandled error has occurred. Reload"). The per-session step gate serializes the
+    /// calls: the second waits, reads the advanced head, and plays the NEXT step - two committed steps, no duplicate.
+    /// </summary>
+    [Fact]
+    public async Task TwoConcurrentPlaySteps_AreSerialized_AndDoNotDuplicateTheStep()
+    {
+        await using var harness = await Harness.CreateAsync(
+            maxRepairs: 0,
+            [SmallTalk(), DramaStepHarness.AltSmallTalk()],
+            // The scripted client replays one answer per role call; the second step needs its own four.
+            RenderText,
+            VerifierPass,
+            ExtractionEmpty,
+            CloseText,
+            RenderText,
+            VerifierPass,
+            ExtractionEmpty,
+            CloseText);
+
+        var first = harness.Orchestrator.PlayStepAsync(SessionId);
+        var second = harness.Orchestrator.PlayStepAsync(SessionId);
+        var results = await Task.WhenAll(first, second);
+
+        Assert.All(results, result => Assert.Equal(DramaStepStatus.Committed, result.Status));
+        var steps = (await harness.Db.Journal.LoadCommittedStepsAsync(SessionId))
+            .OrderBy(step => step.StepIndex)
+            .ToList();
+        Assert.Equal(2, steps.Count);
+        // Two DISTINCT consecutive steps, never the same index twice (the harness's prologue is the step before these).
+        Assert.Equal(steps[0].StepIndex + 1, steps[1].StepIndex);
+    }
+
+    /// <summary>
+    /// D-223 (2026-12-07): the plan records THE encounter identity the selection ran in. The round and the inspector read
+    /// this record, never the bound pair's <c>brief.sceneNumber</c> (which is the husband-wife pair's number on a husband
+    /// beat). Before the night's first scene the identity is the zero one.
+    /// </summary>
+    [Fact]
+    public async Task PlayStep_RecordsTheEncounterIdentity_FromTheSelectionContext()
+    {
+        await using var harness = await DramaStepHarness.CreateAsync(
+            maxRepairs: 0,
+            [DramaStepHarness.SmallTalk()],
+            DramaStepHarness.RenderText,
+            DramaStepHarness.VerifierPass,
+            DramaStepHarness.ExtractionEmpty,
+            DramaStepHarness.CloseText);
+
+        var result = await harness.Orchestrator.PlayStepAsync(DramaStepHarness.SessionId);
+        Assert.Equal(DramaStepStatus.Committed, result.Status);
+
+        var step = Assert.Single(await harness.Db.Journal.LoadCommittedStepsAsync(DramaStepHarness.SessionId));
+        var plan = JsonSerializer.Deserialize<StepPlan>(step.PlanJson!, DramaJson.Options);
+        Assert.NotNull(plan);
+        Assert.NotNull(plan!.Encounter);
+        Assert.False(plan.Encounter!.IsOpen);
+        Assert.Equal(0, plan.Encounter.Number);
+        Assert.Equal(0, plan.Encounter.Epoch);
     }
 
     [Fact]
@@ -789,7 +853,7 @@ public sealed class DramaStepOrchestratorTests
             ChannelFormat: new DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads.ChannelFormat("public", "covert", "private"),
             ModelSeeds: [],
             AutoPlay: new AutoPlay(5),
-            SessionDefaults: new SessionDefaults(0m, 1m, 1, 5, GenesisMode.Review), CloseExtraction: false);
+            SessionDefaults: new SessionDefaults(0m, 1m, 1, 5, GenesisMode.Review), CloseExtraction: false, Commitments: CommitmentFixtures.Settings);
 
     private static VerifierPolicy BuildVerifierPolicy(int maxRepairs)
         => new(
@@ -806,6 +870,7 @@ public sealed class DramaStepOrchestratorTests
                 ["Format"] = VerifierAction.RejectStep,
                 ["Leak"] = VerifierAction.RejectStep,
                 ["Boundary"] = VerifierAction.RejectStep,
+                ["WardrobeContinuity"] = VerifierAction.RejectStep,
             },
             new DeterministicVerifierSettings(20, true, true));
 

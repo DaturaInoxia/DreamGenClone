@@ -10,37 +10,45 @@ public sealed record FoldedAlias(string AliasFactTypeId, string AgentId, string 
 public sealed record SupersededFinish(ExtractedFact Fact, string Reason);
 
 /// <summary>The result of one fold: the facts that survive to reconciliation, and what the fold consumed.</summary>
+/// <param name="Facts">The facts that reach reconciliation (a kept alias is one of them).</param>
+/// <param name="Folded">The aliases folded into a same-finisher finish (not committed separately).</param>
+/// <param name="Superseded">The prose finishes the beat's plan owns (not committed).</param>
+/// <param name="Kept">The aliases KEPT as their own record because no finish of the same finisher exists on this beat
+/// (ruling A, 2026-12-06: a release the page shows is recorded, even when its finisher is not the beat's planned finish).</param>
 public sealed record FinishAliasFoldResult(
     IReadOnlyList<ExtractedFact> Facts,
     IReadOnlyList<FoldedAlias> Folded,
-    IReadOnlyList<SupersededFinish> Superseded);
+    IReadOnlyList<SupersededFinish> Superseded,
+    IReadOnlyList<FoldedAlias>? Kept = null);
 
 /// <summary>
 /// FINISH-SYSTEM-DESIGN decision 8 / §D.4, S1b: the five legacy event types that duplicate a finish are **extractor
-/// aliases**. They stay in the pack; when prose names one the extractor folds it into the <c>finish</c> fact's args
-/// (<c>place</c>, and the direction correction <c>cum-on-face</c> needs) and does **not** commit the alias. One release
-/// commits one fact.
+/// aliases**. They stay in the pack; when prose names one and a finish by the SAME finisher exists on the beat, the
+/// extractor folds it into the <c>finish</c> fact's args and does not commit the alias (one release commits one fact).
+/// RULING A (operator, 2026-12-06): a release the page shows is RECORDED. When no finish by the same finisher exists —
+/// e.g. the wife's orgasm on a beat whose plan writes his finish — the alias is KEPT as its own non-terminal fact. It
+/// may not invent a <c>place</c>/<c>act</c>; it commits with the args the prose gave.
 /// <para>
 /// <b>One place.</b> The whole map is the table in this class, and the orchestrator calls <see cref="Fold"/> once, before
-/// the reconciler, so no alias can reach the commit boundary and the "addition is a deviation, effects apply" rule never
-/// has a legacy event fact to apply. The aliases' own effects are deliberately not applied: the finish's effects are
-/// empty and the state moves live on the storylet variant, so applying an alias's delta would record one release twice —
-/// which is what decision 8 exists to prevent.
+/// the reconciler, so no folded alias can reach the commit boundary and the "addition is a deviation, effects apply" rule
+/// never has a legacy event fact to apply. A FOLDED alias's own effects are deliberately not applied: the finish's effects
+/// are empty and the state moves live on the storylet variant, so applying an alias's delta would record one release
+/// twice. A KEPT alias (ruling A) commits as its own non-terminal fact, so its own effect applies — it is the only record
+/// of that release, and the plan's finish is a different event.
 /// </para>
 /// <para>
 /// <b>Who wins, deterministically.</b> A step is either a FINISH BEAT (its storylet's own effects write a
 /// <c>finish</c> for the bound pair — see <see cref="PlannedFactPairs"/>) or it is not.
 /// </para>
 /// <list type="bullet">
-/// <item><b>A finish beat.</b> The storylet's finish wins. Every extracted <c>finish</c> of that step is SUPERSEDED and
-/// not committed (<see cref="SupersededFinish"/>), and every alias is folded into the planned fact's event and dropped.
-/// That is what makes "one finish fact per event" hold on a finish beat: the plan writes the one fact, extraction only
-/// confirms it, and no ordering of the extraction's answer can change the outcome.</item>
-/// <item><b>Any other beat.</b> The extraction's own <c>finish</c> (if it emitted one) is the event and commits; each
-/// alias of the same direction merges into it — <c>cum-on-face</c> contributes <c>place: 'On Face'</c> with its direction
-/// swapped (its <c>a</c> is the RECIPIENT, the finish convention's <c>a</c> is the finisher). An alias with no finish to
-/// fold into is dropped and journaled: inventing a <c>place</c>/<c>act</c> for it is exactly the defect the S1 render
-/// exposed (<c>place=inside her</c>, <c>act=intercourse</c>).</item>
+/// <item><b>A finish beat.</b> The storylet's finish wins for ITS finisher. An extracted <c>finish</c> of that step is
+/// SUPERSEDED and not committed (<see cref="SupersededFinish"/>); an alias by the SAME finisher is folded into the
+/// planned fact's event and dropped. An alias by a DIFFERENT finisher is KEPT as its own record (ruling A).</item>
+/// <item><b>Any other beat.</b> The extraction's own <c>finish</c> (if it emitted one) is the event; each alias of the
+/// same direction merges into it — <c>cum-on-face</c> contributes <c>place: 'On Face'</c> with its direction swapped
+/// (its <c>a</c> is the RECIPIENT, the finish convention's <c>a</c> is the finisher). An alias with no same-finisher
+/// finish to fold into is **KEPT as its own record**, not dropped: inventing a <c>place</c>/<c>act</c> for it is the
+/// defect the S1 render exposed, but the release still happened and is recorded.</item>
 /// </list>
 /// Pure: no clock, no randomness, no I/O; the input order is the output order for everything that survives.
 /// </summary>
@@ -171,6 +179,45 @@ public static class FinishAliasFolder
     }
 
     /// <summary>
+    /// The planned <c>finish</c> effect's <c>a</c> role — the one who finishes — or null when the beat plans none. The
+    /// caller resolves the role to an agent id and passes it to <see cref="Fold"/>: an alias may only fold into a finish
+    /// by the SAME finisher.
+    /// </summary>
+    public static string? PlannedFinisherRole(IReadOnlyList<string> effectSources)
+    {
+        ArgumentNullException.ThrowIfNull(effectSources);
+
+        foreach (var source in effectSources)
+        {
+            if (string.IsNullOrWhiteSpace(source))
+            {
+                continue;
+            }
+
+            if (CelParser.Parse(source) is not CelCall call
+                || call.Target is not CelIdentifier name
+                || !string.Equals(name.Name, "fact", StringComparison.Ordinal)
+                || call.Arguments.Count < 2
+                || call.Arguments[0].Value is not CelString factType
+                || !string.Equals(factType.Value, FinishFactType, StringComparison.Ordinal)
+                || call.Arguments[1].Value is not CelObject args)
+            {
+                continue;
+            }
+
+            foreach (var field in args.Fields)
+            {
+                if (string.Equals(field.Name, "a", StringComparison.Ordinal) && field.Value is CelIdentifier who)
+                {
+                    return who.Name;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// The beat's own location clause — the must-include that names the primary landing and the alternatives it admits
     /// ("It ends across her thighs; it may instead end across her stomach, or across her pussy, or away from her body").
     /// It is the prose the WRITER reads, so it is the admitted set the note is reconciled against.
@@ -198,16 +245,25 @@ public static class FinishAliasFolder
         IReadOnlyList<ExtractedFact> facts,
         bool stepPlansFinish,
         string? plannedFinishPlace = null,
-        string? contractLocationClause = null)
+        string? contractLocationClause = null,
+        string? plannedFinisher = null)
     {
         ArgumentNullException.ThrowIfNull(facts);
 
         if (stepPlansFinish)
         {
             return new FinishAliasFoldResult(
-                WithoutAliasesAndFinishes(facts, plannedFinishPlace, contractLocationClause, out var folded, out var superseded),
+                WithoutAliasesAndFinishes(
+                    facts,
+                    plannedFinishPlace,
+                    contractLocationClause,
+                    plannedFinisher,
+                    out var folded,
+                    out var superseded,
+                    out var keptAliases),
                 folded,
-                superseded);
+                superseded,
+                keptAliases);
         }
 
         // Not a finish beat: the extraction's finish (if any) is the event, and aliases merge into it by direction.
@@ -221,6 +277,8 @@ public static class FinishAliasFolder
         }
 
         var consumed = new List<FoldedAlias>();
+        var kept = new List<FoldedAlias>();
+        var orphans = new HashSet<int>();
         for (var index = 0; index < facts.Count; index++)
         {
             var fact = facts[index];
@@ -233,12 +291,16 @@ public static class FinishAliasFolder
             var target = FindTarget(finishes, finisher, partner);
             if (target is null)
             {
-                consumed.Add(new FoldedAlias(
+                // RULING A (2026-12-06): a release the page shows is RECORDED. No finish by this finisher exists on the
+                // beat, so the alias is kept as its own fact; it is not a terminal finish and it does not end the
+                // encounter. It may not invent a place/act (the S1 defect), so the alias's own args are what commit.
+                orphans.Add(index);
+                kept.Add(new FoldedAlias(
                     fact.FactTypeId,
                     fact.AgentId,
-                    $"{AliasWithoutFinishCode} aliasWithoutFinish: '{fact.FactTypeId}' names a release but no finish "
-                    + "fact of this step has the same pair, and an alias may not invent place/act; the alias is not "
-                    + "committed and no second event fact is written"));
+                    $"{AliasWithoutFinishCode} aliasKept: '{fact.FactTypeId}' names a release by '{finisher}' and no "
+                    + "finish of the same finisher exists on this beat; it is KEPT as the record of the release (the alias "
+                    + "may not invent place/act, and it is not a terminal finish)"));
                 continue;
             }
 
@@ -266,31 +328,54 @@ public static class FinishAliasFolder
             var fact = facts[index];
             if (AliasFactTypes.Contains(fact.FactTypeId))
             {
+                if (orphans.Contains(index))
+                {
+                    survivors.Add(fact);
+                }
+
                 continue;
             }
 
             survivors.Add(finishes.TryGetValue(index, out var current) ? current : fact);
         }
 
-        return new FinishAliasFoldResult(survivors, consumed, []);
+        return new FinishAliasFoldResult(survivors, consumed, [], kept);
     }
 
     private static List<ExtractedFact> WithoutAliasesAndFinishes(
         IReadOnlyList<ExtractedFact> facts,
         string? plannedFinishPlace,
         string? contractLocationClause,
+        string? plannedFinisher,
         out List<FoldedAlias> folded,
-        out List<SupersededFinish> superseded)
+        out List<SupersededFinish> superseded,
+        out List<FoldedAlias> keptAliases)
     {
         var kept = new List<ExtractedFact>(facts.Count);
         folded = new List<FoldedAlias>();
         superseded = new List<SupersededFinish>();
+        keptAliases = new List<FoldedAlias>();
         foreach (var fact in facts)
         {
             if (AliasFactTypes.Contains(fact.FactTypeId))
             {
-                // The planned finish is the event; the alias's information (a place, a direction) is already the plan's
-                // to decide, and the storylet writes it. Nothing to merge, nothing to commit.
+                var (finisher, _, _) = AliasDirection(fact);
+                if (plannedFinisher is null
+                    || !string.Equals(finisher, plannedFinisher, StringComparison.Ordinal))
+                {
+                    // RULING A (2026-12-06): a release by a DIFFERENT finisher than the beat's planned finish is not
+                    // the plan's event. Keep it as its own record; folding it erased the wife's climax into the
+                    // pounding act's his-finish at session abb4649d step 42.
+                    kept.Add(fact);
+                    keptAliases.Add(new FoldedAlias(
+                        fact.FactTypeId,
+                        fact.AgentId,
+                        $"{AliasWithoutFinishCode} aliasKept: '{fact.FactTypeId}' is a release by '{finisher}', not the "
+                        + "beat's planned finisher; it is KEPT as the record (not a terminal finish)"));
+                    continue;
+                }
+
+                // Same finisher: the planned finish is the event; the alias's place/direction is the plan's to decide.
                 folded.Add(new FoldedAlias(
                     fact.FactTypeId,
                     fact.AgentId,

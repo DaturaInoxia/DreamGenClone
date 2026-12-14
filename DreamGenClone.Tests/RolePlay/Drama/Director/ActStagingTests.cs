@@ -2,6 +2,7 @@ using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
+using DreamGenClone.Domain.RolePlay.Drama.State;
 using DreamGenClone.Infrastructure.RolePlay.Drama.Catalog;
 using DreamGenClone.Tests.Architecture;
 
@@ -53,24 +54,42 @@ public sealed class ActStagingTests
         Assert.Equal("bare", staging!.Exposure);
     }
 
+    /// <summary>
+    /// D-179 (2026-12-04, session <c>c8bc01b4</c> step 18): the bare clause listed "a drag, a seam or a length of him"
+    /// and the writer echoed the last one back ("the length of him") on every attempt. The instruction is positive only —
+    /// name the bodies — with no quotable anti-example.
+    /// </summary>
     [Fact]
-    public void APlaceThatAllowsNoUndress_CapsTheBareRungAtTheCloth()
+    public void TheBareClause_NamesTheBodies_WithoutAQuotableAntiExample()
     {
-        // Visible contradiction rather than a hidden default: the clause says the cloth stays, so the operator can see
-        // that this act cannot actually be staged here instead of the engine inventing nudity the room forbids.
-        var staging = Select("act.grind.bare", BedAndFloor, "none");
+        var clause = ActStaging.Clause(
+            new StagingChoice("on-her-back", "either", "on her back beneath him", "bare", Step: null));
 
-        Assert.NotNull(staging);
-        Assert.Equal("cloth", staging!.Exposure);
+        Assert.Contains("his cock", clause, StringComparison.Ordinal);
+        Assert.Contains("her pussy", clause, StringComparison.Ordinal);
+        Assert.DoesNotContain("length of him", clause, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("a drag", clause, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("a seam", clause, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
-    public void Penetration_IsOutOfTheClothes()
+    public void APlaceThatAllowsNoUndress_HasNoStagingForTheBareRung()
     {
+        // 2026-12-02 (the b27823f8 read): the clause used to say "the cloth stays" on a BARE act, which contradicted
+        // the act's own contract and the writer obeyed each instruction on a different beat. A place that cannot allow
+        // the contact has no staging to offer, and the act itself is gated by the window arm.
+        Assert.Null(ActStaging.Select(Payload("act.grind.bare"), BedAndFloor, "none", registerKind: null));
+    }
+
+    [Fact]
+    public void Penetration_NeedsSkinAtTheContact_NotFullNudity()
+    {
+        // Penetration requires skin at the contact, not that they took everything off: "pants down, dress hiked up" is
+        // the operator's own reading of the room's undress rule.
         var staging = Select("act.penetrative.missionary", BedAndFloor, "full");
 
         Assert.NotNull(staging);
-        Assert.Equal("undressed", staging!.Exposure);
+        Assert.Equal("bare", staging!.Exposure);
     }
 
     [Fact]
@@ -138,6 +157,257 @@ public sealed class ActStagingTests
         Assert.Contains("She sets the rhythm.", clause, StringComparison.Ordinal);
         Assert.Contains("bare skin at the point of contact", clause, StringComparison.Ordinal);
         Assert.EndsWith("Stay in that staging for the beat.", clause, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// 2026-12-08 (session a68df937 step 16): the verifier promotes a missed clause that quotes "Staged:" to the HARD
+    /// Staging class. The staging must therefore be several clauses — the position is the one the hard class judges, and
+    /// the transition / control / body naming / stay are ordinary repairable must-includes — so a model that finds only
+    /// the body naming missing cannot refuse an act whose position was staged.
+    /// </summary>
+    [Fact]
+    public void TheStagingClauses_SeparateThePositionFromTheOtherInstructions()
+    {
+        var staging = ActStaging.Select(
+            Payload("act.penetrative.lap"),
+            ["bed", "floor", "wall", "bench"],
+            "full",
+            "hesitant",
+            entryId: "act.penetrative.lap");
+
+        Assert.NotNull(staging);
+        var clauses = ActStaging.Clauses(staging!);
+        var position = Assert.Single(clauses, clause => clause.StartsWith("Staged:", StringComparison.Ordinal));
+        Assert.StartsWith("Staged: ", position, StringComparison.Ordinal);
+        Assert.DoesNotContain("Name what is touching what", position, StringComparison.Ordinal);
+        Assert.Contains(clauses, clause => clause.Contains("Get them into it", StringComparison.Ordinal));
+        Assert.Contains(clauses, clause => clause.Contains("Name what is touching what", StringComparison.Ordinal));
+        Assert.Contains(clauses, clause => clause == "Stay in that staging for the beat.");
+        // The joined form still reads exactly as the one-line clause the model used to see.
+        Assert.Equal(string.Join(' ', clauses), ActStaging.Clause(staging));
+    }
+
+    [Fact]
+    public void TheBareGrind_DeclaresTheExposureCap_NotAStrippingOrder()
+    {
+        var him = Wardrobe("him", ("trousers", GarmentWearState.Worn), ("boxers", GarmentWearState.Worn));
+        var her = Wardrobe("her", ("dress", GarmentWearState.Worn), ("panties", GarmentWearState.Worn));
+
+        var staging = ActStaging.Select(Payload("act.grind.bare"), BedAndFloor, "partial", "hungry", him, her);
+
+        Assert.NotNull(staging);
+        Assert.Equal("bare", staging!.Exposure);
+        Assert.Contains(staging.Garments!, a => a.FactType == "garment-adjusted" && a.Article == "trousers");
+        Assert.Contains(staging.Garments!, a => a.FactType == "garment-adjusted" && a.Article == "panties");
+        // D-192 (operator, 2026-12-05): the wardrobe line is the exposure CAP ("open"), not a removal. The dress is
+        // moved aside; the prose may not take it off while the staging records it adjusted.
+        Assert.Contains(staging.Garments!, a => a.FactType == "garment-adjusted" && a.Article == "dress");
+        Assert.DoesNotContain(staging.Garments!, a => a.FactType == "garment-removed" && a.Article == "dress");
+        var clause = ActStaging.Clause(staging);
+        Assert.Contains("bare skin at the point of contact", clause, StringComparison.Ordinal);
+        Assert.Contains("Wardrobe this beat:", clause, StringComparison.Ordinal);
+        Assert.Contains("dress is open", clause, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheLapAct_IsStagedInALap_NotOnHerBack()
+    {
+        // D-192 (session abb4649d step 25): the act's own id names the position. The lap act must be a lap even when the
+        // register would otherwise prefer another arrangement.
+        var staging = ActStaging.Select(
+            Payload("act.penetrative.lap"),
+            ["seat"],
+            "full",
+            "hesitant",
+            him: null,
+            her: null,
+            entryId: "act.penetrative.lap");
+
+        Assert.NotNull(staging);
+        Assert.Equal("Seated Lap", staging!.Position);
+        Assert.Equal("her", staging.Control);
+        Assert.DoesNotContain("back", staging.Hint, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void TheBareGrind_WithTheWardrobeAlreadyBare_DeclaresNothing()
+    {
+        var him = Wardrobe("him", ("trousers", GarmentWearState.Removed), ("boxers", GarmentWearState.Removed));
+        var her = Wardrobe("her", ("dress", GarmentWearState.Adjusted), ("panties", GarmentWearState.Adjusted));
+
+        var staging = ActStaging.Select(Payload("act.grind.bare"), BedAndFloor, "partial", "hungry", him, her);
+
+        Assert.NotNull(staging);
+        Assert.Equal("bare", staging!.Exposure);
+        Assert.Empty(staging.Garments!);
+        Assert.DoesNotContain("Wardrobe this beat:", ActStaging.Clause(staging), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheBareGrind_WithNoGarmentRecorded_DeclaresNothingAndNeverInventsClothing()
+    {
+        var staging = ActStaging.Select(Payload("act.grind.bare"), BedAndFloor, "partial", "hungry");
+
+        Assert.NotNull(staging);
+        Assert.Equal("bare", staging!.Exposure);
+        Assert.Empty(staging.Garments!);
+    }
+
+    [Fact]
+    public void TheUndressAct_DeclaresTheGarmentsOff()
+    {
+        // FINISH/UNDRESS GAP (2026-12-03, session b820505c step 21): her lace came off in the page while the wardrobe
+        // still recorded it "adjusted". The undress act now declares every garment still on her as removed.
+        var her = Wardrobe("her", ("dress", GarmentWearState.Adjusted), ("underwear", GarmentWearState.Adjusted));
+
+        var staging = ActStaging.Select(Payload("act.undress"), BedAndFloor, "partial", null, null, her);
+
+        Assert.NotNull(staging);
+        Assert.Equal("undressed", staging!.Exposure);
+        Assert.Contains(staging.Garments!, assertion =>
+            assertion.FactType == "garment-removed" && assertion.Article == "dress");
+        Assert.Contains(staging.Garments!, assertion =>
+            assertion.FactType == "garment-removed" && assertion.Article == "underwear");
+        Assert.Contains("Wardrobe this beat:", ActStaging.Clause(staging), StringComparison.Ordinal);
+
+        // A place that allows no undress cannot stage the act at all.
+        Assert.Null(ActStaging.Select(Payload("act.undress"), BedAndFloor, "none", null, null, her));
+    }
+
+    private static CharacterWardrobe Wardrobe(string agent, params (string Article, GarmentWearState State)[] articles)
+        => new(
+            agent,
+            articles.Select(article => new WornGarment(
+                agent,
+                article.Article,
+                article.Article,
+                AssetId: null,
+                article.State,
+                Detail: null,
+                SinceStep: 0,
+                EvidenceSpan: null)).ToList());
+
+    [Fact]
+    public void TheHerGrind_IsStagedOverHim_NotOnHerBack()
+    {
+        // D-243 (2026-12-08, session 2f921cd8 step 10): the act's own body says "keeping her over him; she is over him",
+        // and the register fallback staged it "on her back beneath him" - the writer followed the act and the verifier
+        // failed the staging for three attempts. The act's mechanics now name the position the way its id does.
+        var payload = Payload("act.grind.her");
+        var staging = ActStaging.Select(payload, BedAndFloor, "full", registerKind: null, entryId: "act.grind.her");
+
+        Assert.NotNull(staging);
+        Assert.Equal("Cowgirl", staging!.Position);
+        Assert.Equal("her", staging.Control);
+        Assert.DoesNotContain("back", staging.Hint, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("bare", staging.Exposure);
+        // The act's own mechanics must not say "naked": the bare exposure is underwear aside, not undressed.
+        Assert.DoesNotContain("naked", payload.Mechanics!.Body!, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void TheClothedGrind_IsStagedStanding_NotOnTheBed()
+    {
+        // D-250 (2026-12-08, session 090d789d step 10): the through-cloth's own body says "her hips pushed into his" -
+        // a standing clothed grind - but the fallback staged it "on her back beneath him ... the fall onto the bed" in a
+        // facade scene whose mustNot forbids leaving the shared space. The writer resolved the contradiction by moving
+        // the pair to the potting shed. The standing staging needs no bed, so the shared-space clause is satisfiable.
+        var payload = Payload("act.grind.through-cloth");
+        var staging = ActStaging.Select(
+            payload,
+            ["floor", "wall", "seat"],
+            "partial",
+            registerKind: null,
+            entryId: "act.grind.through-cloth");
+
+        Assert.NotNull(staging);
+        Assert.Equal("Standing", staging!.Position);
+        Assert.DoesNotContain("back", staging.Hint, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("cloth", staging.Exposure);
+        Assert.DoesNotContain("bed", ActStaging.Clause(staging), StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// D-285 (2026-12-09, session a3290526 step 9): `act.manual.her`'s body says "on her back OR braced against him";
+    /// on a bench the braced version is the act's own position. The staging used to offer only the bed version, and the
+    /// writer's bench staging failed the hard Staged: clause for three attempts.
+    /// </summary>
+    [Fact]
+    public void TheManualAct_OnABench_StagesTheBracedVariantTheActNames()
+    {
+        var staging = Select("act.manual.her", ["bench", "tree", "floor", "wall"], "full");
+
+        Assert.NotNull(staging);
+        Assert.Equal("Seated Braced", staging!.Position);
+        Assert.Contains("bench", staging.Hint, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("in front of her", staging.Hint, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("on her back", staging.Hint, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void TheManualAct_OnABed_KeepsTheOnHerBackVariant()
+    {
+        var staging = Select("act.manual.her", ["bed", "floor", "wall"], "full");
+
+        Assert.NotNull(staging);
+        Assert.Equal("Missionary", staging!.Position);
+        Assert.Contains("on her back", staging.Hint, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// D-293 (2026-12-10, session `b7ed8b7b` step 18): `act.oral.mutual`'s body says "one over the other, or both of them
+    /// on their sides, mouths busy at once"; the family-level table chose "Seated Braced" (him in front of her between her
+    /// knees) because it merely hosted "oral". The writer followed the act, the hard `Staged:` clause refused it for three
+    /// attempts and the step failed. Mutual oral has one honest position and it is the mutual one.
+    /// </summary>
+    [Fact]
+    public void TheMutualOralAct_IsStagedMutual_NotInAOneWayPosition()
+    {
+        var staging = Select("act.oral.mutual", ["bench", "tree", "floor", "wall"], "full");
+
+        Assert.NotNull(staging);
+        Assert.Equal("69 (Mutual Oral)", staging!.Position);
+        Assert.Equal("either", staging.Control);
+        Assert.DoesNotContain("between her knees", staging.Hint, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("mouth", staging.Hint, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("his mouth and her mouth", ActStaging.Clause(staging), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// D-293: the mirror of the same defect. "Face-Sitting"/"Seated Braced" are positions where HE gives and SHE receives;
+    /// neither is honest for `act.oral.him`. The table has no position for her on her knees, so the engine emits no staging
+    /// line rather than one that contradicts the act ("no staging line is better than a lie").
+    /// </summary>
+    [Fact]
+    public void TheOralOnHim_IsNotStagedInAReceivingPosition()
+    {
+        var staging = Select("act.oral.him", ["bench", "tree", "floor", "wall"], "full");
+
+        Assert.Null(staging);
+    }
+
+    /// <summary>
+    /// D-285: the body-words clause names THIS act's contact. The generic list (his cock, her pussy, the hand, the mouth)
+    /// named organs that are not in a manual act, and the writer answered "his fingers found her" - refused on the body's
+    /// word three times.
+    /// </summary>
+    [Fact]
+    public void TheBodyWords_NameTheActsOwnContact_NotAGenericOrganList()
+    {
+        var manual = Select("act.manual.her", ["bench", "floor", "wall"], "full");
+        Assert.NotNull(manual);
+        var manualClause = ActStaging.Clause(manual!);
+        Assert.Contains("her pussy", manualClause, StringComparison.Ordinal);
+        Assert.Contains("her clit", manualClause, StringComparison.Ordinal);
+        Assert.DoesNotContain("his cock", manualClause, StringComparison.Ordinal);
+
+        var penetrative = Select("act.penetrative.missionary", ["bed", "floor", "wall"], "full");
+        Assert.NotNull(penetrative);
+        Assert.Contains("his cock, her pussy", ActStaging.Clause(penetrative!), StringComparison.Ordinal);
+
+        var oral = Select("act.oral.her", ["bed", "floor", "wall"], "full");
+        Assert.NotNull(oral);
+        Assert.Contains("his mouth and his tongue", ActStaging.Clause(oral!), StringComparison.Ordinal);
     }
 
     private static StagingChoice? Select(

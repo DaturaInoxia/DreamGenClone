@@ -205,6 +205,60 @@ public sealed class DramaContentSeederTests
         }
     }
 
+    /// <summary>
+    /// 2026-12-03 incident (pack 1.9.27): a content change wrote a NEW version of an entry while the previous version
+    /// became unreadable under the current validator (a new required class in `perClass`). The prune judged the RETIRED
+    /// row stale and then deleted every version of that entry id - including the valid version the seed had just
+    /// written - so the kind had no row at all and every Drama step failed with DRAMA-CFG-001 "Required catalog entry is
+    /// missing". Only the active row can take a load down, and only that row may be pruned.
+    /// </summary>
+    [Fact]
+    public async Task AnUnreadableRetiredVersion_DoesNotTakeTheActiveEntryDown()
+    {
+        var db = await DramaTestDb.CreateAsync();
+        var dir = CreateContentPack();
+        try
+        {
+            await InsertRolePlayGenerationAsync(db);
+            var seeder = CreateSeeder(db);
+            await seeder.SeedAsync(dir);
+
+            // A content change: s.two gets a different (valid) payload, so the seed writes version 2 and retires version 1.
+            File.WriteAllText(
+                Path.Combine(dir, "Storylet", "s.two.md"),
+                ContentPackFormat.WriteEntry(new ContentPackEntry(
+                    "Storylet", "s.two", "Global", "Two (updated)", "Description two", "- generated: test",
+                    PayloadOf("act.grind.bare"))));
+            var upgrade = await seeder.SeedAsync(dir);
+            Assert.Equal(new[] { "s.two" }, upgrade.Upgraded);
+            Assert.Equal(2, (await db.Catalog.GetCurrentAsync("Storylet", "s.two"))!.Version);
+
+            // The retired version 1 is now unreadable under the current validator - the shape a tightened schema leaves.
+            await using (var connection = db.OpenConnection())
+            {
+                await connection.OpenAsync();
+                await using var command = connection.CreateCommand();
+                command.CommandText = """
+                    UPDATE DramaCatalogEntries
+                    SET PayloadJson = '{"category":"LoadBearing","observability":"Observable","outcomeClass":"Nonsense"}'
+                    WHERE Kind = 'Storylet' AND EntryId = 's.two' AND Version = 1;
+                    """;
+                await command.ExecuteNonQueryAsync();
+            }
+
+            await seeder.SeedAsync(dir);
+
+            // The active row survives: the entry is still resolvable, which is what DRAMA-CFG-001 depends on.
+            var current = await db.Catalog.GetCurrentAsync("Storylet", "s.two");
+            Assert.NotNull(current);
+            Assert.Equal(DramaCatalogStatus.Active, current!.Status);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
     /// <summary>D-077: a payload from the shipped pack, so a fixture seeds something the engine can read back.</summary>
     private static string PayloadOf(string entryId)
     {

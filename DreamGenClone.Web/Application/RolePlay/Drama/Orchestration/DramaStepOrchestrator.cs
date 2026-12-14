@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text.Json;
 using DreamGenClone.Application.Abstractions;
@@ -25,9 +26,9 @@ using ChannelFormat = DreamGenClone.Domain.RolePlay.Drama.Rendering.ChannelForma
 namespace DreamGenClone.Web.Application.RolePlay.Drama.Orchestration;
 
 /// <summary>
-/// B-170 T-S2-39 / ARCHITECTURE-V2 section 7: the 13-stage step orchestrator. It runs stages 0-12 in order — advance the
+/// B-170 T-S2-39 / ARCHITECTURE-V2 section 7: the 13-stage step orchestrator. It runs stages 0-12 in order Ã¢â‚¬â€ advance the
 /// clock, drift and derive intentions, select, bind, intensify and build contracts, build views and prompts, render,
-/// verify and repair (RepairLoop), close, extract, reconcile, commit, project, and completion — and owns the atomic
+/// verify and repair (RepairLoop), close, extract, reconcile, commit, project, and completion Ã¢â‚¬â€ and owns the atomic
 /// commit boundary.
 /// <para>
 /// Atomicity: the step builds the full state delta in memory. Nothing is written until every deterministic layer and
@@ -70,6 +71,8 @@ public sealed partial class DramaStepOrchestrator
     private readonly IDramaStepProjector _projector;
     private readonly IRolePlayDebugEventSink _debugEvents;
     private readonly DramaProjectionPolicy _projectionPolicy;
+    private readonly DramaClosePolicy _closePolicy;
+    private readonly DreamGenClone.Application.RolePlay.IWardrobeLeanRuleRepository? _wardrobeLeanRules;
 
     public DramaStepOrchestrator(
         IDramaSessionStore sessions,
@@ -105,7 +108,9 @@ public sealed partial class DramaStepOrchestrator
         RepairLoop repairLoop,
         IDramaStepProjector projector,
         IRolePlayDebugEventSink debugEvents,
-        DramaProjectionPolicy projectionPolicy)
+        DramaProjectionPolicy projectionPolicy,
+        DreamGenClone.Application.RolePlay.IWardrobeLeanRuleRepository? wardrobeLeanRules = null,
+        DramaClosePolicy? closePolicy = null)
     {
         _sessions = sessions;
         _journal = journal;
@@ -117,6 +122,8 @@ public sealed partial class DramaStepOrchestrator
         _projector = projector;
         _debugEvents = debugEvents;
         _projectionPolicy = projectionPolicy;
+        _closePolicy = closePolicy ?? DramaClosePolicy.Default;
+        _wardrobeLeanRules = wardrobeLeanRules;
     }
 
     /// <summary>Plays one plain Continue step (the session service's entry point).</summary>
@@ -124,12 +131,52 @@ public sealed partial class DramaStepOrchestrator
         => PlayStepAsync(DramaStepRequest.Continue(sessionId), cancellationToken);
 
     /// <summary>
+    /// CONCURRENT PLAY GUARD (2026-12-11, session 9ca16636): two circuits (or a double-clicked Auto-Play) can both read the
+    /// same head and plan the same step index; the first insert then wins and the second hits
+    /// <c>UNIQUE constraint failed: DramaSteps.SessionId, DramaSteps.StepIndex</c>, which escaped the component and
+    /// killed the Blazor circuit ("An unhandled error has occurred. Reload"). One gate per session serializes the step:
+    /// the second call waits, then reads the advanced head and plays the NEXT step instead of duplicating the first.
+    /// </summary>
+    private static readonly ConcurrentDictionary<string, SemaphoreSlim> SessionStepGates = new(StringComparer.Ordinal);
+
+    /// <summary>The per-session step lock; the play and both retries go through it.</summary>
+    private static async Task<T> WithSessionStepGateAsync<T>(
+        string sessionId,
+        Func<Task<T>> work,
+        CancellationToken cancellationToken)
+    {
+        var gate = SessionStepGates.GetOrAdd(sessionId, static _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await work().ConfigureAwait(false);
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    /// <summary>
     /// Plays one step with an explicit input (operator positions and/or a picked storylet). The session must be
     /// <c>Ready</c> or <c>Running</c>, its genesis seed accepted, and its projection caught up.
     /// </summary>
-    public async Task<DramaStepResult> PlayStepAsync(
+    public Task<DramaStepResult> PlayStepAsync(
         DramaStepRequest request,
         CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentException.ThrowIfNullOrWhiteSpace(request.SessionId);
+
+        return WithSessionStepGateAsync(
+            request.SessionId,
+            () => PlayStepCoreAsync(request, cancellationToken),
+            cancellationToken);
+    }
+
+    private async Task<DramaStepResult> PlayStepCoreAsync(
+        DramaStepRequest request,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.SessionId);
@@ -244,7 +291,19 @@ public sealed partial class DramaStepOrchestrator
     /// Plays steps until the session is <c>Completed</c>, a step fails, or <c>EngineSettings.autoPlay.maxSteps</c> is
     /// reached. A failing step is reported, not swallowed (T-S2-58: the failure shows its code).
     /// </summary>
-    public async Task<DramaAutoPlayResult> PlayToEndAsync(string sessionId, CancellationToken cancellationToken = default)
+    public Task<DramaAutoPlayResult> PlayToEndAsync(string sessionId, CancellationToken cancellationToken = default)
+        => PlayToEndAsync(sessionId, agentDirected: false, cancellationToken);
+
+    /// <summary>
+    /// D-175 (2026-12-04, operator: "the manager setting is NOT on"): the APP's auto-play. The encounter manager /
+    /// director (D-168) runs only when <see cref="DramaStepRequest.AgentDirected"/> is set on the step request, so the
+    /// app's auto-play sets it on every step. The engine's plain overload above stays off, keeping the harness's plain
+    /// determinism unchanged.
+    /// </summary>
+    public async Task<DramaAutoPlayResult> PlayToEndAsync(
+        string sessionId,
+        bool agentDirected,
+        CancellationToken cancellationToken = default)
     {
         var session = await RequireSessionAsync(sessionId, cancellationToken);
         if (session.Status == DramaSessionStatus.Completed)
@@ -262,7 +321,7 @@ public sealed partial class DramaStepOrchestrator
                 + $"{catalog.Engine.AutoPlay.MaxSteps} must be at least 1.");
         }
 
-        return await PlayLoopAsync(sessionId, catalog.Engine.AutoPlay.MaxSteps, cancellationToken);
+        return await PlayLoopAsync(sessionId, catalog.Engine.AutoPlay.MaxSteps, agentDirected, cancellationToken);
     }
 
     /// <summary>Plays at most <paramref name="maxSteps"/> steps (the harness and the first-run test use this form).</summary>
@@ -276,19 +335,25 @@ public sealed partial class DramaStepOrchestrator
             throw new ArgumentOutOfRangeException(nameof(maxSteps), maxSteps, "The auto-play step limit must be at least 1.");
         }
 
-        return await PlayLoopAsync(sessionId, maxSteps, cancellationToken);
+        return await PlayLoopAsync(sessionId, maxSteps, agentDirected: false, cancellationToken);
     }
 
-    private Task<DramaAutoPlayResult> PlayLoopAsync(string sessionId, int maxSteps, CancellationToken cancellationToken)
+    private Task<DramaAutoPlayResult> PlayLoopAsync(
+        string sessionId,
+        int maxSteps,
+        bool agentDirected,
+        CancellationToken cancellationToken)
         => DramaAutoPlay.RunAsync(
-            token => PlayStepAsync(sessionId, token),
+            token => PlayStepAsync(
+                DramaStepRequest.Continue(sessionId, granularity: null, agentDirected: agentDirected),
+                token),
             maxSteps,
             cancellationToken);
 
     /// <summary>
     /// ENDINGS ARE OFFERED, NOT FORCED (operator request 2026-11-22): the explicit operator action that TAKES the ending
     /// that is available now. The closing storylet is re-evaluated over the current reached basins, with the existing
-    /// preference rule, at the moment this runs — not at the moment the offer was first recorded — and the chosen
+    /// preference rule, at the moment this runs Ã¢â‚¬â€ not at the moment the offer was first recorded Ã¢â‚¬â€ and the chosen
     /// closing plays as one committed <c>Closing</c> step that makes the session <c>Completed</c>. A terminal basin
     /// never does this on its own; the span end still forces the closing.
     /// </summary>
@@ -344,7 +409,7 @@ public sealed partial class DramaStepOrchestrator
     /// ENDINGS ARE OFFERED, NOT FORCED: the single definition of "the session's completion record was cleared by a
     /// resume". It is the explicit <see cref="DramaSessionRecord.CompletionCleared"/> flag (set by
     /// <see cref="ResumeAsync"/>, reset by the next committed step) so a journal whose header record is null beside a
-    /// head completion — every test fixture, for one — is never mistaken for a resume.
+    /// head completion Ã¢â‚¬â€ every test fixture, for one Ã¢â‚¬â€ is never mistaken for a resume.
     /// </summary>
     private static bool CompletionWasCleared(DramaSessionRecord session)
         => session.CompletionCleared;
@@ -378,7 +443,7 @@ public sealed partial class DramaStepOrchestrator
         }
 
         var unnamed = CompletionCheck.TryScheduleUnnamedClosing(
-            state.Arcs,
+            [],
             catalog.Recognizers,
             catalog.Storylets);
         if (unnamed?.ClosingStoryletId is not null)
@@ -440,6 +505,10 @@ public sealed partial class DramaStepOrchestrator
         // STEP 10: the declared night skip this beat's advance applied (0 unless the previous beat was the pack's bedtime
         // beat in a multi-day span). A closing step is an epilogue and advances nothing, so it skips nothing.
         var nightSkip = 0;
+        // D-298 (2026-12-09): the declared skip to a deferred appointment. It is 0 until the social window has had its
+        // beats; then the advance jumps the clock to the appointment minute and the drift runs over the whole passage.
+        var deferredSkip = 0;
+        var deferredAtMinute = 0;
         // TIME-SYSTEM-DESIGN section 4.1 (D-006, Phase A): the band this beat's elapsed was chosen inside and the source
         // that chose it. Recorded with the plan so "why did the clock move 36 minutes" is journaled, not inferred. Phase A
         // records the existing mechanism unchanged (a uniform draw inside the played storylet's duration+gap); Phase B
@@ -461,7 +530,7 @@ public sealed partial class DramaStepOrchestrator
             var advanceDuration = opening && committedSteps.Count == 0
                 ? (Scene: catalog.Prologue.Storylet.Payload.Duration, Gap: catalog.Prologue.Storylet.Payload.Gap)
                 : ResolveAdvanceDuration(committedSteps, catalog, granularity);
-            // STEP 10 (TIME-AND-OCCASIONS §3.1): a multi-day span's day boundary. If the previous committed beat ended the
+            // STEP 10 (TIME-AND-OCCASIONS Ã‚Â§3.1): a multi-day span's day boundary. If the previous committed beat ended the
             // night (the pack's `world.bedtime` beat), the night PASSES as a declared skip on this beat's advance: the plan
             // then carries the whole night in clockStart..clockEnd, drift applies for it (a night's sleep is a night of
             // drift), and the commit sees the day boundary crossed and journals the close and the open. A single-night
@@ -484,8 +553,25 @@ public sealed partial class DramaStepOrchestrator
 
             journal.Draws.Add(advance.Draw);
             clockEnd = advance.ClockEnd.Minute;
-            journal.ClockEnd = clockEnd;
             timeSource = nightSkip > 0 ? TimeSource.Skip : TimeSource.Draw;
+
+            // D-298 (2026-12-09): THE DEFERRED APPOINTMENT'S DECLARED SKIP. The phase holds the approach while the clock
+            // is before the appointment minute; after the social window (three beats) the next advance jumps to the
+            // minute instead of ticking more 10-15 minute slots. The elapsed is the whole passage, so the drift applies
+            // over it (a skipped hour is an hour of drift), and the night board prints it as a skip.
+            var advanceContext = SceneSelectionContext.For(
+                head.Facts,
+                head.Agents.Values.ToList(),
+                journal.StepIndex);
+            if (advanceContext is { Phase: EncounterPhase.Deferred } deferredContext
+                && journal.StepIndex - deferredContext.DeferredSinceStep >= 3
+                && deferredContext.DeferredAtMinute - clockEnd > 15)
+            {
+                deferredSkip = deferredContext.DeferredAtMinute - clockEnd;
+                deferredAtMinute = deferredContext.DeferredAtMinute;
+            }
+
+            journal.ClockEnd = clockEnd;
 
             await _debugEvents.WriteAsync(
                 DramaDebugEvents.WorldAdvancedEvent(
@@ -499,13 +585,13 @@ public sealed partial class DramaStepOrchestrator
         }
 
         // THE PARTY AS CONCURRENT ARENAS (2026-11-23): what the scenario's timetable has open at this beat's clock. ONE
-        // read, used by three consumers — the selector (the interest bias), the plan (the per-beat "arenas live"
+        // read, used by three consumers Ã¢â‚¬â€ the selector (the interest bias), the plan (the per-beat "arenas live"
         // journal) and the commit (the room pass). The arenas never gate a candidate and never order the beats: several
         // are live at once and which one the night plays is the chooser's decision.
         var arenaMinuteOfDay = ArenaSchedule.MinuteOfDay(catalog.Timeframe, clockEnd);
         var liveArenas = ArenaSchedule.LiveAt(catalog.Setup.Activities, arenaMinuteOfDay);
 
-        // --- Stage 0b: THE CHOOSER (STEP 11, TIME-AND-OCCASIONS §3.4-3.6). ---
+        // --- Stage 0b: THE CHOOSER (STEP 11, TIME-AND-OCCASIONS Ã‚Â§3.4-3.6). ---
         // What happens to the activity the timetable is due to run: play it with real beats, pass it in a sentence (the
         // clock jumps to its end), skip it (it does not happen), or deviate (play it where its people actually are). The
         // verdict is a four-term score against two thresholds, journaled in full on the plan; it is not a second director
@@ -514,7 +600,7 @@ public sealed partial class DramaStepOrchestrator
         ArenaChoice? arenaChoice = null;
         // THE CHOOSER'S EXPLICIT NO-DECISION RECORD (2026-11-24): every ordinary beat carries either a verdict or the
         // named reason there is none (no schedule / no arena open / nothing left to decide). Before this, a null
-        // arenaChoice was silent — the operator's page and a replay could not tell the three cases apart, and a beat with
+        // arenaChoice was silent Ã¢â‚¬â€ the operator's page and a replay could not tell the three cases apart, and a beat with
         // no verdict looked like an engine that never ran the chooser.
         ArenaGap? arenaGap = null;
         var montage = false;
@@ -603,13 +689,25 @@ public sealed partial class DramaStepOrchestrator
             advanceBandMax = clockEnd - clockStart;
         }
 
+        // D-298 (2026-12-09): the deferred appointment wins the clock over any activity montage on the same beat. The
+        // social window's activity may pass, but the night still arrives at the appointment minute, and the recorded
+        // source says the jump was the appointment's skip.
+        if (deferredAtMinute > 0)
+        {
+            clockEnd = deferredAtMinute;
+            timeSource = TimeSource.Skip;
+            advanceBandMin = clockEnd - clockStart;
+            advanceBandMax = clockEnd - clockStart;
+            journal.ClockEnd = clockEnd;
+        }
+
         var beatTime = new BeatTime(
             clockEnd - clockStart,
             advanceBandMin,
             advanceBandMax,
             timeSource,
             null,
-            nightSkip);
+            nightSkip + deferredSkip);
 
         // --- Stage 1: drift, then derived intentions from each agent's own state. ---
         journal.Stage = "drift";
@@ -638,7 +736,6 @@ public sealed partial class DramaStepOrchestrator
             new StateDelta(drift.DimensionUpdates, [], [], [], [], []),
             head.StepIndex,
             clockEnd,
-            advancedState.Arcs,
             advancedState.Completion,
             []);
 
@@ -687,6 +784,9 @@ public sealed partial class DramaStepOrchestrator
         string sceneLocation;
         // THE ENCOUNTER ENDS ON THE FINISH (2026-11-29): true when this beat is the one that must end the encounter.
         var finishPending = false;
+        // D-368 (2026-12-14): the open encounter's single resolved frame. Selection and the brief both consume it; the
+        // selected beat's own place stays a separate thing. Null for the prologue/montage/closing (no selector context).
+        SceneSelectionContext? sceneContext = null;
         IReadOnlyList<string> arrivedAgentIds = [];
         // S2: the storylets the selector ADMITTED for this beat. The scene brief reads its allowed set from them and never
         // re-evaluates willingness (SCENE-FRAMING A.2); the prologue admits nothing, because it is scheduled, not drawn.
@@ -701,13 +801,16 @@ public sealed partial class DramaStepOrchestrator
         // THE ACT CHAIN (2026-11-29, operator request): the selection half of the per-beat diagnostic; the commit half is
         // added after the commit, where the rung's verdict and the encounter's number are known.
         EligibilityReport? actChainSelection = null;
+        // D-223 (2026-12-07): the encounter identity of THIS beat, captured where the selection context is built and
+        // recorded on the plan. Null for the prologue/montage, which no round reads.
+        EncounterIdentity? encounterIdentity = null;
         // 2026-11-21: the affair's ambient place ranking (the husband's presence, the window and the traffic). It is
         // computed in the selected-beat branch; the prologue never relocates, so its default ranks owners only.
         var affairAmbient = AffairContext.None;
         if (montage)
         {
             // STEP 11, a PASSED activity: no storylet is selected (nothing was drawn), so the beat commits under the
-            // engine's montage storylet — no roles, no checks, no effects — in the place the timetable named. The plan
+            // engine's montage storylet Ã¢â‚¬â€ no roles, no checks, no effects Ã¢â‚¬â€ in the place the timetable named. The plan
             // records the chooser's card, and the commit stage writes the fragment's one or two facts.
             storylet = ArenaMontage.Storylet();
             bindings = new SortedDictionary<string, string>(StringComparer.Ordinal);
@@ -778,11 +881,42 @@ public sealed partial class DramaStepOrchestrator
             {
                 candidates = IncludePickedClosing(catalog, candidates, picked);
             }
-            var sceneContext = SceneBudget(SceneSelectionContextFor(driftState, journal.StepIndex), driftState, catalog);
+            sceneContext = SceneBudget(
+                SceneSelectionContextFor(driftState, journal.StepIndex), driftState, catalog, committedSteps);
+            encounterIdentity = sceneContext?.Encounter;
             finishPending = sceneContext?.FinishPending == true;
             var affairAmbientLocal = AffairAmbientFor(catalog, driftState, driftCel);
             affairAmbient = affairAmbientLocal;
-            var selection = StoryletSelector.Select(new SelectionRequest(
+            // D-168/D-194: the round and the display window are computed before the request so the selector's theme
+            // reservation can honour the same "one entry display per encounter" rule the director's policy uses.
+            var roundActed = RoundActedAgents(committedSteps, sceneContext?.Encounter ?? EncounterIdentity.None);
+            var displayConsumedFamilies = DisplayConsumedThisEncounter(driftState.Facts, agents);
+            // D-315 (2026-12-11), narrowed by D-316/P5 (operator: "no fluff"): the S4 watcher pass writes
+            // `watch-response` on the step the concealed watcher witnessed the act. Only a world-changing response
+            // (`join`/`confront`) reserves the next beat; `watch`/`pretend` are his reaction and the act already carries
+            // it. The value is read only from the step immediately before this one.
+            var watchResponse = (string?)null;
+            foreach (var fact in driftState.Facts)
+            {
+                if (!string.Equals(fact.FactTypeId, WatcherPass.ResponseFactType, StringComparison.Ordinal)
+                    || fact.StepIndex != journal.StepIndex - 1)
+                {
+                    continue;
+                }
+
+                if (fact.Args.TryGetValue("response", out var value) && value is string response)
+                {
+                    watchResponse = response;
+                }
+            }
+
+            // D-316 option A+B (2026-12-11, session 9ca16636): the pair slipped away unnoticed on the previous step. The
+            // watcher's catch-up reserves the next beat, because the designed order (take while together, then follow)
+            // can never start after a slip and the pair's next act would otherwise play in a room he never reaches.
+            var watcherTrailPending = driftState.Facts.Any(fact =>
+                string.Equals(fact.FactTypeId, "slipped-away", StringComparison.Ordinal)
+                && fact.StepIndex == journal.StepIndex - 1);
+            var selectionRequest = new SelectionRequest(
                 candidates,
                 agents,
                 intentions,
@@ -800,31 +934,41 @@ public sealed partial class DramaStepOrchestrator
                 NextIndex(driftState, StoryletSelector.SelectStream),
                 NextIndex(driftState, StoryletSelector.TiebreakStream),
                 catalog.Setup.Locations,
-                // D-142 spec v2 §4/§5: the open scene with its kind's act budget attached, so the selector can promote the
+                // D-142 spec v2 Ã‚Â§4/Ã‚Â§5: the open scene with its kind's act budget attached, so the selector can promote the
                 // matching finish on a budget-spent beat. The kind is derived from the committed facts and the place the
-                // pair are IN (not from a beat not yet selected) — the budget belongs to the scene they are already in.
+                // pair are IN (not from a beat not yet selected) Ã¢â‚¬â€ the budget belongs to the scene they are already in.
                 sceneContext,
                 affairAmbient,
                 // THEMES-IGNITE: the live slots and cooldown heads are read from the committed facts, exactly as the
                 // headless run reads them. THEME-ARC adds the committed arcs (the family gate and the arc-paced release).
                 // LIVENESS adds the dud deadline (read from the facts and the beat index) and the running theme counters,
                 // which continue from the previous beat's journaled report because a refusal writes no fact.
-                ThemeIgnition.Read(driftState.Facts, journal.StepIndex, driftState.Arcs) with
+                ThemeIgnition.Read(driftState.Facts, journal.StepIndex, []) with
                 {
                     Counters = ReadPreviousThemeCounters(committedSteps),
                 },
-                driftState.Arcs,
                 threadState,
                 // THE PARTY AS CONCURRENT ARENAS: the live timetable. A beat staged in a live arena whose expected roles
-                // are there (or arrive with it) keeps 1 + 0.5*draw times its interest — the existing term, scaled.
+                // are there (or arrive with it) keeps 1 + 0.5*draw times its interest Ã¢â‚¬â€ the existing term, scaled.
                 liveArenas,
                 // D-048/D-049: the run of act kinds and bound roles the last beats made, so the alternation cap and the
                 // husband rotation can see a run at all.
                 BuildRecentBeats(committedSteps, catalog),
                 // FINISH-LOCATIONS IS THE FINISH (2026-11-30): the move catalog, so the ending beat is offered only when a
                 // move is permitted in this state (her limits, the act family, his intensity).
-                FinishMoves: catalog.FinishMoves));
+                catalog.FinishMoves,
+                // D-180: the manager-first cast condition Ã¢â‚¬â€ every encounter role keeps a candidate even inside a
+                // theme's reservation window, so the theme reserves the act slot, not the cast.
+                RequiredCastRoles: [DramaRoleNames.Wife, DramaRoleNames.Husband, DramaRoleNames.Other],
+                DisplayConsumedFamilies: displayConsumedFamilies,
+                WatchResponse: watchResponse,
+                WatcherTrailPending: watcherTrailPending);
+            // D-168: one reaction per round; D-012: the display is the encounter's entry, not the loop.
+            var selection = request.AgentDirected
+                ? AgentDirectedSelection(selectionRequest, agents, catalog, roundActed, displayConsumedFamilies)
+                : StoryletSelector.Select(selectionRequest);
 
+            journal.AgentDirection = selection.AgentDirection;
             journal.Draws.AddRange(selection.Draws);
             journal.EligibilityJson = Serialize(selection.Report);
             actChainSelection = selection.Report;
@@ -875,12 +1019,15 @@ public sealed partial class DramaStepOrchestrator
             // THE ENCOUNTER ENDS ON THE FINISH (2026-11-29, operator): a reserved finish beat happens WHERE THEY ARE. The
             // place is the one the pair already share, so "the finish was not eligible because they are not in the same
             // room any more" cannot happen for a beat the engine has committed to ending the scene.
-            if (finishPending
-                && WifeAgentId(driftState) is { } reservedWife
-                && driftState.Agents.TryGetValue(reservedWife, out var reservedRuntime)
-                && reservedRuntime.LocationId is { } reservedPlace)
+            //
+            // 2026-12-10 (session 6b17084d step 8): the override belongs to the FINISH beat, not to every beat selected
+            // after the budget is spent. A world beat (`world.misses-the-couple`, bound to a background guest in the
+            // living room) was drawn while the finish was pending but had no permitted move; the override moved the
+            // world beat to the wife's game room, so the bound guest was not at the scene and the render refused with
+            // DRAMA-CFG-002. A non-finish beat keeps the place selection resolved for it.
+            if (FinishBeatSceneLocation(storylet, finishPending, driftState) is { } finishPlace)
             {
-                sceneLocation = reservedPlace;
+                sceneLocation = finishPlace;
             }
             arrivedAgentIds = selection.ArrivedAgentIds;
             ignition = selection.Ignition;
@@ -891,7 +1038,24 @@ public sealed partial class DramaStepOrchestrator
 
             sceneCondition = selection.SceneCondition;
 
-            // D-142 spec v2 §10.10: the budget's decision, journaled per beat, so "did the promotion fire, and was the
+            // D-130 DESTINATION GATE (2026-12-03, session 25fb64b0 step 16): a scene-transforming theme's condition
+            // that demands a witness ("Someone else is in the room, close enough to turn and see") is evaluated against
+            // the state BEFORE the beat, but the beat may relocate the pair away from him (the under-the-table theme
+            // ignited while all three were together, then the act moved them to a private room). If the witness is not
+            // at the beat's DESTINATION, the condition is false in the rendered scene: drop the condition AND do not
+            // ignite the theme on this beat (no `theme-ignited` effect, so no slot is spent on an impossible scene).
+            if (sceneCondition is not null
+                && !WitnessInScene(driftState, sceneLocation, WifeAgentId(driftState), FirstOtherAgentId(driftState)))
+            {
+                sceneCondition = null;
+                ignitionEffects = [];
+                if (ignition is not null)
+                {
+                    ignition = ignition with { SceneCondition = null };
+                }
+            }
+
+            // D-142 spec v2 Ã‚Â§10.10: the budget's decision, journaled per beat, so "did the promotion fire, and was the
             // finish exempted from the reservation" is a record rather than an inference. It is Information, never a
             // failure: a budget-spent beat with no eligible finish is the normal brief that closes with the return.
             if (selection.Budget is { } selectionBudget)
@@ -904,7 +1068,7 @@ public sealed partial class DramaStepOrchestrator
         }
 
         // LIVENESS (2026-11-23): a CLOSING step is scheduled, not drawn, so it runs no spark test and its plan carried no
-        // ignition report — which meant a live theme whose dud deadline fell on the night's last beat was never released
+        // ignition report Ã¢â‚¬â€ which meant a live theme whose dud deadline fell on the night's last beat was never released
         // and never journaled (measured: the collection theme ignited on beat 48 of a 54-beat night and the 54th beat was
         // the closing, so neither an act, a dud nor a decay was ever recorded). The release is a STATE read, not a draw,
         // so the closing beat reads and journals it exactly as a drawn beat would.
@@ -914,7 +1078,7 @@ public sealed partial class DramaStepOrchestrator
         // nothing is due, so ordinary no-report beats keep their shape.
         if (ignition is null)
         {
-            ignition = ThemeIgnition.ReleaseReport(driftState.Facts, journal.StepIndex, driftState.Arcs);
+            ignition = ThemeIgnition.ReleaseReport(driftState.Facts, journal.StepIndex, []);
         }
 
         // --- Stage 3: bind (the selector's binding is validated against the cast and the session's controls). ---
@@ -946,14 +1110,27 @@ public sealed partial class DramaStepOrchestrator
             ? SceneThread.Effects(threadState, storylet, bindings, checks.Checks)
             : [];
 
+        // D-316 W6b (operator 2026-12-11: "they should not be moving, the wife and other actors â€¦ it should not â€¦
+        // try to move them to be private area"): AN ACT NEVER MOVES THE PAIR. The act is the encounter's continuation,
+        // and the pair are already where they are; the one content row that declares `private-room` is the world beat
+        // `world.commit.a-private-room`, and every act row declares the weaker `private-if-needed`, which still walked
+        // them garden -> den -> garden mid-encounter in 52b3225c while the same contract said "not a cut back to the
+        // party and not a restart of the moment". Safe because every act already gates on the place being private
+        // enough, covered or slipped away before it can be selected, so leaving the walk out cannot put an act anywhere
+        // its own gates rejected.
+        // It is a GENERAL rule: nothing here reads the watcher. The pair stay because an act does not move them, not
+        // because an observer is present.
+        var actNeverRelocates = StoryletRelocations.IsActThatNeverMoves(storylet.Payload);
+        var refusalHolds = storylet.Payload.Relocation is not null
+            && (CrossedAndRefused(storylet.Payload, checks.Checks) || actNeverRelocates);
+
         // --- The walk is the CONSEQUENCE of the escalation (iteration 6, ARCHITECTURE-V2 section 16.1 rule 3). ---
         // A storylet that declares a relocation takes the pair somewhere private because the moment landed. When a
         // crossing check decided that it did NOT land, the pair do not leave the party: the recorded scene stays where
         // they are and nobody is recorded as arrived, so the contract cannot demand a walk the refused branch forbids
         // (the measured DRAMA-EXT-001 shape: "her lips came to his" AND "Becky leaves where this beat started", both on
         // the same pass). The refusal is the beat's content; the chain still advances through intimacy-attempt.
-        if (storylet.Payload.Relocation is not null
-            && CrossedAndRefused(storylet.Payload, checks.Checks))
+        if (refusalHolds)
         {
             sceneLocation = ScenePlacement.TryResolve(
                 storylet.Payload,
@@ -966,18 +1143,18 @@ public sealed partial class DramaStepOrchestrator
             arrivedAgentIds = [];
         }
 
-        var relocationApplied = ScenePlacement.RelocationApplied(
-            storylet.Payload,
-            bindings,
-            driftState.Agents.Values,
-            DreamGenClone.Domain.RolePlay.Drama.World.LocationMap.From(catalog.Setup.Locations),
-            sceneLocation,
-            allowRelocation: !(storylet.Payload.Relocation is not null
-                && CrossedAndRefused(storylet.Payload, checks.Checks)),
-            affair: AffairPlacement.ForBeat(affairAmbient, bindings))
-            // THE PARTY AS CONCURRENT ARENAS (2026-11-23): an ARENA beat takes its bound roles to the arena's place, so
-            // the contract stages the walk to that place by name exactly as it does for a relocation.
-            || ScenePlacement.ArenaArrival(storylet.Payload, sceneLocation);
+        var relocationApplied = !actNeverRelocates
+            && (ScenePlacement.RelocationApplied(
+                storylet.Payload,
+                bindings,
+                driftState.Agents.Values,
+                DreamGenClone.Domain.RolePlay.Drama.World.LocationMap.From(catalog.Setup.Locations),
+                sceneLocation,
+                allowRelocation: !refusalHolds,
+                affair: AffairPlacement.ForBeat(affairAmbient, bindings))
+                // THE PARTY AS CONCURRENT ARENAS (2026-11-23): an ARENA beat takes its bound roles to the arena's place, so
+                // the contract stages the walk to that place by name exactly as it does for a relocation.
+                || ScenePlacement.ArenaArrival(storylet.Payload, sceneLocation));
 
         var intensity = IntensityExecutor.Resolve(
             catalog.Timeframe,
@@ -1012,6 +1189,27 @@ public sealed partial class DramaStepOrchestrator
         // The recorded place's authored label, for the contract's relocation clause (a beat that takes the pair
         // somewhere private stages the walk to that place by name; ARCHITECTURE-V2 section 16.1 rule 3).
         var sceneLocationLabel = SceneLocationLabelOf(catalog.Setup.Locations, sceneLocation);
+
+        // D-135 section 3.6 (operator ruling A3): the engine re-dresses at the two declared discontinuities Ã¢â‚¬â€ the night
+        // skip and arrival at a place whose authored garment hints the worn set does not match. The facts are
+        // engine-declared (journaled with this step) and the prompts read the state that includes them, so no swap is
+        // ever silent; the scene prompt is additionally told to acknowledge it in one clause.
+        var reDressFacts = await BuildReDressFactsAsync(
+            catalog,
+            driftState,
+            sceneLocation,
+            sceneLocationLabel,
+            nightSkip > 0,
+            session.SeedValue,
+            factIds,
+            cancellationToken);
+        var wardrobeState = reDressFacts.Count > 0
+            ? driftState with { Facts = [.. driftState.Facts, .. reDressFacts] }
+            : driftState;
+        var wardrobeAcknowledgement = reDressFacts.Count > 0
+            ? $"The wardrobe changed since the last beat: everyone present is now dressed for {sceneLocationLabel}. "
+              + "Show the new state of dress in one clause before the beat continues."
+            : null;
         // 2026-11-21: where the most recent encounter actually happened, for a confession beat's grounding clause.
         var encounterPlace = ConfessionGrounding.LatestEncounter(driftState.Facts, catalog.Setup.Locations);
 
@@ -1027,13 +1225,16 @@ public sealed partial class DramaStepOrchestrator
             .TryScore(sceneLocation, AffairPlacement.ForBeat(affairAmbient, bindings));
         var maritalRoomRisk = maritalRoomScore is not null && maritalRoomScore.MaritalRisk;
 
-        // D-142 (spec v2 §1/§2): THE SCENE KIND, re-derived EVERY BEAT from journal facts — never cached, never once per
+        // D-142 (spec v2 Ã‚Â§1/Ã‚Â§2): THE SCENE KIND, re-derived EVERY BEAT from journal facts Ã¢â‚¬â€ never cached, never once per
         // scene. The four readings are the spec's own table: the pair's cover, the recorded slip-away the return has not
         // superseded, the authored place's privacy, who else is in the room.
         var sceneSituation = ActSituationDerivation.Resolve(
             catalog.ActSituations,
             SceneSituationFacts(driftState, catalog, sceneLocation, presenceForBrief));
 
+        // D-368 (2026-12-14, session 668beaf9 steps 15-16): the world beat's own place drives this frame's prose and
+        // situation, but the OPEN ENCOUNTER's budget comes from the one `SceneBudget` frame the selector used. This is
+        // the same sceneContext computed before selection, so the brief and the selector cannot disagree.
         var sceneBrief = BuildSceneBrief(
             catalog,
             driftState,
@@ -1050,15 +1251,16 @@ public sealed partial class DramaStepOrchestrator
             maritalRoomRisk,
             sceneCondition,
             sceneSituation,
-            clockStart);
+            clockStart,
+            encounter: sceneContext);
 
-        // D-142 (spec v2 §9): THE ACT RECORD is written at the COMMIT, not here (see stage 10), because it follows the
+        // D-142 (spec v2 Ã‚Â§9): THE ACT RECORD is written at the COMMIT, not here (see stage 10), because it follows the
         // RUNG: an act's `intimacy-step` is withheld when the prose did not earn it (D-122 change 4), and a record written
         // from the plan would claim an act is open that the state does not have (measured on night 75af4199: an
         // `act-in-progress` carrying scene 0 on a beat with no rung, and the next beat told to continue an act that had
         // never opened a scene).
 
-        // D-142 spec v2 §3/§8: the act the scene has open, for the contract's suppression rule. It is read from the SAME
+        // D-142 spec v2 Ã‚Â§3/Ã‚Â§8: the act the scene has open, for the contract's suppression rule. It is read from the SAME
         // committed facts the effect above read, so the clause the writer gets and the record the commit writes cannot
         // disagree about which act is open. The pair is the career's, not this beat's: the record is keyed on the two
         // people it belongs to, and a beat that binds neither simply has no act beat to suppress.
@@ -1068,21 +1270,113 @@ public sealed partial class DramaStepOrchestrator
             ? ActContinuity.Open(driftState.Facts, contractWife, contractOther)
             : null;
 
-        // B10 (2026-11-28, session 4b579265): THE HAND-OFF. If the previous beat stated an intention and this beat cannot bind
-        // the person it names, the page must show the intention being abandoned - a thread that simply stops reads as an error
-        // rather than as a choice. Selection already journals the refusal (intention:due); this is the clause that makes the
-        // page say it.
-        var intentionTarget = StatedIntention.Target(driftCel, journal.StepIndex);
-        if (intentionTarget is not null && !BindingsInclude(bindings, intentionTarget))
+        // D-161 Ã‚Â§6 B3/B4 (2026-12-02): OPEN COMMITMENTS. A promise with a future time stays owed until it is settled Ã¢â‚¬â€
+        // the 2 a.m. appointment of prose session 9373e52d was loaded in step 5 and never mentioned again. At most
+        // commitments.maxSurfaced reach one beat, ranked by the authored importance order then by time; each one gets
+        // exactly one this-moment clause, and a promise whose hour passed while the pair were apart is settled `lapsed`
+        // by the engine so the NEXT beats cannot raise it again. Kept / kept-early / broken / superseded are reported by
+        // the extraction (the page shows them) and close the commitment through the same fact.
+        var commitmentSettings = catalog.Engine.Commitments
+            ?? throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                "Kind='EngineSettings' field 'commitments': required for a Drama step; the promise ledger has no default policy.");
+
+        var boundAgents = new HashSet<string>(bindings.Values, StringComparer.Ordinal);
+        var commitmentClauses = new List<string>();
+        var commitmentEffects = new List<string>();
+        foreach (var owed in OpenCommitments.Rank(OpenCommitments.For(driftCel, commitmentSettings), commitmentSettings))
         {
-            var name = driftState.Agents.TryGetValue(intentionTarget, out var declarer) ? declarer.DisplayName : intentionTarget;
+            if (commitmentClauses.Count >= commitmentSettings.MaxSurfaced)
+            {
+                break;
+            }
+
+            // Only the person who owes the promise can keep it or notice that it passed.
+            if (!boundAgents.Contains(owed.AgentId))
+            {
+                continue;
+            }
+
+            // D-161 follow-up (2026-12-11, session 52b3225c step 24): the clause belongs to the PROMISER's page. A beat
+            // that binds the promiser but does not render him - `watch.pretend`, `conceal.watcher.*`, the watcher-only
+            // responses - cannot keep or mention his promise, and the clause was landing on the watcher's scene instead
+            // (the step failed "The appointment is still coming: Dean promised Becky..." with the watcher on the page).
+            // Surface it only when the promiser is a rendering role in this beat.
+            var promiserRenders = storylet.Payload.Roles.Any(role => role.Renders
+                && bindings.TryGetValue(role.Name, out var bound)
+                && string.Equals(bound, owed.AgentId, StringComparison.Ordinal));
+            if (!promiserRenders)
+            {
+                continue;
+            }
+
+            var name = driftState.Agents.TryGetValue(owed.AgentId, out var promiser)
+                ? promiser.DisplayName
+                : owed.AgentId;
+            var aimedAt = owed.AimedAtAgentId is not null
+                && driftState.Agents.TryGetValue(owed.AimedAtAgentId, out var promised)
+                    ? promised.DisplayName
+                    : null;
+            var together = owed.AimedAtAgentId is null || boundAgents.Contains(owed.AimedAtAgentId);
+
+            if (driftCel.ClockMinute >= owed.DueMinute + commitmentSettings.GraceMinutes && !together)
+            {
+                commitmentClauses.Add(
+                    $"The {owed.Horizon} appointment {name} kept was due and has come and gone without the pair "
+                    + $"ever being alone for it. In this beat {name} notices that it did - a thought, a look at the clock, "
+                    + "a word - so the missed appointment is acknowledged on the page, not dropped.");
+                commitmentEffects.Add(Settlement(owed, "lapsed"));
+            }
+            else if (driftCel.ClockMinute >= owed.DueMinute)
+            {
+                commitmentClauses.Add(
+                    $"The appointment is due now: {name} promised {aimedAt ?? "them"} - \"{owed.What}\". In this "
+                    + $"beat {name} either keeps it, or breaks it and the break is on the page.");
+            }
+            else if (together)
+            {
+                commitmentClauses.Add(
+                    $"The appointment is still coming: {name} promised {aimedAt ?? "them"} - \"{owed.What}\". "
+                    + $"{name} may not be able to wait; if the beat takes it early, say plainly what the standing "
+                    + "appointment now is.");
+            }
+        }
+
+        if (commitmentClauses.Count > 0 || commitmentEffects.Count > 0)
+        {
             storylet = storylet with
             {
                 Payload = storylet.Payload with
                 {
                     Contract = storylet.Payload.Contract with
                     {
-                        MustInclude = [.. storylet.Payload.Contract.MustInclude, StatedIntention.AbandonClause(name)],
+                        MustInclude = [.. storylet.Payload.Contract.MustInclude, .. commitmentClauses],
+                    },
+                    Effects = [.. storylet.Payload.Effects, .. commitmentEffects],
+                },
+            };
+        }
+
+        // B10 (2026-11-28, session 4b579265) / D-161 T0.3 (2026-12-02): THE HAND-OFF.
+        // A live stated intention is owed
+        // by this beat, and the beat addresses it only when it binds every agent the promise names - the declarer and the
+        // person it was given to. Binding the declarer alone is what let step 10 of session 9373e52d walk past "I'll be
+        // right behind you" without a word: selection already journals the refusal (intention:due), and this is the
+        // clause that makes the page say it - keeping it, or marking the break as a decision.
+        var commitment = StatedIntention.Live(driftCel, journal.StepIndex);
+        if (commitment is not null && !StatedIntention.Addresses(commitment, bindings.Values))
+        {
+            var name = driftState.Agents.TryGetValue(commitment.AgentId, out var declarer) ? declarer.DisplayName : commitment.AgentId;
+            var aimedAt = commitment.AimedAtAgentId is not null && driftState.Agents.TryGetValue(commitment.AimedAtAgentId, out var target)
+                ? target.DisplayName
+                : null;
+            storylet = storylet with
+            {
+                Payload = storylet.Payload with
+                {
+                    Contract = storylet.Payload.Contract with
+                    {
+                        MustInclude = [.. storylet.Payload.Contract.MustInclude, StatedIntention.Clause(commitment, name, aimedAt)],
                     },
                 },
             };
@@ -1099,9 +1393,115 @@ public sealed partial class DramaStepOrchestrator
         var moodNotes = AffectMoodNotes(driftState, bindings);
 
         // FINISH-LOCATIONS IS THE FINISH (2026-11-30): the ending beat has no place of its own. The move is selected once,
-        // here, and both the contract and the `finish` fact read it — the page and the record cannot disagree.
-        var finishChoice = FinishChoiceFor(catalog, storylet, driftState, agents, journal.StepIndex, (ulong)session.SeedValue);
+        // here, and both the contract and the `finish` fact read it Ã¢â‚¬â€ the page and the record cannot disagree. RULING C
+        // (2026-12-06): the same is true of a finish-in-act ACT Ã¢â‚¬â€ the finish is the model's, not the act's.
+        var stopPoint = DecideStopPoint(storylet, driftState, bindings);
+        var finishChoice = FinishChoiceFor(
+            catalog,
+            storylet,
+            driftState,
+            agents,
+            journal.StepIndex,
+            (ulong)session.SeedValue,
+            finishInAct: string.Equals(stopPoint, StoryletStopPoints.FinishInAct, StringComparison.Ordinal));
 
+
+        // ARC SLICE 1 (ruling 1C, 2026-12-03): the knowledge state is derived from the committed facts, not declared.
+        // Null when the cast has no husband/wife pair (a fixture, a scene without the marriage), so the contract is
+        // unchanged; a provided state is what SituationKnowledge.Of returned and is never defaulted. The stance is not
+        // wired yet (3C's source is still open), so only the stance-free frames (conceal) can select for now.
+        // Q5/A3 (2026-12-03, the wardrobe implementor's ruling): the staging reads the folded garment state (post
+        // re-dress) so it can declare the minimum transition the act's exposure needs.
+        var foldedWardrobes = WardrobeStateFold.Build(wardrobeState.Facts, catalog.Setup);
+
+        var situationHusbandId = HusbandAgentId(driftState);
+        var situationWifeId = WifeAgentId(driftState);
+        KnowledgeState? situationKnowledge = situationHusbandId is not null && situationWifeId is not null
+            ? SituationKnowledge.Of(driftState.Facts, situationHusbandId, situationWifeId)
+            : null;
+
+        // D-325 (operator 2026-12-13: "he should have full memory of what he saw each act"): the act-by-act record of what
+        // he has watched, straight from the journal â€” every committed step that carried a WatcherPov position for him,
+        // with the act its own `act-in-progress` fact recorded. Empty on any beat before he has watched anything.
+        var watchedActs = situationHusbandId is null
+            ? []
+            : WatchedActsFor(committedSteps.Select(step => (step.PlanJson, step.FactsJson)), situationHusbandId);
+
+        // Ruling 3C, first pass: the stance is DERIVED from state that already exists Ã¢â‚¬â€ knowledge, co-location, and
+        // whether the beat binds him into the act. A transition beat can move it later; nothing is stored yet.
+        var husbandInScene = situationHusbandId is not null
+            && driftState.Agents.TryGetValue(situationHusbandId, out var husbandAgent)
+            && string.Equals(husbandAgent.LocationId, sceneLocation, StringComparison.Ordinal);
+        var husbandInTheAct = storylet.Payload.Roles.Any(role =>
+            string.Equals(role.Name, DramaRoles.Husband, StringComparison.Ordinal));
+        SceneStance? sceneStance = situationKnowledge is { } known
+            ? SituationStance.Of(known, husbandInScene, husbandInTheAct)
+            : null;
+        var watcherId = sceneStance == SceneStance.Watches ? situationHusbandId : null;
+        var watcherMember = watcherId is null
+            ? null
+            : catalog.Setup.Cast
+                .FirstOrDefault(member => string.Equals(member.AgentId, watcherId, StringComparison.Ordinal));
+        AgentControl? watcherControl = watcherMember is null
+            ? null
+            : watcherMember.Control == CastControl.OperatorChoice ? AgentControl.Operator : AgentControl.Engine;
+
+        // D-316 (operator 2026-12-11): the concealed watcher's POV. The predicate is computed ONCE here and decides only
+        // whether the POV position is appended â€” it never feeds the scene location, the frame (beyond W4b's conceal rule),
+        // the scene kind, the brief or the pair's contracts. The operator's ruling: "there should be no difference
+        // wheather there is a watcher or not".
+        var watcherPovId = WatcherPov.AgentId(
+            driftState,
+            sceneLocation,
+            storylet,
+            bindings,
+            ConcealmentState.InForce(driftState));
+        if (watcherPovId is not null && watcherPovId == watcherId)
+        {
+            // The POV path owns a concealed watcher; the open-watcher append must not also stage him (D-316 W3 precedence).
+            watcherId = null;
+            watcherControl = null;
+        }
+
+        // D-J (operator 2026-12-11, known limit): an operator-controlled husband's text is public by design and the
+        // verifier does not parse an operator position's channels, so no covert segment can be produced for him. The
+        // POV position is engine-only; an operator-controlled watcher simply gets no POV this slice.
+        if (watcherPovId is not null)
+        {
+            var watcherPovMember = catalog.Setup.Cast
+                .FirstOrDefault(member => string.Equals(member.AgentId, watcherPovId, StringComparison.Ordinal));
+            if (watcherPovMember?.Control == CastControl.OperatorChoice)
+            {
+                watcherPovId = null;
+            }
+        }
+
+
+        // FINISH-FACIAL MODEL (2026-12-03): a facial finish carries the authored facial state's cues and sentence, so
+        // the page renders the model instead of inventing euphemism from the label "Facial Eyes Closed".
+        var finishFacialDetail = finishChoice?.Facial is { Length: > 0 } facialState
+            && catalog.FinishFacialTypes.TryGetValue(facialState, out var facialModel)
+                ? facialModel
+                : null;
+
+        // D-220 (2026-12-07, operator: "the man can be dominant or not (get on your knees, open your mouth)" / "different
+        // reactions from the wife role (reluctant, eager, begging for it)"): the chosen control level and her register
+        // carry the pack's own words into the finish contract, so the page stages the reaction rather than only the place.
+        var finishControlDetail = finishChoice is { } withControl
+            && catalog.FinishControls.TryGetValue(withControl.Control, out var controlModel)
+                ? controlModel
+                : null;
+        var finishReceptivityDetail = finishChoice is { } withRegister
+            && catalog.FinishReceptivities.TryGetValue(withRegister.Receptivity, out var receptivityModel)
+                ? receptivityModel
+                : null;
+
+        // FINISH-RETURN (2026-12-03): the return beat must name what just happened. The clause is composed from the
+        // newest finish and its resolve, so the page can say "two minutes ago he finished on her face" instead of
+        // letting the party resume as if nothing had.
+        var recentFinishDetail = storylet.Payload.Tags.Contains("content:finish-return", StringComparer.Ordinal)
+            ? RecentFinishClause(driftState, situationWifeId, FirstOtherAgentId(driftState))
+            : null;
 
         var contracts = ContractBuilder.Build(new ContractRequest(            storylet,
             bindings,
@@ -1148,11 +1548,78 @@ public sealed partial class DramaStepOrchestrator
             // D-063: a claim beat carries the mode her own numbers reach and the disposition note those numbers imply.
             ClaimDisposition: claimPlan?.DispositionNote,
             ClaimPlannedMode: claimPlan is null ? null : ClaimModes.Tag(claimPlan.Planned),
-            // D-142 spec v2 §3/§8: the open act, so an act beat's one-act rule is replaced by the continuity clause.
+            // D-142 spec v2 Ã‚Â§3/Ã‚Â§8: the open act, so an act beat's one-act rule is replaced by the continuity clause.
             ActInProgress: openAct,
             // FINISH-LOCATIONS IS THE FINISH (2026-11-30): the ending the move catalog selected, so the page states where it
             // lands and how she takes it instead of the writer inventing a place.
-            Finish: finishChoice));
+            Finish: finishChoice,
+            Knowledge: situationKnowledge,
+            WatchedActs: watchedActs,
+            Wardrobes: foldedWardrobes,
+            Stance: sceneStance,
+            WatcherAgentId: watcherId,
+            WatcherControl: watcherControl,
+            FinishFacialDetail: finishFacialDetail,
+            FinishControlDetail: finishControlDetail,
+            FinishReceptivityDetail: finishReceptivityDetail,
+            RecentFinishDetail: recentFinishDetail,
+            WatcherPovAgentId: watcherPovId,
+            // D-339: the sightline his hiding beat recorded, so the POV contract can bound what he sees.
+            WatcherVantage: WatcherVantageFor(driftState, watcherPovId)));
+
+        // Q5/A3: the staging's declared garment transitions become engine facts. They are built here, before the render
+        // and the verifier, and committed with the prose (same commit), so the verifier judges the page against the
+        // post-transition wardrobe instead of rejecting a correct removal.
+        var stagingGarmentFacts = new List<Fact>();
+        foreach (var assertion in contracts.Garments ?? [])
+        {
+            stagingGarmentFacts.Add(new Fact(
+                factIds(),
+                assertion.FactType,
+                new SortedDictionary<string, object>(StringComparer.Ordinal)
+                {
+                    ["agent"] = assertion.AgentId,
+                    ["article"] = assertion.Article,
+                    ["detail"] = assertion.Detail,
+                },
+                FactProvenance.Engine,
+                "Backstory",
+                true,
+                driftState.Clock.Minute,
+                driftState.StepIndex + 1,
+                false,
+                null,
+                "declared garment transition for the act's staging"));
+        }
+
+        var beatWardrobeState = stagingGarmentFacts.Count > 0
+            ? wardrobeState with { Facts = [.. wardrobeState.Facts, .. stagingGarmentFacts] }
+            : wardrobeState;
+
+        // ARC SLICE 1: the frame's state (the watch frame writes `watched`) commits with the beat. Captured before the
+        // prologue's re-wrap, which rebuilds the contract set.
+        var situationFrame = contracts.Frame;
+        var situationFrameFacts = new List<Fact>();
+        if (situationFrame?.WritesFactType is { } frameFactType
+            && situationHusbandId is not null && situationWifeId is not null)
+        {
+            situationFrameFacts.Add(new Fact(
+                factIds(),
+                frameFactType,
+                new SortedDictionary<string, object>(StringComparer.Ordinal)
+                {
+                    ["a"] = situationHusbandId,
+                    ["b"] = situationWifeId,
+                },
+                FactProvenance.Engine,
+                "Backstory",
+                true,
+                driftState.Clock.Minute,
+                driftState.StepIndex + 1,
+                false,
+                null,
+                "situation frame state"));
+        }
 
         // The prologue's declared aspects are must-include clauses for the writer. A re-issued prologue asks only for
         // the aspects its earlier beats did not establish: the storylet carries every declared aspect, and this replaces
@@ -1205,9 +1672,16 @@ public sealed partial class DramaStepOrchestrator
             // D-123 (2026-11-28): the beat declared stop point travels with the plan, so the verifier and the rung check honour
             // the beat that was planned instead of inferring it from the prose.
             // D-123 A3 (2026-11-28, operator ruling): THE ACT PERMITS, THE PLAN CHOOSES.
-            StopPoint: DecideStopPoint(storylet, driftState, bindings),
+            StopPoint: stopPoint,
             // D-142: the act budget's per-beat record, so a replay reads the same promotion decision the draw used.
-            Budget: budget);
+            Budget: budget,
+            // D-168: the director's decision (proposals, scheduler pick, manager verdict) travels with the plan.
+            AgentDirection: journal.AgentDirection,
+            // D-223: the encounter the beat is played in Ã¢â‚¬â€ the one it OPENS when the brief says so, so the next beat's
+            // round sees the opener as its first member instead of breaking against it.
+            Encounter: encounterIdentity is null
+                ? null
+                : sceneBrief.SceneOpens ? encounterIdentity.Opening() : encounterIdentity);
         journal.Plan = plan;
 
         foreach (var check in checks.Checks)
@@ -1259,7 +1733,7 @@ public sealed partial class DramaStepOrchestrator
         var presence = presenceForBrief;
         var format = ChannelFormat.FromSettings(catalog.Engine.ChannelFormat);
         var views = ViewBuilder.Build(new ViewRequest(
-            driftState,
+            wardrobeState,
             plan.Positions,
             [],
             checks.Noticing,
@@ -1291,8 +1765,8 @@ public sealed partial class DramaStepOrchestrator
         // --- Stages 6-7: render, verify, and repair (RepairLoop); then the reader close. ---
         IReadOnlyList<RenderRecord> renders = [];
         string sceneText = string.Empty;
-        string? closeText = null;
-        string? closeCallId = null;
+        string? summaryText = null;
+        string? summaryCallId = null;
         var positions = repairPositions;
         // T-S2-38 amendment: extraction and reconciliation run INSIDE the repair loop, as its prose gate. A contradiction
         // therefore spends one repair attempt (a scene re-render with the violation feedback) before the class policy
@@ -1314,6 +1788,17 @@ public sealed partial class DramaStepOrchestrator
         {
             journal.Stage = "render-verify";
             var sceneMemory = BuildSceneMemory(committedSteps, journal.StepIndex);
+            // 2026-12-08 (session a68df937 step 16): the first act of a NEW encounter is not a continuation of the
+            // previous encounter. D-174's last-five-beats history is the previous encounter's finish and lead-in; on this
+            // beat the writer replayed that encounter (the phone, the husband at the bunkie door) instead of continuing
+            // the previous page and walking to the bunkie. SCENE MEMORY carries the previous page, which is the only
+            // lead-in a new scene needs; the history is for the escalation INSIDE an open encounter.
+            var interactionHistory = plan.Brief is { SceneOpens: true } && IsEncounterAct(catalog, plan)
+                ? null
+                : BuildInteractionHistory(committedSteps, journal.StepIndex);
+            // D-303 (2026-12-11): the previous committed page's place, read from its plan. The opening predicate compares it
+            // to this beat's place; an unavailable row (first beat, replay) leaves the open scene as the only truth.
+            var previousSceneLocation = PreviousCommittedSceneLocation(committedSteps);
             gate = new ProseGateState();
             var gateState = gate;
             var outcome = await _repairLoop.RunAsync(
@@ -1325,23 +1810,30 @@ public sealed partial class DramaStepOrchestrator
                     catalog.BoundaryRules,
                     catalog.Policy,
                     format,
-                    BuildScenePrompt(catalog, plan, presence, driftState, sceneLocation, opening, sceneMemory, closing, presetNotes, moodNotes),
+                    BuildScenePrompt(catalog, plan, presence, wardrobeState, sceneLocation, opening, sceneMemory, closing, presetNotes, moodNotes, wardrobeAcknowledgement, interactionHistory, previousSceneLocation),
                     Gate: (pass, ct) => RunProseGateAsync(
                         sessionId,
                         journal.StepId,
                         plan,
                         storylet,
                         catalog,
-                        driftState,
+                        wardrobeState,
                         opening,
                         gateState,
                         pass,
-                        request.IgnoreProsePresenceMoves || finishPending,
+                        request.IgnoreProsePresenceMoves || (finishPending && IsFinishBeat(storylet)),
                         ct),
                     Views: views,
                     LocationLabels: LocationLabels(catalog.Setup.Locations),
                     // BOUNDARY-PROSE: the same known-sex cast the extraction gate and the close gate use.
-                    BoundaryAgents: BoundarySexes.Of(driftState.Agents.Values)),
+                    BoundaryAgents: BoundarySexes.Of(driftState.Agents.Values),
+                    // D-135 section 3.4: the recorded wardrobe the pass is judged against (empty when nothing is recorded).
+                    Wardrobe: FlattenWardrobe(beatWardrobeState, catalog.Setup),
+                    // D-239: the place the beat is staged in, for the verifier's facade sightline check.
+                    ScenePlace: catalog.Setup.Locations.FirstOrDefault(location =>
+                        string.Equals(location.Id, sceneLocation, StringComparison.Ordinal)),
+                    // D-315: a movement beat's page may open at the place the arriving agents came from.
+                    DepartureLocationIds: DepartureLocationIds(plan, storylet, driftState)),
                 cancellationToken);
 
             journal.Attempts.AddRange(outcome.Attempts);
@@ -1360,7 +1852,16 @@ public sealed partial class DramaStepOrchestrator
             // was the scene's walk clause. The rule now lives in `RungEarned`, where it is unit-tested.
             // 2026-12-01: the storylet's OWN must-include clauses veto the rung too, even when the verifier attributes the miss
             // to the scene position (the ladder beats render their act clause there).
-            rungEarned = RungEarned.Of(proseVerified, outcome.Attempts, storylet.Payload.Contract.MustInclude);
+            //
+            // D-367 (2026-12-14, session 668beaf9 steps 8-15): a promise clause is NOT an act clause. D-161 appends the
+            // open-commitment clause to the storylet's contract for the writer, but passing the WHOLE contract to
+            // RungEarned made a missed appointment clause veto the act's rung. The act had happened (the prose said so);
+            // only the separate appointment beat was missed. The result was `intimacy-attempt` with scene 0 instead of
+            // `intimacy-step`, so the scene never opened and the encounter could never reach its terminal finish.
+            // Exclude exactly the clauses D-161 injected; every real act/frame clause still vetoes as before.
+            var rungOwnedClauses = RungOwnedClauses(
+                storylet.Payload.Contract.MustInclude, commitmentClauses);
+            rungEarned = RungEarned.Of(proseVerified, outcome.Attempts, rungOwnedClauses);
 
             if (outcome is RepairOutcome.AcceptedWithDeviation acceptedDeviationOutcome)
             {
@@ -1400,12 +1901,9 @@ public sealed partial class DramaStepOrchestrator
 
             journal.Stage = "close";
 
-            // D-021 (2026-11-28): the close runs when there is something to close. Measured in session 12caf9d3 beat 1,
-            // the very first beat of the night spent a DramaNarrativeClose call (16,250 chars in, 536 out) closing a
-            // prologue that had just opened: the opening beat establishes the scene, so a closing paragraph on it is a
-            // fabricated ending, and the plan's acceptance is exactly "not on the prologue". The call is skipped and the
-            // step journals no close, which the reader sees as one continuous opening rather than an opening that ends
-            // everything it just began.
+            // D-192 (2026-12-05): the close call is now the step's SUMMARY, so it is optional. A failed or timed-out
+            // summary never fails the step: the beat commits without one, and the failure is journaled as a
+            // `SummaryFailed` event. The opening beat still skips it for the D-021 reason below.
             if (journal.Kind != DramaStepKind.Opening)
             {
                 var close = await CloseAsync(
@@ -1421,123 +1919,40 @@ public sealed partial class DramaStepOrchestrator
                     presence,
                     driftState,
                     cancellationToken);
-                journal.Calls.Add(close.Call);
-                closeText = close.Text;
-                closeCallId = close.Call.CallId;
-            }
-
-            journal.RendersJson = Serialize(StepProse.From(outcome.Scene, plan.Positions, renders, closeText));
-
-            // THE CLOSE IS EXTRACTED AS ITS OWN DOCUMENT AND ITS FACTS ARE MERGED (D-034/D-045, 2026-11-28). The audit's
-            // worst case: beat 16's strongest escalation existed only as closing prose, the state recorded a kiss, and beat
-            // 17 - built from that state - wrote a woman who had crossed nothing.
-            // <para>
-            // The FIRST attempt at this ran the gate over scene + close in the step's own gate state, which REPLACED the
-            // scene's verdict with a fresh extraction. A second sample of the model can omit facts the first pass found, and
-            // it did: measured against a control night with the same seed, the replaced verdict recorded 8 escalation facts
-            // where the control recorded 11, for 26% more calls. The mechanism meant to make the state follow the close was
-            // making it follow the close less completely.
-            // </para>
-            // <para>
-            // So the close is now mined on its OWN, into a throwaway gate state, and only its ACCEPTED facts and deviations
-            // are MERGED into the step's verdict. The scene's accepted facts are never re-derived, so losing one is not
-            // possible rather than merely unlikely. A close that contradicts the plan cannot un-accept a scene the reader has
-            // already read: the prose stands, the close's contradictions are not raised as step-blocking, and its facts are
-            // the record that the state followed the page.
-            // </para>
-            if (catalog.Engine.CloseExtraction == true && closeText is not null && outcome.Attempts.Count > 0)
-            {
-                var closeGate = new ProseGateState();
-                var closePass = new ProsePass(
-                    outcome.Attempts.Count,
-                    closeText,
-                    // The step's own records and position texts: the extraction needs a rendering position per agent, or a
-                    // fact about that agent is discarded as "not a rendering position of this step". Material the scene
-                    // already produced is mined a second time and merged ONCE, because the merge dedupes on type and args.
-                    outcome.Renders,
-                    outcome.RenderTexts,
-                    outcome.Attempts[^1]);
-                var closeVerdict = await RunProseGateAsync(
-                    sessionId,
-                    journal.StepId,
-                    plan,
-                    storylet,
-                    catalog,
-                    driftState,
-                    opening,
-                    closeGate,
-                    closePass,
-                    request.IgnoreProsePresenceMoves,
-                    cancellationToken);
-                journal.Calls.AddRange(closeVerdict.Calls);
-
-                if (closeGate.Reconciliation is { } closeReconciliation && gateState.Reconciliation is { } stepReconciliation)
+                if (close is not null)
                 {
-                    gateState.Facts = MergeExtractedFacts(gateState.Facts, closeGate.Facts);
-                    if (closeGate.Discards.Count > 0)
+                    journal.Calls.Add(close.Call);
+
+                    // D-315 (2026-12-11, session 6b17084d step 14): the recap is fed into the next beat's scene memory.
+                    // When the beat's must-not forbids a discovery, a recap that says "Ken walked in onâ€¦" is the only
+                    // place the forbidden discovery exists and it propagates it. Discard the recap; the step still
+                    // commits and the scene's verdict is unchanged (D-192: the summary is optional).
+                    if (SummaryGuard.Forbidden(plan, close.Text) is { } summaryReason)
                     {
-                        gateState.Discards = [.. gateState.Discards, .. closeGate.Discards];
-                    }
-
-                    gateState.Reconciliation = stepReconciliation with
-                    {
-                        Accepted = MergeExtractedFacts(stepReconciliation.Accepted, closeReconciliation.Accepted),
-                        Deviations = closeReconciliation.Deviations.Count == 0
-                            ? stepReconciliation.Deviations
-                            : [.. stepReconciliation.Deviations, .. closeReconciliation.Deviations],
-                    };
-                }
-            }
-
-
-
-
-            // ATTRIBUTION (2026-11-23): a confirmed pair throws DRAMA-BND-001 as before; a term match whose pair could
-            // NOT be attributed is a warning, never a failed night. Measured: seed 15's close was killed on a heterosexual
-            // sentence ("his mouth … her throat … she … kissed him") because the matcher counted two male cues that were
-            // the same man. A false positive at the close costs the whole step; a missed ambiguous catch costs a warning.
-            var ambiguousBoundaries = EnsureCloseObeysBoundaries(closeText, catalog.BoundaryRules, driftState.Agents.Values);
-
-            // THE CLOSE IS OBSERVED (D-034/D-029, 2026-11-27). The close prompt forbids relocating the moment, and until now
-            // nothing asked whether it did: the audit's beat 16 closed somewhere the plan's facts did not record, and
-            // beat 17 opened from a stale place. The check is deliberately narrow — a place the close names that NEITHER
-            // the plan nor the scene mentions — so prose that touches the kitchen because someone came out of it keeps
-            // working, while a close that stages the moment elsewhere is a named deviation rather than silence.
-            var relocated = CloseRelocation.Detect(
-                closeText,
-                outcome.Scene,
-                plan.SceneLocationId,
-                catalog.Setup.Locations);
-            if (relocated is not null)
-            {
-                var merged = new List<ProseDeviation>(verifierDeviations.Count + 1);
-                merged.AddRange(verifierDeviations);
-                merged.Add(new ProseDeviation(
-                    plan.Positions.Count > 0 ? plan.Positions[0].AgentId : sceneLocation,
-                    VerificationClass.Presence,
-                    VerifierAction.AcceptWithDeviation,
-                    CloseRelocation.Evidence(relocated, plan.SceneLocationId, closeText)));
-                verifierDeviations = merged;
-            }
-
-            if (ambiguousBoundaries.Count > 0)
-            {
-                var merged = new List<ProseDeviation>(verifierDeviations.Count + ambiguousBoundaries.Count);
-                merged.AddRange(verifierDeviations);
-                merged.AddRange(ambiguousBoundaries);
-                verifierDeviations = merged;
-
-                foreach (var deviation in ambiguousBoundaries)
-                {
-                    await _debugEvents.WriteAsync(
-                        DramaDebugEvents.BoundaryAmbiguousEvent(
+                        await EmitSummaryFailureAsync(
                             sessionId,
                             journal.StepId,
-                            "close",
-                            deviation.Evidence),
-                        cancellationToken);
+                            plan.StepIndex,
+                            "summary:forbidden-discovery",
+                            summaryReason,
+                            cancellationToken);
+                    }
+                    else
+                    {
+                        summaryText = close.Text;
+                        summaryCallId = close.Call.CallId;
+                    }
                 }
             }
+
+            journal.RendersJson = Serialize(StepProse.From(outcome.Scene, plan.Positions, renders, summaryText));
+
+            // D-192 (2026-12-05): the close call writes the step's SUMMARY, a recap. It is not story prose, so it is not
+            // extracted, boundary-checked, relocation-checked, or otherwise validated: it can never fail the step or
+            // write a fact. The scene's own verdict (the gate above) is the only one that commits facts. A failed or
+            // timed-out summary is already handled by CloseAsync (SummaryFailed) and the step commits without it.
+            // D-315 adds one exception: a recap that asserts a forbidden discovery is DISCARDED (SummaryGuard), never
+            // committed and never fed to the next beat's memory.
         }
         else
         {
@@ -1659,7 +2074,7 @@ public sealed partial class DramaStepOrchestrator
             acceptedProseFacts.AddRange(BuildCommittedFacts(reconciliation.Accepted, plan, factIds));
         }
 
-        // STEP 11: a PASSED activity's own low-resolution record commits with the beat — one or two engine facts
+        // STEP 11: a PASSED activity's own low-resolution record commits with the beat Ã¢â‚¬â€ one or two engine facts
         // (`activity-passed` plus `joined-activity` for who was there), and a SKIP's `activity-skipped` on its first
         // reading only. They join the step's facts exactly as a storylet's effects would, so the journal, the store and a
         // replay read one list.
@@ -1677,12 +2092,21 @@ public sealed partial class DramaStepOrchestrator
         // --- Stage 10: commit (effects, perception, milestones, arc recognition, cooldowns). ---
         journal.Stage = "commit";
 
-        // THE ACT CHAIN, per beat (2026-11-29, operator request): one record naming which of the four stages — select,
-        // draw, verify, record — failed for the act chain, with the act candidates' counts, the reasons they were refused,
+        // THE ACT CHAIN, per beat (2026-11-29, operator request): one record naming which of the four stages Ã¢â‚¬â€ select,
+        // draw, verify, record Ã¢â‚¬â€ failed for the act chain, with the act candidates' counts, the reasons they were refused,
         // the scene kind and the rung's verdict. It answers "why is there no act" without a night.
-        var actChain = ActChainOf(catalog, actChainSelection, storylet, sceneBrief, rungEarned, journal.Attempts, journal.StepIndex);
+        var actChain = ActChainOf(
+            catalog,
+            actChainSelection,
+            storylet,
+            sceneBrief,
+            rungEarned,
+            journal.Attempts,
+            journal.StepIndex,
+            proseVerified,
+            storylet.Payload.Contract.MustInclude);
 
-        // D-142 (spec v2 §9): THE ACT RECORD, written with the rung it describes. An act that LANDED writes
+        // D-142 (spec v2 Ã‚Â§9): THE ACT RECORD, written with the rung it describes. An act that LANDED writes
         // `act-in-progress` (the pair, its code, the act's own words, the step, the scene); the act it replaces is closed
         // first with `how: escalated`, and a finish closes it with `how: finished`. The boundary stamps both with the scene
         // they belong to and writes `how: scene-closed|separated` when a close ends the encounter under an open act.
@@ -1696,11 +2120,58 @@ public sealed partial class DramaStepOrchestrator
             actLanded: rungEarned);
 
         // FINISH-LOCATIONS IS THE FINISH (2026-11-30): the ending beat carries no place. The engine selects the move from
-        // the catalog (her limits, the dominance line, the act family, his intensity) and writes the `finish` fact itself —
-        // place, facial, swallow, willingness, control, receptivity — so the prose and the record cannot disagree and no
+        // the catalog (her limits, the dominance line, the act family, his intensity) and writes the `finish` fact itself Ã¢â‚¬â€
+        // place, facial, swallow, willingness, control, receptivity Ã¢â‚¬â€ so the prose and the record cannot disagree and no
         // counter rotation survives. Her ending does not close the encounter; only his does.
-        var finishEffects = FinishEffectsFor(catalog, storylet, agents, driftState, journal.StepIndex, (ulong)session.SeedValue);
+        var finishEffects = FinishEffectsFor(
+            catalog,
+            storylet,
+            agents,
+            driftState,
+            journal.StepIndex,
+            (ulong)session.SeedValue,
+            finishInAct: string.Equals(stopPoint, StoryletStopPoints.FinishInAct, StringComparison.Ordinal));
 
+        // 2026-12-02 (the b27823f8 read): A RUNG THAT DID NOT LAND IS NOT RETRIED IN THE SAME SCENE. Beats 6 and 8 of
+        // that night drew the bare grind, wrote no rung, and the next beat drew the same rung again Ã¢â‚¬â€ because the ladder
+        // only counts rungs that LANDED. Recording the attempt makes the ladder move past a rung it cannot write,
+        // instead of spending the scene on it. The attempt is not a ladder step: it writes no arousal and no rung, and
+        // only the selector's monotonic gate reads it.
+        var attemptEffects = AttemptEffectsFor(storylet, bindings, rungEarned, sceneBrief.SceneNumber);
+
+        // 2026-12-02 (the b27823f8 read): ONE FINISH PER BEAT. When the engine's own move wrote the finish, a prose
+        // finish extracted from the same page is the same event in different words Ã¢â‚¬â€ step 16 of that night committed a
+        // grinding Pull-out AND a handjob on the thigh. The engine's record is the plan's decision; the prose copy is
+        // dropped rather than appended.
+        if (finishEffects.Count > 0)
+        {
+            acceptedProseFacts.RemoveAll(fact => string.Equals(fact.FactTypeId, "finish", StringComparison.Ordinal));
+        }
+
+        // D-135 section 3.6: an engine-declared re-dress commits with this beat, on the same list as the extracted facts,
+        // so the journal, the store and a replay read one list and the next step's fold includes it.
+        if (reDressFacts.Count > 0)
+        {
+            acceptedProseFacts.AddRange(reDressFacts);
+        }
+
+        // Q5/A3: the staging's declared garment transitions commit with this beat, on the same list as the extracted
+        // facts, so the journal, the store and a replay read one list and the next step's fold includes them.
+        if (stagingGarmentFacts.Count > 0)
+        {
+            acceptedProseFacts.AddRange(stagingGarmentFacts);
+        }
+
+        if (situationFrameFacts.Count > 0)
+        {
+            acceptedProseFacts.AddRange(situationFrameFacts);
+        }
+
+
+        // D-276 (2026-12-09): THE SITUATION STATE IS JOURNALED. The modifiers and the mode are the model's live state; a
+        // beat would otherwise carry no record of which of them is in force, and the brief/selector could only re-derive it
+        // silently. They commit as facts (family/name) beside the act record, so the journal says what the night is.
+        var situationEffects = SituationEffectsFor(agents, driftState.Facts);
         var commit = StateCommitter.Commit(
             new CommitInput(
                 driftState,
@@ -1723,9 +2194,9 @@ public sealed partial class DramaStepOrchestrator
                 catalog.Setup.SceneSatiety,
                 // THEMES-IGNITE: the ignition engine's own effects (the theme-ignited fact) commit with the beat.
                 // COHESION STAGE 1: the thread facts commit with it too, on the same path (ids, channels, scene stamp).
-                [.. ignitionEffects, .. threadEffects, .. actEffects, .. finishEffects],
+                [.. ignitionEffects, .. threadEffects, .. actEffects, .. finishEffects, .. attemptEffects, .. situationEffects],
                 // THE PARTY AS CONCURRENT ARENAS: the arenas live at this beat's clock, so the commit's room pass writes
-                // `both-absent` on the transition into absence. The SAME set the selector was offered — one read.
+                // `both-absent` on the transition into absence. The SAME set the selector was offered Ã¢â‚¬â€ one read.
                 liveArenas,
                 // STEP 10: the night's sleep this beat's advance applied (0 for an ordinary beat), so the day boundary's
                 // journal line can say the day ended on the night rather than on the clock's own end.
@@ -1736,7 +2207,7 @@ public sealed partial class DramaStepOrchestrator
 
         // THE ACT CHAIN, emitted after the commit so the record carries the rung's verdict and the encounter's number.
         // `sceneNumber` is read back from the committed state, so an act that earned its rung and opened a scene says so and
-        // one whose rung was withheld says scene 0 — the two facts the operator needs to see without a night.
+        // one whose rung was withheld says scene 0 Ã¢â‚¬â€ the two facts the operator needs to see without a night.
         var committedPair = SceneBoundary.PairState(
             commit.State.Facts,
             WifeAgentId(commit.State) ?? string.Empty,
@@ -1758,7 +2229,7 @@ public sealed partial class DramaStepOrchestrator
         // This is a WARNING, never a step failure (a story's very end may legitimately empty the stage); it names the
         // agents and, when the seeded Presence policy accepts deviations, journals it as one.
         var everyPrincipal = CastPresence.AllPrincipalsOffStage(commit.State, catalog.Setup.Cast);
-        var castOffStage = CastPresence.PrincipalsOffStage(commit.State, catalog.Setup.Cast, commit.State.Arcs);
+        var castOffStage = CastPresence.PrincipalsOffStage(commit.State, catalog.Setup.Cast, []);
         ProseDeviation? castOffStageDeviation = null;
         if (castOffStage.Count > 0)
         {
@@ -1992,7 +2463,7 @@ public sealed partial class DramaStepOrchestrator
         else if (completion.Decision == CompletionDecision.ClosingScheduled
             && completion.ClosingStoryletId is { } scheduledClosing)
         {
-            // THEME-ARC §5: the ending preference is journaled with its reason ("chose X over Y because <theme> was
+            // THEME-ARC Ã‚Â§5: the ending preference is journaled with its reason ("chose X over Y because <theme> was
             // dominant"). It is the only record of the rule the operator can read. Only the span end reaches here now.
             await _debugEvents.WriteAsync(
                 DramaDebugEvents.CompletionChosenEvent(
@@ -2041,7 +2512,6 @@ public sealed partial class DramaStepOrchestrator
             commit.BeliefUpdates,
             commit.Cooldowns,
             commit.Moves,
-            commit.Arcs,
             finalState.Completion));
 
         var step = new DramaStepRecord(
@@ -2153,17 +2623,6 @@ public sealed partial class DramaStepOrchestrator
                 cancellationToken);
         }
 
-        foreach (var arc in commit.Arcs)
-        {
-            if (!ArcChanged(driftState.Arcs, arc))
-            {
-                continue;
-            }
-
-            await _debugEvents.WriteAsync(
-                DramaDebugEvents.ArcRecognizedEvent(sessionId, journal.StepId, arc),
-                cancellationToken);
-        }
 
         // --- Stage 11: project (the T-S2-41 seam). A failure is retried within the step and, if it still fails, is a
         // value the next step's drain retries; only a projection that keeps failing becomes the legible DRAMA-PRJ-001
@@ -2175,12 +2634,12 @@ public sealed partial class DramaStepOrchestrator
                 journal.StepIndex,
                 journal.Kind,
                 renders,
-                closeText,
+                summaryText,
                 sceneLocation,
                 InitiatorDisplayName(storylet, bindings, driftState),
                 InputKind(request),
                 AgentDisplayNames(driftState),
-                closeCallId),
+                summaryCallId),
             $"The transcript projection of step {journal.StepIndex}",
             cancellationToken);
 
@@ -2222,7 +2681,7 @@ public sealed partial class DramaStepOrchestrator
             endingAvailable);
     }
 
-    private async Task<(string Text, DramaLlmCallRecord Call)> CloseAsync(
+    private async Task<CloseCallResult?> CloseAsync(
         string sessionId,
         string stepId,
         StepPlan plan,
@@ -2236,37 +2695,82 @@ public sealed partial class DramaStepOrchestrator
         DramaState state,
         CancellationToken cancellationToken)
     {
-        string? description = null;
-        string? label = null;
-        foreach (var location in catalog.Setup.Locations)
+        try
         {
-            if (string.Equals(location.Id, sceneLocation, StringComparison.Ordinal))
+            string? description = null;
+            string? label = null;
+            foreach (var location in catalog.Setup.Locations)
             {
-                description = location.Description;
-                label = location.Label;
-                break;
+                if (string.Equals(location.Id, sceneLocation, StringComparison.Ordinal))
+                {
+                    description = location.Description;
+                    label = location.Label;
+                    break;
+                }
             }
+
+            var prompt = DramaPromptBuilder.BuildClose(new DramaPromptBuilder.ClosePromptRequest(
+                plan.StepIndex,
+                plan.TempoId,
+                storylet.Payload.Contract.StopCondition,
+                catalog.Style,
+                intensity.Definition,
+                renders,
+                sceneText,
+                sceneLocation,
+                description,
+                PresentAgents(presence, state, plan.StepId),
+                label,
+                plan.Positions.Count > 0 ? plan.Positions[0].Contract.ResolvedOutcomes : null));
+
+            return await _close.CloseAsync(
+                new CloseRequest(sessionId, stepId, prompt.SystemText, prompt.Text),
+                cancellationToken).WaitAsync(_closePolicy.Timeout, cancellationToken);
         }
-
-        var prompt = DramaPromptBuilder.BuildClose(new DramaPromptBuilder.ClosePromptRequest(
-            plan.StepIndex,
-            plan.TempoId,
-            storylet.Payload.Contract.StopCondition,
-            catalog.Style,
-            intensity.Definition,
-            renders,
-            sceneText,
-            sceneLocation,
-            description,
-            PresentAgents(presence, state, plan.StepId),
-            label,
-            plan.Positions.Count > 0 ? plan.Positions[0].Contract.ResolvedOutcomes : null));
-
-        var result = await _close.CloseAsync(
-            new CloseRequest(sessionId, stepId, prompt.SystemText, prompt.Text),
-            cancellationToken);
-        return (result.Text, result.Call);
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            await EmitSummaryFailureAsync(
+                sessionId,
+                stepId,
+                plan.StepIndex,
+                "DRAMA-SUM-001",
+                $"the summary call timed out after {_closePolicy.Timeout.TotalSeconds:0.#}s",
+                cancellationToken);
+            return null;
+        }
+        catch (TimeoutException)
+        {
+            await EmitSummaryFailureAsync(
+                sessionId,
+                stepId,
+                plan.StepIndex,
+                "DRAMA-SUM-001",
+                $"the summary call timed out after {_closePolicy.Timeout.TotalSeconds:0.#}s",
+                cancellationToken);
+            return null;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            // D-192: the summary is optional. A missing model row, an empty answer, a transport failure, or any other
+            // close-call failure is journaled and the step still commits.
+            var code = ex is DramaConfigurationException configuration
+                ? configuration.Code
+                : "DRAMA-SUM-002";
+            await EmitSummaryFailureAsync(sessionId, stepId, plan.StepIndex, code, ex.Message, cancellationToken);
+            return null;
+        }
     }
+
+    private Task EmitSummaryFailureAsync(
+        string sessionId,
+        string stepId,
+        int stepIndex,
+        string code,
+        string error,
+        CancellationToken cancellationToken)
+        => _debugEvents.WriteAsync(
+            DramaDebugEvents.SummaryFailedEvent(sessionId, stepId, stepIndex, code, error),
+            cancellationToken);
 
     private static IReadOnlyList<RepairPosition> BuildRepairPositions(
         string sessionId,
@@ -2308,6 +2812,18 @@ public sealed partial class DramaStepOrchestrator
             }
 
             var voice = catalog.RequireVoice(view.AgentId, view.Self.CharacterDefinitionId);
+
+            // D-172 (2026-12-04): the character knows their own body; the own appearance goes in SELF. The others'
+            // bodies stay in BODIES and are gated by perception (the seen/exposed facts).
+            string? selfDescription = null;
+            if (view.Self.CharacterDefinitionId is { Length: > 0 } selfDefinitionId
+                && catalog.CharacterDefinitions is { } definitions
+                && definitions.TryGetValue(selfDefinitionId, out var selfDefinition))
+            {
+                var text = CharacterDescriptionBuilder.Text(selfDefinition);
+                selfDescription = text.Length > 0 ? text : null;
+            }
+
             var prompt = DramaPromptBuilder.Build(new RenderPromptRequest(
                 view,
                 position.Contract,
@@ -2317,7 +2833,11 @@ public sealed partial class DramaStepOrchestrator
                 voice,
                 isPrologue,
                 catalog.Timeframe,
-                clockMinute));
+                clockMinute,
+                selfDescription,
+                // D-316: a watcher position's must-include IS its instruction (what he sees, how it reaches him, that
+                // the private carries how it lands). Every cast position keeps D-179 (no must-include in its prompt).
+                IncludeMustInclude: position.Kind != PositionKind.Scene));
 
             result.Add(new RepairPosition.Engine(
                 position,
@@ -2364,7 +2884,10 @@ public sealed partial class DramaStepOrchestrator
         SceneMemory? memory,
         bool isClosing,
         IReadOnlyDictionary<string, IReadOnlyList<string>> presetNotes,
-        IReadOnlyDictionary<string, string> moodNotes)
+        IReadOnlyDictionary<string, string> moodNotes,
+        string? wardrobeAcknowledgement = null,
+        string? interactionHistory = null,
+        string? previousSceneLocation = null)
     {
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(plan);
@@ -2393,7 +2916,35 @@ public sealed partial class DramaStepOrchestrator
         var sceneBand = ContractBuilder.SceneWordBand(
             plan.Positions,
             catalog.Policy.Deterministic.WordBandTolerancePercent);
-        var sceneContract = plan.Positions[0].Contract with { WordTarget = sceneBand };
+        var sceneContract = SceneContractFor(plan.Positions[0].Contract, sceneBand);
+
+        // D-135 section 3.5: what each present character is recorded wearing. Folded from the committed facts (this
+        // step's garment facts do not exist yet), so the writer can never be told about clothing the state lacks.
+        var foldedWardrobe = WardrobeStateFold.Build(state.Facts, catalog.Setup);
+        var wardrobeNotes = new SortedDictionary<string, IReadOnlyList<WornGarment>>(StringComparer.Ordinal);
+        foreach (var person in present)
+        {
+            var worn = WardrobeStateFold.For(foldedWardrobe, person.AgentId);
+            if (!worn.IsEmpty)
+            {
+                wardrobeNotes[person.AgentId] = worn.Articles;
+            }
+        }
+
+        // D-169 (2026-12-04): the writer's words for the ten prose-driving dimensions, one line per rendering position's
+        // agent, out of the same state the beat is planned against. Only the dimensions the agent actually carries are
+        // described; a dimension the state does not hold is skipped, never defaulted.
+        // D-316: scene positions only â€” the appended watcher POV is not in the pair's room as far as their scene goes, so
+        // his arousal/tension must not be described to their writer.
+        var dimensionBandNotes = DimensionBandLexicon.Notes(
+            ContractBuilder.ScenePositionsOf(plan.Positions),
+            state,
+            catalog.DimensionBands);
+
+        // D-171 (2026-12-04, operator: "we also need the character description"): the present agents' appearance and
+        // observable body from their CharacterDefinition, rendered in the scene prompt's CHARACTERS block. The private
+        // sensation stats keep living in the position prompts' BODIES.
+        var characterDescriptions = CharacterDescriptionBuilder.Build(catalog, present, state);
 
         return DramaScenePromptBuilder.Build(new ScenePromptRequest(
             sceneContract,
@@ -2414,7 +2965,159 @@ public sealed partial class DramaStepOrchestrator
             // D-064 part 5 (D-137): each bound agent's state in words, named and voiced (AffectMood). Empty for a caller with no state to describe.
             moodNotes,
             // D-124/D-090 (C3): the husband's current stance, named, when he is in the scene.
-            StanceNote(state, present)));
+            StanceNote(state, present),
+            // D-135 (2026-11-30): the recorded wardrobe per present character (empty when nothing is recorded).
+            wardrobeNotes.Count > 0 ? wardrobeNotes : null,
+            wardrobeAcknowledgement,
+            // D-169: each rendering position agent's state in the writer's words (null when the pack has no lexicon).
+            dimensionBandNotes.Count > 0 ? dimensionBandNotes : null,
+            // D-171: the present characters' appearance/observable body (null when no definition carries one).
+            characterDescriptions,
+            // D-174: the last 5 committed beats before the previous scene (null on the first scenes).
+            interactionHistory,
+            // D-303 (2026-12-11): the opening predicate is the scene position, not the beat family. Continue when the beat
+            // is inside an open scene at the place the previous page ended (an arrival stages the walk); establish when it
+            // opens a scene, is the prologue, or cuts to a place with nobody carried over.
+            SceneOpeningPolicy.ContinuesFromPreviousPage(
+                plan.Brief,
+                isPrologue,
+                sceneLocation,
+                previousSceneLocation,
+                plan.ArrivedAgentIds.Count > 0)));
+    }
+
+    /// <summary>
+    /// D-135 section 3.6 (operator ruling A3): the engine-declared re-dress facts for this beat. Triggered by the declared
+    /// night skip, or by arriving at a place whose authored garment hints the character's worn set does not match; the
+    /// outfit is re-chosen from the character's own catalogue by the same pure resolver the genesis start uses. Every
+    /// fact carries Engine provenance; a re-dress that would change nothing emits nothing. Nothing is invented here: a
+    /// character with no catalogue is left as the state has them (documented absence).
+    /// </summary>
+    private async Task<IReadOnlyList<Fact>> BuildReDressFactsAsync(
+        DramaStepCatalog catalog,
+        DramaState state,
+        string sceneLocation,
+        string sceneLocationLabel,
+        bool nightSkip,
+        long sessionSeed,
+        Func<string> nextFactId,
+        CancellationToken cancellationToken)
+    {
+        var facts = new List<Fact>();
+        if (catalog.Setup.Cast.Count == 0)
+        {
+            return facts;
+        }
+
+        IReadOnlyList<DreamGenClone.Domain.RolePlay.WardrobeLeanRule> rules = [];
+        var rulesLoaded = false;
+        var folded = WardrobeStateFold.Build(state.Facts, catalog.Setup);
+
+        foreach (var member in catalog.Setup.Cast)
+        {
+            if (member.Wardrobe is null || member.Wardrobe.Catalogue.Count == 0)
+            {
+                continue;
+            }
+
+            if (!state.Agents.TryGetValue(member.AgentId, out var agent) || !agent.Principal)
+            {
+                continue;
+            }
+
+            var worn = WardrobeStateFold.For(folded, member.AgentId);
+            var triggered = nightSkip
+                || WardrobeStartResolver.NeedsReDress(worn, member, sceneLocation, catalog.Setup.Locations);
+            if (!triggered)
+            {
+                continue;
+            }
+
+            if (!rulesLoaded)
+            {
+                rules = _wardrobeLeanRules is null
+                    ? []
+                    : await _wardrobeLeanRules.ListAsync(cancellationToken);
+                rulesLoaded = true;
+            }
+
+            var statValues = new SortedDictionary<string, int>(StringComparer.Ordinal);
+            foreach (var dim in agent.Dims)
+            {
+                statValues[dim.Key] = (int)decimal.Round(dim.Value, MidpointRounding.AwayFromZero);
+            }
+
+            var lean = DreamGenClone.Domain.RolePlay.WardrobeLeanRuleEvaluator.EvaluateDetailed(
+                rules,
+                new DreamGenClone.Domain.RolePlay.WardrobeLeanCharacterState(
+                    agent.Role,
+                    statValues,
+                    EncounterStats: null));
+
+            var outfit = WardrobeStartResolver.Resolve(member, sceneLocation, catalog.Setup.Locations, lean, sessionSeed);
+            foreach (var garment in outfit)
+            {
+                var previous = worn.Articles.FirstOrDefault(article =>
+                    string.Equals(article.Article, garment.Article, StringComparison.Ordinal)
+                    && article.IsActive);
+
+                if (previous is not null
+                    && string.Equals(previous.Garment, garment.Garment, StringComparison.Ordinal)
+                    && string.Equals(previous.AssetId, garment.AssetId, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                var args = new SortedDictionary<string, object>(StringComparer.Ordinal)
+                {
+                    ["agent"] = member.AgentId,
+                    ["article"] = garment.Article,
+                    ["garment"] = garment.Garment,
+                };
+
+                if (!string.IsNullOrWhiteSpace(garment.AssetId))
+                {
+                    args["assetId"] = garment.AssetId;
+                }
+
+                var changed = previous is not null;
+                if (changed)
+                {
+                    args["over"] = previous!.Garment;
+                }
+
+                facts.Add(new Fact(
+                    nextFactId(),
+                    changed ? GarmentFactTypes.Changed : GarmentFactTypes.Worn,
+                    args,
+                    FactProvenance.Engine,
+                    "Backstory",
+                    true,
+                    state.Clock.Minute,
+                    state.StepIndex + 1,
+                    false,
+                    null,
+                    $"declared re-dress for {sceneLocationLabel}"));
+            }
+        }
+
+        return facts;
+    }
+
+    /// <summary>
+    /// D-135: the folded garment state of every character, flattened for the extraction and verifier requests (each
+    /// article carries its own agent id). Empty when the state records no garment.
+    /// </summary>
+    private static IReadOnlyList<WornGarment> FlattenWardrobe(DramaState state, ScenarioSetup setup)
+    {
+        var folded = WardrobeStateFold.Build(state.Facts, setup);
+        var articles = new List<WornGarment>();
+        foreach (var character in folded.Values)
+        {
+            articles.AddRange(character.Articles);
+        }
+
+        return articles;
     }
 
     /// <summary>
@@ -2422,8 +3125,7 @@ public sealed partial class DramaStepOrchestrator
     /// (his state governs what the writer stages; a man who is not in the room has nothing to stage here). The wording is
     /// <see cref="HusbandStance.Note"/> so the prompt and the claim planner read one state.
     /// </summary>
-    private static string? StanceNote(DramaState state, IReadOnlyList<PresentAgent> present)
-    {
+    private static string? StanceNote(DramaState state, IReadOnlyList<PresentAgent> present)    {
         foreach (var person in present)
         {
             if (state.Agents.TryGetValue(person.AgentId, out var agent)
@@ -2452,7 +3154,121 @@ public sealed partial class DramaStepOrchestrator
         => storylet.Payload.Tags.Contains("finish", StringComparer.Ordinal);
 
     /// <summary>
-    /// The rung a ladder storylet itself plans (2026-11-21): the <c>code</c> of any <c>fact('intimacy-step', {code: …})</c>
+    /// THE FINISH HAPPENS WHERE THEY ARE (2026-11-29), and ONLY the finish. While a finish is pending the orchestrator used
+    /// to move every selected beat to the wife's place; a world beat drawn because no finish had a permitted move then
+    /// stranded its bound background guest (session <c>6b17084d</c> step 8, <c>world.misses-the-couple</c> bound guest-1
+    /// in the living room while the wife was in the game room, and the render refused with <c>DRAMA-CFG-002</c>). The
+    /// override is therefore the finish beat's alone; every other beat keeps the place selection resolved for it.
+    /// </summary>
+    public static string? FinishBeatSceneLocation(StoryletEntry storylet, bool finishPending, DramaState state)
+    {
+        ArgumentNullException.ThrowIfNull(storylet);
+        ArgumentNullException.ThrowIfNull(state);
+
+        if (!finishPending || !IsFinishBeat(storylet))
+        {
+            return null;
+        }
+
+        if (WifeAgentId(state) is not { } wife
+            || !state.Agents.TryGetValue(wife, out var runtime))
+        {
+            return null;
+        }
+
+        return runtime.LocationId;
+    }
+
+    /// <summary>
+    /// The <c>intimacy-step</c> facts stamped with <paramref name="sceneNumber"/> whose OWN committed step carried
+    /// <paramref name="kind"/>. A scene can change kind mid-scene (an <c>open</c> scene becomes <c>facade</c> when the
+    /// husband arrives), and the new kind's act budget must not be spent by the previous kind's acts (session
+    /// <c>6b17084d</c> step 8: `act.gaze`/`act.bare-skin` landed under `open`, then the facade's 2-act budget counted
+    /// them and a finish became pending). A step with no recorded kind counts, preserving the pre-kind-aware behaviour.
+    /// </summary>
+    public static int ActsLandedInKind(
+        DramaState state,
+        int sceneNumber,
+        string kind,
+        IReadOnlyDictionary<int, string> kindByStep)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(kindByStep);
+        ArgumentException.ThrowIfNullOrWhiteSpace(kind);
+
+        // The budget counts ACT BEATS, not every intimacy-step fact. A planned act can write an engine rung and a prose rung
+        // on the same step (session 093d0854 steps 12-15 wrote `8f` + `8a`), and counting both spends two budget units for
+        // one planned act. Distinct StepIndex keeps the ladder evidence intact while the encounter budget once per beat.
+        var actSteps = new HashSet<int>();
+        foreach (var fact in state.Facts)
+        {
+            if (!string.Equals(fact.FactTypeId, SceneBoundary.IntimacyStepFactType, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (!fact.Args.TryGetValue("scene", out var value)
+                || value is not decimal number
+                || (int)number != sceneNumber)
+            {
+                continue;
+            }
+
+            if (kindByStep.TryGetValue(fact.StepIndex, out var landedKind)
+                && !string.Equals(landedKind, kind, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            actSteps.Add(fact.StepIndex);
+        }
+
+        return actSteps.Count;
+    }
+
+    /// <summary>The plan's scene kind (<c>brief.situation.kind</c>), or null when the plan carries none.</summary>
+    private static string? ReadPlanSituationKind(string planJson)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(planJson);
+            if (document.RootElement.TryGetProperty("brief", out var brief)
+                && brief.ValueKind == JsonValueKind.Object
+                && brief.TryGetProperty("situation", out var situation)
+                && situation.ValueKind == JsonValueKind.Object
+                && situation.TryGetProperty("kind", out var kind)
+                && kind.ValueKind == JsonValueKind.String)
+            {
+                return kind.GetString();
+            }
+        }
+        catch (JsonException)
+        {
+            // A committed plan the journal could not parse is the journal's problem, not the budget's: no kind means
+            // the fact keeps the old count.
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// D-367: the clauses <see cref="RungEarned"/> is allowed to treat as the ACT's own. D-161 injects open-commitment
+    /// clauses into the storylet contract so the writer sees them; they are not act staging clauses, and a missed
+    /// appointment may not veto the rung. Exactly those injected clauses are removed; every authored act/frame clause
+    /// stays. Internal so the orchestrator-level regression pins the same list the commit path uses.
+    /// </summary>
+    internal static IReadOnlyList<string> RungOwnedClauses(
+        IReadOnlyList<string> contractClauses,
+        IReadOnlyList<string> injectedCommitmentClauses)
+    {
+        ArgumentNullException.ThrowIfNull(contractClauses);
+        ArgumentNullException.ThrowIfNull(injectedCommitmentClauses);
+
+        return contractClauses.Except(injectedCommitmentClauses, StringComparer.Ordinal).ToList();
+    }
+
+    /// <summary>
+    /// The rung a ladder storylet itself plans (2026-11-21): the <c>code</c> of any <c>fact('intimacy-step', {code: Ã¢â‚¬Â¦})</c>
     /// in its own effects or its declared outcomes. It is the code the chain is allowed to advance through; a prose rung
     /// with any other code is a deviation (defect 2(c)). Null when the storylet plans no rung.
     /// </summary>
@@ -2540,18 +3356,167 @@ public sealed partial class DramaStepOrchestrator
         => SceneSelectionContext.For(state.Facts, new List<AgentRuntime>(state.Agents.Values), stepIndex);
 
     /// <summary>
-    /// D-142 spec v2 §4/§5: the selector's scene context with the scene KIND's act budget attached, so a budget-spent beat
+    /// D-325 (2026-12-13, operator: "he should have full memory of what he saw each act"): what the concealed watcher has
+    /// already watched, in journal order. A step counts when its plan carried a <see cref="PositionKind.WatcherPov"/>
+    /// position for him; the act is the step's own <c>act-in-progress</c> fact ("his mouth on her breast"), the same record
+    /// the engine used to open the act. Deduped. Never fabricated: a step with no act record contributes nothing, and an
+    /// unreadable journal row is skipped rather than failing the beat.
+    /// </summary>
+    internal static IReadOnlyList<string> WatchedActsFor(
+        IEnumerable<(string? PlanJson, string? FactsJson)> committedSteps,
+        string husbandId)
+    {
+        var acts = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var step in committedSteps)
+        {
+            if (step.PlanJson is not { Length: > 0 } planJson)
+            {
+                continue;
+            }
+
+            if (!PlanWatchesAsPov(planJson, husbandId, out var storyletId))
+            {
+                continue;
+            }
+
+            var what = step.FactsJson is { Length: > 0 } factsJson
+                ? ActInProgressWhat(factsJson) ?? storyletId
+                : storyletId;
+            if (!string.IsNullOrWhiteSpace(what) && seen.Add(what))
+            {
+                acts.Add(what);
+            }
+        }
+
+        return acts;
+    }
+
+    /// <summary>
+    /// D-339 (2026-12-13): the sightline the watcher's hiding place gives him, from the newest `vantage` fact the hiding
+    /// beat wrote. Null when no beat recorded one, which leaves the POV contract as it was.
+    /// </summary>
+    private static string? WatcherVantageFor(DramaState state, string? agentId)
+    {
+        if (string.IsNullOrWhiteSpace(agentId))
+        {
+            return null;
+        }
+
+        string? detail = null;
+        var best = int.MinValue;
+        foreach (var fact in state.Facts)
+        {
+            if (!fact.Truth || !string.Equals(fact.FactTypeId, "vantage", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (!fact.Args.TryGetValue("agent", out var agent) || agent is not string named
+                || !string.Equals(named, agentId, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (!fact.Args.TryGetValue("detail", out var value) || value is not string text
+                || string.IsNullOrWhiteSpace(text))
+            {
+                continue;
+            }
+
+            if (fact.StepIndex >= best)
+            {
+                best = fact.StepIndex;
+                detail = text;
+            }
+        }
+
+        return detail;
+    }
+    private static bool PlanWatchesAsPov(string planJson, string husbandId, out string? storyletId)
+    {
+        storyletId = null;
+        try
+        {
+            using var document = JsonDocument.Parse(planJson);
+            var root = document.RootElement;
+            if (root.TryGetProperty("storyletId", out var storylet) && storylet.ValueKind == JsonValueKind.String)
+            {
+                storyletId = storylet.GetString();
+            }
+
+            if (!root.TryGetProperty("positions", out var positions) || positions.ValueKind != JsonValueKind.Array)
+            {
+                return false;
+            }
+
+            foreach (var position in positions.EnumerateArray())
+            {
+                if (position.TryGetProperty("agentId", out var agent)
+                    && agent.ValueKind == JsonValueKind.String
+                    && string.Equals(agent.GetString(), husbandId, StringComparison.Ordinal)
+                    && position.TryGetProperty("kind", out var kind)
+                    && kind.ValueKind == JsonValueKind.String
+                    && string.Equals(kind.GetString(), nameof(PositionKind.WatcherPov), StringComparison.Ordinal))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private static string? ActInProgressWhat(string factsJson)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(factsJson);
+            if (document.RootElement.ValueKind != JsonValueKind.Array)
+            {
+                return null;
+            }
+
+            foreach (var fact in document.RootElement.EnumerateArray())
+            {
+                if (fact.TryGetProperty("factTypeId", out var type)
+                    && type.ValueKind == JsonValueKind.String
+                    && string.Equals(type.GetString(), "act-in-progress", StringComparison.Ordinal)
+                    && fact.TryGetProperty("args", out var args)
+                    && args.ValueKind == JsonValueKind.Object
+                    && args.TryGetProperty("what", out var what)
+                    && what.ValueKind == JsonValueKind.String)
+                {
+                    return what.GetString();
+                }
+            }
+
+            return null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// D-142 spec v2 Ã‚Â§4/Ã‚Â§5: the selector's scene context with the scene KIND's act budget attached, so a budget-spent beat
     /// can promote the matching finish. The kind is derived from the COMMITTED facts and the place the pair are already in
     /// (selection has not resolved a place yet, and the budget belongs to the scene in progress, not to a beat that may
-    /// relocate them). The acts landed is the number of <c>intimacy-step</c> facts stamped with the open scene — a fact
+    /// relocate them). The acts landed is the number of <c>intimacy-step</c> facts stamped with the open scene Ã¢â‚¬â€ a fact
     /// count, never a counter.
     /// </summary>
-    private static SceneSelectionContext? SceneBudget(
+    internal static SceneSelectionContext? SceneBudget(
         SceneSelectionContext? scene,
         DramaState state,
-        DramaStepCatalog catalog)
+        DramaStepCatalog catalog,
+        IReadOnlyList<DramaStepRecord> committedSteps)
     {
-        if (scene is not { IsOpen: true } || scene.SceneNumber <= 0)
+        if (scene is not { IsOpen: true } || scene.Encounter.Number <= 0)
         {
             return scene;
         }
@@ -2562,56 +3527,227 @@ public sealed partial class DramaStepOrchestrator
             return scene;
         }
 
-        var presence = AgentPresence.ForState(state, wifeRuntime.LocationId);
+        // D-368 (2026-12-14, session 668beaf9 steps 15-16): the KIND and the BUDGET belong to the scene's own place, not
+        // to wherever an interrupting world beat happens. A world beat bound only to `husband` is selected in the
+        // living-room while the pair's open den scene continues, so reading the wife's *current* location made the brief
+        // and the selector print a different budget (8 -> 2) on the same encounter. Resolve the scene-open's recorded
+        // place once; both paths consume it. The fallback is the pair's current place for journals that predate `loc`.
+        var sceneLocation = OpenSceneLocation(state.Facts, wife, scene.Encounter.Number)
+            ?? wifeRuntime.LocationId;
+        var presence = AgentPresence.ForState(state, sceneLocation);
         var situation = ActSituationDerivation.Resolve(
             catalog.ActSituations,
-            SceneSituationFacts(state, catalog, wifeRuntime.LocationId, presence));
+            SceneSituationFacts(state, catalog, sceneLocation, presence));
 
         // THE FINISH FOLLOWS THE ACT (2026-11-29): the act the scene has OPEN, so the selector can restrict the finish
         // family to the finishes that end it (`act.manual.him` -> `finish.manual.him`, not `finish.grinding`).
         var otherForAct = FirstOtherAgentId(state);
         var openActCode = otherForAct is null ? null : ActContinuity.Open(state.Facts, wife, otherForAct)?.Code;
 
-        var actsLanded = 0;
-        foreach (var fact in state.Facts)
+        // THE KIND'S BUDGET COUNTS THE KIND'S ACTS (2026-12-10, session 6b17084d step 8). The scene can change kind
+        // mid-scene (the husband arrives and an `open` scene becomes `facade`). Counting every intimacy-step in the
+        // scene spent the facade's 2-act budget with two acts that landed under `open` (`act.gaze` 1a, `act.bare-skin`
+        // 2a), so a finish was "pending" that the facade had never earned. Count only the acts whose own committed step
+        // carried the current kind; a step whose kind was not recorded keeps the old behaviour.
+        var kindByStep = new Dictionary<int, string>();
+        foreach (var step in committedSteps)
         {
-            if (!string.Equals(fact.FactTypeId, SceneBoundary.IntimacyStepFactType, StringComparison.Ordinal))
+            if (step.PlanJson is not null && ReadPlanSituationKind(step.PlanJson) is { } stepKind)
             {
-                continue;
-            }
-
-            if (fact.Args.TryGetValue("scene", out var value)
-                && value is decimal number
-                && (int)number == scene.SceneNumber)
-            {
-                actsLanded++;
+                kindByStep[step.StepIndex] = stepKind;
             }
         }
+
+        var actsLanded = ActsLandedInKind(
+            state,
+            scene.Encounter.Number,
+            situation.Kind.ToString(),
+            kindByStep);
+
+        // D-226 (2026-12-07): the act budget's PRIMARY input is the brief's opportunity/urgency window (short 2,
+        // medium 4, long 8), not the authored ActSituation row alone. A 2 is a quickie; an 8 is the slow encounter. The
+        // authored row remains the fallback when no window resolves (a fixture with no place/environment).
+        var actBudget = OpportunityActBudget(catalog, state, sceneLocation) ?? situation.ActBudget;
 
         return scene with
         {
             ActKind = situation.Kind.ToString().ToLowerInvariant(),
-            ActBudget = situation.ActBudget,
+            ActBudget = actBudget,
             ActFinishAllowed = situation.FinishAllowed,
             ActsLanded = actsLanded,
             OpenActCode = openActCode,
             // THE ENCOUNTER ENDS ON THE FINISH (2026-11-29, operator): the budget is spent and the man has not finished in
             // this scene, so the NEXT beat is the one that must end it. Read from committed facts (the budget, the acts and
             // the finish), never from a counter: as soon as his finish lands the flag clears by itself.
+            // D-374 (2026-12-14, session 4f7e9d76): the authored top rung is also an ending condition. At 8g there is no
+            // next act, so the finish is promoted even when the act budget still has units left; otherwise the ladder
+            // dead-ended and the open encounter fell through to a world beat.
             FinishPending = situation.FinishAllowed
-                && situation.ActBudget > 0
-                && actsLanded >= situation.ActBudget
-                && !HasHisFinish(state.Facts, wife, scene.SceneNumber),
+                && actBudget > 0
+                && (actsLanded >= actBudget || ActRungs.IsTop(openActCode))
+                && !HasHisFinish(state.Facts, wife, scene.Encounter.Number),
         };
     }
 
-    /// <summary>True when a finish fact stamped with <paramref name="sceneNumber"/> names the MAN as the one who came
-    /// (<c>{a: other, b: wife}</c>; hers writes <c>{a: wife}</c>).</summary>
+    /// <summary>
+    /// D-368: the place the open scene happened in, read from its <c>scene-open</c> fact's <c>loc</c>. D-366 fixed the
+    /// scene identity for a world beat whose bindings name only the husband; this fixes the matching input for the
+    /// encounter's budget. Null when the journal predates scene-open locations or records no such scene, so the caller
+    /// uses the pair's current place explicitly.
+    /// </summary>
+    internal static string? OpenSceneLocation(IReadOnlyList<Fact> facts, string? wifeId, int sceneNumber)
+    {
+        if (wifeId is null || sceneNumber <= 0)
+        {
+            return null;
+        }
+
+        for (var index = facts.Count - 1; index >= 0; index--)
+        {
+            var fact = facts[index];
+            if (!string.Equals(fact.FactTypeId, SceneBoundary.OpenFactType, StringComparison.Ordinal)
+                || !fact.Args.TryGetValue("a", out var a)
+                || !string.Equals(a as string, wifeId, StringComparison.Ordinal)
+                || !fact.Args.TryGetValue("scene", out var scene)
+                || scene is not decimal sceneValue
+                || (int)sceneValue != sceneNumber
+                || !fact.Args.TryGetValue("loc", out var loc)
+                || loc is not string location
+                || string.IsNullOrWhiteSpace(location))
+            {
+                continue;
+            }
+
+            return location;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// D-226 (2026-12-07): the act budget from the scene's opportunity window - the NARROWER of the place's band and
+    /// the pair's window (the dyad's <c>opportunity</c> reading, else the default environment's). Short 2, medium 4,
+    /// long 8. Null when the place declares no band (the caller falls back to the authored ActSituation budget).
+    /// </summary>
+    /// <summary>
+    /// THE SCENE CONTRACT IS THE POSITIONS' SHARED BEAT, NOT THEIR INTERIORITY (2026-12-08, session ad34b608 step 14): the
+    /// scene contract was the first position's contract verbatim, so the return beat's "Her private thought names what
+    /// just happened..." reached the scene writer, was written into the shared prose, and the verifier rejected it as
+    /// privateInPublic three attempts in a row. A clause about her PRIVATE THOUGHT belongs to the position's private
+    /// render; the scene drops it and states the leak rule instead.
+    /// </summary>
+    internal static BeatContract SceneContractFor(BeatContract positionContract, WordRange sceneBand)
+    {
+        ArgumentNullException.ThrowIfNull(positionContract);
+
+        var mustInclude = positionContract.MustInclude
+            .Where(clause => !IsPrivateThoughtClause(clause))
+            .ToList();
+        var mustNot = new List<string>(positionContract.MustNot);
+        if (!mustInclude.SequenceEqual(positionContract.MustInclude, StringComparer.Ordinal))
+        {
+            mustNot.Add(
+                "her private thought or interiority in the shared scene: the scene is what the room sees, and her thought "
+                + "is for her own render");
+        }
+
+        return positionContract with { MustInclude = mustInclude, MustNot = mustNot, WordTarget = sceneBand };
+    }
+
+    /// <summary>
+    /// A clause that is ONLY her private interiority. The return beats carry one (the duality); it belongs to her
+    /// position's private render. The check is a prefix rather than a substring: the OLDER pinned content (pack 1.9.58)
+    /// bundled the return's surface and the private thought into one clause that starts with the surface, and dropping it
+    /// there would lose the return's action from the scene - a pinned session must keep playing as it did.
+    /// </summary>
+    private static bool IsPrivateThoughtClause(string clause)
+        => clause.StartsWith("Her private thought", StringComparison.OrdinalIgnoreCase)
+            || clause.StartsWith("The duality is the beat", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// D-231 (2026-12-08, operator: the continuation change is "to only target the sex acts in an encounter, so a sexual
+    /// encounter flowed and had proper continuity and buildup"): true for the ladder acts, the finish and the finish
+    /// resolve. Everything else - the world, the social, the display, the flirt - keeps the establishing opening, where a
+    /// cold open is the right shape.
+    /// </summary>
+    private static bool IsEncounterAct(DramaStepCatalog catalog, StepPlan plan)
+    {
+        var entry = catalog.Storylets.FirstOrDefault(storylet =>
+            string.Equals(storylet.Id, plan.StoryletId, StringComparison.Ordinal));
+        if (entry is null)
+        {
+            return false;
+        }
+
+        return entry.Payload.Tags.Contains("ladder", StringComparer.Ordinal)
+            || entry.Payload.Tags.Contains("finish", StringComparer.Ordinal)
+            || entry.Id.StartsWith("finishresolve.", StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// D-303 (2026-12-11): the place of the previous committed page, from its journaled plan. The opening predicate compares
+    /// it to this beat's place. Null when there is no previous row or the row carries no plan (first beat, replay, an old
+    /// journal) - the caller then leaves the open scene as the only truth.
+    /// </summary>
+    private static string? PreviousCommittedSceneLocation(IReadOnlyList<DramaStepRecord> committedSteps)
+    {
+        if (committedSteps.Count == 0 || committedSteps[^1].PlanJson is not { Length: > 0 } json)
+        {
+            return null;
+        }
+
+        try
+        {
+            using var document = System.Text.Json.JsonDocument.Parse(json);
+            return document.RootElement.TryGetProperty("sceneLocationId", out var location)
+                ? location.GetString()
+                : null;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static int? OpportunityActBudget(DramaStepCatalog catalog, DramaState state, string locationId)
+    {
+        var place = catalog.Setup.Locations.FirstOrDefault(location =>
+            string.Equals(location.Id, locationId, StringComparison.Ordinal));
+        if (place is null || !FrameBands.TryParseOpportunity(place.Opportunity, out var placeBand))
+        {
+            return null;
+        }
+
+        OpportunityBand? window = null;
+        var environment = catalog.Setup.Environments?.LastOrDefault(entry =>
+            string.Equals(entry.Id, catalog.Setup.DefaultEnvironmentId, StringComparison.Ordinal))
+            ?? catalog.Setup.Environments?.LastOrDefault();
+        if (environment is not null && FrameBands.TryParseOpportunity(environment.Opportunity, out var environmentBand))
+        {
+            window = environmentBand;
+        }
+
+        var wife = WifeAgentId(state);
+        var other = FirstOtherAgentId(state);
+        if (wife is not null && other is not null
+            && SceneBriefBuilder.ReadDyadReading(state.Dyads, wife, other, "opportunity") is { } reading)
+        {
+            window = FrameBands.Opportunity(reading);
+        }
+
+        var band = window is { } windowBand ? FrameBands.Narrower(placeBand, windowBand) : placeBand;
+        return FrameBands.ActBudget(band);
+    }
+
+    /// <summary>True when a TERMINAL finish fact stamped with <paramref name="sceneNumber"/> names the MAN as the one
+    /// who came (<c>{a: other, b: wife}</c>; hers writes <c>{a: wife}</c>). A prose orgasm recorded in-act is not
+    /// terminal (ruling A) and does not count here.</summary>
     private static bool HasHisFinish(IReadOnlyList<Fact> facts, string wifeId, int sceneNumber)
     {
         foreach (var fact in facts)
         {
-            if (!string.Equals(fact.FactTypeId, "finish", StringComparison.Ordinal))
+            if (!string.Equals(fact.FactTypeId, "finish", StringComparison.Ordinal)
+                || FinishTerminal.IsInAct(fact))
             {
                 continue;
             }
@@ -2681,17 +3817,27 @@ public sealed partial class DramaStepOrchestrator
                 + "a known traffic band.");
         }
 
-        return AffairPlacement.Ambient(new List<AgentRuntime>(state.Agents.Values), window, traffic);
+        // D-240: the environment's discretion scales the encounter risk (a critical house makes an unexplained presence
+        // worse). A malformed value is a named configuration failure, never a silent 1.0.
+        if (!FrameBands.TryParseDiscretion(environment.Discretion, out var discretion))
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Kind='ScenarioSetup' environment '{environment.Id}' field 'discretion': '{environment.Discretion}' is "
+                + "not a known discretion level.");
+        }
+
+        return AffairPlacement.Ambient(new List<AgentRuntime>(state.Agents.Values), window, traffic, discretion);
     }
 
     /// <summary>
     /// S2 (SCENE-FRAMING DESIGN A.5/E.4): assembles the frame and computes the brief. Everything the brief reads is passed
-    /// in — the authored place, the resolved environment, the authored pacing budget, the admitted storylets, the visible
-    /// presence and the committed beats of this scene — so the builder stays a pure function and the plan journals the
+    /// in Ã¢â‚¬â€ the authored place, the resolved environment, the authored pacing budget, the admitted storylets, the visible
+    /// presence and the committed beats of this scene Ã¢â‚¬â€ so the builder stays a pure function and the plan journals the
     /// answer. Nothing here reads the clock: the environment's <c>when</c> predicates may (scheduling is not pacing), but no
     /// field of the brief is a time.
     /// </summary>
-    private static SceneBrief BuildSceneBrief(
+    internal static SceneBrief BuildSceneBrief(
         DramaStepCatalog catalog,
         DramaState state,
         StateCelView view,
@@ -2707,7 +3853,8 @@ public sealed partial class DramaStepOrchestrator
         bool maritalRoomRisk = false,
         string? themeCondition = null,
         ActSituation? situation = null,
-        int clockMinute = 0)
+        int clockMinute = 0,
+        SceneSelectionContext? encounter = null)
     {
         var place = catalog.Setup.Locations.FirstOrDefault(location =>
             string.Equals(location.Id, sceneLocation, StringComparison.Ordinal));
@@ -2741,12 +3888,7 @@ public sealed partial class DramaStepOrchestrator
             admitted.Add(candidate);
         }
 
-        // The staged pair: the plan's bound agents, in a stable order. A world beat binds nobody and so has no pair.
-        var principals = bindings.Values
-            .Where(id => !string.IsNullOrWhiteSpace(id))
-            .Distinct(StringComparer.Ordinal)
-            .OrderBy(id => id, StringComparer.Ordinal)
-            .ToList();
+        var principals = EncounterPrincipalsForBrief(state, headStepIndex);
         var pair = SceneBoundary.PairState(
             state.Facts,
             principals.Count > 0 ? principals[0] : string.Empty,
@@ -2786,6 +3928,29 @@ public sealed partial class DramaStepOrchestrator
             noiseReading = SceneBriefBuilder.ReadDyadReading(state.Dyads, principals[0], principals[1], "noise");
         }
 
+        // D-368: the encounter frame is open-scene data. A closed scene (including the beat that OPENS the next one)
+        // keeps the brief's own per-beat derivation; applying a closed context's default kind/budget here would change
+        // every ordinary beat to `open`/0. The selector has already used the same context to resolve the open frame.
+        var openEncounter = encounter is { IsOpen: true } ? encounter : null;
+        var encounterSituation = openEncounter is null
+            ? null
+            : catalog.ActSituations.Of(openEncounter.ActKind switch
+            {
+                "brief" => ActSituationKind.Brief,
+                "private" => ActSituationKind.Private,
+                "facade" => ActSituationKind.Facade,
+                "open" => ActSituationKind.Open,
+                _ => throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"Step {stepIndex}: selector act kind '{openEncounter.ActKind}' is not a scene kind."),
+            });
+
+        // CIRCUMSTANCE (2026-12-03, operator: "it is not just the room on its own, it is the circumstance"): the pair
+        // alone at their place Ã¢â‚¬â€ the party over, everyone in bed Ã¢â‚¬â€ is Hidden concealment, so the place's undress limit
+        // lifts. The selector's window arm reads the same state through alone(wife, other).
+        var pairAlone = principals.Count >= 2
+            && ActSituationDerivation.PairAlone(state, principals[0], principals[1]);
+
         var frame = new SceneFrame(
             catalog.Setup,
             place,
@@ -2809,18 +3974,82 @@ public sealed partial class DramaStepOrchestrator
             pair.OpenedAtStepIndex,
             MaritalRoomRisk: maritalRoomRisk,
             ThemeCondition: themeCondition,
-            Situation: situation,
+            // D-368: while the encounter is open the selector's resolved kind is the one frame; a world beat in
+            // another place must not change the contract/verifier's scene kind either. Closed/pre-scene beats keep
+            // the per-beat derivation (the kind a beat would open).
+            Situation: encounterSituation ?? situation,
             // D-157: no scene open + this beat writes a rung (or is a finish) = the beat OPENS the encounter.
             OpensScene: !pair.IsOpen && OpensEncounter(storylet),
             // D-158: the plan's own clock, so the brief can say how long ago the last encounter ended.
-            ClockMinute: clockMinute);
+            ClockMinute: clockMinute,
+            PairAlone: pairAlone,
+            // D-239: the picked beat, so the brief can read the act family the room's facade sightline is judged for.
+            Selected: storylet,
+            // D-245/D-368: the act budget counts the pair's acts, and the brief reads the SAME count the selector used.
+            // `SceneBudget` resolved it with the kind-aware count (which world beats do not spend); the raw
+            // PairSceneState count is only the fallback for a caller that assembled no encounter frame.
+            ActBeatsInScene: openEncounter?.ActsLanded ?? pair.ActBeatsInScene,
+            EncounterActBudget: openEncounter?.ActBudget,
+            EncounterSituation: encounterSituation);
 
+        // D-368: one resolved encounter frame for selector + brief. The world beat's place still drives its prose and
+        // frame; it may not re-derive the open encounter's budget/kind. A prologue/montage passes null and keeps the
+        // pre-D-368 per-beat derivation.
         return SceneBriefBuilder.Build(frame);
     }
 
     /// <summary>
+    /// Session `020dc906-5aa8-4be5-a722-7e280fb41821` steps 12-13 (2026-12-14). A world beat binds only `husband`, so
+    /// deriving the scene's pair from the selected storylet's bindings made <see cref="SceneBoundary.PairState"/> receive
+    /// "" and "world-beat-agent": it returned `IsOpen=false`, scene 0, beat 1. The plan reset the open encounter to a
+    /// closed scene, so the budget/finish path disappeared and the world beat took the pair's beat. The selected
+    /// storylet's bindings supply the scene's CAST, not its identity. The pair is the session's wife and the other man
+    /// who owns the currently open scene (the same deterministic pool order the rest of the engine uses), falling back
+    /// to the first other man when no scene is open.
+    /// </summary>
+    internal static IReadOnlyList<string> EncounterPrincipalsForBrief(DramaState state, int headStepIndex)
+    {
+        var wife = WifeAgentId(state);
+        if (wife is null)
+        {
+            return [];
+        }
+
+        var others = state.Agents.Values
+            .Where(agent => DramaRoles.IsOtherMan(agent.Role))
+            .OrderBy(agent => DramaRoles.PoolOrder(agent.Role))
+            .ThenBy(agent => agent.AgentId, StringComparer.Ordinal)
+            .ToList();
+        if (others.Count == 0)
+        {
+            return [wife];
+        }
+
+        string? chosen = null;
+        string? coLocated = null;
+        foreach (var other in others)
+        {
+            var pair = SceneBoundary.PairState(state.Facts, wife, other.AgentId, headStepIndex);
+            if (pair.IsOpen)
+            {
+                chosen = other.AgentId;
+                break;
+            }
+
+            if (coLocated is null
+                && !string.IsNullOrWhiteSpace(other.LocationId)
+                && string.Equals(other.LocationId, state.Agents[wife].LocationId, StringComparison.Ordinal))
+            {
+                coLocated = other.AgentId;
+            }
+        }
+
+        return [wife, chosen ?? coLocated ?? others[0].AgentId];
+    }
+
+    /// <summary>
     /// D-157 (2026-12-01): does this beat start an encounter? True for a finish beat and for any beat whose effects write
-    /// an <c>intimacy-step</c> — the same test the selector's ladder gate uses, so the brief and the gate cannot disagree
+    /// an <c>intimacy-step</c> Ã¢â‚¬â€ the same test the selector's ladder gate uses, so the brief and the gate cannot disagree
     /// about what counts as an escalation beat.
     /// </summary>
     private static bool OpensEncounter(StoryletEntry storylet)
@@ -2842,15 +4071,15 @@ public sealed partial class DramaStepOrchestrator
     }
 
     /// <summary>
-    /// D-142 (spec v2 §2): the four readings the scene-kind derivation sees, all of them from committed state or the
+    /// D-142 (spec v2 Ã‚Â§2): the four readings the scene-kind derivation sees, all of them from committed state or the
     /// authored place. Nothing here is a roll or a clock:
     /// <list type="bullet">
-    /// <item><c>cover</c> — the pair share a cover in force (the same reading the brief's concealment band uses);</item>
-    /// <item><c>slipped-away</c> — the recorded departure the return has not superseded. The content's own predicate is
-    /// exactly this pair: <c>exists(slipped-away{a: wife}) and not exists(returned-composed{a: wife})</c>, which is why the
-    /// return is the fact that ends the brief (and why a second slip-away cannot happen in one night);</item>
-    /// <item><c>privacy</c> — the authored place's privacy, the number <c>location(agent).privacy</c> reads;</item>
-    /// <item>who is present — the visible scene cast: nobody but the pair makes a private place PRIVATE, and her husband
+    /// <item><c>cover</c> Ã¢â‚¬â€ the pair share a cover in force (the same reading the brief's concealment band uses);</item>
+    /// <item><c>slipped-away</c> Ã¢â‚¬â€ the recorded departure the return has not superseded. The content's own predicate is
+    /// D-291: superseded by EITHER <c>returned-composed</c> OR the return aftermath (<c>aftermath {a: wife, kind:
+    /// 'return'}</c>): the physical return ends the brief even when the composure beat never plays (session a3290526);</item>
+    /// <item><c>privacy</c> Ã¢â‚¬â€ the authored place's privacy, the number <c>location(agent).privacy</c> reads;</item>
+    /// <item>who is present Ã¢â‚¬â€ the visible scene cast: nobody but the pair makes a private place PRIVATE, and her husband
     /// among them makes it a facade.</item>
     /// </list>
     /// </summary>
@@ -2880,50 +4109,10 @@ public sealed partial class DramaStepOrchestrator
             && concealment.SharesGroupWith(wife, other)
             && !string.Equals(concealment.CoverOf(wife), "none", StringComparison.Ordinal);
 
-        var slippedAway = false;
-        var returned = false;
-        foreach (var fact in state.Facts)
-        {
-            if (!string.Equals(fact.FactTypeId, "slipped-away", StringComparison.Ordinal)
-                && !string.Equals(fact.FactTypeId, "returned-composed", StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            if (!fact.Args.TryGetValue("a", out var subject)
-                || subject is not string who
-                || !string.Equals(who, wife, StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            if (string.Equals(fact.FactTypeId, "slipped-away", StringComparison.Ordinal))
-            {
-                slippedAway = true;
-                returned = false;
-            }
-            else
-            {
-                returned = true;
-            }
-        }
-
-        slippedAway = slippedAway && !returned;
-
-        var present = new List<string>();
-        foreach (var person in presence)
-        {
-            if (person.Present)
-            {
-                present.Add(person.AgentId);
-            }
-        }
-
-        var pairPresent = wife is not null && other is not null
-            && present.Contains(wife, StringComparer.Ordinal)
-            && present.Contains(other, StringComparer.Ordinal);
-        var nobodyElse = pairPresent && present.Count == 2;
-        var husbandPresent = husband is not null && present.Contains(husband, StringComparer.Ordinal);
+        // D-291: the return (aftermath {kind: 'return'}) ends the slip as surely as the composure does. The rule lives on
+        // ActSituationDerivation so it is unit-tested; before this, a composure beat that never played left every later
+        // scene deriving `brief` (session a3290526: hot tub and bunkie stayed brief after the step-13 return).
+        var slippedAway = ActSituationDerivation.SlipIsLive(state.Facts, wife);
 
         var place = catalog.Setup.Locations.FirstOrDefault(location =>
             string.Equals(location.Id, sceneLocation, StringComparison.Ordinal));
@@ -2935,12 +4124,18 @@ public sealed partial class DramaStepOrchestrator
                 + "cannot be derived from a place the scenario does not have.");
         }
 
-        return new ActSituationFacts(
-            CoverInForce: coverInForce,
-            SlippedAway: slippedAway,
-            LocationPrivacy: place.Privacy,
-            NobodyElsePresent: nobodyElse,
-            HusbandPresent: husbandPresent);
+        // D-316/D-317 (operator 2026-12-11): the readings come from the VISIBLE cast â€” a concealed husband is at the
+        // place but is not an audience, so he must not turn the pair's private scene into a facade. The derivation's own
+        // table stays the single rule; ActSituationDerivation.Facts is where the visibility is applied and tested.
+        return ActSituationDerivation.Facts(
+            wife,
+            other,
+            husband,
+            presence,
+            concealment,
+            place.Privacy,
+            coverInForce,
+            slippedAway);
     }
 
     /// <summary>The wife's agent id, or a fail-fast: the wife is the derivation's subject and it has no fallback.</summary>
@@ -2955,6 +4150,114 @@ public sealed partial class DramaStepOrchestrator
         }
 
         return null;
+    }
+
+    /// <summary>The husband's agent id, or null when the cast has none (ARC SLICE 1: the knowledge derivation's pair).</summary>
+    /// <summary>
+    /// FINISH-RETURN (2026-12-03): the composed "what just happened" sentence, from the newest finish and its resolve.
+    /// </summary>
+    private static string? RecentFinishClause(DramaState state, string? wifeId, string? otherId)
+    {
+        if (wifeId is null || otherId is null)
+        {
+            return null;
+        }
+
+        Fact? finish = null;
+        foreach (var fact in state.Facts)
+        {
+            if (string.Equals(fact.FactTypeId, "finish", StringComparison.Ordinal)
+                && NamesPair(fact, wifeId, otherId))
+            {
+                finish = fact;
+            }
+        }
+
+        if (finish is null)
+        {
+            return null;
+        }
+
+        var how = (string?)null;
+        foreach (var fact in state.Facts)
+        {
+            if (fact.StepIndex < finish.StepIndex
+                || !string.Equals(fact.FactTypeId, "finish-resolved", StringComparison.Ordinal)
+                || !NamesPair(fact, wifeId, otherId))
+            {
+                continue;
+            }
+
+            how = fact.Args.TryGetValue("how", out var value) ? value as string : null;
+        }
+
+        var place = finish.Args.TryGetValue("place", out var placeValue) && placeValue is string p
+            ? p
+            : "on her";
+        var minutes = Math.Max(0, state.Clock.Minute - finish.ClockMinute);
+        var resolved = how switch
+        {
+            "eat" => "she cleaned it herself and tasted it",
+            "feed" => "she sucked the rest of it from his cock",
+            "wipe" => "she wiped it away",
+            "leave" => "she left it where it landed",
+            "clean" => "she wiped it off",
+            "hold" => "she held it in",
+            "leak" => "she let it run",
+            "swallow" => "she swallowed it",
+            "show" => "she held it and showed it",
+            _ => "she dealt with it",
+        };
+
+        return $"The finish is recent and still on her: {minutes} minutes ago he finished {place}, and {resolved}. "
+            + "The ordinary conversation is the contrast: her private thought names the act, the place, the residue and "
+            + "the lie, and the surface never breaks.";
+    }
+
+    private static bool NamesPair(Fact fact, string a, string b)
+    {
+        var first = fact.Args.TryGetValue("a", out var av) ? av as string : null;
+        var second = fact.Args.TryGetValue("b", out var bv) ? bv as string : null;
+        return (string.Equals(first, a, StringComparison.Ordinal) && string.Equals(second, b, StringComparison.Ordinal))
+            || (string.Equals(first, b, StringComparison.Ordinal) && string.Equals(second, a, StringComparison.Ordinal));
+    }
+
+    private static string? HusbandAgentId(DramaState state)
+    {
+        foreach (var agent in state.Agents.Values)
+        {
+            if (string.Equals(agent.Role, DramaRoles.Husband, StringComparison.Ordinal))
+            {
+                return agent.AgentId;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// D-130: is anyone but the pair co-located with the scene? A scene-transforming condition that demands a witness is
+    /// only true when the answer is yes; otherwise the clause is dropped from every contract for that beat.
+    /// </summary>
+    private static bool WitnessInScene(DramaState state, string location, string? wifeId, string? otherId)
+    {
+        foreach (var agent in state.Agents.Values)
+        {
+            if (!string.Equals(agent.LocationId, location, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (string.Equals(agent.AgentId, wifeId, StringComparison.Ordinal)
+                || string.Equals(agent.AgentId, otherId, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            return true;
+        }
+
+        return false;
     }
 
     /// <summary>The first other man in pool order (the same order the act record's pair uses), or null.</summary>
@@ -2990,9 +4293,14 @@ public sealed partial class DramaStepOrchestrator
         DramaState state,
         IReadOnlyList<AgentRuntime> agents,
         int stepIndex,
-        ulong seed)
+        ulong seed,
+        bool finishInAct = false)
     {
-        if (!storylet.Payload.Tags.Contains("finish-renderer", StringComparer.Ordinal))
+        // RULING C (operator, 2026-12-06): the finish is its own model, not an act property. A finish-in-act ACT does not
+        // own a landing; the same finish-move catalog that stamps a finish beat stamps the act's finish (a finish on the
+        // tits can follow a handjob, oral or penetration). The plan's resolved stop point is what asks for it.
+        var isFinishRenderer = storylet.Payload.Tags.Contains("finish-renderer", StringComparer.Ordinal);
+        if (!isFinishRenderer && !finishInAct)
         {
             return null;
         }
@@ -3004,30 +4312,67 @@ public sealed partial class DramaStepOrchestrator
             return null;
         }
 
-        var openCode = ActContinuity.Open(state.Facts, wife, other)?.Code;
+        // A finish beat continues the OPEN act; a finish-in-act act IS the act that ends, so its own code names the family
+        // the move selector must land.
+        var openCode = isFinishRenderer
+            ? ActContinuity.Open(state.Facts, wife, other)?.Code
+            : ActRungs.CodeOf(storylet.Payload);
         var draw = ((seed + (ulong)stepIndex * 2654435761UL) % 1000UL) / 1000.0;
-        var request = FinishMoveSelector.ForState(agents, openCode, catalog.FinishMoves, draw);
+        // D-198: the finish's place comes from its owner's list, never the other sex's.
+        var ownerMoves = FinishMoveSelector.ForOwner(storylet.Id, catalog.FinishMoves);
+        var request = FinishMoveSelector.ForState(agents, openCode, ownerMoves, draw);
         return request is null ? null : FinishMoveSelector.TrySelect(request);
     }
 
     /// <summary>
     /// FINISH-LOCATIONS IS THE FINISH (2026-11-30): the engine writes the <c>finish</c> fact for the ending beat as an engine
-    /// effect, from the move the catalog selected — the place (and its facial/swallow variants), the act family, his control,
+    /// effect, from the move the catalog selected Ã¢â‚¬â€ the place (and its facial/swallow variants), the act family, his control,
     /// her register, and whether she willed it or he took it. The identifier, channel, scene stamp and journal entry come
     /// from the same path as any other effect.
     /// <para>
     /// Her ending writes <c>a: wife</c> and does NOT close the encounter (only his does); his writes <c>a: other</c>.
     /// </para>
     /// </summary>
+    /// <summary>
+    /// 2026-12-02 (the b27823f8 read): the record of an act beat that did NOT earn its rung. The ladder counts landed
+    /// rungs, so a failed act beat left the same rung eligible and the night re-drew it (beats 6/8 of that session). The
+    /// attempt is committed as <c>intimacy-attempt</c> with the scene, and the selector's monotonic gate reads it like a
+    /// recorded code Ã¢â‚¬â€ the rung is not retried inside that scene. It writes no state: no rung, no arousal, no betrayal.
+    /// </summary>
+    private static IReadOnlyList<string> AttemptEffectsFor(
+        StoryletEntry storylet,
+        IReadOnlyDictionary<string, string> bindings,
+        bool rungEarned,
+        int sceneNumber)
+    {
+        if (rungEarned || ActRungs.CodeOf(storylet.Payload) is not { } code)
+        {
+            return [];
+        }
+
+        if (!bindings.TryGetValue(DramaRoles.Wife, out var wife)
+            || !bindings.TryGetValue(DramaRoles.Other, out var other))
+        {
+            return [];
+        }
+
+        return
+        [
+            $"fact('intimacy-attempt', {{a: '{wife}', b: '{other}', code: '{code}', scene: {sceneNumber}}}, "
+                + "channel: 'Private')",
+        ];
+    }
+
     private static IReadOnlyList<string> FinishEffectsFor(
         DramaStepCatalog catalog,
         StoryletEntry storylet,
         IReadOnlyList<AgentRuntime> agents,
         DramaState state,
         int stepIndex,
-        ulong seed)
+        ulong seed,
+        bool finishInAct = false)
     {
-        var choice = FinishChoiceFor(catalog, storylet, state, agents, stepIndex, seed);
+        var choice = FinishChoiceFor(catalog, storylet, state, agents, stepIndex, seed, finishInAct);
         if (choice is null)
         {
             return [];
@@ -3065,13 +4410,13 @@ public sealed partial class DramaStepOrchestrator
     /// <summary>
     /// THE ACT CHAIN (2026-11-29, operator request): which of the four stages failed on this beat.
     /// <list type="number">
-    /// <item><b>select</b> — no act candidate was even drawable (eligible AND weighted): the blockers name why;</item>
-    /// <item><b>draw</b> — acts were drawable but the weighted draw picked a non-act beat;</item>
-    /// <item><b>verify</b> — an act was selected and the prose did not earn its rung;</item>
-    /// <item><b>record</b> — reserved for a rung earned but no scene opened (a defect in the boundary, never observed).</item>
+    /// <item><b>select</b> Ã¢â‚¬â€ no act candidate was even drawable (eligible AND weighted): the blockers name why;</item>
+    /// <item><b>draw</b> Ã¢â‚¬â€ acts were drawable but the weighted draw picked a non-act beat;</item>
+    /// <item><b>verify</b> Ã¢â‚¬â€ an act was selected and the prose did not earn its rung;</item>
+    /// <item><b>record</b> Ã¢â‚¬â€ reserved for a rung earned but no scene opened (a defect in the boundary, never observed).</item>
     /// </list>
     /// The blockers are the first `failed` reason of each ineligible act candidate, most common first, so
-    /// <c>theme:reserved:…</c>, <c>thread:…</c>, <c>preconditions</c> and <c>finish:not-the-open-act</c> read directly.
+    /// <c>theme:reserved:Ã¢â‚¬Â¦</c>, <c>thread:Ã¢â‚¬Â¦</c>, <c>preconditions</c> and <c>finish:not-the-open-act</c> read directly.
     /// </summary>
     private static ActChainDiagnostic ActChainOf(
         DramaStepCatalog catalog,
@@ -3080,7 +4425,9 @@ public sealed partial class DramaStepOrchestrator
         SceneBrief brief,
         bool rungEarned,
         IReadOnlyList<VerificationRecord> attempts,
-        int stepIndex)
+        int stepIndex,
+        bool proseVerified,
+        IReadOnlyList<string> ownClauses)
     {
         var candidates = 0;
         var eligible = 0;
@@ -3131,6 +4478,22 @@ public sealed partial class DramaStepOrchestrator
             stage = ActChainDiagnostic.VerifyStage;
         }
 
+        // Investigation (2026-12-09): the exact RungEarned input, journaled with the event. A withheld rung whose last
+        // attempt is scene-only (the rule's exempt case) will now show whether the rule saw an empty attempt list, a
+        // different last attempt, or a different own-clause list - the three ways the recorded contradiction can happen.
+        var rungInput = "proseVerified=" + proseVerified
+            + "; attempts=" + attempts.Count
+            + (attempts.Count > 0
+                ? "; lastPass=" + attempts[^1].Pass
+                    + "; violations=" + string.Join(",", attempts[^1].Violations.Select(violation =>
+                        violation.AgentId + "/" + violation.Class))
+                : "; lastPass=none")
+            + "; own=" + ownClauses.Count
+            + (ownClauses.Count > 0
+                ? ": " + string.Join(" | ", ownClauses.Take(3).Select(clause =>
+                    clause.Length > 48 ? clause[..48] : clause))
+                : string.Empty);
+
         return new ActChainDiagnostic(
             stepIndex,
             storylet.Id,
@@ -3147,7 +4510,8 @@ public sealed partial class DramaStepOrchestrator
             rungEarned,
             withheld,
             isFinish ? storylet.Id : null,
-            stage);
+            stage,
+            rungInput);
     }
 
     /// <summary>The named reason the rung was withheld, from the last verification attempt: class, position and the first
@@ -3209,7 +4573,7 @@ public sealed partial class DramaStepOrchestrator
     /// present list is used: the scene must be able to stage the beat it was built for.
     /// <para>
     /// S4: <paramref name="stagedAgentIds"/> are the agents THIS beat stages (the plan's bound roles). A concealed agent
-    /// who is one of them belongs in the scene's cast — the watcher's own beat is his, and the scene it renders must be
+    /// who is one of them belongs in the scene's cast Ã¢â‚¬â€ the watcher's own beat is his, and the scene it renders must be
     /// able to show him watching. A concealed watcher who is NOT staged stays out, which is what keeps him out of the
     /// pair's unwatched scenes (and is the same rule the deterministic verifier already applies to a staged concealed
     /// agent).
@@ -3263,6 +4627,47 @@ public sealed partial class DramaStepOrchestrator
     /// (no extra query): the previous scene and its close, so the scene writer continues instead of opening cold. The
     /// first rendered step has none; a previous step with no payload, or an empty scene and no close, yields no block.
     /// </summary>
+    /// <summary>
+    /// D-174 (2026-12-04, operator: "how many should we include 5?"): the last 5 committed beats' prose BEFORE the
+    /// previous scene (which SCENE MEMORY carries), oldest first. The finish/act is the payoff of this escalation; with
+    /// only SCENE MEMORY the writer saw one scene of it. Null before there is anything to include.
+    /// </summary>
+    private static string? BuildInteractionHistory(IReadOnlyList<DramaStepRecord> committedSteps, int stepIndex)
+    {
+        const int Count = 5;
+        var beats = new List<(int Step, string Text)>();
+        var newest = true;
+        for (var i = committedSteps.Count - 1; i >= 0 && beats.Count < Count; i--)
+        {
+            var step = committedSteps[i];
+            if (step.StepIndex >= stepIndex || step.Kind == DramaStepKind.Genesis || step.RendersJson is null)
+            {
+                continue;
+            }
+
+            if (newest)
+            {
+                // The newest committed beat is the previous scene: SCENE MEMORY carries it. The history is what led there.
+                newest = false;
+                continue;
+            }
+
+            var prose = StepProse.Parse(step.RendersJson, $"Committed step {step.StepIndex}");
+            var text = string.IsNullOrWhiteSpace(prose.Summary)
+                ? prose.Scene
+                : $"{prose.Scene} {prose.Summary}";
+            if (!string.IsNullOrWhiteSpace(text))
+            {
+                beats.Add((step.StepIndex, text.Trim()));
+            }
+        }
+
+        beats.Reverse();
+        return beats.Count > 0
+            ? string.Join("\n\n", beats.Select(beat => $"[beat {beat.Step}] {beat.Text}"))
+            : null;
+    }
+
     private static SceneMemory? BuildSceneMemory(IReadOnlyList<DramaStepRecord> committedSteps, int stepIndex)
     {
         if (stepIndex <= 1)
@@ -3279,9 +4684,9 @@ public sealed partial class DramaStepOrchestrator
             }
 
             var prose = StepProse.Parse(step.RendersJson, $"Committed step {step.StepIndex}");
-            if (!string.IsNullOrWhiteSpace(prose.Scene) || !string.IsNullOrWhiteSpace(prose.Close))
+            if (!string.IsNullOrWhiteSpace(prose.Scene) || !string.IsNullOrWhiteSpace(prose.Summary))
             {
-                return new SceneMemory(prose.Scene, prose.Close);
+                return new SceneMemory(prose.Scene, prose.Summary);
             }
         }
 
@@ -3614,55 +5019,6 @@ public sealed partial class DramaStepOrchestrator
     }
 
     /// <summary>
-    /// BOUNDARY-PROSE (2026-11-22): the reader close is prose too, and it is the surface the measured session
-    /// <c>196885ea</c> used to stage the prohibited kiss ("He kissed Dean, hard and unpracticed") because a Closing step
-    /// has no rendering positions, so no verifier or extraction ever sees its text. It goes through the SAME matcher the
-    /// verifier uses: a rule whose payload carries a lexicon is checked for EVERY kind, and a pair-scoped rule only flags
-    /// a term that joins two men. The close cannot be repaired or discarded after the fact, so a hit is the same hard
-    /// <c>DRAMA-BND-001</c> the close always raised; the difference is that the no-same-sex rule now reaches it.
-    /// </summary>
-    /// <summary>
-    /// THE hard-boundary gate on the reader close (I-06). A CONFIRMED pair hit throws <c>DRAMA-BND-001</c>: the close
-    /// cannot be repaired and is not committed. ATTRIBUTION (2026-11-23): a lexicon match whose pair could not be
-    /// attributed — an ellipted subject, a pronoun with no antecedent, a body part whose owner the sentence does not name —
-    /// is returned as a <see cref="ProseDeviation"/> instead, so the step commits with a journaled warning. The measured
-    /// regression: a heterosexual close ("his mouth at her throat … she drew him back and kissed him") was failed as "a
-    /// kiss between two men" because two male cues in the sentence were the same man; a false positive at the close is
-    /// worse than a missed catch, and a guess is not a boundary.
-    /// </summary>
-    private static IReadOnlyList<ProseDeviation> EnsureCloseObeysBoundaries(
-        string closeText,
-        IReadOnlyList<BoundaryRuleEntry> boundaries,
-        IEnumerable<AgentRuntime> agents)
-    {
-        var knownSex = BoundarySexes.Of(agents);
-        var warnings = new List<ProseDeviation>();
-        foreach (var rule in boundaries)
-        {
-            var match = BoundaryProseMatcher.Inspect(closeText, rule, knownSex);
-            if (match.First is { } hit)
-            {
-                throw new DramaConfigurationException(
-                    "DRAMA-BND-001",
-                    $"The reader close hit hard boundary rule '{rule.Id}' (the term '{hit.Term}'{hit.Detail}); hard boundaries "
-                    + "filter the close too (I-06).");
-            }
-
-            foreach (var ambiguous in match.Ambiguous)
-            {
-                warnings.Add(new ProseDeviation(
-                    DeterministicVerifier.SceneAgentId,
-                    VerificationClass.Boundary,
-                    VerifierAction.AcceptWithDeviation,
-                    $"hard boundary rule '{rule.Id}' matched the term '{ambiguous.Term}'{ambiguous.Detail}; the pair could "
-                    + "not be attributed, so the close was accepted with this warning."));
-            }
-        }
-
-        return warnings;
-    }
-
-    /// <summary>
     /// ARCHITECTURE-V2 section 14 (amended 2026-11-10): builds the committer's withheld set from the reconciliation.
     /// <list type="number">
     /// <item>Every unconfirmed planned check - always a <c>lands</c> branch, because a decided non-landing branch is
@@ -3817,7 +5173,7 @@ public sealed partial class DramaStepOrchestrator
     }
 
     /// <summary>
-    /// MULTIPLE OTHER MEN (2026-11-23): the scenario's other men in pool order (<c>other</c>, <c>other2</c>, …), for the
+    /// MULTIPLE OTHER MEN (2026-11-23): the scenario's other men in pool order (<c>other</c>, <c>other2</c>, Ã¢â‚¬Â¦), for the
     /// contract builder's "which suitor this beat is about" clause. Two or more emits the clause; one leaves the contract
     /// exactly as it was.
     /// </summary>
@@ -3894,18 +5250,18 @@ public sealed partial class DramaStepOrchestrator
     }
 
     /// <summary>Whether any role in the plan is bound to the agent.</summary>
-    private static bool BindingsInclude(IReadOnlyDictionary<string, string> bindings, string agentId)
+    /// <summary>
+    /// D-161 Ã‚Â§6 B3 (2026-12-02): the engine-authored settlement for a promise whose hour passed. It names the pair only Ã¢â‚¬â€
+    /// the reader consumes the oldest open commitment of that pair Ã¢â‚¬â€ so the prose text never has to be re-quoted into CEL.
+    /// </summary>
+    private static string Settlement(OpenCommitment commitment, string outcome)
     {
-        foreach (var pair in bindings)
-        {
-            if (string.Equals(pair.Value, agentId, StringComparison.Ordinal))
-            {
-                return true;
-            }
-        }
-
-        return false;
+        var aimed = commitment.AimedAtAgentId is null
+            ? string.Empty
+            : $", b: '{commitment.AimedAtAgentId}'";
+        return $"fact('{OpenCommitments.SettledFactType}', {{a: '{commitment.AgentId}'{aimed}, outcome: '{outcome}'}}, channel: 'Covert')";
     }
+
 
     private static IReadOnlyCollection<string> AgentsAlreadyArrived(DramaState state)
     {
@@ -4047,7 +5403,7 @@ public sealed partial class DramaStepOrchestrator
 
     /// <summary>
     /// D-039 (2026-11-26): the clause this beat's LANDED outcome owed the page, or null when the beat decided nothing that
-    /// had to appear. "Landed" is the contract's own <see cref="ContractOutcome.Lands"/> — a refused or non-landing branch
+    /// had to appear. "Landed" is the contract's own <see cref="ContractOutcome.Lands"/> Ã¢â‚¬â€ a refused or non-landing branch
     /// is silence by design ("the moment passes unremarked"), so an empty answer there is correct and must never be
     /// re-asked. The clause is the writer's instruction, which is exactly what the re-ask should name.
     /// </summary>
@@ -4081,7 +5437,7 @@ public sealed partial class DramaStepOrchestrator
 
     /// <summary>
     /// D-001 (2026-11-26): the correction a scene that ran PAST its beat's rung is given. It names both rungs, says what
-    /// the beat's own act is, and asks for the one thing the writer can do — stop the escalation where the beat decided
+    /// the beat's own act is, and asks for the one thing the writer can do Ã¢â‚¬â€ stop the escalation where the beat decided
     /// it. It deliberately does not ask for a shorter scene or a different beat: the prose before the outrun is the
     /// scene, and only the part past the rung has to go.
     /// </summary>
@@ -4096,7 +5452,7 @@ public sealed partial class DramaStepOrchestrator
     }
 
     /// <summary>
-    /// D-001: true when the page went DEEPER than the beat decided — the landed rung ordinal is higher than the planned
+    /// D-001: true when the page went DEEPER than the beat decided Ã¢â‚¬â€ the landed rung ordinal is higher than the planned
     /// one. A same-rung difference (planned 4a, written 4b) is a different act at the same depth, not an escalation, and a
     /// shallower page is the writer being discreet rather than disobedient; neither is a reason to re-render.
     /// </summary>
@@ -4121,7 +5477,7 @@ public sealed partial class DramaStepOrchestrator
     /// T-S2-38 amendment: the step's extraction + reconciliation as the repair loop's prose gate. It judges ONE rendered
     /// pass: it extracts the load-bearing facts from the pass's prose (the shared scene for the Public channel and each
     /// position's covert/private text), reconciles them against the plan, and turns every contradiction the reconciler
-    /// refused into a repair instruction — "the scene showed this, the plan decided that". The loop then re-renders the
+    /// refused into a repair instruction Ã¢â‚¬â€ "the scene showed this, the plan decided that". The loop then re-renders the
     /// scene with those instructions and shows the same attempt counter, so a contradiction costs exactly one of the
     /// configured <c>maxRepairs</c> attempts, like a verifier violation does.
     /// <para>
@@ -4144,6 +5500,10 @@ public sealed partial class DramaStepOrchestrator
         CancellationToken cancellationToken)
     {
         var extractionPositions = BuildExtractionPositions(plan.Positions, pass.Renders, state, pass.Scene);
+
+        // D-135 section 3.3: the garment state the prose was written against (the committed facts), so the extractor
+        // reports a garment change against the canonical slots the fold already knows.
+        var wardrobeArticles = FlattenWardrobe(state, catalog.Setup);
 
         // Every agent in the session, so an agent argument the prose names by display name resolves to an id even when
         // that character has no rendering position in this beat (session 840bd051 step 17: a ladder beat staged for
@@ -4176,7 +5536,9 @@ public sealed partial class DramaStepOrchestrator
                 cast,
                 // The observation guard's state reference: the evidence spans of every fact already committed. An
                 // incidental injury described in this beat is not in here, so a Perception claim cannot canonise it.
-                EstablishedDetails: EstablishedFactDetails(state)),
+                EstablishedDetails: EstablishedFactDetails(state),
+                // D-135 section 3.3: the recorded wardrobe the prose was written against.
+                Wardrobe: wardrobeArticles),
             cancellationToken);
 
         // EMPTY EXTRACTION IS A FAILURE, NOT A SILENCE (D-039, 2026-11-26). Session 12caf9d3 committed a
@@ -4184,8 +5546,8 @@ public sealed partial class DramaStepOrchestrator
         // staged an event, the plan had decided one, and the state recorded neither and said nothing. A READABLE empty
         // answer on a beat whose landed outcome owed the page an event is re-asked EXACTLY ONCE, with the clause the beat
         // was told to render named in the prompt (the client's own one-repair path is for an UNREADABLE answer and is
-        // deliberately not reused here). If the second answer is empty too, the step still commits — the plan's effects
-        // are the plan's — and the miss becomes a named, counted `extractionEmpty` deviation instead of a shrug.
+        // deliberately not reused here). If the second answer is empty too, the step still commits Ã¢â‚¬â€ the plan's effects
+        // are the plan's Ã¢â‚¬â€ and the miss becomes a named, counted `extractionEmpty` deviation instead of a shrug.
         string? owedClause = LandedClause(plan);
         var extractionEmpty = false;
         if (owedClause is not null
@@ -4209,7 +5571,8 @@ public sealed partial class DramaStepOrchestrator
                     catalog.Setup.Locations,
                     cast,
                     EstablishedDetails: EstablishedFactDetails(state),
-                    EmptyRetryClause: owedClause),
+                    EmptyRetryClause: owedClause,
+                    Wardrobe: wardrobeArticles),
                 cancellationToken);
 
             // The re-ask's own call records are journaled with it, so a night's call budget is honest.
@@ -4229,8 +5592,17 @@ public sealed partial class DramaStepOrchestrator
         var facts = ExtractionFactArgs.Validate(extraction.Facts, discards);
         var foldDeviationsToAdd = new List<ProseDeviation>();
 
+        // 2026-12-11 (session 6b17084d step 5): the extractor wrote `husband-stance {a: Dean}`. The fact's subject is the
+        // husband; a wrong-agent one would claim the husband watched/refused when the other man did. Discard by name.
+        facts = HusbandStanceBinding.KeepForTheBoundHusband(facts, plan.RoleBindings, discards);
+
+        // D-316 W7: the watcher's POV writes no fact. The extraction reads his covert text, so a `discovered`/
+        // `found-out` authored from his position would turn an act that decided no discovery into a knowledge state
+        // change (and flip the pair's scene kind with it). His sighting is the engine's own `watch-response`.
+        facts = WatcherPovFacts.KeepKnowledgeOutOfTheWatch(facts, plan, discards);
+
         // BIND THE WRITER (D-001, 2026-11-26). When the prose runs AHEAD of the planned ladder rung, the claim is
-        // already discarded below, so the STATE stays bound to the plan — but the PAGE still showed the deeper act, and
+        // already discarded below, so the STATE stays bound to the plan Ã¢â‚¬â€ but the PAGE still showed the deeper act, and
         // that is what D-001 is about: "the engine keeps 2d and throws the fact away" while the reader has already seen
         // intercourse. The repair loop owns a re-render with an instruction, so the outrun becomes one: the scene is
         // asked to stop at the rung the beat decided. On the last attempt it stands as the deviation it always was.
@@ -4247,7 +5619,7 @@ public sealed partial class DramaStepOrchestrator
                 VerificationClass.Crossing,
                 VerifierAction.AcceptWithDeviation,
                 $"{ProseDeviationCodes.ExtractionEmpty} extractionEmpty: the extractor answered with an empty facts array "
-                + $"on step '{plan.StepId}' of '{plan.StoryletId}', twice — the second time with the clause the beat owed "
+                + $"on step '{plan.StepId}' of '{plan.StoryletId}', twice Ã¢â‚¬â€ the second time with the clause the beat owed "
                 + $"named in the prompt (\"{owedClause}\"). The plan's own effects still commit; anything the page staged "
                 + "beyond them is NOT in state, and this deviation is the record of that."));
         }
@@ -4310,6 +5682,22 @@ public sealed partial class DramaStepOrchestrator
             }
         }
 
+        // THE PROSE FINISH THE EXTRACTOR MISSED (2026-12-10, session 6b17084d step 12). `act.penetrative.lap` is a
+        // stop-at-act beat; its committed scene says "He finished inside her", but the extraction returned no finish, so
+        // the page had an orgasm the state never recorded and the next beat treated the act as still open. Ruling A
+        // (2026-12-06) says the page is the record: the scan adds the non-terminal finish here, and the ladder path below
+        // stamps it `in-act: 1` and journals the ladderClimax deviation. The scan reads only the shared scene and only the
+        // penetrative family, so a hypothesis or a position private cannot create one.
+        var scannedFinish = plan.StopPoint == StoryletStopPoints.StopAtAct
+            && !IsFinishBeat(storylet)
+            && !facts.Any(fact => string.Equals(fact.FactTypeId, "finish", StringComparison.Ordinal))
+                ? ProseFinishScan.Scan(pass.Scene, plan.RoleBindings, ActRungs.CodeOf(storylet.Payload))
+                : null;
+        if (scannedFinish is not null)
+        {
+            facts = [.. facts, scannedFinish];
+        }
+
         // ESCALATION IS THE LADDER/FINISH FAMILY'S DECISION (2026-11-20). The extraction may report a prose-originated
         // rung or finish on a beat whose storylet is not an escalation beat; committing it bypasses the ladder's
         // willingness gate and its state-driven propensity entirely. The measured consequence on the loyal controls was
@@ -4358,7 +5746,23 @@ public sealed partial class DramaStepOrchestrator
             {
                 if (string.Equals(fact.FactTypeId, "finish", StringComparison.Ordinal))
                 {
-                    kept.Add(fact);
+                    if (string.Equals(plan.StopPoint, StoryletStopPoints.FinishInAct, StringComparison.Ordinal))
+                    {
+                        // RULING C (2026-12-06): a finish-in-act plan runs into the orgasm by design. The engine's finish
+                        // model writes the record (place, control, Ã¢â‚¬Â¦) and the one-finish-per-beat pass drops this prose
+                        // copy; this is not a ladderClimax deviation.
+                        kept.Add(fact);
+                        continue;
+                    }
+
+                    // RULING A (operator, 2026-12-06): the prose orgasm is RECORDED, but neither the act nor the
+                    // encounter finishes on it. The fact carries `in-act: 1`; every terminal reader ignores it. It is
+                    // still stamped by the boundary and still read by the refractory (he did come).
+                    var withInAct = new SortedDictionary<string, object>(fact.Args, StringComparer.Ordinal)
+                    {
+                        [FinishTerminal.InActArgument] = 1m,
+                    };
+                    kept.Add(fact with { Args = withInAct });
                     foldDeviationsToAdd.Add(new ProseDeviation(
                         fact.AgentId,
                         VerificationClass.Crossing,
@@ -4366,8 +5770,9 @@ public sealed partial class DramaStepOrchestrator
                         $"DRAMA-EXT-014 ladderClimax: the prose showed a finish on '{storylet.Id}', a ladder rung whose "
                         + "contract forbids the climax (\"this beat does not end it; do not write him finishing\"). The "
                         + "prose wins the RECORD: the finish is committed, counted and subject to the refractory, so a "
-                        + "disobedient beat cannot narrate climaxes that leave no trace. The contract remains the "
-                        + "instruction; this deviation is the violation (evidence: \"" + fact.EvidenceSpan + "\")."));
+                        + "disobedient beat cannot narrate climaxes that leave no trace. It is NON-TERMINAL (in-act): it "
+                        + "does not finish the act or the encounter and does not open the resolve. The contract remains "
+                        + "the instruction; this deviation is the violation (evidence: \"" + fact.EvidenceSpan + "\")."));
                     continue;
                 }
 
@@ -4376,40 +5781,27 @@ public sealed partial class DramaStepOrchestrator
                 {
                     var planned = PlannedRungCode(storylet.Payload);
                     var landed = fact.Args.TryGetValue("code", out var raw) && raw is string code ? code : "(none)";
-                    var reason = planned is null
-                        ? $"the prose landed rung '{landed}' on a ladder beat that plans no rung; the chain advances only "
-                          + "through the rung the beat itself planned, so the claim is a deviation and not a chain step."
-                        : $"the prose landed rung '{landed}' on a ladder beat whose own rung is '{planned}'; the chain "
-                          + "advances only through its own planned code, so the claim is a deviation and does not satisfy "
-                          + "the next rung's predecessor condition.";
-                    discards.Add(new ExtractionDiscard(null, fact.AgentId, fact.FactTypeId, reason));
-                    foldDeviationsToAdd.Add(new ProseDeviation(
-                        fact.AgentId,
-                        VerificationClass.Crossing,
-                        VerifierAction.AcceptWithDeviation,
-                        $"DRAMA-EXT-015 proseRung: {reason} (evidence: \"" + fact.EvidenceSpan + "\")"));
 
-                    // BIND THE WRITER (D-001): a deeper rung than the beat's own is the one case the repair loop can
-                    // actually fix, because it can tell the writer where the scene should have stopped. A same-rung
-                    // difference (4a planned, 4b written) is not an escalation and is left as the plain deviation.
-                    // D-123 (2026-11-28): a FINISH-IN-ACT plan runs past the act by design, so landing the orgasm is not an
-                    // outrun. A stop-at-act plan keeps the check, which is what keeps the two stop points distinguishable.
-                    if (rungOutrun is null
-                        && planned is not null
-                        && !string.Equals(plan.StopPoint, StoryletStopPoints.FinishInAct, StringComparison.Ordinal)
-                        && IsRungOutrun(planned, landed))
+                    // D-337 (2026-12-13, operator: "do what is needed for the engine to work the way I want it to"): THE
+                    // PAGE IS THE RECORD, exactly as the finish ruling (DRAMA-EXT-014) already keeps a prose climax. The
+                    // rung the page wrote is KEPT and the chain continues from it; the deviation journals that the writer
+                    // ran ahead of the plan. The old DRAMA-EXT-015 discard is what left four staged acts in session
+                    // 45e7a979 as `intimacy-attempt` / scene 0: the scene never opened, the ladder never advanced, and
+                    // pre-encounter beats (a display) returned mid-encounter.
+                    if (planned is not null && !string.Equals(landed, planned, StringComparison.Ordinal))
                     {
-                        rungOutrun = new ProseRepairInstruction(
-                            new VerificationViolation(
-                                fact.AgentId,
-                                VerificationClass.Crossing,
-                                $"ladderRungOutrun: the prose landed rung '{landed}' on a beat whose own rung is "
-                                + $"'{planned}' (evidence: \"{fact.EvidenceSpan}\")."),
-                            RungOutrunInstruction(planned, landed, storylet.Payload.BetrayalWhat))
-                        {
-                            IsVerifierViolation = true,
-                        };
+                        foldDeviationsToAdd.Add(new ProseDeviation(
+                            fact.AgentId,
+                            VerificationClass.Crossing,
+                            VerifierAction.AcceptWithDeviation,
+                            $"DRAMA-EXT-015 proseRung: the page landed rung '{landed}' on a beat whose own rung is "
+                            + $"'{planned}'. The page is the record - the reader saw it - so the rung is KEPT and the chain "
+                            + "continues from what the page wrote; the plan's own rung stays the instruction the beat was "
+                            + "rendered under (evidence: \"" + fact.EvidenceSpan + "\")."));
                     }
+
+                    kept.Add(fact);
+                    continue;
 
                     continue;
                 }
@@ -4477,7 +5869,7 @@ public sealed partial class DramaStepOrchestrator
             facts = kept;
         }
 
-        // FINISH-SYSTEM-DESIGN decision 8 / §D.4 (S1b): the legacy event types are ALIASES, not events. The fold runs
+        // FINISH-SYSTEM-DESIGN decision 8 / Ã‚Â§D.4 (S1b): the legacy event types are ALIASES, not events. The fold runs
         // before the reconciler, so no alias reaches the commit boundary; on a beat whose own effects write a finish the
         // storylet's fact wins and the extracted finish of that event is superseded (journaled). One release, one fact.
         var plannedPairs = PlannedFactPairs.Of(storylet.Payload, plan.RoleBindings);
@@ -4505,10 +5897,26 @@ public sealed partial class DramaStepOrchestrator
         // attempt. The fold drops it when the prose shows no advance, so the arcs do not read a rebuff nobody saw.
         // D-063 Q3 (2026-11-26): her SECRET choice commits a pair-level secret-meeting, so discovery risk is computable from the
         // state instead of waiting for a later beat to stage the hiding. See SecretMeeting for why this is not `concealed`.
-        var secretMeetings = SecretMeeting.Fold(facts, state.Facts);
+        var secretMeetings = SecretMeeting.Fold(facts, state.Facts, plan.ClockEnd);
         if (secretMeetings.Count > 0)
         {
             facts = [.. facts, .. secretMeetings];
+        }
+
+        // D-299 (2026-12-10): an explicit approach (om.pursue / om.proposition) that took the non-landing branch leaves the
+        // pair marker the rebuffed phase reads, so a refusal with no later appointment ends the approach.
+        var rebuffs = Rebuff.Fold(plan);
+        if (rebuffs.Count > 0)
+        {
+            facts = [.. facts, .. rebuffs];
+        }
+
+        // D-302 (2026-12-10): every jump visible. A declared skip/montage/clamp (or an over-band draw) commits a time-jump
+        // fact, so the state records the passage the page states.
+        var timeJumps = TimeJump.Fold(plan);
+        if (timeJumps.Count > 0)
+        {
+            facts = [.. facts, .. timeJumps];
         }
 
         // D-076 (2026-11-26): a movement may not contradict the close that bound the pair. Beat 9 of a0be8977 ended with him
@@ -4537,17 +5945,41 @@ public sealed partial class DramaStepOrchestrator
                 AdvanceCorroboration.Code + " advanceNotAttempted: dropped by the plan-effect corroboration."));
         }
 
+        // RULING A (2026-12-06): an alias may only fold into a finish by the SAME finisher. Resolve the planned
+        // finish's `a` role to an agent so the folder can keep a different finisher's release (the wife's orgasm on a
+        // beat whose plan writes his finish) instead of erasing it.
+        var plannedFinishSources = new List<string>(storylet.Payload.Effects);
+        plannedFinishSources.AddRange(committedOutcomeEffects);
+        var plannedFinishRole = FinishAliasFolder.PlannedFinisherRole(plannedFinishSources);
+        var plannedFinisher = plannedFinishRole is not null
+            && plan.RoleBindings.TryGetValue(plannedFinishRole, out var plannedFinisherId)
+                ? plannedFinisherId
+                : null;
+
         var fold = FinishAliasFolder.Fold(
             facts,
             FinishAliasFolder.PlansFinish(storylet.Payload.Effects, committedOutcomeEffects),
             // FINISH-VARIATION: the plan evaluates the rotating place once; this is the same value the commit will record,
             // so the prose/fact note compares against the plan's own answer and not a re-derivation.
             plan.FinishPlace,
-            FinishAliasFolder.ContractLocationClause(storylet.Payload.Contract));
+            FinishAliasFolder.ContractLocationClause(storylet.Payload.Contract),
+            plannedFinisher);
         facts = fold.Facts;
         var foldDeviations = new List<ProseDeviation>(fold.Folded.Count + fold.Superseded.Count + presencePins.Count);
         foldDeviations.AddRange(foldDeviationsToAdd);
         foldDeviations.AddRange(presencePins);
+        if (fold.Kept is { } keptAliases)
+        {
+            foreach (var keptAlias in keptAliases)
+            {
+                foldDeviations.Add(new ProseDeviation(
+                    keptAlias.AgentId,
+                    VerificationClass.Crossing,
+                    VerifierAction.AcceptWithDeviation,
+                    keptAlias.Detail));
+            }
+        }
+
         foreach (var foldedAlias in fold.Folded)
         {
             discards.Add(new ExtractionDiscard(
@@ -4972,6 +6404,349 @@ public sealed partial class DramaStepOrchestrator
     /// read; before it existed, selection received only a bag of tags and a tension number, so "eight ladder beats in a
     /// row" and "the husband has not been on the page for twenty beats" were invisible to the director.
     /// </summary>
+    /// <summary>
+    /// D-168 (2026-12-03): the agent-directed path. The selector's eligible report becomes per-agent proposals; the
+    /// scheduler plays the highest; the manager may veto a hard-condition break, in which case the vetoed storylet is
+    /// excluded and the selector re-runs. The finish resolve/return reservations and an operator pin take precedence and
+    /// are never overridden by the agents. Off unless the caller sets <see cref="DramaStepRequest.AgentDirected"/>.
+    /// </summary>
+    private static SelectionResult AgentDirectedSelection(
+        SelectionRequest selectionRequest,
+        IReadOnlyList<AgentRuntime> agents,
+        DramaStepCatalog catalog,
+        IReadOnlySet<string>? agentsActedThisRound = null,
+        IReadOnlySet<string>? displayConsumedFamilies = null)
+    {
+        var outcome = StoryletSelector.TrySelect(selectionRequest);
+        if (outcome.Result is null)
+        {
+            // No eligible beat at all: the ordinary selection throws the report-bearing DRAMA-SEL-001.
+            return StoryletSelector.Select(selectionRequest);
+        }
+
+        var result = outcome.Result;
+        if (IsReservedBeat(result) || selectionRequest.PickedStoryletId is not null)
+        {
+            return result;
+        }
+
+        // D-196 (2026-12-07, harness iteration 3): the first beat after the prologue is the party arrival. The agent
+        // path used to override the baseline arrival with the other man's flirt, so the night opened in the hallway
+        // before the couple reached the party and the wife's flash had no room to play (the operator's arc: the flash
+        // first). The arrival is the scene's frame; the agents propose from the next beat.
+        if (IsOpeningArrival(result, selectionRequest))
+        {
+            return result;
+        }
+
+        // D-186 (operator, 2026-12-05): the intent is DERIVED FROM THE SITUATION/TERMS, not a constant and not an arc.
+        // The terms come from the characters + state: the husband's presence/place (proximity), the wife's location
+        // (visibility), the the. The intent names no storylet; the manager checks proposals against it.
+        var husbandAgent = agents.FirstOrDefault(agent => string.Equals(agent.Role, DramaRoleNames.Husband, StringComparison.Ordinal));
+        var wifeAgent = agents.FirstOrDefault(agent => string.Equals(agent.Role, DramaRoleNames.Wife, StringComparison.Ordinal));
+        var otherAgent = agents.FirstOrDefault(agent => string.Equals(agent.Role, DramaRoleNames.Other, StringComparison.Ordinal));
+        var wifePlace = wifeAgent?.LocationId;
+        var husbandInScene = husbandAgent?.LocationId is { } hid && string.Equals(hid, wifePlace, StringComparison.Ordinal);
+        var husbandInTheAct = husbandInScene && otherAgent?.LocationId is { } oid && string.Equals(oid, wifePlace, StringComparison.Ordinal);
+        var proximity = husbandInScene ? SituationProximity.SameRoom : SituationProximity.Gone;
+        // The committed facts are not on the catalog; the knowledge is the situation's own state. The first slice
+        // keeps the unaware reading until the fact source is threaded into this method; it never reads an arc.
+        var knowledge = KnowledgeState.Unaware;
+        var stance = SituationStance.Of(knowledge, husbandInScene, husbandInTheAct);
+        var terms = new SituationTerms(
+            SituationType.UnderHisNose,
+            proximity,
+            knowledge,
+            stance,
+            SituationDuration.Brief,
+            SituationVisibility.Covert);
+        var intent = EncounterIntentBuilder.Build(terms);
+
+        var wife = agents.FirstOrDefault(agent => string.Equals(agent.Role, DramaRoleNames.Wife, StringComparison.Ordinal));
+        var place = wife?.LocationId is { } locationId
+            ? catalog.Setup.Locations.FirstOrDefault(candidate => string.Equals(candidate.Id, locationId, StringComparison.Ordinal))
+            : null;
+        var coLocated = wife?.LocationId is { } placeId
+            ? agents
+                .Where(agent => string.Equals(agent.LocationId, placeId, StringComparison.Ordinal))
+                .Select(agent => agent.AgentId)
+                .ToList()
+            : [];
+
+        // D-011: the selection report already carries the om.* candidates, but with bindings that do not resolve the
+        // "other" initiator role to the other man's agent id, so AgentDirector dropped them before pricing (byAgent had
+        // only wife/husband). Rebuild every candidate (report + approach) with its initiator role bound to the agent
+        // that actually holds it, overriding the existing binding; the approach acts are added when the report lacks them.
+        var approachCandidates = catalog.Storylets
+            .Where(entry => entry.Payload.Tags.Contains("agenda:pursue", StringComparer.Ordinal))
+            .Where(entry => outcome.Report.Candidates.All(candidate =>
+                !string.Equals(candidate.StoryletId, entry.Id, StringComparison.Ordinal)))
+            .Select(entry => new EligibilityCandidate(
+                entry.Id,
+                BindRoles(entry, agents),
+                Eligible: true,
+                Failed: [],
+                IntentionStrength: 0m,
+                Interest: 0m,
+                EnvelopeFit: 1m,
+                TendencyBias: 1m,
+                Salience: 0m,
+                FailedClauses: []))
+            .ToList();
+
+        var inputCandidates = new List<EligibilityCandidate>(outcome.Report.Candidates.Count + approachCandidates.Count);
+        foreach (var candidate in outcome.Report.Candidates.Concat(approachCandidates))
+        {
+            var entry = catalog.Storylets.FirstOrDefault(storylet =>
+                string.Equals(storylet.Id, candidate.StoryletId, StringComparison.Ordinal));
+            var initiator = entry?.Payload.Initiator.Role;
+            var bindings = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            foreach (var pair in candidate.Bindings)
+            {
+                bindings[pair.Key] = pair.Value;
+            }
+            if (initiator is not null)
+            {
+                var agent = agents.FirstOrDefault(runtime =>
+                    string.Equals(runtime.Role, initiator, StringComparison.Ordinal));
+                if (agent is not null)
+                {
+                    bindings[initiator] = agent.AgentId;
+                }
+            }
+
+            inputCandidates.Add(candidate with { Bindings = bindings });
+        }
+
+        var turn = AgentDirector.Decide(new AgentTurnInput(
+            catalog.Storylets,
+            inputCandidates,
+            agents,
+            PlaceUndressLimit: place?.UndressLimit ?? "full",
+            CoLocatedAgentIds: coLocated,
+            Intent: intent,
+            Phase: selectionRequest.Scene?.Phase ?? EncounterPhase.None),
+            agentsActedThisRound: agentsActedThisRound,
+            displayConsumedFamilies: displayConsumedFamilies);
+
+        var blocked = ManagerBlockedIds(turn);
+
+        // D-189 (operator, 2026-12-05): the soft conditions are ROUTED, not refused. When the manager reports `unmet`
+        // (the privacy/the alone/the cast/the cover), the engine prefers a routing beat Ã¢â‚¬â€ the cover, the slip-away, the
+        // follow, the move Ã¢â‚¬â€ over the act, so the pair gets private instead of the act being rejected. Only if no routing
+        // candidate is eligible does the act stand.
+        if (turn.Verdict is { Unmet: { Count: > 0 } unmet } && turn.Proposal is not null
+            && !IsRoutingBeat(turn.Proposal.Candidate.Entry.Id, unmet))
+        {
+            var routing = RoutingCandidateOrNull(outcome.Report.Candidates, unmet);
+            if (routing is not null)
+            {
+                var routed = StoryletSelector.TrySelect(selectionRequest with { PickedStoryletId = routing });
+                if (routed.Result is { } routedResult)
+                {
+                    return WithIgnition(routedResult, result) with
+                    {
+                        AgentDirection = AgentDirector.Journal(turn, agentsActedThisRound) with
+                        {
+                            Note = "routed the unmet " + string.Join(",", unmet) + " via " + routing,
+                        },
+                    };
+                }
+            }
+        }
+
+        if (turn.Proposal is null)
+        {
+            // D-185 (2026-12-04, session 3027399c step 5; operator: "the act beats should not even be available to be
+            // picked Ã¢â‚¬â€ it should pick a story beat, move time, do activities, move rooms"): when the manager blocked
+            // every candidate, the old code returned the FIRST pass Ã¢â‚¬â€ often one of the blocked acts (step 5 committed
+            // `act.hold`, journaled `blocked @privacy`). The blocked ids now go back into the selection; with the acts
+            // excluded, `ApplyThread`'s "nothing survived" escape hatch releases the story/world beats the thread had
+            // pushed aside, and one of those is drawn. If even that has nothing, the ordinary DRAMA-SEL-001 is thrown
+            // rather than publishing a beat the manager vetoed.
+            var afterBlocks = blocked.Count == 0
+                ? result
+                : StoryletSelector.Select(selectionRequest with { ExcludedStoryletIds = blocked });
+            return WithIgnition(afterBlocks, result) with
+            {
+                AgentDirection = AgentDirector.Journal(turn, agentsActedThisRound) with
+                {
+                    Note = blocked.Count == 0
+                        ? null
+                        : "no candidate survived the manager; re-selected without the blocked candidates",
+                },
+            };
+        }
+
+        if (turn.Verdict is { Allowed: false })
+        {
+            var excluded = new List<string>(blocked) { turn.Proposal.Candidate.Entry.Id };
+            var afterVeto = StoryletSelector.Select(selectionRequest with { ExcludedStoryletIds = excluded });
+            return WithIgnition(afterVeto, result) with
+            {
+                AgentDirection = AgentDirector.Journal(turn, agentsActedThisRound) with { Note = "vetoed; re-selected without the proposal" },
+            };
+        }
+
+        if (string.Equals(turn.Proposal.Candidate.Entry.Id, result.Storylet.Id, StringComparison.Ordinal))
+        {
+            return result with { AgentDirection = AgentDirector.Journal(turn, agentsActedThisRound) };
+        }
+
+        // D-186 (2026-12-05, session 0ad0af19 step 12): the director chose `finish.him` but the committed beat was
+        // `fling.aftermath` because the re-selection's result was accepted without checking it was the picked storylet.
+        // The pin does not guarantee the pick (a reservation or a gate can still land something else), so the journal's
+        // chosen id and the committed storylet must be the SAME. If the re-selection did not return the picked storylet,
+        // fall back to the baseline so the beat never silently contradicts the director.
+        var chosen = StoryletSelector.TrySelect(
+            selectionRequest with { PickedStoryletId = turn.Proposal.Candidate.Entry.Id });
+        var chosenIsThePick = chosen.Result is { } resolved
+            && string.Equals(resolved.Storylet.Id, turn.Proposal.Candidate.Entry.Id, StringComparison.Ordinal);
+        if (!chosenIsThePick)
+        {
+            // D-188 DEBUG (operator, 2026-12-05): the manager picked a storylet the selector then could not re-select.
+            // Print the exact evaluation inputs so the false predicate is identified from data, not guessed.
+            var dbgWife = agents.FirstOrDefault(a => a.Role == DramaRoleNames.Wife);
+            var dbgOther = agents.FirstOrDefault(a => a.Role == DramaRoleNames.Other);
+            var dbgHusband = agents.FirstOrDefault(a => a.Role == DramaRoleNames.Husband);
+            var dbgPlace = dbgWife?.LocationId;
+            var dbgPresent = dbgPlace is null ? [] : agents.Where(a => a.LocationId == dbgPlace).Select(a => a.AgentId + ":" + a.Role).ToList();
+            Console.WriteLine(
+                "[D-188 PICK-MISS] pick=" + turn.Proposal.Candidate.Entry.Id
+                + " chosen=" + (chosen.Result?.Storylet.Id ?? "<none>")
+                + " wifeLoc=" + (dbgWife?.LocationId ?? "-")
+                + " otherLoc=" + (dbgOther?.LocationId ?? "-")
+                + " husbandLoc=" + (dbgHusband?.LocationId ?? "-")
+                + " presentAtWife=" + string.Join(",", dbgPresent));
+        }
+        return WithIgnition(chosenIsThePick ? chosen.Result! : result, result) with
+        {
+            AgentDirection = AgentDirector.Journal(turn, agentsActedThisRound) with
+            {
+                Note = chosenIsThePick
+                    ? "re-selected the director's pick"
+                    : "the pick could not be re-selected; the baseline beat stands",
+            },
+        };
+    }
+
+    /// <summary>
+    /// D-168 (2026-12-04, operator: "journal the full ignition report on every beat"): a re-selection (the director's
+    /// pick or a veto exclusion) builds a fresh result and can drop the ignition report the first pass computed for the
+    /// SAME state. The theme model is state-based, not candidate-based, so the baseline's report is the beat's report;
+    /// the resolved result keeps its own when it has one, and inherits the baseline's otherwise.
+    /// </summary>
+    /// <summary>
+    /// D-185 (2026-12-04): the storylets the manager filtered out before any proposal, distinct and in journal order.
+    /// These are the exclusion set a re-selection must carry, so a beat the manager blocked can never be drawn by the
+    /// fallback (session `3027399c` step 5 committed `act.hold` while journaling `act.hold@privacy`).
+    /// </summary>
+    /// <summary>
+    /// D-189: a routing beat serves a soft condition (the privacy/the alone/the cast/the cover) by moving/covering the
+    /// pair. The content names it by tag/id; the manager never picks it directly Ã¢â‚¬â€ the engine prefers it when the
+    /// manager reports the condition unmet.
+    /// </summary>
+    private static bool IsRoutingBeat(string storyletId, IReadOnlyList<string> unmet)
+    {
+        return storyletId.StartsWith("brief.slip-away", StringComparison.Ordinal)
+            || storyletId.StartsWith("wife.get-air", StringComparison.Ordinal)
+            || storyletId.StartsWith("om.follow-her", StringComparison.Ordinal)
+            || storyletId.StartsWith("om.opportunity", StringComparison.Ordinal)
+            || storyletId.StartsWith("cover.", StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// D-189 / component-flow #9 (2026-12-07, session <c>c165b7da</c> step 9): the routing search may only pick an
+    /// ELIGIBLE beat. The old search took the first routing id from the report regardless of eligibility; the ineligible
+    /// <c>brief.slip-away</c> (the slip had already happened) was then pinned with no resolvable scene location - the
+    /// husband occupied the only private room - and the pin's <c>?? string.Empty</c> threw an unhandled
+    /// <see cref="ArgumentException"/> in the verifier instead of a named step failure. The routing is a soft route
+    /// (D-189: the gates are routes, not vetoes), not a way to play a beat the selector refused.
+    /// </summary>
+    internal static string? RoutingCandidateOrNull(
+        IReadOnlyList<EligibilityCandidate> candidates,
+        IReadOnlyList<string> unmet)
+    {
+        ArgumentNullException.ThrowIfNull(candidates);
+        ArgumentNullException.ThrowIfNull(unmet);
+        return candidates
+            .Where(candidate => candidate.Eligible)
+            .Select(candidate => candidate.StoryletId)
+            .FirstOrDefault(entry => IsRoutingBeat(entry, unmet));
+    }
+
+    /// <summary>DECISIONS D-011: the roleÃ¢â€ â€™agent bindings for an approach candidate the selection report did not carry.</summary>
+    private static IReadOnlyDictionary<string, string> BindRoles(StoryletEntry entry, IReadOnlyList<AgentRuntime> agents)
+    {
+        var bindings = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        foreach (var role in entry.Payload.Roles)
+        {
+            var agent = agents.FirstOrDefault(candidate =>
+                string.Equals(candidate.Role, role.Name, StringComparison.Ordinal));
+            if (agent is not null)
+            {
+                bindings[role.Name] = agent.AgentId;
+            }
+        }
+
+        return bindings;
+    }
+
+    internal static IReadOnlyList<string> ManagerBlockedIds(AgentTurn turn)
+    {
+        ArgumentNullException.ThrowIfNull(turn);
+        if (turn.Blocked is not { Count: > 0 } blocked)
+        {
+            return [];
+        }
+
+        var ids = new List<string>(blocked.Count);
+        foreach (var entry in blocked)
+        {
+            if (!ids.Contains(entry.StoryletId, StringComparer.Ordinal))
+            {
+                ids.Add(entry.StoryletId);
+            }
+        }
+
+        return ids;
+    }
+
+    internal static SelectionResult WithIgnition(SelectionResult resolved, SelectionResult baseline) =>
+        resolved with
+        {
+            Ignition = resolved.Ignition ?? baseline.Ignition,
+            // D-184 (2026-12-04, session 3027399c steps 3/4/7): a re-selection is PINNED, and a pinned pass does not roll
+            // ignition (StoryletSelector.ApplyThemes returns IgnitionOutcome.None), so it returns an EMPTY effects list Ã¢â‚¬â€
+            // never null. The `??` therefore kept the empty list and dropped the baseline's `theme-ignited` and
+            // `theme-window` effects: the step journaled a theme as ignited while its fact never committed, so the theme
+            // was never live (exhibitionism at step 3, fling at step 4, exhibitionism again at step 7). The baseline's
+            // effects ARE this beat's effects whenever the resolved pass produced none.
+            IgnitionEffects = resolved.IgnitionEffects is { Count: > 0 }
+                ? resolved.IgnitionEffects
+                : baseline.IgnitionEffects,
+            SceneCondition = resolved.SceneCondition ?? baseline.SceneCondition,
+            // D-142 §10.10 (2026-12-13, session 52e13422 steps 12-15): a manager pick is a re-selection with a fresh
+            // SelectionResult. A pinned pass has no budget of its own, so carrying only ignition/effects/condition left
+            // every re-selected act plan with `budget: null`; the brief's act budget could then not promote its finish
+            // or own the beat. The baseline computed the same beat's budget from the SAME committed state, so preserve
+            // it when the re-selection produced none. A re-selection that computed its own record still wins.
+            Budget = resolved.Budget ?? baseline.Budget,
+        };
+
+    /// <summary>The reserved beats the agents may never override (they are the finish chain's follow-up).</summary>
+    private static bool IsReservedBeat(SelectionResult result) =>
+        result.Storylet.Payload.Tags.Contains("content:finish-resolve", StringComparer.Ordinal)
+        || result.Storylet.Payload.Tags.Contains("content:finish-return", StringComparer.Ordinal);
+
+    /// <summary>
+    /// D-196 (2026-12-07, harness iteration 3): the first beat after the prologue is the party arrival; the agents
+    /// propose from the next beat. See <see cref="AgentDirectedSelection"/>.
+    /// </summary>
+    private static bool IsOpeningArrival(SelectionResult result, SelectionRequest request) =>
+        request.StepIndex <= 2
+        && result.Storylet.Payload.Tags.Contains("content:arrival", StringComparer.Ordinal);
+
     private static IReadOnlyList<RecentBeat> BuildRecentBeats(
         IReadOnlyList<DramaStepRecord> committed,
         DramaStepCatalog catalog)
@@ -5028,6 +6803,125 @@ public sealed partial class DramaStepOrchestrator
         }
 
         return roles;
+    }
+
+    /// <summary>
+    /// D-168 (2026-12-07, session efa0d961): the agents who already had a turn in the current round. The round is the
+    /// run of committed beats since the last ENCOUNTER (the scheduler's own rule); it resets when every principal has
+    /// acted. A world beat (no agent direction) ends the round.
+    /// <para>
+    /// D-223 (2026-12-07, session 4b3599b7): the round is keyed to the <see cref="EncounterIdentity.Epoch"/> the plan
+    /// records, never to the BOUND pair's <c>brief.sceneNumber</c>. Before this, a closed pair's plan carried the last
+    /// encounter's number (1) while the live context carried 0, so the first walk-back step after a close was always
+    /// "another scene" and the round emptied itself: one agent's approach then played every beat for 22 beats. A plan
+    /// written before the identity existed carries no epoch: it does not break the run, and its agent still counts for
+    /// the current round, so a legacy beat can never let an agent repeat Ã¢â‚¬â€ the pre-D-223 journals keep a workable round.
+    /// </para>
+    /// </summary>
+    internal static IReadOnlySet<string> RoundActedAgents(
+        IReadOnlyList<DramaStepRecord> committed,
+        EncounterIdentity encounter)
+    {
+        ArgumentNullException.ThrowIfNull(encounter);
+
+        var acted = new HashSet<string>(StringComparer.Ordinal);
+        for (var i = committed.Count - 1; i >= 0; i--)
+        {
+            var step = committed[i];
+            if (step.Kind == DramaStepKind.Genesis || step.PlanJson is null)
+            {
+                break;
+            }
+
+            var plannedEpoch = ReadPlanEncounterEpoch(step.PlanJson);
+            if (plannedEpoch is { } epoch && epoch != encounter.Epoch)
+            {
+                break;
+            }
+
+            var chosen = ReadPlanNestedString(step.PlanJson, "agentDirection", "chosenAgentId");
+            if (string.IsNullOrWhiteSpace(chosen))
+            {
+                break;
+            }
+
+            if (!acted.Add(chosen))
+            {
+                break;
+            }
+
+            if (acted.Count >= 3)
+            {
+                acted.Clear();
+                break;
+            }
+        }
+
+        return acted;
+    }
+
+    /// <summary>D-223: the encounter epoch a committed plan recorded, or null for a plan written before the identity.</summary>
+    private static int? ReadPlanEncounterEpoch(string planJson)
+    {
+        using var document = JsonDocument.Parse(planJson);
+        if (document.RootElement.ValueKind != JsonValueKind.Object
+            || !document.RootElement.TryGetProperty("encounter", out var node)
+            || node.ValueKind != JsonValueKind.Object
+            || !node.TryGetProperty("epoch", out var epoch)
+            || epoch.ValueKind != JsonValueKind.Number)
+        {
+            return null;
+        }
+
+        return epoch.GetInt32();
+    }
+
+    /// <summary>
+    /// 2026-12-07 (session efa0d961) narrowed by D-260 (2026-12-08, operator ruling): the display FAMILIES the wife has
+    /// already shown since the last scene close. The display is the invitation (ENCOUNTER-MODEL-ONE-PAGE: WarmUp = the
+    /// cover/seduction, Open = the acts); the per-`what` fact stops a family repeating, and a different family may show
+    /// again in the same encounter. The reading is one place (<see cref="DisplayFamilies.ConsumedThisEncounter"/>) so the
+    /// selector, the director and this orchestrator cannot disagree about what "already displayed" means.
+    /// </summary>
+    internal static IReadOnlySet<string> DisplayConsumedThisEncounter(
+        IReadOnlyList<Fact> facts,
+        IReadOnlyList<AgentRuntime> agents)
+    {
+        var wife = agents.FirstOrDefault(agent =>
+            string.Equals(agent.Role, DramaRoleNames.Wife, StringComparison.Ordinal));
+
+        return DisplayFamilies.ConsumedThisEncounter(facts, wife?.AgentId);
+    }
+
+    private static string? ReadPlanNestedString(string planJson, string parent, string property)
+    {
+        using var document = JsonDocument.Parse(planJson);
+        if (document.RootElement.ValueKind != JsonValueKind.Object
+            || !document.RootElement.TryGetProperty(parent, out var node)
+            || node.ValueKind != JsonValueKind.Object
+            || !node.TryGetProperty(property, out var value)
+            || value.ValueKind != JsonValueKind.String)
+        {
+            return null;
+        }
+
+        return value.GetString();
+    }
+
+    private static int? ReadPlanNestedInt(string planJson, string parent, string property)
+    {
+        using var document = JsonDocument.Parse(planJson);
+        if (document.RootElement.ValueKind != JsonValueKind.Object
+            || !document.RootElement.TryGetProperty(parent, out var node)
+            || node.ValueKind != JsonValueKind.Object
+            || !node.TryGetProperty(property, out var value)
+            || value.ValueKind != JsonValueKind.Number
+            || !value.TryGetInt32(out var number))
+        {
+            return null;
+        }
+
+        return number;
     }
 
     private static RecentBeatWindow BuildRecentWindow(IReadOnlyList<DramaStepRecord> committed, DramaStepCatalog catalog)
@@ -5158,7 +7052,7 @@ public sealed partial class DramaStepOrchestrator
     private static IReadOnlyList<string> LiveThemeFamilies(DramaState state, int stepIndex)
     {
         var families = new List<string>();
-        var themeState = ThemeIgnition.Read(state.Facts, stepIndex, state.Arcs);
+        var themeState = ThemeIgnition.Read(state.Facts, stepIndex, []);
         foreach (var live in themeState.Live)
         {
             families.Add(live.Theme);
@@ -5168,7 +7062,7 @@ public sealed partial class DramaStepOrchestrator
     }
 
     /// <summary>
-    /// STEP 11: for each theme family the pack authors acts for, the role names those acts bind — the union, so "the
+    /// STEP 11: for each theme family the pack authors acts for, the role names those acts bind Ã¢â‚¬â€ the union, so "the
     /// exhibitionism family needs wife, other and husband" is read from the content the family's acts declare rather
     /// than from a table in code. One read per beat; a family with no act is simply absent.
     /// </summary>
@@ -5220,7 +7114,7 @@ public sealed partial class DramaStepOrchestrator
 
     /// <summary>
     /// STEP 11: each activity's last chooser verdict this session, read from the committed plans. It is what novelty is
-    /// scored from — a read of what the journal already decided, never a second derivation — and it is also what tells a
+    /// scored from Ã¢â‚¬â€ a read of what the journal already decided, never a second derivation Ã¢â‚¬â€ and it is also what tells a
     /// skip whether it is the first one (only the first writes a fact).
     /// </summary>
     private static IReadOnlyDictionary<string, ArenaVerdict> PriorArenaVerdicts(IReadOnlyList<DramaStepRecord> steps)
@@ -5632,6 +7526,122 @@ public sealed partial class DramaStepOrchestrator
             cancellationToken);
     }
 
+    /// <summary>
+    /// D-276 (2026-12-09): the modifier/mode facts for this beat. One <c>modifier-live</c> per live modifier and one
+    /// <c>mode</c> when the reawakening has armed - the same readings <see cref="SituationModifiers"/> and
+    /// <see cref="SituationModes"/> define, never a second copy. The wife's landed rungs are the session's committed
+    /// <c>intimacy-step</c> count.
+    /// </summary>
+    /// <summary>
+    /// D-315 (2026-12-11, session 52b3225c step 17): the places the plan's arriving agents came FROM before this beat.
+    /// A movement beat's page may open at its departure (the follow opened in the den before the walk out to the garden);
+    /// the verifier uses this to tell a movement's origin from a location drift.
+    /// </summary>
+    private static IReadOnlyList<string> DepartureLocationIds(StepPlan plan, StoryletEntry storylet, DramaState state)
+    {
+        // D-346 (2026-12-13, session fd688454 step 10): a MOVEMENT BEAT is not judged by where its page opens. The follow beat
+        // moves the husband through the hall to the pair, and its page named the hot tub in passing; the opening-place check
+        // called that a drift and killed the step three passes. The departure list now includes the agents the storylet's own
+        // move effects move, so the verifier knows the beat is a move and does not judge its opening place.
+        var movers = new List<string>(plan.ArrivedAgentIds);
+        foreach (var effect in storylet.Payload.Effects)
+        {
+            foreach (var marker in new[] { "move_to('", "move('" })
+            {
+                var from = effect.IndexOf(marker, StringComparison.Ordinal);
+                if (from < 0)
+                {
+                    continue;
+                }
+
+                var start = from + marker.Length;
+                var end = effect.IndexOf('\'', start);
+                if (end > start)
+                {
+                    var agentId = effect.Substring(start, end - start);
+                    if (!movers.Contains(agentId, StringComparer.Ordinal))
+                    {
+                        movers.Add(agentId);
+                    }
+                }
+            }
+        }
+
+        if (movers.Count == 0)
+        {
+            return [];
+        }
+
+        var result = new List<string>(movers.Count);
+        foreach (var agentId in movers)
+        {
+            if (state.Agents.TryGetValue(agentId, out var agent)
+                && !string.IsNullOrWhiteSpace(agent.LocationId)
+                && !result.Contains(agent.LocationId, StringComparer.Ordinal))
+            {
+                result.Add(agent.LocationId);
+            }
+        }
+
+        return result;
+    }
+
+    private static IReadOnlyList<string> SituationEffectsFor(
+        IReadOnlyList<AgentRuntime> agents,
+        IReadOnlyList<Fact> facts)
+    {
+        var wife = agents.FirstOrDefault(agent => string.Equals(agent.Role, DramaRoleNames.Wife, StringComparison.Ordinal));
+        var husband = agents.FirstOrDefault(agent => string.Equals(agent.Role, DramaRoleNames.Husband, StringComparison.Ordinal));
+        var effects = new List<string>();
+
+        if (wife is not null
+            && SituationModifiers.Exhibitionism(Dimension(wife, "disposition.exhibitionism"), Dimension(wife, "affect.thrill")))
+        {
+            effects.Add("fact('modifier-live', {family: 'exhibitionism'}, channel: 'Private')");
+        }
+
+        if (husband is not null)
+        {
+            var frame = SituationModifiers.Consent(
+                Dimension(husband, "disposition.compersion"),
+                Dimension(husband, "disposition.humiliation"));
+            if (frame == ConsentFrame.Stag)
+            {
+                effects.Add("fact('modifier-live', {family: 'stag'}, channel: 'Private')");
+            }
+            else if (frame == ConsentFrame.Cuckold)
+            {
+                effects.Add("fact('modifier-live', {family: 'cuckold'}, channel: 'Private')");
+            }
+        }
+
+        if (wife is not null)
+        {
+            var landed = 0;
+            foreach (var fact in facts)
+            {
+                if (string.Equals(fact.FactTypeId, "intimacy-step", StringComparison.Ordinal))
+                {
+                    landed++;
+                }
+            }
+
+            if (SituationModes.WifeReawakening(
+                Dimension(wife, "affect.arousal"),
+                Dimension(wife, "affect.thrill"),
+                Dimension(wife, "disposition.standards"),
+                landed))
+            {
+                effects.Add("fact('mode', {name: 'wife-reawakening'}, channel: 'Private')");
+            }
+        }
+
+        return effects;
+    }
+
+    /// <summary>A dimension on an agent, 0 when absent (the model's floors are explicit, never a throw).</summary>
+    private static decimal Dimension(AgentRuntime agent, string path)
+        => agent.Dims.TryGetValue(path, out var value) ? value : 0m;
     private static string Serialize<T>(T value) => JsonSerializer.Serialize(value, DramaJson.Options);
 
     /// <summary>
@@ -5721,6 +7731,9 @@ public sealed partial class DramaStepOrchestrator
 
         public StepPlan? Plan { get; set; }
 
+        /// <summary>D-168: the agent director's decision for this step, carried to the plan.</summary>
+        public AgentTurnJournal? AgentDirection { get; set; }
+
         public List<RngDraw> Draws { get; } = [];
 
         public List<DramaLlmCallRecord> Calls { get; } = [];
@@ -5783,3 +7796,4 @@ public sealed partial class DramaStepOrchestrator
         return StopPointPolicy.Decide(storylet.Payload.StopPoint, finishedThisScene, arousal);
     }
 }
+

@@ -47,7 +47,6 @@ public static class DramaKindDescriptors
         Add(descriptors, DimensionDefinition());
         Add(descriptors, FactType());
         Add(descriptors, Storylet());
-        Add(descriptors, ArcRecognizer());
         Add(descriptors, ReasonDefinition());
         Add(descriptors, DriftRule());
         Add(descriptors, BoundaryRule());
@@ -227,39 +226,6 @@ public static class DramaKindDescriptors
         ["world.arrival", "ladder.1a", "wife.socialize"]);
 
     // Ã¢â€â‚¬Ã¢â€â‚¬ ArcRecognizer Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
-
-    private static DramaKindDescriptor ArcRecognizer() => new(
-        CatalogKinds.ArcRecognizer,
-        "Arc recognizer",
-        "Observes milestones and ending basins. It observes, never steers: nothing here makes a storylet eligible.",
-        typeof(PayloadTypes.ArcRecognizer),
-        [
-            Section("Roles", "The roles an arc instance binds. The same role names are used by milestone facts and basin predicates.",
-                ListField("roles", "Roles", "One row per arc role.", "Role",
-                    TextField("name", "Name", "The role name this recognizer binds once per eligible cast member.", "wife"),
-                    CelField("eligibility", "Eligibility", "A CEL predicate the agent must satisfy for this role.", "agent(wife).need.attention > 40", DramaCelContext.ArcRecognizer))),
-            Section("Milestones", "Milestones are milestones, not stages: any order is valid and none is required.",
-                ListField("milestones", "Milestones", "One row per recordable milestone.", "Milestone",
-                    TextField("id", "Id", "The milestone id storylets use when they record it.", "engaged"),
-                    TextField("label", "Label", "The operator-facing name of the milestone.", "They agree to meet alone"),
-                    BoolField("repeatable", "Repeatable", "True when the milestone fact may be recorded more than once.", "false"),
-                    TextField("factPattern", "Fact pattern", "The fact pattern that satisfies the milestone, e.g. intimacy-step(a=wife,b=dean,code=...).", "intimacy-step(a=wife,b=dean,code=...)")),
-                CelField("episode.start", "Episode start", "A CEL predicate that opens a new re-entrant episode; empty means no episodes.", "agent(wife).affect.arousal > 30", DramaCelContext.ArcRecognizer, false),
-                CelField("episode.end", "Episode end", "A CEL predicate that closes the current episode.", "agent(wife).affect.arousal < 20", DramaCelContext.ArcRecognizer, false)),
-            Section("Basins", "At least two named basins plus the unnamed basin. A basin records where the arc ended up; it never decides prose.",
-                ListField("basins", "Basins", "One row per named ending basin.", "Basin",
-                    TextField("id", "Id", "The basin id closing storylets reference.", "fling-ended"),
-                    TextField("label", "Label", "The operator-facing name of the ending.", "The fling ends"),
-                    TextField("ending", "Ending", "The O-15 ending id this basin maps to.", "fling-ended"),
-                    CelField("predicate", "Predicate", "A CEL predicate that selects this basin from the final state.", "agent(wife).disposition.conscience > 60", DramaCelContext.ArcRecognizer),
-                    TagsField("closingTags", "Closing tags", "Tags the closing prose must honour.", "resolved")),
-                TextField("unnamedBasin.label", "Unnamed basin label", "The always-present basin for an arc that ended in none of the named ways.", "Whatever happens"),
-                TagsField("unnamedBasin.closingTags", "Unnamed basin closing tags", "Tags the unnamed basin's closing prose must honour.", "unresolved"))
-        ],
-        [DramaPreviewKinds.HeadlessWhatIf, DramaPreviewKinds.UsedBy],
-        ["arc.affair", "arc.discovery"]);
-
-    // Ã¢â€â‚¬Ã¢â€â‚¬ ReasonDefinition Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
 
     private static DramaKindDescriptor ReasonDefinition() => new(
         CatalogKinds.ReasonDefinition,
@@ -442,7 +408,7 @@ public static class DramaKindDescriptors
         [
             Section("Repairs", "A step may be repaired this many times before its class policy decides the outcome.",
                 NumberField("maxRepairs", "Maximum repairs", "How many repair attempts a step gets before rejection.", "2", true, 0m, 10m)),
-            Section("Per-class policy", "Each of the ten violation classes has exactly one policy. RejectStep fails the step; AcceptWithDeviation journals the deviation.",
+            Section("Per-class policy", "Each of the thirteen violation classes has exactly one policy. RejectStep fails the step; AcceptWithDeviation journals the deviation.",
                 EnumField<VerifierAction>("perClass.Crossing", "Crossing", "Policy for a crossing violation.", "RejectStep"),
                 EnumField<VerifierAction>("perClass.Disclosure", "Disclosure", "Policy for a disclosure violation.", "RejectStep"),
                 EnumField<VerifierAction>("perClass.Perception", "Perception", "Policy for a perception violation.", "RejectStep"),
@@ -452,7 +418,12 @@ public static class DramaKindDescriptors
                 EnumField<VerifierAction>("perClass.Tempo", "Tempo", "Policy for a tempo violation.", "AcceptWithDeviation"),
                 EnumField<VerifierAction>("perClass.Format", "Format", "Policy for a channel-format violation.", "RejectStep"),
                 EnumField<VerifierAction>("perClass.Leak", "Leak", "Policy for a covert-text leak.", "RejectStep"),
-                EnumField<VerifierAction>("perClass.Boundary", "Boundary", "Policy for a hard-boundary violation.", "RejectStep")),
+                EnumField<VerifierAction>("perClass.Boundary", "Boundary", "Policy for a hard-boundary violation.", "RejectStep"),
+                EnumField<VerifierAction>("perClass.WardrobeContinuity", "Wardrobe continuity", "Policy for a garment the prose names but the character is not recorded wearing, or a state-of-dress regression (D-135).", "RejectStep"),
+                // D-308 (2026-12-11): the two classes the editor was missing. The pack's policy already requires a value for
+                // every class, so a policy saved with only the other eleven keys was invalid.
+                EnumField<VerifierAction>("perClass.Staging", "Staging", "Policy for a staging violation (the staged body/act clause).", "RejectStep"),
+                EnumField<VerifierAction>("perClass.Continuity", "Continuity", "Policy for a continuity violation (the scene's page/placement continuity).", "RejectStep")),
             Section("Deterministic checks", "These checks run in code, not through a model.",
                 NumberField("deterministic.wordBandTolerancePercent", "Word band tolerance", "How far outside the word band a step may land before it is a Tempo violation.", "10", true, 0m, 100m),
                 BoolField("deterministic.absentNameCheck", "Absent-name check", "Fail when a position names an agent who is not present.", "true"),
@@ -499,6 +470,8 @@ public static class DramaKindDescriptors
                 NumberField("maxRepairsGenesis", "Maximum genesis repairs", "How many repairs a genesis call gets.", "2", true, 0m, 10m)),
             Section("The close", "Whether the closing paragraph is judged by the same extractor as the scene (D-034/D-045).",
                 BoolField("closeExtraction", "Close goes through the extractor", "When on, the prose gate judges scene + close together, so the closing paragraph's movement and rung commit as the scene does. Measured cost on a real night: +26% calls (916 against 725 on a 46-beat night).", "true")),
+            Section("Open commitments", "How a stated promise or appointment becomes due, and how many may reach one beat (D-161). Every value is required: the engine has no default policy.",
+                JsonField("commitments", "Commitments policy", "horizonMinutes maps each horizon tag (soon, later-tonight, tomorrow) to the minutes added to the promise's clock; graceMinutes is how long past due before it lapses; importanceOrder ranks critical > major > minor; maxSurfaced caps how many promises one beat may carry. Example: {\"horizonMinutes\":{\"soon\":90,\"later-tonight\":240,\"tomorrow\":720},\"graceMinutes\":30,\"importanceOrder\":[\"critical\",\"major\",\"minor\"],\"maxSurfaced\":2}.", "{\"horizonMinutes\":{\"soon\":90,\"later-tonight\":240,\"tomorrow\":720},\"graceMinutes\":30,\"importanceOrder\":[\"critical\",\"major\",\"minor\"],\"maxSurfaced\":2}")),
             Section("Section budgets", "Characters allowed per prompt section. An over-budget section fails with DRAMA-BUD-001 rather than truncating silently.",
                 NumberField("sectionBudgets.system", "System", "Budget for the system section.", "1200", true, 0m, 100000m),
                 NumberField("sectionBudgets.self", "Self", "Budget for the character's self section.", "1600", true, 0m, 100000m),
@@ -786,6 +759,10 @@ public static class DramaKindDescriptors
                 PickerField("writingStyleId", "Writing style", "The WritingStyle every render in this scenario uses.", "style.sultry", CatalogKinds.WritingStyle)),
             Section("Setting and time", "The one or two sentences that keep the scenario's setting true in EVERY render, not only the prologue; the current story time is derived from the timeframe and the state clock and rendered beside it.",
                 TextField("settingAnchor", "Setting anchor", "What is true of the setting at every beat (what, where, when). Required: a scenario without it fails validation, and the prompt never invents one.", "The party has just begun; guests are arriving; Ken and Becky have just come up to the guest room with their bags and are staying the night.")),
+            Section("Cheating line", "POST-CROSSING (2026-12-09): where this marriage's story says cheating begins. It is the STORY, never a gate - the engine records the pair's first genital contact whatever this says - and a line above what actually happened is exactly the tension the wife's rationalisation beats play (it was only a handjob, I did not cheat). Unset means manual.",
+                EnumFieldValues("cheatingLine", "Cheating line", "Where cheating begins for this marriage: flirt, kiss, manual, oral or penetrative. Unset means manual.", "manual", ["flirt", "kiss", "manual", "oral", "penetrative"])),
+            Section("Opening wardrobe", "D-166: the occasion the session OPENS on (a dinner party: Formal; a pool day: Swimwear). It ranks the cast's garments when genesis chooses the starting outfit, so a character dressing in a bedroom is dressed for the occasion and not for the room. It is read ONLY at the start — arriving somewhere later re-dresses from that place's own garment hints. Leave unset to read the start place's hints, as before.",
+                EnumField<DreamGenClone.Domain.RolePlay.WardrobeGarmentHint>("startingGarmentHints", "Starting occasion", "What the cast is dressing FOR when the session opens. Unset reads the start place's hints.", "Formal", false)),
             Section("Cast", "Every principal and background agent the scenario places. Control decides who plays the character; hard limits stay on the character definition. Removing a cast member also removes the relationship, marriage and start-presence rows that name them, because a row that names an uncast agent can never be read.",
                 ListField("cast", "Cast", "One row per agent in the scenario.", "Cast member",
                     TextField("agentId", "Agent", "The scenario agent this row binds.", "becky"),
@@ -827,7 +804,8 @@ public static class DramaKindDescriptors
                     NumberField("privacy", "Privacy", "How private the place is, 0..100.", "80", true, 0m, 100m),
                     TagsField("adjacent", "Adjacent", "One adjacent location id per row.", "hallway,game-room"),
                     TextField("voyeurDescription", "Voyeur description", "The hidden-vantage prose for a character above the voyeur disposition threshold. Empty means no vantage here.", "From the closet, the louvered door leaves a narrow line of sight to the bed.", false),
-                    BoolField("isDramaOnly", "Drama-only", "True when this place has no asset row; it survives asset projection as authored prose.", "false"))),
+                    BoolField("isDramaOnly", "Drama-only", "True when this place has no asset row; it survives asset projection as authored prose.", "false"),
+                    EnumField<DreamGenClone.Domain.RolePlay.WardrobeGarmentHint>("garmentHints", "Garment hints", "The wardrobe this place calls for (a hot tub: Swimwear; a dinner venue: Formal; a bedroom: Sleepwear). It ranks the character's garments when the outfit is resolved and re-resolved on arrival (D-135). Leave unset for a place with no expectation.", "Swimwear", false))),
             Section("Start presence", "Where everyone is when the session opens.",
                 ListField("startPresence", "Start presence", "One row per agent.", "Presence",
                     TextField("agentId", "Agent", "The agent this row places.", "becky"),

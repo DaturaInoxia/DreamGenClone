@@ -12,7 +12,8 @@
 | T0.1 adjudicator semantics | **landed 2026-12-02** | `AdjudicationPromptTemplate` carries `outcomeClass` + the type's `definition`; system prompt names commitments (`AdjudicationPromptTests` 2/2; `DramaExtractionClientTests` wiring proof) |
 | T0.2 extraction hints | **landed 2026-12-02** | `intention`/`planned` hints name the promise and deferred-acceptance shapes + the extraction system rule; pack **`drama-core@1.9.23`** (847, hash `55ee829a…`), seeded `inserted=0 upgraded=67 skippedOperatorEdited=1 unchanged=779`; dev DB serves v2 Active (`CommitmentExtractionTests` 2/2) |
 | LLM adapter + prompt suite | **68/68** | `RolePlay.Drama.Llm` + `ForbiddenTouchExtractionTests` + `PresenceLocationVocabularyTests` + `CommitmentExtractionTests` |
-| T0.3, B1–B7 | **pending** | T0.3/B3/B4 wait for the D-132/D-146 working set; B1 needs the pack manifest + seed again |
+| T0.3 false discharge | **landed 2026-12-02** | `StatedIntention.Live` exposes the promise (who / what / to whom); one rule `Addresses` = bind **every** named agent, used by selection AND the contract clause; the clause names the promise and offers both branches. `OpeningSituationTests` + `SelectionAlternationTests` 23/23; full Drama suite **88 failed / 2261 passed** vs the `e39ec408` baseline worktree **88 failed / 2259 passed** — no new failures, +2 tests |
+| B1–B7 | **pending** | the commitment model layer; B1 needs the pack manifest + seed again |
 
 ---
 

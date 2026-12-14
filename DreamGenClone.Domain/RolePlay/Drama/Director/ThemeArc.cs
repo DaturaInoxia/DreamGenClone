@@ -127,40 +127,12 @@ public static class ThemeArc
     /// <summary>The named reason a live theme is released when it has said what it has to say.</summary>
     public const string ExhaustedReason = "exhausted";
 
-    private static readonly IReadOnlyList<ThemeArcRule> Rules =
-    [
-        // The affair family: the first flirt is its opening milestone; a confession or a recommitment means the affair
-        // line has been decided and the family cannot ignite again. THEME-MODEL MIGRATION (2026-11-24): the legacy
-        // `brief-disappearance` rule is gone — that family is a mode of theme 2, and its acts are tagged public-facade.
-        new("wife-reawakening", "arc.affair", ["first-flirt"], ["confession", "recommitment"], null, 0m),
-
-        // The two discovery-facing themes: the display is what makes the husband's world suspect something, so it moves
-        // the discovery arc's `suspicion`. A discovery/confrontation (or the confronted/pretends basin) is past them.
-        new("exhibitionism", "arc.discovery", ["suspicion"], ["discovery", "confrontation"], null, 0m),
-        // PUBLIC-FACADE-ACTS (2026-11-23): NO milestone. The family's whole definition is that the husband does not see
-        // the act, so a public-facade beat cannot record the discovery arc's `evidence` (whose pattern is
-        // `evidence-found(husband, wife)` — something the husband found). The old `["evidence"]` mapping was inherited
-        // from the four `display.*` acts that carried the family tag while the family had no acts of its own; those acts
-        // also carry `theme:exhibitionism`, so they still record `suspicion` through the exhibitionism rule. An unperceived
-        // facade moves the discovery arc only through the discovery side's own facts.
-        // THEME-MODEL MIGRATION (2026-11-24): `public-facade-exhibition` and `public-discovery` are not themes, so neither
-        // has a rule. Discovery is the BRANCH, and the branch acts write the discovery arc's own facts (`noticed`,
-        // `evidence-found`, `near-discovery`, `asked`), which the recognizer's milestone patterns read directly. A branch
-        // act has no family, so it commits no engine milestone mapping — the fact IS the evidence.
-        new("public-facade", "arc.discovery", [], ["discovery", "confrontation"], null, 0m),
-
-        // The sanctioned families: facilitation is the husband allowing it; a humiliation act is the sting he takes.
-        // Both need his state to support it before ignition (compersion / humiliation), and they are past once he joins.
-        // CUCKOLD COMPLETE (2026-11-23) adds the second clause theme 7 needs and a floor cannot state: his humiliation must
-        // DOMINATE his compersion, exactly the negation of the stag acts' boundary
-        // (`humiliation < compersion`). With it, a compersive husband is refused by name before any roll, and the two
-        // themes cannot both be the night's reason: one state cannot satisfy both gates.
-        new("stag-vixen", "arc.sanctioned", ["husband-allows"], ["husband-joins"], "disposition.compersion", 40m),
-        new("threesome-exclusion", "arc.sanctioned", ["husband-humiliated"], ["husband-joins"], "disposition.humiliation",
-            25m,
-            "agent(husband).disposition.humiliation >= agent(husband).disposition.compersion",
-            "arc-gate:dominance:disposition.humiliation"),
-    ];
+    // D-277 (2026-12-09, the situation model): THE THEME-ARC TABLE IS RETIRED. The engine no longer has theme slots and no
+    // longer commits a family's milestone for a drawn act: the arcs (`arc.affair`, `arc.sanctioned`) move only through the
+    // ACTS' OWN explicit milestones (the fling's `morning-after`, the sanctioned acts' facts and the closings' basins). The
+    // old table tied a theme family to a discovery/sanctioned milestone that the model does not have - discovery is a thing
+    // that happens, not an arc - and keeping it would keep committing milestones the operator retired.
+    private static readonly IReadOnlyList<ThemeArcRule> Rules = [];
 
     private static readonly IReadOnlyDictionary<string, ThemeArcRule> ByFamily =
         BuildByFamily();

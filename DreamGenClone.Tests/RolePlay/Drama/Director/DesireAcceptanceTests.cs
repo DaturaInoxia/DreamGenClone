@@ -75,7 +75,23 @@ public sealed class DesireAcceptanceTests
         Assert.Contains("0.45 * (agent(wife).sex.libido / 100)", cel, StringComparison.Ordinal);
         Assert.Contains("agent(wife).affect.arousal", cel, StringComparison.Ordinal);
         Assert.Contains("agent(wife).disposition.conscience", cel, StringComparison.Ordinal);
+        Assert.Contains("couple(wife, spouse(wife)).intimacy.satisfaction(wife)", cel, StringComparison.Ordinal);
+        Assert.Contains("agent(wife).need.attentionDeficit", cel, StringComparison.Ordinal);
         Assert.DoesNotContain("affect.tension", cel, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Frustration_RaisesAcceptance_AndA_SatisfiedMarriage_LowersIt()
+    {
+        // D-297 (operator outcome 2026-12-09): sexual frustration makes her closer to willing; a fully satisfied marriage
+        // makes her less likely to fall. Same cast, same desire, same resistance - only the marriage differs.
+        var frustrated = Evaluate(60, 40, 50, conscience: 70, boundary: 70, concealment: 50, guilt: 10,
+            satisfaction: 20, resentment: 40, deficit: 80);
+        var satisfied = Evaluate(60, 40, 50, conscience: 70, boundary: 70, concealment: 50, guilt: 10,
+            satisfaction: 90, resentment: 0, deficit: 0);
+
+        Assert.True(frustrated > satisfied, $"the frustrated wife must accept more: frustrated {frustrated}, satisfied {satisfied}");
+        Assert.True(frustrated - satisfied > 0.20m, $"the marriage term must be worth more than noise: {frustrated - satisfied}");
     }
 
     /// <summary>The formula as authored, evaluated against a state built from the numbers given.</summary>
@@ -87,7 +103,10 @@ public sealed class DesireAcceptanceTests
         decimal boundary,
         decimal concealment,
         decimal guilt,
-        decimal? privacy = null)
+        decimal? privacy = null,
+        decimal satisfaction = 100m,
+        decimal resentment = 0m,
+        decimal deficit = 0m)
     {
         var state = DramaFixtures.State(
             agents:
@@ -98,15 +117,28 @@ public sealed class DesireAcceptanceTests
                 DramaFixtures.Agent(Other, "other", location: DramaFixtures.LivingRoom),
                 DramaFixtures.Agent(Husband, "husband"),
             ],
-            dyads: [DramaFixtures.Dyad(Wife, Other, attraction: attraction)]);
+            dyads:
+            [
+                DramaFixtures.Dyad(Wife, Other, attraction: attraction),
+                // D-297: the frustration term reads the marriage dyad's resentment; the fixture seeds no resentment, so it is
+                // added here. The couple is the spouse() the term resolves through.
+                DramaFixtures.Dyad(Wife, Husband),
+            ],
+            couples: [DramaFixtures.Couple(Wife, Husband)]);
 
         state.Agents[Wife].Dims["sex.libido"] = libido;
         state.Agents[Wife].Dims["affect.arousal"] = arousal;
         state.Agents[Wife].Dims["disposition.conscience"] = conscience;
         state.Agents[Wife].Dims["disposition.boundaryFirmness"] = boundary;
         state.Agents[Wife].Dims["affect.guilt"] = guilt;
+        state.Agents[Wife].Dims["need.attentionDeficit"] = deficit;
         state.Dyads[DreamGenClone.Domain.RolePlay.Drama.State.StateCelView.CoupleKey(Wife, Other)].Dims["concealment"] = concealment;
         state.Dyads[DreamGenClone.Domain.RolePlay.Drama.State.StateCelView.CoupleKey(Wife, Other)].Dims["attraction"] = attraction;
+        var marriageKey = DreamGenClone.Domain.RolePlay.Drama.State.StateCelView.CoupleKey(Wife, Husband);
+        state.Dyads[marriageKey].Dims["resentment"] = resentment;
+
+        var couple = state.Couples[DreamGenClone.Domain.RolePlay.Drama.State.StateCelView.CoupleKey(Wife, Husband)];
+        couple.Satisfaction[Wife] = satisfaction;
 
         var bindings = new SortedDictionary<string, object>(StringComparer.Ordinal)
         {

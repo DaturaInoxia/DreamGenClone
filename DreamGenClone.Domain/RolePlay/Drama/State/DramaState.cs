@@ -39,7 +39,6 @@ public sealed record DramaState(
     SortedDictionary<string, ReasonTrack> Reasons,
     SortedDictionary<string, Belief> Beliefs,
     IReadOnlyList<Fact> Facts,
-    IReadOnlyList<ArcInstance> Arcs,
     SortedDictionary<string, Cooldown> Cooldowns,
     SortedDictionary<string, long> Rng,
     string Arrangement,

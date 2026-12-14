@@ -272,12 +272,13 @@ public sealed class NoScriptChecksTests
         };
         var fact = new Fact("fact-1", "intimacy-step", args, "Engine", "Public", true, 0, 1, false, null, null);
 
-        var early = Pack.InitialState with { StepIndex = 1, Facts = [fact], Arcs = [arc] };
-        var late = Pack.InitialState with { StepIndex = 500, Facts = [fact], Arcs = [arc] };
+        var arcs = new[] { arc };
+        var early = Pack.InitialState with { StepIndex = 1, Facts = [fact] };
+        var late = Pack.InitialState with { StepIndex = 500, Facts = [fact] };
         var explicitMilestones = new MilestoneUpdate[] { new("arc.affair", "engaged", "fact-0") };
 
         var earlyResult = DirectorArcRecognizer.Recognize(
-            early.Arcs,
+            arcs,
             Pack.Recognizers,
             new List<AgentRuntime>(early.Agents.Values),
             early.Facts,
@@ -286,7 +287,7 @@ public sealed class NoScriptChecksTests
             timelineEnded: false);
 
         var lateResult = DirectorArcRecognizer.Recognize(
-            late.Arcs,
+            arcs,
             Pack.Recognizers,
             new List<AgentRuntime>(late.Agents.Values),
             late.Facts,

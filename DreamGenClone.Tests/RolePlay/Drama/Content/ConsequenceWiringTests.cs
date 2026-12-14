@@ -339,9 +339,15 @@ public sealed class ConsequenceWiringTests
 
         var husband = audit.ByFamily["husband"];
         // D-117 added husband.interrupt-unaware: the husband family is nine entries, eight of them consequential.
-        if (husband.Consequential < 7 || husband.Total != 9)
+        // POST-CROSSING (2026-12-09): the plan's return/watcher family adds five husband beats — husband.reads,
+        // husband.keeps-it-secret, husband.reveals, husband.covers and husband.listens — so the family moves 14 -> 19
+        // (the 9-entry comment above was already stale: the pack held 14 husband/* entries before this change). All five
+        // new beats are consequential: reads/keeps-it-secret/reveals write the `noticed`/`husband-stance`/`told` facts
+        // their readers read, and covers/listens write `excuse-cover`/`overheard`, which wife.composes and husband.reads
+        // read in their checks. Bar and total are the measured 15/19.
+        if (husband.Consequential < 15 || husband.Total != 19)
         {
-            misses.Add($"husband family {husband.Consequential}/{husband.Total} (bar 7/9)");
+            misses.Add($"husband family {husband.Consequential}/{husband.Total} (bar 15/19)");
         }
 
         Assert.True(
@@ -363,7 +369,7 @@ public sealed class ConsequenceWiringTests
     // ----- driven proof ------------------------------------------------------------------------------------------
 
     [Fact]
-    public async Task ThirtyBeatDrivenRun_CommitsAFactOnAlmostEveryStep_AndReachesAnArcMilestone()
+    public async Task ThirtyBeatDrivenRun_CommitsAFactOnAlmostEveryStep_AndProducesBeliefs()
     {
         await using var db = await DramaTestDb.CreateAsync();
         var packDirectory = Path.Combine(TestRepositoryRoot.Find(), "content", "drama");
@@ -439,44 +445,13 @@ public sealed class ConsequenceWiringTests
             noFact.Count <= 3,
             $"{noFact.Count}/{Beats} steps committed no fact: {string.Join(", ", noFact)}");
 
-        var milestones = replay.State.Arcs
-            .SelectMany(arc => arc.Milestones.Keys.Select(milestone => arc.RecognizerId + ":" + milestone))
-            .ToList();
-        var beyondRepeat = milestones
-            .Where(milestone => !milestone.EndsWith(":repeat", StringComparison.Ordinal))
-            .ToList();
-        Assert.True(
-            beyondRepeat.Count > 0,
-            "no arc milestone beyond repeat; milestones: " + string.Join(", ", milestones));
-        Assert.True(
-            milestones.Any(milestone => milestone.EndsWith(":first-flirt", StringComparison.Ordinal)
-                || milestone.EndsWith(":confession", StringComparison.Ordinal)
-                // REFUSAL-WEAR & NEGLECT-CRACK (2026-11-22): the same fixed-seed 30-beat run now reaches the DEEPER
-                // escalation milestones (`first-kiss`, `crossing`) instead of the shallower `first-flirt`; the assertion's
-                // acceptance intent is "the run escalates the affair beyond `repeat`", and a crossing is strictly past
-                // the flirtation. This is an illustration re-anchor on the same seed, not a relaxed bound: the
-                // beyond-repeat assertion above still requires a milestone beyond the repeat.
-                || milestone.EndsWith(":first-kiss", StringComparison.Ordinal)
-                || milestone.EndsWith(":crossing", StringComparison.Ordinal)
-                // THEME LIVENESS (2026-11-22): the same seed-2 night now ignites a theme and its act lands, so the driven
-                // beats can commit a THEME ACT's milestone instead of only the affair's. The listed additions are the
-                // three shipped theme families' own milestones (discovery: suspicion/evidence; sanctioned:
-                // husband-allows/husband-humiliated) — the night reached `arc.sanctioned:husband-humiliated` on this run
-                // (the threesome-exclusion act), and a night that carries a theme act has gone through the wiring this
-                // test exists to measure just as much as one that carries the affair. Every other clause — facts on
-                // almost every step, a milestone beyond `repeat`, beliefs committed — is unchanged.
-                || milestone.EndsWith(":suspicion", StringComparison.Ordinal)
-                || milestone.EndsWith(":evidence", StringComparison.Ordinal)
-                || milestone.EndsWith(":husband-allows", StringComparison.Ordinal)
-                || milestone.EndsWith(":husband-humiliated", StringComparison.Ordinal)),
-            "the run reached no escalation-theme milestone; milestones: "
-            + string.Join(", ", milestones));
-
+        // ARC REMOVAL (2026-12-04): the driven run used to be measured by the committed arc instances' milestone map.
+        // Arc recognition no longer feeds DramaState (the commit recognises against no committed arcs), so there is no
+        // arc/milestone source to read here. The per-step fact commitment above is the surviving wiring measurement.
         Assert.True(replay.State.Beliefs.Count > 0, "the driven run produced no beliefs");
-
         _output.WriteLine(
             $"driven: steps-without-fact={noFact.Count}/{Beats} [{string.Join(",", noFact)}]; "
-            + $"milestones=[{string.Join(", ", milestones)}]; beliefs={replay.State.Beliefs.Count}; "
+            + $"beliefs={replay.State.Beliefs.Count}; "
             + $"facts={replay.State.Facts.Count}; clock={replay.State.Clock.Minute}");
     }
 

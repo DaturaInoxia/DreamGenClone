@@ -18,6 +18,18 @@ public sealed class SceneBriefBuilderTests
 {
     // ── The budget: pacing ∩ the window band ────────────────────────────────────────────────────────────────
 
+    /// <summary>
+    /// D-226 (2026-12-07, operator): the ACT budget's primary input is the brief's opportunity/urgency - short 2,
+    /// medium 4, long 8. A 2 is the quickie; an 8 the slow encounter. The authored ActSituation budget is the fallback.
+    /// </summary>
+    [Theory]
+    [InlineData(OpportunityBand.Brief, 2)]
+    [InlineData(OpportunityBand.Some, 4)]
+    [InlineData(OpportunityBand.Long, 8)]
+    [InlineData(OpportunityBand.Open, 8)]
+    public void TheActBudget_IsTheWindowsQuickieMediumLong(OpportunityBand band, int expected)
+        => Assert.Equal(expected, FrameBands.ActBudget(band));
+
     [Fact]
     public void Budget_TheHallwayAtNormalIsBrief_BecauseThePlaceWindowIsBrief()
     {
@@ -131,6 +143,22 @@ public sealed class SceneBriefBuilderTests
         Assert.Equal("full", brief.UndressLimit);
         Assert.DoesNotContain(SceneBriefBuilder.NakedClause, brief.MustNotClauses);
         Assert.Equal("safe", brief.ExposureOdds);
+    }
+
+    [Fact]
+    public void Clauses_AloneLiftsTheUndressLimit_EvenWithNoCover()
+    {
+        // CIRCUMSTANCE (2026-12-03): the living-room at 3am with everyone in bed is not "the room on its own" — being
+        // alone with her is the window, and it lifts a no-undress room the same way a cover does.
+        var brief = Build(
+            Hallway,
+            Party(),
+            Pacing(DramaGranularity.Normal),
+            AdmittedFinishStorylets(),
+            alone: true);
+
+        Assert.Equal("full", brief.UndressLimit);
+        Assert.DoesNotContain(SceneBriefBuilder.NakedClause, brief.MustNotClauses);
     }
 
     // ── The allowed set is read, not re-evaluated ───────────────────────────────────────────────────────────
@@ -332,6 +360,220 @@ public sealed class SceneBriefBuilderTests
         Assert.DoesNotContain("no private moment is open", frame, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// D-239 (2026-12-08): a facade beat in a room that authors a cover spot is not in plain sight. The brief drops the
+    /// exposure reading from <c>seen</c> to <c>glimpsed</c>, carries the reading (vantage, zone, state, what he sees) and
+    /// prints it in the writer's frame. The reading is a description: the beat itself is still the manager's pick.
+    /// </summary>
+    [Fact]
+    public void TheRoomGraph_TurnsAFacadeBeatFromSeenToGlimpsed_AndPrintsTheSightline()
+    {
+        var brief = Build(
+            GameRoomWithGraph,
+            Party(),
+            Pacing(DramaGranularity.Normal),
+            situation: new ActSituation(ActSituationKind.Facade, 4, false, 0),
+            selected: PenetrativeAct());
+
+        Assert.Equal("seen", Build(GuestRoom, Party(), Pacing(DramaGranularity.Normal),
+            situation: new ActSituation(ActSituationKind.Facade, 4, false, 0),
+            selected: PenetrativeAct()).ExposureOdds); // no room graph: the old plain-sight reading stands
+        Assert.Equal("glimpsed", brief.ExposureOdds);
+        var sightline = Assert.IsType<RoomSightline>(brief.FacadeSightline);
+        Assert.Equal("game-room.card-chair", sightline.VantageId);
+        Assert.Equal("partial", sightline.State);
+        Assert.Contains("Room sightline:", brief.Render(), StringComparison.Ordinal);
+        Assert.Contains("faces and hands above the table", brief.Render(), StringComparison.Ordinal);
+    }
+
+    private static readonly LocationDefinition GameRoomWithGraph = new(
+        "game-room", "Game room", "game-room", 25m, ["hallway"], "A converted back room.",
+        Surfaces: ["table", "seat", "floor", "wall"],
+        UndressLimit: "partial",
+        Facilities: [],
+        Sound: "carries",
+        WalkIn: true,
+        Opportunity: "some",
+        OwnerRole: "shared",
+        CoverZones:
+        [
+            new CoverZone(
+                "game-room.card-table",
+                "the card table",
+                "table",
+                "waist",
+                "opaque",
+                "fixed",
+                ["lap", "lower-body", "seated-act"],
+                "by the window",
+                "Thirty inches; the pair on its far side is hidden to the waist."),
+        ],
+        Vantages:
+        [
+            new Vantage(
+                "game-room.card-chair",
+                "the chair at the card table",
+                "chair",
+                "seated",
+                ["husband"],
+                "the table",
+                "the east wall"),
+        ],
+        Sightlines:
+        [
+            new Sightline(
+                "game-room.card-chair->card-table",
+                "game-room.card-chair",
+                "game-room.card-table",
+                ["game-room.card-table"],
+                "partial",
+                "faces and hands above the table; the lap hidden",
+                "Seated eye about four feet, the table thirty inches at three feet."),
+        ]);
+
+    private static StoryletEntry PenetrativeAct() => DramaFixtures.MakeStorylet(
+        "act.test.penetrative",
+        roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)],
+        effects: ["add(agent(wife).intimacy-step, code: '7a')"]);
+
+    /// <summary>
+    /// D-242 (2026-12-08, operator's facade brainstorm): a finish in a facade is hidden by the cover of the act it ends,
+    /// so the finish reads the open act's family (here the manual 3a) and the room's cover gives it a non-clear
+    /// sightline - the exposure drops to glimpsed. That is what lets the brainstorm's "a finish is rare, not restricted"
+    /// (the mouth under the blanket) be staged at all.
+    /// </summary>
+    [Fact]
+    public void AFinishInAFacade_ReadsTheOpenActsCover()
+    {
+        var finish = DramaFixtures.MakeStorylet(
+            "finish.him",
+            tags: ["finish"],
+            roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)]);
+        var facts = new List<Fact>
+        {
+            new(
+                "step-3",
+                "intimacy-step",
+                new SortedDictionary<string, object>(StringComparer.Ordinal)
+                {
+                    ["a"] = "becky",
+                    ["b"] = "dean",
+                    ["code"] = "3a",
+                    ["scene"] = 1,
+                },
+                "Engine",
+                "Private",
+                true,
+                300,
+                3,
+                false,
+                null,
+                null),
+        };
+
+        var brief = Build(
+            CoverPlace(),
+            Party(),
+            Pacing(DramaGranularity.Normal),
+            situation: new ActSituation(ActSituationKind.Facade, 2, true, 0),
+            selected: finish,
+            facts: facts);
+
+        Assert.NotNull(brief.FacadeSightline);
+        Assert.Equal("glimpsed", brief.ExposureOdds);
+    }
+
+    private static LocationDefinition CoverPlace()
+        => new(
+            "living-room",
+            "Living room",
+            null,
+            20m,
+            [],
+            "A long low room.",
+            Surfaces: ["floor", "seat"],
+            UndressLimit: "partial",
+            Facilities: [],
+            Sound: "muffled",
+            WalkIn: true,
+            Opportunity: "some",
+            OwnerRole: "shared",
+            CoverZones:
+            [
+                new CoverZone(
+                    "counter",
+                    "The counter",
+                    "counter",
+                    "waist",
+                    "opaque",
+                    "fixed",
+                    ["lap", "lower-body", "standing-grope", "seated-act"],
+                    "behind the counter"),
+            ],
+            Vantages:
+            [
+                new Vantage("husband-chair", "The chair", "chair", "seated", ["husband"], "the counter", "by the fire"),
+            ],
+            Sightlines:
+            [
+                new Sightline("chair-counter", "husband-chair", "counter", [], "partial", "the counter hides her hands"),
+            ]);
+
+    [Fact]
+    public void TheActBudget_CountsThePairsActs_NotTheWorldBeats()
+    {
+        // D-245 (2026-12-08, session 2f921cd8 steps 7-8): the last-guest frame consumed the second act beat and the brief
+        // printed 0 left, so the observer watch took the beat the pair's act had lost. The act budget now counts the
+        // pair's intimacy-step beats; the narrative beat number still counts every committed beat.
+        var withWorldBeat = Build(
+            CoverPlace(),
+            Party(),
+            Pacing(DramaGranularity.Normal),
+            beatsCommittedInScene: 2);
+        var withActsOnly = Build(
+            CoverPlace(),
+            Party(),
+            Pacing(DramaGranularity.Normal),
+            beatsCommittedInScene: 2,
+            actBeats: 1);
+
+        Assert.Equal(withWorldBeat.BeatsRemaining + 1, withActsOnly.BeatsRemaining);
+        Assert.Equal(withWorldBeat.BeatNumber, withActsOnly.BeatNumber);
+    }
+
+    /// <summary>
+    /// D-368 (2026-12-14, session 668beaf9 steps 15-16): the beat is a world beat in the living-room, while the open
+    /// encounter is the den's long brief window. The brief must keep the ENCOUNTER's budget and act count; using the
+    /// world beat's place/window gave 8 -> 2 and 7 -> 1 on a scene whose act happened in the den.
+    /// </summary>
+    [Fact]
+    public void AnInterruptBeat_UsesTheOpenEncountersBudgetAndKind_NotItsOwnPlace() 
+    {
+        var encounterBrief = Build(
+            Hallway,
+            Party(),
+            Pacing(DramaGranularity.Normal),
+            actBeats: 1,
+            encounterActBudget: 8,
+            encounterSituation: new ActSituation(ActSituationKind.Brief, 2, true, 0));
+
+        Assert.Equal("brief", encounterBrief.ActKind);
+        Assert.Equal(8, encounterBrief.ActBudget);
+        Assert.Equal(7, encounterBrief.BeatsRemaining);
+        Assert.True(encounterBrief.ActFinishAllowed);
+    }
+
+    [Fact]
+    public void TheBrief_BindsThePageToThePlansPlace()
+    {
+        // D-251 (2026-12-08, session 090d789d step 12): the page opened in the Kitchen while the plan's place was the
+        // Living and Dining Room. The brief now names the place as the page's setting.
+        var brief = Build(CoverPlace(), Party(), Pacing(DramaGranularity.Normal));
+
+        Assert.Contains("The place: Living room", brief.Render(), StringComparison.Ordinal);
+        Assert.Contains("Stay here", brief.Render(), StringComparison.Ordinal);
+    }
+
     private static SceneBrief Build(
         LocationDefinition place,
         ScenarioEnvironment environment,
@@ -340,11 +582,18 @@ public sealed class SceneBriefBuilderTests
         IReadOnlyList<string>? presentNames = null,
         string? coverKind = null,
         bool concealed = false,
+        bool alone = false,
         int beatsCommittedInScene = 0,
         int rung = 3,
         int sceneNumber = 1,
         IReadOnlyList<FinishMove>? finishMoves = null,
-        bool? hasOpenScene = null)
+        bool? hasOpenScene = null,
+        ActSituation? situation = null,
+        StoryletEntry? selected = null,
+        IReadOnlyList<Fact>? facts = null,
+        int? actBeats = null,
+        int? encounterActBudget = null,
+        ActSituation? encounterSituation = null)
     {
         var setup = Setup(place, [environment]);
         return SceneBriefBuilder.Build(new SceneFrame(
@@ -365,7 +614,17 @@ public sealed class SceneBriefBuilderTests
             CoverKind: coverKind,
             PairConcealed: concealed,
             // D-142: the scene kind is a derived, required frame input; this fixture is a public room, so it is `open`.
-            Situation: new ActSituation(ActSituationKind.Open, 0, false, 0),
+            Situation: situation ?? new ActSituation(ActSituationKind.Open, 0, false, 0),
+            PairAlone: alone,
+            // D-239: the picked beat, so the facade sightline can read the act family.
+            Selected: selected,
+            // D-242: the committed facts the brief reads the open act's family from (a finish in a facade).
+            Facts: facts,
+            // D-245: the pair's act beats, so the act budget counts acts and not the world/frame beats.
+            ActBeatsInScene: actBeats,
+            // D-368: the open encounter's resolved budget and kind, when the caller supplies them.
+            EncounterActBudget: encounterActBudget,
+            EncounterSituation: encounterSituation,
             // 2026-11-30 (D-146): the brief now reads the admitted acts/places from the move catalog. The fixture defaults
             // to the three landings its tests exercise; a test that means "nothing admitted" passes an empty list.
             FinishMoves: finishMoves ??

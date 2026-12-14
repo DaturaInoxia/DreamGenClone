@@ -81,7 +81,7 @@ public static class ClosingStoryletConverter
             // scene that teleports them in. The beat's recorded place is therefore her place, and the declared movement
             // is what makes its cast co-present.
             Effects: ["move_to('other', 'wife')", "move_to('husband', 'wife')"],
-            Contract: new StoryletContract([spec.Summary], [], "Stop when the closing is told.", []),
+            Contract: new StoryletContract([spec.Summary], MustNot(spec), "Stop when the closing is told.", []),
             Tempo: "tempo.linger",
             IntensityBand: new IntensityBand(1, 5),
             Cooldown: new StoryletCooldown(null, 1, new StoryletScope()),
@@ -96,5 +96,26 @@ public static class ClosingStoryletConverter
             spec.Summary,
             MigrationCommon.Source(new SourceItem("generated", "B-193-DESIGN-SPEC.md", "section 7.2 " + spec.RecognizerId + ":" + spec.BasinId)),
             MigrationCommon.Serialize(payload));
+    }
+
+    /// <summary>
+    /// D-193 (2026-12-05, session <c>abb4649d</c> step 33): the <c>pretends</c> closing is the one where the husband
+    /// knows and gives no sign. The writer stated the knowledge aloud ("He knows") and ran the closing into sex; the
+    /// single must-include and the stop condition alone did not stop either. These are the two absences, on the
+    /// must-not channel where an absence belongs.
+    /// </summary>
+    private static IReadOnlyList<string> MustNot(ClosingSpec spec)
+    {
+        if (string.Equals(spec.RecognizerId, "arc.discovery", StringComparison.Ordinal)
+            && string.Equals(spec.BasinId, "pretends", StringComparison.Ordinal))
+        {
+            return
+            [
+                "anyone saying aloud that the husband knows; he knows and gives no sign",
+                "a sex act in this closing: the closing is the ending being told, not a new encounter",
+            ];
+        }
+
+        return [];
     }
 }

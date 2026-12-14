@@ -376,8 +376,7 @@ public sealed class PublicFacadeCompleteTests
             DramaFixtures.Locations(),
             new SceneSelectionContext(IsOpen: true, PairTogether: true, GapActive: false),
             Affair: null,
-            Themes: themes,
-            Arcs: null));
+            Themes: themes));
     }
 
     private static Fact IgnitionFact(int step)

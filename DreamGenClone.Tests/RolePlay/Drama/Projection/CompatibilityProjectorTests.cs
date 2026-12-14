@@ -55,7 +55,7 @@ public sealed class CompatibilityProjectorTests
         Assert.Equal(RolePlaySessionStatus.InProgress, session.Status);
         Assert.Equal(2, session.Interactions.Count);
         Assert.Single(session.Interactions, interaction => interaction.ActorName == "Becky");
-        Assert.Single(session.Interactions, interaction => interaction.ActorName == "Narrative");
+        Assert.Single(session.Interactions, interaction => interaction.ActorName == "Summary");
 
         var becky = Assert.Single(session.Interactions, interaction => interaction.ActorName == "Becky");
         Assert.Equal(InteractionType.Npc, becky.InteractionType);
@@ -64,9 +64,9 @@ public sealed class CompatibilityProjectorTests
         Assert.Equal("deepseek-flash", becky.GeneratedByModelId);
         Assert.Equal("TestProvider", becky.GeneratedByProvider);
 
-        var narrative = Assert.Single(session.Interactions, interaction => interaction.ActorName == "Narrative");
+        var narrative = Assert.Single(session.Interactions, interaction => interaction.ActorName == "Summary");
         Assert.Equal(InteractionType.System, narrative.InteractionType);
-        Assert.Equal("DramaClose", narrative.GeneratedByCommand);
+        Assert.Equal("DramaSummary", narrative.GeneratedByCommand);
         Assert.Equal(CloseText, narrative.Content);
 
         var writtenTurns = await turns.LoadTurnsAsync(SessionId);
@@ -140,9 +140,9 @@ public sealed class CompatibilityProjectorTests
         Assert.Equal(RolePlaySessionStatus.Completed, session!.Status);
 
         var close = Assert.Single(session.Interactions);
-        Assert.Equal("Narrative", close.ActorName);
+        Assert.Equal("Summary", close.ActorName);
         Assert.Equal(InteractionType.System, close.InteractionType);
-        Assert.Equal("DramaClose", close.GeneratedByCommand);
+        Assert.Equal("DramaSummary", close.GeneratedByCommand);
         Assert.Equal(CloseText, close.Content);
         Assert.Equal(DramaProjectionIds.CloseInteractionId(StepId), close.Id);
     }
@@ -222,9 +222,9 @@ public sealed class CompatibilityProjectorTests
         {
             Id = DramaProjectionIds.CloseInteractionId(StepId),
             InteractionType = InteractionType.System,
-            ActorName = "Narrative",
+            ActorName = "Summary",
             Content = CloseText,
-            GeneratedByCommand = "DramaClose",
+            GeneratedByCommand = "DramaSummary",
         });
         await sessions.SaveRolePlaySessionAsync(session);
 

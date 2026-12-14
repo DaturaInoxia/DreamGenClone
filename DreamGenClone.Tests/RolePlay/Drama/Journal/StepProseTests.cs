@@ -19,7 +19,7 @@ namespace DreamGenClone.Tests.RolePlay.Drama.Journal;
 public sealed class StepProseTests
 {
     private const string Scene = "She sets the glass down and the room goes quiet.";
-    private const string Close = "The room holds its breath while the moment settles between them.";
+    private const string Summary = "The room holds its breath while the moment settles between them.";
 
     [Fact]
     public void From_JournalsTheSharedSceneOnceAndKeepsEachPositionsCovertPrivateAndCalls()
@@ -31,7 +31,7 @@ public sealed class StepProseTests
                 Record("becky", Scene, [new CovertSegment("watch-husband", "She checks where Ken is.")], "She is thinking about the promise.", ["call-1"]),
                 Record("dean", Scene, [], "He notices the ring.", ["call-2"]),
             ],
-            Close);
+            Summary);
 
         var json = prose.ToJson();
         using var document = JsonDocument.Parse(json);
@@ -51,7 +51,7 @@ public sealed class StepProseTests
         Assert.Equal("She checks where Ken is.", becky.GetProperty("covert")[0].GetProperty("text").GetString());
         Assert.Equal("She is thinking about the promise.", becky.GetProperty("private").GetString());
         Assert.Equal("call-1", becky.GetProperty("callIds")[0].GetString());
-        Assert.Equal(Close, root.GetProperty("close").GetString());
+        Assert.Equal(Summary, root.GetProperty("summary").GetString());
     }
 
     [Fact]
@@ -66,7 +66,7 @@ public sealed class StepProseTests
                 Record("becky", Scene, [], "She is thinking about the promise.", ["call-1"]),
                 new RenderRecord("ken", operatorText, [], string.Empty, []),
             ],
-            Close);
+            Summary);
 
         using var document = JsonDocument.Parse(prose.ToJson());
         var positions = document.RootElement.GetProperty("positions");
@@ -89,7 +89,7 @@ public sealed class StepProseTests
                 Record("becky", "Becky's own account of the beat.", [], "She is thinking about the promise.", ["call-1"]),
                 Record("dean", "Dean's own account of the beat.", [], "He decides not to say anything yet.", ["call-2"]),
             ],
-            Close);
+            Summary);
 
         var json = prose.ToJson();
         using var document = JsonDocument.Parse(json);
@@ -122,7 +122,7 @@ public sealed class StepProseTests
                 Record("becky", Scene, [], "She is thinking about the promise.", ["call-1"]),
                 new RenderRecord("ken", Scene, [], string.Empty, []),
             ],
-            Close);
+            Summary);
 
         using var document = JsonDocument.Parse(prose.ToJson());
         var positions = document.RootElement.GetProperty("positions");
@@ -131,7 +131,7 @@ public sealed class StepProseTests
     }
 
     [Fact]
-    public void Build_SceneAndClose_ProducesOneNarrativeEntryWithTheSceneThenTheClose()
+    public void Build_SceneAndSummary_RendersTheSceneThenPositionsThenTheSummaryLine()
     {
         var json = StepProse.From(
             Scene,
@@ -140,72 +140,85 @@ public sealed class StepProseTests
                 Record("becky", Scene, [], "She is thinking about the promise.", ["call-1"]),
                 Record("dean", Scene, [], "He notices the ring.", ["call-2"]),
             ],
-            Close).ToJson();
+            Summary).ToJson();
 
         var entries = Transcript(Step(json, "becky", "dean"), "becky", "dean");
 
-        // One beat is one narrative block: the scene and the close are merged into a single passage, not printed as two
-        // unlabelled paragraphs.
-        var narrative = Assert.Single(entries, entry => entry.Kind == TranscriptEntryKind.Narrative);
-        Assert.Equal(DramaTranscriptBuilder.NarrativeActorName, narrative.ActorName);
-        var segment = Assert.Single(narrative.Segments);
-        Assert.Equal(TranscriptSegmentStyle.Normal, segment.Style);
-        Assert.Equal(Scene + "\n\n" + Close, segment.Text);
+        // D-192: the scene is its own narrative block; the summary is a separate actor line AFTER the actors' internals.
+        var narrative = Assert.Single(
+            entries,
+            entry => entry.Kind == TranscriptEntryKind.Narrative
+                && string.Equals(entry.ActorName, DramaTranscriptBuilder.NarrativeActorName, StringComparison.Ordinal));
+        Assert.Equal(Scene, Assert.Single(narrative.Segments).Text);
 
-        // The positions that answered the scene still read after it, each attributed to its own character.
-        Assert.Contains(entries, entry => string.Equals(entry.ActorName, "becky", StringComparison.Ordinal));
-        Assert.Contains(entries, entry => string.Equals(entry.ActorName, "dean", StringComparison.Ordinal));
+        var summary = Assert.Single(
+            entries,
+            entry => string.Equals(entry.ActorName, DramaTranscriptBuilder.SummaryActorName, StringComparison.Ordinal));
+        Assert.Equal(TranscriptEntryKind.Narrative, summary.Kind);
+        Assert.Equal(Summary, Assert.Single(summary.Segments).Text);
+
+        // The positions read between the scene and the summary.
+        var ordered = entries.ToList();
+        var becky = Assert.Single(entries, entry => string.Equals(entry.ActorName, "becky", StringComparison.Ordinal));
+        var dean = Assert.Single(entries, entry => string.Equals(entry.ActorName, "dean", StringComparison.Ordinal));
+        Assert.True(ordered.IndexOf(summary) > ordered.IndexOf(becky));
+        Assert.True(ordered.IndexOf(summary) > ordered.IndexOf(dean));
+        Assert.True(ordered.IndexOf(narrative) < ordered.IndexOf(becky));
     }
 
     [Fact]
-    public void Build_SceneWithoutAClose_ProducesOneNarrativeEntryWithTheSceneOnly()
+    public void Build_SceneWithoutASummary_ProducesOneNarrativeEntryWithTheSceneOnly()
     {
         var json = StepProse.From(
             Scene,
             Positions(("becky", AgentControl.Engine)),
             [Record("becky", Scene, [], "She is thinking about the promise.", ["call-1"])],
-            close: null).ToJson();
+            summary: null).ToJson();
 
         var entries = Transcript(Step(json, "becky"), "becky");
 
         var narrative = Assert.Single(entries, entry => entry.Kind == TranscriptEntryKind.Narrative);
         Assert.Equal(Scene, Assert.Single(narrative.Segments).Text);
+        Assert.DoesNotContain(entries, entry => string.Equals(entry.ActorName, DramaTranscriptBuilder.SummaryActorName, StringComparison.Ordinal));
     }
 
     [Fact]
-    public void Build_SceneRenderProducedNoText_ProducesOneNarrativeEntryWithTheCloseOnly()
+    public void Build_SceneRenderProducedNoText_StillHasTheOwnBeatAndTheSummaryLine()
     {
         const string ownBeat = "Becky's own account of the beat.";
         var json = StepProse.From(
             string.Empty,
             Positions(("becky", AgentControl.Engine)),
             [Record("becky", ownBeat, [], "She is thinking about the promise.", ["call-1"])],
-            Close).ToJson();
+            Summary).ToJson();
 
         var entries = Transcript(Step(json, "becky"), "becky");
 
-        var narrative = Assert.Single(entries, entry => entry.Kind == TranscriptEntryKind.Narrative);
-        Assert.Equal(Close, Assert.Single(narrative.Segments).Text);
+        // No scene narrative, but the position's own public survives and the summary is still its own line.
+        Assert.DoesNotContain(entries, entry => string.Equals(entry.ActorName, DramaTranscriptBuilder.NarrativeActorName, StringComparison.Ordinal));
         var becky = Assert.Single(entries, entry => string.Equals(entry.ActorName, "becky", StringComparison.Ordinal));
         Assert.Contains(becky.Segments, segment => segment.Text == ownBeat);
+        var summary = Assert.Single(entries, entry => string.Equals(entry.ActorName, DramaTranscriptBuilder.SummaryActorName, StringComparison.Ordinal));
+        Assert.Equal(Summary, Assert.Single(summary.Segments).Text);
     }
 
     [Fact]
-    public void Build_SilentPosition_StillBuildsTheSceneAndCloseNarrativeWithoutThrowing()
+    public void Build_SilentPosition_StillBuildsTheSceneAndSummaryWithoutThrowing()
     {
         // A character with nothing public, covert, or private to say is silent in the beat, not corrupt (live session
-        // 94b8af25 step 2): the scene and close already carry the beat, so the step is readable without that position.
+        // 94b8af25 step 2): the scene and the summary already carry the beat, so the step is readable without that position.
         var json = StepProse.From(
             Scene,
             Positions(("becky", AgentControl.Engine)),
             [new RenderRecord("becky", string.Empty, [], string.Empty, ["call-1"])],
-            Close).ToJson();
+            Summary).ToJson();
 
         var entries = Transcript(Step(json, "becky"), "becky");
 
-        var narrative = Assert.Single(entries);
-        Assert.Equal(TranscriptEntryKind.Narrative, narrative.Kind);
-        Assert.Equal(Scene + "\n\n" + Close, Assert.Single(narrative.Segments).Text);
+        Assert.Equal(2, entries.Count);
+        Assert.Equal(Scene, Assert.Single(entries[0].Segments).Text);
+        Assert.Equal(Summary, Assert.Single(entries[1].Segments).Text);
+        Assert.Equal(DramaTranscriptBuilder.SummaryActorName, entries[1].ActorName);
     }
 
     [Fact]
@@ -216,7 +229,7 @@ public sealed class StepProseTests
             string.Empty,
             Positions(("becky", AgentControl.Engine)),
             [new RenderRecord("becky", string.Empty, [], string.Empty, ["call-1"])],
-            close: null).ToJson();
+            summary: null).ToJson();
 
         var exception = Assert.Throws<DramaConfigurationException>(
             () => Transcript(Step(json, "becky"), "becky"));
@@ -261,7 +274,7 @@ public sealed class StepProseTests
         }
 
         Assert.Equal(legacyRenders[1].GetProperty("private").GetString(), prose.Positions[1].Private);
-        Assert.Equal(legacy.RootElement.GetProperty("close").GetString(), prose.Close);
+        Assert.Equal(legacy.RootElement.GetProperty("close").GetString(), prose.Summary);
 
         var agentIds = new List<string>(prose.Positions.Count);
         foreach (var position in prose.Positions)
@@ -306,7 +319,7 @@ public sealed class StepProseTests
         Assert.Equal("The shared scene.", prose.Scene);
         Assert.Null(prose.Positions[0].Public);
         Assert.Equal("He leans in the doorway.", prose.Positions[1].Public);
-        Assert.Equal("The close.", prose.Close);
+        Assert.Equal("The close.", prose.Summary);
     }
 
     [Fact]
@@ -318,7 +331,7 @@ public sealed class StepProseTests
             + "\"close\":null}";
 
         var prose = StepProse.Parse(legacy, "Step 2");
-        Assert.Null(prose.Close);
+        Assert.Null(prose.Summary);
     }
 
     [Theory]

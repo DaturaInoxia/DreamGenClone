@@ -6,7 +6,7 @@ title: He watches it back, and he is glad for her
 ---
 
 ## Description
-Surfaces the `recorded` fact in the glad register: he has the proof, and what he feels is compersion — she is beautiful in it, and he is not sorry it happened. His compersion and his arousal are the reason.
+Surfaces the `recorded` fact in the glad register: he has the proof, and what he feels is compersion â€” she is beautiful in it, and he is not sorry it happened. His compersion and his arousal are the reason.
 
 ## Source
 - generated: SCENE-FRAMING-DESIGN.md (F.4 S4 frame.camera.found.glad)

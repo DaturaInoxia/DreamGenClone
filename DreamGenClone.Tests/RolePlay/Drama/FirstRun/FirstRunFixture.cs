@@ -437,7 +437,7 @@ internal static class FirstRunFixture
             ChannelFormat: new ChannelFormat("public", "covert", "private"),
             ModelSeeds: [],
             AutoPlay: new AutoPlay(10),
-            SessionDefaults: new SessionDefaults(0m, 1m, 1, 5, GenesisMode.Review), CloseExtraction: false);
+            SessionDefaults: new SessionDefaults(0m, 1m, 1, 5, GenesisMode.Review), CloseExtraction: false, Commitments: CommitmentFixtures.Settings);
 
     private static WritingStyle WritingStyle()
         => new(["keep the prose tactile"], "third", "past", ["purple prose"]);
@@ -460,6 +460,7 @@ internal static class FirstRunFixture
                 ["Format"] = VerifierAction.RejectStep,
                 ["Leak"] = VerifierAction.RejectStep,
                 ["Boundary"] = VerifierAction.RejectStep,
+                ["WardrobeContinuity"] = VerifierAction.RejectStep,
             },
             new DeterministicVerifierSettings(20, true, true));
 

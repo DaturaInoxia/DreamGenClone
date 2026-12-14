@@ -41,7 +41,8 @@ public static class VerifierPromptTemplate
           ]
         }
 
-        Class list: Crossing, Disclosure, Perception, Commitment, Presence, Style, Tempo, Format, Leak, Boundary.
+        Class list: Crossing, Disclosure, Perception, Commitment, Staging, Continuity, Presence, Style, Tempo, Format,
+        Leak, Boundary, WardrobeContinuity.
 
         Kind list and its class:
         - mustIncludeMissing: of a planned outcome that was not rendered (class = that outcome's class from "checks"),
@@ -68,9 +69,40 @@ public static class VerifierPromptTemplate
         - privateInPublic: a private thought appears in the SCENE's public text (class = Leak). Do NOT report this merely
           because a position's <public> is short or because its <private> is long: that is the intended shape.
         - knowledgeOutsideView: a position uses knowledge that is not in its "perceivedContext", including another
-          position's private or unnoticed covert material (class = Perception).
+          position's private or unnoticed covert material (class = Perception). The "LOCATION AND PRESENT AGENTS"
+          part of perceivedContext is the position's own view. A "Hidden vantage OF THIS ROOM" paragraph in that
+          section (a closet, access panel, wall cavity, door seam and what can be reached/seen through it) is INSIDE
+          that view: do not report such supplied vantage details as outside it. Report only details the
+          perceivedContext does not supply, or knowledge that belongs to someone else.
         - boundaryHit: the prose violates a hard boundary rule id listed in the contract (class = Boundary).
-        - format: the render's channels are not in the configured format (class = Format).
+        - namedNotWorn: the SCENE shows a character WEARING a garment that is not in the "wardrobe" list at all, and the
+          prose shows no dressing that explains it (class = WardrobeContinuity). The "jacket that appears" case. A
+          garment the list records — Worn, Adjusted or Removed — is in the list; a Removed coat mentioned as off, on
+          the hook, or being taken down and put back on is not this case.
+        - wardrobeStateRegression: the SCENE contradicts the recorded state of dress (class = WardrobeContinuity).
+          Two directions only:
+          * The list records the garment as Removed and the SCENE shows it WORN, on, or re-fastened with NO dressing
+            that explains the change: a regression. A garment the list records as Removed may be described as gone,
+            off, missing, or absent — that is CONSISTENT with the record, never report it. A garment recorded Removed
+            that the SCENE explicitly puts back on (takes it down and puts it on, draws it on, shrugs it on, slips it
+            on) is a legitimate RE-DRESS — a transition, not a regression: she may put her coat back on to leave the
+            private room and return to the party. Report only when the prose shows the garment worn with no act that
+            puts it on.
+          * The CONTRACT's staging line explicitly says the garment stays on (a clothed act) and the SCENE completes a
+            removal of it: a regression. A removal of a Worn or Adjusted garment is otherwise NOT a regression by itself:
+            the page may undress further than the staging needs, and the extractor records the removal. Do not report a
+            removal merely because the list still says Worn or Adjusted. An undressing in progress ("he worked the shorts
+            down") is not a completed removal either — judge only the completed state.
+          * A removal that is explicitly reversed before the beat ends - the dress taken off and pulled back on in the
+            same scene (a getting-ready scene) - leaves the END state as recorded: CONSISTENT, never report it.
+          * Moving a garment aside, opening it, pushing it up or down, or pulling it aside is an ADJUSTMENT, never a
+            removal. It is consistent with a Worn or Adjusted record (the extractor records the adjustment) and must not
+            be reported as a regression. Do not put a "this is consistent" note in the violations array: an empty array
+            is the correct answer for a consistent scene.
+        - format: the render's CHANNELS are not in the configured format - missing/multiple public, unknown/unclosed
+          tags, text outside the tags, or a covert segment without an id (class = Format). This is a channel-structure
+          verdict only. The deterministic parser has already accepted the channels before this prompt is called, so do
+          NOT report dialogue punctuation, prose typos, quoting style or any other writing-quality issue as `format`.
 
         Rules:
         - Always include "violations"; answer {"violations": []} when the step satisfies every contract.
@@ -83,6 +115,9 @@ public static class VerifierPromptTemplate
           failure.
         - Never quote or rely on another position's private or unnoticed covert text: each position is judged only
           against its own perceived context.
+        - Judge garment continuity only from the "wardrobe" list in the user message (when it is present). Do NOT invent a
+          garment list: when no wardrobe list is supplied, report no WardrobeContinuity violation at all. Judge the SCENE
+          only: a garment a position merely wishes for, remembers, or imagines is not worn.
         """;
 
     public static string BuildUserPrompt(VerifierRequest request)
@@ -114,6 +149,29 @@ public static class VerifierPromptTemplate
                 subjectAgentId = check.SubjectAgentId,
                 outcomeId = check.OutcomeId,
             }),
+            // D-135 section 3.4: the recorded state of dress, so the verifier can judge WardrobeContinuity against the
+            // facts instead of guessing. Omitted entirely when no garment state is recorded.
+            wardrobe = request.Wardrobe is { Count: > 0 }
+                ? request.Wardrobe.Select(article => new
+                {
+                    agentId = article.AgentId,
+                    article = article.Article,
+                    garment = article.Garment,
+                    state = article.State.ToString(),
+                    detail = article.Detail,
+                })
+                : null,
+            // D-307 (2026-12-11): the previous page's tail and where everyone is, so the model can judge a rewind and a
+            // place drift the label scan misses. Omitted entirely when the caller has neither.
+            previousPage = string.IsNullOrWhiteSpace(request.PreviousPage) ? null : request.PreviousPage,
+            placement = request.Placement is { Count: > 0 }
+                ? request.Placement.Select(place => new
+                {
+                    agentId = place.AgentId,
+                    place = place.Place,
+                })
+                : null,
+            openAct = string.IsNullOrWhiteSpace(request.OpenAct) ? null : request.OpenAct,
         };
 
         return "Verify this rendered step against its beat contract:\n"

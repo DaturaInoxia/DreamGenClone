@@ -48,7 +48,9 @@ public static class GatheredIntegrity
     public static Result Filter(
         IReadOnlyList<Fact> facts,
         IReadOnlyDictionary<string, string?> placedLocations,
-        IReadOnlyList<MoveUpdate> presenceMoves)
+        IReadOnlyList<MoveUpdate> presenceMoves,
+        IReadOnlyList<string>? placedAtScene = null,
+        string? sceneLocationId = null)
     {
         ArgumentNullException.ThrowIfNull(facts);
         ArgumentNullException.ThrowIfNull(placedLocations);
@@ -85,6 +87,33 @@ public static class GatheredIntegrity
                 }
 
                 reference[agentId] = room;
+            }
+        }
+
+        // D-331 (2026-12-13, session 1af48d4a beat 7): the beat's own PLACEMENT is protected the same way. The trail
+        // plan arrived the husband at the den (ArrivedAgentIds + SceneLocationId); the prose walked him down "the back
+        // hall" and the extraction's `moved {hallway}` took the state out of the scene. The next beat's WatcherPov needs
+        // him co-located with the pair, so the watcher silently vanished from the act and the scene drifted. An agent the
+        // plan itself placed at the scene cannot be walked out by a PRESENCE move; an authored effect still can (this
+        // filter only sees presence moves).
+        if (placedAtScene is { Count: > 0 } placed && !string.IsNullOrWhiteSpace(sceneLocationId))
+        {
+            foreach (var agentId in placed)
+            {
+                if (!placedLocations.TryGetValue(agentId, out var here)
+                    || !string.Equals(here, sceneLocationId, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                if (reference.TryGetValue(agentId, out var existing)
+                    && !string.Equals(existing, sceneLocationId, StringComparison.Ordinal))
+                {
+                    reference.Remove(agentId);
+                    continue;
+                }
+
+                reference[agentId] = sceneLocationId;
             }
         }
 

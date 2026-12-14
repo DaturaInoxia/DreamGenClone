@@ -115,18 +115,24 @@ public sealed class SceneFrameContentTests
     }
 
     [Fact]
-    public void FramePositions_EveryPackPositionHasASurfaceReading_AndTheActsMatchThePack()
+    public void FramePositions_EveryPackFinishPositionHasASurfaceReading_AndTheActsMatchThePack()
     {
         // The pack's finish-positions vocabulary carries each position's acts in its folded metadata; the frame's table
-        // carries where the body has to be. Both must cover the same 25 keys, and the acts must agree, so a new position
-        // cannot be added to the pack without this table being updated.
+        // carries where the body has to be. The pin covers the 25 FINISH positions, and the acts must agree, so a new
+        // finish position cannot be added to the pack without this table being updated.
+        //
+        // D-293 (2026-12-10): the table may also carry a STAGING-ONLY row (D-285's "Seated Braced"), which is a position
+        // for an act's own body variant and not a finish move. It must not shadow a pack key, and it must name the act
+        // codes it is honest for, so it cannot silently widen the finish system.
         var vocabulary = Vocabulary(CatalogKinds.Vocabulary, "finish-positions");
         Assert.Equal(25, vocabulary.Count);
-        Assert.Equal(25, FrameBands.Positions.Count);
+
+        var finishPositions = FrameBands.Positions.Where(position => position.FinishPosition).ToList();
+        Assert.Equal(vocabulary.Count, finishPositions.Count);
 
         foreach (var entry in vocabulary)
         {
-            var rule = FrameBands.Positions.SingleOrDefault(candidate =>
+            var rule = finishPositions.SingleOrDefault(candidate =>
                 string.Equals(candidate.Key, entry.Key, StringComparison.Ordinal));
             Assert.NotNull(rule);
 
@@ -138,6 +144,18 @@ public sealed class SceneFrameContentTests
                 .ToArray();
             var fromCode = rule!.HostedActs.Order(StringComparer.Ordinal).ToArray();
             Assert.Equal(fromPack, fromCode);
+        }
+
+        foreach (var staging in FrameBands.Positions.Where(position => !position.FinishPosition))
+        {
+            Assert.DoesNotContain(
+                vocabulary,
+                entry => string.Equals(entry.Key, staging.Key, StringComparison.Ordinal));
+            Assert.NotNull(staging.HostedCodes);
+            foreach (var code in staging.HostedCodes!)
+            {
+                Assert.Contains(FinishMoveSelector.ActFamilyOf(code)!, staging.HostedActs);
+            }
         }
     }
 
@@ -210,10 +228,241 @@ public sealed class SceneFrameContentTests
         Assert.Equal(2, contracts.Positions.Count);
         foreach (var position in contracts.Positions)
         {
+            var mustInclude = position.Contract.MustInclude;
             var staging = Assert.Single(
-                position.Contract.MustInclude.Where(clause => clause.StartsWith("Staged:", StringComparison.Ordinal)));
-            Assert.Contains("the cloth stays between them", staging, StringComparison.OrdinalIgnoreCase);
-            Assert.DoesNotContain("free his cock", staging, StringComparison.OrdinalIgnoreCase);
+                mustInclude.Where(clause => clause.StartsWith("Staged:", StringComparison.Ordinal)));
+            Assert.StartsWith("Staged: ", staging, StringComparison.Ordinal);
+            // 2026-12-08 (session a68df937 step 16): the exposure is its own must-include beside the position clause, so
+            // the hard Staging class judges only the position.
+            Assert.Contains(
+                mustInclude,
+                clause => clause.Contains("the cloth stays between them", StringComparison.OrdinalIgnoreCase));
+            Assert.DoesNotContain(
+                "free his cock",
+                string.Join(' ', mustInclude),
+                StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    [Fact]
+    public void Contract_AnActBeatCarriesItsSituationFrame_WhenTheSituationIsKnown()
+    {
+        // ARC SLICE 1 (ruling 2A): the situation frame is COMPOSED onto the drawn act. With no knowledge state the
+        // contract is unchanged (fixtures and previews keep their old shape); with one, the frame's clause lands beside
+        // the act's own mechanics and staging.
+        var brief = BuildBrief();
+        var storylet = LoadStorylet("act.grind.through-cloth");
+
+        ContractSet Build(KnowledgeState? knowledge, SceneStance? stance, string? watcher = null) => ContractBuilder.Build(new ContractRequest(
+            storylet,
+            new SortedDictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["wife"] = "becky",
+                ["other"] = "dean",
+            },
+            [],
+            [],
+            new TempoBounds(TempoMode.Scene, new WordRange(200, 400)),
+            "tempo.steady",
+            1,
+            [],
+            new SortedDictionary<string, AgentControl>(StringComparer.Ordinal)
+            {
+                ["becky"] = AgentControl.Engine,
+                ["dean"] = AgentControl.Engine,
+            },
+            Brief: brief,
+            Knowledge: knowledge,
+            Stance: stance,
+            WatcherAgentId: watcher));
+
+        foreach (var position in Build(null, null).Positions)
+        {
+            Assert.DoesNotContain(
+                position.Contract.MustInclude,
+                clause => clause.Contains("He is in the room and excluded", StringComparison.Ordinal));
+            Assert.DoesNotContain(
+                position.Contract.MustInclude,
+                clause => clause.Contains("Nobody knows where she is", StringComparison.Ordinal));
+        }
+
+        foreach (var position in Build(KnowledgeState.Open, SceneStance.Watches, "ken").Positions)
+        {
+            Assert.Contains(
+                position.Contract.MustInclude,
+                clause => clause.Contains("He is in the room and excluded", StringComparison.Ordinal));
+        }
+
+        foreach (var position in Build(KnowledgeState.Unaware, SceneStance.Participates).Positions)
+        {
+            Assert.Contains(
+                position.Contract.MustInclude,
+                clause => clause.Contains("Nobody knows where she is", StringComparison.Ordinal));
+        }
+    }
+
+    /// <summary>
+    /// D-293 (2026-12-10, session `b7ed8b7b` step 18): the beat was set in the walled garden and the relocation clause
+    /// named it, while the conceal frame said "the room she is in has a door between them" - a clause that was false in
+    /// the place the plan recorded. The frame names the separation in words that hold indoors and out.
+    /// </summary>
+    [Fact]
+    public void TheConcealFrame_IsPlaceAgnostic_NotBoundToARoom()
+    {
+        var conceal = ActFrames.All.Single(frame => frame.Id == "conceal");
+
+        Assert.Contains("her husband", conceal.Clause, StringComparison.Ordinal);
+        Assert.Contains("out of sight", conceal.Clause, StringComparison.Ordinal);
+        Assert.DoesNotContain("the room she is in", conceal.Clause, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Contract_AnExcludedHusband_IsNotNamedWhenTheBeatStagesOnlyThePair()
+    {
+        // D-192 (2026-12-05, session abb4649d step 25): the contract carried "He is outside it and kept there" while the
+        // plan had only the wife and the other man. A cast clause for a character the beat never stages can never be
+        // satisfied, so the excluded frame is suppressed when no rendering husband role exists.
+        var brief = BuildBrief();
+        var storylet = LoadStorylet("act.grind.through-cloth");
+        var contracts = ContractBuilder.Build(new ContractRequest(
+            storylet,
+            new SortedDictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["wife"] = "becky",
+                ["other"] = "dean",
+            },
+            [],
+            [],
+            new TempoBounds(TempoMode.Scene, new WordRange(200, 400)),
+            "tempo.steady",
+            1,
+            [],
+            new SortedDictionary<string, AgentControl>(StringComparer.Ordinal)
+            {
+                ["becky"] = AgentControl.Engine,
+                ["dean"] = AgentControl.Engine,
+            },
+            Brief: brief,
+            Knowledge: KnowledgeState.Secret,
+            Stance: SceneStance.Excluded));
+
+        Assert.Equal(2, contracts.Positions.Count);
+        foreach (var position in contracts.Positions)
+        {
+            Assert.DoesNotContain(
+                position.Contract.MustInclude,
+                clause => clause.Contains("He is outside it", StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
+    public void Contract_WhenHeWatches_AddsTheWatcherPosition_AndWhenHeDoesNot_ItDoesNot()
+    {
+        // DECISION 1A (2026-12-03): the watch frame renders from HIS position. The act still binds wife + other; the
+        // builder appends a third, short contract for the husband (own words, no touch, no speech).
+        var brief = BuildBrief();
+        var storylet = LoadStorylet("act.grind.bare");
+        var bindings = new SortedDictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["wife"] = "becky",
+            ["other"] = "dean",
+        };
+        var controls = new SortedDictionary<string, AgentControl>(StringComparer.Ordinal)
+        {
+            ["becky"] = AgentControl.Engine,
+            ["dean"] = AgentControl.Engine,
+        };
+
+        ContractSet Build(KnowledgeState? knowledge, SceneStance? stance, string? watcher) => ContractBuilder.Build(
+            new ContractRequest(
+                storylet,
+                bindings,
+                [],
+                [],
+                new TempoBounds(TempoMode.Scene, new WordRange(200, 400)),
+                "tempo.steady",
+                1,
+                [],
+                controls,
+                Brief: brief,
+                Knowledge: knowledge,
+                Stance: stance,
+                WatcherAgentId: watcher,
+                WatcherControl: AgentControl.Engine));
+
+        var watched = Build(KnowledgeState.Open, SceneStance.Watches, "ken");
+        Assert.Equal(3, watched.Positions.Count);
+        var watcherPosition = Assert.Single(watched.Positions, position => position.AgentId == "ken");
+        Assert.Contains(
+            watcherPosition.Contract.MustInclude,
+            clause => clause.Contains("He is in the room and excluded", StringComparison.Ordinal));
+        Assert.Contains(
+            watcherPosition.Contract.MustInclude,
+            clause => clause.Contains("He does not touch her", StringComparison.Ordinal));
+        Assert.Equal(ContractBuilder.WatcherWordTarget, watcherPosition.Contract.WordTarget);
+        Assert.Equal("watch", watched.Frame?.Id);
+
+        // Unaware: the concealment frame, no watcher position, the pair's two contracts only.
+        var unaware = Build(KnowledgeState.Unaware, SceneStance.Unaware, null);
+        Assert.Equal(2, unaware.Positions.Count);
+        Assert.DoesNotContain(unaware.Positions, position => position.AgentId == "ken");
+        Assert.Equal("conceal", unaware.Frame?.Id);
+    }
+
+    [Fact]
+    public void Contract_AFacialFinishCarriesTheFacialModel_AndNamesTheSubstance()
+    {
+        // FINISH-FACIAL MODEL (2026-12-03, session b820505c step 18): the page was handed the label "Facial Eyes Closed"
+        // and wrote "it landed". The contract now carries the authored facial state and demands the substance be named.
+        var brief = BuildBrief();
+        var storylet = LoadStorylet("finish.him");
+        var finish = new FinishChoice(
+            new FinishMove(
+                "finish-locations",
+                "Facial Eyes Closed",
+                ["manual", "oral"],
+                "ejaculationIntensity>=30",
+                4,
+                false,
+                "him",
+                "On Face",
+                "Eyes Closed"),
+            "manual",
+            "willing",
+            "Commands",
+            "Accepting",
+            "Eyes Closed",
+            false,
+            false);
+
+        var contracts = ContractBuilder.Build(new ContractRequest(
+            storylet,
+            new SortedDictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["wife"] = "becky",
+                ["other"] = "dean",
+            },
+            [],
+            [],
+            new TempoBounds(TempoMode.Scene, new WordRange(200, 400)),
+            "tempo.steady",
+            1,
+            [],
+            new SortedDictionary<string, AgentControl>(StringComparer.Ordinal)
+            {
+                ["becky"] = AgentControl.Engine,
+                ["dean"] = AgentControl.Engine,
+            },
+            Brief: brief,
+            Finish: finish,
+            FinishFacialDetail: "Cues: Lids pressed shut, brows furrowed or relaxed. | Her eyes are squeezed shut, braced or resigned."));
+
+        foreach (var position in contracts.Positions)
+        {
+            var all = string.Join("\n", position.Contract.MustInclude);
+            Assert.Contains("Her face as it lands:", all, StringComparison.Ordinal);
+            Assert.Contains("Lids pressed shut", all, StringComparison.Ordinal);
+            Assert.Contains("Name what lands: the cum itself", all, StringComparison.Ordinal);
         }
     }
 
@@ -365,6 +614,11 @@ public sealed class SceneFrameContentTests
         var openingText = opening.Render();
         Assert.Contains("The scene: number 2, beat 1", openingText, StringComparison.Ordinal);
         Assert.Contains("This beat opens the encounter", openingText, StringComparison.Ordinal);
+        Assert.Contains("not a replay of the last encounter", openingText, StringComparison.Ordinal);
+        Assert.Contains(
+            "Continue the night from where the previous page left it",
+            openingText,
+            StringComparison.Ordinal);
         Assert.DoesNotContain("This encounter is already open", openingText, StringComparison.Ordinal);
 
         // An ordinary beat: neither open nor opening — the D-015 path, no encounter half.

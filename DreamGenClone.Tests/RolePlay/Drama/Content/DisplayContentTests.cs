@@ -31,6 +31,7 @@ public sealed class DisplayContentTests
         "display.unaware",
         "display.upskirt",
         "display.upskirt.daring",
+        "display.upskirt.showpussy",
         "display.upskirt.unaware",
     ];
 
@@ -92,6 +93,7 @@ public sealed class DisplayContentTests
         Assert.Equal("deniable", Deniability(storylets["display.knows-she-does-not"]));
         Assert.Equal("unmistakable", Deniability(storylets["display.flash.tits"]));
         Assert.Equal("unmistakable", Deniability(storylets["display.flash.pussy"]));
+        Assert.Equal("unmistakable", Deniability(storylets["display.upskirt.showpussy"]));
         Assert.Equal("unmistakable", Deniability(storylets["display.self-touch"]));
 
         // A deniable act requires a committed PLAIN display; an unmistakable act requires a committed DENIABLE one.
@@ -103,7 +105,7 @@ public sealed class DisplayContentTests
                 StringComparison.Ordinal);
         }
 
-        foreach (var act in new[] { "display.flash.tits", "display.flash.pussy", "display.self-touch" })
+        foreach (var act in new[] { "display.flash.tits", "display.flash.pussy", "display.upskirt.showpussy", "display.self-touch" })
         {
             Assert.Contains(
                 "deniability: 'deniable'",
@@ -250,6 +252,91 @@ public sealed class DisplayContentTests
         Assert.Contains("neckline", clause, StringComparison.Ordinal);
         Assert.Contains("aimed at him", clause, StringComparison.Ordinal);
         Assert.DoesNotContain("close enough to be looked at", clause, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The upskirt pivot's daring register must name what he actually sees, not "between her legs". The operator's
+    /// 2026-12-04 note on the entry: "is she wearing underwear? what do they look like? ... it needs to register more
+    /// explicit that it is coming out." The page has to show the skirt staying up, the panties, her eyes on him and his
+    /// stare - the four things the vague clause left the writer to invent.
+    /// </summary>
+    [Fact]
+    public void UpskirtDaring_NamesTheUnderwearTheHeldLookAndTheSkirtStayingUp()
+    {
+        var clause = Assert.Single(Storylets()["display.upskirt.daring"].Contract.MustInclude);
+
+        Assert.Contains("panties", clause, StringComparison.Ordinal);
+        Assert.Contains("lace", clause, StringComparison.Ordinal);
+        Assert.Contains("does not pull the hem back down", clause, StringComparison.Ordinal);
+        Assert.Contains("holds his eyes", clause, StringComparison.Ordinal);
+        Assert.Contains("his gaze drops", clause, StringComparison.Ordinal);
+        Assert.DoesNotContain("see between her legs", clause, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Operator correction, 2026-12-04: the first rung is the bare thigh, not the panties. `.unaware` is the least
+    /// exposing row; the base is the first panty flash.
+    /// </summary>
+    [Fact]
+    public void UpskirtUnaware_IsTheThighRung_AndShowsNoPanties()
+    {
+        var clause = Assert.Single(Storylets()["display.upskirt.unaware"].Contract.MustInclude);
+
+        Assert.Contains("bare inside of her thigh", clause, StringComparison.Ordinal);
+        Assert.Contains("No panties are shown", clause, StringComparison.Ordinal);
+        Assert.DoesNotContain("flash of her panties", clause, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The upskirt chain's fourth rung (operator ruling 2026-12-04: the chain is
+    /// `upskirt.unaware > upskirt > upskirt.daring > upskirt.showpussy`). It is unmistakable: bare pussy, she may have
+    /// taken the panties off before the beat, held long enough to be seen, and he knows it is on purpose.
+    /// </summary>
+    [Fact]
+    public void UpskirtShowPussy_IsTheChainsFourthRung_AndNamesTheRemovedPanties()
+    {
+        var clause = Assert.Single(Storylets()["display.upskirt.showpussy"].Contract.MustInclude);
+
+        Assert.Contains("bare pussy", clause, StringComparison.Ordinal);
+        Assert.Contains("taken her panties off", clause, StringComparison.Ordinal);
+        Assert.Contains("nothing under the skirt", clause, StringComparison.Ordinal);
+        Assert.Contains("knows it is on purpose", clause, StringComparison.Ordinal);
+        Assert.Contains("no accident", clause, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The chain's mechanics (operator ruling 2026-12-04: the first three stay alternatives, the bare-pussy top is the
+    /// NEXT rung). `showpussy` reads one of the three committed panty facts; once it fires, the panty rows close; and the
+    /// two bare-pussy acts (upskirt route vs direct flash) are alternatives at the unmistakable rung.
+    /// </summary>
+    [Fact]
+    public void UpskirtShowPussy_RequiresAPantyRung_AndClosesThePantyRowsOnceItFires()
+    {
+        var storylets = Storylets();
+        var show = storylets["display.upskirt.showpussy"].Preconditions;
+
+        foreach (var panty in new[] { "upskirt", "upskirt.unaware", "upskirt.daring" })
+        {
+            Assert.Contains($"what: '{panty}'", show, StringComparison.Ordinal);
+        }
+
+        Assert.Contains(
+            "not exists(fact('displayed', {a: wife, b: other, what: 'flash.pussy'}))",
+            show,
+            StringComparison.Ordinal);
+
+        foreach (var panty in new[] { "display.upskirt", "display.upskirt.unaware", "display.upskirt.daring" })
+        {
+            Assert.Contains(
+                "not exists(fact('displayed', {a: wife, b: other, what: 'upskirt.showpussy'}))",
+                storylets[panty].Preconditions,
+                StringComparison.Ordinal);
+        }
+
+        Assert.Contains(
+            "not exists(fact('displayed', {a: wife, b: other, what: 'upskirt.showpussy'}))",
+            storylets["display.flash.pussy"].Preconditions,
+            StringComparison.Ordinal);
     }
 
     private static string Deniability(Storylet payload)

@@ -24,7 +24,7 @@ public sealed class DramaTranscriptWordCountTests
             { "agentId": "wife", "covert": [ { "actionId": "watch", "text": "eta" } ], "private": "theta iota", "callIds": [] },
             { "agentId": "operator", "public": "epsilon zeta", "covert": [], "private": "", "callIds": [] }
           ],
-          "close": "delta"
+          "summary": "delta"
         }
         """;
         var step = Step(DramaStepKind.Moment, renders, planJson: null);
@@ -65,6 +65,23 @@ public sealed class DramaTranscriptWordCountTests
     {
         // A time skip committed no prose at all, so its count is an honest zero, not a guess.
         var step = Step(DramaStepKind.TimeSkip, rendersJson: null, planJson: null);
+
+        Assert.Equal(0, DramaTranscriptBuilder.WordCount(step));
+    }
+
+    [Fact]
+    public void WordCount_AnEmptySceneAndNoPrivate_IsZero_AndDoesNotThrow()
+    {
+        // Session 090d789d (2026-12-08): a step with an empty scene and a position that wrote no private crashed the
+        // step-details popup with a NullReferenceException - BuildNarrative returns null for the empty scene, and
+        // WordsOf called text.Length. The count is an honest zero and the click cannot crash.
+        var renders = """
+        {
+          "scene": "",
+          "positions": [ { "agentId": "wife", "covert": [], "private": "", "callIds": [] } ]
+        }
+        """;
+        var step = Step(DramaStepKind.Moment, renders, planJson: null);
 
         Assert.Equal(0, DramaTranscriptBuilder.WordCount(step));
     }

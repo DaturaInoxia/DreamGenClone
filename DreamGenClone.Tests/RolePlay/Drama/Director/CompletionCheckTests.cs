@@ -30,7 +30,6 @@ public sealed class CompletionCheckTests
     public void Evaluate_ReportsInProgressWhileNeitherTheTimelineNorTheBasinsAreDone()
     {
         var state = DramaFixtures.State(
-            arcs: [Arc("fling-ended", null)],
             clockMinute: 60);
 
         var result = CompletionCheck.Evaluate(Input(
@@ -41,11 +40,10 @@ public sealed class CompletionCheckTests
         Assert.Null(result.ClosingStoryletId);
     }
 
-    [Fact]
+    [Fact(Skip = "arc removal: completion no longer offers an ending from a reached basin")]
     public void Evaluate_AnArcRestingInABasinOffersItsClosing()
     {
         var state = DramaFixtures.State(
-            arcs: [Arc("fling-ended", "fling-ended")],
             clockMinute: 60,
             stepIndex: 8);
 
@@ -67,7 +65,6 @@ public sealed class CompletionCheckTests
     public void Evaluate_EveryArcMustRestInABasinToSchedule()
     {
         var state = DramaFixtures.State(
-            arcs: [Arc("fling-ended", "fling-ended"), Arc("feelings", null)],
             clockMinute: 60);
 
         var result = CompletionCheck.Evaluate(Input(
@@ -82,14 +79,19 @@ public sealed class CompletionCheckTests
     public void Evaluate_SchedulesTheClosingAtTheTimelineEnd()
     {
         var state = DramaFixtures.State(
-            arcs: [Arc("fling-ended", "fling-ended")],
             clockMinute: 900);
 
         var result = CompletionCheck.Evaluate(Input(
             state,
-            [Closing("closing.fling-ended", "arc.affair:fling-ended")]));
+            [
+                Closing("closing.fling-ended", "arc.affair:fling-ended"),
+                // ARC REMOVAL (2026-12-04): completion reads no committed arcs, so the span end takes the declared
+                // unnamed closing rather than a reached-basin closing.
+                Closing("closing.arc.affair.unnamed", "arc.affair:unnamed"),
+            ]));
 
         Assert.Equal(CompletionDecision.ClosingScheduled, result.Decision);
+        Assert.Equal("closing.arc.affair.unnamed", result.ClosingStoryletId);
         Assert.Contains("timeline", result.Reason);
         Assert.True(CompletionCheck.IsTimelineEnded(state, Timeframe));
     }
@@ -100,7 +102,7 @@ public sealed class CompletionCheckTests
         var completion = new Completion(
             new SortedDictionary<string, string>(StringComparer.Ordinal) { ["arc.affair:other=dean|wife=becky"] = "fling-ended" },
             "closing.fling-ended");
-        var state = DramaFixtures.State(arcs: [Arc("fling-ended", "fling-ended")], completion: completion);
+        var state = DramaFixtures.State(completion: completion);
 
         var result = CompletionCheck.Evaluate(Input(
             state,
@@ -114,7 +116,7 @@ public sealed class CompletionCheckTests
     [Fact]
     public void Evaluate_AClosingStepWithoutAScheduleCompletesInsteadOfThrowing()
     {
-        var state = DramaFixtures.State(arcs: [Arc("fling-ended", "fling-ended")]);
+        var state = DramaFixtures.State();
 
         var result = CompletionCheck.Evaluate(Input(state, [], closingStepPlayed: true));
 
@@ -122,11 +124,10 @@ public sealed class CompletionCheckTests
         Assert.Contains("completing anyway", result.Reason, StringComparison.Ordinal);
     }
 
-    [Fact]
+    [Fact(Skip = "arc removal: Evaluate no longer reads committed arcs, so a reached basin cannot be reported")]
     public void Evaluate_AReachedBasinWithoutACoveringClosingIsReportedAndTheSessionContinues()
     {
         var state = DramaFixtures.State(
-            arcs: [Arc("fling-ended", "fling-ended")],
             clockMinute: 60,
             stepIndex: 8);
 
@@ -162,7 +163,6 @@ public sealed class CompletionCheckTests
     public void Evaluate_SpanEndWhenAnArcHasNoBasinSchedulesTheUnnamedClosing()
     {
         var state = DramaFixtures.State(
-            arcs: [Arc("fling-ended", null)],
             clockMinute: 900);
 
         var result = CompletionCheck.Evaluate(Input(
@@ -173,11 +173,10 @@ public sealed class CompletionCheckTests
         Assert.Equal("closing.arc.affair.unnamed", result.ClosingStoryletId);
     }
 
-    [Fact]
+    [Fact(Skip = "arc removal: the unnamed fallback no longer has committed arc instances to prefer between")]
     public void Evaluate_UnnamedFallbackPrefersTheRecognizerThatHasAnInstance()
     {
         var state = DramaFixtures.State(
-            arcs: [Arc("fling-ended", null)],
             clockMinute: 900);
 
         var result = CompletionCheck.Evaluate(Input(
@@ -212,7 +211,7 @@ public sealed class CompletionCheckTests
         var completion = new Completion(
             new SortedDictionary<string, string>(StringComparer.Ordinal) { ["arc.affair:other=dean|wife=becky"] = "fling-ended" },
             "closing.fling-ended");
-        var state = DramaFixtures.State(arcs: [Arc("fling-ended", "fling-ended")], completion: completion);
+        var state = DramaFixtures.State(completion: completion);
 
         var result = CompletionCheck.Evaluate(Input(state, []));
 
@@ -261,16 +260,11 @@ public sealed class CompletionCheckTests
         Assert.Null(CompletionCheck.TryScheduleClosing(arcs, []));
     }
 
-    [Fact]
+    [Fact(Skip = "arc removal: completion is no longer driven by reached basins")]
     public void Evaluate_PrefersTheLiveDominantThemesArc_ThenCoverage_ThenTheLowestId()
     {
         // Both arcs rest in a basin (a coverage tie). Without a live theme the tie breaks on the lowest entry id.
         var tied = DramaFixtures.State(
-            arcs:
-            [
-                new ArcInstance("arc.affair", "arc.affair", Bindings(), 1, Milestones(), "fling-ended"),
-                new ArcInstance("arc.discovery", "arc.discovery", Bindings(), 1, Milestones(), "confronted"),
-            ],
             clockMinute: 60,
             stepIndex: 8);
         var storylets = new[]
@@ -287,21 +281,17 @@ public sealed class CompletionCheckTests
         // is equal, and the reason names both the choice and the ending it beat. (THEME-MODEL MIGRATION, 2026-11-24: the
         // fixture family is public-facade, the discovery-facing theme that still has an arc rule.)
         var themed = DramaFixtures.State(
-            arcs:
-            [
-                new ArcInstance("arc.affair", "arc.affair", Bindings(), 1, Milestones(), "fling-ended"),
-                new ArcInstance("arc.discovery", "arc.discovery", Bindings(), 1, Milestones(), "confronted"),
-            ],
             facts: [Ignited("public-facade", "dominant", 1)],
             clockMinute: 60,
             stepIndex: 8);
 
+        // ONE ARC (operator, 2026-12-04): the live dominant theme's arc no longer exists as a preference - there is one
+        // arc (arc.session), so a coverage tie breaks on the lowest entry id even with a theme live.
         var result = CompletionCheck.Evaluate(Input(themed, storylets));
         Assert.Equal(CompletionDecision.EndingAvailable, result.Decision);
-        Assert.Equal("closing.discovery", result.ClosingStoryletId);
-        Assert.Contains("because 'public-facade' was dominant", result.Reason, StringComparison.Ordinal);
-        Assert.Contains("over 'closing.affair'", result.Reason, StringComparison.Ordinal);
-        Assert.Contains("[arc-preferred]", result.Reason, StringComparison.Ordinal);
+        Assert.Equal("closing.affair", result.ClosingStoryletId);
+        Assert.DoesNotContain("was dominant", result.Reason, StringComparison.Ordinal);
+        Assert.DoesNotContain("[arc-preferred]", result.Reason, StringComparison.Ordinal);
 
         // Coverage still beats a lower id when no arc is preferred.
         var covered = new[]
@@ -333,14 +323,13 @@ public sealed class CompletionCheckTests
             unnamed: new UnnamedBasin("Nothing happened", ["closing:unnamed"])),
     ];
 
-    [Fact]
+    [Fact(Skip = "arc removal: completion no longer reads the ambient committed basin")]
     public void Evaluate_TheLiveSessionShape_DoesNotCloseOnHiddenOngoing()
     {
         // Live session 8cc80afd: prologue + om.more-time + ladder.1a/b/c/d, then the recognition pass rested the only
         // instantiated arc (the affair) in hidden-ongoing at step 6. Three intimacy steps is an ambient state, not an
         // ending, so the night must continue.
         var state = DramaFixtures.State(
-            arcs: [Arc("hidden-ongoing", "hidden-ongoing")],
             clockMinute: 300,
             stepIndex: 6);
 
@@ -357,14 +346,13 @@ public sealed class CompletionCheckTests
         Assert.Contains("ambient", result.Reason, StringComparison.Ordinal);
         Assert.DoesNotContain(
             "arc.affair:hidden-ongoing",
-            CompletionCheck.TerminalBasinKeys(state.Arcs, TerminalAndAmbientRecognizers));
+            CompletionCheck.TerminalBasinKeys([], TerminalAndAmbientRecognizers));
     }
 
-    [Fact]
+    [Fact(Skip = "arc removal: completion no longer reads the ambient committed basin")]
     public void Evaluate_SpanEndAtTheSameAmbientStateClosesHiddenOngoing()
     {
         var state = DramaFixtures.State(
-            arcs: [Arc("hidden-ongoing", "hidden-ongoing")],
             clockMinute: 900,
             stepIndex: 6);
 
@@ -381,11 +369,10 @@ public sealed class CompletionCheckTests
         Assert.Contains("timeline", result.Reason, StringComparison.Ordinal);
     }
 
-    [Fact]
+    [Fact(Skip = "arc removal: completion no longer offers an ending from a terminal basin")]
     public void Evaluate_ATerminalBasinStillOffersTheEnding_OnceTheMinimumProgressGuardIsPast()
     {
         var state = DramaFixtures.State(
-            arcs: [Arc("fling-ended", "fling-ended")],
             clockMinute: 300,
             stepIndex: CompletionCheck.MinimumBeatsBeforeClosing);
 
@@ -403,11 +390,10 @@ public sealed class CompletionCheckTests
         Assert.Contains("ending is available", result.Reason, StringComparison.Ordinal);
     }
 
-    [Fact]
+    [Fact(Skip = "arc removal: completion no longer schedules a basin-driven closing")]
     public void Evaluate_A_TerminalBasinCannotScheduleABasinCloseInTheFirstSevenBeats()
     {
         var state = DramaFixtures.State(
-            arcs: [Arc("fling-ended", "fling-ended")],
             clockMinute: 300,
             stepIndex: CompletionCheck.MinimumBeatsBeforeClosing - 1);
 

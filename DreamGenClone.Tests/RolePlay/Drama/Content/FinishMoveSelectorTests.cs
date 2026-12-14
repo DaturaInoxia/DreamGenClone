@@ -23,6 +23,13 @@ public sealed class FinishMoveSelectorTests
     private const string Wife = "becky";
     private const string Dean = "dean";
 
+    /// <summary>The draw space the D-219 facts walk (the landing is a tier-weighted draw over the permitted set).</summary>
+    private static readonly double[] Draws =
+    [
+        0.00, 0.05, 0.10, 0.15, 0.20, 0.25, 0.30, 0.35, 0.40, 0.45,
+        0.50, 0.55, 0.60, 0.65, 0.70, 0.75, 0.80, 0.85, 0.90, 0.95, 0.99,
+    ];
+
     /// <summary>The catalog parses: every move declares its acts and tier, and 16 + 6 rows are read from the pack.</summary>
     [Fact]
     public void TheMoveCatalog_IsRead_FromThePack()
@@ -54,8 +61,9 @@ public sealed class FinishMoveSelectorTests
 
         Assert.Contains("manual", manual.Move.Acts);
         Assert.Contains("oral", oral.Move.Acts);
-        // The mouth moves require an oral act; a handjob can never land in a mouth.
-        Assert.NotEqual("In Mouth Swallow", manual.Move.Key);
+        // D-220 (operator: "the mouth and the face … not different than any other body part"): the mouth is no longer the
+        // oral act's own, so a handjob can land in it. What still binds is the penetration-born trio.
+        Assert.DoesNotContain(manual.Move.Key, new[] { "Creampie", "In Ass", "Pull-out" });
     }
 
     /// <summary>A hard limit is absolute: the move is never offered, however dominant he is.</summary>
@@ -74,20 +82,33 @@ public sealed class FinishMoveSelectorTests
         }
     }
 
-    /// <summary>A submission move needs the dominance line; below it, only the non-submission moves are offered.</summary>
+    /// <summary>
+    /// A submission move needs the dominance line; below it, only the non-submission moves are offered.
+    /// <para>
+    /// D-219: the line decides WHAT IS OFFERED, not which landing wins — the landing is now a tier-weighted draw over the
+    /// permitted set (a draw of 0.0 used to land the highest tier, which was always a submission move). So these facts
+    /// walk the draw space and assert the shape of the offer, which is what the rule is.
+    /// </para>
+    /// </summary>
+    /// <summary>
+    /// D-222 (operator: "the man can be dominant or not … Asks and she gives it, vs Commands and she does it"): a
+    /// submission-flavoured landing is OFFERED to every man. The dominance line decides only the register — taken
+    /// (<c>comply</c>, Leads/Commands) past the line, given (<c>will</c>, Asks) below it.
+    /// </summary>
     [Fact]
-    public void SubmissionMoves_NeedTheDominanceLine_AndRecordComply()
+    public void SubmissionLandings_AreOfferedToEveryMan_TheLineSetsTheRegister()
     {
         var his = HisMoves();
 
-        var dominant = FinishMoveSelector.Select(Request(his, "manual", 0.0, [], hisAssertiveness: 100m));
-        Assert.True(dominant.Overridden);
-        Assert.Equal("comply", dominant.Willingness);
+        var dominant = Draws.Select(draw => FinishMoveSelector.Select(Request(his, "manual", draw, [], hisAssertiveness: 100m))).ToList();
+        Assert.Contains(dominant, choice => choice.Move.Submission);
+        Assert.All(dominant.Where(choice => choice.Overridden), choice => Assert.True(choice.Move.Submission));
+        Assert.All(dominant.Where(choice => choice.Overridden), choice => Assert.Equal("comply", choice.Willingness));
 
-        var gentle = FinishMoveSelector.Select(Request(his, "manual", 0.0, [], hisAssertiveness: 0m));
-        Assert.False(gentle.Overridden);
-        Assert.Equal("will", gentle.Willingness);
-        Assert.False(gentle.Move.Submission);
+        var gentle = Draws.Select(draw => FinishMoveSelector.Select(Request(his, "manual", draw, [], hisAssertiveness: 0m))).ToList();
+        Assert.Contains(gentle, choice => choice.Move.Submission);
+        Assert.All(gentle, choice => Assert.False(choice.Overridden));
+        Assert.All(gentle.Where(choice => choice.Move.Submission), choice => Assert.NotEqual("comply", choice.Willingness));
     }
 
     /// <summary>Her state sets the register: overridden and only moderately aroused reads Tolerating, not Enthusiastic.</summary>
@@ -96,11 +117,21 @@ public sealed class FinishMoveSelectorTests
     {
         var his = HisMoves();
 
-        var overridden = FinishMoveSelector.Select(Request(his, "manual", 0.0, [], hisAssertiveness: 100m, arousal: 55m, thrill: 40m, selfRegard: 45m));
+        var overridden = Draws
+            .Select(draw => FinishMoveSelector.Select(Request(his, "manual", draw, [], hisAssertiveness: 100m, arousal: 55m, thrill: 40m, selfRegard: 45m)))
+            .First(choice => choice.Overridden);
         Assert.Equal("Tolerating", overridden.Receptivity);
 
-        var willing = FinishMoveSelector.Select(Request(his, "manual", 0.0, [], hisAssertiveness: 0m, arousal: 85m));
+        var willing = Draws
+            .Select(draw => FinishMoveSelector.Select(Request(his, "manual", draw, [], hisAssertiveness: 0m, arousal: 72m)))
+            .First(choice => !choice.Overridden);
         Assert.Equal("Enthusiastic", willing.Receptivity);
+
+        // D-220: the scale's top level is reachable — she is begging, not merely enthusiastic.
+        var begging = Draws
+            .Select(draw => FinishMoveSelector.Select(Request(his, "manual", draw, [], hisAssertiveness: 0m, arousal: 90m)))
+            .First(choice => !choice.Overridden);
+        Assert.Equal("Begging", begging.Receptivity);
     }
 
     /// <summary>A soft limit is a preference: it holds until he can override it.</summary>
@@ -110,11 +141,36 @@ public sealed class FinishMoveSelectorTests
         var his = HisMoves();
         var soft = new List<Limit> { new("on-ass", Hard: false) };
 
-        var gentle = FinishMoveSelector.Select(Request(his, "manual", 0.0, soft, hisAssertiveness: 0m));
-        Assert.NotEqual("On Ass", gentle.Move.Key);
+        var gentle = Draws.Select(draw => FinishMoveSelector.Select(Request(his, "manual", draw, soft, hisAssertiveness: 0m))).ToList();
+        Assert.All(gentle, choice => Assert.NotEqual("On Ass", choice.Move.Key));
+        Assert.All(gentle, choice => Assert.False(choice.Overridden));
 
-        var dominant = FinishMoveSelector.Select(Request(his, "manual", 0.0, soft, hisAssertiveness: 100m));
+        var dominant = Draws
+            .Select(draw => FinishMoveSelector.Select(Request(his, "manual", draw, soft, hisAssertiveness: 100m)))
+            .First(choice => choice.Move.Key == "On Ass");
         Assert.Equal("comply", dominant.Willingness);
+    }
+
+    /// <summary>
+    /// D-288 (2026-12-09): "In Mouth No Swallow" CONTAINS the word "Swallow", and the substring test recorded
+    /// `swallow: yes` on the landing that says she did NOT swallow (session a3290526 step 11).
+    /// </summary>
+    [Fact]
+    public void InMouthNoSwallow_DoesNotRecordASwallow()
+    {
+        var his = HisMoves();
+        var choices = new List<FinishChoice>();
+        foreach (var draw in Draws)
+        {
+            choices.Add(FinishMoveSelector.Select(Request(his, "manual", draw, [])));
+            choices.Add(FinishMoveSelector.Select(Request(his, "manual", draw, [], hisAssertiveness: 100m)));
+        }
+
+        var noSwallow = choices.First(choice => choice.Move.Key == "In Mouth No Swallow");
+        Assert.False(noSwallow.Swallow);
+
+        var swallow = choices.First(choice => choice.Move.Key == "In Mouth Swallow");
+        Assert.True(swallow.Swallow);
     }
 
     /// <summary>The act family of a rung, read from the ladder codes.</summary>

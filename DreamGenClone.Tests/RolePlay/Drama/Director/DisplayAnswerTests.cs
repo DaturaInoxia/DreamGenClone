@@ -15,7 +15,7 @@ namespace DreamGenClone.Tests.RolePlay.Drama.Director;
 /// <para>
 /// Her display is not a rung — nothing is recorded when she shows him — so the act that answers it would have to wait for
 /// the ladder to walk to its code, which is how a flash turned into another display instead of his answer. Two halves are
-/// pinned here: the content (the act exists at <c>2c</c>, reads only the pussy flash, and does not relocate), and the rule
+/// pinned here: the content (the act exists at <c>2c</c>, reads the pussy reveals, and does not relocate), and the rule
 /// (a <c>display-answer</c>-tagged rung may play from any anchor while that display is in force).
 /// </para>
 /// </summary>
@@ -25,9 +25,9 @@ public sealed class DisplayAnswerTests
     private const string Dean = "dean";
     private const string Husband = "ken";
 
-    /// <summary>The act exists, at 2c, tagged, and reads ONLY the pussy flash.</summary>
+    /// <summary>The act exists, at 2c, tagged, and reads the direct flash and the upskirt chain's bare-pussy top.</summary>
     [Fact]
-    public void TheAnswerAct_ExistsAt2c_AndReadsOnlyThePussyFlash()
+    public void TheAnswerAct_ExistsAt2c_AndReadsBothPussyReveals()
     {
         var act = LoadAct("act.show.him");
 
@@ -35,6 +35,7 @@ public sealed class DisplayAnswerTests
         Assert.Contains("display-answer", act.Tags);
         Assert.Contains("ladder", act.Tags);
         Assert.Contains("flash.pussy", act.Preconditions, StringComparison.Ordinal);
+        Assert.Contains("upskirt.showpussy", act.Preconditions, StringComparison.Ordinal);
         Assert.Null(act.Relocation);
         Assert.Contains(act.Effects, effect => effect.Contains("wife-desire-others") == false
             && effect.Contains("intimacy-step") && effect.Contains("2c"));
@@ -42,18 +43,18 @@ public sealed class DisplayAnswerTests
 
     /// <summary>
     /// The ladder allows it from any lower anchor — a skip forward is legal since the operator's 2026-11-29 clarification
-    /// (the ladder is a guide; the act's own stat gate is the comfort rule) — and still refuses a closed scene and a jump
-    /// backwards.
+    /// (the ladder is a guide; the act's own stat gate is the comfort rule) — and still refuses a closed scene and the
+    /// immediate repeat (ruling B, 2026-12-06: a lower act is legal, the act just played is not).
     /// </summary>
     [Fact]
-    public void TheLadder_AllowsADisplayAnswerFromAnyLowerAnchor_ButNeverBackwardsOrAfterAFinish()
+    public void TheLadder_AllowsADisplayAnswerFromAnyLowerAnchor_ButNeverRepeatsOrAfterAFinish()
     {
         // From an anchor two codes below: a forward skip, legal.
         Assert.Null(LadderPolicy.Deny("2c", ["1e"], sceneFinished: false, isFinish: false));
         Assert.Null(LadderPolicy.Deny("3a", ["2c"], sceneFinished: false, isFinish: false));
 
-        // Backwards and repeat are still refused.
-        Assert.StartsWith("ladder:backwards", LadderPolicy.Deny("1c", ["2c"], sceneFinished: false, isFinish: false));
+        // Ruling B: a lower act is legal; the repeat is refused.
+        Assert.Null(LadderPolicy.Deny("1c", ["2c"], sceneFinished: false, isFinish: false));
         Assert.StartsWith("ladder:repeat", LadderPolicy.Deny("2c", ["2c"], sceneFinished: false, isFinish: false));
 
         // A finish still closes the ladder.
@@ -145,7 +146,7 @@ public sealed class DisplayAnswerTests
             DramaFixtures.Locations(),
             Scene: new SceneSelectionContext(IsOpen: true, PairTogether: true, GapActive: false)
             {
-                SceneNumber = 1,
+                Encounter = new EncounterIdentity(1, true, 1),
                 BeatsInScene = 2,
                 LadderDepth = 1,
             }));

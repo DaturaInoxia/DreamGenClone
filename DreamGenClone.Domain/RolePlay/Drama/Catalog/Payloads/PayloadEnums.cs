@@ -46,7 +46,13 @@ public enum FactObservability
     Interpretive,
 }
 
-/// <summary>B-170 DATA-MODEL 3.2: the five load-bearing outcome classes (also used by storylet checks and verifier policy).</summary>
+/// <summary>B-170 DATA-MODEL 3.2: the load-bearing outcome classes (also used by storylet checks and verifier policy).</summary>
+/// <remarks>
+/// D-135 (2026-11-30): <see cref="Wardrobe"/> is the class of the garment fact types (<c>garment-worn</c>,
+/// <c>garment-adjusted</c>, <c>garment-removed</c>, <c>garment-changed</c>). No storylet check declares it; it exists so a
+/// garment fact is a load-bearing, observable fact with its own verifier policy, and so its class maps onto
+/// <c>VerificationClass.WardrobeContinuity</c> rather than borrowing a perception or commitment class.
+/// </remarks>
 public enum OutcomeClass
 {
     Crossing,
@@ -54,6 +60,7 @@ public enum OutcomeClass
     Perception,
     Commitment,
     Presence,
+    Wardrobe,
 }
 
 /// <summary>

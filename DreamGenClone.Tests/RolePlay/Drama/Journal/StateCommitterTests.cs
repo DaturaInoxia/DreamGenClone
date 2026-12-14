@@ -203,7 +203,7 @@ public sealed class StateCommitterTests
         Assert.DoesNotContain(result.Milestones, update => update.MilestoneId == "resisted");
     }
 
-    [Fact]
+    [Fact(Skip = "arc removal: StateCommitter no longer recognises arc instances, so CommitResult.Arcs is always empty")]
     public void Commit_RecognizesTheBasinButDoesNotScheduleTheSessionClosing()
     {
         var recognizer = DramaFixtures.MakeRecognizer(
@@ -256,6 +256,64 @@ public sealed class StateCommitterTests
 
         Assert.Equal(DramaFixtures.Garden, result.State.Agents["dean"].LocationId);
         Assert.Equal(DramaFixtures.LivingRoom, result.State.Agents["becky"].LocationId);
+    }
+
+    /// <summary>
+    /// Session 6064da8e steps 7/9: a watcher storylet's own move_to put the husband in the pair's room, but the placement
+    /// snapshot was taken from a working map that still held his previous room. Prose `moved` then walked him to the
+    /// hallway/garden, leaving the pair alone and making the follow eligible again on the next beat. The authored effect
+    /// is the beat's authority: the working map must include it before prose integrity runs.
+    /// </summary>
+    [Fact]
+    public void Commit_AnAuthoredMoveToIsInTheWorkingMap_BeforeProsePlacementIntegrity() 
+    {
+        var state = DramaFixtures.State(
+            agents:
+            [
+                DramaFixtures.Agent("becky", "wife", location: DramaFixtures.Garden),
+                DramaFixtures.Agent("dean", "other", location: DramaFixtures.Garden),
+                DramaFixtures.Agent("ken", "husband", location: "den"),
+            ]);
+        var follow = DramaFixtures.MakeStorylet(
+            "conceal.watcher.follow",
+            roles:
+            [
+                DramaFixtures.Role("husband"),
+                DramaFixtures.Role("wife", order: 1),
+                DramaFixtures.Role("other", order: 2),
+            ],
+            effects: ["move_to('husband', 'wife')"],
+            checks: []);
+        var movedAway = DramaFixtures.MakeFact(
+            "moved-prose", "moved", 240, ("a", "ken"), ("loc", DramaFixtures.LivingRoom));
+        var movedType = new FactTypeEntry(
+            "moved",
+            new FactType(
+                FactCategory.LoadBearing,
+                FactObservability.Observable,
+                OutcomeClass.Presence,
+                [new FactArg("a", FactArgType.Agent, true), new FactArg("loc", FactArgType.Location, false)],
+                [],
+                [],
+                false,
+                "A character moves to the named place.",
+                PresenceEffect: PresenceEffect.Move));
+
+        var result = Commit(
+            storylet: follow,
+            state: state,
+            factTypes: [movedType],
+            plan: DramaFixtures.Plan(
+                "conceal.watcher.follow",
+                checks: [],
+                sceneLocationId: DramaFixtures.Garden,
+                arrivedAgentIds: ["ken"]),
+            sceneLocationId: DramaFixtures.Garden,
+            proseFacts: [movedAway]);
+
+        Assert.Equal(DramaFixtures.Garden, result.State.Agents["ken"].LocationId);
+        Assert.Contains(result.Steps, step =>
+            step.Stage == "presence-rejected" && step.Detail.EndsWith(":ken", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -313,6 +371,93 @@ public sealed class StateCommitterTests
         var ex = Assert.Throws<DramaConfigurationException>(() => Commit(storylet));
 
         Assert.Equal("DRAMA-CFG-002", ex.Code);
+    }
+
+    /// <summary>
+    /// Session c645aadc step 9 (2026-12-07): the prose extraction minted `intimacy-step 6a` (the pair reversed) on the
+    /// finish beat - a titfuck read as mutual oral. The finish's `act` is the rung truth; a finish step may not put a prose
+    /// rung into the ladder.
+    /// </summary>
+    [Fact]
+    public void AFinishBeat_DropsAProseIntimacyStep()
+    {
+        var finish = DramaFixtures.MakeStorylet(
+            "finish.him",
+            tags: ["finish"],
+            roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)],
+            effects: ["add(agent(other).affect.arousal, 4)"]);
+        var rung = DramaFixtures.MakeFact(
+            "f9", "intimacy-step", clockMinute: 119,
+            ("a", "dean"), ("b", "becky"), ("code", "6a"), ("scene", 1m));
+
+        var result = Commit(storylet: finish, proseFacts: [rung], plan: DramaFixtures.Plan("finish.him", checks: []));
+
+        Assert.DoesNotContain(result.NewFacts, fact => fact.FactTypeId == "intimacy-step");
+    }
+
+    /// <summary>
+    /// Session c645aadc steps 6/10 (2026-12-07): a deferral read as a refusal. Step 6 ("Don't ask me why I'm here") wrote
+    /// `boundary-asserted` and `backed-off`; step 10 ("Not yet") wrote `backed-off` alone. A boundary needs a staged
+    /// act/advance to be a NO to; a backing-off needs a refusal fact to answer.
+    /// </summary>
+    [Fact]
+    public void ADeferralBeat_DropsTheBoundaryAndTheBackedOff()
+    {
+        var slip = DramaFixtures.MakeStorylet(
+            "brief.slip-away",
+            tags: ["agenda:conceal"],
+            roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)],
+            effects: ["fact('slipped-away', {a: wife, b: other, how: 'unnoticed'}, channel: 'Public')"]);
+        var boundary = DramaFixtures.MakeFact(
+            "f6", "boundary-asserted", clockMinute: 89, ("a", "becky"), ("b", "dean"), ("scene", 0m));
+        var backed = DramaFixtures.MakeFact("f7", "backed-off", clockMinute: 89, ("a", "dean"), ("b", "becky"));
+
+        var result = Commit(
+            storylet: slip,
+            factTypes:
+            [
+                IntimacyStepFactType(),
+                DramaFixtures.MakeFactType("slipped-away"),
+                DramaFixtures.MakeFactType("boundary-asserted"),
+                DramaFixtures.MakeFactType("backed-off"),
+            ],
+            proseFacts: [boundary, backed],
+            plan: DramaFixtures.Plan("brief.slip-away", checks: []));
+
+        Assert.DoesNotContain(result.NewFacts, fact => fact.FactTypeId is "boundary-asserted" or "backed-off");
+    }
+
+    [Fact]
+    public void ARefusalOnARefusedAdvance_KeepsTheBoundaryAndTheBackedOff()
+    {
+        // A genuine refusal: the beat stages an ADVANCE and it is refused (the advance-refused fact). The boundary is a
+        // NO to that advance, and the backing-off answers it. (A LANDED act still drops the refusal - D-197 - so the
+        // positive case is the refused advance, not a landed act.)
+        var beat = DramaFixtures.MakeStorylet(
+            "cover.pair.take",
+            tags: ["content:concealment"],
+            roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)],
+            effects: []);
+        var refused = DramaFixtures.MakeFact(
+            "f7", "advance-refused", clockMinute: 100, ("a", "becky"), ("b", "dean"), ("scene", 1m));
+        var boundary = DramaFixtures.MakeFact(
+            "f8", "boundary-asserted", clockMinute: 100, ("a", "becky"), ("b", "dean"), ("scene", 1m));
+        var backed = DramaFixtures.MakeFact("f9", "backed-off", clockMinute: 100, ("a", "dean"), ("b", "becky"));
+
+        var result = Commit(
+            storylet: beat,
+            factTypes:
+            [
+                IntimacyStepFactType(),
+                DramaFixtures.MakeFactType("advance-refused"),
+                DramaFixtures.MakeFactType("boundary-asserted"),
+                DramaFixtures.MakeFactType("backed-off"),
+            ],
+            proseFacts: [refused, boundary, backed],
+            plan: DramaFixtures.Plan("cover.pair.take", checks: []));
+
+        Assert.Contains(result.NewFacts, fact => fact.FactTypeId == "boundary-asserted");
+        Assert.Contains(result.NewFacts, fact => fact.FactTypeId == "backed-off");
     }
 
     private static CommitResult Commit(
@@ -513,6 +658,30 @@ public sealed class StateCommitterTests
     /// finish-in-act shape: the rung is skipped, the finish applies.
     /// </summary>
     [Fact]
+    public void AnUnverifiedLadderBeat_DoesNotAdmitAnExtractedRivalRung()
+    {
+        var candidate = DramaFixtures.MakeStorylet(
+            "act.test",
+            tags: ["ladder"],
+            roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)],
+            effects: ["fact('intimacy-step', {a: wife, b: other, code: '3b'}, channel: 'Private')"],
+            checks: []);
+        var extracted = DramaFixtures.MakeFact(
+            "prose-rung", "intimacy-step", 1200,
+            ("a", "becky"), ("b", "dean"), ("code", "5a"), ("scene", 1m));
+
+        var result = Commit(
+            storylet: candidate,
+            factTypes: [IntimacyStepFactType()],
+            plan: DramaFixtures.Plan("act.test", checks: []),
+            proseFacts: [extracted],
+            verified: false);
+
+        // The authored 3b is withheld because the prose failed verification; the extraction's 5a may not stand in.
+        Assert.DoesNotContain(result.NewFacts, fact => fact.FactTypeId == "intimacy-step");
+    }
+
+    [Fact]
     public void Commit_SkipsTheRungButKeepsTheFinish_OnAnUnverifiedFinishInActBeat()
     {
         var storylet = Storylet(
@@ -531,6 +700,103 @@ public sealed class StateCommitterTests
 
         Assert.DoesNotContain(result.NewFacts, fact => fact.FactTypeId == "intimacy-step");
         Assert.Contains(result.NewFacts, fact => fact.FactTypeId == "finish");
+    }
+
+    [Fact]
+    public void AClosedEncounter_ReleasesTheConcealedWatcherAndMovesHimToTheWifesBelievedPlace()
+    {
+        var state = DramaFixtures.State(
+            agents:
+            [
+                DramaFixtures.Agent("becky", "wife", location: DramaFixtures.Garden),
+                DramaFixtures.Agent("dean", "other", location: DramaFixtures.Garden),
+                DramaFixtures.Agent("ken", "husband", location: DramaFixtures.Garden),
+            ],
+            facts:
+            [
+                DramaFixtures.MakeFact("open-1", "scene-open", 100, ("a", "becky"), ("b", "dean"), ("scene", 1m)),
+                DramaFixtures.MakeFact("concealed-1", "concealed", 110, ("agent", "ken"), ("cover", "dark")),
+                DramaFixtures.MakeFact("seen-1", "seen", 120,
+                    ("observer", "becky"), ("target", "ken"), ("loc", DramaFixtures.LivingRoom)),
+            ]);
+
+        var finish = DramaFixtures.MakeStorylet(
+            "finish.test",
+            tags: ["finish"],
+            roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)],
+            effects: ["fact('finish', {a: other, b: wife, act: 'grinding', position: 'Facial Eyes Closed'}, channel: 'Public')"],
+            checks: [],
+            contract: new StoryletContract([], [], "finish", []));
+
+        var result = Commit(
+            storylet: finish,
+            state: state,
+            plan: DramaFixtures.Plan("finish.test", checks: []),
+            factTypes:
+            [
+                FinishFactType(),
+                IntimacyStepFactType(),
+                DramaFixtures.MakeFactType("concealed"),
+                DramaFixtures.MakeFactType("seen"),
+                DramaFixtures.MakeFactType("scene-open"),
+                DramaFixtures.MakeFactType("scene-close"),
+                DramaFixtures.MakeFactType("act-in-progress"),
+                DramaFixtures.MakeFactType("act-closed"),
+            ]);
+
+        Assert.Contains(result.NewFacts, fact => fact.FactTypeId == "scene-close");
+        var release = Assert.Single(result.NewFacts, fact =>
+            fact.FactTypeId == "concealed" && string.Equals(fact.Args["agent"] as string, "ken", StringComparison.Ordinal));
+        Assert.Equal("none", release.Args["cover"]);
+        Assert.Contains(result.Moves, move =>
+            move.AgentId == "ken" && string.Equals(move.LocationId, DramaFixtures.LivingRoom, StringComparison.Ordinal));
+        Assert.Equal(DramaFixtures.LivingRoom, result.State.Agents["ken"].LocationId);
+    }
+
+    [Fact]
+    public void AClosedEncounter_WithoutASurvivingWifeSighting_DoesNotInventAWatcherReturn()
+    {
+        var state = DramaFixtures.State(
+            agents:
+            [
+                DramaFixtures.Agent("becky", "wife", location: DramaFixtures.Garden),
+                DramaFixtures.Agent("dean", "other", location: DramaFixtures.Garden),
+                DramaFixtures.Agent("ken", "husband", location: DramaFixtures.Garden),
+            ],
+            facts:
+            [
+                DramaFixtures.MakeFact("open-1", "scene-open", 100, ("a", "becky"), ("b", "dean"), ("scene", 1m)),
+                DramaFixtures.MakeFact("concealed-1", "concealed", 110, ("agent", "ken"), ("cover", "dark")),
+            ]);
+
+        var finish = DramaFixtures.MakeStorylet(
+            "finish.test",
+            tags: ["finish"],
+            roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)],
+            effects: ["fact('finish', {a: other, b: wife, act: 'grinding', position: 'Facial Eyes Closed'}, channel: 'Public')"],
+            checks: [],
+            contract: new StoryletContract([], [], "finish", []));
+
+        var result = Commit(
+            storylet: finish,
+            state: state,
+            plan: DramaFixtures.Plan("finish.test", checks: []),
+            factTypes:
+            [
+                FinishFactType(),
+                IntimacyStepFactType(),
+                DramaFixtures.MakeFactType("concealed"),
+                DramaFixtures.MakeFactType("seen"),
+                DramaFixtures.MakeFactType("scene-open"),
+                DramaFixtures.MakeFactType("scene-close"),
+                DramaFixtures.MakeFactType("act-in-progress"),
+                DramaFixtures.MakeFactType("act-closed"),
+            ]);
+
+        Assert.Contains(result.Steps, step => step.Stage == "watcher-return-skipped");
+        Assert.DoesNotContain(result.Moves, move => move.AgentId == "ken");
+        Assert.DoesNotContain(result.NewFacts, fact =>
+            fact.FactTypeId == "concealed" && string.Equals(fact.Args["agent"] as string, "ken", StringComparison.Ordinal));
     }
 
     private static FactTypeEntry FinishFactType()

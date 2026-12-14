@@ -83,7 +83,36 @@ public sealed record SceneFrame(
     /// D-157/D-158: the story minute this beat is planned at (the plan's <c>clockStart</c>), so the brief can say how long
     /// ago the last encounter ended. Zero means the caller did not supply a clock (a fixture): no time sentence is printed.
     /// </summary>
-    int ClockMinute = 0);
+    int ClockMinute = 0,
+    /// <summary>
+    /// CIRCUMSTANCE (2026-12-03): the pair are ALONE at their place — no third party present. The brief reads this as
+    /// Hidden concealment, so the place's undress limit lifts: the living-room at 3am with everyone in bed is a window.
+    /// </summary>
+    bool PairAlone = false,
+    /// <summary>
+    /// D-239 (2026-12-08): the storylet this beat picked, so the brief can read the act family the room's facade
+    /// sightline is judged for. Null on a frame a fixture or a montage builds: the brief then prints no facade reading,
+    /// never a guessed act.
+    /// </summary>
+    StoryletEntry? Selected = null,
+    /// <summary>
+    /// D-245 (2026-12-08): the pair's <c>intimacy-step</c> beats in the open scene. The act budget and the encounter's
+    /// cadence count these, not every committed beat: a world frame or an observer watch sharing the scene must not spend
+    /// the encounter's budget. Null on a fixture: the brief then keeps the committed-beat count it was given.
+    /// </summary>
+    int? ActBeatsInScene = null,
+    /// <summary>
+    /// D-368 (2026-12-14): the OPEN encounter's resolved act budget. The selector's <c>SceneBudget</c> computes this from
+    /// the place/window the scene actually lives in; a world beat in another place may not re-derive a different one.
+    /// Null on a standalone/fixture frame, which keeps the pre-D-368 opportunity-band derivation.
+    /// </summary>
+    int? EncounterActBudget = null,
+    /// <summary>
+    /// D-368: the OPEN encounter's ActSituation row (kind and finish permission), resolved from the same committed
+    /// encounter state as <see cref="EncounterActBudget"/>. Passed together; one without the other is a configuration
+    /// error, because the brief has no way to know which kind the budget belongs to.
+    /// </summary>
+    ActSituation? EncounterSituation = null);
 
 /// <summary>
 /// The scene brief: the eight fields and the belief header of SCENE-FRAMING DESIGN A.3, plus the enforceable half of the
@@ -192,24 +221,58 @@ public sealed record SceneBrief(
     /// positions, so the act side has to do the reading itself. Null on a brief that predates this field (a fixture, a
     /// replay); a null or empty list means no staging clause, never a guessed position.
     /// </summary>
-    IReadOnlyList<string>? PlaceSurfaces = null)
+    IReadOnlyList<string>? PlaceSurfaces = null,
+    /// <summary>
+    /// D-239 (2026-12-08): the room's facade reading for this beat, when the scene kind is <c>facade</c> and the picked
+    /// act has a cover zone that hides its contact from a vantage the husband occupies. It names the vantage, the zone,
+    /// the sightline state and what the viewer sees; the brief prints it and the verifier reads it. Null means the room
+    /// offers no such spot (or the place authors no room graph) - never a guessed vantage.
+    /// </summary>
+    RoomSightline? FacadeSightline = null,
+    /// <summary>
+    /// D-239: true when the picked beat is a CONTACT act (it writes an <c>intimacy-step</c> rung or is a finish). The
+    /// verifier's facade sightline check reads it: an APPROACH in a facade scene is not a facade act, and the room's
+    /// cover is not required for it. False on a non-act beat and on a pre-D-239 brief (the check then stays silent).
+    /// </summary>
+    bool ContactAct = false,
+    /// <summary>
+    /// D-251 (2026-12-08, session 090d789d step 12): the PLAN's place, so the writer's page is bound to it. The
+    /// location-drift check already refuses a page that opens elsewhere; this line makes the place the page's own
+    /// setting instead of leaving the writer to infer it from the previous prose. Null on a fixture that does not
+    /// supply it: the brief then prints no place line.
+    /// </summary>
+    string? PlaceLabel = null,
+    /// <summary>
+    /// D-368 (2026-12-14): the open encounter's resolved act budget and kind, so a world beat cannot change the scene
+    /// budget by virtue of its own location. Null on a standalone fixture/replay where the brief derives both from its
+    /// own frame; production passes both together (at the end so existing positional callers keep their meaning).
+    /// </summary>
+    int? EncounterActBudget = null,
+    /// <summary>D-368: the open encounter's ActSituation row (kind and finish permission), paired with the budget above.</summary>
+    ActSituation? EncounterSituation = null)
 {
     /// <summary>
     /// D-142: the scene kind in the design's own spelling (<c>facade</c>, <c>brief</c>, <c>private</c>, <c>open</c>). A
     /// brief that predates the derivation is a configuration error here, not a default.
     /// </summary>
-    public string ActKind => Situation is not null
-        ? Situation.Kind.ToString().ToLowerInvariant()
+    public string ActKind => (EncounterSituation ?? Situation) is not null
+        ? (EncounterSituation ?? Situation)!.Kind.ToString().ToLowerInvariant()
         : throw NoSituation("actKind");
 
-    /// <summary>D-142: how many act beats this kind of scene allows before the matching finish is promoted.</summary>
-    public int ActBudget => Situation is not null
-        ? Situation.ActBudget
-        : throw NoSituation("actBudget");
+    /// <summary>
+    /// D-142: how many act beats this kind of scene allows before the matching finish is promoted. Production passes the
+    /// single value resolved by `SceneBudget`; the older opportunity-band derivation remains only for standalone frames.
+    /// </summary>
+    public int ActBudget => EncounterActBudget
+        ?? (Situation is null
+            ? throw NoSituation("actBudget")
+            : FrameBands.TryParseOpportunity(Opportunity, out var band)
+                ? FrameBands.ActBudget(band)
+                : Situation.ActBudget);
 
     /// <summary>D-142: whether this kind of scene may promote a finish at all.</summary>
-    public bool ActFinishAllowed => Situation is not null
-        ? Situation.FinishAllowed
+    public bool ActFinishAllowed => (EncounterSituation ?? Situation) is not null
+        ? (EncounterSituation ?? Situation)!.FinishAllowed
         : throw NoSituation("finishAllowed");
 
     private static DramaConfigurationException NoSituation(string field)
@@ -232,6 +295,10 @@ public sealed record SceneBrief(
             + (CoverEvent is null ? string.Empty : $", cover event: {CoverEvent}")
             + (RecordingDetail is null ? $", recording {Recording}" : $", recording {Recording} ({RecordingDetail})")
             + (MaritalRoomRisk ? ", marital-room risk (his door)" : string.Empty)
+            + (FacadeSightline is null
+                ? string.Empty
+                : $", facade sightline {FacadeSightline.VantageLabel} -> {FacadeSightline.ZoneLabel} "
+                  + FacadeSightline.State)
             + (Situation is null ? string.Empty : $", kind {ActKind}, act budget {ActBudget}");
 
     /// <summary>
@@ -290,18 +357,30 @@ public sealed record SceneBrief(
         }
         else if (SceneOpens)
         {
-            // D-157 (2026-12-01): the opening beat of a scene is NOT a continuation. The old "already open" sentence fired
-            // here too (a closed pair carries the last scene's number), which ordered the writer to continue an encounter
-            // that did not exist — measured on session b08d5e8d step 14, where a card game became an undressing.
+            // D-157 (2026-12-01): the opening beat of a scene is NOT a continuation of the previous ENCOUNTER. The old
+            // "already open" sentence fired here too (a closed pair carries the last scene's number), which ordered the
+            // writer to continue an encounter that did not exist - measured on session b08d5e8d step 14, where a card
+            // game became an undressing. D-258 (2026-12-08, session a68df937 step 16): the page still continues from the
+            // previous page; "not a continuation of the last one" read as a licence to replay the earlier encounter.
             text.AppendLine(
-                "This beat opens the encounter: it is the first beat of a new scene, not a continuation of the last one. "
-                + "Continue the night from where it stands; do not re-stage what an earlier scene already did.");
+                "This beat opens the encounter: it is the first beat of a new scene, not a replay of the last encounter. "
+                + "Continue the night from where the previous page left it; do not re-stage what an earlier scene "
+                + "already did.");
         }
 
         // D-158: how long ago the last encounter ended, so a new scene cannot read as if nothing happened.
         if (AftermathNote is not null)
         {
             text.AppendLine(AftermathNote);
+        }
+
+        // D-251 (2026-12-08, session 090d789d step 12): THE PAGE IS BOUND TO THE PLAN'S PLACE. The location-drift
+        // check refuses a page that opens elsewhere; this line makes the place the page's own setting so the writer
+        // does not have to infer it from the previous prose (the step-12 page opened in the Kitchen while the beat was
+        // in the Living and Dining Room).
+        if (PlaceLabel is { Length: > 0 })
+        {
+            text.Append("The place: ").Append(PlaceLabel).Append(". Stay here.").AppendLine();
         }
 
         text.Append("The window: ").Append(Opportunity switch
@@ -408,6 +487,14 @@ public sealed record SceneBrief(
                 "partial" => "no full nudity in this place",
                 _ => "the place permits full nudity",
             }).Append(". If someone looks, they get: ").Append(ExposureOdds).AppendLine(".");
+            if (FacadeSightline is { } facade)
+            {
+                // D-239: the room's own geometry, in the writer's language. It names the viewer, the spot and the split;
+                // it never orders a staging the act's contract has not asked for.
+                text.Append("Room sightline: from ").Append(facade.VantageLabel).Append(" to ").Append(facade.ZoneLabel)
+                    .Append(" the line is ").Append(facade.State).Append(" - ").Append(facade.Reveals).AppendLine(".");
+            }
+
             if (CoverEvent is not null)
             {
                 // S3: a cover that was taken or lost mid-scene is a recorded event, and the writer is told which.

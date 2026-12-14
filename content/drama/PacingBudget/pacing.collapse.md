@@ -2,7 +2,7 @@
 kind: PacingBudget
 entryId: pacing.collapse
 scope: Global
-title: Collapse — 1-2 beats, many stages each
+title: Collapse â€” 1-2 beats, many stages each
 ---
 
 ## Description

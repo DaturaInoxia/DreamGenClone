@@ -123,6 +123,18 @@ public static class ExtractionPromptTemplate
                 control = position.Control.ToString(),
                 render = position.RenderText,
             }),
+            // D-135 section 3.3: what each character is RECORDED wearing before this step. The extractor reports a garment
+            // change against this vocabulary; it never decides what is worn.
+            wardrobe = request.Wardrobe is { Count: > 0 }
+                ? request.Wardrobe.Select(article => new
+                {
+                    agentId = article.AgentId,
+                    article = article.Article,
+                    garment = article.Garment,
+                    state = article.State.ToString(),
+                    detail = article.Detail,
+                })
+                : null,
             prologueAspects = request.Aspects is { Count: > 0 }
                 ? request.Aspects.Select(aspect => new
                 {
@@ -162,6 +174,41 @@ public static class ExtractionPromptTemplate
                 + "\", args {\"code\":\"<the declared aspect code>\"}, channel \"Public\", and an evidenceSpan quoted "
                 + "verbatim from a render. Report no fact for an aspect the prose does not establish. These facts record "
                 + "coverage only; they never change the story or decide an outcome.";
+        }
+
+        // D-135 section 3.3: the wardrobe channel. The "wardrobe" list is the state of dress BEFORE this step; the fact
+        // types garment-worn / garment-adjusted / garment-removed / garment-changed record what the prose showed. The
+        // article argument is a slot from the fixed vocabulary, not a free phrase, for the same reason a "loc" argument
+        // is an id: "her jeans" and "her denim" must fold to one slot.
+        if (request.Wardrobe is { Count: > 0 })
+        {
+            prompt += "\nThe step's \"wardrobe\" list is what each character is RECORDED wearing before this step. Report "
+                + "a garment fact ONLY when the prose shows a change of dress or names a garment as actually on the body: "
+                + "garment-worn when a garment is put on (or first worn), garment-adjusted when a worn garment's state "
+                + "changes (unbuttoned, open, pulled aside, pushed down), garment-removed when it comes off, "
+                + "garment-changed when a slot now holds a different garment (args add \"over\": what it replaced). "
+                + "The \"article\" argument MUST be one of the canonical slot names: "
+                + string.Join(", ", WardrobeArticles.All)
+                + ". Choose the closest slot, never a free phrase. The \"garment\" argument carries the descriptive words "
+                + "the prose used (\"his flannel shirt\", \"the black one-piece\"); copy the wardrobe item's assetId into "
+                + "\"assetId\" when the prose is clearly the same recorded garment, and omit it otherwise. For every "
+                + "garment fact the evidenceSpan MUST name the garment — the article word or the prose's descriptive "
+                + "word — and not only a pronoun: a removal quoted as \"drew them down and off\" is grounded by the "
+                + "sentence that names the garment (\"her red lace panties … hooked her thumbs in the waistband\"), so "
+                + "quote that sentence. When the prose's word differs from the article (\"panties\" for article "
+                + "\"underwear\"), set \"garment\" to the prose's word and quote the sentence that names it. \"detail\" "
+                + "carries the state of dress in words. The \"agent\" argument is the character the garment is ON (or "
+                + "comes off), never the person touching, pulling at, opening or looking at it: \"her hands found the "
+                + "front of his shirt\" adjusts HIS shirt - the man's agent id, article shirt - not hers. "
+                + "Never report garment-worn for a garment the wardrobe list ALREADY records as worn in that slot: "
+                + "restating what the body is wearing is not a change, and the wardrobe entry (with its assetId) is the "
+                + "record. Report garment-adjusted only when the state of dress itself changed (opened, pushed aside, "
+                + "pulled down), and garment-changed only when the slot now holds a DIFFERENT garment, naming that "
+                + "garment and its assetId when the prose is clearly the same recorded item. "
+                + "A garment the prose NEWLY puts on (one not in the wardrobe list) "
+                + "must be reported as garment-worn with an evidenceSpan that shows it going ON (or arriving worn); a "
+                + "garment that merely appears with no dressing shown is NOT reported as worn. Never report a garment the "
+                + "prose does not show, and never move a character out of an article the prose does not name.";
         }
 
         // D-039 (2026-11-26): the ONE re-ask after a readable `{"facts": []}` on a beat whose landed outcome owed the

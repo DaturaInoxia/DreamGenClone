@@ -1,4 +1,4 @@
-using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+﻿using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 
@@ -35,7 +35,7 @@ public enum PlaceOwner
 
 /// <summary>
 /// The state the affair's place ranking reads. It is not a new willingness model: it answers "would a wife take her
-/// lover here, tonight?" — whose room it is, where her husband is, whether he is part of this beat, and how far gone
+/// lover here, tonight?" â€” whose room it is, where her husband is, whether he is part of this beat, and how far gone
 /// she is. Every field is a reading of committed state, supplied by the caller.
 /// </summary>
 public sealed record AffairContext(
@@ -47,25 +47,49 @@ public sealed record AffairContext(
     decimal WifeArousal = 0m,
     decimal WifeThrill = 0m,
     decimal WifeDominance = 0m,
-    decimal WifeBoundaryFirmness = 100m)
+    decimal WifeBoundaryFirmness = 100m,
+    /// <summary>
+    /// D-263 (2026-12-08): the wife's appetite for being seen - the trait that makes a risky room exciting rather than
+    /// dangerous. Part of the pair's risk tolerance, together with <see cref="WifeThrill"/> and a low boundary.
+    /// </summary>
+    decimal WifeExhibitionism = 0m,
+    /// <summary>D-263: the other man's pursuit drive - his half of the pair's risk tolerance.</summary>
+    decimal OtherPursuit = 0m,
+    /// <summary>D-263: the other man's assertiveness - the other half of his risk tolerance.</summary>
+    decimal OtherAssertiveness = 0m,
+    /// <summary>
+    /// D-263: the environment's discretion (relaxed/normal/critical). "Critical" (the party, the house full of people
+    /// who will remember) multiplies the cost of an unexplained presence; "relaxed" discounts it. Null keeps 1.0.
+    /// </summary>
+    DiscretionLevel? Discretion = null)
 {
     /// <summary>No husband information (fixtures, a scenario with no husband, an editor preview): the owner still ranks.</summary>
     public static readonly AffairContext None = new();
 
     /// <summary>
-    /// The operator's "escalated enough to be reckless" arm: high arousal and thrill, and either high dominance or a
-    /// lowered boundary. It is the state in which taking her lover to the marriage bed is a CHOICE, not an accident, so
-    /// the marital room may outrank the den — and it carries the door/risk clause, because he is still in the house.
+    /// D-263: how much of the encounter risk the PAIR are willing to carry, 0..100. The wife's half is her exhibitionism,
+    /// thrill and a lowered boundary; the other man's is his pursuit and assertiveness. At 100 the risk costs nothing
+    /// (they will take the bunkie); at 0 they take the den. It is the average of the two, and the wife's half alone when
+    /// no other man is cast.
     /// </summary>
-    public bool WifeReckless
-        => WifeArousal >= 70m
-            && WifeThrill >= 65m
-            && (WifeDominance >= 65m || WifeBoundaryFirmness <= 30m);
+    public decimal RiskTolerance
+    {
+        get
+        {
+            var wife = (
+                Math.Clamp(WifeExhibitionism, 0m, 100m)
+                + Math.Clamp(WifeThrill, 0m, 100m)
+                + (100m - Math.Clamp(WifeBoundaryFirmness, 0m, 100m))) / 3m;
+            var other = (Math.Clamp(OtherPursuit, 0m, 100m) + Math.Clamp(OtherAssertiveness, 0m, 100m)) / 2m;
+            var otherMissing = OtherPursuit <= 0m && OtherAssertiveness <= 0m;
+            return Math.Clamp(otherMissing ? wife : (wife + other) / 2m, 0m, 100m);
+        }
+    }
 
     /// <summary>
-    /// The night has emptied the house: a long/open window and nobody about. This is the operator's condition (c); it is
-    /// applied to a marital room only when the husband is NOT one door away (see <see cref="AffairPlacement"/>), because
-    /// the measured night that chose the guest room was exactly a long window with the husband in the hall.
+    /// The night has emptied the house: a long/open window and nobody about. D-263 reads it as a discount on the
+    /// encounter risk (the crowd that could see them go in is gone); it is no longer a marital-room bonus, because the
+    /// risk model now says the cost directly.
     /// </summary>
     public bool HouseIsQuiet
         => Window is OpportunityBand.Long or OpportunityBand.Open && Traffic is TrafficBand.None;
@@ -88,64 +112,38 @@ public sealed record AffairDestination(
     IReadOnlyList<string> Reasons);
 
 /// <summary>
-/// The suitability model the escalation's private relocation ranks places by (2026-11-21, the guest-room defect).
+/// The suitability model the escalation's private relocation ranks places by (2026-11-21; re-founded on the encounter
+/// risk by D-263, 2026-12-08).
 /// <para>
-/// <b>Why privacy alone was wrong.</b> The measured default night relocated the affair into the guest room — the room
-/// the wife and her husband were staying in — although the scenario authors the Den ("Dean's overnight room", 80) and
-/// three private bunkies (85). Privacy says a private room is a private room; the operator says "this is the last place
-/// a wife would go". The place's authored <see cref="PlaceOwner"/> and the husband's distance are what distinguish the
-/// marriage bed from the other man's own room.
+/// <b>Why privacy alone was wrong.</b> The measured default night relocated the affair into the guest room â€” the room the
+/// wife and her husband were staying in â€” although the scenario authors the Den and three private bunkies. Privacy says a
+/// private room is a private room. The missing fact is not whose room it is, but <b>how bad it is to be found there</b>.
 /// </para>
 /// <para>
 /// <b>The ranking</b> (higher is better; the score is an auditable rank, not a probability):
 /// <code>
-/// score = privacy
-///   owner other        : +18   his own room is where the affair belongs
-///   owner none         : +10   a neutral private place (a bunkie, a shelter, a shed)
-///   owner shared       :   0   the garden, the hot tub, a bathroom
-///   owner husband-wife : the deliberate cases below, else -25
-///
-/// husband-wife, the husband is an invited participant of THIS beat : +28
-/// husband-wife, the husband is away / off stage                    : +25
-/// husband-wife, he is elsewhere and the house is quiet (long/open, traffic none) : +25
-/// husband-wife, he is nearby and she is reckless (AffairContext.WifeReckless)   : +28
-/// husband-wife, he is nearby and she is calm                        : -25
+/// score = privacy - effectiveRisk
+/// effectiveRisk = place.encounterRisk
+///               x husband factor    (participant 0.15, co-present 1.25, nearby 1.15, elsewhere 0.9, absent 0.5,
+///                                    no husband 0.8)
+///               x traffic           (none 0.9, low 1.0, high 1.15)
+///               x discretion        (relaxed 0.9, normal 1.0, critical 1.15)
+///               x quiet house       (0.8 when the night has emptied the house)
+///               x (1 - pair risk tolerance / 100)
 /// </code>
-/// A "nearby" husband is at the candidate or at a place one declared step from it: he could be in the room at any
-/// moment. "Elsewhere" is in the scenario but not next door. The deliberate bonuses can take the marital room above the
-/// den (75+28=103 &gt; 80+18=98), which is the operator's "a wife taking her lover to the marriage bed is a stronger
-/// story when it is deliberate". The calm-nearby penalty (75-25=50) puts it below the engine's private band edge (67),
-/// so the pair are walked out of it, while every other private place above it is unaffected.
+/// The pair's <see cref="AffairContext.RiskTolerance"/> is her exhibitionism, thrill and lowered boundary averaged with
+/// his pursuit and assertiveness. A cautious pair takes the den (80 - ~20 = ~60); a pair who want the risk takes the
+/// bunkie (90 - a discounted ~85). The old owner bonus (+18 his room, +10 neutral) is gone: it was a proxy for this one
+/// fact, and the risk says it directly and per place.
 /// </para>
 /// <para>
-/// <b>Not a prohibition.</b> The marital room is never excluded: when no better place exists it is still a candidate,
-/// and the reckless case chooses it with the door/risk clause. What it cannot be is the destination a quick
-/// opportunistic relocation drifts into while her husband is one door away.
+/// <b>Not a prohibition.</b> The marriage bed is never excluded: when the husband is an invited participant its risk
+/// collapses and it can outrank the den; what it cannot be is the destination a quick opportunistic relocation drifts
+/// into while he is one door away. The marital-risk flag still travels with the score for the contract's door clause.
 /// </para>
 /// </summary>
 public static class AffairPlacement
 {
-    /// <summary>His own room is where the affair belongs.</summary>
-    public const int OtherOwnerBonus = 18;
-
-    /// <summary>A neutral private place outranks a communal one.</summary>
-    public const int NeutralOwnerBonus = 10;
-
-    /// <summary>The marriage bed, deliberately chosen with her husband an invited participant.</summary>
-    public const int ParticipantBonus = 28;
-
-    /// <summary>The marriage bed, deliberately chosen because her husband is away.</summary>
-    public const int AbsentHusbandBonus = 25;
-
-    /// <summary>The marriage bed, deliberately chosen because the house is quiet and the window is long.</summary>
-    public const int QuietHouseBonus = 25;
-
-    /// <summary>The marriage bed, chosen by a wife escalated enough to be reckless while he is in the house.</summary>
-    public const int RecklessBonus = 28;
-
-    /// <summary>The marriage bed with her husband one door away and no story that makes it deliberate.</summary>
-    public const int NearbyHusbandPenalty = -25;
-
     /// <summary>Scores at or above this keep a <c>private-if-needed</c> beat where it is (the engine's private edge).</summary>
     public const int SuitableEnoughScore = 67;
 
@@ -160,41 +158,24 @@ public static class AffairPlacement
         ArgumentNullException.ThrowIfNull(locations);
 
         var owner = string.IsNullOrWhiteSpace(place.OwnerRole) ? PlaceOwner.Unknown : ParseOwner(place);
-        var score = (int)place.Privacy;
-        var reasons = new List<string>(4)
+        // A shipped place always authors the risk (the projection and the pack validator refuse a private place without
+        // it). A fixture or a legacy in-memory place may not; it ranks as 0 with the absence stated, never silently.
+        var authoredRisk = place.EncounterRisk ?? 0m;
+        var reasons = new List<string>(5)
         {
             $"privacy {place.Privacy} ({place.Id})",
         };
-
-        switch (owner)
+        if (place.EncounterRisk is null)
         {
-            case PlaceOwner.Unknown:
-                reasons.Add("no owner authored (a fixture or legacy place): privacy only (0)");
-                break;
-
-            case PlaceOwner.Other:
-                score += OtherOwnerBonus;
-                reasons.Add("his own room (+18)");
-                break;
-
-            case PlaceOwner.None:
-                score += NeutralOwnerBonus;
-                reasons.Add("a neutral private place (+10)");
-                break;
-
-            case PlaceOwner.Shared:
-                reasons.Add("a shared place (0)");
-                break;
-
-            case PlaceOwner.HusbandWife:
-                ScoreMarital(place, context, locations, reasons, ref score);
-                break;
-
-            default:
-                throw new DramaConfigurationException(
-                    "DRAMA-CFG-002",
-                    $"Location '{place.Id}' has ownerRole '{place.OwnerRole}', which no suitability rule describes.");
+            reasons.Add("no encounterRisk authored (a fixture or legacy place): ranked as 0");
         }
+
+        // D-263 (2026-12-08): the ranking is privacy MINUS the cost of being caught. The old owner bonuses were a proxy
+        // for this one fact (the operator's own note: they existed to stop the pair going to the spare room); the risk
+        // now says it directly, per place, and the pair's tolerance and the husband/environment context scale it.
+        var effectiveRisk = EffectiveRisk(place, authoredRisk, context, locations, reasons);
+        var score = (int)Math.Round(place.Privacy - effectiveRisk, MidpointRounding.AwayFromZero);
+        reasons.Add($"score {score}: privacy {place.Privacy} - effective risk {effectiveRisk:0.#}");
 
         var maritalRisk = owner == PlaceOwner.HusbandWife
             && !context.HusbandIsParticipant
@@ -205,6 +186,55 @@ public static class AffairPlacement
         }
 
         return new PlaceSuitability(place.Id, owner, score, maritalRisk, reasons);
+    }
+
+    /// <summary>
+    /// D-263: the authored encounter risk after the state scales it. The husband's distance is the biggest factor (he is
+    /// the one who must not find out), the environment's traffic and discretion are the crowd's, a quiet house lowers
+    /// it, and the pair's <see cref="AffairContext.RiskTolerance"/> discounts it (a wife who wants to be seen and a man
+    /// who chases do not feel the same risk a cautious pair does). Every factor is written into the reasons, so the
+    /// journal shows exactly why a room was or was not chosen.
+    /// </summary>
+    private static decimal EffectiveRisk(
+        LocationDefinition place,
+        decimal authored,
+        AffairContext context,
+        LocationMap locations,
+        List<string> reasons)
+    {
+        reasons.Add(
+            $"risk {authored:0.#} ({place.Id}): "
+            + (string.IsNullOrWhiteSpace(place.RiskNote) ? "no reason authored" : place.RiskNote));
+
+        var husband = context.HusbandIsParticipant
+            ? 0.15m
+            : PresenceFor(place, context, locations) switch
+            {
+                HusbandPresence.CoPresent => 1.25m,
+                HusbandPresence.Nearby => 1.15m,
+                HusbandPresence.Elsewhere => 0.9m,
+                HusbandPresence.Absent => 0.5m,
+                _ => 0.8m,
+            };
+        var traffic = context.Traffic switch
+        {
+            TrafficBand.None => 0.9m,
+            TrafficBand.High => 1.15m,
+            _ => 1m,
+        };
+        var discretion = context.Discretion switch
+        {
+            DiscretionLevel.Relaxed => 0.9m,
+            DiscretionLevel.Critical => 1.15m,
+            _ => 1m,
+        };
+        var quiet = context.HouseIsQuiet ? 0.8m : 1m;
+        var tolerance = context.RiskTolerance / 100m;
+        var effective = authored * husband * traffic * discretion * quiet * (1m - tolerance);
+        reasons.Add(
+            $"risk {authored:0.#} x husband {husband:0.##} x traffic {traffic:0.##} x discretion {discretion:0.##} "
+            + $"x quiet {quiet:0.##} x (1 - tolerance {context.RiskTolerance:0}%) = {effective:0.#}");
+        return effective;
     }
 
     /// <summary>Where the husband is relative to this candidate: at it, next door, elsewhere, away, or unknown.</summary>
@@ -242,11 +272,32 @@ public static class AffairPlacement
     }
 
     /// <summary>
+    /// D-179 (2026-12-03, session <c>c8bc01b4</c> step 18): true when her husband is standing in this place and is not
+    /// part of this beat. A private act cannot be staged in the room he is in â€” the conceal frame's own clause says he is
+    /// somewhere else, so a destination that holds him makes the beat's contract unsatisfiable (the writer is told both
+    /// "go to Bunkie One" and "he is elsewhere in the house"). The place is skipped by <see cref="Choose"/> and
+    /// <see cref="ChooseRoom"/>; when no unoccupied place remains the relocation answers "nowhere" and the beat is
+    /// ineligible, never shadow-placed in his room.
+    /// </summary>
+    public static bool OccupiedByHusband(LocationDefinition place, AffairContext context, LocationMap locations)
+    {
+        ArgumentNullException.ThrowIfNull(place);
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(locations);
+
+        return context.HasHusband
+            && !context.HusbandIsParticipant
+            && PresenceFor(place, context, locations) == HusbandPresence.CoPresent;
+    }
+
+    /// <summary>
     /// The private-relocation destination: stay when the starting place already scores at least
     /// <see cref="SuitableEnoughScore"/>, otherwise the highest-scoring declared place, with the shortest walk and then
     /// the ordinal id breaking a tie. A place that scores no better than where the beat already is does not move it.
+    /// A place her husband is standing in is never a destination (<see cref="OccupiedByHusband"/>); when every private
+    /// place is his, the answer is <c>null</c> (nowhere) and the caller refuses the beat by name.
     /// </summary>
-    public static AffairDestination Choose(
+    public static AffairDestination? Choose(
         LocationMap locations,
         string? fromLocationId,
         AffairContext context,
@@ -255,8 +306,20 @@ public static class AffairPlacement
         ArgumentNullException.ThrowIfNull(locations);
         ArgumentException.ThrowIfNullOrWhiteSpace(contextDescription);
 
+        if (locations.Locations.Count == 0)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"The scenario's setup declares no locations, so {contextDescription} cannot resolve a private place "
+                + "for its beat.");
+        }
+
         var current = locations.TryScore(fromLocationId, context);
-        if (current is not null && current.Score >= SuitableEnoughScore)
+        var currentIsOccupied = current is not null
+            && OccupiedByHusband(locations.Require(current.LocationId, contextDescription), context, locations);
+        if (current is not null
+            && !currentIsOccupied
+            && current.Score >= SuitableEnoughScore)
         {
             return new AffairDestination(current.LocationId, current.Score, false, current.MaritalRisk, current.Reasons);
         }
@@ -266,6 +329,11 @@ public static class AffairPlacement
         var bestDistance = int.MaxValue;
         foreach (var place in locations.Locations)
         {
+            if (OccupiedByHusband(place, context, locations))
+            {
+                continue;
+            }
+
             var score = Score(place, context, locations);
             var distance = locations.DistanceFrom(fromLocationId, place.Id);
             if (best is null
@@ -280,10 +348,9 @@ public static class AffairPlacement
 
         if (best is null || bestScore is null)
         {
-            throw new DramaConfigurationException(
-                "DRAMA-CFG-002",
-                $"The scenario's setup declares no locations, so {contextDescription} cannot resolve a private place "
-                + "for its beat.");
+            // Every declared private place holds her husband and he is not part of this beat: there is nowhere to stage
+            // it. Null is "nowhere", which the placement reads as ineligible; it never falls back to his room.
+            return null;
         }
 
         if (current is null)
@@ -296,6 +363,13 @@ public static class AffairPlacement
             && bestScore.Score > current.Score;
         if (!relocates)
         {
+            if (currentIsOccupied)
+            {
+                // They are already in his room and nothing free beats it: there is nowhere private to go, so the answer
+                // is nowhere rather than the room he is standing in (D-179).
+                return null;
+            }
+
             return new AffairDestination(current.LocationId, current.Score, false, current.MaritalRisk, current.Reasons);
         }
 
@@ -303,13 +377,13 @@ public static class AffairPlacement
     }
 
     /// <summary>
-    /// THE PARTY AS CONCURRENT ARENAS (2026-11-23): the destination of a <c>private-room</c> relocation — the highest
+    /// THE PARTY AS CONCURRENT ARENAS (2026-11-23): the destination of a <c>private-room</c> relocation â€” the highest
     /// scoring declared place that is a ROOM (its authored owner is not <c>shared</c>), ALWAYS relocating, because the
     /// beat that declares it is the decision to go somewhere private together. It is <see cref="Choose"/> without the
     /// "the place we are in is already private enough" stay: a garden scores 90 by privacy and would keep the pair
     /// outside, and the den (the other man's own room, +18) is the destination this policy exists to name.
     /// </summary>
-    public static AffairDestination ChooseRoom(
+    public static AffairDestination? ChooseRoom(
         LocationMap locations,
         string? fromLocationId,
         AffairContext context,
@@ -321,6 +395,7 @@ public static class AffairPlacement
         LocationDefinition? best = null;
         PlaceSuitability? bestScore = null;
         var bestDistance = int.MaxValue;
+        var sawRoom = false;
         foreach (var place in locations.Locations)
         {
             var score = Score(place, context, locations);
@@ -328,6 +403,13 @@ public static class AffairPlacement
             {
                 // A shared place is not a room: the garden, the hot tub, a bathroom. The commitment this policy carries
                 // is entering a room together, so a communal place can never be its destination.
+                continue;
+            }
+
+            sawRoom = true;
+            if (OccupiedByHusband(place, context, locations))
+            {
+                // D-179: his room is not a private room while he is standing in it.
                 continue;
             }
 
@@ -344,10 +426,16 @@ public static class AffairPlacement
 
         if (best is null || bestScore is null)
         {
-            throw new DramaConfigurationException(
-                "DRAMA-CFG-002",
-                $"The scenario's setup declares no private room (every place is shared), so {contextDescription} cannot "
-                + "resolve a room for its beat.");
+            if (!sawRoom)
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"The scenario's setup declares no private room (every place is shared), so {contextDescription} cannot "
+                    + "resolve a room for its beat.");
+            }
+
+            // Every private room holds her husband and he is not part of this beat: nowhere to go (D-179).
+            return null;
         }
 
         return new AffairDestination(best.Id, bestScore.Score, true, bestScore.MaritalRisk, bestScore.Reasons);
@@ -403,20 +491,22 @@ public static class AffairPlacement
     };
 
     /// <summary>
-    /// The ambient half of the context: the cast's husband and wife, her reckless-state readings, and the world's window
-    /// and traffic. It is computed once per step (selection evaluation, the orchestrator's refusal re-resolution and the
-    /// contract) so every reader scores the same places the same way; the per-candidate half is just
-    /// <see cref="ForBeat"/>.
+    /// The ambient half of the context: the cast's wife, husband and first other man, the wife's and his risk-tolerance
+    /// traits, and the world's window, traffic and discretion. It is computed once per step (selection evaluation, the
+    /// orchestrator's refusal re-resolution and the contract) so every reader scores the same places the same way; the
+    /// per-candidate half is just <see cref="ForBeat"/>.
     /// </summary>
     public static AffairContext Ambient(
         IReadOnlyCollection<AgentRuntime> agents,
         OpportunityBand? window,
-        TrafficBand? traffic)
+        TrafficBand? traffic,
+        DiscretionLevel? discretion = null)
     {
         ArgumentNullException.ThrowIfNull(agents);
 
         AgentRuntime? wife = null;
         AgentRuntime? husband = null;
+        AgentRuntime? other = null;
         foreach (var agent in agents)
         {
             if (string.Equals(agent.Role, "wife", StringComparison.Ordinal))
@@ -426,6 +516,10 @@ public static class AffairPlacement
             else if (string.Equals(agent.Role, "husband", StringComparison.Ordinal))
             {
                 husband = agent;
+            }
+            else if (other is null && DramaRoles.IsOtherMan(agent.Role))
+            {
+                other = agent;
             }
         }
 
@@ -438,7 +532,12 @@ public static class AffairPlacement
             WifeArousal: Dimension(wife, "affect.arousal"),
             WifeThrill: Dimension(wife, "affect.thrill"),
             WifeDominance: Dimension(wife, "disposition.dominance"),
-            WifeBoundaryFirmness: Dimension(wife, "disposition.boundaryFirmness"));
+            WifeBoundaryFirmness: Dimension(wife, "disposition.boundaryFirmness"),
+            // D-263: the pair's risk tolerance - her appetite for being seen, and his appetite for the chase.
+            WifeExhibitionism: Dimension(wife, "disposition.exhibitionism"),
+            OtherPursuit: Dimension(other, "drive.pursuit"),
+            OtherAssertiveness: Dimension(other, "disposition.assertiveness"),
+            Discretion: discretion);
     }
 
     /// <summary>
@@ -467,67 +566,6 @@ public static class AffairPlacement
         }
 
         return 0m;
-    }
-
-    private static void ScoreMarital(
-        LocationDefinition place,
-        AffairContext context,
-        LocationMap locations,
-        List<string> reasons,
-        ref int score)
-    {
-        if (context.HusbandIsParticipant)
-        {
-            score += ParticipantBonus;
-            reasons.Add("deliberate: her husband is an invited participant (+28)");
-            return;
-        }
-
-        switch (PresenceFor(place, context, locations))
-        {
-            case HusbandPresence.Absent:
-                score += AbsentHusbandBonus;
-                reasons.Add("deliberate: her husband is away (+25)");
-                return;
-
-            case HusbandPresence.Unknown:
-                reasons.Add("no husband in the cast, so ownership does not rank it (0)");
-                return;
-
-            case HusbandPresence.Elsewhere:
-                if (context.HouseIsQuiet)
-                {
-                    score += QuietHouseBonus;
-                    reasons.Add("deliberate: the house is quiet and the window is long (+25)");
-                }
-                else
-                {
-                    score += NearbyHusbandPenalty;
-                    reasons.Add("he is in the house (-25)");
-                }
-
-                return;
-
-            case HusbandPresence.Nearby:
-            case HusbandPresence.CoPresent:
-                if (context.WifeReckless)
-                {
-                    score += RecklessBonus;
-                    reasons.Add("deliberate: she is reckless enough to choose it with him in the house (+28)");
-                }
-                else
-                {
-                    score += NearbyHusbandPenalty;
-                    reasons.Add("the room she shares with her husband, and he is one door away (-25)");
-                }
-
-                return;
-
-            default:
-                throw new DramaConfigurationException(
-                    "DRAMA-CFG-002",
-                    $"Location '{place.Id}' field 'ownerRole': the husband presence is not described.");
-        }
     }
 }
 

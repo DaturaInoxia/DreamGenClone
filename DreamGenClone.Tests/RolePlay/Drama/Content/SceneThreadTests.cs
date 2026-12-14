@@ -37,12 +37,18 @@ public sealed class SceneThreadTests
     [InlineData("frame.cover.take", SceneThread.Conceal)]
     [InlineData("frame.near.miss", SceneThread.Conceal)]
     [InlineData("watch.watch", SceneThread.Watch)]
-    [InlineData("conceal.watcher.take", SceneThread.Conceal)]
+    [InlineData("conceal.watcher.take", SceneThread.Watch)]
     [InlineData("husband.confront", SceneThread.Conflict)]
     [InlineData("husband.watchful", SceneThread.Watch)]
     [InlineData("wife.couple-time", SceneThread.Social)]
     [InlineData("wife.socialize", SceneThread.Social)]
     [InlineData("display.bend", SceneThread.Exposure)]
+    // D-186's idle beats (pack 1.9.42): the kinds that make them usable in the blocked situations.
+    [InlineData("husband.look-for-wife", SceneThread.Watch)]
+    [InlineData("husband.hears-something", SceneThread.Watch)]
+    [InlineData("husband.settle-in", SceneThread.Social)]
+    [InlineData("om.read-the-room", SceneThread.Escalation)]
+    [InlineData("om.follow-her", SceneThread.Escalation)]
     public void MappingTable_DerivesTheKindFromTagsAndTheFrameIdPrefixes(string entryId, string expected)
         => Assert.Equal(expected, SceneThread.KindOf(LoadStorylet(entryId)));
 
@@ -52,8 +58,25 @@ public sealed class SceneThreadTests
     [InlineData("closing.arc.affair.unnamed")]
     [InlineData("bg.games")]
     [InlineData("om.back-off")]
+    [InlineData("ambient.time-pass")]
+    [InlineData("world.activity-moves")]
     public void UnthreadedBeats_HaveNoKind(string entryId)
         => Assert.Null(SceneThread.KindOf(LoadStorylet(entryId)));
+
+    /// <summary>
+    /// D-188 (2026-12-04, operator): an exposure thread is the one kind the rest of the room can END. The other man's
+    /// pursuit (Escalation — `om.pursue`/`om.opportunity`/`om.claim` already map there), his confrontation and the
+    /// husband seeing it may interrupt her display; an ordinary social beat still cannot.
+    /// </summary>
+    [Fact]
+    public void AnExposureThread_CanBeInterruptedByAPursuit_AConfrontation_OrAWatch()
+    {
+        Assert.True(SceneThread.CanInterrupt(SceneThread.Escalation, SceneThread.Exposure));
+        Assert.True(SceneThread.CanInterrupt(SceneThread.Conflict, SceneThread.Exposure));
+        Assert.True(SceneThread.CanInterrupt(SceneThread.Watch, SceneThread.Exposure));
+        Assert.False(SceneThread.CanInterrupt(SceneThread.Social, SceneThread.Exposure));
+        Assert.False(SceneThread.CanInterrupt(SceneThread.Exposure, SceneThread.Social));
+    }
 
     [Fact]
     public void AWorldBeat_IsCappedButNeverExcluded()
@@ -63,6 +86,56 @@ public sealed class SceneThreadTests
 
         var ordinary = LoadStorylet("om.pursue");
         Assert.False(SceneThread.IsWorldBeat(ordinary.Payload));
+    }
+
+    /// <summary>
+    /// 2026-12-08 (operator, session deabdb94): a scene-frame beat (a phone, the noise, the last guest) is world texture,
+    /// not the husband's watch. It must not start/continue a thread and must never exclude the ladder.
+    /// </summary>
+    [Fact]
+    public void ASceneFrameBeat_IsWorldTexture_NotTheWatchThread()
+    {
+        var phone = Synthetic(
+            "frame.window.shrinks.phone",
+            ["content:frame", "agenda:frame"],
+            ["wife", "other"],
+            world: true);
+
+        Assert.Null(SceneThread.KindOf(phone));
+        Assert.True(SceneThread.IsWorldBeat(phone.Payload));
+        Assert.Null(SceneThread.PlanChange(SceneThreadState.None, SceneThread.KindOf(phone)));
+    }
+
+    /// <summary>
+    /// 2026-12-08 (operator): the husband watching secretly is a concurrent lane, not the scene's subject. A live watch
+    /// thread must never exclude an eligible ladder act; the watch keeps its own beats and the encounter continues.
+    /// </summary>
+    [Fact]
+    public void ALiveWatchThread_DoesNotExcludeTheLadder()
+    {
+        var ladder = Synthetic("ladder.1b", ["ladder", "agenda:intimacy"], ["wife", "other"], interest: "10");
+        // The actual watcher family, not a generic watch beat: session 1d0db7c5's `conceal.watcher.take` carried the
+        // concealment tags and was mapped to Conceal, so its live thread excluded the ladder. The id rule makes it the
+        // husband's watch lane; the D-241 exemption then lets the ladder survive.
+        var watch = Synthetic(
+            "conceal.watcher.take.reluctant",
+            ["content:concealment", "agenda:conceal"],
+            ["wife", "other"],
+            interest: "100");
+        var scene = new SceneSelectionContext(IsOpen: true, PairTogether: true, GapActive: false)
+        {
+            BeatsInScene = 2,
+        };
+
+        var outcome = Select(
+            [ladder, watch],
+            scene,
+            stateForThread: StateFor(SceneThread.Watch, beat: 2));
+
+        var rung = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "ladder.1b");
+        Assert.True(rung.Eligible, string.Join(",", rung.Failed));
+        Assert.DoesNotContain(SceneThread.MismatchFailurePrefix + SceneThread.Watch, rung.Failed);
+        Assert.True(rung.Salience > 0m, "the ladder must stay drawable while the watch is live");
     }
 
     [Fact]
@@ -356,6 +429,45 @@ public sealed class SceneThreadTests
     }
 
     [Fact]
+    public void AFinishResolveBeat_SurvivesALiveEscalationThread_AndIsReserved()
+    {
+        // Session abb4649d step 43: the pounding finish started an escalation thread, every resolve beat was excluded
+        // with `thread:escalation`, and a live theme beat took the beat. The aftermath is the scene's own end, so the
+        // finish-resolve reservation now runs before the thread/theme passes and excludes the theme.
+        var resolve = Synthetic(
+            "finishresolve.body.clean",
+            ["finish-resolve", "content:finish-resolve", "agenda:aftermath"],
+            ["wife", "other"],
+            interest: "92");
+        var theme = Synthetic(
+            "reawaken.attention-lands",
+            ["theme:wife-reawakening", "agenda:attention-seeking"],
+            ["wife", "other"],
+            interest: "29");
+        var scene = new SceneSelectionContext(IsOpen: true, PairTogether: true, GapActive: false)
+        {
+            FinishUnresolved = true,
+            FinishPlace = "Creampie",
+        };
+        var themes = ThemeState.None with
+        {
+            Live = [new LiveTheme("wife-reawakening", ThemeSlot.Dominant, "scene-transforming", 1, "ignited", 1)],
+        };
+
+        var outcome = Select(
+            [resolve, theme],
+            scene,
+            stateForThread: StateFor(SceneThread.Escalation, beat: 2),
+            themes: themes);
+
+        var row = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "finishresolve.body.clean");
+        Assert.True(row.Eligible, string.Join(",", row.Failed));
+        Assert.Equal("finishresolve.body.clean", outcome.Result!.Storylet.Id);
+        var themeRow = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "reawaken.attention-lands");
+        Assert.False(themeRow.Eligible, string.Join(",", themeRow.Failed));
+    }
+
+    [Fact]
     public void Selector_NoThreadState_IsThePreThreadSelector()
     {
         var humiliation = Synthetic("humiliate.x", ["content:humiliate", "agenda:watchful"], ["wife", "husband", "other"]);
@@ -512,13 +624,89 @@ public sealed class SceneThreadTests
         return new StoryletEntry(entry.EntryId, 1, Assert.IsType<Storylet>(payload));
     }
 
+    /// <summary>
+    /// §12 (session 2d7b6513 step 26): before any scene is open, an eligible act means the ask/seduction is not the beat.
+    /// The pre-scene stand-down excludes the flirt; the act is what the selector can draw and the scene opens on it.
+    /// </summary>
+    [Fact]
+    public void APreSceneActAvailable_ExcludesAFlirt_AndLeavesTheAct()
+    {
+        var act = Synthetic("ladder.5b", ["ladder", "agenda:intimacy"], ["wife", "other"]);
+        var flirt = Synthetic("om.flirt", ["agenda:pursue"], ["other", "wife"]);
+
+        var outcome = Select(
+            [act, flirt],
+            new SceneSelectionContext(IsOpen: false, PairTogether: true, GapActive: false)
+            {
+                Phase = EncounterPhase.None,
+            });
+
+        var flirtRow = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "om.flirt");
+        Assert.False(flirtRow.Eligible, string.Join(",", flirtRow.Failed));
+        Assert.Contains(StoryletSelector.SceneContinuityFailure, flirtRow.Failed);
+        Assert.Equal("ladder.5b", outcome.Result!.Storylet.Id);
+    }
+
+    /// <summary>
+    /// 2026-12-06 regression (session 8b4584cf step 9): a rung-writing STORY fact is not the act. `fling.first-time`
+    /// writes `intimacy-step 2b` but carries no ladder/finish tag and no warmth gate; when the pre-scene stand-down was
+    /// triggered by any rung writer, it excluded the whole `om.*` family and left the ungated story fact as the only
+    /// eligible beat — the wife proposed it at the 0.20 policy floor and the encounter opened at 2b. The pre-scene
+    /// trigger is the GATED act, so the story fact and the flirt both stay candidates.
+    /// </summary>
+    [Fact]
+    public void APreSceneRungWritingStoryFact_DoesNotTriggerTheStandDown_ThatWouldSilenceTheFlirt()
+    {
+        var storyFact = Synthetic(
+            "fling.first-time",
+            ["agenda:intimacy", "theme:fling"],
+            ["wife", "other"],
+            effects: ["fact('intimacy-step', {a: wife, b: other, code: '2b'}, channel: 'Private')"]);
+        var flirt = Synthetic("om.flirt", ["agenda:pursue"], ["other", "wife"]);
+
+        var outcome = Select(
+            [storyFact, flirt],
+            new SceneSelectionContext(IsOpen: false, PairTogether: true, GapActive: false)
+            {
+                Phase = EncounterPhase.None,
+            });
+
+        var flirtRow = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "om.flirt");
+        Assert.True(flirtRow.Eligible, string.Join(",", flirtRow.Failed));
+        Assert.DoesNotContain(StoryletSelector.SceneContinuityFailure, flirtRow.Failed);
+    }
+
+    /// <summary>
+    /// The same trigger rule for the wife's display: `content:display` is a sex act for pricing and for the KEEP-SET,
+    /// but a display does not open the encounter, so in the pre-scene it must not silence the pursuit it exists to
+    /// invite (the "she displays and he pursues" shape, D-181/D-182).
+    /// </summary>
+    [Fact]
+    public void APreSceneDisplay_DoesNotTriggerTheStandDown_ThatWouldSilenceTheFlirt()
+    {
+        var display = Synthetic("display.kneel", ["agenda:attention-seeking", "content:display"], ["wife", "other"]);
+        var flirt = Synthetic("om.flirt", ["agenda:pursue"], ["other", "wife"]);
+
+        var outcome = Select(
+            [display, flirt],
+            new SceneSelectionContext(IsOpen: false, PairTogether: true, GapActive: false)
+            {
+                Phase = EncounterPhase.None,
+            });
+
+        var flirtRow = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "om.flirt");
+        Assert.True(flirtRow.Eligible, string.Join(",", flirtRow.Failed));
+        Assert.DoesNotContain(StoryletSelector.SceneContinuityFailure, flirtRow.Failed);
+    }
+
     private static StoryletEntry Synthetic(
         string id,
         IReadOnlyList<string> tags,
         IReadOnlyList<string> roles,
         IReadOnlyList<StoryletCheck>? checks = null,
         bool world = false,
-        string interest = "10")
+        string interest = "10",
+        IReadOnlyList<string>? effects = null)
         => DramaFixtures.MakeStorylet(
             id,
             initiatorRole: world ? null : "wife",
@@ -526,6 +714,7 @@ public sealed class SceneThreadTests
             interest: interest,
             tags: tags,
             checks: checks,
+            effects: effects,
             roles: [.. roles.Select((role, index) => DramaFixtures.Role(role, order: index))]);
 
     private static SceneThreadState StateFor(string kind, int beat)
@@ -567,6 +756,7 @@ public sealed class SceneThreadTests
         IReadOnlyList<StoryletEntry> storylets,
         SceneSelectionContext? scene = null,
         SceneThreadState? stateForThread = null,
+        ThemeState? themes = null,
         ulong seed = 42UL)
     {
         var agents = new List<AgentRuntime>
@@ -599,8 +789,7 @@ public sealed class SceneThreadTests
             DramaFixtures.Locations(),
             scene ?? SceneSelectionContext.None,
             null,
-            null,
-            null,
+            themes,
             stateForThread));
     }
 }

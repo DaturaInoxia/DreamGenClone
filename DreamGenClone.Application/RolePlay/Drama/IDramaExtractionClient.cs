@@ -84,7 +84,15 @@ public sealed record ExtractionRequest(
     /// answer (that is <see cref="ExtractionCallResult.Unusable"/>) and it never reaches the state: if the second answer
     /// is empty too, the step commits with a named <c>extractionEmpty</c> deviation.
     /// </summary>
-    string? EmptyRetryClause = null);
+    string? EmptyRetryClause = null,
+    /// <summary>
+    /// D-135 section 3.3: the garment state each character is recorded wearing as the step's prose was written, folded
+    /// from the committed facts. The extractor reads it as the canonical article vocabulary — a garment the prose puts on
+    /// is reported as <c>garment-worn</c> against one of these articles, a change of dress as <c>garment-adjusted</c>, and
+    /// a garment the state does not have may only be added with dressing evidence. Empty/null means no garment state is
+    /// recorded (a documented absence; the extractor then reports what the prose shows without a comparison).
+    /// </summary>
+    IReadOnlyList<WornGarment>? Wardrobe = null);
 
 /// <summary>
 /// B-170 DATA-MODEL 8 / SLICE-S2 section 3: the extracted load-bearing facts plus the journal-ready call records,

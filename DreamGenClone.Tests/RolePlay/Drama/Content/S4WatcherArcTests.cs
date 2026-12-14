@@ -365,6 +365,26 @@ public sealed class S4WatcherArcTests
         Assert.Equal("becky", belief.AboutAgentId);
     }
 
+    /// <summary>
+    /// D-316 W12.1 (operator 2026-12-11: "no fluff — his view is in the act, his reaction is in his private"): a watcher
+    /// who keeps watching or pretends KNOWS and conceals it. The fact used to be `watch.pretend`'s monopoly, so retiring
+    /// that beat without moving the fact would leave the engine believing he never learned anything — his later scenes,
+    /// stances and the D-163 knowledge coupling all read it.
+    /// </summary>
+    [Fact]
+    public void TheCommitter_RecordsThatTheWatcherHidesWhatHeKnows()
+    {
+        var concealed = DramaFixtures.MakeFact("c1", "concealed", 1000, ("agent", "ken"), ("cover", "dark"));
+        var state = DramaFixtures.State(facts: [concealed]);
+
+        var result = CommitBeat(state);
+
+        var hides = Assert.Single(result.NewFacts.Where(fact => fact.FactTypeId == SituationKnowledge.HidesKnows));
+        Assert.Equal("ken", hides.Args["a"]);
+        Assert.Equal("becky", hides.Args["b"]);
+        Assert.Equal(FactChannels.Private, hides.Channel);
+    }
+
     // ── 5. the recorded fact and the fourth axis ─────────────────────────────────────────────────────────────────────
 
     [Fact]
@@ -449,11 +469,14 @@ public sealed class S4WatcherArcTests
     }
 
     [Fact]
-    public void TheFourWatchBeats_AreGatedOnTheRecordedResponse_AndRenderOnlyTheWatcher()
+    public void TheThreeWatchBeats_AreGatedOnTheRecordedResponse_AndRenderOnlyTheWatcher()
     {
+        // D-316/P5 (operator 2026-12-11: "no fluff"): `watch.watch` retired — its scene was the act's own POV again and
+        // its effects duplicated the verdict's. What remains are the beats that change the world: the pretence (his
+        // knowledge held behind his teeth), joining, and the confrontation.
         foreach (var (id, response) in new[]
         {
-            ("watch.watch", "watch"), ("watch.pretend", "pretend"), ("watch.join", "join"), ("watch.confront", "confront"),
+            ("watch.pretend", "pretend"), ("watch.join", "join"), ("watch.confront", "confront"),
         })
         {
             var storylet = ReadStorylet(id);

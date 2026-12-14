@@ -69,7 +69,21 @@ public sealed record RenderPromptRequest(
     string Voice,
     bool IsPrologue,
     TimeframeProfile Timeframe,
-    int ClockMinute);
+    int ClockMinute,
+    /// <summary>
+    /// D-172 (2026-12-04, operator: "the own physical description"): the character's own appearance, which they know
+    /// because it is their body. Rendered in SELF ("You look like: ..."); the others' bodies are gated by perception,
+    /// and the private sensation stats stay in BODIES. Null renders no line.
+    /// </summary>
+    string? SelfDescription = null,
+    /// <summary>
+    /// D-316: render the contract's must-include clauses in THIS position's prompt. False for every cast position
+    /// (D-179: the must-include is the scene's direction, and its private "why" is what leaked the wife's desire into the
+    /// oblivious husband's prompt). True for a watcher position only: there the must-include IS his own instruction —
+    /// what he sees, how it reaches him, and that the private carries how it lands. Without it the watcher position
+    /// renders with no instruction at all, because a position prompt never renders must-include.
+    /// </summary>
+    bool IncludeMustInclude = false);
 
 /// <summary>
 /// B-170 T-S2-35 / ARCHITECTURE-V2 section 12.3: composes the render prompt for one position from its
@@ -86,11 +100,73 @@ public sealed record RenderPromptRequest(
 public static class DramaPromptBuilder
 {
     /// <summary>
+    /// D-326 (2026-12-13, operator "DO A"): the heading of the page block a position is given.
+    /// </summary>
+    public const string SceneOnThePageHeading = "THE SCENE ON THE PAGE";
+
+    /// <summary>
+    /// D-326 (2026-12-13): the shared scene this beat has already written, given to a position that is being REPAIRED.
+    /// <para>
+    /// On a first pass the position already receives the page through <see cref="SceneSoFarSection"/> (the scene render
+    /// runs first and seeds the context). The repair path did not: it re-rendered the failing position from its original
+    /// prompt plus the violation text, so a repaired position rebuilt its staging from the contract and contradicted the
+    /// page it was being repaired against. Session <c>064fd41b</c> step 9: the watcher's repaired cover had Dean *"stood
+    /// with his back three-quarters turned"* while the scene had him seated in the desk chair with her in his lap; the
+    /// model verifier caught it, the repair re-rendered just as blind, and the step died with DRAMA-VER-001 after three
+    /// passes.
+    /// </para>
+    /// <para>
+    /// This is CONTEXT, not a channel: the position's own public stays ignored (12.1a), and the clause forbids restating
+    /// or copying the page.
+    /// </para>
+    /// </summary>
+    public static string SceneOnThePageSection(string sceneText, bool perceiveThroughHiddenVantage = false)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sceneText);
+
+        var instruction = perceiveThroughHiddenVantage
+            ? "This is the shared scene the reader already has for this moment, written before you. It is EVENT "
+                + "CONTINUITY ONLY: what happened, not what this character can see or hear. His hidden vantage is the only "
+                + "source of his sensory detail. Never import its close-up actions, gestures, clothing, bodies, faces, "
+                + "expressions, mouths or words into his cover unless the vantage itself supplies them. When the page "
+                + "shows more than his hiding place gives him, keep the action continuous but write only the part his "
+                + "vantage exposes and what it hides. Do not restate it or copy its sentences — answer it from his "
+                + "hiding place, never contradict it, and do not claim he perceived something it does not give him."
+            : "This is the shared scene the reader already has for this moment, written before you. Your character's part "
+                + "must agree with it: the same bodies in the same positions, the same clothing and wardrobe state, the "
+                + "same moment, the same words already spoken. Do not restate it or copy its sentences — answer it, from "
+                + "where your character is, and never contradict it.";
+
+        return "\n\n## " + SceneOnThePageHeading + "\n"
+            + instruction + "\n\n"
+            + sceneText.Trim();
+    }
+
+    /// <summary>
     /// ARCHITECTURE-V2 A-35: the architect-owned renderer template. The channel shape itself is configuration
     /// (<c>EngineSettings.channelFormat</c>) and is emitted by the output-format section; this template fixes the role,
     /// voice, and behavioural rules of the renderer.
     /// </summary>
     public const string RendererTemplate = """
+        You are an expert creative writer specializing in immersive erotic fiction.
+        Write in the assigned character's voice, perspective, and emotional state. Never break character. Never describe your own thoughts as narration — stay in the moment.
+
+        THE ENGINE'S INTENT (every call): this is an erotic drama in the NTR / cheating-wife / cuckold genre, and the
+        erotic encounter is the goal. The characters and their state decide what is possible; the warm-up ladder is the
+        design (a loyal low-desire wife allows a grope/grind/handjob, that act raises her desire and lowers her
+        resistance, and the next rung opens). The manager decides the beat and the chosen beat is played; a beat is
+        only ever refused for a genuine boundary/limit/consent, and the place/privacy/cast/drive are conditions to route
+        around, never refusals.
+
+        HARD CONSTRAINT — No same-sex content. All sexual and romantic content is strictly heterosexual. Male characters never engage in sexual, romantic, or homoerotic contact with each other. Physical contact between male characters is limited to non-sexual, platonic gestures only.
+
+        This prompt contains labeled sections. Use them with this priority:
+        - HARD CONSTRAINT blocks — non-negotiable rules. They override everything else in this prompt.
+        - The CONTRACT — the engine's decision for this beat: follow it exactly.
+        - SELF, LOCATION AND PRESENT AGENTS, BODIES IN THIS SCENE, PERCEIVED HISTORY, RELEVANT BELIEFS — what your character perceives and knows. Never use another agent's private material.
+        - STYLE — prose voice and heat. Match it.
+        - OUTPUT FORMAT — the return.
+
         You render exactly one character's present moment in a live ensemble drama.
         You never narrate the future, never summarize the scene, and never decide a load-bearing outcome: the engine has already decided it, and the CONTRACT section states the decision this render expresses.
 
@@ -147,6 +223,12 @@ public static class DramaPromptBuilder
         var sections = new List<PromptSection>(9);
         Add(sections, DramaPromptSection.System, SystemHeading, SystemBody(request), budgets);
 
+        // D-173 (2026-12-04, operator: "or do you think this is better CONTRACT -> SELF / LOCATION ..."): the character
+        // prompt is a response to a decided beat, so the engine's decision comes first, right after the system preamble;
+        // the perception sections then supply the material it is expressed through. The scene prompt keeps the
+        // context-before-direction order (it establishes the room first).
+        Add(sections, DramaPromptSection.Contract, ContractHeading, ContractBody(request.Contract, request.Rung, request.IncludeMustInclude), budgets);
+
         // A5-01/A5-02: the standing setting and the current story time, in their own bounded section. Both renders (the
         // scene and every position) get this, so "the party is just beginning" and "it is 19:22" survive the prologue.
         Add(
@@ -156,12 +238,11 @@ public static class DramaPromptBuilder
             SettingAndTime.Body(request.View.Setup, request.Timeframe, request.ClockMinute),
             budgets);
 
-        Add(sections, DramaPromptSection.Self, SelfHeading, SelfBody(request.View.Self), budgets);
+        Add(sections, DramaPromptSection.Self, SelfHeading, SelfBody(request.View.Self, request.SelfDescription), budgets);
         Add(sections, DramaPromptSection.Location, LocationHeading, LocationBody(request.View), budgets);
         Add(sections, DramaPromptSection.Bodies, BodiesHeading, BodiesBody(request.View), budgets);
         Add(sections, DramaPromptSection.History, HistoryHeading, HistoryBody(request.View, budgets.History), budgets);
         Add(sections, DramaPromptSection.Beliefs, BeliefsHeading, BeliefsBody(request.View), budgets);
-        Add(sections, DramaPromptSection.Contract, ContractHeading, ContractBody(request.Contract, request.Rung), budgets);
         Add(sections, DramaPromptSection.Style, StyleHeading, StyleBody(request.Style, request.Rung), budgets);
         Add(sections, DramaPromptSection.Format, FormatHeading, FormatBody(request.Settings.ChannelFormat, request.Contract), budgets);
 
@@ -229,14 +310,11 @@ public static class DramaPromptBuilder
 
     /// <summary>The architect-owned close renderer template (one reader-facing paragraph per moment).</summary>
     public const string CloseTemplate = """
-        You write the reader's closing paragraph for one moment of a live ensemble drama.
+        You write the omniscient SUMMARY of one storylet beat of a live ensemble drama.
         You are omniscient: you know every position's public, covert, and private text.
-        Return exactly one paragraph of narrative prose that synthesizes the moment the positions just played.
-        This is the SAME room and the SAME moment as the scene: do not relocate the close.
-        Do not introduce anyone who is not in the present cast.
-        Do not re-tell what the scene already told - close the moment that was just played.
-        Do not decide or narrate a new load-bearing outcome, do not write in any character's first person, do not
-        address the reader, do not summarize earlier moments, and do not run past the STOP condition.
+        Return exactly one short paragraph that summarises the storylet that was just played: what happened, with whom, and where.
+        This is a RECAP, not prose: do not continue the scene, do not advance the moment, do not write the next beat, and do not re-tell the scene line by line.
+        Use only the cast present and the place given. Do not address the reader.
         """;
 
     public static ClosePrompt BuildClose(ClosePromptRequest request)
@@ -315,7 +393,7 @@ public static class DramaPromptBuilder
             }
         }
 
-        body.Append("\nWrite the closing paragraph now.");
+        body.Append("\nWrite the summary of this storylet now.");
         return new ClosePrompt(CloseTemplate.TrimEnd(), body.ToString().TrimEnd());
     }
 
@@ -493,9 +571,62 @@ public static class DramaPromptBuilder
         return body.ToString();
     }
 
-    private static string SelfBody(ActorFrame frame)
+    /// <summary>
+    /// D-135 section 3.5: what the character is wearing, from the folded garment state, with the authored wardrobe prose
+    /// so the writer knows what each article IS. A removed article is printed as taken off, so the character never
+    /// re-wears it by accident. No recorded garment renders no block at all — the prompt invents no clothing.
+    /// </summary>
+    private static void AppendWardrobe(StringBuilder body, IReadOnlyList<WornGarment>? wardrobe)
+    {
+        if (wardrobe is not { Count: > 0 })
+        {
+            // 2026-12-09 (writer night 6ecf26ac step 1): with NO recorded garment the writer invented "the evening dress
+            // she'd put on for the night - the deep green one", and the verifier flagged the wardrobe regression against
+            // the empty state. No block is not the same as no instruction: say the state carries no garment and forbid the
+            // invention, so the prose cannot change clothes the state never recorded.
+            body.AppendLine(
+                "No garment change is recorded in this session: do not put on, change, or name a garment as if it were "
+                + "recorded. Describe only what the scene itself already establishes.");
+            return;
+        }
+
+        body.AppendLine("You are wearing (state of dress from the session's wardrobe state):");
+        foreach (var article in wardrobe)
+        {
+            body.Append("- ").Append(article.Article).Append(": ").Append(article.Garment);
+            if (!string.IsNullOrWhiteSpace(article.Description))
+            {
+                body.Append(" — ").Append(article.Description.Trim());
+            }
+
+            // A REMOVED ARTICLE PRINTS NO FIT DETAIL (2026-12-08, session ad34b608 step 13): the detail is the last
+            // ON-body state, and printing it beside "[taken off]" made the writer re-use it as current clothing.
+            if (article.State != GarmentWearState.Removed && !string.IsNullOrWhiteSpace(article.Detail))
+            {
+                body.Append(" (").Append(article.Detail.Trim()).Append(')');
+            }
+
+            if (article.State == GarmentWearState.Removed)
+            {
+                body.Append(" [taken off this scene]");
+            }
+
+            body.AppendLine();
+        }
+
+        body.AppendLine();
+    }
+
+    private static string SelfBody(ActorFrame frame, string? selfDescription = null)
     {
         var body = new StringBuilder();
+
+        // D-172: the character knows their own body. The appearance is the character's own knowledge; it is not a
+        // perception of another (those are gated), and it is not a sensation (that stays in BODIES).
+        if (!string.IsNullOrWhiteSpace(selfDescription))
+        {
+            body.Append("You look like: ").Append(selfDescription.Trim()).AppendLine().AppendLine();
+        }
 
         // B-193 section 8.2: the operator's genesis choice, not just the numbers it sampled. The preset name alone is an
         // id the model cannot read; the lines carry the pinned preset's own description ("Personality (wife.uninhibited):
@@ -510,6 +641,8 @@ public static class DramaPromptBuilder
 
             body.AppendLine();
         }
+
+        AppendWardrobe(body, frame.Wardrobe);
 
         if (frame.Dims.Count > 0)
         {
@@ -588,6 +721,18 @@ public static class DramaPromptBuilder
                 continue;
             }
 
+            if (!isSelf)
+            {
+                // D-172: another agent's body is in this prompt only when the character has seen it (the recorded
+                // wardrobe exposes it). A clothed body is not a knowledge this character holds.
+                var presentEntry = view.Present.FirstOrDefault(present =>
+                    string.Equals(present.AgentId, member.AgentId, StringComparison.Ordinal));
+                if (presentEntry is not null && !presentEntry.BodyExposed)
+                {
+                    continue;
+                }
+            }
+
             var line = member.Body;
             if (string.IsNullOrWhiteSpace(line) && isSelf)
             {
@@ -657,7 +802,13 @@ public static class DramaPromptBuilder
             if (here?.VoyeurDescription is { Length: > 0 } hidden && voyeur)
             {
                 body.AppendLine();
-                body.Append("Your hidden vantage: ").AppendLine(hidden);
+                // D-370 (2026-12-14, session 90ce0319 step 7): the authored `voyeurDescription` is the room's hidden
+                // vantage, not a second location the character has already entered. The old bare label let the writer
+                // begin inside the utility room while the verifier (correctly reading "Location: den") treated that
+                // movement and its access panel as knowledge outside the view. State the spatial frame explicitly:
+                // this is what the character can reach/see from this room, and reaching it is part of the beat.
+                body.AppendLine("Hidden vantage OF THIS ROOM (what you can reach and see from here; entering it is part of this beat, not somewhere you already are):");
+                body.AppendLine(hidden);
             }
 
             if (view.Present.Count == 0)
@@ -908,10 +1059,15 @@ public static class DramaPromptBuilder
     /// instead of inventing a parallel one. The positions of one beat share a place and a time: the first renders the
     /// initiator's action, and everyone after it answers what was actually written.
     /// </summary>
-    public static string SceneSoFarSection(string text) =>
+    public static string SceneSoFarSection(string text, bool perceiveThroughHiddenVantage = false) =>
         "\n\nSCENE SO FAR (this same moment, already written by the characters who acted before you)\n" + text
-        + "\n\nContinue this exact scene: the same room, the same minute, the same conversation. Do not start a new scene, "
-        + "do not move anyone, and do not repeat what has already happened.";
+        + (perceiveThroughHiddenVantage
+            ? "\n\nThis page is EVENT CONTINUITY ONLY, not what the hidden watcher can see or hear. His hidden vantage is "
+                + "the only source of his sensory detail: do not import its close-up actions, gestures, clothing, bodies, "
+                + "faces, expressions, mouths or words into his cover unless his vantage supplies them. Keep the event "
+                + "continuous, but write only the part his hiding place exposes and what it hides."
+            : "\n\nContinue this exact scene: the same room, the same minute, the same conversation. Do not start a new scene, "
+                + "do not move anyone, and do not repeat what has already happened.");
 
     private static string FormatArg(object value, string factTypeId, string argKey)
     {
@@ -963,7 +1119,7 @@ public static class DramaPromptBuilder
         return body.ToString().TrimEnd();
     }
 
-    private static string ContractBody(BeatContract contract, IntensityRung rung)
+    private static string ContractBody(BeatContract contract, IntensityRung rung, bool includeMustInclude)
     {
         // The heat ceiling is a rung number plus a label; the STYLE section already carries that rung's directives in
         // full, so this line anchors the requirement rather than repeating it as a bare integer.
@@ -975,12 +1131,18 @@ public static class DramaPromptBuilder
         // The tempo word band is the SCENE's measure, not the position's: the position writes interiority only and the
         // shared scene is the public prose. Stating the contract's 200-400 here is what made a render fill its private
         // channel to the floor. The enforceable private target replaces it for this prompt.
-        body.Append("Private words: ").Append(ContractBuilder.PrivateWordTarget.Min).Append('-')
-            .Append(ContractBuilder.PrivateWordTarget.Max)
+        // D-316: a position may carry its own private target (the watcher POV's 40-160); the cast keeps 20-80.
+        var privateTarget = contract.PrivateWordTarget ?? ContractBuilder.PrivateWordTarget;
+        body.Append("Private words: ").Append(privateTarget.Min).Append('-')
+            .Append(privateTarget.Max)
             .Append(" (at most two sentences; only what this character wants, fears or decides right now). The scene "
                 + "carries the beat's length; do not pad the private segment.")
             .AppendLine();
-        body.Append(ContractBuilder.Render(contract, includeWordTarget: false).TrimEnd());
+        // D-179: the position prompt does NOT carry the must-include (the scene's direction and its private why);
+        // it carries the guardrails and the resolved outcomes. The scene prompt keeps the must-include.
+        // D-316: a WATCHER position is the exception — its must-include is its own instruction (what he sees, how it
+        // reaches him, that the private carries how it lands), and it never carries another character's direction.
+        body.Append(ContractBuilder.Render(contract, includeWordTarget: false, includeMustInclude: includeMustInclude).TrimEnd());
         return body.ToString().TrimEnd();
     }
 

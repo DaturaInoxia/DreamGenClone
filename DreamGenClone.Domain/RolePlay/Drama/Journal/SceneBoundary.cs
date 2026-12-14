@@ -1,4 +1,5 @@
 using DreamGenClone.Domain.RolePlay.Drama.Cel;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 
@@ -33,7 +34,17 @@ public sealed record SceneBoundaryRequest(
     /// <c>loc</c> (2026-11-21): a confession is grounded in where the encounter actually happened, and the committed
     /// scene is the record of it.
     /// </summary>
-    string? SceneLocationId = null);
+    string? SceneLocationId = null,
+    /// <summary>
+    /// D-242 (2026-12-08): the authored place of this beat, so the boundary can read its D-239 room graph. Null on a
+    /// caller that does not assemble one (a fixture, a legacy path): the room-graph interruption is then a no-op.
+    /// </summary>
+    LocationDefinition? ScenePlace = null,
+    /// <summary>
+    /// D-242: every agent's authored role (wife/other/husband/guest/host), so a presence move can be resolved to a
+    /// vantage the room graph knows. Null for a fixture: the room-graph interruption is then a no-op.
+    /// </summary>
+    IReadOnlyDictionary<string, string>? AgentRoles = null);
 
 /// <summary>
 /// The result of one boundary pass: the step's facts with every scene-scoped fact STAMPED, the boundary facts this pass
@@ -130,9 +141,16 @@ public static class SceneBoundary
     /// <summary>
     /// The scene a pair is in, read from committed facts only (S2's brief needs the identity and the beats already spent,
     /// and this is the one reader of both). <see cref="BeatsInScene"/> counts the committed beats from the opening beat to
-    /// <c>headStepIndex</c> inclusive, i.e. the beat that opened the scene is beat 1.
+    /// <c>headStepIndex</c> inclusive, i.e. the beat that opened the scene is beat 1. <see cref="ActBeatsInScene"/> counts
+    /// only the pair's <c>intimacy-step</c> beats: the encounter's act budget and cadence count ACTS, not the world/frame
+    /// texture beats that share the scene (D-245, 2026-12-08).
     /// </summary>
-    public sealed record PairSceneState(bool IsOpen, int SceneNumber, int OpenedAtStepIndex, int BeatsInScene);
+    public sealed record PairSceneState(
+        bool IsOpen,
+        int SceneNumber,
+        int OpenedAtStepIndex,
+        int BeatsInScene,
+        int ActBeatsInScene = 0);
 
     /// <summary>The pair's scene state at <paramref name="headStepIndex"/> (the last committed step), from the facts.</summary>
     public static PairSceneState PairState(
@@ -178,6 +196,7 @@ public static class SceneBoundary
         // The scene NUMBER is the global open count (the boundary's identity), not this pair's local ordinal.
         var isOpen = opens > closes;
         var beats = 0;
+        var actBeats = 0;
         var openScene = totalOpens;
         var openedAtStep = 0;
         if (isOpen && openedAt > 0)
@@ -188,11 +207,29 @@ public static class SceneBoundary
                 beats = 1;
             }
 
+            // D-245: the encounter's act budget counts the pair's intimacy-step beats, not every committed beat. A world
+            // frame or an observer beat in the same scene must not spend the act budget (session 2f921cd8 steps 7-8: the
+            // last-guest frame used the second act beat and the observer watch took the beat the pair's act had lost).
+            // 2026-12-13: count DISTINCT ACT-PRODUCING STEPS, not every rung fact in the step. One planned act can carry
+            // an authored engine rung and (before extraction filtering) a prose-read rival; that must not spend two budget
+            // units (session 093d0854 and 52e13422). The selector's ActsLandedInKind uses the same unit.
+            var actSteps = new HashSet<int>();
+            foreach (var fact in facts)
+            {
+                if (string.Equals(fact.FactTypeId, IntimacyStepFactType, StringComparison.Ordinal)
+                    && fact.StepIndex >= openedAt
+                    && Covers(fact, a, b))
+                {
+                    actSteps.Add(fact.StepIndex);
+                }
+            }
+
+            actBeats = actSteps.Count;
             openScene = scene;
             openedAtStep = openedAt;
         }
 
-        return new PairSceneState(isOpen, openScene, openedAtStep, beats);
+        return new PairSceneState(isOpen, openScene, openedAtStep, beats, actBeats);
     }
 
     /// <summary>The fact types stamped with the scene in force when they commit.</summary>
@@ -456,7 +493,7 @@ public static class SceneBoundary
                 continue;
             }
 
-            var reason = CloseReason(pair, request);
+            var reason = CloseReason(pair, request, openedThisStep.Contains(pair.Key));
             if (reason is null)
             {
                 continue;
@@ -563,6 +600,48 @@ public static class SceneBoundary
         return false;
     }
 
+    /// <summary>
+    /// The pair's OWN fact: the fact must name BOTH of the pair. A refusal naming only one of the pair — the husband's
+    /// falls-flat watch refusal (`{a: husband, b: wife}`) — does not close the pair's scene (harness iteration 10,
+    /// session eb550c83 beat 8). See <see cref="CloseReason"/>.
+    /// </summary>
+    private static bool PairNames(IReadOnlyList<Fact> facts, string factTypeId, PairScene pair)
+    {
+        foreach (var fact in facts)
+        {
+            if (!string.Equals(fact.FactTypeId, factTypeId, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (Names(fact, pair.A) && Names(fact, pair.B))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool PairNamesTerminalFinish(IReadOnlyList<Fact> facts, PairScene pair)
+    {
+        foreach (var fact in facts)
+        {
+            if (!string.Equals(fact.FactTypeId, FinishFactType, StringComparison.Ordinal)
+                || FinishTerminal.IsInAct(fact))
+            {
+                continue;
+            }
+
+            if (Names(fact, pair.A) && Names(fact, pair.B))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private static bool NearDiscoverySeenAny(IReadOnlyList<Fact> facts, IReadOnlyList<string> participants)
     {
         foreach (var fact in facts)
@@ -598,11 +677,24 @@ public static class SceneBoundary
         return false;
     }
 
-    private static string? CloseReason(PairScene pair, SceneBoundaryRequest request)
+    private static string? CloseReason(PairScene pair, SceneBoundaryRequest request, bool openedThisStep)
     {
         if (!Together(request.Locations, pair.A, pair.B))
         {
             return SeparationReason;
+        }
+
+        // A FINISH ENDS THE ENCOUNTER (2026-12-07, D-122 change 5 and session c645aadc): the finish IS the encounter's
+        // satiety. The scenario's authored predicate has to name each finish act family to fire, and the Party's names
+        // only manual/oral, so a grinding/facial finish left the scene OPEN while the same finish closed the ladder
+        // (`ladder:closed-by-finish`) — the state was acts-shut/scene-open, the return family could not restructure, and
+        // the night re-slipped inside its own encounter. The finish fact is the event, whatever its act family, so a
+        // finish that lands in an ALREADY OPEN pair scene closes it here. A finish that OPENED the scene this step keeps
+        // it open: the open is the finish's own scene (S1b's finish-opens rule), and the pair-scoped open/close count
+        // guard must stay idempotent on a retry. The authored satiety predicate still closes its own cases below.
+        if (!openedThisStep && PairNamesTerminalFinish(request.StepFacts, pair))
+        {
+            return SatietyReason;
         }
 
         if (request.EndsEncounter)
@@ -617,8 +709,12 @@ public static class SceneBoundary
         // locked until a non-ladder fling beat happened to write a rung and bump the number. The refusal now closes the
         // encounter in the same step, which is also what the reader sees ("she stopped him; that was the end of it") and
         // what lets the next act open the next scene.
-        if (AnyNamesPair(request.StepFacts, BoundaryAssertedFactType, pair)
-            || AnyNamesPair(request.StepFacts, AdvanceRefusedFactType, pair))
+        // PAIR-SCOPED (2026-12-07, harness iteration 10, session eb550c83 beat 8): the refusal must name BOTH the pair.
+        // The either-name test let the husband's falls-flat watch refusal (`{a: husband, b: wife}`) close the
+        // wife/other scene — the husband is not a participant of the encounter, and the act chain stopped at the
+        // bare-skin. A discovery keeps the either-name rule below (a sighting by anyone ends the scene).
+        if (PairNames(request.StepFacts, BoundaryAssertedFactType, pair)
+            || PairNames(request.StepFacts, AdvanceRefusedFactType, pair))
         {
             return DeclaredReason;
         }
@@ -634,6 +730,15 @@ public static class SceneBoundary
         // records no evidence at all — leaves the pair free to carry on with the risk raised (path vii), which is the
         // operator's "nearly caught and concealed, continuing with risk raised".
         if (AnyNamesPair(request.StepFacts, NearDiscoveryFactType, pair) && NearDiscoverySeen(request.StepFacts, pair))
+        {
+            return InterruptionReason;
+        }
+
+        // D-242 (2026-12-08, operator's facade brainstorm): THE ROOM CAN END IT. A character who moves into the beat's
+        // place and takes a vantage with a CLEAR sightline to the pair's cover has seen them - the D-239 sightline is
+        // the sighting, so the scene closes as an interruption. A partial sightline only raises the risk; a blocked one
+        // is nothing. This is the room's own cause for the operator's "someone approaches the bar/the fire/the fridge".
+        if (RoomInterruption(pair, request))
         {
             return InterruptionReason;
         }
@@ -716,6 +821,121 @@ public static class SceneBoundary
 
         return false;
     }
+
+    /// <summary>
+    /// D-242: does a character this step move into the beat's place and take a vantage from which the room's own graph
+    /// gives a CLEAR sightline to the pair's cover? The pair's cover is the <c>cover</c> fact naming them (the zone by
+    /// its kind, else the room's best facade zone from the husband's vantage); the approacher is any non-pair move into
+    /// the scene place, resolved to a vantage by their authored role (a guest/host reads as <c>guests</c>). A partial
+    /// line is the risk, not an ending; a blocked line is nothing. Fixtures without a place or roles are a no-op.
+    /// </summary>
+    private static bool RoomInterruption(PairScene pair, SceneBoundaryRequest request)
+    {
+        if (request.ScenePlace is not { } place
+            || request.AgentRoles is null
+            || !RoomGraph.IsComplete(place))
+        {
+            return false;
+        }
+
+        var cover = CoverFact(pair, request);
+        if (cover is null)
+        {
+            return false;
+        }
+
+        var zone = PairCoverZone(place, cover);
+        if (zone is null)
+        {
+            return false;
+        }
+
+        foreach (var move in request.Moves)
+        {
+            if (!string.Equals(move.LocationId, request.SceneLocationId, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (string.Equals(move.AgentId, pair.A, StringComparison.Ordinal)
+                || string.Equals(move.AgentId, pair.B, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (!request.AgentRoles.TryGetValue(move.AgentId, out var role))
+            {
+                continue;
+            }
+
+            foreach (var vantage in RoomGraph.VantagesOf(place, VantageRole(role)))
+            {
+                if (RoomGraph.Between(place, vantage.Id, zone.Id) is { State: "clear" })
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static Fact? CoverFact(PairScene pair, SceneBoundaryRequest request)
+    {
+        for (var i = request.StepFacts.Count - 1; i >= 0; i--)
+        {
+            var fact = request.StepFacts[i];
+            if (string.Equals(fact.FactTypeId, "cover", StringComparison.Ordinal) && CoversPair(fact, pair))
+            {
+                return fact;
+            }
+        }
+
+        for (var i = request.StateFacts.Count - 1; i >= 0; i--)
+        {
+            var fact = request.StateFacts[i];
+            if (string.Equals(fact.FactTypeId, "cover", StringComparison.Ordinal) && CoversPair(fact, pair))
+            {
+                return fact;
+            }
+        }
+
+        return null;
+    }
+
+    private static bool CoversPair(Fact fact, PairScene pair)
+        => fact.Args.TryGetValue("a", out var a)
+            && fact.Args.TryGetValue("b", out var b)
+            && a is string first
+            && b is string second
+            && ((string.Equals(first, pair.A, StringComparison.Ordinal)
+                    && string.Equals(second, pair.B, StringComparison.Ordinal))
+                || (string.Equals(first, pair.B, StringComparison.Ordinal)
+                    && string.Equals(second, pair.A, StringComparison.Ordinal)));
+
+    private static CoverZone? PairCoverZone(LocationDefinition place, Fact cover)
+    {
+        if (cover.Args.TryGetValue("kind", out var kindValue)
+            && kindValue is string kind
+            && !string.IsNullOrWhiteSpace(kind))
+        {
+            foreach (var zone in place.CoverZones ?? [])
+            {
+                if (string.Equals(zone.Kind, kind, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(zone.Id, kind, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(zone.Label, kind, StringComparison.OrdinalIgnoreCase))
+                {
+                    return zone;
+                }
+            }
+        }
+
+        var best = RoomGraph.ReadFacade(place, DramaRoles.Husband, "warm-up");
+        return best is null ? null : RoomGraph.Zone(place, best.ZoneId);
+    }
+
+    private static string VantageRole(string role)
+        => role is "guest" or "host" ? "guests" : role;
 
     private static bool AnyNamesPair(IReadOnlyList<Fact> facts, string factTypeId, PairScene pair)
     {

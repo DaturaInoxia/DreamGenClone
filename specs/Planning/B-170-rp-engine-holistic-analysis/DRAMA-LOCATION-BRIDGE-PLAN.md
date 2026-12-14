@@ -628,6 +628,17 @@ the section 1 implementation:
   (`PayloadSchemaValidator.ValidatePlaceAffordanceSet`). Sub-rooms (descendants of a linked node) project exactly like
   directly linked places - the S2-19 authored-place gate is gone, so authoring a place once in Location Studio is the
   only step (the editing workflow in section 1 is true again, verbatim).
+- **D-239 (2026-12-08): the room graph rides on the same row.** `SceneAssets.DramaCoverJson`,
+  `DramaVantagesJson`, `DramaSightlinesJson` (cover zones, vantages, sightlines; all three or none) are projected into
+  `LocationDefinition.CoverZones`/`Vantages`/`Sightlines` by the same projection and validated by the shared
+  `PayloadSchemaValidator.ValidateRoomGraph`. The Party's 12 assets are authored in
+  `content/drama/room-graph/party.json` and applied by `dotnet run --project DreamGenClone.DbQuery -- drama-room-graph`
+  (idempotent, backup first); the per-room pack is `COVER-SIGHTLINE-PARTY-DESIGN.md`.
+- **D-263 (2026-12-08): the encounter risk rides on the same row.** `SceneAssets.DramaEncounterRisk` (0..100) +
+  `DramaRiskNote` are projected into `LocationDefinition.EncounterRisk`/`RiskNote` and REQUIRED for a private-enough place
+  (privacy >= 67; a missing one is a named `DRAMA-CFG-002`). The private relocation ranks by `privacy - effectiveRisk`
+  (husband distance, traffic, discretion, quiet house, the pair's tolerance), not by the old owner bonus. The data is in
+  `content/drama/location-risk/party.json` and `campground.json`, applied by `drama-encounter-risk`.
 - **The pack's locations[] is drama-only only.** The Party and the Campground author no drama-only places, so both
   ScenarioSetup payloads carry `"locations": []`. The arena and start-presence place checks moved to the projection
   (V-013's place half, `BuildActivities`' check, `BuildPresence`'s membership), which is the only code that sees the

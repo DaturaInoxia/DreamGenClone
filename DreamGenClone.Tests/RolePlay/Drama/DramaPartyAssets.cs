@@ -114,7 +114,8 @@ internal static class DramaPartyAssets
             surfaces: ["wall", "floor"], undress: "none", facilities: [], sound: "carries", walkIn: true, opportunity: "brief", owner: "shared", privacy: 10),
         Node(HotTubNode, "Hot Tub Deck", parent: GardenNode, dramaId: "hot-tub", legacyId: null, sort: 0,
             narrative: "Sunken into the decking, steam in slow ropes.",
-            surfaces: ["water", "ledge", "floor"], undress: "partial", facilities: ["water"], sound: "carries", walkIn: false, opportunity: "some", owner: "shared", privacy: 85),
+            surfaces: ["water", "ledge", "floor"], undress: "partial", facilities: ["water"], sound: "carries", walkIn: false, opportunity: "some", owner: "shared", privacy: 85,
+            garments: "Swimwear"),
         Node(BunkieOneNode, "Bunkie One", parent: BunkiesNode, dramaId: "bunkie-one", legacyId: null, sort: 0,
             narrative: "The first cabin: a bed, a lock, thin walls.",
             surfaces: ["bed", "floor", "wall", "bench"], undress: "full", facilities: ["lock"], sound: "muffled", walkIn: true, opportunity: "long", owner: "none", privacy: 90),
@@ -126,14 +127,31 @@ internal static class DramaPartyAssets
             surfaces: ["bed", "floor", "wall", "bench"], undress: "full", facilities: ["lock"], sound: "muffled", walkIn: true, opportunity: "long", owner: "none", privacy: 90),
     ];
 
+    /// <summary>D-240: the encounter risks the dev DB carries for the Party's places (see content/drama/location-risk).</summary>
+    private static readonly IReadOnlyDictionary<string, int> EncounterRisks =
+        new Dictionary<string, int>(StringComparer.Ordinal)
+        {
+            ["living-room"] = 5,
+            ["kitchen"] = 5,
+            ["game-room"] = 10,
+            ["garden"] = 40,
+            ["hot-tub"] = 35,
+            ["bunkies"] = 90,
+            ["bunkie-one"] = 85,
+            ["bunkie-two"] = 80,
+            ["bunkie-three"] = 75,
+            ["den"] = 20,
+            ["guest-room"] = 95,
+            ["hallway"] = 10,
+        };
+
     private static SceneAsset Node(
         string id,
         string name,
         string? parent,
         string dramaId,
         string? legacyId,
-        int sort,
-        string narrative,
+        int sort,        string narrative,
         string[] surfaces,
         string undress,
         string[] facilities,
@@ -141,7 +159,8 @@ internal static class DramaPartyAssets
         bool walkIn,
         string opportunity,
         string owner,
-        int privacy) => new()
+        int privacy,
+        string? garments = null) => new()
     {
         Id = id,
         Name = name,
@@ -159,6 +178,10 @@ internal static class DramaPartyAssets
         DramaWalkIn = walkIn,
         DramaOpportunity = opportunity,
         DramaOwnerRole = owner,
+        DramaGarmentHints = garments,
+        // D-240 (2026-12-08): the fixture mirrors the dev DB, which now authors the encounter risk for every place.
+        DramaEncounterRisk = EncounterRisks[dramaId],
+        DramaRiskNote = "fixture:" + dramaId,
         LocationNodeKind = parent is null ? LocationNodeKind.Location : LocationNodeKind.SubSpace,
         NarrativeDescription = narrative,
         SortOrder = sort,

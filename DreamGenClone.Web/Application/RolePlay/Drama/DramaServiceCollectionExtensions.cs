@@ -55,6 +55,11 @@ public static class DramaServiceCollectionExtensions
         services.AddScoped<LegacySceneImageNarrativeContext>();
         services.AddScoped<DramaSceneImageNarrativeContext>();
         services.AddScoped<ISceneImageNarrativeContext, SceneImageNarrativeContext>();
+        // D-135 (2026-11-30): the wardrobe port the scene-image beat analysis reads (Drama folds the journal; legacy
+        // reports not-tracked), routed by the session's engine kind.
+        services.AddScoped<LegacySceneImageWardrobeContext>();
+        services.AddScoped<DramaSceneImageWardrobeContext>();
+        services.AddScoped<ISceneImageWardrobeContext, SceneImageWardrobeContext>();
 
         // Render, close, verifier, and extraction clients (T-S2-36..38) and the render + verify + repair loop (T-S2-37).
         services.AddScoped<IDramaRenderClient, DramaRenderClient>();

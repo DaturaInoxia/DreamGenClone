@@ -1,8 +1,11 @@
 using DreamGenClone.Domain.RolePlay.Drama;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
 using DreamGenClone.Domain.RolePlay.Drama.Rendering;
 using DreamGenClone.Domain.RolePlay.Drama.State;
+using DreamGenClone.Infrastructure.RolePlay.Drama.Catalog;
+using DreamGenClone.Tests.Architecture;
 using DreamGenClone.Tests.RolePlay.Drama;
 using DreamGenClone.Web.Application.RolePlay.Drama.Prompts;
 using ChannelFormat = DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads.ChannelFormat;
@@ -15,6 +18,101 @@ namespace DreamGenClone.Tests.RolePlay.Drama.Prompts;
 /// </summary>
 public sealed class DramaScenePromptBuilderTests
 {
+    /// <summary>
+    /// THE PHYSICAL ORDER IS PART OF THE PROMPT (2026-12-04, operator: "the order in the prompt is important ... where the
+    /// sections are physically located"). The documented layout pins this sequence; a refactor cannot silently reshuffle it.
+    /// </summary>
+    /// <summary>
+    /// D-171 (2026-12-04): the present characters' appearance/observable body renders in its own CHARACTERS block, between
+    /// PRESENT and STATE RIGHT NOW, so the scene prose can say what Dean looks like and what Becky's body is.
+    /// </summary>
+    /// <summary>
+    /// D-174 (2026-12-04, operator: "how many should we include 5?"): the last 5 beats before the previous scene render in
+    /// an INTERACTION HISTORY section after SCENE MEMORY and before the place/cast, so the finish/act has the escalation.
+    /// </summary>
+    [Fact]
+    public void TheInteractionHistory_RendersAfterTheSceneMemory()
+    {
+        var prompt = DramaScenePromptBuilder.Build(Request(DramaFixtures.Setup()) with
+        {
+            Memory = new SceneMemory("The previous scene's prose.", null),
+            InteractionHistory = "[beat 1] He leaned in.\n\n[beat 2] She did not pull away.",
+        });
+
+        var headings = prompt.Sections.Select(section => section.Heading).ToList();
+        Assert.True(headings.IndexOf("INTERACTION HISTORY") > headings.IndexOf("SCENE MEMORY"));
+        Assert.True(headings.IndexOf("INTERACTION HISTORY") < headings.IndexOf("PLACE"));
+        Assert.Contains("[beat 1] He leaned in.", Section(prompt, "INTERACTION HISTORY"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheCharacterDescriptions_RenderInACharactersBlock_BetweenPresentAndState()
+    {
+        var prompt = DramaScenePromptBuilder.Build(Request(DramaFixtures.Setup()) with
+        {
+            CharacterDescriptions = new SortedDictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["dean"] = "Dean (other): " + DeanDescription(),
+            },
+        });
+
+        var headings = prompt.Sections.Select(section => section.Heading).ToList();
+        var index = headings.IndexOf("CHARACTERS");
+        Assert.True(index > headings.IndexOf("PRESENT"));
+        var state = headings.IndexOf("STATE RIGHT NOW");
+        if (state >= 0)
+        {
+            Assert.True(index < state);
+        }
+
+        var characters = Section(prompt, "CHARACTERS");
+        Assert.Contains("6'1", characters, StringComparison.Ordinal);
+        Assert.Contains("brown", characters, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("green", characters, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("a long, thick cock", characters, StringComparison.Ordinal);
+    }
+
+    /// <summary>Dean's pinned definition, composed by the same helper the orchestrator uses.</summary>
+    private static string DeanDescription()
+    {
+        var path = Path.Combine(
+            TestRepositoryRoot.Find(), "content", "drama", "CharacterDefinition", "char.campground-dean.md");
+        var entry = ContentPackFormat.ReadEntry(File.ReadAllText(path));
+        var definition = Assert.IsType<CharacterDefinition>(
+            PayloadSchemaValidator.Validate(entry.Kind, entry.EntryId, entry.PayloadJson));
+        return CharacterDescriptionBuilder.Text(definition);
+    }
+
+    [Fact]
+    public void TheScenePromptSections_AreInTheDocumentedOrder()
+    {
+        var prompt = DramaScenePromptBuilder.Build(Request(DramaFixtures.Setup()));
+
+        // The documented order; a fixture omits the conditional sections (the frame, the mood/band/wardrobe
+        // blocks), so assert the RELATIVE order of whatever is present rather than an exact list.
+        var documented = new[]
+        {
+            "SCENE",
+            "SETTING AND TIME",
+            "SCENE FRAME",
+            "SCENE MEMORY",
+            "INTERACTION HISTORY",
+            "PLACE",
+            "PRESENT",
+            "CHARACTERS",
+            "STATE RIGHT NOW",
+            "STATE IN WORDS",
+            "WHAT EVERYONE IS WEARING",
+            "CONTRACT",
+            "STYLE",
+            "OUTPUT FORMAT",
+        };
+        var present = prompt.Sections.Select(section => section.Heading).ToList();
+        Assert.Equal(
+            present.OrderBy(heading => Array.IndexOf(documented, heading)).ToList(),
+            present);
+    }
+
     [Fact]
     public void Build_EmitsOnlyThePublicChannelAndCarriesThePlacesOwnDescription()
     {
@@ -135,9 +233,26 @@ public sealed class DramaScenePromptBuilderTests
     /// line of dialogue must name its speaker in the sentence itself.
     /// </summary>
     [Fact]
-    public void Build_RequiresSpeakerAttributionAndAPresenceEstablishingOpeningClause()
+    public void Build_AStopBeforeSpeech_OverridesTheGenericDialogueRules()
     {
-        var prompt = DramaScenePromptBuilder.Build(Request(DramaFixtures.Setup()));
+        var contract = Contract("becky") with
+        {
+            MustInclude = ["The act: looking too long. Stop at: before either of them speaks."],
+        };
+        var prompt = DramaScenePromptBuilder.Build(Request(DramaFixtures.Setup()) with { Contract = contract });
+
+        var scene = Section(prompt, "SCENE");
+        Assert.Contains("BEFORE anyone speaks", scene, StringComparison.Ordinal);
+        Assert.DoesNotContain("who speaks and what is said back", scene, StringComparison.Ordinal);
+        Assert.Contains("no dialogue, no quoted words", scene, StringComparison.Ordinal);
+        Assert.Contains("no dialogue is required or wanted", Section(prompt, "STYLE"), StringComparison.Ordinal);
+        Assert.Contains("do not write any dialogue or quoted words", Section(prompt, "CONTRACT"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Build_RequiresSpeakerAttributionAndAContinuationOpeningClause()
+    {
+        var prompt = DramaScenePromptBuilder.Build(Request(DramaFixtures.Setup(), continueFromPreviousPage: true));
         var scene = Section(prompt, "SCENE");
 
         Assert.Contains(
@@ -146,11 +261,10 @@ public sealed class DramaScenePromptBuilderTests
             StringComparison.Ordinal);
         Assert.Contains("never a bare quoted line", scene, StringComparison.Ordinal);
         Assert.Contains("A reader must never have to infer who spoke", scene, StringComparison.Ordinal);
-        Assert.Contains(
-            "Open the scene by establishing, in one clause, who is present and where they are",
-            scene,
-            StringComparison.Ordinal);
-        Assert.Contains("One clause, not a paragraph of setting", scene, StringComparison.Ordinal);
+        // D-231 (2026-12-08, session ad34b608): the opening CONTINUES the previous page; it does not re-establish the
+        // room/position/clothes. The old "open by establishing" rule was the hard-cut the operator rejected.
+        Assert.Contains("CONTINUE FROM THE LAST SENTENCE", scene, StringComparison.Ordinal);
+        Assert.Contains("Do not re-establish the room, the people, the position or the clothes", scene, StringComparison.Ordinal);
 
         // The requirement is restated in the STYLE lines where the voice and heat rules live, so the model does not have
         // to remember the system block.
@@ -160,7 +274,7 @@ public sealed class DramaScenePromptBuilderTests
             style,
             StringComparison.Ordinal);
         Assert.Contains(
-            "Open the scene by establishing, in one clause, who is present and where they are",
+            "Continue from the previous page's last sentence",
             style,
             StringComparison.Ordinal);
 
@@ -171,9 +285,32 @@ public sealed class DramaScenePromptBuilderTests
             contract,
             StringComparison.Ordinal);
         Assert.Contains(
-            "the scene opens by establishing, in one clause, who is present and where they are",
+            "the scene opens by continuing the previous page's last sentence",
             contract,
             StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// D-231 (2026-12-08, operator): the continuation opening is ONLY for the encounter's sex acts. Every other beat - the
+    /// world, the social, the display, the flirt - keeps the establishing opening, where a cold open is the right shape.
+    /// </summary>
+    [Fact]
+    public void Build_ABeatThatIsNotAnEncounterAct_OpensByEstablishing()
+    {
+        var prompt = DramaScenePromptBuilder.Build(Request(DramaFixtures.Setup()));
+
+        var scene = Section(prompt, "SCENE");
+        Assert.Contains(
+            "Open the scene by establishing, in one clause, who is present and where they are",
+            scene,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("CONTINUE FROM THE LAST SENTENCE", scene, StringComparison.Ordinal);
+
+        var style = Section(prompt, "STYLE");
+        Assert.Contains("Open the scene by establishing", style, StringComparison.Ordinal);
+
+        var contract = Section(prompt, "CONTRACT");
+        Assert.Contains("the scene opens by establishing", contract, StringComparison.Ordinal);
     }
 
     private static readonly string[] Goals =
@@ -228,7 +365,7 @@ public sealed class DramaScenePromptBuilderTests
     }
 
     [Fact]
-    public void Build_WithSceneMemory_CarriesThePreviousSceneAndCloseUnderTheContinuityHeading()
+    public void Build_WithSceneMemory_CarriesThePreviousSceneAndSummaryUnderTheContinuityHeading()
     {
         var prompt = DramaScenePromptBuilder.Build(Request(DramaFixtures.Setup()) with
         {
@@ -237,7 +374,7 @@ public sealed class DramaScenePromptBuilderTests
 
         var memory = MemorySection(prompt);
         Assert.Contains("The door clicked shut and the party dropped to a hum.", memory.Body, StringComparison.Ordinal);
-        Assert.Contains("Then it closed: She stayed by the window.", memory.Body, StringComparison.Ordinal);
+        Assert.Contains("In summary: She stayed by the window.", memory.Body, StringComparison.Ordinal);
         Assert.DoesNotContain(DramaScenePromptBuilder.SceneMemoryHeading, Section(prompt, "SCENE"), StringComparison.Ordinal);
     }
 
@@ -254,7 +391,7 @@ public sealed class DramaScenePromptBuilderTests
         var memory = MemorySection(prompt);
         Assert.Equal(DramaPromptSection.History, memory.Section);
         Assert.Contains("the end of the previous scene", memory.Body, StringComparison.Ordinal);
-        Assert.Contains("Then it closed: She stayed by the window.", memory.Body, StringComparison.Ordinal);
+        Assert.Contains("In summary: She stayed by the window.", memory.Body, StringComparison.Ordinal);
         Assert.True(memory.Body.Length <= 8000, $"memory body was {memory.Body.Length} characters.");
         Assert.DoesNotContain(DramaScenePromptBuilder.SceneMemoryHeading, Section(prompt, "SCENE"), StringComparison.Ordinal);
 
@@ -303,13 +440,115 @@ public sealed class DramaScenePromptBuilderTests
         Assert.DoesNotContain(prompt.Sections, section => section.Section == DramaPromptSection.History);
     }
 
+    /// <summary>
+    /// D-169 (2026-12-04): the writer prompt carries the band lexicon for each rendering position's agent, under its own
+    /// heading and beside STATE RIGHT NOW, because the numbers alone are inert to the prose model. The words the composer
+    /// supplies are printed verbatim; a dimension the agent does not have is simply not in its line.
+    /// </summary>
+    [Fact]
+    public void Build_RendersTheStateInWordsBlock_ForThePositionsAgent()
+    {
+        var prompt = DramaScenePromptBuilder.Build(Request(DramaFixtures.Setup()) with
+        {
+            DimensionBandNotes = new SortedDictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["becky"] = "Becky: need.climax=about to break; disposition.boundaryFirmness=no boundary left",
+            },
+        });
+
+        var section = Section(prompt, DramaScenePromptBuilder.StateInWordsHeading);
+        Assert.Contains(DramaScenePromptBuilder.DimensionBandPurpose, section, StringComparison.Ordinal);
+        Assert.Contains("Becky: need.climax=about to break", section, StringComparison.Ordinal);
+        Assert.Contains("disposition.boundaryFirmness=no boundary left", section, StringComparison.Ordinal);
+        Assert.DoesNotContain("need.sexual", section, StringComparison.Ordinal);
+        Assert.DoesNotContain(section, character => char.IsDigit(character));
+    }
+
+    /// <summary>
+    /// A caller with no lexicon (a fixture pack, a preview) gets no block: the section is absent, never invented and never
+    /// an empty heading. This is what keeps the block's absence honest rather than a fallback.
+    /// </summary>
+    [Fact]
+    public void Build_WithNoDimensionBandNotes_AddsNoStateInWordsBlock()
+    {
+        var prompt = DramaScenePromptBuilder.Build(Request(DramaFixtures.Setup()));
+
+        Assert.DoesNotContain(
+            prompt.Sections,
+            section => string.Equals(section.Heading, DramaScenePromptBuilder.StateInWordsHeading, StringComparison.Ordinal));
+        Assert.DoesNotContain(DramaScenePromptBuilder.StateInWordsHeading, prompt.Text, StringComparison.Ordinal);
+    }
+
     private static PromptSection MemorySection(ScenePrompt prompt)
         => prompt.Sections.Single(section => section.Section == DramaPromptSection.History);
+
+    /// <summary>
+    /// D-239 (2026-12-08): a place that authors a room graph prints it in the PLACE block, in the writer's language, so
+    /// the prose can stage the plausible facade instead of inventing the furniture. A place with no graph prints nothing
+    /// extra (the pre-existing scenes are unchanged).
+    /// </summary>
+    [Fact]
+    public void ThePlaceBlockCarriesTheRoomGraph_WhenThePlaceAuthorsOne()
+    {
+        var setup = DramaFixtures.Setup();
+        var living = setup.Locations.Single(location => location.Id == DramaFixtures.LivingRoom);
+        var withGraph = setup with
+        {
+            Locations = setup.Locations
+                .Select(location => location.Id == living.Id
+                    ? living with
+                    {
+                        CoverZones =
+                        [
+                            new CoverZone(
+                                "living-room.dining-table",
+                                "the long dining table",
+                                "table",
+                                "waist",
+                                "opaque",
+                                "fixed",
+                                ["lap", "lower-body"],
+                                "along the front wall"),
+                        ],
+                        Vantages =
+                        [
+                            new Vantage(
+                                "living-room.hearth-couch",
+                                "the long couch at the hearth",
+                                "seat",
+                                "seated",
+                                ["husband"],
+                                "the fire and the open floor",
+                                "the west side of the room"),
+                        ],
+                        Sightlines =
+                        [
+                            new Sightline(
+                                "living-room.hearth-couch->dining-table",
+                                "living-room.hearth-couch",
+                                "living-room.dining-table",
+                                ["living-room.dining-table"],
+                                "partial",
+                                "faces and hands above the table; the lap hidden",
+                                "Seated eye about four feet."),
+                        ],
+                    }
+                    : location)
+                .ToList(),
+        };
+
+        var place = Section(DramaScenePromptBuilder.Build(Request(withGraph)), "PLACE");
+
+        Assert.Contains("THE ROOM FROM HERE", place, StringComparison.Ordinal);
+        Assert.Contains("Cover: the long dining table", place, StringComparison.Ordinal);
+        Assert.Contains("the long couch at the hearth", place, StringComparison.Ordinal);
+        Assert.Contains("faces and hands above the table", place, StringComparison.Ordinal);
+    }
 
     private static string Section(ScenePrompt prompt, string heading)
         => prompt.Sections.Single(section => string.Equals(section.Heading, heading, StringComparison.Ordinal)).Body;
 
-    private static ScenePromptRequest Request(ScenarioSetup setup)
+    private static ScenePromptRequest Request(ScenarioSetup setup, bool continueFromPreviousPage = false)
         => new(
             Contract("becky"),
             setup,
@@ -321,7 +560,37 @@ public sealed class DramaScenePromptBuilderTests
             Rung(),
             null,
             DramaFixtures.Timeframe(),
-            300);
+            300,
+            ContinueFromPreviousPage: continueFromPreviousPage);
+
+    [Fact]
+    public void TheSceneWardrobe_PrintsTheGarmentsAuthoredDescription()
+    {
+        // D-348 (2026-12-13, session ce96016a step 1): the page said "the evening dress was a deep green" while the
+        // wardrobe recorded a semi-formal BLACK dress - the position prompt printed the description and the scene prompt
+        // withheld it, so the writer had no colour and invented one, and the check failed it for the invention.
+        var prompt = DramaScenePromptBuilder.Build(Request(DramaFixtures.Setup()) with
+        {
+            Wardrobe = new SortedDictionary<string, IReadOnlyList<WornGarment>>(StringComparer.Ordinal)
+            {
+                ["becky"] =
+                [
+                    new WornGarment(
+                        "becky",
+                        "dress",
+                        "Evening Dress",
+                        null,
+                        GarmentWearState.Worn,
+                        null,
+                        1,
+                        null,
+                        "a semi-formal black dress"),
+                ],
+            },
+        });
+
+        Assert.Contains("a semi-formal black dress", Section(prompt, "WHAT EVERYONE IS WEARING"), StringComparison.Ordinal);
+    }
 
     /// <summary>The shared fixture with the authored plot orientation the scenario row now carries.</summary>
     private static ScenarioSetup Setup(IReadOnlyList<string> goals, IReadOnlyList<string> conflicts)
@@ -358,7 +627,7 @@ public sealed class DramaScenePromptBuilderTests
             new ChannelFormat("public", "covert", "private"),
             [new ModelSeed("DramaRender", 0.7m, 0.9m, 2048, "none")],
             new AutoPlay(10),
-            new SessionDefaults(0.5m, 1m, 1, 5, GenesisMode.Review));
+            new SessionDefaults(0.5m, 1m, 1, 5, GenesisMode.Review), Commitments: CommitmentFixtures.Settings);
 
     /// <summary>
     /// The operator's acceptance criterion: at a high rung the WRITER must be told to be explicit. The seeded

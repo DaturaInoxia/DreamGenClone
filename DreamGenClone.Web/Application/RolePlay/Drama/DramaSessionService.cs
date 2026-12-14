@@ -55,10 +55,11 @@ public sealed class DramaSessionService : IDramaSessionService
         string sessionId,
         DramaGranularity? granularity = null,
         CancellationToken cancellationToken = default)
-        => _steps.PlayStepAsync(DramaStepRequest.Continue(sessionId, granularity), cancellationToken);
+        => _steps.PlayStepAsync(DramaStepRequest.Continue(sessionId, granularity, agentDirected: true), cancellationToken);
 
     public Task<DramaAutoPlayResult> PlayToEndAsync(string sessionId, CancellationToken cancellationToken = default)
-        => _steps.PlayToEndAsync(sessionId, cancellationToken);
+        // D-175: the app's auto-play also runs the director/manager (the step request must set AgentDirected).
+        => _steps.PlayToEndAsync(sessionId, agentDirected: true, cancellationToken);
 
     public Task<DramaStepResult> EndSessionAsync(string sessionId, CancellationToken cancellationToken = default)
         => _steps.EndSessionAsync(sessionId, cancellationToken);

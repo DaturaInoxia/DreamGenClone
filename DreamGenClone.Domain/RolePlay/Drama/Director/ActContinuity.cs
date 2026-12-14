@@ -1,5 +1,6 @@
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Cel;
+using DreamGenClone.Domain.RolePlay.Drama.Journal;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 
 namespace DreamGenClone.Domain.RolePlay.Drama.Director;
@@ -99,6 +100,45 @@ public static class ActContinuity
                 (int)Number(fact, "scene"));
         }
 
+                // D-358 (2026-12-13, session 16ca3505 step 10): an act can land with no act-in-progress fact of its own (the 6a
+        // oral act did, after 2a closed), and then the whole encounter reads as closed: the display/frame exclusions, the
+        // finish promotion and the act budget all key on the open act, so a frame took the next beat. The newest
+        // intimacy-step in the scene is the act in progress when nothing opened it.
+        //
+        // EXCEPT: the fallback must never resurrect an act the scene has already closed. The first loop above returns
+        // null as soon as the newest explicit act-closed supersedes the open. If we then scanned every historical
+        // intimacy-step we would re-create the closed act on the very next beat (session 093d0854 steps 10-11, where the
+        // contract still rendered "The encounter is still open" after scene-close). So the fallback runs only while the
+        // pair's latest scene is open, and only for rung evidence stamped with that open scene.
+        if (open is null && CurrentOpenScene(facts, a, b) is { } openScene)
+        {
+            Fact? newestStep = null;
+            foreach (var fact in facts)
+            {
+                if (!string.Equals(fact.FactTypeId, "intimacy-step", StringComparison.Ordinal)
+                    || !fact.Truth
+                    || !fact.Args.TryGetValue("a", out var first) || first is not string factA
+                    || !fact.Args.TryGetValue("b", out var second) || second is not string factB
+                    || !IsPair(factA, factB, a, b)
+                    || !FactSceneIs(fact, openScene))
+                {
+                    continue;
+                }
+
+                if (newestStep is null || fact.StepIndex >= newestStep.StepIndex)
+                {
+                    newestStep = fact;
+                }
+            }
+
+            if (newestStep is not null
+                && newestStep.Args.TryGetValue("code", out var codeValue)
+                && codeValue is string code
+                && !string.IsNullOrWhiteSpace(code))
+            {
+                open = new OpenAct(a, b, code, "the act in progress", newestStep.StepIndex, openScene);
+            }
+        }
         return open;
     }
 
@@ -253,6 +293,55 @@ public static class ActContinuity
         other = others[0].Value;
         return true;
     }
+
+    /// <summary>
+    /// The pair's currently open scene number, or null when the pair's latest boundary is a close (or it has no scene
+    /// yet). The explicit act fallback is only meaningful inside the scene that is open now; a historical scene's rung
+    /// must not reopen an act after `scene-close`.
+    /// </summary>
+    private static int? CurrentOpenScene(IReadOnlyList<Fact> facts, string a, string b)
+    {
+        int? openScene = null;
+        foreach (var fact in facts)
+        {
+            var isClosed = false;
+            if (string.Equals(fact.FactTypeId, SceneBoundary.OpenFactType, StringComparison.Ordinal))
+            {
+                isClosed = false;
+            }
+            else if (string.Equals(fact.FactTypeId, SceneBoundary.CloseFactType, StringComparison.Ordinal))
+            {
+                isClosed = true;
+            }
+            else
+            {
+                continue;
+            }
+
+            if (!fact.Args.TryGetValue("a", out var first) || first is not string factA
+                || !fact.Args.TryGetValue("b", out var second) || second is not string factB
+                || !IsPair(factA, factB, a, b))
+            {
+                continue;
+            }
+
+            if (isClosed)
+            {
+                openScene = null;
+                continue;
+            }
+
+            if (fact.Args.TryGetValue("scene", out var value) && value is decimal scene)
+            {
+                openScene = (int)scene;
+            }
+        }
+
+        return openScene;
+    }
+
+    private static bool FactSceneIs(Fact fact, int scene)
+        => fact.Args.TryGetValue("scene", out var value) && value is decimal factScene && (int)factScene == scene;
 
     private static bool IsPair(string factA, string factB, string a, string b)
         => (string.Equals(factA, a, StringComparison.Ordinal) && string.Equals(factB, b, StringComparison.Ordinal))

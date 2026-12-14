@@ -62,9 +62,15 @@ public static class KnowledgeFactTypeConverter
             [Agent("a"), Agent("b"), new FactArg("how", FactArgType.Text, false)],
             [new FactInfluence("a", [Believe("suspected")])],
             []),
-        Perception("discovered", "A character learns a specific hidden fact (the affair, a lie, who was where) from "
-            + "evidence, a witness, or being caught. Not learning ordinary news, and not merely suspecting. "
-            + "gravity/band/what record how much of a betrayal he learned about.", BetrayalArguments()),
+        Perception("discovered", "A character learns a specific hidden fact he did not know, named in `what` (the affair, "
+            + "a lie, who was where) from evidence, a witness, or being caught. Not a scene he merely witnessed (the find "
+            + "writes found-out/watched), not ordinary news, and not merely suspecting. gravity/band record how much of a "
+            + "betrayal he learned about.",
+            [
+                new FactArg("gravity", FactArgType.Number, false),
+                new FactArg("band", FactArgType.Text, false),
+                new FactArg("what", FactArgType.Text, true),
+            ]),
         // S4: `hides-knows` is the pack's pretence fact, and every shipped `believe(...)` passed `pretence: ''`, so the
         // field the prompt renders was never populated (AWARENESS-PROFILES-FIT D.8). The pretence is what this fact MEANS,
         // so it is spelled here once instead of being left to each caller.

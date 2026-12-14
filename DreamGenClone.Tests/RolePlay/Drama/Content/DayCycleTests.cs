@@ -281,15 +281,7 @@ public sealed class DayCycleTests
             true,
             null,
             null);
-        var arc = new ArcInstance(
-            "arc-instance-1",
-            "arc.affair",
-            new SortedDictionary<string, string>(StringComparer.Ordinal) { ["wife"] = Wife, ["other"] = Other },
-            0,
-            new SortedDictionary<string, string>(StringComparer.Ordinal) { ["first-flirt"] = "f3:1" },
-            Basin: null);
-
-        var state = DramaFixtures.State(clockMinute: 600, stepIndex: 3, facts: [milestoneFact], arcs: [arc]);
+        var state = DramaFixtures.State(clockMinute: 600, stepIndex: 3, facts: [milestoneFact]);
 
         // Cross four day boundaries, each the real two-commit sequence: the night-closing beat closes the day, and the
         // first beat of the new day opens it. The boundary writes day facts and NOTHING else: no arc update, no fact
@@ -333,9 +325,8 @@ public sealed class DayCycleTests
         Assert.Equal(5, DayCycle.CurrentDay(state));
         Assert.Contains(state.Facts, fact => fact.FactId == "milestone-1");
         Assert.Equal(4, CountType(state.Facts, DayCycle.ClosedFactType));
-        var instance = Assert.Single(state.Arcs);
-        Assert.Equal("f3:1", instance.Milestones["first-flirt"]);
-        Assert.Null(instance.Basin);
+        // ARC REMOVAL (2026-12-04): the day boundary used to leave the committed arc instance untouched; arc instances
+        // are no longer carried on DramaState, so the milestone-preservation assertion above is the surviving proof.
     }
 
     // ── level proof (d): intimacy on day 1 makes day 2 an affair (lovers-before) ─────────────────────────────────
