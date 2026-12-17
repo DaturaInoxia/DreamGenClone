@@ -345,7 +345,9 @@ public static class HeadlessSimulator
             var candidates = ClosingCandidates(config.Storylets, picked);
             // 2026-11-21: the headless run has no environment table, so the window/traffic half of the affair reading is
             // absent; the husband's presence and the owner still rank the places exactly as the real path does.
-            var affairAmbient = AffairPlacement.Ambient(agents, null, null);
+            // D-379 S2b: the husband's visibility comes from the same concealment read the real path passes, so the
+            // headless route scoring cannot disagree with the engine's.
+            var affairAmbient = AffairPlacement.Ambient(agents, null, null, concealment: ConcealmentState.InForce(state));
             // COHESION STAGE 1: the same thread read the real orchestrator performs, from committed facts only.
             var threadState = SceneThread.Read(state.Facts, stepIndex);
             // THE PARTY AS CONCURRENT ARENAS (2026-11-23): the headless run reads the same timetable as the real
@@ -519,7 +521,16 @@ public static class HeadlessSimulator
                 // orchestrator records).
                 Arenas: ArenaSchedule.Read(liveArenas, agents),
                 // TIME-SYSTEM-DESIGN (D-006 Phase A): the beat's time record, in the same shape the live orchestrator writes.
-                Time: new BeatTime(clockEnd - clockStart, advanceBandMin, advanceBandMax, timeSource, null, nightSkip));
+                Time: new BeatTime(clockEnd - clockStart, advanceBandMin, advanceBandMax, timeSource, null, nightSkip),
+                // D-379 S2: the committed route's plan record, the same decision the live orchestrator journals — the
+                // beat's private relocation policy and whether it fired, W6b's act rule included (an act never moves
+                // the pair, so an act's declared policy is never a route). The boundary writes the successor frame from it.
+                RouteRelocation: StoryletRelocations.IsPrivatePolicy(chosen.Storylet.Payload.Relocation)
+                    ? chosen.Storylet.Payload.Relocation
+                    : null,
+                RouteApplied: StoryletRelocations.IsPrivatePolicy(chosen.Storylet.Payload.Relocation)
+                    && relocationApplied
+                    && !StoryletRelocations.IsActThatNeverMoves(chosen.Storylet.Payload));
 
             var commit = StateCommitter.Commit(new CommitInput(
                 state,

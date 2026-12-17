@@ -31,6 +31,19 @@ public sealed class WatcherMemoryTests
     }
 
     [Fact]
+    public void ADisplayWitnessWithoutWatcherPov_IsNotWatchedEncounterMemory()
+    {
+        // D-393: the display witness makes the husband Secret, but no WatcherPov was committed for the encounter.
+        var display = "{\"storyletId\":\"display.kneel\",\"displayWitness\":{\"husbandAgentId\":\"ken\"},"
+            + "\"positions\":[{\"agentId\":\"becky\",\"kind\":\"Scene\"},{\"agentId\":\"ken\",\"kind\":\"Scene\"}]}";
+        Assert.False(DramaStepOrchestrator.WatchedEncounterFor([(display, null)], Ken));
+
+        var watchedFinish = "{\"storyletId\":\"finish.him\",\"positions\":["
+            + "{\"agentId\":\"ken\",\"kind\":\"WatcherPov\"}]}";
+        Assert.True(DramaStepOrchestrator.WatchedEncounterFor([(watchedFinish, null)], Ken));
+    }
+
+    [Fact]
     public void AStepThatDidNotCarryHisPov_IsNotHisMemory()
     {
         var acts = DramaStepOrchestrator.WatchedActsFor(

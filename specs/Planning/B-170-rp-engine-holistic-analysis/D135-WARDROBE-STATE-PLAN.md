@@ -278,6 +278,26 @@ republish is required. `[code/test]`
    creep (no jacket added that the previous step did not wear). Requires the operator (live sessions); tracked as
    `d135-night`.
 
+### 11.7 D-412 — a re-dress replaces the worn outfit (2026-12-16)
+
+Session `beb2e274` step 7 had the wardrobe acknowledgement "everyone present is now dressed for Hot Tub", but its
+worn-garment block still listed the black dress, the Blue Swimsuit and the red lingerie together. `BuildReDressFactsAsync`
+looped only the resolved new outfit and emitted `garment-worn`/`garment-changed`; it never removed an active article
+absent from the new outfit. Before the fix the return's step-15 prompt still carried the dress, the swimsuit and the
+lingerie (`pulled aside`) at once.
+
+`WardrobeReDress.Plan` (Domain/State/Wardrobe) now diffs the folded worn state against the resolved outfit: old active
+articles absent from the outfit are `garment-removed`, same-slot replacements stay `garment-changed`, and an unchanged
+active article still in `Adjusted` is re-worn so its old on-body fit does not survive. `BuildReDressFactsAsync` builds
+its facts from that plan; the scene acknowledgement asks the writer to show what came off and what went on. The
+extraction prompt now spells out that a garment bundled, carried or dropped is off the body and reports it as
+`garment-removed`, and that putting a garment back on is `garment-worn`. No pack and no schema change.
+
+Tests: `WardrobeStateFoldTests.ReDressPlan_*` (three cases) and
+`WardrobeExtractionPromptTests.ExtractionPrompt_TreatsAMovedGarmentAsARemoval_AndAPutBackOnGarmentAsWorn`. The combined
+targeted class run is 73 passed / 1 pre-existing red (`FinishContractDirectnessTests`'s old finish.him phrase). The
+hot-tub replacement is deterministic; the living room authors no garment hint, so the return's removal is still
+extracted and the new session is the acceptance. `[code/test/session beb2e274]`
 
 ## 1. The operator's scope (ruling 2026-11-30, verbatim requirements)
 
@@ -678,3 +698,6 @@ enrichment clothing check, and the D-164 seeder prune fix with both of its regre
 per-branch comments (including the "never a downgrade" rationale) were dropped in the re-apply and have been restored.
 
 **D-373 follow-up (2026-12-14, session 2355abfb steps 11-13):** a real removal quoted with a pronoun (stepped out of the last of it and let it fall; drew them down and off) must not be dropped by the garment-slot gate. The gate grounds the article or the descriptive garment in the reader-visible paragraph containing the span; the garment-removed/garment-adjusted fact types carry the optional descriptive garment; the extraction prompt requires the garment word. The earring paragraph still names no dress and is still rejected. Pack 1.9.127; tests DramaExtractionClientTests 21/21.
+
+**D-382 (2026-12-15, session 1e56d413 step 3, operator):** the recorded wardrobe list is a baseline, not an allow-list. 
+amedNotWorn is retired for the verifier; a new garment the actor introduces (swim trunks at the tub) is recorded as garment-worn from the body even when the character is already wearing it and no dressing is shown. The continuity rule is the recorded state: Removed-shown-worn, the staging stay-on contradiction, and a recorded Worn/Adjusted garment replaced by different clothes with no shown or logical explanation. The D-239 removal filter keeps the replacement claim.

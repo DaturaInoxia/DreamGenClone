@@ -159,6 +159,59 @@ public sealed class FinishContractDirectnessTests
         Assert.Contains(expected, clauses, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void AnInsideFinish_InheritsTheOpenActsStaging_AndAnOffBodyFinishDoesNot()
+    {
+        // D-413 / session beb2e274 step 11: the legs-up act was followed by a finish whose writer silently reset to lap.
+        // The inside landings (Creampie, Inside Her) must continue the open act's position; a landing off her body may
+        // need a reposition and is not forced into the open act's staging.
+        var storylet = Load("finish.him");
+        const string inherited = "on her back, him over her or beside her";
+
+        var inside = ContractBuilder.Build(FinishRequest(storylet, "Creampie", inherited));
+        var insideClauses = string.Join(" | ", inside.Positions[0].Contract.MustInclude);
+        Assert.Contains("Staged: " + inherited + ".", insideClauses, StringComparison.Ordinal);
+        Assert.Contains("Stay in that staging through the finish", insideClauses, StringComparison.Ordinal);
+
+        var offBody = ContractBuilder.Build(FinishRequest(storylet, "On Face", inherited));
+        var offBodyClauses = string.Join(" | ", offBody.Positions[0].Contract.MustInclude);
+        Assert.DoesNotContain("Staged: " + inherited, offBodyClauses, StringComparison.Ordinal);
+        Assert.DoesNotContain("Stay in that staging through the finish", offBodyClauses, StringComparison.Ordinal);
+    }
+
+    private static ContractRequest FinishRequest(
+        StoryletEntry storylet,
+        string moveKey,
+        string? inheritedStaging)
+        => new(
+            storylet,
+            new SortedDictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["wife"] = "becky",
+                ["other"] = "dean",
+            },
+            [],
+            [],
+            new TempoBounds(TempoMode.Scene, new WordRange(200, 400)),
+            "tempo.steady",
+            5,
+            [],
+            new SortedDictionary<string, AgentControl>(StringComparer.Ordinal)
+            {
+                ["becky"] = AgentControl.Engine,
+                ["dean"] = AgentControl.Engine,
+            },
+            Finish: new FinishChoice(
+                new FinishMove(FinishVocabulary.HisListId, moveKey, ["penetrative"], "penetration", 3, false, "him", null, null),
+                "penetrative",
+                "will",
+                "Leads",
+                "Enthusiastic",
+                null,
+                false,
+                false),
+            OpenActStagingHint: inheritedStaging);
+
     private static StoryletEntry Load(string entryId)
     {
         var path = Path.Combine(TestRepositoryRoot.Find(), "content", "drama", "Storylet", entryId + ".md");

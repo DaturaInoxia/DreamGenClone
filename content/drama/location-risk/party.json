@@ -1,4 +1,4 @@
-﻿{
+{
   "scenarioId": "a3f6e87d-a6b0-4161-9888-efec7db35039",
   "scenarioLabel": "The Party",
   "note": "D-263 encounter risk for the wife + other man pair: 0 = completely explainable, 100 = unexplainable. Applied to the Asset Manager rows by 'drama-encounter-risk'.",
@@ -49,36 +49,36 @@
       "assetId": "0418de7f155a4544a9ac65bbbecdb14a",
       "dramaId": "bunkies",
       "label": "Bunkie's - Tiny Cabins on the Property",
-      "encounterRisk": 90,
+      "encounterRisk": 80,
       "riskNote": "unassigned cabins away from the house; nobody has a reason to be in them"
     },
     {
       "assetId": "d4e5f6a7b8c94abb22aabbccddeeff04",
       "dramaId": "bunkie-one",
       "label": "Bunkie One",
-      "encounterRisk": 85,
-      "riskNote": "closest to the house; the walk there is seen"
+      "encounterRisk": 80,
+      "riskNote": "unassigned cabins away from the house; nobody has a reason to be in them"
     },
     {
       "assetId": "e5f6a7b8c9da4bcc33aabbccddeeff05",
       "dramaId": "bunkie-two",
       "label": "Bunkie Two",
       "encounterRisk": 80,
-      "riskNote": "the middle cabin; the walk is shorter from the tree line"
+      "riskNote": "unassigned cabins away from the house; nobody has a reason to be in them"
     },
     {
       "assetId": "f6a7b8c9daeb4cdd44aabbccddeeff06",
       "dramaId": "bunkie-three",
       "label": "Bunkie Three",
-      "encounterRisk": 75,
-      "riskNote": "the far cabin; the dark hides the walk, not the explanation"
+      "encounterRisk": 80,
+      "riskNote": "unassigned cabins away from the house; nobody has a reason to be in them"
     },
     {
       "assetId": "d80dd80e401c477a91dbfcab4f114c04",
       "dramaId": "den",
-      "label": "The Den - Other Man's Overnight Room",
-      "encounterRisk": 20,
-      "riskNote": "his own room; he has a reason to be there and she could be talking to him"
+      "label": "The Den — Lower Floor",
+      "encounterRisk": 35,
+      "riskNote": "the den on the lower floor; the stairs give warning, but the party is loud above and a bang carries up through the floor"
     },
     {
       "assetId": "930bde5e5c3b4674ae5ed60ba1c3e7a6",
@@ -86,6 +86,13 @@
       "label": "Guest Room",
       "encounterRisk": 95,
       "riskNote": "the spare room they are staying in; another man in there is the hardest thing to explain"
+    },
+    {
+      "assetId": "c4a9e2d7b1f64a8e9c3d5f7a1b2e4d6f",
+      "dramaId": "guest-room-two",
+      "label": "Guest Room - Across the Hall",
+      "encounterRisk": 90,
+      "riskNote": "another guest room across the landing from the couple's; the door is thin and the bed carries into the hall"
     }
   ]
 }

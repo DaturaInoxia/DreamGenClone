@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 
 namespace DreamGenClone.Domain.RolePlay.Drama.Verification;
@@ -5,8 +6,10 @@ namespace DreamGenClone.Domain.RolePlay.Drama.Verification;
 /// <summary>
 /// B-170 DATA-MODEL 3.2 <c>VerifierPolicy.perClass</c>: the violation classes. Every violation carries exactly one of
 /// them, so the repair loop's per-class policy lookup is total and DATA-MODEL 8's <c>violations[].class</c> value is
-/// always a policy key. <see cref="WardrobeContinuity"/> is D-135's class for a garment the prose names that the
-/// character is not recorded wearing (<c>namedNotWorn</c>) or a state-of-dress regression (<c>wardrobeStateRegression</c>).
+/// always a policy key. <see cref="WardrobeContinuity"/> is the class for a state-of-dress regression
+/// (<c>wardrobeStateRegression</c>) or an unexplained replacement of recorded wear; the recorded wardrobe list is a
+/// baseline, not an allow-list — a new garment the actor introduces is allowed (D-382, 2026-12-15; <c>namedNotWorn</c>
+/// is retired for the verifier).
 /// </summary>
 public enum VerificationClass
 {
@@ -40,6 +43,16 @@ public enum VerificationClass
     /// from Commitment to this class (see <c>ContractBuilder.ContinueEncounterClause</c>).
     /// </summary>
     Continuity,
+
+    /// <summary>
+    /// D-379 S4 (2026-12-15): the selected ladder/finish act's DEFINING clause — its authored defining must-include,
+    /// the composed physical/mechanics clause ("The act: ... Its mechanics: ..."), the open-act continuity clause, or
+    /// the "a new act starting in this beat" prohibition — failed. An ordinary missed Commitment is AcceptWithDeviation;
+    /// a wrong-act render is not a deviation but a failed act: the prose did not show the act the manager selected or
+    /// started a different one. This class is always RejectStep, independent of the configured Commitment policy (see
+    /// <see cref="VerificationClasses.ActionFor"/>), and the repair loop never lets the must-not survival path absorb it.
+    /// </summary>
+    ActDefining,
 }
 
 /// <summary>
@@ -179,12 +192,18 @@ public static class VerificationKinds
     /// <summary>
     /// D-135 (2026-11-30): the prose names or interacts with a garment the character is not recorded wearing, with no
     /// dressing shown (the "jacket appears" case). Class: <see cref="VerificationClass.WardrobeContinuity"/>.
+    /// <para>
+    /// D-382 (2026-12-15, session 1e56d413 step 3, operator): RETIRED for the verifier — the recorded wardrobe list is a
+    /// baseline, not an allow-list, and an actor may introduce clothing (the extractor records it as garment-worn). The
+    /// constant stays for the legacy evidence the <see cref="WardrobeContinuityFilter"/> still reads.
+    /// </para>
     /// </summary>
     public const string NamedNotWorn = "namedNotWorn";
 
     /// <summary>
     /// D-135 (2026-11-30): the prose contradicts the recorded state of dress — a garment described as worn after it was
-    /// removed, or re-fastened with no dressing prose. Class: <see cref="VerificationClass.WardrobeContinuity"/>.
+    /// removed, or re-fastened with no dressing prose; a recorded worn/adjusted garment replaced by different clothes
+    /// with no shown or logical explanation (D-382). Class: <see cref="VerificationClass.WardrobeContinuity"/>.
     /// </summary>
     public const string WardrobeStateRegression = "wardrobeStateRegression";
 
@@ -335,12 +354,27 @@ public sealed record VerificationViolation(string AgentId, VerificationClass Cla
 /// </summary>
 public sealed record VerificationRecord(int Attempt, bool Pass, IReadOnlyList<VerificationViolation> Violations)
 {
+    /// <summary>
+    /// D-379 verifier audit (2026-12-15, session 1e56d413): raw must-not verdicts the model reported but the engine did
+    /// not keep because the deterministic matcher could not corroborate the clause. These are NOT violations, facts, or
+    /// committed deviations; they are retained on the attempt so the journal shows what was overruled and why. Null
+    /// (omitted from JSON) when none were discarded, so the ordinary attempt shape is unchanged.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<VerificationViolation>? DiscardedMustNots { get; init; }
+
     /// <summary>Builds a record whose pass flag is derived from the violations (never asserted independently).</summary>
-    public static VerificationRecord From(int attempt, IReadOnlyList<VerificationViolation> violations)
+    public static VerificationRecord From(
+        int attempt,
+        IReadOnlyList<VerificationViolation> violations,
+        IReadOnlyList<VerificationViolation>? discardedMustNots = null)
     {
         ArgumentNullException.ThrowIfNull(violations);
 
-        return new VerificationRecord(attempt, violations.Count == 0, violations);
+        return new VerificationRecord(attempt, violations.Count == 0, violations)
+        {
+            DiscardedMustNots = discardedMustNots is { Count: > 0 } ? discardedMustNots : null,
+        };
     }
 }
 
@@ -368,6 +402,7 @@ public static class VerificationClasses
             VerificationClass.WardrobeContinuity => nameof(VerificationClass.WardrobeContinuity),
             VerificationClass.Staging => nameof(VerificationClass.Staging),
             VerificationClass.Continuity => nameof(VerificationClass.Continuity),
+            VerificationClass.ActDefining => nameof(VerificationClass.ActDefining),
             _ => throw new DramaConfigurationException(
                 "DRAMA-CFG-002",
                 $"Kind='VerifierPolicy' field 'perClass': unknown verification class '{(int)value}'."),
@@ -433,6 +468,14 @@ public static class VerificationClasses
     public static VerifierAction ActionFor(VerifierPolicy policy, VerificationClass value)
     {
         ArgumentNullException.ThrowIfNull(policy);
+
+        // D-379 S4: an act-defining omission is RejectStep by construction, never a configured deviation. The
+        // configured per-class policy governs the ordinary violations only; a wrong-act render cannot be accepted by
+        // setting Commitment to AcceptWithDeviation.
+        if (value == VerificationClass.ActDefining)
+        {
+            return VerifierAction.RejectStep;
+        }
 
         if (policy.PerClass.TryGetValue(Name(value), out var action))
         {

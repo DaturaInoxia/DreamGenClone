@@ -89,6 +89,18 @@ public static class WardrobeContinuityFilter
             return false;
         }
 
+        // D-382 (2026-12-15, session 1e56d413 step 3): the operator's rule — the recorded list is a baseline, not an
+        // allowlist; a new garment is allowed, but a recorded Worn/Adjusted garment REPLACED by different clothes with no
+        // shown or logical explanation is a regression. That claim is not the D-239 undressing removal this filter drops;
+        // keep it.
+        foreach (var phrase in ReplacementPhrases)
+        {
+            if (violation.Evidence.Contains(phrase, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+        }
+
         var removed = false;
         foreach (var phrase in RemovalOfWornPhrases)
         {
@@ -140,6 +152,18 @@ public static class WardrobeContinuityFilter
         "clothed act",
         "contract says it stays",
         "contract's staging line",
+    ];
+
+    /// <summary>D-382: a recorded wear replaced by different clothes (the continuity the list protects, not the D-239
+    /// undressing removal the filter drops).</summary>
+    private static readonly string[] ReplacementPhrases =
+    [
+        "replaced by",
+        "replacement",
+        "different garment",
+        "different clothes",
+        "other clothes",
+        "another garment",
     ];
 
     /// <summary>Drops the self-contradictory wardrobe notes; every other violation is kept in order.</summary>

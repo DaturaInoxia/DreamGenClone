@@ -2,6 +2,7 @@ using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
+using DreamGenClone.Domain.RolePlay.Drama.Journal;
 using DreamGenClone.Domain.RolePlay.Drama.Social;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 using DreamGenClone.Infrastructure.RolePlay.Drama.Catalog;
@@ -86,6 +87,72 @@ public sealed class ReturnSettleTests
         }
     }
 
+    [Fact]
+    public void WatcherReturnPending_ReservesTheRenderedReturn_AndHoldsTheWifeReturn()
+    {
+        var watcherReturn = Load("conceal.watcher.return");
+        var wifeReturn = Load("finishresolve.return");
+        var facts = new[]
+        {
+            DramaFixtures.MakeFact("open-1", "scene-open", 100, ("a", Wife), ("b", Other), ("scene", 1m)),
+            DramaFixtures.MakeFact("finish-1", "finish", 1200, ("a", Other), ("b", Wife), ("place", "Creampie"), ("act", "intercourse")),
+            DramaFixtures.MakeFact("close-1", "scene-close", 1200, ("a", Wife), ("b", Other), ("scene", 1m)),
+            DramaFixtures.MakeFact("resolve-1", "finish-resolved", 1210, ("a", Wife), ("b", Other), ("how", "hold")),
+            DramaFixtures.MakeFact("seen-1", "seen", 1100, ("observer", Wife), ("target", Husband), ("loc", DramaFixtures.LivingRoom)),
+            DramaFixtures.MakeFact("concealed-1", "concealed", 1150, ("agent", Husband), ("cover", "dark")),
+        };
+
+        var scene = SceneSelectionContext.For(facts, DramaFixtures.DefaultAgents(), stepIndex: 3);
+
+        Assert.NotNull(scene);
+        Assert.True(scene!.WatcherReturnPending);
+        Assert.False(scene.FinishReturnPending);
+
+        var outcome = Select(
+            [watcherReturn, wifeReturn],
+            facts,
+            scene,
+            stepIndex: 3,
+            husbandLocation: DramaFixtures.Garden);
+
+        Assert.True(outcome.Result is not null, string.Join(" | ", outcome.Report.Candidates.Select(candidate =>
+            $"{candidate.StoryletId}: eligible={candidate.Eligible} salience={candidate.Salience} failed=[{string.Join(",", candidate.Failed)}]")));
+        Assert.Equal("conceal.watcher.return", outcome.Result!.Storylet.Id);
+        Assert.Equal(DramaFixtures.LivingRoom, outcome.Result.SceneLocationId);
+        Assert.Equal([Husband], outcome.Result.ArrivedAgentIds);
+        Assert.Contains(
+            StoryletSelector.WatcherReturnFailure,
+            outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "finishresolve.return").Failed);
+    }
+
+    [Fact]
+    public void WatcherReturnedMarker_ResumesTheWifeReturn()
+    {
+        var watcherReturn = Load("conceal.watcher.return");
+        var wifeReturn = Load("finishresolve.return");
+        var facts = new[]
+        {
+            DramaFixtures.MakeFact("open-1", "scene-open", 100, ("a", Wife), ("b", Other), ("scene", 1m)),
+            DramaFixtures.MakeFact("finish-1", "finish", 1200, ("a", Other), ("b", Wife), ("place", "Creampie"), ("act", "intercourse"), ("scene", 1m)),
+            DramaFixtures.MakeFact("close-1", "scene-close", 1200, ("a", Wife), ("b", Other), ("scene", 1m)),
+            DramaFixtures.MakeFact("resolve-1", "finish-resolved", 1210, ("a", Wife), ("b", Other), ("how", "hold")),
+            DramaFixtures.MakeFact("seen-1", "seen", 1100, ("observer", Wife), ("target", Husband), ("loc", DramaFixtures.LivingRoom)),
+            DramaFixtures.MakeFact("concealed-1", "concealed", 1150, ("agent", Husband), ("cover", "dark")),
+            DramaFixtures.MakeFact("returned-1", WatcherReturnFacts.ReturnedFactType, 1220, ("a", Husband)),
+        };
+
+        var scene = SceneSelectionContext.For(facts, DramaFixtures.DefaultAgents(), stepIndex: 4);
+
+        Assert.NotNull(scene);
+        Assert.False(scene!.WatcherReturnPending);
+        Assert.True(scene.FinishReturnPending);
+
+        var outcome = Select([watcherReturn, wifeReturn], facts, scene, stepIndex: 4);
+
+        Assert.NotNull(outcome.Result);
+        Assert.Equal("finishresolve.return", outcome.Result!.Storylet.Id);
+    }
+
     private static StoryletEntry Load(string id)
     {
         var path = Path.Combine(TestRepositoryRoot.Find(), "content", "drama", "Storylet", id + ".md");
@@ -94,10 +161,31 @@ public sealed class ReturnSettleTests
         return new StoryletEntry(entry.EntryId, 1, payload);
     }
 
-    private static SelectionOutcome Select(IReadOnlyList<StoryletEntry> storylets, IReadOnlyList<Fact> facts)
+    private static SelectionOutcome Select(
+        IReadOnlyList<StoryletEntry> storylets,
+        IReadOnlyList<Fact> facts,
+        SceneSelectionContext? scene = null,
+        int stepIndex = 1,
+        string? husbandLocation = null)
     {
-        var agents = DramaFixtures.DefaultAgents();
-        var state = DramaFixtures.State(agents: agents, facts: facts);
+        var agents = new List<AgentRuntime>(DramaFixtures.DefaultAgents());
+        // D-378: conceal.watcher.return's intention strength is the husband's tension; the generic fixture sets it to 0,
+        // which is correct for most selector tests but would zero this beat's salience before the reservation can draw.
+        foreach (var agent in agents)
+        {
+            agent.Dims["affect.tension"] = 50m;
+        }
+        if (husbandLocation is not null)
+        {
+            for (var i = 0; i < agents.Count; i++)
+            {
+                if (string.Equals(agents[i].Role, DramaRoles.Husband, StringComparison.Ordinal))
+                {
+                    agents[i] = agents[i] with { LocationId = husbandLocation };
+                }
+            }
+        }
+        var state = DramaFixtures.State(agents: agents, facts: facts, stepIndex: stepIndex);
         var view = DramaFixtures.View(state);
         var intentions = IntentionCalculator.Compute(agents, storylets, view);
 
@@ -114,10 +202,11 @@ public sealed class ReturnSettleTests
             new IntensityWindow(1, 5),
             DramaFixtures.ScenarioId,
             null,
-            1,
+            stepIndex,
             42UL,
             0,
             0,
-            DramaFixtures.Locations()));
+            DramaFixtures.Locations(),
+            Scene: scene));
     }
 }

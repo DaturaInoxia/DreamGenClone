@@ -106,6 +106,13 @@ public sealed class Phase3FinalBatchTests
     /// Every act register variant of the whole ladder shares its base act's gate and tags (the rung is the same act at
     /// the same moment) and carries the base's own effects after its <c>intimacy-step</c> and register record. Derived
     /// from the converter table, so a future base cannot be added without its variants inheriting the rule.
+    /// <para>
+    /// D-379 S2c (2026-12-15): the pack is the content's source and the converter table is the historical generator,
+    /// so the pack's authored content edits are applied to the generated text before the comparison: the undress
+    /// window no longer admits a bare <c>slipped-away</c> fact (the place is the gate), and the acts' legacy
+    /// <c>private-if-needed</c> relocation is retired (the route is the producers' beat). Both edits are named here,
+    /// never silently re-generated over.
+    /// </para>
     /// </summary>
     [Fact]
     public void EveryActRegisterVariant_SharesItsBasesGateTagsAndEffects()
@@ -114,13 +121,16 @@ public sealed class Phase3FinalBatchTests
         foreach (var baseAct in ActRegisterConverter.AllBaseActs)
         {
             var basePayload = Payload(baseAct.Id);
-            Assert.Equal(basePayload.Preconditions, ActRegisterConverter.Preconditions(baseAct));
+            Assert.Equal(basePayload.Preconditions, D379ContentEdit(baseAct.Id, ActRegisterConverter.Preconditions(baseAct)));
             foreach (var register in ActRegisterConverter.RegisterSpecs)
             {
                 var id = ActRegisterConverter.EntryIdOf(baseAct, register);
                 var variant = Payload(id);
 
-                Assert.Equal(basePayload.Preconditions, variant.Preconditions);
+                Assert.True(
+                    string.Equals(basePayload.Preconditions, variant.Preconditions, StringComparison.Ordinal),
+                    $"base={baseAct.Id} variant={id}: "
+                    + $"base='{basePayload.Preconditions}' variant='{variant.Preconditions}'");
                 Assert.Equal(
                     basePayload.Tags.Order(StringComparer.Ordinal),
                     variant.Tags.Order(StringComparer.Ordinal));
@@ -146,6 +156,46 @@ public sealed class Phase3FinalBatchTests
         }
 
         Assert.Equal(90, checkedVariants);
+    }
+
+    /// <summary>
+    /// D-379 S2c/S3 (2026-12-15): the pack's authored content edit over the converter's generated act gate. S2c retired
+    /// the undress window's bare <c>slipped-away</c> disjunct; S3 retired it from EVERY exposed act and replaced the
+    /// occupation clause with the live visible-occupancy reading (<c>visible_alone(wife, other)</c>): the place's own
+    /// privacy, a dyad cover, or being visibly alone is the window, never a slip fact. The canonical arm is the same for
+    /// every window-gated act, and the acts' relocation retirement is not part of the gate text
+    /// (<see cref="ActRelocationTests"/> pins it).
+    /// </summary>
+    private static string S2cContentEdit(string baseActId, string converterPreconditions)
+    {
+        const string armStart = " and (exists(fact('cover', {a: wife, b: other}))";
+        if (!converterPreconditions.Contains(armStart, StringComparison.Ordinal))
+        {
+            return converterPreconditions;
+        }
+
+        var index = converterPreconditions.IndexOf(armStart, StringComparison.Ordinal);
+        return converterPreconditions[..index]
+            + " and (exists(fact('cover', {a: wife, b: other})) or location(wife).privacy >= 50 "
+            + "or visible_alone(wife, other))";
+    }
+
+    /// <summary>
+    /// D-379 correction (2026-12-15, session 1e56d413): the 2a/2d rows now carry the canonical exposure window arm too.
+    /// The converter table predates that content correction, so the historical expected gate is extended for exactly
+    /// those two base acts; the variants must still equal their base.
+    /// </summary>
+    private static string D379ContentEdit(string baseActId, string converterPreconditions)
+    {
+        var expected = S2cContentEdit(baseActId, converterPreconditions);
+        if (baseActId is not ("act.bare-skin" or "act.breast"))
+        {
+            return expected;
+        }
+
+        const string arm = " and (exists(fact('cover', {a: wife, b: other})) or location(wife).privacy >= 50 "
+            + "or visible_alone(wife, other))";
+        return expected.Contains(arm, StringComparison.Ordinal) ? expected : expected + arm;
     }
 
     private static Storylet Payload(string id)

@@ -1072,18 +1072,18 @@ internal static class DramaCreateRunner
             presetEdits.Add((WifeRole, command.WifePersonality, command.WifeSexualSelf, "--wife-personality"));
         }
 
-        if (command.HusbandPersonality is not null)
+        if (command.HusbandPersonality is not null || command.HusbandSexualSelf is not null)
         {
-            presetEdits.Add((HusbandRole, command.HusbandPersonality, null, "--husband-personality"));
+            presetEdits.Add((HusbandRole, command.HusbandPersonality, command.HusbandSexualSelf, "--husband-personality"));
         }
 
         // POST-CROSSING (2026-12-09): the first other man's personality preset, the same review-screen edit as
         // --wife-personality. It is what makes the genesis "already crossed" seed reachable on the harness: the pack's
         // history sources are the `om.old-flame` preset and the `origin.her-ex` dyad origin, and a pinned session is the
         // only way a seeded run can start as a dyad with a past (`DyadHistory.ImpliesHistory`).
-        if (command.OtherPersonality is not null)
+        if (command.OtherPersonality is not null || command.OtherSexualSelf is not null)
         {
-            presetEdits.Add((DreamGenClone.Domain.RolePlay.Drama.DramaRoles.Other, command.OtherPersonality, null, "--other-personality"));
+            presetEdits.Add((DreamGenClone.Domain.RolePlay.Drama.DramaRoles.Other, command.OtherPersonality, command.OtherSexualSelf, "--other-personality"));
         }
 
         var wantPins = command.WifeDimensions.Count > 0 || command.HusbandDimensions is { Count: > 0 };

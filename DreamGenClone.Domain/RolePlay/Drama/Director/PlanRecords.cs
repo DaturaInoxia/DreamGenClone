@@ -122,7 +122,20 @@ public sealed record BeatContract(
     /// of the act and it was coming back at 20-90 words. Null keeps the old shape — a cast position's covert is a hidden
     /// action, not a passage.
     /// </summary>
-    WordRange? CovertWordTarget = null);
+    WordRange? CovertWordTarget = null,
+    /// <summary>
+    /// D-378 (2026-12-14, session a0ea005b step 16): instructions that belong to THIS actor's private channel even when
+    /// the shared scene's MustInclude directives are intentionally withheld by D-179. The returning husband's knowledge,
+    /// watched-act memory and performed ignorance live here: they are his interior, not scene direction, and the writer
+    /// must receive them or the private reads as if he never watched.
+    /// </summary>
+    IReadOnlyList<string>? PrivateDirectives = null,
+    /// <summary>
+    /// D-378: the sentence range for the private channel when the ordinary "at most two sentences" wording is wrong.
+    /// Null keeps the cast default of 1-2. The return private uses 3-6 so the actor has room for memory and pretence
+    /// without allowing a full scene in the private channel.
+    /// </summary>
+    WordRange? PrivateSentenceTarget = null);
 
 /// <summary>
 /// D-316: what a rendering position IS. <see cref="Scene"/> is every position the beat's own roles produce — the pair of
@@ -131,6 +144,28 @@ public sealed record BeatContract(
 /// the operator's ruling is that the act is watcher-independent — it must never be counted as part of the scene's cast,
 /// its word band or its dimension notes.
 /// </summary>
+/// <summary>
+/// D-378: the journal's terminal finish in a form the return contracts can state without inventing detail. <c>Place</c>
+/// is the finish-locations value (e.g. Creampie) and <c>Act</c> is the act family (e.g. penetrative). <c>ResolvedHow</c>
+/// comes from the matching finish-resolved fact; null before resolve. Neutral ids stay internal — the caller may map
+/// them to authored wording.
+/// </summary>
+public sealed record FinishMemory(
+    string Place,
+    string Act,
+    int ClockMinute,
+    string? ResolvedHow = null);
+
+/// <summary>
+/// D-378: the fact a rendered watcher-return beat writes. Its presence is the marker that lets the wife's
+/// finish-return reservation run. The release/move happens on this fact, never on the resolve alone.
+/// </summary>
+public static class WatcherReturnFacts
+{
+    public const string ReturnedFactType = "watcher-returned";
+    public const string WatcherReturnTag = "content:watcher-return";
+}
+
 public enum PositionKind
 {
     /// <summary>A position the beat's roles produce: it is part of the scene the reader sees.</summary>
@@ -276,7 +311,37 @@ public sealed record StepPlan(
     /// the identity existed (a replay of an old journal, a hand-built fixture, the headless path); the round treats such
     /// a beat as belonging to no round rather than guessing one.
     /// </summary>
-    EncounterIdentity? Encounter = null);
+    EncounterIdentity? Encounter = null,
+    /// <summary>
+    /// D-379/D-379B: the encounter frame this beat resolved for the encounter it may OPEN (the brief's
+    /// <c>SceneOpens</c> beat). The per-kind packet's selected cell — one budget, one finish behavior — frozen here as
+    /// plan data; the commit's boundary writes it as the sibling <c>encounter-frame</c> fact when it actually opens the
+    /// scene, stamped with the scene number the boundary itself records. Null on a beat that cannot open an encounter
+    /// (world beats never resolve a budget) and on plans written before D-379; a later route (S2) is a NEW frame fact,
+    /// not a mutation of this one.
+    /// </summary>
+    EncounterFrame? EncounterFrame = null,
+    /// <summary>
+    /// D-379 S2: the private relocation policy this beat declares and whether the beat's own placement recorded it as
+    /// applied. These two values are the committed route's plan record: the commit's boundary writes the successor
+    /// <c>encounter-frame</c> from them (a committed route moves the pair and completes the frame's route once), and a
+    /// replay reads the same decision the engine acted on. A suppressed or refused relocation carries false and writes
+    /// nothing; a beat that declares no private policy carries null.
+    /// </summary>
+    string? RouteRelocation = null,
+    bool RouteApplied = false,
+    /// <summary>
+    /// DISPLAY EXPOSURE Slice 1: the display's optional openly-nearby husband, resolved once at plan time. Null for a
+    /// non-display beat and for a display where the husband is absent or hidden. Plan data: a retry renders and commits
+    /// the same witness decision, and the panel can show it without re-deriving a state that has moved.
+    /// </summary>
+    DisplayWitnessDecision? DisplayWitness = null,
+    /// <summary>
+    /// D-413 (session beb2e274 steps 10-11): the staging position this beat chose when it is a physical act. The plan is
+    /// the committed act's position record, so a following finish can continue the open act's staging instead of the
+    /// writer resetting the pair to another position. Null for a non-act or a plan written before the field existed.
+    /// </summary>
+    string? StagingPosition = null);
 
 /// <summary>D-168: one agent's proposal as the journal records it.</summary>
 public sealed record AgentProposalRecord(

@@ -2,23 +2,16 @@ using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Cel;
-using DreamGenClone.Domain.RolePlay.Drama.State;
 using DreamGenClone.Infrastructure.RolePlay.Drama.Catalog;
 using DreamGenClone.Tests.Architecture;
+using DreamGenClone.Tests.RolePlay.Drama.Cel;
 
 namespace DreamGenClone.Tests.RolePlay.Drama.Content;
 
 /// <summary>
-/// D-115 (2026-11-27, operator ruling): THE HUSBAND MAY BE THERE, BUT MUST NOT SEE IT. Every `display.*` act used to carry a bare
-/// `present(husband)` conjunct, which forced the husband into the scene and forbade the "under his nose" case where he is
-/// elsewhere in the house. The conjunct is now `(not present(husband) or not sees(husband, wife))`, so a display is legal when he
-/// is elsewhere and illegal when he is in the room and watching.
-/// <para>
-/// <b>A finding this test records rather than hides:</b> `sees` is implemented as `Together` - same location, no observability or
-/// concealment reading - so "present but blind to it" is not distinguishable from "present and watching" today. The operator's
-/// case 2 therefore reduces to case 1 under the current predicate; making it real needs `sees` to read the concealment the
-/// design describes, which is a code change D-115 explicitly forbids.
-/// </para>
+/// Slice 1 (2026-12-15): the display is the wife's seduction of the OTHER MAN. The husband is optional for sixteen rows
+/// and required only by the three explicit knowledge situations. The old D-115 sightline (a display ineligible while
+/// he is in the room and watching) is withdrawn: the witness seam now resolves what he sees and how he responds.
 /// </summary>
 public sealed class DisplaySightlineTests
 {
@@ -26,97 +19,116 @@ public sealed class DisplaySightlineTests
     private const string Other = "dean";
     private const string Husband = "ken";
 
-    /// <summary>The three acts defined by what the husband sees, and so by his presence.</summary>
-    private static readonly string[] KnowledgeVariants = ["display.pretends", "display.knows-she-does-not", "display.unaware"];
-
-    private static readonly string[] Displays =
+    private static readonly string[] KnowledgeRows =
     [
-        "display.bend", "display.down-blouse", "display.flash.ass", "display.flash.pussy", "display.flash.tits",
-        "display.kneel", "display.knows-she-does-not", "display.pretends", "display.reach-up", "display.self-touch",
-        "display.unaware", "display.upskirt",
+        "display.pretends",
+        "display.knows-she-does-not",
+        "display.unaware",
     ];
 
-    /// <summary>
-    /// The nine whose aim is the other man carry the three-case sightline: he may be elsewhere (not sees), or in the room and
-    /// out of sight (hidden). The three KNOWLEDGE VARIANTS keep a bare present(husband) - a pretence needs a man who saw, and
-    /// "watches and does not recognise her" needs him watching.
-    /// </summary>
+    private static readonly string[] OptionalRows =
+    [
+        "display.bend", "display.bend.daring", "display.bend.unaware", "display.down-blouse",
+        "display.flash.ass", "display.flash.pussy", "display.flash.tits", "display.kneel",
+        "display.kneel.daring", "display.kneel.unaware", "display.reach-up", "display.self-touch",
+        "display.upskirt", "display.upskirt.daring", "display.upskirt.showpussy", "display.upskirt.unaware",
+    ];
+
     [Fact]
-    public void TheNineCarryTheSightline_AndTheThreeKnowledgeVariantsKeepHimPresent()
+    public void TheSixteenOptionalRowsHaveNoHusbandRoleOrPresence_OnlyTheThreeKnowledgeRowsDo()
     {
-        foreach (var id in Displays)
+        foreach (var id in OptionalRows)
         {
-            var preconditions = Preconditions(id);
+            var storylet = Load(id);
+            Assert.DoesNotContain(storylet.Roles, role => role.Name == "husband");
+            Assert.DoesNotContain("present(husband)", storylet.Preconditions, StringComparison.Ordinal);
+        }
 
-            if (KnowledgeVariants.Contains(id, StringComparer.Ordinal))
-            {
-                Assert.Contains("and present(husband) and", preconditions, StringComparison.Ordinal);
-                Assert.DoesNotContain("hidden(wife)", preconditions, StringComparison.Ordinal);
-                continue;
-            }
-
-            Assert.Contains("(not sees(husband, wife) or hidden(wife))", preconditions, StringComparison.Ordinal);
+        foreach (var id in KnowledgeRows)
+        {
+            var storylet = Load(id);
+            Assert.Contains(storylet.Roles, role => role.Name == "husband");
+            Assert.Contains("present(husband)", storylet.Preconditions, StringComparison.Ordinal);
         }
     }
 
     [Fact]
-    public void ADisplay_IsEligibleWhenHeIsInTheRoomAndSheIsOutOfSight()
+    public void AnEntryDisplay_IsEligibleWithTheHusbandAbsent_AndStillEligibleWhenHeIsNearby()
     {
-        Assert.True(Holds("display.kneel", husbandLocation: DramaFixtures.LivingRoom, concealed: true));
+        Assert.True(Eligible("display.reach-up", State(husbandPresent: false)));
+        Assert.True(Eligible("display.kneel", State(husbandPresent: false)));
+        Assert.True(Eligible("display.kneel", State(husbandPresent: true)));
     }
 
     [Fact]
-    public void ADisplay_IsEligibleWhenTheHusbandIsElsewhere()
+    public void AnUnawareKnowledgeRow_NeedsTheHusbandPresent_ButNoSightlineBlindnessClause()
     {
-        // He is in the house (so present(husband) is true) but not in the room, which is the "under his nose" case the ruling
-        // legalises: `together(husband, wife)` is false, so `sees` is false.
-        Assert.True(Holds("display.kneel", husbandLocation: "game-room"));
+        Assert.False(Eligible("display.unaware", State(husbandPresent: false), priorPlain: true));
+        Assert.True(Eligible("display.unaware", State(husbandPresent: true), priorPlain: true));
     }
 
-    [Fact]
-    public void ADisplay_IsNotEligibleWhenTheHusbandIsInTheRoomAndWatching()
+    private static bool Eligible(string id, FakeCelState state, bool priorPlain = false)
     {
-        Assert.False(Holds("display.kneel", husbandLocation: DramaFixtures.LivingRoom));
-    }
-
-    private static bool Holds(string id, string husbandLocation, bool concealed = false)
-    {
-        var facts = new List<Fact>();
-        if (concealed)
+        if (priorPlain)
         {
-            facts.Add(DramaFixtures.MakeFact("c1", "concealed", 100, ("agent", Wife), ("cover", "curtain")));
+            state.AddFact(
+                "displayed",
+                Args(("a", Wife), ("b", Other), ("deniability", "plain"), ("what", "bend")),
+                clockMinute: 10);
         }
-
-        var state = DramaFixtures.State(
-            agents:
-            [
-                DramaFixtures.Agent(Wife, "wife", arousal: 60m, location: DramaFixtures.LivingRoom),
-                DramaFixtures.Agent(Other, "other", arousal: 55m, location: DramaFixtures.LivingRoom),
-                DramaFixtures.Agent(Husband, "husband", location: husbandLocation),
-            ],
-            dyads: [DramaFixtures.Dyad(Wife, Other)],
-            facts: facts,
-            clockMinute: 120);
-        state.Agents[Wife].Dims["disposition.exhibitionism"] = 80m;
-        state.Agents[Wife].Dims["affect.thrill"] = 60m;
-        state.Dyads[DreamGenClone.Domain.RolePlay.Drama.State.StateCelView.CoupleKey(Wife, Other)].Dims["concealment"] = 40m;
 
         var bindings = new SortedDictionary<string, object>(StringComparer.Ordinal)
         {
             ["wife"] = Wife,
             ["other"] = Other,
-            ["husband"] = Husband,
         };
+        if (state.HasAgent(Husband))
+        {
+            bindings["husband"] = Husband;
+        }
 
-        var value = CelEvaluator.Evaluate(CelParser.Parse(Preconditions(id)), DramaFixtures.View(state), bindings);
-        return value is true;
+        return CelEvaluator.Evaluate(CelParser.Parse(Load(id).Preconditions), state, bindings) is true;
     }
 
-    private static string Preconditions(string id)
+    private static FakeCelState State(bool husbandPresent)
+    {
+        var state = new FakeCelState();
+        state.SetPresence(Wife, DramaFixtures.LivingRoom);
+        state.SetPresence(Other, DramaFixtures.LivingRoom);
+        state.SetAgentDimension(Husband, "disposition.attentiveness", 20m);
+        if (husbandPresent)
+        {
+            state.SetPresence(Husband, DramaFixtures.LivingRoom);
+        }
+        else
+        {
+            // The husband exists in the cast but is off stage; the three knowledge rows still read his dimensions in
+            // their precondition, so the fixture must supply them. `present(husband)` is the part that is false.
+            state.AddAgent(Husband);
+        }
+
+        state.SetLocationPrivacy(Wife, 40m);
+        state.SetDyadDimension(Wife, Other, "concealment", 40m);
+        state.SetAgentDimension(Wife, "disposition.exhibitionism", 80m);
+        state.SetAgentDimension(Wife, "affect.thrill", 60m);
+        return state;
+    }
+
+    private static Storylet Load(string id)
     {
         var directory = Path.Combine(TestRepositoryRoot.Find(), "content", "drama", "Storylet");
         var entry = ContentPackFormat.ReadEntry(File.ReadAllText(Path.Combine(directory, id + ".md")));
-        var payload = PayloadSchemaValidator.Validate(entry.Kind, entry.EntryId, entry.PayloadJson);
-        return Assert.IsType<Storylet>(payload).Preconditions;
+        return Assert.IsType<Storylet>(PayloadSchemaValidator.Validate(entry.Kind, entry.EntryId, entry.PayloadJson));
+    }
+
+    private static SortedDictionary<string, object> Args(params (string Key, object Value)[] args)
+    {
+        var values = new SortedDictionary<string, object>(StringComparer.Ordinal);
+        foreach (var (key, value) in args)
+        {
+            values[key] = value;
+        }
+
+        return values;
     }
 }

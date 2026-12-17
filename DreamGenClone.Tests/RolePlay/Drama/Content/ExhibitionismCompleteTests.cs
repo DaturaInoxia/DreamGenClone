@@ -12,9 +12,9 @@ namespace DreamGenClone.Tests.RolePlay.Drama.Content;
 /// reachable end to end from state, and the three knowledge variants (he is unaware; he pretends not to know; he knows and
 /// she does not know he knows) each change what the display may do.
 /// <para>
-/// The level proofs are (c) — the three variants gate and contract differently — and (d) — <c>watched</c> is written only
-/// when he saw unseen (the two seeing variants, on the Covert channel with him as the beat's covert actor), never by the
-/// unaware variant or the original display acts.
+/// The level proofs are (c) — the three variants gate and contract differently — and (d) — all 19 rows use the display
+/// witness seam: no row writes the retired <c>watched</c> storylet effect or declares a covert action; only the three
+/// knowledge rows carry a knowledge tag and bind the husband.
 /// </para>
 /// </summary>
 public sealed class ExhibitionismCompleteTests
@@ -110,29 +110,27 @@ public sealed class ExhibitionismCompleteTests
     }
 
     [Fact]
-    public void EveryDisplayAct_NamesItsKnowledgeVariant_AndTheUnawareOneWritesNoWatched()
+    public void EveryDisplayAct_UsesTheWitnessSeam_AndOnlyTheThreeKnowledgeRowsCarryAKnowledgeTag()
     {
         var storylets = Storylets();
         foreach (var act in Chain)
         {
             var payload = storylets[act];
-            var sees = payload.Effects.Any(effect => effect.Contains("fact('watched'", StringComparison.Ordinal));
-            if (!sees)
-            {
-                Assert.DoesNotContain(payload.Contract.MustNot, clause =>
-                    clause.Contains("giving any sign", StringComparison.Ordinal));
-                continue;
-            }
+            Assert.Contains("display:witness", payload.Tags);
+            Assert.DoesNotContain(payload.Effects, effect => effect.Contains("fact('watched'", StringComparison.Ordinal));
+            Assert.Empty(payload.Contract.CovertActions);
 
-            // LEVEL PROOF (d): watched exists only on the variants where he saw and she did not know it.
-            Assert.Contains(act, new[] { "display.pretends", "display.knows-she-does-not" });
-            var watched = Assert.Single(
-                payload.Effects,
-                effect => effect.Contains("fact('watched'", StringComparison.Ordinal));
-            Assert.Contains("a: husband", watched, StringComparison.Ordinal);
-            Assert.Contains("b: wife", watched, StringComparison.Ordinal);
-            Assert.Contains("channel: 'Covert'", watched, StringComparison.Ordinal);
-            Assert.Contains(payload.Contract.CovertActions, action => action.ActorRole == "husband");
+            var knowledgeTags = payload.Tags
+                .Where(tag => tag.StartsWith("display:knowledge-", StringComparison.Ordinal))
+                .ToList();
+            if (act is "display.unaware" or "display.pretends" or "display.knows-she-does-not")
+            {
+                Assert.Single(knowledgeTags);
+            }
+            else
+            {
+                Assert.Empty(knowledgeTags);
+            }
         }
     }
 
@@ -160,7 +158,7 @@ public sealed class ExhibitionismCompleteTests
         pretendsState.AddFact("hides-knows", Args(("a", Ken), ("b", Becky)), clockMinute: 40);
         Assert.True(Evaluate(pretends.Preconditions, pretendsState));
         Assert.Contains(pretends.Contract.MustNot, clause => clause.Contains("the husband giving any sign", StringComparison.Ordinal));
-        Assert.Contains(pretends.Contract.MustInclude, clause => clause.Contains("gives no sign", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains("display:knowledge-pretends", pretends.Tags);
 
         // (iii) knows-she-does-not: the coupling fact opens it; the contract must not tell her, in any line.
         var couplingState = BaseState();
@@ -175,12 +173,11 @@ public sealed class ExhibitionismCompleteTests
             coupling.Contract.MustNot,
             clause => clause.Contains("her behaving as though she knows she has an audience", StringComparison.Ordinal));
 
-        // She must never be a perceiver of `watched`: the beat's covert action names the husband, and the Covert channel's
-        // perceivers are its covert actors.
+        // The old `watched` covert action is withdrawn: the witness seam records the husband's side on its own fact and
+        // no display row declares a covert action.
         foreach (var seeing in new[] { pretends, coupling })
         {
-            Assert.Contains(seeing.Contract.CovertActions, action => action.ActorRole == "husband");
-            Assert.DoesNotContain(seeing.Contract.CovertActions, action => action.ActorRole == "wife");
+            Assert.Empty(seeing.Contract.CovertActions);
         }
     }
 

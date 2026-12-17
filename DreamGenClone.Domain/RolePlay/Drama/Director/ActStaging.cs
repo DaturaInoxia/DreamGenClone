@@ -89,20 +89,21 @@ public static class ActStaging
             return null;
         }
 
+        var reading = ActExposure.For(storylet, entryId ?? "(act)");
+        if (reading is null || reading.Tier == ExposureTier.None)
+        {
+            return null;
+        }
+
         var code = ActRungs.CodeOf(storylet);
 
         // FINISH/UNDRESS GAP (2026-12-03, session b820505c step 21): the undress act is the one warm-up that changes
         // the wardrobe, and it had no staging line and no declared transition — the page taking her lace off was then a
         // wardrobe regression. It gets an explicit staging and a removal assertion for every garment still on her.
+        // Slice 2: the exposure is the act's authored metadata; the place gate is the selector's job, never a clamp here.
         if (string.Equals(code, "2b", StringComparison.Ordinal))
         {
-            var cap = CapOf(undressLimit);
-            if (cap < 2)
-            {
-                return null;
-            }
-
-            var undress = StagingGarments.ForHerUndress(her);
+            var undress = StagingGarments.ForUndress(him, her);
             return new StagingChoice(
                 "Standing",
                 "her",
@@ -110,7 +111,10 @@ public static class ActStaging
                 "undressed",
                 "She undresses for him: the garment comes off and she does not cover herself after.",
                 undress,
-                StagingGarments.Clause(undress));
+                StagingGarments.Clause(undress),
+                // D-380: the special 2b branch returns early; it must still carry the act's own contact naming, or the
+                // clause falls to the generic organ list the undress never uses.
+                ContactNaming(code));
         }
 
         var family = FamilyOf(storylet);
@@ -155,14 +159,8 @@ public static class ActStaging
         // names the braced variant and the place has a bench, that is the act's own position.
         var braced = storylet.Mechanics?.Body?.Contains("braced against him", StringComparison.OrdinalIgnoreCase) == true;
         var position = ChooseForAct(candidates, entryId, code, registerKind, overHim, standing, braced);
-        var (exposure, step) = ReadingOf(code, family, undressLimit);
-        if (exposure is null)
-        {
-            // 2026-12-02 (the b27823f8 read): the place cannot allow the contact this act is. A staging line that
-            // said "the cloth stays" on a bare-rung act put two contradictory instructions in one contract, and the
-            // writer obeyed each of them on different beats. No staging line is better than a lie.
-            return null;
-        }
+        var exposure = ActExposure.TierName(reading.Tier);
+        var step = StepFor(code, family, exposure, undressLimit);
 
         // Q5/A3 (2026-12-03): the exposure stays the act code's; the wardrobe supplies the transition that reaches it,
         // declared as facts committed with the step. Nothing recorded asserts nothing (D-135 rule 7).
@@ -257,6 +255,12 @@ public static class ActStaging
     /// </summary>
     internal static string? ContactNaming(string? code) => code switch
     {
+        // D-380 (2026-12-14, session b1ed44a5 step 13): the 2x family fell to the generic list ("his cock, her pussy,
+        // the hand, the mouth"), which names organs the undress/bare-skin/breast acts do not put in the scene. Each
+        // act's own contact decides its words, as D-285 does for the manual/mouth acts.
+        "2a" => "his hands, her bare skin",
+        "2b" => "her hand, his cock, her breasts, her bare skin",
+        "2d" => "his hands and his mouth, her breasts",
         "3a" => "her hand and her fingers, his cock",
         "3b" => "his hand and his fingers, her pussy, her clit",
         "3c" => "his hand and her hand, his cock and her pussy",
@@ -406,61 +410,25 @@ public static class ActStaging
     }
 
     /// <summary>
-    /// The exposure and the one escalation the beat may show. The act's code sets the floor (1g is a clothed rung, 2e is
-    /// the bare one, a hand or a mouth is on skin, penetration is out of the clothes) and the place's undress limit caps
-    /// it. A place that allows nothing below the waist therefore writes a clothed grind even on the bare rung — a
-    /// contradiction the caller can see in the clause rather than a default the engine hides.
+    /// The one staging detail the act's own code adds beside its authored exposure tier. The tier itself comes only from
+    /// <see cref="ActExposure"/>; this never changes it. The 1g clothed grind can free him only where the place's
+    /// authored limit allows that staging detail.
     /// </summary>
-    private static (string? Exposure, string? Step) ReadingOf(string? code, string family, string undressLimit)
+    private static string? StepFor(string? code, string family, string exposure, string undressLimit)
     {
-        var cap = undressLimit switch
-        {
-            "none" => 0,
-            "partial" => 2,
-            "full" => 3,
-            _ => throw new DramaConfigurationException(
-                "DRAMA-CFG-002",
-                $"ActStaging: unknown undress limit '{undressLimit}'. The place affordance is authored as none, partial "
-                + "or full; a different value is a configuration error, not a default."),
-        };
-
-        // 1g: the act itself is through the cloth; the escalation it may show is him freeing himself because the
-        // trousers are too tight, which still leaves her cloth at the contact.
         if (string.Equals(code, "1g", StringComparison.Ordinal))
         {
+            var cap = CapOf(undressLimit);
             return cap >= 1
-                ? ("cloth", "He may free his cock in this beat — the trousers get too tight to bear — and the cloth "
-                    + "between them stays hers.")
-                : ("cloth", "Nothing comes off in this place.");
+                ? "He may free his cock in this beat — the trousers get too tight to bear — and the cloth between them "
+                    + "stays hers."
+                : "Nothing comes off in this place.";
         }
 
-        var floor = code switch
-        {
-            "2e" => 2,
-            _ => family switch
-            {
-                "manual" or "oral" => 2,
-                "penetrative" => 2,
-                "grinding" => 2,
-                _ => 0,
-            },
-        };
-
-        // The place must allow the contact the act needs. If it does not, there is no honest staging for it: a bare
-        // act staged as "the cloth stays" put two contradictory instructions in one contract (the b27823f8 read).
-        if (floor > cap)
-        {
-            return (null, null);
-        }
-
-        var exposure = ExposureOrder[Math.Clamp(floor, 0, cap)];
-        // Bare grinding is not the penetration rung that follows it: the clothes come aside, not off, and nobody is
-        // inside anybody. This is the act's own prohibition, stated where the staging is chosen.
-        var step = exposure == "bare" && string.Equals(family, "grinding", StringComparison.Ordinal)
+        return exposure == "bare" && string.Equals(family, "grinding", StringComparison.Ordinal)
             ? "Whatever is still on them elsewhere stays on; at the point of contact it is skin, and neither of them "
                 + "gets inside the other."
             : null;
-        return (exposure, step);
     }
 }
 

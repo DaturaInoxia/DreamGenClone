@@ -1,4 +1,5 @@
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
+using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 
 namespace DreamGenClone.Domain.RolePlay.Drama.Director;
@@ -15,7 +16,13 @@ public sealed record AgentTurnInput(
     string PlaceUndressLimit,
     IReadOnlyList<string> CoLocatedAgentIds,
     EncounterIntent Intent,
-    EncounterPhase Phase = EncounterPhase.None);
+    EncounterPhase Phase = EncounterPhase.None,
+    /// <summary>
+    /// D-379 S3: the encounter frame's authored start-rung preference, or null for a fixture/preview that assembles no
+    /// frame. It ranks the agent policy's eligible acts by band (the same <see cref="StartRungRanking"/> the selector
+    /// uses); it never excludes or forces one.
+    /// </summary>
+    StartRungMode? StartRung = null);
 
 /// <summary>D-178: one candidate the manager filtered out before the proposal, with the condition it failed.</summary>
 public sealed record AgentBlocked(string AgentId, string StoryletId, string Condition);
@@ -193,6 +200,24 @@ public static class AgentDirector
         }
 
         var acted = agentsActedThisRound ?? new HashSet<string>(StringComparer.Ordinal);
+        // D-379 S3: the state-opened band is the deepest band among the DRAWABLE candidates the manager may choose
+        // from — the same eligible pool the selector's State mode reads. Computed once, shared by every agent.
+        var stateBand = 0;
+        if (input.StartRung == StartRungMode.State)
+        {
+            var codes = new List<string?>();
+            foreach (var candidate in drawable)
+            {
+                if (entries.TryGetValue(candidate.StoryletId, out var bandEntry)
+                    && bandEntry.Payload.Tags.Contains("ladder", StringComparer.Ordinal))
+                {
+                    codes.Add(ActRungs.CodeOf(bandEntry.Payload));
+                }
+            }
+
+            stateBand = StartRungRanking.StateBandOf(codes);
+        }
+
         var proposals = new List<AgentProposal>();
         foreach (var (agentId, candidates) in byAgent.OrderBy(pair => pair.Key, StringComparer.Ordinal))
         {
@@ -204,7 +229,9 @@ public static class AgentDirector
                     AgentGoals.ForRole(agent.Role),
                     candidates,
                     agent.Dims,
-                    ManagerUrgency: state.Intent.Urgency),
+                    ManagerUrgency: state.Intent.Urgency,
+                    StartRung: input.StartRung,
+                    StateBand: stateBand),
                 managerBias);
             if (proposal is not null)
             {

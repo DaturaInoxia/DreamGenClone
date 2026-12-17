@@ -22,8 +22,8 @@ public sealed record DeterministicVerifierSettings(
 
 /// <summary>
 /// B-170 DATA-MODEL 3.2 <c>VerifierPolicy</c>: repair limit and the per-class acceptance policy.
-/// <see cref="PerClass"/> is keyed by the ten class names (Crossing, Disclosure, Perception, Commitment, Presence,
-/// Style, Tempo, Format, Leak, Boundary).
+/// <see cref="PerClass"/> is keyed by the <see cref="DreamGenClone.Domain.RolePlay.Drama.Verification.VerificationClass"/>
+/// names; every class must have an explicit policy (D-394).
 /// </summary>
 public sealed record VerifierPolicy(
     int MaxRepairs,

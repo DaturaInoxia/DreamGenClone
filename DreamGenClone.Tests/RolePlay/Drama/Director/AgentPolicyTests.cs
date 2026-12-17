@@ -76,7 +76,55 @@ public sealed class AgentPolicyTests
         Assert.Equal(AgentGoals.OwnPleasure, proposal.Goal.Kind);
     }
 
+    /// <summary>D-389: the frame's start-rung preference ranks the ladder acts; a legal display remains the entry and
+    /// the exhibitionist wife still proposes it.</summary>
+    [Fact]
+    public void TheExhibitionistWife_WithTheFramesStateStartRung_StillProposesHerDisplay()
+    {
+        var input = new AgentPolicyInput(
+            Wife,
+            DramaRoleNames.Wife,
+            AgentGoals.ForRole(DramaRoleNames.Wife),
+            [Candidate("act.gaze"), Candidate("display.kneel") with { ServesIntent = true }],
+            Dimensions(
+                ("affect.arousal", 25m),
+                ("need.climax", 75m),
+                ("disposition.exhibitionism", 99m),
+                ("disposition.riskTolerance", 81m)),
+            ManagerUrgency: 1m,
+            StartRung: StartRungMode.State,
+            StateBand: 1);
+
+        var proposal = AgentPolicy.Propose(input);
+
+        Assert.NotNull(proposal);
+        Assert.Equal("display.kneel", proposal.Candidate.Entry.Id);
+        Assert.True(proposal.Utility > 0.85m, $"the display must outrank the other man's 0.85 court; got {proposal.Utility}");
+    }
+
     /// <summary>The other side of the same rule: a wife with little exhibitionism still reaches for the act, not the show.</summary>
+    [Fact]
+    public void TheReservedWife_WithTheFramesStateStartRung_StillProposesTheLadderAct()
+    {
+        var input = new AgentPolicyInput(
+            Wife,
+            DramaRoleNames.Wife,
+            AgentGoals.ForRole(DramaRoleNames.Wife),
+            [Candidate("act.gaze"), Candidate("display.kneel")],
+            Dimensions(
+                ("affect.arousal", 25m),
+                ("need.climax", 75m),
+                ("disposition.exhibitionism", 20m),
+                ("disposition.riskTolerance", 81m)),
+            StartRung: StartRungMode.State,
+            StateBand: 1);
+
+        var proposal = AgentPolicy.Propose(input);
+
+        Assert.NotNull(proposal);
+        Assert.Equal("act.gaze", proposal.Candidate.Entry.Id);
+    }
+
     [Fact]
     public void TheReservedWife_ProposesTheLadderAct_OverTheDisplay()
     {
@@ -121,7 +169,7 @@ public sealed class AgentPolicyTests
     }
 
     [Fact]
-    public void TheManager_VetoesAPublicAct_ButAllowsTheSlipAway()
+    public void TheManager_HasNoSoftPrivacyOrCastUnmet_AndAllowsTheActAndTheSlipAway()
     {
         var intent = new EncounterIntent(
             "encounter",
@@ -135,10 +183,10 @@ public sealed class AgentPolicyTests
         var slip = new AgentProposal(Other, Candidate("brief.slip-away"), 0.8m, 0.8m, AgentGoals.ForRole(DramaRoleNames.Other));
 
         Assert.Equal(
-            new EncounterVerdict(false, EncounterManager.Privacy),
+            new EncounterVerdict(true, null),
             EncounterManager.Check(act, intent, placeUndressLimit: "none", [Wife, Husband, Other]));
         Assert.Equal(
-            new EncounterVerdict(false, EncounterManager.CastExclusive),
+            new EncounterVerdict(true, null),
             EncounterManager.Check(act, intent, placeUndressLimit: "full", [Wife, Husband, Other]));
         Assert.Equal(
             new EncounterVerdict(true, null),
@@ -190,7 +238,7 @@ public sealed class AgentPolicyTests
             new EncounterVerdict(true, null),
             EncounterManager.Check(kiss, intent, placeUndressLimit: "none", [Wife, Husband, Other, "guest-1"]));
         Assert.Equal(
-            new EncounterVerdict(false, EncounterManager.CastExclusive),
+            new EncounterVerdict(true, null),
             EncounterManager.Check(hold, intent, placeUndressLimit: "none", [Wife, Husband, Other, "guest-1"]));
     }
 

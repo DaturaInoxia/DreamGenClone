@@ -74,7 +74,13 @@ public sealed record EngineSettings(
     /// states them explicitly and the reader refuses an unknown tag.
     /// </para>
     /// </summary>
-    CommitmentsSettings? Commitments = null);
+    CommitmentsSettings? Commitments = null,
+    /// <summary>
+    /// DISPLAY EXPOSURE Slice 2: the encounter actor-risk configuration. Required for a pack that runs encounter acts;
+    /// missing/invalid is a named <c>DRAMA-CFG-002</c>, never a code default. Display never reads this block. The
+    /// operator-approved starting values live in the pack, not here.
+    /// </summary>
+    ExposureRiskSettings? ExposureRisk = null);
 
 /// <summary>
 /// D-161 §6 B6: how an open commitment becomes due and how many may reach one beat. Every field is authored data (I-02);
@@ -85,3 +91,42 @@ public sealed record CommitmentsSettings(
     int GraceMinutes,
     IReadOnlyList<string> ImportanceOrder,
     int MaxSurfaced);
+
+/// <summary>
+/// ENCOUNTER EXPOSURE Slice 2: the persisted actor-risk calculus. Every value is authored/tunable in the pack; a
+/// missing or invalid value fails the encounter gate by name. This block is encounter-only and is never read by display.
+/// </summary>
+public sealed record ExposureRiskSettings(
+    ExposureWillingnessSettings WifeWillingness,
+    ExposureStateBonusSettings StateBonus,
+    ExposureHusbandCautionSettings HusbandCaution,
+    ExposureOtherManSettings OtherMan,
+    ExposureHardCeilingsSettings HardCeilings);
+
+public sealed record ExposureWillingnessSettings(
+    IReadOnlyDictionary<string, decimal> Weights,
+    ExposureTierThresholds TierThresholds);
+
+public sealed record ExposureTierThresholds(decimal Freed, decimal Bare, decimal Undressed);
+
+public sealed record ExposureStateBonusSettings(
+    int MaxTiers,
+    decimal Threshold,
+    IReadOnlyDictionary<string, decimal> Weights);
+
+public sealed record ExposureHusbandCautionSettings(
+    decimal WatchfulFloor,
+    int NearWatchfulCap,
+    int NearObliviousCap,
+    int BelievedFarCap,
+    int UnknownCap);
+
+public sealed record ExposureOtherManSettings(
+    IReadOnlyDictionary<string, decimal> Weights,
+    int MaxTierDelta);
+
+public sealed record ExposureHardCeilingsSettings(
+    int VisibleBystanderCap,
+    int WalkInUnlockedCap,
+    int HighTrafficCap,
+    int NearbyPeopleCap);

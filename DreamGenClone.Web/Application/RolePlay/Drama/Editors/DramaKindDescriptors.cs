@@ -55,6 +55,8 @@ public static class DramaKindDescriptors
         Add(descriptors, TempoBounds());
         Add(descriptors, PacingBudget());
         Add(descriptors, ActSituation());
+        Add(descriptors, ActBudgetPolicy());
+        Add(descriptors, ActBudgetPolicyPacket());
         Add(descriptors, VerifierPolicy());
         Add(descriptors, TendencyBundle());
         Add(descriptors, EngineSettings());
@@ -401,6 +403,58 @@ public static class DramaKindDescriptors
         [DramaPreviewKinds.ResolvedValue],
         ["actsituation.facade", "actsituation.brief", "actsituation.private", "actsituation.open"]);
 
+    /// <summary>
+    /// D-379B: the budget policy's matrix CELL. One row per combination the engine can distinguish; the row's own
+    /// one budget and one finish behavior are what the encounter frame freezes.
+    /// </summary>
+    private static DramaKindDescriptor ActBudgetPolicy() => new(
+        CatalogKinds.ActBudgetPolicy,
+        "Budget policy",
+        "One matrix cell of the encounter's budget policy: the situation kind, the duration intent and the variation it "
+        + "covers, and the ONE act budget and ONE finish behavior the encounter frame freezes when this cell is selected.",
+        typeof(PayloadTypes.ActBudgetPolicy),
+        [
+            Section("Identity", "The id is canonical: 'actbudget.' + the situation kind + '.' + the variation, all lower case.",
+                TextField("id", "Entry id", "The canonical cell id ('actbudget.<kind>.<variation>').", "actbudget.brief.mid"),
+                EnumField<PayloadTypes.ActSituationKind>("situationKind", "Situation kind", "Facade, Brief, Private or Open. The id's second segment must be this kind.", "Brief"),
+                EnumField<PayloadTypes.DurationIntentKind>("durationIntent", "Duration intent", "The encounter's DURATION axis (urgent, ordinary, lingering) - never the director's situation intent, and never used to pick the row.", "Ordinary"),
+                TextField("variation", "Variation", "The authored variation the id names (low, mid, high, or any authored id). One row per variation; the resolver never ranks variations.", "mid")),
+            Section("The selected behavior", "Exactly one budget and one finish behavior per cell - the packet's selector freezes these on the encounter frame.",
+                NumberField("actBudget", "Act budget", "The ONE act budget this cell grants (0 = never promotes a finish). Bounded 0-8.", "2", true, 0m, 8m),
+                BoolField("finishAllowed", "Finish allowed", "The ONE finish behavior: whether an encounter running this cell may promote a finish at all.", "true"),
+                EnumField<PayloadTypes.StartRungMode>("startRungMode", "Start-rung mode", "The start-rung preference the frame records (any, state, low, high). Ranking it is S3; S1 only persists it.", "State"),
+                NumberField("privacyFloor", "Privacy floor", "The route/exposure privacy this cell's encounters need, 0-100. The cell owns it; the ActSituation row's floor is the live derivation's input.", "0", true, 0m, 100m)),
+            Section("The route", "S1 records these on the frame; the routing itself is S2 and uses the existing reservation machinery.",
+                BoolField("mayRouteToPrivate", "May route to private", "Whether this cell's encounters may take a private route.", "true"),
+                BoolField("routeRequired", "Route required", "True when the cell's encounters REQUIRE the private route; cannot be true while may-route is false.", "false")),
+        ],
+        [DramaPreviewKinds.ResolvedValue],
+        ["actbudget.brief.urgent", "actbudget.brief.ordinary", "actbudget.brief.lingering",
+         "actbudget.private.urgent", "actbudget.private.ordinary", "actbudget.private.lingering",
+         "actbudget.facade.ordinary", "actbudget.open.ordinary"]);
+
+    /// <summary>
+    /// D-379B: the PER-KIND policy packet. It lists the kind's legal cells and carries the kind's ONE visible, persisted
+    /// selector - the picker is where the operator picks the ONE cell the kind uses.
+    /// </summary>
+    private static DramaKindDescriptor ActBudgetPolicyPacket() => new(
+        CatalogKinds.ActBudgetPolicyPacket,
+        "Budget policy packet",
+        "The per-kind selection unit of the budget policy: the matrix cells legal for one situation kind, and the kind's "
+        + "one persisted selector that picks exactly one cell. A missing packet or selector is a configuration error, "
+        + "never a fallback.",
+        typeof(PayloadTypes.ActBudgetPolicyPacket),
+        [
+            Section("Identity", "The id is canonical: 'budgetpacket.' + the situation kind, all lower case.",
+                TextField("id", "Entry id", "The canonical packet id ('budgetpacket.<kind>').", "budgetpacket.brief"),
+                EnumField<PayloadTypes.ActSituationKind>("situationKind", "Situation kind", "Facade, Brief, Private or Open. Every listed cell must be of this kind.", "Brief")),
+            Section("The cells and the selector", "The selector is the kind's ONE persisted choice; the editor picker shows each cell's exactly-one budget and finish behavior in its label.",
+                PickerListField("policyIds", "Policy cells", "The matrix cells legal for this kind. Every id must exist and must be of the packet's own kind.", "actbudget.brief.ordinary", CatalogKinds.ActBudgetPolicy),
+                PickerField("defaultSelector", "The kind's selector", "The ONE persisted selector: the cell this kind's encounters run. No runtime fallback exists.", "actbudget.brief.ordinary", CatalogKinds.ActBudgetPolicy)),
+        ],
+        [DramaPreviewKinds.ResolvedValue],
+        ["budgetpacket.brief", "budgetpacket.private", "budgetpacket.facade", "budgetpacket.open"]);
+
     private static DramaKindDescriptor VerifierPolicy() => new(        CatalogKinds.VerifierPolicy,
         "Verifier policy",
         "The repair limit, the acceptance policy per violation class, and the deterministic checks.",
@@ -408,7 +462,7 @@ public static class DramaKindDescriptors
         [
             Section("Repairs", "A step may be repaired this many times before its class policy decides the outcome.",
                 NumberField("maxRepairs", "Maximum repairs", "How many repair attempts a step gets before rejection.", "2", true, 0m, 10m)),
-            Section("Per-class policy", "Each of the thirteen violation classes has exactly one policy. RejectStep fails the step; AcceptWithDeviation journals the deviation.",
+            Section("Per-class policy", "Each of the fourteen violation classes has exactly one policy. RejectStep fails the step; AcceptWithDeviation journals the deviation. ActDefining is always RejectStep (D-379 S4): a missed act-defining clause on a ladder/finish beat is a wrong-act render, so its configured entry cannot soften it.",
                 EnumField<VerifierAction>("perClass.Crossing", "Crossing", "Policy for a crossing violation.", "RejectStep"),
                 EnumField<VerifierAction>("perClass.Disclosure", "Disclosure", "Policy for a disclosure violation.", "RejectStep"),
                 EnumField<VerifierAction>("perClass.Perception", "Perception", "Policy for a perception violation.", "RejectStep"),
@@ -419,11 +473,12 @@ public static class DramaKindDescriptors
                 EnumField<VerifierAction>("perClass.Format", "Format", "Policy for a channel-format violation.", "RejectStep"),
                 EnumField<VerifierAction>("perClass.Leak", "Leak", "Policy for a covert-text leak.", "RejectStep"),
                 EnumField<VerifierAction>("perClass.Boundary", "Boundary", "Policy for a hard-boundary violation.", "RejectStep"),
-                EnumField<VerifierAction>("perClass.WardrobeContinuity", "Wardrobe continuity", "Policy for a garment the prose names but the character is not recorded wearing, or a state-of-dress regression (D-135).", "RejectStep"),
+                EnumField<VerifierAction>("perClass.WardrobeContinuity", "Wardrobe continuity", "Policy for a state-of-dress regression or an unexplained replacement of the recorded wear (D-135; D-382: the recorded list is a baseline, not an allow-list — new garments are allowed).", "RejectStep"),
                 // D-308 (2026-12-11): the two classes the editor was missing. The pack's policy already requires a value for
                 // every class, so a policy saved with only the other eleven keys was invalid.
                 EnumField<VerifierAction>("perClass.Staging", "Staging", "Policy for a staging violation (the staged body/act clause).", "RejectStep"),
-                EnumField<VerifierAction>("perClass.Continuity", "Continuity", "Policy for a continuity violation (the scene's page/placement continuity).", "RejectStep")),
+                EnumField<VerifierAction>("perClass.Continuity", "Continuity", "Policy for a continuity violation (the scene's page/placement continuity).", "RejectStep"),
+                EnumField<VerifierAction>("perClass.ActDefining", "Act defining", "Policy entry for an act-defining omission on a ladder/finish beat. Always RejectStep (D-379 S4); the configured value cannot soften a wrong-act render.", "RejectStep")),
             Section("Deterministic checks", "These checks run in code, not through a model.",
                 NumberField("deterministic.wordBandTolerancePercent", "Word band tolerance", "How far outside the word band a step may land before it is a Tempo violation.", "10", true, 0m, 100m),
                 BoolField("deterministic.absentNameCheck", "Absent-name check", "Fail when a position names an agent who is not present.", "true"),
@@ -472,6 +527,8 @@ public static class DramaKindDescriptors
                 BoolField("closeExtraction", "Close goes through the extractor", "When on, the prose gate judges scene + close together, so the closing paragraph's movement and rung commit as the scene does. Measured cost on a real night: +26% calls (916 against 725 on a 46-beat night).", "true")),
             Section("Open commitments", "How a stated promise or appointment becomes due, and how many may reach one beat (D-161). Every value is required: the engine has no default policy.",
                 JsonField("commitments", "Commitments policy", "horizonMinutes maps each horizon tag (soon, later-tonight, tomorrow) to the minutes added to the promise's clock; graceMinutes is how long past due before it lapses; importanceOrder ranks critical > major > minor; maxSurfaced caps how many promises one beat may carry. Example: {\"horizonMinutes\":{\"soon\":90,\"later-tonight\":240,\"tomorrow\":720},\"graceMinutes\":30,\"importanceOrder\":[\"critical\",\"major\",\"minor\"],\"maxSurfaced\":2}.", "{\"horizonMinutes\":{\"soon\":90,\"later-tonight\":240,\"tomorrow\":720},\"graceMinutes\":30,\"importanceOrder\":[\"critical\",\"major\",\"minor\"],\"maxSurfaced\":2}")),
+            Section("Encounter exposure risk", "ENCOUNTER acts only (Slice 2). The wife's willingness weights/thresholds, the bounded state and other-man terms, the husband-caution caps, and the visible/entry hard ceilings. Every value is required; display never reads this block.",
+                JsonField("exposureRisk", "Exposure risk policy", "wifeWillingness maps dimensions to weights and thresholds; stateBonus adds at most maxTiers above a threshold; husbandCaution maps belief/personality to tier caps; otherMan is a bounded modifier; hardCeilings cap visible/entry risks. Example: {\"wifeWillingness\":{\"weights\":{\"disposition.exhibitionism\":25,\"sex.libido\":20,\"affect.arousal\":20,\"affect.thrill\":15,\"disposition.receptivity\":10,\"disposition.boundaryFirmness\":-10},\"tierThresholds\":{\"freed\":20,\"bare\":45,\"undressed\":70}},\"stateBonus\":{\"maxTiers\":1,\"threshold\":65,\"weights\":{\"affect.arousal\":40,\"affect.thrill\":35,\"need.climax\":25}},\"husbandCaution\":{\"watchfulFloor\":40,\"nearWatchfulCap\":2,\"nearObliviousCap\":3,\"believedFarCap\":3,\"unknownCap\":2},\"otherMan\":{\"weights\":{\"disposition.assertiveness\":15,\"drive.pursuit\":15,\"disposition.discretion\":-15},\"maxTierDelta\":1},\"hardCeilings\":{\"visibleBystanderCap\":0,\"walkInUnlockedCap\":0,\"highTrafficCap\":0,\"nearbyPeopleCap\":0}}", "{\"wifeWillingness\":{\"weights\":{\"disposition.exhibitionism\":25,\"sex.libido\":20,\"affect.arousal\":20,\"affect.thrill\":15,\"disposition.receptivity\":10,\"disposition.boundaryFirmness\":-10},\"tierThresholds\":{\"freed\":20,\"bare\":45,\"undressed\":70}},\"stateBonus\":{\"maxTiers\":1,\"threshold\":65,\"weights\":{\"affect.arousal\":40,\"affect.thrill\":35,\"need.climax\":25}},\"husbandCaution\":{\"watchfulFloor\":40,\"nearWatchfulCap\":2,\"nearObliviousCap\":3,\"believedFarCap\":3,\"unknownCap\":2},\"otherMan\":{\"weights\":{\"disposition.assertiveness\":15,\"drive.pursuit\":15,\"disposition.discretion\":-15},\"maxTierDelta\":1},\"hardCeilings\":{\"visibleBystanderCap\":0,\"walkInUnlockedCap\":0,\"highTrafficCap\":0,\"nearbyPeopleCap\":0}}")),
             Section("Section budgets", "Characters allowed per prompt section. An over-budget section fails with DRAMA-BUD-001 rather than truncating silently.",
                 NumberField("sectionBudgets.system", "System", "Budget for the system section.", "1200", true, 0m, 100000m),
                 NumberField("sectionBudgets.self", "Self", "Budget for the character's self section.", "1600", true, 0m, 100000m),

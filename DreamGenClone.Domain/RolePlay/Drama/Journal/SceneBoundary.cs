@@ -1,3 +1,4 @@
+using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Cel;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
@@ -44,7 +45,23 @@ public sealed record SceneBoundaryRequest(
     /// D-242: every agent's authored role (wife/other/husband/guest/host), so a presence move can be resolved to a
     /// vantage the room graph knows. Null for a fixture: the room-graph interruption is then a no-op.
     /// </summary>
-    IReadOnlyDictionary<string, string>? AgentRoles = null);
+    IReadOnlyDictionary<string, string>? AgentRoles = null,
+    /// <summary>
+    /// D-379/D-379B: the encounter frame the opening beat resolved (the plan's own), written as the sibling
+    /// <c>encounter-frame</c> fact when THIS pass opens the scene — stamped with the scene number this pass records, so
+    /// the frame's identity is the boundary's truth and never a plan-time prediction. Null on a beat that resolved no
+    /// frame (a world beat never mints a budget) and on fixtures: the open then writes no frame.
+    /// </summary>
+    EncounterFrame? PendingFrame = null,
+    /// <summary>
+    /// D-379 S2: the private relocation policy the committed beat declares, and whether THIS step's own placement
+    /// recorded it as applied. A beat that declares a private policy and actually moved the pair is THE route: the
+    /// boundary appends the successor <c>encounter-frame</c> (destination, current place, completion step) beside the
+    /// open scene it happened in. A refused, suppressed or non-private movement carries false and writes nothing;
+    /// a caller that does not assemble the pair's plan (a fixture) leaves both null/false.
+    /// </summary>
+    string? RouteRelocation = null,
+    bool RouteApplied = false);
 
 /// <summary>
 /// The result of one boundary pass: the step's facts with every scene-scoped fact STAMPED, the boundary facts this pass
@@ -357,6 +374,10 @@ public static class SceneBoundary
                     reason: null,
                     locationId: request.SceneLocationId,
                     third));
+                if (request.PendingFrame is { } groupFrame)
+                {
+                    newFacts.Add(FrameFact(request, groupFrame, scene));
+                }
                 totalOpens = number;
                 events.Add(new SceneEvent(OpenFactType, $"{group.Key}:{scene}:group"));
             }
@@ -416,6 +437,10 @@ public static class SceneBoundary
 
             var scene = totalOpens + 1;
             newFacts.Add(BoundaryFact(request, OpenFactType, a, b, scene, reason: null, locationId: request.SceneLocationId));
+            if (request.PendingFrame is { } pendingFrame)
+            {
+                newFacts.Add(FrameFact(request, pendingFrame, scene));
+            }
             totalOpens = scene;
             pair.Opens++;
             pair.Scene = scene;
@@ -515,6 +540,56 @@ public static class SceneBoundary
             events.Add(new SceneEvent(
                 CloseFactType,
                 $"{pair.Key}:{pair.Scene}:{reason}"));
+        }
+
+        // --- Stage 3b: the committed route's successor frame (D-379 S2). A beat whose own private relocation policy
+        //     actually fired IS the route: the pair moved through the beat's declared movement, and the successor
+        //     `encounter-frame` records it — the route destination, the current place, the completion step. Every
+        //     policy field is copied from the latest frame of the scene the route happened in, so a route never
+        //     re-resolves a policy, and the open scene carries the routed place for every later reader. The write is
+        //     placed AFTER the closers so a scene this pass ends (separation, satiety, interruption) takes no route:
+        //     a frame whose encounter is over has nothing left to route. ---
+        if (request.RouteApplied)
+        {
+            if (request.RouteRelocation is null
+                || !StoryletRelocations.IsPrivatePolicy(request.RouteRelocation))
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"Step {request.StepIndex}: the plan declares a committed route with relocation "
+                    + $"'{request.RouteRelocation ?? "(absent)"}', which is not a private policy. A route is a "
+                    + "private-policy beat; no successor frame is invented for anything else.");
+            }
+
+            if (string.IsNullOrWhiteSpace(request.SceneLocationId))
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"Step {request.StepIndex}: the committed route '{request.RouteRelocation}' recorded no scene "
+                    + "location, so there is no destination to journal. No successor frame is invented.");
+            }
+
+            var routeWife = request.RoleBindings.TryGetValue(DramaRoles.Wife, out var routeWifeId) ? routeWifeId : null;
+            var routeOther = DramaRoles.OtherBinding(request.RoleBindings)?.Value;
+            var routePair = routeWife is not null && routeOther is not null
+                ? FindPairScene(pairs, groups, routeWife, routeOther)
+                : null;
+            if (routePair is { IsOpen: true } && !openedThisStep.Contains(routePair.Key))
+            {
+                var frame = EncounterFrame.LatestFor(request.StateFacts, (int)routePair.Scene)
+                    ?? throw new DramaConfigurationException(
+                        "DRAMA-CFG-003",
+                        $"Scene {routePair.Scene} (pair '{routePair.Key}') is open with no 'encounter-frame' fact, so "
+                        + $"the committed route '{request.RouteRelocation}' has no policy to succeed. An open "
+                        + "encounter carries the frame its opening beat resolved; no route frame is invented.");
+                newFacts.Add(FrameFact(
+                    request,
+                    frame.Routed(request.SceneLocationId!, request.StepIndex),
+                    routePair.Scene));
+                events.Add(new SceneEvent(
+                    EncounterFrame.FactType,
+                    $"{routePair.Key}:{routePair.Scene}:route:{request.SceneLocationId}"));
+            }
         }
 
         // --- Stage 4: the occasion wrapper (decision 6). One climax-event per step that committed finishes. ---
@@ -1198,6 +1273,21 @@ public static class SceneBoundary
     private static bool IsEitherOrder(string first, string second, string a, string b)
         => (string.Equals(first, a, StringComparison.Ordinal) && string.Equals(second, b, StringComparison.Ordinal))
             || (string.Equals(first, b, StringComparison.Ordinal) && string.Equals(second, a, StringComparison.Ordinal));
+
+    /// <summary>
+    /// D-379/D-379B: the encounter frame, persisted beside the <c>scene-open</c> it belongs to — the boundary stamps it
+    /// with ITS scene number (the encounter and the scene share the open ordinal for a pair scene), so the frame's
+    /// identity is this pass's truth and never the plan's prediction. The frame's payload is canonical
+    /// string/numeric fact arguments (booleans 0/1); a malformed frame is the resolver's <c>DRAMA-CFG-003</c>.
+    /// </summary>
+    private static Fact FrameFact(SceneBoundaryRequest request, EncounterFrame frame, decimal scene)
+        => EncounterFrame.ToFact(
+            request.NextFactId(),
+            frame with { EncounterNumber = (int)scene, SceneNumber = (int)scene },
+            scene,
+            StateCommitter.Provenance,
+            request.ClockMinute,
+            request.StepIndex);
 
     private static Fact BoundaryFact(        SceneBoundaryRequest request,
         string factTypeId,

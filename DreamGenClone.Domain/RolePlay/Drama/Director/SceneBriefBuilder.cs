@@ -65,14 +65,27 @@ public static class SceneBriefBuilder
         }
 
         var place = frame.Place;
-        var environment = frame.Environment;
+        var environment = frame.ExposureContext?.Environment ?? frame.Environment;
         var pacing = frame.Pacing;
 
         // ── The place's authored readings. A missing affordance is impossible here: the catalog rejected it at load. ──
-        var placeLimit = Require<UndressLimit>(place.UndressLimit, "undressLimit", place.Id);
+        var placeLimit = frame.ExposureContext is { } capContext
+            ? capContext.PlaceCap switch
+            {
+                0 => UndressLimit.None,
+                2 => UndressLimit.Partial,
+                3 => UndressLimit.Full,
+                _ => throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"SceneBrief: the exposure context for '{place.Id}' has place cap {capContext.PlaceCap}; the place "
+                    + "vocabulary is none(0)/partial(2)/full(3)."),
+            }
+            : Require<UndressLimit>(place.UndressLimit, "undressLimit", place.Id);
         var placeSound = Require<SoundBand>(place.Sound, "sound", place.Id);
         var placeOpportunity = Require<OpportunityBand>(place.Opportunity, "opportunity", place.Id);
-        var traffic = Require<TrafficBand>(environment.Traffic, "traffic", environment.Id);
+        var traffic = frame.ExposureContext is { } liveContext
+            ? liveContext.Traffic
+            : Require<TrafficBand>(environment.Traffic, "traffic", environment.Id);
         var discretion = Require<DiscretionLevel>(environment.Discretion, "discretion", environment.Id);
         var environmentOpportunity = Require<OpportunityBand>(environment.Opportunity, "opportunity", environment.Id);
 
@@ -123,13 +136,18 @@ public static class SceneBriefBuilder
         // S3 PRECEDENCE: the concealment BAND is the state when the dimension exists, and the recorded cover kind's lift
         // when it does not. State wins because it is what the frame events write; the cover kind is the label and the
         // pre-S3 fallback. A cover kind can never contradict the state: the content beats write both together.
-        var coverKind = string.IsNullOrWhiteSpace(frame.CoverKind) ? "none" : frame.CoverKind!;
+        var coverKind = frame.ExposureContext is { } coverContext
+            ? (string.IsNullOrWhiteSpace(coverContext.CoverKind) ? "none" : coverContext.CoverKind!)
+            : string.IsNullOrWhiteSpace(frame.CoverKind) ? "none" : frame.CoverKind!;
+        var pairConcealed = frame.ExposureContext is { } pairContext
+            ? pairContext.PairConcealed
+            : frame.PairConcealed;
         var coverLift = FrameBands.LiftOf(coverKind);
         var concealmentBand = frame.ConcealmentReading is { } concealmentReading
             ? FrameBands.Concealment(concealmentReading)
             : frame.PairAlone
                 ? ConcealmentBand.Hidden
-                : (frame.PairConcealed ? FrameBands.BandOf(coverLift) : ConcealmentBand.Exposed);
+                : (pairConcealed ? FrameBands.BandOf(coverLift) : ConcealmentBand.Exposed);
         var limit = FrameBands.Lift(placeLimit, FrameBands.LiftOf(concealmentBand));
         // S3: audibility is the dyad's noise floored by the place's sound (a loud room hides sound) when noise exists;
         // the S2 sound-plus-heat reading is the fallback when the dimension is absent.
@@ -171,7 +189,8 @@ public static class SceneBriefBuilder
         {
             exposure = ExposureBand.Glimpsed;
         }
-        var interruption = Interruption(traffic, place.WalkIn is true, audibility, concealmentBand, frame.BeatsCommittedInScene, budgetMax, frame.MaritalRoomRisk);
+        var walkIn = frame.ExposureContext is { } entryContext ? entryContext.WalkIn : place.WalkIn is true;
+        var interruption = Interruption(traffic, walkIn, audibility, concealmentBand, frame.BeatsCommittedInScene, budgetMax, frame.MaritalRoomRisk);
         var urgency = Urgency(opportunity, traffic, discretion, frame.BeatsCommittedInScene, pacing.TargetBeats.Max);
         var (windowMove, coverEvent) = Movers(frame.Facts, frame.PrincipalAgentIds, frame.HasOpenScene, frame.SceneOpenedAtStepIndex);
         var (recording, recordingDetail) = Recording(frame.Facts, frame.PrincipalAgentIds);
@@ -192,7 +211,7 @@ public static class SceneBriefBuilder
         var (allowedPositions, excludedPositions) = Positions(place, limit, admitted.Positions);
         var (allowedFinishes, excludedFinishes) = Finishes(place, limit, admitted.Finishes);
 
-        var clauses = Clauses(limit, audibility, discretion, plainSight && !frame.PairConcealed);
+        var clauses = Clauses(limit, audibility, discretion, plainSight && !pairConcealed);
 
         // STEP 10: the day summaries the committed facts carry. Empty on a single-chapter span (the Party has no day
         // facts), so the frame is unchanged for every pre-existing scenario and fixture.

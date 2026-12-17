@@ -562,6 +562,11 @@ The `EngineSettings` `sectionBudgets.self` in this pack is **6,000**, so the sta
 budget, and SELF also carries `Intentions:` (measured at 3,331 characters in the brief's sample) plus desires,
 fantasies, attractions, trait tags and limits.
 
+**D-387 (2026-12-15):** the writer's SELF no longer carries the storylet-level `Intentions:` table. The selector and the
+journal keep the full snapshot; the writer keeps the writable wants (Desires/Fantasies/Attractions/state). The
+measurements above describe the pre-D-387 prompt and remain the historical baseline; the 11,000 SELF budget is
+unchanged.
+
 ### 6.2 The arithmetic — and a correction to the brief
 
 The brief asserts that banding saves tokens because `State:` is 846 of ~10k while `Intentions:` is 3,331 and

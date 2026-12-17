@@ -5,6 +5,7 @@ using DreamGenClone.Domain.RolePlay.Drama.Journal;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 using DreamGenClone.Domain.RolePlay.Drama.Verification;
 using DreamGenClone.Domain.RolePlay.Drama.World;
+using DramaConfigurationException = DreamGenClone.Domain.RolePlay.Drama.DramaConfigurationException;
 using DreamGenClone.Tests.RolePlay.Drama;
 using DreamGenClone.Web.Application.RolePlay.Drama.Orchestration;
 
@@ -142,6 +143,9 @@ public sealed class SceneActBudgetTests
                     ("a", "becky"), ("b", "dean"), ("how", "unnoticed")) with { StepIndex = 6 },
                 DramaFixtures.MakeFact("open", "scene-open", 100,
                     ("a", "becky"), ("b", "dean"), ("loc", "den"), ("scene", 1m)) with { StepIndex = 8 },
+                // D-379/D-379B: the opening beat froze the Brief cell's budget (2) on the frame — even though the den
+                // and the party environment are both LONG opportunity (the D-227 override read 8 here).
+                DramaFixtures.MakeFrameFact("frame", 1, "den") with { StepIndex = 8 },
                 DramaFixtures.MakeFact("act-8g", "intimacy-step", 110,
                     ("a", "becky"), ("b", "dean"), ("code", "8g"), ("scene", 1m)) with { StepIndex = 13 },
                 DramaFixtures.MakeFact("open-act-8g", "act-in-progress", 110,
@@ -160,7 +164,7 @@ public sealed class SceneActBudgetTests
         Assert.True(scene!.IsOpen);
         Assert.Equal("8g", scene.OpenActCode);
         Assert.Equal(1, scene.ActsLanded);
-        Assert.Equal(8, scene.ActBudget);
+        Assert.Equal(2, scene.ActBudget);
         // The top-rung rule promotes regardless of the remaining budget units.
         Assert.True(scene.FinishPending);
     }
@@ -183,6 +187,9 @@ public sealed class SceneActBudgetTests
                     ("a", "becky"), ("b", "dean"), ("how", "unnoticed")) with { StepIndex = 6 },
                 DramaFixtures.MakeFact("open", "scene-open", 100,
                     ("a", "becky"), ("b", "dean"), ("loc", "den"), ("scene", 1m)) with { StepIndex = 14 },
+                // D-379/D-379B: the Brief cell's budget (2) is frozen on the frame; the world beat below may not
+                // re-derive it from its own place or the opportunity window.
+                DramaFixtures.MakeFrameFact("frame", 1, "den") with { StepIndex = 14 },
                 DramaFixtures.MakeFact("act-1", "intimacy-step", 110,
                     ("a", "becky"), ("b", "dean"), ("code", "8a"), ("scene", 1m)) with { StepIndex = 14 },
             ],
@@ -197,7 +204,7 @@ public sealed class SceneActBudgetTests
         Assert.NotNull(scene);
         Assert.True(scene!.IsOpen);
         Assert.Equal("brief", scene.ActKind);
-        Assert.Equal(8, scene.ActBudget);
+        Assert.Equal(2, scene.ActBudget);
         Assert.Equal(1, scene.ActsLanded);
         Assert.False(scene.FinishPending);
 
@@ -228,13 +235,91 @@ public sealed class SceneActBudgetTests
             encounter: scene);
 
         Assert.Equal("brief", brief.ActKind);
-        Assert.Equal(8, brief.ActBudget);
-        Assert.Equal(8, brief.BudgetMax);
-        Assert.Equal(7, brief.BeatsRemaining);
+        Assert.Equal(2, brief.ActBudget);
+        Assert.Equal(2, brief.BudgetMax);
+        Assert.Equal(1, brief.BeatsRemaining);
         Assert.Equal("Living room", brief.PlaceLabel);
         // The brief's narrative beat number counts all committed beats in the scene (D-245); the fixture opened at
         // step 14 and head is 15. The ACT budget/remaining count is what must not move with the world beat.
         Assert.Equal(3, brief.BeatNumber);
+    }
+
+    /// <summary>
+    /// D-379 design §2B.3: the frame's kind governs BUDGET and route policy only. A mid-scene live-kind change (the
+    /// husband arrives and a private den scene becomes a facade) may not rewrite the frame's budget, finish permission
+    /// or route — while the brief still prints the LIVE kind, because act legality and the contract read it live.
+    /// </summary>
+    [Fact]
+    public void ALiveKindChange_DoesNotRewriteTheFramesBudgetOrRoute()
+    {
+        var state = DramaFixtures.State(
+            agents:
+            [
+                // The husband ARRIVED at the den: the live derivation now reads facade, but the encounter opened
+                // private and the frame froze the Private cell (budget 3, finish allowed, route required).
+                DramaFixtures.Agent("becky", "wife", location: "den"),
+                DramaFixtures.Agent("dean", "other", location: "den"),
+                DramaFixtures.Agent("ken", "husband", location: "den"),
+            ],
+            facts:
+            [
+                DramaFixtures.MakeFact("open", "scene-open", 100,
+                    ("a", "becky"), ("b", "dean"), ("loc", "den"), ("scene", 1m)) with { StepIndex = 8 },
+                DramaFixtures.MakeFrameFact("frame", 1, "den", ActSituationKind.Private) with { StepIndex = 8 },
+                DramaFixtures.MakeFact("act-1", "intimacy-step", 110,
+                    ("a", "becky"), ("b", "dean"), ("code", "2a"), ("scene", 1m)) with { StepIndex = 9 },
+            ],
+            stepIndex: 10);
+        var catalog = EncounterCatalog();
+
+        var scene = DramaStepOrchestrator.SceneBudget(
+            SceneSelectionContext.For(state.Facts, state.Agents.Values.ToList(), stepIndex: 10),
+            state,
+            catalog,
+            []);
+
+        Assert.NotNull(scene);
+        Assert.True(scene!.IsOpen);
+        // The live kind is the facade the husband's arrival made; the BUDGET is still the frozen Private frame's.
+        Assert.Equal("facade", scene.ActKind);
+        Assert.Equal(3, scene.ActBudget);
+        Assert.True(scene.ActFinishAllowed);
+        Assert.Equal(1, scene.ActsLanded);
+        Assert.False(scene.FinishPending);
+    }
+
+    /// <summary>
+    /// D-379 design §2B.5: an already-open encounter without a frame fact (a session that predates the frame) fails
+    /// fast with DRAMA-CFG-003 — no budget is invented and no opportunity window is read.
+    /// </summary>
+    [Fact]
+    public void AnOpenEncounterWithoutAFrame_FailsFastWithCfg003()
+    {
+        var state = DramaFixtures.State(
+            agents:
+            [
+                DramaFixtures.Agent("becky", "wife", location: "den"),
+                DramaFixtures.Agent("dean", "other", location: "den"),
+                DramaFixtures.Agent("ken", "husband", location: "living-room"),
+            ],
+            facts:
+            [
+                DramaFixtures.MakeFact("open", "scene-open", 100,
+                    ("a", "becky"), ("b", "dean"), ("loc", "den"), ("scene", 1m)) with { StepIndex = 8 },
+                DramaFixtures.MakeFact("act-1", "intimacy-step", 110,
+                    ("a", "becky"), ("b", "dean"), ("code", "1a"), ("scene", 1m)) with { StepIndex = 9 },
+            ],
+            stepIndex: 10);
+
+        var error = Assert.Throws<DramaConfigurationException>(() =>
+            DramaStepOrchestrator.SceneBudget(
+                SceneSelectionContext.For(state.Facts, state.Agents.Values.ToList(), stepIndex: 10),
+                state,
+                EncounterCatalog(),
+                []));
+
+        Assert.Equal("DRAMA-CFG-003", error.Code);
+        Assert.Contains("encounter-frame", error.Message, StringComparison.Ordinal);
     }
 
     private static DramaStepCatalog EncounterCatalog()
@@ -257,7 +342,7 @@ public sealed class SceneActBudgetTests
                 new SectionBudgets(20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000),
                 new ChannelFormat("public", "covert", "private"),
                 [], new AutoPlay(1), new SessionDefaults(0m, 1m, 1, 5, GenesisMode.Review),
-                Commitments: CommitmentFixtures.Settings),
+                Commitments: CommitmentFixtures.Settings, ExposureRisk: DramaFixtures.ExposureRisk()),
             setup,
             DramaFixtures.Timeframe(),
             new WritingStyle(["keep the prose tactile"], "third", "past", ["purple prose"]),
@@ -274,6 +359,7 @@ public sealed class SceneActBudgetTests
             new Dictionary<string, TempoBounds>(StringComparer.Ordinal),
             DramaFixtures.PacingBudgets().ToDictionary(pair => pair.Id, pair => pair.Payload, StringComparer.Ordinal),
             ActSituationTable.From(DramaFixtures.ActSituations().ToDictionary(pair => pair.Id, pair => pair.Payload, StringComparer.Ordinal)),
+            DramaFixtures.BudgetPolicyTable(),
             [],
             new Dictionary<string, string>(StringComparer.Ordinal),
             new Dictionary<string, string>(StringComparer.Ordinal),

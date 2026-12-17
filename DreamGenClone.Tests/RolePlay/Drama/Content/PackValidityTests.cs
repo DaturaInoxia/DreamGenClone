@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+using DreamGenClone.Domain.RolePlay.Drama.Verification;
 using DreamGenClone.Infrastructure.RolePlay.Drama.Catalog;
 using DreamGenClone.Tests.Architecture;
 
@@ -53,6 +54,108 @@ public sealed class PackValidityTests
             // The file lives under its kind directory and is named by its entry id.
             var expected = Path.Combine(packDir, entry.Kind, entry.EntryId + ".md");
             Assert.Equal(Path.GetFullPath(expected), Path.GetFullPath(file), ignoreCase: true);
+        }
+    }
+
+    [Fact]
+    public void Pack_VerifierPolicy_HasAnExplicitPolicyForEveryVerificationClass()
+    {
+        // D-394: the engine names every VerificationClass and refuses to run a class with no policy. The pack must
+        // configure all of them; Staging, Continuity and ActDefining were added to the enum after the original ten.
+        var packDir = Path.Combine(TestRepositoryRoot.Find(), PackRelativePath);
+        var entry = ContentPackFormat.ReadEntry(
+            File.ReadAllText(Path.Combine(packDir, "VerifierPolicy", "verifier.default.md")));
+        var policy = Assert.IsType<VerifierPolicy>(
+            PayloadSchemaValidator.Validate(entry.Kind, entry.EntryId, entry.PayloadJson));
+
+        foreach (var verificationClass in Enum.GetValues<VerificationClass>())
+        {
+            Assert.True(
+                policy.PerClass.ContainsKey(verificationClass.ToString()),
+                $"VerifierPolicy 'verifier.default' has no perClass policy for '{verificationClass}'.");
+        }
+    }
+
+    [Fact]
+    public void ActStoryletDescriptions_NameTheirActualIntimacyStepCode()
+    {
+        // B.2 (2026-12-16): the act storylets' generated descriptions said "intimacy-step code 1c" for every act while
+        // their payloads wrote 1a/1b/1g/3b/... . The payload is the source of truth; the description must name the act's
+        // own rung, not the kiss's. Variants name it as "rung code <code>"; base acts as "`intimacy-step` code `<code>`".
+        var packDir = Path.Combine(TestRepositoryRoot.Find(), PackRelativePath);
+        var files = Directory
+            .EnumerateFiles(Path.Combine(packDir, "Storylet"), "act.*.md", SearchOption.TopDirectoryOnly)
+            .Order(StringComparer.Ordinal);
+        foreach (var file in files)
+        {
+            var entry = ContentPackFormat.ReadEntry(File.ReadAllText(file));
+            var payload = Assert.IsType<Storylet>(
+                PayloadSchemaValidator.Validate(entry.Kind, entry.EntryId, entry.PayloadJson));
+            var codes = new SortedSet<string>(StringComparer.Ordinal);
+            foreach (var effect in payload.Effects)
+            {
+                var match = Regex.Match(effect, @"code:\s*'([^']+)'");
+                if (match.Success)
+                {
+                    codes.Add(match.Groups[1].Value);
+                }
+            }
+
+            foreach (var check in payload.Checks)
+            {
+                foreach (var outcome in check.Outcomes)
+                {
+                    foreach (var effect in outcome.Effects)
+                    {
+                        var match = Regex.Match(effect, @"code:\s*'([^']+)'");
+                        if (match.Success)
+                        {
+                            codes.Add(match.Groups[1].Value);
+                        }
+                    }
+                }
+            }
+
+            if (codes.Count == 0)
+            {
+                continue;
+            }
+
+            var description = Regex.Match(
+                entry.Description,
+                @"(?:rung code |code `)([^`\s.,]+)");
+            Assert.True(
+                description.Success,
+                $"Act storylet '{entry.EntryId}' has no rung code in its description.");
+            Assert.Equal(
+                string.Join(",", codes),
+                description.Groups[1].Value);
+        }
+    }
+
+    [Fact]
+    public void HandBrushActs_AreTheWifeTouchingTheMan()
+    {
+        // D-405 (harness ab2-01 step 6): the hand-brush storylets are wife-initiated (she brushes past him), and their
+        // mechanics/response say she touches him. The generated mustInclude/betrayalWhat said the opposite ("his palm on
+        // her shoulder", "his hand on her arm"), so the writer staged the man touching her and the ActDefining check
+        // failed. The contract and the fact must tell the same direction.
+        var packDir = Path.Combine(TestRepositoryRoot.Find(), PackRelativePath);
+        var files = Directory
+            .EnumerateFiles(Path.Combine(packDir, "Storylet"), "act.hand-brush*.md", SearchOption.TopDirectoryOnly)
+            .Order(StringComparer.Ordinal)
+            .ToList();
+        Assert.NotEmpty(files);
+        foreach (var file in files)
+        {
+            var entry = ContentPackFormat.ReadEntry(File.ReadAllText(file));
+            var payload = Assert.IsType<Storylet>(
+                PayloadSchemaValidator.Validate(entry.Kind, entry.EntryId, entry.PayloadJson));
+            Assert.Equal("wife", payload.Initiator.Role);
+            Assert.Equal("her hand on his arm", payload.BetrayalWhat);
+            Assert.Contains("her fingertips along his forearm", payload.Contract.MustInclude[0]);
+            Assert.DoesNotContain("his palm on her shoulder", payload.Contract.MustInclude[0]);
+            Assert.Contains("when she has moved past him", payload.Mechanics?.StopHint);
         }
     }
 

@@ -51,6 +51,51 @@ public sealed class WatcherPovTests
         => Assert.Equal("ken", Watcher(Finish(), bindings: Pair(), facts: [Concealed()]));
 
     [Fact]
+    public void ARealFinishRenderer_IsAnEncounterBeat_EvenThoughTheEngineWritesTheFinishFact()
+    {
+        // D-376 (session 930219cc step 14): the real finish.him payload authors only stat effects; the orchestrator writes
+        // the terminal finish fact. The watcher must still get his covert/private position on the finish.
+        var finish = DramaFixtures.MakeStorylet(
+            "finish.him",
+            roles:
+            [
+                DramaFixtures.Role(DramaRoles.Wife, order: 0),
+                DramaFixtures.Role(DramaRoles.Other, order: 1),
+            ],
+            effects: ["add(agent(other).affect.arousal, 4)"],
+            tags: ["finish", "finish-him", "finish-renderer", "agenda:intimacy"]);
+
+        Assert.Equal("ken", Watcher(finish, bindings: Pair(), facts: [Concealed()]));
+    }
+
+    [Fact]
+    public void AFinishResolveBeat_IsAnEncounterBeat_ButTheReturnBeatIsNot()
+    {
+        // D-376: the watcher watches the finish and the residue, not the wife's ordinary return after he has hurried back.
+        var resolve = DramaFixtures.MakeStorylet(
+            "finishresolve.facial.feed",
+            roles:
+            [
+                DramaFixtures.Role(DramaRoles.Wife, order: 0),
+                DramaFixtures.Role(DramaRoles.Other, order: 1),
+            ],
+            effects: ["fact('finish-resolved', {a: wife, b: other, how: 'feed'}, channel: 'Private')"],
+            tags: ["finish-resolve", "content:finish-resolve", "agenda:aftermath"]);
+        var returnBeat = DramaFixtures.MakeStorylet(
+            "finishresolve.return",
+            roles:
+            [
+                DramaFixtures.Role(DramaRoles.Wife, order: 0),
+                DramaFixtures.Role(DramaRoles.Husband, order: 1),
+            ],
+            effects: ["fact('aftermath', {a: wife, kind: 'return'}, channel: 'Private')"],
+            tags: ["finish-return", "content:finish-return", "agenda:aftermath"]);
+
+        Assert.Equal("ken", Watcher(resolve, bindings: Pair(), facts: [Concealed()]));
+        Assert.Null(Watcher(returnBeat, bindings: Pair(), facts: [Concealed()]));
+    }
+
+    [Fact]
     public void TheBeatsOwnWatcherBeat_DoesNotGetASecondPosition()
         => Assert.Null(Watcher(
             Encounter(roles:

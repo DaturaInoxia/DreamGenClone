@@ -95,15 +95,23 @@ public sealed class DisplayAnswerTests
                 interest: "10"),
         };
 
+        var wife = DramaFixtures.Agent(Wife, "wife", arousal: 80m);
+        wife.Dims["disposition.exhibitionism"] = 80m;
+        wife.Dims["sex.libido"] = 80m;
+        wife.Dims["affect.thrill"] = 70m;
+        wife.Dims["disposition.receptivity"] = 70m;
+        wife.Dims["disposition.boundaryFirmness"] = 30m;
+        wife = wife with { LocationId = DramaFixtures.Garden };
         var agents = new List<AgentRuntime>
         {
-            DramaFixtures.Agent(Wife, "wife", arousal: 70m),
-            DramaFixtures.Agent(Dean, "other"),
-            DramaFixtures.Agent(Husband, "husband"),
+            wife,
+            DramaFixtures.Agent(Dean, "other", location: DramaFixtures.Garden),
+            DramaFixtures.Agent(Husband, "husband", location: DramaFixtures.Kitchen),
         };
 
         var facts = new List<Fact>
         {
+            DramaFixtures.MakeFact("seen", "seen", clockMinute: 95, args: [("observer", (object)Wife), ("target", (object)Husband), ("loc", (object)DramaFixtures.Kitchen)]),
             DramaFixtures.MakeFact("open", "scene-open", clockMinute: 100, args: [("a", (object)Wife), ("b", (object)Dean), ("scene", (object)1m)]),
             DramaFixtures.MakeFact("neck", "intimacy-step", clockMinute: 105, args: [("a", (object)Wife), ("b", (object)Dean), ("code", (object)"1e"), ("scene", (object)1m)]),
         };
@@ -149,7 +157,9 @@ public sealed class DisplayAnswerTests
                 Encounter = new EncounterIdentity(1, true, 1),
                 BeatsInScene = 2,
                 LadderDepth = 1,
-            }));
+            },
+            Setup: DramaFixtures.ExposureSetup(),
+            ExposureRisk: DramaFixtures.ExposureRisk()));
     }
 
     private static Storylet LoadAct(string id)

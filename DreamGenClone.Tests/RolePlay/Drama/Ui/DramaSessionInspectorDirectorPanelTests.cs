@@ -216,6 +216,44 @@ public sealed class DramaSessionInspectorDirectorPanelTests
             DateTime.UtcNow);
     }
 
+    /// <summary>
+    /// One journal step where the manager's original pick was a legal gaze and the final played storylet was the routed
+    /// slip. The panel must show both and say why, never present the slip as the proposed beat.
+    /// </summary>
+    private static DramaStepRecord StepWithRoutedPick()
+        => new(
+            "step-1",
+            DramaStepHarness.SessionId,
+            2,
+            2,
+            DramaStepStatus.Committed,
+            DramaStepKind.Moment,
+            null,
+            "{}",
+            """
+            {"stepId":"step-2","stepIndex":2,"clockStart":19,"clockEnd":34,
+             "storyletId":"brief.slip-away","storyletVersion":1,"sceneLocationId":"living-room",
+             "arrivedAgentIds":[],"roleBindings":{},"checks":[],"positions":[],"rung":1,
+             "tempoId":"tempo.steady","draws":[],
+             "agentDirection":{"proposals":[{"agentId":"agent-wife","goal":"own-pleasure","storyletId":"act.gaze",
+             "utility":2.01,"urgency":1}],"chosenAgentId":"agent-wife","chosenStoryletId":"act.gaze",
+             "managerAllowed":true,"unmet":["alone"],"note":"routed the unmet alone via brief.slip-away"}}
+            """,
+            null,
+            null,
+            "[]",
+            null,
+            null,
+            "[]",
+            null,
+            0,
+            34,
+            null,
+            null,
+            null,
+            null,
+            DateTime.UtcNow);
+
     [Fact]
     public void Builder_ResolvesTheStoryletDescriptionAndTheFactIdsIntoOperatorValues()
     {
@@ -320,6 +358,82 @@ public sealed class DramaSessionInspectorDirectorPanelTests
             var output = await renderer.RenderComponentAsync<DirectorPanel>(parameters);
             return output.ToHtmlString();
         });
+    }
+
+    [Fact]
+    public void Panel_ShowsThePlannerRouteReason_WhenTheManagerUnmetListIsEmpty()
+    {
+        var original = StepWithRoutedPick();
+        var step = original with
+        {
+            PlanJson = original.PlanJson!
+                .Replace("\"unmet\":[\"alone\"]", "\"unmet\":[]", StringComparison.Ordinal)
+                .Replace(
+                    "routed the unmet alone via brief.slip-away",
+                    "routed exposure:bare-contact-not-allowed-here via brief.slip-away to garden",
+                    StringComparison.Ordinal),
+        };
+
+        var view = DirectorPanelViewBuilder.Build(
+            step,
+            new SortedDictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["agent-wife"] = "Becky",
+            },
+            new SortedDictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["act.gaze"] = "She looks at him.",
+                ["brief.slip-away"] = "They slip away.",
+            });
+
+        Assert.Equal(
+            "Routed because exposure:bare-contact-not-allowed-here via brief.slip-away to garden",
+            view.AgentDirection!.RouteReason);
+    }
+
+    [Fact]
+    public async Task Panel_ShowsTheOriginalPickAndTheFinalPlayedStoryletSeparately_WithTheRouteReason()
+    {
+        var step = StepWithRoutedPick();
+
+        var view = DirectorPanelViewBuilder.Build(
+            step,
+            new SortedDictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["agent-wife"] = "Becky",
+            },
+            new SortedDictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["act.gaze"] = "She looks at him.",
+                ["brief.slip-away"] = "They slip away.",
+            });
+
+        Assert.Equal("brief.slip-away", view.StoryletId);
+        Assert.NotNull(view.AgentDirection);
+        Assert.Equal("act.gaze", view.AgentDirection!.ChosenStoryletId);
+        Assert.Equal("Routed because alone (someone else can see)", view.AgentDirection.RouteReason);
+
+        var html = await RenderPanelAsync(
+            step,
+            new SortedDictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["agent-wife"] = "Becky",
+            },
+            new SortedDictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["act.gaze"] = "She looks at him.",
+                ["brief.slip-away"] = "They slip away.",
+            },
+            new SortedDictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["living-room"] = "Living and Dining Room",
+            });
+
+        Assert.Contains("Played storylet", html, StringComparison.Ordinal);
+        Assert.Contains("Original pick", html, StringComparison.Ordinal);
+        Assert.Contains("act.gaze", html, StringComparison.Ordinal);
+        Assert.Contains("brief.slip-away", html, StringComparison.Ordinal);
+        Assert.Contains("Routed because alone (someone else can see)", html, StringComparison.Ordinal);
     }
 
     [Fact]

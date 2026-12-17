@@ -103,6 +103,14 @@ public sealed record SceneSelectionContext(bool IsOpen, bool PairTogether, bool 
     /// </summary>
     public bool FinishReturnPending { get; init; }
 
+        /// <summary>
+        /// D-378 (session a0ea005b steps 15-16): the terminal finish is closed and resolved, the concealed watcher still has
+        /// a sighting to return to, and his rendered return beat has not committed. While true, the watcher-return storylet
+        /// owns the next beat and <see cref="FinishReturnPending"/> is held false — a synthetic return must not fire before
+        /// the rendered one. Once the marker exists this is false and the wife's return resumes.
+        /// </summary>
+        public bool WatcherReturnPending { get; init; }
+
     /// <summary>The newest finish's landing place (<c>On Face</c>, <c>Creampie</c>, ...), or null when no finish exists.</summary>
     public string? FinishPlace { get; init; }
 
@@ -122,6 +130,24 @@ public sealed record SceneSelectionContext(bool IsOpen, bool PairTogether, bool 
 
     /// <summary>D-142: whether the scene kind may promote a finish at all (<c>ActSituation.finishAllowed</c>).</summary>
     public bool ActFinishAllowed { get; init; }
+
+    /// <summary>
+    /// D-379 S2: the open encounter's latest frame, as the caller read it from the committed facts. It is the route
+    /// policy's one source: <see cref="StoryletSelector.ApplyPrivateRouteReservation"/> reads the frame's
+    /// <c>locationPolicy</c>/<c>routeRequired</c>/<c>routeCompletedAtStep</c>/<c>privacyFloor</c> and its situation kind
+    /// from here and nowhere else. Null when no encounter is open or the caller does not assemble one (a fixture, a
+    /// preview): the reservation and the completed-route exclusion then have nothing to read and stay no-ops.
+    /// </summary>
+    public EncounterFrame? Frame { get; init; }
+
+    /// <summary>
+    /// D-379 S3: the start-rung preference in force for this beat, read from the encounter frame's <c>StartRungMode</c>
+    /// when the encounter is open, or from the prospective frame the beat that may open one resolves (the same packet
+    /// selector). Null only for a fixture/preview that assembles no frame at all; a present value is validated by
+    /// <see cref="StartRungRanking"/>, never defaulted. It ranks candidates in <see cref="StoryletSelector"/> and the
+    /// director policy; it is never a gate.
+    /// </summary>
+    public StartRungMode? StartRung { get; init; }
 
     /// <summary>D-142: the scene kind in force, in the design's spelling (<c>facade</c>, <c>brief</c>, <c>private</c>, <c>open</c>).</summary>
     public string ActKind { get; init; } = "open";
@@ -273,10 +299,19 @@ public sealed record SceneSelectionContext(bool IsOpen, bool PairTogether, bool 
         var newestResolveFinish = NewestFinishOf(facts, wife.AgentId, other.AgentId, terminalOnly: true);
         var finishUnresolved = newestResolveFinish is not null
             && !ResolvedAfter(facts, newestResolveFinish, wife.AgentId, other.AgentId);
+                // D-378: on the concealment path, the resolve makes the watcher's RENDERED return the next beat. The wife's
+                // return stays suppressed until that beat has committed its marker. Non-watcher paths have no pending state
+                // and keep the exact D-289 ordering.
+                var husbandId = agents.FirstOrDefault(agent =>
+                    string.Equals(agent.Role, DramaRoles.Husband, StringComparison.Ordinal))?.AgentId;
+                var watcherReturnPending = husbandId is not null
+                    && WatcherReturn.AwaitingReturn(facts, husbandId, wife.AgentId, head)
+                    && WatcherReturn.BelievedPlace(facts, wife.AgentId, husbandId) is not null;
         var finishReturnPending = newestResolveFinish is not null
             && head - newestResolveFinish.StepIndex <= 3
             && ResolvedAfter(facts, newestResolveFinish, wife.AgentId, other.AgentId)
-            && !ReturnedAfter(facts, newestResolveFinish, wife.AgentId);
+                    && !ReturnedAfter(facts, newestResolveFinish, wife.AgentId)
+                    && !watcherReturnPending;
         var finishPlace = newestResolveFinish is not null
             && newestResolveFinish.Args.TryGetValue("place", out var placeValue)
             && placeValue is string placeText
@@ -306,7 +341,7 @@ public sealed record SceneSelectionContext(bool IsOpen, bool PairTogether, bool 
             ? EncounterPhase.Act
             : finishUnresolved
                 ? EncounterPhase.Finished
-                : finishReturnPending
+                        : watcherReturnPending || finishReturnPending
                     ? EncounterPhase.Resolved
                     : deferred
                         ? EncounterPhase.Deferred
@@ -320,6 +355,7 @@ public sealed record SceneSelectionContext(bool IsOpen, bool PairTogether, bool 
             Finishes = finishes,
             FinishUnresolved = finishUnresolved,
             FinishReturnPending = finishReturnPending,
+                        WatcherReturnPending = watcherReturnPending,
             FinishPlace = finishPlace,
             Encounter = new EncounterIdentity(pair.SceneNumber, pair.IsOpen, encounterEpoch),
             BeatsInScene = beatsInScene,
@@ -773,7 +809,22 @@ public sealed record SelectionRequest(
     /// (<see cref="WatcherTrailId"/>) so a slip-first night can still put him in the act's room. A caller that does not
     /// assemble the fact (a fixture, a preview) leaves it false.
     /// </summary>
-    bool WatcherTrailPending = false)
+    bool WatcherTrailPending = false,
+    /// <summary>
+    /// ENCOUNTER EXPOSURE Slice 2: the scenario setup whose environment/traffic the live exposure gate reads. Null is
+    /// legal for callers that never admit an exposure-gated act; an exposure act with no setup fails by name.
+    /// </summary>
+    ScenarioSetup? Setup = null,
+    /// <summary>
+    /// ENCOUNTER EXPOSURE Slice 2: the authored actor-risk configuration (EngineSettings.exposureRisk). Null is legal
+    /// only when no exposure-gated act is admitted; the gate never substitutes defaults.
+    /// </summary>
+    ExposureRiskSettings? ExposureRisk = null,
+    /// <summary>
+    /// ENCOUNTER EXPOSURE Slice 2: the agent-directed caller routes a blocked selected act instead of excluding it at
+    /// selection. The post-manager route planner owns that decision; the non-agent path keeps the gate.
+    /// </summary>
+    bool RouteExposureBlockedActs = false)
 {
     /// <summary>The scenario's declared places, the one answer existence and adjacency come from.</summary>
     public LocationMap Places { get; } = LocationMap.From(Locations);
@@ -1031,6 +1082,15 @@ public static class StoryletSelector
     public const string FinishReturnFailure = "finish:return-reserved";
 
     /// <summary>
+    /// D-378: the tag the rendered watcher-return storylet carries. It is the content half of the watcher lifecycle —
+    /// the beat that shows him leaving the dark and getting back before the wife's return.
+    /// </summary>
+    public const string WatcherReturnTag = WatcherReturnFacts.WatcherReturnTag;
+
+    /// <summary>The failure every other candidate carries on the beat the watcher-return owns.</summary>
+    public const string WatcherReturnFailure = "watcher:return-reserved";
+
+    /// <summary>
     /// D-289 (2026-12-09, session a3290526 steps 13-14): after a finish has returned her to her husband, the return
     /// SETTLES before the story takes her away again - her composure (and, when he is attentive, his read) owns the beat.
     /// The tag is on <c>wife.composes</c> and <c>husband.reads</c>; the entries' own gates bound the window.
@@ -1267,6 +1327,12 @@ public static class StoryletSelector
         // </para>
         ApplySilentBeatExclusion(evaluations);
 
+        // D-379 S3 (2026-12-15): STATE-AWARE EXPOSURE. An exposed act is judged on its own authored exposure requirement
+        // against the LIVE place's undress cap (lifted by visible occupancy/cover), the open frame's own privacyFloor and
+        // the live committed state — never a bare slipped-away fact, never a hardcoded private/public split and never a
+        // second router. Ineligible by named exposure reason where the place cannot host the act.
+        ApplyExposureRequirement(evaluations, request);
+
         // THE LADDER OWNS AN OPEN ENCOUNTER (D-334, 2026-12-13, session 45e7a979 step 12). The exhibitionism display family
         // is the invitation to the encounter, not an intermission inside it: the wife's own-pleasure proposal picked
         // `display.bend` at 0.954 in the middle of an oral act and the page broke its flow. While an act is OPEN a display
@@ -1309,6 +1375,12 @@ public static class StoryletSelector
         // same gates, a different draw.
         ApplyCrossingBias(evaluations, request);
 
+        // D-379 S3 (2026-12-15): THE START-RUNG PREFERENCE. The frame's authored StartRungMode (Any | State | Low | High)
+        // ranks the eligible acts by band; it never changes eligibility or forces an act (every factor is >= 1, and the
+        // act's own state gates still decide what is admitted). One explicit helper — StartRungRanking — interprets the
+        // four modes for both the selector's weighted draw and the director's policy.
+        ApplyStartRungPreference(evaluations, request);
+
         // THE IGNITION PASS (2026-11-21, THEMES-IGNITE): themes leave the selection draw. Every eligible spark is tested
         // on its own stream, at most one takes a free slot, and the live themes' stage beats are then gated and biased.
         // It runs before the continuity pass so a spark that did not ignite is not a selectable escalation beat.
@@ -1324,20 +1396,24 @@ public static class StoryletSelector
         // excluded every resolve beat with `thread:escalation` (and a live theme would use `theme:reserved`), so the
         // finish-resolve reservation was a no-op and a theme beat played instead of the aftermath. They are the scene's
         // legal end, so they reserve the beat first; the later passes only shape what remains.
-        // D-363 (2026-12-14, session 6064da8e steps 8-9): THE OPEN ACT OWNS THE BEAT, before the watcher's catch-up.
+        // D-397 (2026-12-16, session f093d9bb steps 12-13): the post-slip trail is a SPECIFIC one-shot catch-up, not
+        // the ordinary follow. The pair slipped away at step 12 while an act was still open; at step 13
+        // `conceal.watcher.trail` was eligible, but D-363/D-365's open-act ownership ran first and zeroed it, so the
+        // trail did not fire until step 24 - after the second encounter had already finished. The watcher never caught
+        // the first act. D-316's catch-up must therefore run BEFORE the open-act ownership; the open act still owns the
+        // beat against the ordinary follow/response reservations below.
+        ApplyWatcherTrailReservation(evaluations, request);
+
+        // D-363 (2026-12-14, session 6064da8e steps 8-9): THE OPEN ACT OWNS THE BEAT, before the watcher's follow.
         // In the measured session `act.gaze` opened 1a at step 8; step 9 still had `act.kiss` (1c) eligible, but D-315's
         // follow reservation excluded it and committed another watcher beat, so no further rung could land and the
-        // budget never reached its finish. The ownership pass must therefore run BEFORE the watcher reservations, not
-        // only before the display/frame passes. It releases no act: the trigger is an eligible, drawable REAL act, so
-        // when the budget is spent and only a finish/watcher beat remains, D-315 keeps its designed follow-before-finish
-        // order and the pair's finish still has a catch-up beat available.
+        // budget never reached its finish. The ownership pass must therefore run BEFORE the follow/response
+        // reservations, not only before the display/frame passes. It releases no act: the trigger is an eligible,
+        // drawable REAL act, so when the budget is spent and only a finish/watcher beat remains, D-315 keeps its
+        // designed follow-before-finish order and the pair's finish still has a catch-up beat available.
         var openActOwnsTheBeat = ApplyLadderOwnsTheOpenAct(evaluations, request);
         if (!openActOwnsTheBeat)
         {
-            // D-316 option A+B (2026-12-11, session 9ca16636): the pair slipped away and he is still free to follow them.
-            // The catch-up is reserved for exactly that one step, before the pair's next act/finish, so a slip-first night
-            // can still put him in the room the act happens in (and the reader gets his POV of it).
-            ApplyWatcherTrailReservation(evaluations, request);
             // D-315 (2026-12-11, session 6b17084d): the watcher's follow is the beat before the finish when the pair have
             // just relocated away from him. It runs before the finish reservation so the finish yields exactly one beat.
             ApplyWatcherFollowReservation(evaluations, request);
@@ -1346,8 +1422,20 @@ public static class StoryletSelector
 
         ApplyFinishReservation(evaluations, request);
         ApplyFinishResolveReservation(evaluations, request);
+                ApplyWatcherReturnReservation(evaluations, request);
         ApplyFinishReturnReservation(evaluations, request);
         ApplyReturnSettleReservation(evaluations, request);
+
+        // D-379 S2 (2026-12-15): THE PRIVATE ROUTE IS A SELECTED BEAT, ONCE. The frame's own route policy (its
+        // `locationPolicy`/`routeRequired`/`routeCompletedAtStep`) is the one trigger source: a required frame whose
+        // current place fails its own `privacyFloor` reserves its named producer, and an open encounter whose ladder is
+        // stuck in the current place (no eligible real ladder act, no finish pending or reserved) reserves the route
+        // the frame owes. Both fire only while no route has completed in this frame, only for the frame's own named
+        // producer, and only when the earlier reservations have not already taken the beat. D-284 stays the
+        // cannot-finish route-out; this pass never widens it. A completed frame never routes again: the pass excludes
+        // the route producers from the ordinary draw (except when D-284's terminal case owns the beat, which keeps its
+        // own trigger and may still use the same relocation beats to reach a finishable place).
+        ApplyPrivateRouteReservation(evaluations, request);
 
         // D-284 (2026-12-09): A SCENE THAT CANNOT REACH A FINISHABLE ACT TAKES THE PAIR'S ROUTE OUT. When the scene's
         // budget is spent, no his-finish is eligible and no FINISHABLE act is eligible (the only acts the place admits
@@ -1787,6 +1875,12 @@ public static class StoryletSelector
         // that promotes a finish; until then the ladder owns the beat. D-363's report contract is unchanged: the
         // watcher family stays eligible/visible, but is not drawable while the real act is.
         var finishIsPromoted = request.Scene is { FinishPending: true };
+        // D-372/D-284: the open-act ownership is the act's beat ONLY while the act can still finish the encounter. When
+        // the budget is spent and no finish/finishable act is eligible, the scene needs its D-284 route out. Preserve the
+        // relocation candidates so that reservation can take the beat; otherwise this pass marks them
+        // `encounter:the-open-act-owns-the-beat` and the scene loops on the one low act the place admits (session
+        // 64fcc280 evidence: act.gaze/act.grind.through-cloth only, brief.slip-away excluded).
+        var sceneExitNeeded = SceneExitRouteNeeded(evaluations, request);
         for (var index = 0; index < evaluations.Count; index++)
         {
             var evaluation = evaluations[index];
@@ -1800,8 +1894,25 @@ public static class StoryletSelector
                 continue;
             }
 
-            if (IsLadderBeat(evaluation.Storylet)
-                || (FinishVariation.IsFinish(evaluation.Storylet) && !finishIsPromoted))
+            // D-379 S2 (2026-12-15, session c4d1f1fe step 10): the budget promotion preserves the finish FIRST.
+            // IsLadderBeat includes a finish, so the general "zero the ladder beat" branch below used to erase the
+            // promoted finish before the preserve branch could run; every later pass then saw salience 0 and the
+            // encounter looped through lateral acts forever. Preserve the finish here, then zero an UNpromoted finish
+            // explicitly: an ordinary act beat must not let a finish steal the beat.
+            if (FinishVariation.IsFinish(evaluation.Storylet))
+            {
+                if (!finishIsPromoted)
+                {
+                    evaluations[index] = evaluation with
+                    {
+                        Report = evaluation.Report with { Salience = 0m },
+                    };
+                }
+
+                continue;
+            }
+
+            if (IsLadderBeat(evaluation.Storylet))
             {
                 evaluations[index] = evaluation with
                 {
@@ -1810,8 +1921,9 @@ public static class StoryletSelector
                 continue;
             }
 
-            if (FinishVariation.IsFinish(evaluation.Storylet))
+            if (sceneExitNeeded && IsEncounterRelocation(evaluation.Storylet))
             {
+                // The D-284 cannot-finish route out is the designed continuation; it is not the open act's rival.
                 continue;
             }
 
@@ -3013,6 +3125,170 @@ public static class StoryletSelector
     }
 
     /// <summary>
+    /// D-379 S3 (2026-12-15): THE START-RUNG PREFERENCE. The open encounter frame (or, on the beat that may open one, the
+    /// prospective packet cell) authors one <see cref="StartRungMode"/>. This pass applies <see cref="StartRungRanking"/>'s
+    /// band factor to each ELIGIBLE ladder act's interest — and therefore its salience — so the weighted draw and the
+    /// director's utility prefer the authored start without ever excluding or forcing an act. A finish, a display or any
+    /// non-act has no band and is untouched; an ineligible or zero-salience act is untouched; a missing mode (a fixture
+    /// or preview that assembles no frame) is a no-op; an undefined mode is the named <c>DRAMA-CFG-002</c>.
+    /// </summary>
+    private static void ApplyStartRungPreference(List<Evaluation> evaluations, SelectionRequest request)
+    {
+        var mode = request.Scene?.StartRung;
+        if (mode is null)
+        {
+            return;
+        }
+
+        StartRungRanking.EnsureDefined(mode.Value);
+
+        // State mode needs the band the CURRENT STATE opens: the deepest band among this beat's eligible ladder acts.
+        // The pool is read after the eligibility gates, so a state that cannot admit a deep act cannot name its band.
+        var stateBand = 0;
+        if (mode == StartRungMode.State)
+        {
+            var codes = new List<string?>();
+            foreach (var evaluation in evaluations)
+            {
+                if (evaluation.Report.Eligible && IsLadderActReady(evaluation.Storylet))
+                {
+                    codes.Add(ActRungs.CodeOf(evaluation.Storylet.Payload));
+                }
+            }
+
+            stateBand = StartRungRanking.StateBandOf(codes);
+        }
+
+        for (var index = 0; index < evaluations.Count; index++)
+        {
+            var evaluation = evaluations[index];
+            if (!evaluation.Report.Eligible || evaluation.Report.Salience <= 0m)
+            {
+                continue;
+            }
+
+            var factor = StartRungRanking.Factor(mode.Value, ActRungs.CodeOf(evaluation.Storylet.Payload), stateBand);
+            if (factor != 1m)
+            {
+                ScaleInterest(evaluations, index, factor);
+            }
+        }
+    }
+
+    /// <summary>
+    /// D-379 S3 (2026-12-15): STATE-AWARE EXPOSURE. For each ELIGIBLE candidate whose payload carries the authored
+    /// exposure window arm, the act's required exposure depth (full undress for <c>2b</c>, bare contact for the exposed
+    /// ladder) is checked against the LIVE place the beat would happen in:
+    /// <list type="bullet">
+    /// <item>the place's authored <c>undressLimit</c>, lifted by the pair's live concealment (visible-alone = hidden, a
+    /// dyad cover lifts by its own kind) — the same cap the brief prints;</item>
+    /// <item>the open encounter frame's frozen <c>privacyFloor</c>, when a frame is open;</item>
+    /// <item>visible occupancy ignores a concealed watcher, so the pair's belief of being alone is the reading.</item>
+    /// </list>
+    /// The failure is named (<see cref="ExposurePolicy"/>); a place that cannot host the act is excluded, and the frame's
+    /// S2 route remains the only thing that can move the pair to a place that can. The live place is the candidate's own
+    /// resolved place (the pair's current place for an act), never the frame's stored location — a world beat preserves
+    /// the frame while exposure follows the live place and wardrobe state.
+    /// </summary>
+    private static void ApplyExposureRequirement(List<Evaluation> evaluations, SelectionRequest request)
+    {
+        for (var index = 0; index < evaluations.Count; index++)
+        {
+            var evaluation = evaluations[index];
+            if (!evaluation.Report.Eligible)
+            {
+                continue;
+            }
+
+            if (ExposurePolicy.RequiredCap(evaluation.Storylet) is not int requiredCap)
+            {
+                continue;
+            }
+
+            if (request.RouteExposureBlockedActs)
+            {
+                // The manager's pick is law; the post-manager route planner evaluates the live need and either routes
+                // or re-selects without the act. The non-agent path still uses this gate directly.
+                continue;
+            }
+
+            if (string.IsNullOrWhiteSpace(evaluation.SceneLocationId))
+            {
+                // presence:scene already failed the candidate; nothing is placed to judge.
+                continue;
+            }
+
+            if (!evaluation.Bindings.TryGetValue(DramaRoles.Wife, out var wifeId)
+                || !evaluation.Bindings.TryGetValue(DramaRoles.Other, out var otherId))
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"Storylet '{evaluation.Storylet.Id}' is an exposure act but its binding lacks the wife/other pair; "
+                    + "the exposure gate reads the live pair and has no default.");
+            }
+
+            if (request.Setup is null)
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"Storylet '{evaluation.Storylet.Id}' is an exposure act but the selection request has no scenario "
+                    + "setup; the live environment/traffic reading is required and has no default.");
+            }
+
+            if (request.ExposureRisk is null)
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"Storylet '{evaluation.Storylet.Id}' is an exposure act but the selection request has no "
+                    + "exposureRisk block; the actor-risk gate has no default.");
+            }
+
+            var husband = request.Agents.FirstOrDefault(agent =>
+                string.Equals(agent.Role, DramaRoles.Husband, StringComparison.Ordinal));
+            if (husband is null)
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"Storylet '{evaluation.Storylet.Id}' is an exposure act but the cast has no husband; the actor-risk "
+                    + "husband-caution term has no default.");
+            }
+
+            var place = request.Places.Require(
+                evaluation.SceneLocationId,
+                $"the exposure requirement of '{evaluation.Storylet.Id}'");
+            var openKnowledge = SituationKnowledge.Of(request.State.AllFacts(), husband.AgentId, wifeId)
+                == KnowledgeState.Open;
+            var frame = request.Scene?.Frame;
+            var gate = ExposurePolicy.Evaluate(
+                request.State,
+                request.Setup,
+                place,
+                evaluation.SceneLocationId,
+                evaluation.Storylet,
+                request.ExposureRisk,
+                wifeId,
+                otherId,
+                husband.AgentId,
+                openKnowledge,
+                openFrame: frame is not null,
+                framePrivacyFloor: frame?.PrivacyFloor);
+
+            if (gate is null)
+            {
+                continue;
+            }
+
+            if (!gate.Allowed)
+            {
+                Exclude(
+                    evaluations,
+                    index,
+                    gate.Failure ?? ExposurePolicy.FailureFor(gate.RequiredCap));
+            }
+        }
+    }
+
+    /// <summary>
     /// D-242 (2026-12-08, operator's facade brainstorm): THE COVER IS THE CAPACITY. In a facade scene a contact act (a
     /// warm-up rung, a grind, a manual/oral/penetrative act) is drawable only when the room's authored cover can hide its
     /// family from the husband's vantage (`RoomGraph.ReadFacade`); the same check the brief prints and the verifier's
@@ -3588,7 +3864,52 @@ public static class StoryletSelector
         }
     }
 
-    private static void ApplyFinishReturnReservation(List<Evaluation> evaluations, SelectionRequest request)
+    /// <summary>
+        /// D-378 (session a0ea005b steps 15-16): the watcher's rendered return owns the beat after the resolve. The old
+        /// D-376 release made state only, so the reader saw him suddenly where he was supposed to be. This reservation makes
+        /// the departing/returning page exist, and its <c>watcher-returned</c> fact is the only release trigger.
+        /// </summary>
+        private static void ApplyWatcherReturnReservation(List<Evaluation> evaluations, SelectionRequest request)
+        {
+            if (request.Scene is not { WatcherReturnPending: true })
+            {
+                return;
+            }
+
+            var available = false;
+            foreach (var evaluation in evaluations)
+            {
+                if (evaluation.Report.Eligible
+                    && evaluation.Storylet.Payload.Tags.Contains(WatcherReturnTag, StringComparer.Ordinal))
+                {
+                    available = true;
+                    break;
+                }
+            }
+
+            if (!available)
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-003",
+                    "Watcher return pending after the finish and its resolve, but no eligible storylet carries "
+                    + $"'{WatcherReturnTag}'. The rendered return is required; silently skipping it would teleport the "
+                    + "husband into the wife's return.");
+            }
+
+            for (var index = 0; index < evaluations.Count; index++)
+            {
+                var evaluation = evaluations[index];
+                if (!evaluation.Report.Eligible
+                    || evaluation.Storylet.Payload.Tags.Contains(WatcherReturnTag, StringComparer.Ordinal))
+                {
+                    continue;
+                }
+
+                Exclude(evaluations, index, WatcherReturnFailure);
+            }
+        }
+
+        private static void ApplyFinishReturnReservation(List<Evaluation> evaluations, SelectionRequest request)
     {
         if (request.Scene is not { FinishReturnPending: true })
         {
@@ -3624,6 +3945,233 @@ public static class StoryletSelector
         }
     }
 
+    /// <summary>The failure a candidate carries when the S2 private-route reservation took the beat.</summary>
+    public const string PrivateRouteFailure = "route:private-reserved";
+
+    /// <summary>The failure a candidate carries when the open frame's route has already completed (the route is once).</summary>
+    public const string RouteCompletedFailure = "route:completed";
+
+    /// <summary>
+    /// D-379 S2 (2026-12-15): the private route is a SELECTED BEAT, once per open encounter, and the open frame's own
+    /// route fields are the one trigger source. Two branches, both named, neither a fallback:
+    /// <list type="number">
+    /// <item><b>The policy branch</b> — the frame's <c>routeRequired</c> is set and the pair's current place is below
+    /// the frame's own <c>privacyFloor</c>: the encounter's continuation requires the private place the policy names,
+    /// so the frame's producer takes the beat. (A <c>RouteIfNeeded</c> frame never reserves: its route is the manager's
+    /// optional preference, per design §13.3.)</item>
+    /// <item><b>The stuck branch</b> — the encounter must continue and cannot: the scene is open, the budget is not
+    /// spent, no finish is pending or reserved, no watcher return is pending, and NO real ladder act is eligible. The
+    /// route the frame owes is then the encounter's designed continuation, and its producer takes the beat.</item>
+    /// </list>
+    /// The producer is the frame's OWN named route beat — the slip-away family for a <c>Brief</c> encounter, the
+    /// private-room commitment for a <c>Private</c> one — and it must already be eligible: the pass never makes an
+    /// ineligible route eligible and never substitutes another route. A frame whose route has completed never routes
+    /// again: the producers are excluded from the ordinary draw (named, so the report says why), except when D-284's
+    /// terminal cannot-finish case owns the beat — that reservation keeps its own trigger and its own place in the
+    /// order. The pass runs after the finish/return/watcher reservations, so a beat they reserved is never beaten by
+    /// the route.
+    /// </summary>
+    private static void ApplyPrivateRouteReservation(List<Evaluation> evaluations, SelectionRequest request)
+    {
+        var frame = request.Scene?.Frame;
+        if (frame is null)
+        {
+            return;
+        }
+
+        if (frame.LocationPolicy == EncounterLocationPolicy.CurrentOnly)
+        {
+            return;
+        }
+
+        if (frame.RouteCompletedAtStep is not null)
+        {
+            // THE ROUTE RAN ONCE. No later route may be silently substituted, so the producers lose the ordinary draw —
+            // except in D-284's terminal case, where the cannot-finish route-out keeps its own trigger and the pair may
+            // still need the same relocation beats to reach a place a finish can happen in.
+            if (request.Scene is { FinishPending: true })
+            {
+                return;
+            }
+
+            for (var index = 0; index < evaluations.Count; index++)
+            {
+                if (evaluations[index].Report.Eligible && IsEncounterRelocation(evaluations[index].Storylet))
+                {
+                    Exclude(evaluations, index, RouteCompletedFailure);
+                }
+            }
+
+            return;
+        }
+
+        var producer = ProducerForFrame(frame);
+        if (producer is null)
+        {
+            return;
+        }
+
+        var routeOwesPolicy = false;
+        if (frame.RouteRequired)
+        {
+            // The policy branch: the frame demands the private place its floor names, and the pair are not in it. The
+            // place is the pair's own current place — where the acts would stage — not a re-derivation of the frame.
+            var pairPlace = PairPlace(request);
+            routeOwesPolicy = pairPlace is not null
+                && request.Places.Require(pairPlace, "the private route's floor check").Privacy < frame.PrivacyFloor;
+        }
+
+        var routeOwesStuck = false;
+        if (!routeOwesPolicy)
+        {
+            // The stuck branch: the encounter must continue and cannot — no real ladder act is eligible, no finish is
+            // pending or reserved, and the frame still owes its route. A Brief frame's cover (or its live slip) keeps
+            // its private acts eligible, so this branch never forces a route the pair do not need: when the acts can
+            // play where the pair are, the ladder owns the beat and this pass does nothing.
+            routeOwesStuck = request.Scene is
+                {
+                    IsOpen: true,
+                    FinishPending: false,
+                    FinishUnresolved: false,
+                    FinishReturnPending: false,
+                    WatcherReturnPending: false,
+                }
+                && !evaluations.Any(evaluation =>
+                    evaluation.Report.Eligible
+                    && evaluation.Report.Salience > 0m
+                    && IsLadderActReady(evaluation.Storylet));
+        }
+
+        if (!routeOwesPolicy && !routeOwesStuck)
+        {
+            return;
+        }
+
+        var routeIndices = new List<int>();
+        for (var index = 0; index < evaluations.Count; index++)
+        {
+            var evaluation = evaluations[index];
+            if (!evaluation.Report.Eligible || evaluation.Report.Salience <= 0m)
+            {
+                continue;
+            }
+
+            if (!IsFrameRouteProducer(evaluation.Storylet, producer!))
+            {
+                continue;
+            }
+
+            routeIndices.Add(index);
+        }
+
+        // D-385: the S2 private route's selection now goes through the shared ExposureRoutePlanner too. The frame's
+        // policy/stuck need is the planner's demand; the named producer family is the candidate set; the highest
+        // salience eligible producer wins. An ineligible producer is still not promoted.
+        var reserved = RouteIndexViaPlanner(
+            evaluations,
+            routeIndices,
+            framePolicyNeedsPrivate: routeOwesPolicy,
+            stuckNeed: routeOwesStuck);
+        if (reserved < 0)
+        {
+            return;
+        }
+
+        evaluations[reserved] = evaluations[reserved] with
+        {
+            Report = evaluations[reserved].Report with
+            {
+                Salience = Math.Max(evaluations[reserved].Report.Salience, 1m),
+            },
+        };
+
+        for (var index = 0; index < evaluations.Count; index++)
+        {
+            if (index != reserved && evaluations[index].Report.Eligible)
+            {
+                Exclude(evaluations, index, PrivateRouteFailure);
+            }
+        }
+    }
+
+    /// <summary>
+    /// D-385: the shared route decision for the S2 private route and the D-284 scene exit. The candidate list is already
+    /// restricted to the frame's named producer family (or the D-284 relocation family); the planner owns the demand,
+    /// the named-producer guard, and the once-only decision. The destination cap check is completed by the placement /
+    /// orchestrator route path when the producer resolves its destination; this selector decision is the route's pick.
+    /// </summary>
+    private static int RouteIndexViaPlanner(
+        List<Evaluation> evaluations,
+        IReadOnlyList<int> candidateIndices,
+        bool framePolicyNeedsPrivate,
+        bool stuckNeed)
+    {
+        var ordered = candidateIndices
+            .OrderByDescending(index => evaluations[index].Report.Salience)
+            .ThenBy(index => index)
+            .ToList();
+        var candidates = ordered
+            .Select(index => new ExposureRouteCandidate(
+                evaluations[index].Storylet.Id,
+                string.Empty,
+                Gate: null,
+                ProducerAllowed: true))
+            .ToList();
+        var plan = ExposureRoutePlanner.Plan(
+            selectedAct: null,
+            currentGate: null,
+            candidates,
+            routeAlreadyUsed: false,
+            framePolicyNeedsPrivate,
+            stuckNeed);
+        if (!plan.Routed || plan.RouteStoryletId is null)
+        {
+            return -1;
+        }
+
+        foreach (var index in ordered)
+        {
+            if (string.Equals(evaluations[index].Storylet.Id, plan.RouteStoryletId, StringComparison.Ordinal))
+            {
+                return index;
+            }
+        }
+
+        return -1;
+    }
+
+    /// <summary>
+    /// The frame's own named route producer (design §13.2): the slip-away family is a <c>Brief</c> encounter's route
+    /// (the actor slip), the private-room commitment is a <c>Private</c> encounter's route (the actor commitment to a
+    /// real room). The kinds whose cells carry no route policy (<c>CurrentOnly</c>) never reserve one.
+    /// </summary>
+    private static string? ProducerForFrame(EncounterFrame frame)
+        => frame.SituationKind switch
+        {
+            ActSituationKind.Brief => "brief.slip-away",
+            ActSituationKind.Private => "world.commit.a-private-room",
+            _ => null,
+        };
+
+    /// <summary>The named producer match: the exact id, or the family prefix the producer's variants share.</summary>
+    private static bool IsFrameRouteProducer(StoryletEntry entry, string producer)
+        => string.Equals(entry.Id, producer, StringComparison.Ordinal)
+            || entry.Id.StartsWith(producer + ".", StringComparison.Ordinal);
+
+    /// <summary>The pair's current place for the frame's floor check: the wife's recorded location.</summary>
+    private static string? PairPlace(SelectionRequest request)
+    {
+        foreach (var agent in request.Agents)
+        {
+            if (string.Equals(agent.Role, DramaRoles.Wife, StringComparison.Ordinal))
+            {
+                return agent.LocationId;
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>
     /// D-284 (2026-12-09): THE SCENE'S OWN EXIT. A scene can be unable to end where it is: the budget is spent, no
     /// his-finish is eligible, and no FINISHABLE act is eligible either — the place's cover admits only the clothed rungs
@@ -3635,16 +4183,26 @@ public static class StoryletSelector
     /// eligible route the pass does nothing, and an eligible finish or finishable act keeps the beat (the finish
     /// reservation above owns it).
     /// </summary>
-    private static void ApplySceneExitReservation(List<Evaluation> evaluations, SelectionRequest request)
+    /// <summary>
+    /// D-284/D-372: true when the open encounter has spent its budget and no eligible his-finish or finishable act can
+    /// end it. The scene needs the pair's route out. The open-act ownership pass reads this same predicate so it does
+    /// not mark the relocation candidates ineligible before the reservation can take the beat.
+    /// </summary>
+    private static bool SceneExitRouteNeeded(List<Evaluation> evaluations, SelectionRequest request)
     {
         if (request.Scene is not { IsOpen: true, FinishPending: true })
         {
-            return;
+            return false;
+        }
+
+        // A caller with no finishing-move catalog (a fixture/preview) cannot say an act is unfinishable; the D-284 route
+        // is not forced on a catalog the caller did not assemble. A real session always carries the move catalog.
+        if (request.FinishMoves is not { Count: > 0 })
+        {
+            return false;
         }
 
         var finishableCodes = FinishableCodes(request);
-        var aFinishIsEligible = false;
-        var aFinishableActIsEligible = false;
         foreach (var evaluation in evaluations)
         {
             if (!evaluation.Report.Eligible || evaluation.Report.Salience <= 0m)
@@ -3654,22 +4212,26 @@ public static class StoryletSelector
 
             if (IsFinishFamily(evaluation.Storylet) && IsHisFinish(evaluation.Storylet))
             {
-                aFinishIsEligible = true;
-                break;
+                return false;
             }
 
             if (ActRungs.CodeOf(evaluation.Storylet.Payload) is { } code && finishableCodes.Contains(code))
             {
-                aFinishableActIsEligible = true;
+                return false;
             }
         }
 
-        if (aFinishIsEligible || aFinishableActIsEligible)
+        return true;
+    }
+
+    private static void ApplySceneExitReservation(List<Evaluation> evaluations, SelectionRequest request)
+    {
+        if (!SceneExitRouteNeeded(evaluations, request))
         {
             return;
         }
 
-        var route = -1;
+        var routeIndices = new List<int>();
         for (var index = 0; index < evaluations.Count; index++)
         {
             var evaluation = evaluations[index];
@@ -3680,12 +4242,16 @@ public static class StoryletSelector
                 continue;
             }
 
-            if (route < 0 || evaluation.Report.Salience > evaluations[route].Report.Salience)
-            {
-                route = index;
-            }
+            routeIndices.Add(index);
         }
 
+        // D-385: D-284's terminal scene exit is the same shared route decision. The relocation family is the candidate
+        // set; the planner owns the named-producer guard and the pick. No route -> the existing invariant fails loudly.
+        var route = RouteIndexViaPlanner(
+            evaluations,
+            routeIndices,
+            framePolicyNeedsPrivate: false,
+            stuckNeed: true);
         if (route < 0)
         {
             return;
@@ -3756,6 +4322,29 @@ public static class StoryletSelector
             }
         }
 
+        // D-379 S2 (2026-12-15): the private-route reservation is the same designed transition when the open frame owes
+        // a route — the reserved producer is the one eligible relocation left, and every other candidate carries its
+        // named exclusion. Recognise the exact pool that pass produced, so the invariant is met by the route and the
+        // beat is not thrown away as a dead ladder.
+        if (request.Scene?.Frame is { } owedFrame
+            && owedFrame.LocationPolicy != EncounterLocationPolicy.CurrentOnly
+            && ProducerForFrame(owedFrame) is { } routeProducer)
+        {
+            foreach (var evaluation in evaluations)
+            {
+                if (!evaluation.Report.Eligible || evaluation.Report.Salience <= 0m)
+                {
+                    continue;
+                }
+
+                if (IsFrameRouteProducer(evaluation.Storylet, routeProducer)
+                    && !evaluation.Report.Failed.Contains(PrivateRouteFailure, StringComparer.Ordinal))
+                {
+                    return;
+                }
+            }
+        }
+
         // D-315 (2026-12-11): a fresh join/confront response is the watcher's own designed one-beat transition before
         // the pair's next act/finish. The reservation already ran earlier in this method and reserved exactly the
         // matching watch.join/confront (other candidates carry watcher:response-reserved). Recognise that exact state:
@@ -3770,6 +4359,14 @@ public static class StoryletSelector
         // D-315: the same designed one-beat transition for the follow. It runs only while the pair have relocated away
         // from the concealed watcher and the finish waits one beat for him. It does not license ordinary watcher beats.
         if (ReservedWatcherBeatOwnsThePool(evaluations, "conceal.watcher.follow"))
+        {
+            return;
+        }
+
+        // D-397: the post-slip trail is D-316's designed one-shot catch-up. When its reservation owns the pool, it is
+        // the open encounter's pre-act beat, not an unlicensed watcher beat; the guard must not throw over the act it
+        // deliberately displaced.
+        if (ReservedWatcherBeatOwnsThePool(evaluations, WatcherTrailId))
         {
             return;
         }
@@ -3793,7 +4390,9 @@ public static class StoryletSelector
         var reserved = false;
         var failure = storyletId.StartsWith("watch.", StringComparison.Ordinal)
             ? WatcherResponseFailure
-            : WatcherFollowFailure;
+            : string.Equals(storyletId, WatcherTrailId, StringComparison.Ordinal)
+                ? WatcherTrailFailure
+                : WatcherFollowFailure;
         foreach (var evaluation in evaluations)
         {
             if (!evaluation.Report.Eligible || evaluation.Report.Salience <= 0m)
@@ -4971,6 +5570,11 @@ public static class StoryletSelector
                 ? null
                 : ArenaSchedule.LocationIdOf(request.LiveArenas, storylet.Arena);
             var arenaApplied = storylet.Arena is not null && arenaLocationId is not null;
+                        var believedPlace = storylet.Relocation == StoryletRelocations.BelievedPlace
+                            && bindings.TryGetValue(DramaRoles.Wife, out var wifeForReturn)
+                            && bindings.TryGetValue(DramaRoles.Husband, out var husbandForReturn)
+                                ? WatcherReturn.BelievedPlace(request.State.AllFacts(), wifeForReturn, husbandForReturn)
+                                : null;
             if (storylet.Arena is not null && arenaLocationId is null)
             {
                 failed.Add($"arena:{storylet.Arena}");
@@ -4984,7 +5588,8 @@ public static class StoryletSelector
                     request.Places,
                     entry.Id,
                     affair: affair,
-                    arenaLocationId: arenaLocationId);
+                                arenaLocationId: arenaLocationId,
+                                believedPlace: believedPlace);
                 var relocationApplied = ScenePlacement.RelocationApplied(
                     storylet,
                     bindings,
@@ -5008,6 +5613,15 @@ public static class StoryletSelector
                     var required = new List<string>(storylet.Roles.Count);
                     foreach (var role in storylet.Roles)
                     {
+                                            // D-378: the watcher-return beat binds the wife and the other man only as referenced roles
+                                            // (preconditions); its rendered cast is the husband alone, and ScenePlacement.Movements moves
+                                            // only him. Requiring the pair in his alibi room would make the return ineligible forever.
+                                            if (string.Equals(storylet.Relocation, StoryletRelocations.BelievedPlace, StringComparison.Ordinal)
+                                                && !string.Equals(role.Name, DramaRoles.Husband, StringComparison.Ordinal))
+                                            {
+                                                continue;
+                                            }
+
                         if (!offScene.Contains(role.Name))
                         {
                             required.Add(role.Name);
@@ -5020,8 +5634,8 @@ public static class StoryletSelector
                     }
 
                     arrivedAgentIds = ScenePlacement.ArrivedAgentIds(
-                        ScenePlacement.ArrivedRoles(movements, bindings, agents, sceneLocationId),
-                        bindings);
+                                            ScenePlacement.ArrivedRoles(movements, bindings, agents, sceneLocationId),
+                                            bindings);
 
                     // TABLEAU-REACH (2026-11-23): a declared place affordance is a placement fact, checked here with the
                     // other placement facts. `world.at-the-table` needs a table; the living room and the game room declare
@@ -6070,11 +6684,12 @@ public static class StoryletSelector
         var recorded = new List<string>();
         foreach (var fact in facts)
         {
-            // 2026-12-02: an ATTEMPT counts as a recorded code too, so a rung that could not be written is not retried
-            // inside the same scene (the b27823f8 beats 6/8 repeat). An attempt carries no state and cannot advance the
-            // chain; it only stops the selector spending the scene on the same rung.
-            if (!string.Equals(fact.FactTypeId, "intimacy-step", StringComparison.Ordinal)
-                && !string.Equals(fact.FactTypeId, "intimacy-attempt", StringComparison.Ordinal))
+            // D-379 S4 (2026-12-15): attempts are diagnostics only and do not move ladder history. Only a LANDED
+            // intimacy-step is a recorded rung; an intimacy-attempt neither blocks the next rung nor raises the band
+            // floor, and it cannot satisfy a ladder/finish requirement or open/close an act. (The selector's repeated
+            // draw of a rung the writer could not render is the repair path's problem; a failed wrong-act beat is now
+            // Rejected before commit, not retried by a history fact.)
+            if (!string.Equals(fact.FactTypeId, "intimacy-step", StringComparison.Ordinal))
             {
                 continue;
             }

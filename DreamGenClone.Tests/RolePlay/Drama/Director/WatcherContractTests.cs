@@ -61,7 +61,8 @@ public sealed class WatcherContractTests
                 ["ken"] = "Ken",
                 ["becky"] = "Becky",
                 ["dean"] = "Dean",
-            }));
+            },
+            SceneLocationLabel: "Garden"));
 
     private static StoryletEntry LoadStorylet(string id)
     {

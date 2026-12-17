@@ -703,54 +703,77 @@ public sealed class StateCommitterTests
     }
 
     [Fact]
-    public void AClosedEncounter_ReleasesTheConcealedWatcherAndMovesHimToTheWifesBelievedPlace()
+    public void TheFinishStep_WritesTheClose_ButKeepsTheWatcherConcealedForTheResolve()
     {
-        var state = DramaFixtures.State(
-            agents:
-            [
-                DramaFixtures.Agent("becky", "wife", location: DramaFixtures.Garden),
-                DramaFixtures.Agent("dean", "other", location: DramaFixtures.Garden),
-                DramaFixtures.Agent("ken", "husband", location: DramaFixtures.Garden),
-            ],
-            facts:
-            [
-                DramaFixtures.MakeFact("open-1", "scene-open", 100, ("a", "becky"), ("b", "dean"), ("scene", 1m)),
-                DramaFixtures.MakeFact("concealed-1", "concealed", 110, ("agent", "ken"), ("cover", "dark")),
-                DramaFixtures.MakeFact("seen-1", "seen", 120,
-                    ("observer", "becky"), ("target", "ken"), ("loc", DramaFixtures.LivingRoom)),
-            ]);
-
-        var finish = DramaFixtures.MakeStorylet(
-            "finish.test",
-            tags: ["finish"],
-            roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)],
-            effects: ["fact('finish', {a: other, b: wife, act: 'grinding', position: 'Facial Eyes Closed'}, channel: 'Public')"],
-            checks: [],
-            contract: new StoryletContract([], [], "finish", []));
+        // D-376 (session 930219cc step 14): the terminal finish writes scene-close, but the watcher has the finish itself to
+        // watch. The release is the resolve's job; moving him here is what put him in the living room for the cleanup.
+        var state = WatcherState(seen: true);
+        var finish = FinishStorylet();
 
         var result = Commit(
             storylet: finish,
             state: state,
             plan: DramaFixtures.Plan("finish.test", checks: []),
-            factTypes:
-            [
-                FinishFactType(),
-                IntimacyStepFactType(),
-                DramaFixtures.MakeFactType("concealed"),
-                DramaFixtures.MakeFactType("seen"),
-                DramaFixtures.MakeFactType("scene-open"),
-                DramaFixtures.MakeFactType("scene-close"),
-                DramaFixtures.MakeFactType("act-in-progress"),
-                DramaFixtures.MakeFactType("act-closed"),
-            ]);
+            factTypes: LifecycleFactTypes());
 
         Assert.Contains(result.NewFacts, fact => fact.FactTypeId == "scene-close");
-        var release = Assert.Single(result.NewFacts, fact =>
+        Assert.DoesNotContain(result.NewFacts, fact => fact.FactTypeId == "concealed");
+        Assert.DoesNotContain(result.Moves, move => move.AgentId == "ken");
+        Assert.Equal(DramaFixtures.Garden, result.State.Agents["ken"].LocationId);
+    }
+
+    [Fact]
+        public void TheResolveStep_WaitsForTheRenderedWatcherReturn()
+    {
+        var state = WatcherState(seen: true);
+        var finish = FinishStorylet();
+        var finished = Commit(
+            storylet: finish,
+            state: state,
+            plan: DramaFixtures.Plan("finish.test", checks: []),
+            factTypes: LifecycleFactTypes());
+
+        var resolve = DramaFixtures.MakeStorylet(
+            "finishresolve.facial.feed",
+            tags: ["finish-resolve", "content:finish-resolve"],
+            roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)],
+            effects: ["fact('finish-resolved', {a: wife, b: other, how: 'feed'}, channel: 'Private')"],
+            checks: [],
+            contract: new StoryletContract([], [], "finish", []));
+
+            var resolved = Commit(
+            storylet: resolve,
+            state: finished.State,
+            plan: DramaFixtures.Plan("finishresolve.facial.feed", checks: []),
+            factTypes: LifecycleFactTypes());
+
+            Assert.Contains(resolved.NewFacts, fact => fact.FactTypeId == "finish-resolved");
+            Assert.DoesNotContain(resolved.NewFacts, fact => fact.FactTypeId == "concealed");
+            Assert.DoesNotContain(resolved.Moves, move => move.AgentId == "ken");
+            Assert.Equal(DramaFixtures.Garden, resolved.State.Agents["ken"].LocationId);
+            Assert.True(WatcherReturn.AwaitingReturn(resolved.State.Facts, "ken", "becky", 1));
+
+            var watcherReturn = DramaFixtures.MakeStorylet(
+                "conceal.watcher.return",
+                tags: ["content:concealment", WatcherReturnFacts.WatcherReturnTag],
+                roles: [DramaFixtures.Role("husband"), DramaFixtures.Role("wife", renders: false, order: 1), DramaFixtures.Role("other", renders: false, order: 2)],
+                effects: [$"fact('{WatcherReturn.WatcherReturnedFactType}', {{a: husband}}, channel: 'Private')"],
+                checks: [],
+                contract: new StoryletContract([], [], "returned", []));
+
+            var returned = Commit(
+                storylet: watcherReturn,
+                state: resolved.State,
+                plan: DramaFixtures.Plan("conceal.watcher.return", checks: []),
+                factTypes: [.. LifecycleFactTypes(), DramaFixtures.MakeFactType(WatcherReturn.WatcherReturnedFactType)]);
+
+            var release = Assert.Single(returned.NewFacts, fact =>
             fact.FactTypeId == "concealed" && string.Equals(fact.Args["agent"] as string, "ken", StringComparison.Ordinal));
         Assert.Equal("none", release.Args["cover"]);
-        Assert.Contains(result.Moves, move =>
+            Assert.Contains(returned.Moves, move =>
             move.AgentId == "ken" && string.Equals(move.LocationId, DramaFixtures.LivingRoom, StringComparison.Ordinal));
-        Assert.Equal(DramaFixtures.LivingRoom, result.State.Agents["ken"].LocationId);
+            Assert.Equal(DramaFixtures.LivingRoom, returned.State.Agents["ken"].LocationId);
+            Assert.False(WatcherReturn.AwaitingReturn(returned.State.Facts, "ken", "becky", 1));
     }
 
     [Fact]
@@ -767,37 +790,82 @@ public sealed class StateCommitterTests
             [
                 DramaFixtures.MakeFact("open-1", "scene-open", 100, ("a", "becky"), ("b", "dean"), ("scene", 1m)),
                 DramaFixtures.MakeFact("concealed-1", "concealed", 110, ("agent", "ken"), ("cover", "dark")),
+                DramaFixtures.MakeFact("finish-1", "finish", 120, ("a", "dean"), ("b", "becky")),
+                DramaFixtures.MakeFact("close-1", "scene-close", 120, ("a", "becky"), ("b", "dean")),
             ]);
 
-        var finish = DramaFixtures.MakeStorylet(
+        var resolve = DramaFixtures.MakeStorylet(
+            "finishresolve.facial.feed",
+            tags: ["finish-resolve", "content:finish-resolve"],
+            roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)],
+            effects: ["fact('finish-resolved', {a: wife, b: other, how: 'feed'}, channel: 'Private')"],
+            checks: [],
+            contract: new StoryletContract([], [], "finish", []));
+
+        var result = Commit(
+            storylet: resolve,
+            state: state,
+            plan: DramaFixtures.Plan("finishresolve.facial.feed", checks: []),
+            factTypes: LifecycleFactTypes());
+
+                Assert.Contains(result.NewFacts, fact => fact.FactTypeId == "finish-resolved");
+        Assert.DoesNotContain(result.Moves, move => move.AgentId == "ken");
+        Assert.DoesNotContain(result.NewFacts, fact =>
+            fact.FactTypeId == "concealed" && string.Equals(fact.Args["agent"] as string, "ken", StringComparison.Ordinal));
+                // D-378: waiting is a state, but with no sighting there is no rendered return beat to select and no marker is
+                // written. Nothing is released or moved, and no destination is invented.
+                Assert.True(WatcherReturn.AwaitingReturn(result.State.Facts, "ken", "becky", 1));
+                Assert.Null(WatcherReturn.BelievedPlace(result.State.Facts, "becky", "ken"));
+                Assert.DoesNotContain(result.State.Facts, fact =>
+                    fact.FactTypeId == WatcherReturn.WatcherReturnedFactType);
+    }
+
+    private static DramaState WatcherState(bool seen)
+    {
+        var facts = new List<Fact>
+        {
+            DramaFixtures.MakeFact("open-1", "scene-open", 100, ("a", "becky"), ("b", "dean"), ("scene", 1m)),
+            DramaFixtures.MakeFact("concealed-1", "concealed", 110, ("agent", "ken"), ("cover", "dark")),
+        };
+        if (seen)
+        {
+            facts.Add(DramaFixtures.MakeFact("seen-1", "seen", 120,
+                ("observer", "becky"), ("target", "ken"), ("loc", DramaFixtures.LivingRoom)));
+        }
+
+        return DramaFixtures.State(
+            agents:
+            [
+                DramaFixtures.Agent("becky", "wife", location: DramaFixtures.Garden),
+                DramaFixtures.Agent("dean", "other", location: DramaFixtures.Garden),
+                DramaFixtures.Agent("ken", "husband", location: DramaFixtures.Garden),
+            ],
+            facts: facts);
+    }
+
+    private static StoryletEntry FinishStorylet()
+        => DramaFixtures.MakeStorylet(
             "finish.test",
-            tags: ["finish"],
+            tags: ["finish", "finish-renderer"],
             roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)],
             effects: ["fact('finish', {a: other, b: wife, act: 'grinding', position: 'Facial Eyes Closed'}, channel: 'Public')"],
             checks: [],
             contract: new StoryletContract([], [], "finish", []));
 
-        var result = Commit(
-            storylet: finish,
-            state: state,
-            plan: DramaFixtures.Plan("finish.test", checks: []),
-            factTypes:
-            [
-                FinishFactType(),
-                IntimacyStepFactType(),
-                DramaFixtures.MakeFactType("concealed"),
-                DramaFixtures.MakeFactType("seen"),
-                DramaFixtures.MakeFactType("scene-open"),
-                DramaFixtures.MakeFactType("scene-close"),
-                DramaFixtures.MakeFactType("act-in-progress"),
-                DramaFixtures.MakeFactType("act-closed"),
-            ]);
-
-        Assert.Contains(result.Steps, step => step.Stage == "watcher-return-skipped");
-        Assert.DoesNotContain(result.Moves, move => move.AgentId == "ken");
-        Assert.DoesNotContain(result.NewFacts, fact =>
-            fact.FactTypeId == "concealed" && string.Equals(fact.Args["agent"] as string, "ken", StringComparison.Ordinal));
-    }
+    private static IReadOnlyList<FactTypeEntry> LifecycleFactTypes()
+        =>
+        [
+            FinishFactType(),
+            IntimacyStepFactType(),
+            DramaFixtures.MakeFactType("finish-resolved"),
+            DramaFixtures.MakeFactType("concealed"),
+            DramaFixtures.MakeFactType("seen"),
+            DramaFixtures.MakeFactType("scene-open"),
+            DramaFixtures.MakeFactType("scene-close"),
+            DramaFixtures.MakeFactType("act-in-progress"),
+            DramaFixtures.MakeFactType("act-closed"),
+                        DramaFixtures.MakeFactType(WatcherReturn.WatcherReturnedFactType),
+        ];
 
     private static FactTypeEntry FinishFactType()
         => new("finish", new FactType(

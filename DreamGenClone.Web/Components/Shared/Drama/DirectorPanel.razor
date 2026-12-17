@@ -10,7 +10,7 @@
     <div class="fw-semibold">Director</div>
 
     <dl class="row mb-2 mt-1">
-        <dt class="col-sm-2">Storylet</dt>
+        <dt class="col-sm-2">Played storylet</dt>
         <dd class="col-sm-10">
             <strong>@Dash(View.StoryletId)</strong>
             @if (View.StoryletDescription is { } description)
@@ -85,7 +85,7 @@
                         }
                     </dd>
                 }
-                <dt class="col-sm-3">Chosen</dt>
+                <dt class="col-sm-3">Original pick</dt>
                 <dd class="col-sm-9">
                     @if (agentDirection.ChosenAgentId is null || agentDirection.ChosenStoryletId is null)
                     {
@@ -133,6 +133,11 @@
                             <span class="text-muted"> (excluded this beat)</span>
                         }
                     </dd>
+                }
+                @if (agentDirection.RouteReason is { } routeReason)
+                {
+                    <dt class="col-sm-3">Route</dt>
+                    <dd class="col-sm-9">@routeReason</dd>
                 }
                 @if (agentDirection.Note is { } note)
                 {

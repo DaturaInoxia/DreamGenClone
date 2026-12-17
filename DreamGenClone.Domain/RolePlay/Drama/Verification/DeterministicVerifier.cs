@@ -694,14 +694,15 @@ public static class DeterministicVerifier
             return;
         }
 
+        var sentenceTarget = contract.PrivateSentenceTarget ?? ContractBuilder.DefaultPrivateSentenceTarget;
         violations.Add(new VerificationViolation(
             agentId,
             VerificationClass.Style,
             VerificationKinds.Evidence(
                 VerificationKinds.WordBandMissed,
-                $"{words} words in the private channel is over its private target of {target} words (at most two "
-                + "sentences; only what the character wants, fears or decides right now). Atmosphere, backstory and "
-                + "scene description belong in the public scene.")));
+                $"{words} words in the private channel is over its private target of {target} words (at most "
+                + $"{sentenceTarget.Max} sentences; only what the character wants, fears or decides right now). "
+                + "Atmosphere, backstory and scene description belong in the public scene.")));
     }
 
     /// <summary>
@@ -1251,7 +1252,12 @@ public static class DeterministicVerifier
             var beforeOk = index == 0 || !char.IsLetterOrDigit(text[index - 1]);
             var afterIndex = index + probe.Length;
             var afterOk = afterIndex >= text.Length || !char.IsLetterOrDigit(text[afterIndex]);
-            if (beforeOk && afterOk)
+            if (beforeOk
+                && afterOk
+                // D-380 (2026-12-14, session b1ed44a5 step 13): a place word used as a background/modifier is not where
+                // the page opens ("the deck light" is the light from the hot tub deck beyond the bamboo; the page is in
+                // the garden). The first sentence alone is not enough when that sentence names a background place first.
+                && !IsBackgroundPlaceMention(text, index, probe.Length))
             {
                 return index;
             }
@@ -1261,6 +1267,113 @@ public static class DeterministicVerifier
 
         return -1;
     }
+
+    /// <summary>
+    /// D-380: the other place is a BACKGROUND mention when (a) the place is a modifier of an object/light/sound/party
+    /// ("the deck light", "the kitchen doorway", "the living room wall") or (b) it belongs to a background subject
+    /// ("the party in the living room", "the light from the deck") or is an origin/path ("from/beyond/through/across the
+    /// deck"). The plan's own place is found by the same probe, so the page stays judged by where it opens.
+    /// </summary>
+    private static bool IsBackgroundPlaceMention(string text, int index, int length)
+    {
+        var following = FollowingWords(text, index + length, 2);
+        if (following.Any(word => BackgroundPlaceFollowers.Contains(word)))
+        {
+            return true;
+        }
+
+        var preceding = PrecedingWords(text, index, 4);
+        return preceding.Any(word => BackgroundPlaceIntroducers.Contains(word) || BackgroundPlaceEntities.Contains(word));
+    }
+
+    private static IReadOnlyList<string> FollowingWords(string text, int start, int max)
+    {
+        var words = new List<string>(max);
+        var index = start;
+        if (index < text.Length && (text[index] == '\'' || text[index] == '\u2019'))
+        {
+            index++;
+            if (index < text.Length && (text[index] is 's' or 'S'))
+            {
+                index++;
+            }
+        }
+
+        while (index < text.Length && words.Count < max)
+        {
+            var c = text[index];
+            if (c is '.' or '!' or '?' or '\n')
+            {
+                break;
+            }
+
+            if (!char.IsLetter(c))
+            {
+                index++;
+                continue;
+            }
+
+            var begin = index;
+            while (index < text.Length && char.IsLetter(text[index]))
+            {
+                index++;
+            }
+
+            words.Add(text[begin..index].ToLowerInvariant());
+        }
+
+        return words;
+    }
+
+    private static IReadOnlyList<string> PrecedingWords(string text, int end, int max)
+    {
+        var words = new List<string>(max);
+        var index = end - 1;
+        while (index >= 0 && words.Count < max)
+        {
+            var c = text[index];
+            if (c is '.' or '!' or '?' or '\n')
+            {
+                break;
+            }
+
+            if (!char.IsLetter(c))
+            {
+                index--;
+                continue;
+            }
+
+            var stop = index;
+            while (index >= 0 && char.IsLetter(text[index]))
+            {
+                index--;
+            }
+
+            words.Add(text[(index + 1)..(stop + 1)].ToLowerInvariant());
+        }
+
+        return words;
+    }
+
+    private static readonly HashSet<string> BackgroundPlaceFollowers = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "light", "lights", "lamp", "lamps", "glow", "glows", "shadow", "shadows", "sound", "sounds", "noise", "noises",
+        "door", "doors", "doorway", "doorways", "window", "windows", "wall", "walls", "music", "chatter", "murmur",
+        "laughter", "hum", "din", "racket", "smell", "smells", "scent", "scents", "air", "wind", "beyond", "party",
+    };
+
+    private static readonly HashSet<string> BackgroundPlaceIntroducers = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "from", "off", "beyond", "behind", "outside", "past", "over", "out", "above", "through", "across",
+    };
+
+    private static readonly HashSet<string> BackgroundPlaceEntities = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "party", "music", "voices", "voice", "laughter", "laughs", "chatter", "murmur", "hum", "sound", "sounds", "noise",
+        "noises", "light", "lights", "lamp", "lamps", "glow", "shadow", "shadows", "fire", "smoke", "smell", "smells",
+        "scent", "scents", "air", "wind", "echo", "echoes", "din", "racket", "crowd", "guests", "people", "woman", "man",
+        "men", "women", "girl", "boy", "child", "children",
+    };
 
     private static IEnumerable<string> PlaceProbes(string? label)
     {
@@ -1291,6 +1404,13 @@ public static class DeterministicVerifier
     private static readonly HashSet<string> GenericPlaceWords = new(StringComparer.OrdinalIgnoreCase)
     {
         "room", "rooms", "suite", "lounge", "area", "space", "hall", "with", "the", "and", "over",
+        // D-381 (2026-12-15, session 3ff90c7b step 8): a direction/preposition word in a multiword location label
+        // ("Across the Hall") became a probe, and the ordinary "sat across from each other" read as the opening place.
+        // Directions are not place names; the label's distinguishing word ("Hall", "Guest") and the full label still
+        // probe.
+        "across", "along", "around", "behind", "below", "beneath", "beside", "between", "beyond", "through",
+        "throughout", "inside", "outside", "above", "under", "underneath", "near", "toward", "towards", "past",
+        "against", "among", "onto", "into", "from", "off", "down", "via",
         // D-332 (2026-12-13, session 45e7a979 beat 7): the three-letter probe rule made the ordinal in a multiword label
         // ("Bunkie Two") a probe, and the page's ordinary "Two doors down..." read as the opening place. Numbers and
         // ordinals are not place names; the label's distinguishing word ("Bunkie") still probes.
@@ -1300,7 +1420,7 @@ public static class DeterministicVerifier
 
     private static string ShortPlaceLabel(string label)
     {
-        foreach (var separator in new[] { " â€” ", " â€“ ", " - " })
+        foreach (var separator in new[] { " \u2014 ", " \u2013 ", " - " })
         {
             var index = label.IndexOf(separator, StringComparison.Ordinal);
             if (index > 0)

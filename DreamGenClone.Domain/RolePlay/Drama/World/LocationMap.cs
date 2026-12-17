@@ -306,7 +306,8 @@ public static class ScenePlacement
         /// live set), so this method stays a pure resolver: a declared arena resolves to this place and nowhere else —
         /// a closed arena never falls back to the initiator's room, which would stage the beat in the wrong place.
         /// </summary>
-        string? arenaLocationId = null)
+        string? arenaLocationId = null,
+        string? believedPlace = null)
     {
         ArgumentNullException.ThrowIfNull(storylet);
         ArgumentNullException.ThrowIfNull(bindings);
@@ -320,6 +321,15 @@ public static class ScenePlacement
         if (storylet.Arena is not null)
         {
             return arenaLocationId;
+        }
+
+        // D-378: the watcher-return destination is the place she last saw him, which is the only place he can return to
+        // without inventing an alibi. No sighting means no destination and no fallback to the hiding place.
+        if (string.Equals(storylet.Relocation, StoryletRelocations.BelievedPlace, StringComparison.Ordinal))
+        {
+            return !string.IsNullOrWhiteSpace(believedPlace) && locations.Exists(believedPlace)
+                ? believedPlace
+                : null;
         }
 
         if (storylet.Location is not null)
@@ -485,7 +495,19 @@ public static class ScenePlacement
         ArgumentNullException.ThrowIfNull(agents);
         ArgumentNullException.ThrowIfNull(locations);
 
-        if (!allowRelocation || !StoryletRelocations.IsPrivatePolicy(storylet.Relocation) || sceneLocationId is null)
+        if (!allowRelocation || sceneLocationId is null)
+        {
+            return false;
+        }
+
+        // D-378: the watcher's return destination is the sighting. The selector only reaches this for the returned
+        // storylet and has already resolved the exact believed place, so a non-null scene location is the relocation.
+        if (string.Equals(storylet.Relocation, StoryletRelocations.BelievedPlace, StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        if (!StoryletRelocations.IsPrivatePolicy(storylet.Relocation))
         {
             return false;
         }
@@ -569,7 +591,21 @@ public static class ScenePlacement
         }
 
         var movements = new List<DeclaredMovement>(DeclaredMovements.Of(storylet));
-        if (!StoryletRelocations.IsPrivatePolicy(storylet.Relocation) || string.IsNullOrWhiteSpace(sceneLocationId))
+        if (string.IsNullOrWhiteSpace(sceneLocationId))
+        {
+            return movements;
+        }
+
+        // D-378: the watcher returns alone. The wife and the other man are bound only as references for preconditions;
+        // they must not be walked to his alibi. One explicit ToLocation movement for the husband lets the existing
+        // arrival pipeline stage and commit the walk.
+        if (string.Equals(storylet.Relocation, StoryletRelocations.BelievedPlace, StringComparison.Ordinal))
+        {
+            movements.Add(new DeclaredMovement(DramaRoles.Husband, DeclaredMovementKind.ToLocation, sceneLocationId));
+            return movements;
+        }
+
+        if (!StoryletRelocations.IsPrivatePolicy(storylet.Relocation))
         {
             return movements;
         }

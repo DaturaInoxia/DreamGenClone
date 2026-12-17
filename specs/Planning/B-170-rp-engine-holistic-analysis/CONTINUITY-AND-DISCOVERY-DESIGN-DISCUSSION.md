@@ -309,6 +309,15 @@ Two of three say continue; the third says *establish*, and it is the most operat
 it is the one that names the first clause the writer must produce. The step-12 page opens "In the den … Becky stood at the
 foot of the sleeper sofa" `[Part I §1, journal]`: a re-establish, exactly as ordered. The rewind is the prompt working.
 
+**Addendum (2026-12-17, D-415, session `266e83dd` steps 9-10).** The table above records the 2026-12-08 prompt. The
+current prompt is not that shape: the previous page is `PREVIOUS PAGE - WHAT THE LAST PAGE ESTABLISHED` (context only,
+with no "continue from this" over the whole page), and its final paragraph is repeated under `CONTINUE FROM HERE`
+after the older `INTERACTION HISTORY` and immediately before the CONTRACT. The SCENE STYLE drops the two
+character-render directives "Stay inside this character's perceptions" and "Move between locations"; the shared style
+and character renders keep them. The verifier now has an explicit REWIND rule that reports a replay as a missed
+`Continue:` clause (`Continuity`). The same session's step 10 had replayed step 9's opening and shipped because the
+verifier prompt carried `previousPage` with no rule to use it.
+
 **The predicate is wrong, and the right one is already in the brief.** D-231 wired `ScenePromptRequest.
 ContinueFromPreviousPage` to `IsEncounterAct` — the beat's *family* (tags `ladder`/`finish`, id `finishresolve.*`)
 `[code, DramaStepOrchestrator.cs:2755-2757, 3132-3144]`. But the distinction that actually matters is the beat's *scene

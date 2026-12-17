@@ -271,10 +271,13 @@ not a watcher relocation or gate change. Session `90ce0319` step 7 was the false
 `DramaVerifierClientTests.ThePrompt_TreatsTheSuppliedHiddenVantageAsInsideThePositionsView`.
 
 **The watcher return order (the watcher variant).** `WatcherReturn.Decide` runs after `SceneBoundary.Apply` has appended
-`scene-close` (the Stage 6a prelude in `StateCommitter`). The release and move go to the wife's latest `seen` place;
-if none exists, the commit journals `watcher-return-skipped` and leaves him concealed. Tests:
-`StateCommitterTests.AClosedEncounter_ReleasesTheConcealedWatcherAndMovesHimToTheWifesBelievedPlace` and
-`AClosedEncounter_WithoutASurvivingWifeSighting_DoesNotInventAWatcherReturn`.
+`scene-close`, and it no longer releases on the resolve: the resolve only makes the rendered watcher return pending.
+`conceal.watcher.return` owns the beat (with `WatcherReturnPending` holding `FinishReturnPending` false), stages his
+walk to the wife's latest `seen` place, and writes `watcher-returned`; only that marker releases him. If no sighting
+exists, the return has no destination and no beat is selected; nothing is invented. Tests:
+`StateCommitterTests.TheResolveStep_WaitsForTheRenderedWatcherReturn` and
+`AClosedEncounter_WithoutASurvivingWifeSighting_DoesNotInventAWatcherReturn`, plus
+`ReturnSettleTests.WatcherReturnPending_ReservesTheRenderedReturn_AndHoldsTheWifeReturn`.
 
 **The open encounter never has a world-beat fallback (D-372, 2026-12-14).** An open act plus an empty ladder and an
 empty terminal finish must stop loudly, not fall through to social/world texture. `StoryletSelector` has a final

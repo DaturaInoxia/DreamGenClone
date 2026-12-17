@@ -379,6 +379,33 @@ public sealed class D142ActSituationTests
     }
 
     /// <summary>
+    /// D-379 S2 / D-382 (session c4d1f1fe steps 10-18): a spent budget with an OPEN ACT must still let the promoted
+    /// finish own the beat. <c>IsLadderBeat</c> includes finishes, so the open-act pass used to zero the finish before
+    /// <c>ApplyFinishReservation</c> and <c>ApplyEscalationShare</c> could promote it; the lateral rung acts stayed
+    /// drawable and the encounter repeated <c>act.penetrative.lap</c>/<c>act.penetrative.legs-up</c> forever.
+    /// </summary>
+    [Fact]
+    public void OpenAct_AfterBudgetSpent_ThePromotedFinishOwnsTheBeat()
+    {
+        var outcome = SelectBrief(
+            spent: true,
+            finishEligible: true,
+            openActCode: "3c",
+            finishTags: ["finish", "finish-him", "finish-renderer", "agenda:intimacy"]);
+
+        Assert.NotNull(outcome.Result);
+        Assert.Equal("finish.manual.her", outcome.Result!.Storylet.Id);
+        Assert.True(outcome.Result.Budget!.FinishPromoted);
+        var finish = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "finish.manual.her");
+        Assert.True(finish.Eligible);
+        Assert.True(finish.Salience > 0m);
+        var act = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "act.manual.her");
+        Assert.Contains("finish:reserved-for-the-encounter", act.Failed);
+        Assert.False(act.Eligible);
+        Assert.Equal(0m, act.Salience);
+    }
+
+    /// <summary>
     /// §10.3 <c>BudgetSpent_NoEligibleFinish_ClosesWithTheReturn</c>: the budget cannot make an ineligible finish
     /// eligible (finding 2). With no eligible finish the promotion reports that it promoted nothing — the brief closes with
     /// the return (spec §4) — and selection still succeeds on the rung.
@@ -659,7 +686,9 @@ public sealed class D142ActSituationTests
         int beatsInScene = 4,
         int ladderDepth = 1,
         IReadOnlyList<SceneFinish>? finishesInScene = null,
-        string actInterest = "10")
+        string actInterest = "10",
+        string? openActCode = null,
+        IReadOnlyList<string>? finishTags = null)
     {
         var act = DramaFixtures.MakeStorylet(
             "act.manual.her",
@@ -672,7 +701,7 @@ public sealed class D142ActSituationTests
 
         var finish = DramaFixtures.MakeStorylet(
             "finish.manual.her",
-            tags: ["finish", "agenda:intimacy"],
+            tags: finishTags ?? ["finish", "agenda:intimacy"],
             roles: [DramaFixtures.Role("wife"), DramaFixtures.Role("other", order: 1)],
             preconditions: finishEligible ? "true" : "false",
             interest: "10",
@@ -704,6 +733,8 @@ public sealed class D142ActSituationTests
             ActBudget = 2,
             ActFinishAllowed = true,
             ActsLanded = spent ? 2 : 1,
+            FinishPending = openActCode is not null && spent && finishEligible,
+            OpenActCode = openActCode,
         };
 
         return StoryletSelector.TrySelect(new SelectionRequest(

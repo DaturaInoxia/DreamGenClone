@@ -273,7 +273,58 @@ public static class EngineContentConverter
                 GenesisMode: GenesisMode.Review),
             // D-034/D-045 (2026-11-28): the close goes through the same extractor as the scene. Mirrored here so a
             // regeneration of the pack cannot silently drop the setting.
-            CloseExtraction: true);
+            CloseExtraction: true,
+            Commitments: new CommitmentsSettings(
+                HorizonMinutes: new SortedDictionary<string, int>(StringComparer.Ordinal)
+                {
+                    ["soon"] = 90,
+                    ["later-tonight"] = 240,
+                    ["tomorrow"] = 720,
+                },
+                GraceMinutes: 30,
+                ImportanceOrder: ["critical", "major", "minor"],
+                MaxSurfaced: 2),
+            // Display/encounter separation: this block is encounter-only; display never reads it.
+            ExposureRisk: new ExposureRiskSettings(
+                WifeWillingness: new ExposureWillingnessSettings(
+                    Weights: new SortedDictionary<string, decimal>(StringComparer.Ordinal)
+                    {
+                        ["disposition.exhibitionism"] = 25m,
+                        ["sex.libido"] = 20m,
+                        ["affect.arousal"] = 20m,
+                        ["affect.thrill"] = 15m,
+                        ["disposition.receptivity"] = 10m,
+                        ["disposition.boundaryFirmness"] = -10m,
+                    },
+                    TierThresholds: new ExposureTierThresholds(Freed: 20m, Bare: 45m, Undressed: 70m)),
+                StateBonus: new ExposureStateBonusSettings(
+                    MaxTiers: 1,
+                    Threshold: 65m,
+                    Weights: new SortedDictionary<string, decimal>(StringComparer.Ordinal)
+                    {
+                        ["affect.arousal"] = 40m,
+                        ["affect.thrill"] = 35m,
+                        ["need.climax"] = 25m,
+                    }),
+                HusbandCaution: new ExposureHusbandCautionSettings(
+                    WatchfulFloor: 40m,
+                    NearWatchfulCap: 2,
+                    NearObliviousCap: 3,
+                    BelievedFarCap: 3,
+                    UnknownCap: 2),
+                OtherMan: new ExposureOtherManSettings(
+                    Weights: new SortedDictionary<string, decimal>(StringComparer.Ordinal)
+                    {
+                        ["disposition.assertiveness"] = 15m,
+                        ["drive.pursuit"] = 15m,
+                        ["disposition.discretion"] = -15m,
+                    },
+                    MaxTierDelta: 1),
+                HardCeilings: new ExposureHardCeilingsSettings(
+                    VisibleBystanderCap: 0,
+                    WalkInUnlockedCap: 0,
+                    HighTrafficCap: 0,
+                    NearbyPeopleCap: 0)));
 
         return Entry(
             CatalogKinds.EngineSettings,
@@ -281,8 +332,9 @@ public static class EngineContentConverter
             "Engine settings",
             "Engine-wide settings: snapshot every committed step, prompt retention 20 steps, top-5 suggestions, tendency "
             + "influence cap 0.5, genesis click spread 20, one genesis repair, the prompt section budgets, the A-35 "
-            + "channel tags (public/covert/private), the per-role model seeds, auto-play capped at 12 steps, and session "
-            + "defaults with the seeded genesis mode Review.",
+            + "channel tags (public/covert/private), the per-role model seeds, auto-play capped at 12 steps, session "
+            + "defaults with the seeded genesis mode Review, the D-161 open-commitment policy, and the Slice 2 encounter "
+            + "exposureRisk block (encounter-only; display never reads it).",
             payload);
     }
 

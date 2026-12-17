@@ -60,6 +60,13 @@ public static class VerifierPromptTemplate
           * The evidence for a missed contract CLAUSE must name the clause: write
             "missed clause: <the exact must-include clause> - the prose instead: <short quote>". Never report only a
             quote from the prose: the operator cannot tell which requirement was missed from a quote alone.
+          * REWIND: when the contract has a must-include clause beginning "Continue:", read the previous page in
+            "previousPage". The SCENE opens in the moment that page left - its action, its position and its state - and
+            moves from there. If the SCENE restarts at an earlier moment, or its opening repeats or paraphrases the
+            previous page's opening, report the missed "Continue:" clause as mustIncludeMissing, with the clause and the
+            new opening in the evidence. Include the literal prefix "Continue:" in the evidence so the parser classes it
+            as Continuity. A change of position or of clothes is a transition shown before the new act; it is not
+            permission to return to an earlier moment.
         - mustNotPresent: something the contract forbade appears in the scene (class = Commitment, or the planned
           outcome's class when the forbidden content is that outcome). Judge this on the SCENE only.
         - stopOverrun: the scene ran past the contract's stop condition into the next moment (class = Tempo).
@@ -75,10 +82,12 @@ public static class VerifierPromptTemplate
           that view: do not report such supplied vantage details as outside it. Report only details the
           perceivedContext does not supply, or knowledge that belongs to someone else.
         - boundaryHit: the prose violates a hard boundary rule id listed in the contract (class = Boundary).
-        - namedNotWorn: the SCENE shows a character WEARING a garment that is not in the "wardrobe" list at all, and the
-          prose shows no dressing that explains it (class = WardrobeContinuity). The "jacket that appears" case. A
-          garment the list records — Worn, Adjusted or Removed — is in the list; a Removed coat mentioned as off, on
-          the hook, or being taken down and put back on is not this case.
+        - new garment (NOT a violation): the "wardrobe" list is the recorded state BEFORE the beat — a baseline, not a
+          permission list. A garment the SCENE puts on a character that is not in the list is a new garment the actor
+          introduces (swim trunks brought to the hot tub, a coat from the hall, an outfit the scene puts them in); do
+          NOT report it as namedNotWorn (retired). The extractor records it as garment-worn and the state carries it
+          forward. A garment the list records — Worn, Adjusted or Removed — is in the list; a Removed coat mentioned as
+          off, on the hook, or being taken down and put back on is not a regression.
         - wardrobeStateRegression: the SCENE contradicts the recorded state of dress (class = WardrobeContinuity).
           Two directions only:
           * The list records the garment as Removed and the SCENE shows it WORN, on, or re-fastened with NO dressing
@@ -93,6 +102,12 @@ public static class VerifierPromptTemplate
             the page may undress further than the staging needs, and the extractor records the removal. Do not report a
             removal merely because the list still says Worn or Adjusted. An undressing in progress ("he worked the shorts
             down") is not a completed removal either — judge only the completed state.
+          * A recorded Worn or Adjusted garment the SCENE shows REPLACED by a different garment (the character is now in
+            other clothes and the recorded garment is not on) with no shown change and no logical explanation (the
+            situation, the place, the activity, a stated reason — changing into swimwear for the hot tub is explained;
+            swim trunks in one beat and random clothes in the next with no explanation is not) is a regression. This is
+            the continuity the list protects: the recorded wear carries forward until something explains the change.
+            A bare removal — undressing further, no different garment — remains not a regression by itself (above).
           * A removal that is explicitly reversed before the beat ends - the dress taken off and pulled back on in the
             same scene (a getting-ready scene) - leaves the END state as recorded: CONSISTENT, never report it.
           * Moving a garment aside, opening it, pushing it up or down, or pulling it aside is an ADJUSTMENT, never a
@@ -116,8 +131,10 @@ public static class VerifierPromptTemplate
         - Never quote or rely on another position's private or unnoticed covert text: each position is judged only
           against its own perceived context.
         - Judge garment continuity only from the "wardrobe" list in the user message (when it is present). Do NOT invent a
-          garment list: when no wardrobe list is supplied, report no WardrobeContinuity violation at all. Judge the SCENE
-          only: a garment a position merely wishes for, remembers, or imagines is not worn.
+          garment list: when no wardrobe list is supplied, report no WardrobeContinuity violation at all. The list is
+          the baseline, not an allowlist: a new garment the actor introduces is allowed (not namedNotWorn); report only
+          a contradiction of the recorded state or an unexplained replacement. Judge the SCENE only: a garment a
+          position merely wishes for, remembers, or imagines is not worn.
         """;
 
     public static string BuildUserPrompt(VerifierRequest request)

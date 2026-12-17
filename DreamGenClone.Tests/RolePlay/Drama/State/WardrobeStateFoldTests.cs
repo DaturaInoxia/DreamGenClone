@@ -352,6 +352,77 @@ public sealed class WardrobeStateFoldTests
         Assert.False(WardrobeStartResolver.NeedsReDress(wearingSwim, member, "hot-tub", locations));
     }
 
+    [Fact]
+    public void ReDressPlan_RemovesArticlesAbsentFromTheNewOutfit_AndWearsTheNewOnes()
+    {
+        // Session beb2e274 step 7: the hot-tub re-dress added the Blue Swimsuit and kept the black dress active, so the
+        // next prompt printed both outfits at once.
+        var worn = new CharacterWardrobe("becky",
+        [
+            new WornGarment("becky", "dress", "the black dress", "dress", GarmentWearState.Worn, null, 1, null),
+            new WornGarment("becky", "underwear", "red lace", "lace", GarmentWearState.Worn, null, 1, null),
+        ]);
+
+        var changes = WardrobeReDress.Plan(worn,
+        [
+            new StartingGarment("swimsuit", "Blue Swimsuit", "swim", null, "wardrobe"),
+            new StartingGarment("underwear", "red lace", "lace", null, "wardrobe"),
+        ]);
+
+        Assert.Contains(changes, change =>
+            change.FactType == GarmentFactTypes.Removed && change.Article == "dress");
+        Assert.Contains(changes, change =>
+            change.FactType == GarmentFactTypes.Worn && change.Article == "swimsuit");
+        Assert.DoesNotContain(changes, change =>
+            change.Article == "underwear");
+    }
+
+    [Fact]
+    public void ReDressPlan_OnReturn_RemovesTheSwimsuit_ResetsAnAdjustment_AndPutsTheDressBackOn()
+    {
+        // Session beb2e274 steps 9, 14 and 15: the swimsuit top was "pushed up" and the red underwear "pulled aside";
+        // both survived the return, and the step-15 prompt still listed the swimsuit beside the dress.
+        var worn = new CharacterWardrobe("becky",
+        [
+            new WornGarment("becky", "dress", "the black dress", "dress", GarmentWearState.Removed, null, 13, null),
+            new WornGarment("becky", "swimsuit", "Blue Swimsuit", "swim", GarmentWearState.Worn, null, 7, null),
+            new WornGarment("becky", "underwear", "red lace", "lace", GarmentWearState.Adjusted,
+                "pulled aside", 9, null),
+        ]);
+
+        var changes = WardrobeReDress.Plan(worn,
+        [
+            new StartingGarment("dress", "the black dress", "dress", null, "wardrobe"),
+            new StartingGarment("underwear", "red lace", "lace", null, "wardrobe"),
+        ]);
+
+        Assert.Contains(changes, change =>
+            change.FactType == GarmentFactTypes.Removed && change.Article == "swimsuit");
+        Assert.Contains(changes, change =>
+            change.FactType == GarmentFactTypes.Worn && change.Article == "dress");
+        Assert.Contains(changes, change =>
+            change.FactType == GarmentFactTypes.Worn && change.Article == "underwear");
+    }
+
+    [Fact]
+    public void ReDressPlan_SameSlotDifferentGarment_StaysAGarmentChanged()
+    {
+        var worn = new CharacterWardrobe("becky",
+        [
+            new WornGarment("becky", "dress", "the black dress", "dress", GarmentWearState.Worn, null, 1, null),
+        ]);
+
+        var changes = WardrobeReDress.Plan(worn,
+        [
+            new StartingGarment("dress", "his bathrobe", "robe", null, "wardrobe"),
+        ]);
+
+        var change = Assert.Single(changes);
+        Assert.Equal(GarmentFactTypes.Changed, change.FactType);
+        Assert.Equal("the black dress", change.Over);
+        Assert.Equal("his bathrobe", change.Garment);
+    }
+
     // ── the verifier class mapping ───────────────────────────────────────────────────────────────────────────────────
 
     [Fact]

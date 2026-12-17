@@ -26,7 +26,25 @@ public static class GarmentClauses
             ["underwear"] = ["underwear", "panties", "boxers"],
             ["panties"] = ["panties", "underwear"],
             ["boxers"] = ["boxers", "underwear"],
+            // D-379 S3: the acts' authored mechanics say "her top" / "his shirt", not only the canonical article names.
+            // "top" is the slot above the waist; the check treats any active garment in that slot as worn, and drops the
+            // clause only when the state records the slot gone.
+            ["top"] = ["top", "shirt", "blouse", "t-shirt", "sweater", "cardigan", "tank-top", "dress", "bikini-top"],
+            ["shirt"] = ["shirt", "t-shirt", "blouse", "sweater", "cardigan", "tank-top"],
+            ["dress"] = ["dress", "robe", "nightgown", "swimsuit"],
+            ["trousers"] = ["trousers", "jeans", "shorts", "leggings", "pyjama-bottoms"],
+            ["jeans"] = ["jeans", "trousers", "shorts", "leggings", "pyjama-bottoms"],
+            ["skirt"] = ["skirt"],
         };
+
+    /// <summary>
+    /// D-379 S3: the words that name a clothing STEP rather than a slot ("the buttons", "the clothes coming away",
+    /// "let him undress her"). They are judged against the whole pair's wardrobe: when the records say nothing is still
+    /// on, the step is already done and the fragment is dropped; a documented absence (no wardrobe state) keeps the
+    /// authored text, as D-135 rule 7 requires.
+    /// </summary>
+    private static readonly string[] GenericClothWords =
+        ["clothes", "clothing", "buttons", "zip", "garment", "garments", "coming away", "anything off", "comes off"];
 
     /// <summary>
     /// The bodies sentence without the fragments that name a garment the owning character is not wearing. Returns the
@@ -46,17 +64,58 @@ public static class GarmentClauses
             return body.Trim();
         }
 
-        var segments = body.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        var segments = body.Split([',', ';'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
         var kept = new List<string>(segments.Length);
         foreach (var segment in segments)
         {
-            if (!NamesAnUnwornGarment(segment, her, him))
+            if (!NamesAnUnwornGarment(segment, her, him)
+                && !DescribesAClothingStepAlreadyDone(segment, her, him))
             {
                 kept.Add(segment);
             }
         }
 
         return kept.Count == 0 ? string.Empty : string.Join(", ", kept);
+    }
+
+    /// <summary>
+    /// D-379 S3: a fragment that asks to unbutton/unzip/undress/take something off when the state records no garment
+    /// left on the relevant character is a removed-clothing clause. It is dropped; a character cannot be asked to
+    /// remove/open/lift a garment the record already says is gone. A wardrobe with no record at all is a documented
+    /// absence and is never treated as naked (D-135 rule 7).
+    /// </summary>
+    private static bool DescribesAClothingStepAlreadyDone(string segment, CharacterWardrobe? her, CharacterWardrobe? him)
+    {
+        var lower = segment.ToLowerInvariant();
+        var herRemoved = her is not null && !her.IsEmpty && her.Active.Count == 0;
+        var himRemoved = him is not null && !him.IsEmpty && him.Active.Count == 0;
+
+        if (lower.Contains("undress", StringComparison.Ordinal) || lower.Contains("strip", StringComparison.Ordinal))
+        {
+            if (lower.Contains("undress her", StringComparison.Ordinal) || lower.Contains("strip her", StringComparison.Ordinal))
+            {
+                return herRemoved;
+            }
+
+            if (lower.Contains("undress him", StringComparison.Ordinal) || lower.Contains("strip him", StringComparison.Ordinal))
+            {
+                return himRemoved;
+            }
+
+            return herRemoved && himRemoved;
+        }
+
+        foreach (var word in GenericClothWords)
+        {
+            if (lower.Contains(word, StringComparison.Ordinal))
+            {
+                // A generic clothing step is stale only when EVERY recorded wardrobe is known and emptied; one known
+                // emptied wardrobe beside a still-dressed partner keeps the step (he may still take his off).
+                return herRemoved && himRemoved;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>True when the fragment names a garment whose owner is recorded and is not wearing it.</summary>
@@ -99,6 +158,16 @@ public static class GarmentClauses
             if (at >= 0 && article.Length > best.Length)
             {
                 best = article;
+                index = at;
+            }
+        }
+
+        foreach (var alias in Aliases.Keys)
+        {
+            var at = IndexOfWholeWord(lower, alias);
+            if (at >= 0 && alias.Length > best.Length)
+            {
+                best = alias;
                 index = at;
             }
         }

@@ -85,7 +85,7 @@ public sealed record ScenePromptRequest(
     IReadOnlyDictionary<string, string>? CharacterDescriptions = null,
     /// <summary>
     /// D-174 (2026-12-04, operator: "ok how many should we include 5?"): the last 5 committed beats' prose before the
-    /// previous scene, oldest first. The previous scene itself is SCENE MEMORY; this carries the escalation that led to
+    /// previous scene, oldest first. The previous scene itself is the PREVIOUS PAGE context; this carries the escalation that led to
     /// it (approach, flirt, touch, undress, act) so the finish/act is not written from one scene. Null renders no
     /// section; over the history budget the oldest beats are truncated with a marker.
     /// </summary>
@@ -134,7 +134,8 @@ public static class DramaScenePromptBuilder
         + "- HARD CONSTRAINT blocks — non-negotiable rules. They override everything else in this prompt.\n"
         + "- Scene Context (SETTING AND TIME, PLACE, PRESENT, SCENE FRAME, STATE RIGHT NOW, WHAT EVERYONE IS WEARING) — where "
         + "you are and what is true. Build on it, do not re-describe it.\n"
-        + "- SCENE MEMORY — what already happened in prior beats; continue from it, never repeat or contradict it.\n"
+        + "- PREVIOUS PAGE — what already happened in prior beats; use it as established fact, never repeat or contradict it.\n"
+        + "- CONTINUE FROM HERE — when present, the previous page's final paragraph; start this page on its last sentence.\n"
         + "- The CONTRACT — the beat's direction: its must-include is what must happen this beat, its must-not is absolute.\n"
         + "- STYLE — prose quality, voice, heat and the word target. Match it.\n"
         + "- OUTPUT FORMAT — the return.\n\n"
@@ -206,12 +207,33 @@ public static class DramaScenePromptBuilder
         + "<room>...\"; the previous page ends where this one begins.";
 
     /// <summary>
-    /// The continuity heading the previous scene (and its close) sit under. It says plainly that the prose continues,
-    /// because the live repetition came from every scene being written cold.
+    /// D-416 (operator 2026-12-17): a 2-budget encounter act is a short, urgent encounter, written as prose qualities. The
+    /// prompt carries the qualities (urgent, rushed, frantic, animalistic, passionate, raw) and the pressure of time; it
+    /// does not use the operator's shorthand for them and does not state the register as a prohibition.
+    /// </summary>
+    public const string QuickUrgencyStyle =
+        "Urgency: this moment is urgent, rushed, frantic, animalistic, passionate, raw. They are driven to have each other "
+        + "here and now, with the pressure of time behind every touch: the friction, the half-undone clothes, the short "
+        + "breath, the clock at the back of it.";
+
+    /// <summary>
+    /// The previous page's heading. It is CONTEXT, not the handoff: the initial replay bug was a heading that told the
+    /// writer to "continue from this" while the whole previous page (opening included) sat under it. The handoff is the
+    /// final paragraph, restated under <see cref="SceneHandoffHeading"/> immediately before the contract.
     /// </summary>
     public const string SceneMemoryHeading =
-        "WHAT HAS ALREADY HAPPENED (continue from this — do not re-describe what it already establishes; do not open in "
-        + "the same way):";
+        "PREVIOUS PAGE — WHAT THE LAST PAGE ESTABLISHED:";
+
+    /// <summary>
+    /// The final handoff: only the previous page's last paragraph, placed after the older interaction history and
+    /// immediately before the contract. This is the block the writer starts from.
+    /// </summary>
+    public const string SceneHandoffHeading =
+        "CONTINUE FROM HERE — the previous page's final paragraph:";
+
+    /// <summary>The positive instruction at the top of the handoff block; the paragraph follows it.</summary>
+    public const string SceneHandoffLead =
+        "Begin this page on the last sentence of this paragraph:";
 
     /// <summary>
     /// D-169 (2026-12-04): the heading and lead line of the writer-facing band lexicon block. It sits beside STATE RIGHT NOW
@@ -312,6 +334,13 @@ public static class DramaScenePromptBuilder
         // to the History budget by keeping the tail of the scene plus the close.
         var memoryBody = request.Memory is { } memory
             ? BuildSceneMemoryBody(memory, request.Settings.SectionBudgets.History)
+            : null;
+
+        // The previous page's last paragraph, not the whole page, is the handoff. It is emitted LAST among the history
+        // (after INTERACTION HISTORY and the state blocks, immediately before the contract) so the opening of the
+        // previous page cannot be the most recent continuation target.
+        var handoffBody = request.ContinueFromPreviousPage && request.Memory is { } handoffMemory
+            ? BuildSceneHandoffBody(handoffMemory.Scene, request.Settings.SectionBudgets.History)
             : null;
 
         if (request.IsClosing)
@@ -621,6 +650,18 @@ public static class DramaScenePromptBuilder
             }
         }
 
+        // The handoff is the final history block and the last narrative text before the contract. It repeats only the
+        // previous page's final paragraph; the full previous page above is context, so a writer cannot start at its
+        // opening just because that opening is the first thing in the memory.
+        if (handoffBody is { Length: > 0 })
+        {
+            sections.Add(new PromptSection(
+                DramaPromptSection.History,
+                SceneHandoffHeading,
+                handoffBody,
+                request.Settings.SectionBudgets.History));
+        }
+
         // The contract's format lines: the must-include clauses say what happens, these two say how the reader must be
         // able to follow it. They are scene-only (the character renders write no dialogue and establish no place).
         // D-068 (2026-11-26, session a0be8977): TWO WORD TARGETS IN ONE PROMPT. This line rendered the contract, whose
@@ -653,12 +694,12 @@ public static class DramaScenePromptBuilder
         // D-231 (2026-12-08, session ad34b608 steps 11-12): a 2-budget ENCOUNTER ACT is a quickie. The window says "now",
         // but the writer still wrote it slow ("he went in slow, deep"). The register is part of the contract's budget,
         // not a mood the SCENE FRAME line alone carries.
+        // D-416 (operator 2026-12-17): the operator's shorthand is not prompt language. The register is written as the
+        // prose qualities themselves, and the instruction is positive: this is the moment's urgency, not a list of
+        // things the writer is told not to do. The 2-budget encounter act gets this register.
         if (request.ContinueFromPreviousPage && request.Brief is { ActBudget: 2 })
         {
-            styleText += Environment.NewLine
-                + "Urgency: this is a quickie - urgent and frenzied. They want each other off and know they have no time. "
-                + "Write the hurry: the friction, the half-undone clothes, the short breath, the clock at the back of it. "
-                + "Do not write it slow or leisurely.";
+            styleText += Environment.NewLine + QuickUrgencyStyle;
         }
 
         sections.Add(new PromptSection(
@@ -739,6 +780,52 @@ public static class DramaScenePromptBuilder
 
         body.Append(summaryToKeep);
         return body.ToString();
+    }
+
+    /// <summary>
+    /// D-415: the handoff body for a scene that continues the previous page. It carries only the previous page's last
+    /// paragraph, under a positive "begin on the last sentence" lead. Null when the previous page has no prose to hand
+    /// off. The body is bounded to the History budget by keeping the paragraph's tail, because the final sentence is the
+    /// continuation point.
+    /// </summary>
+    private static string? BuildSceneHandoffBody(string? scene, int budget)
+    {
+        var paragraph = LastParagraph(scene);
+        if (paragraph is null)
+        {
+            return null;
+        }
+
+        var lead = SceneHandoffLead + "\n";
+        if (lead.Length + paragraph.Length <= budget)
+        {
+            return lead + paragraph;
+        }
+
+        if (budget <= lead.Length)
+        {
+            return Tail(paragraph, budget);
+        }
+
+        return lead + Tail(paragraph, budget - lead.Length);
+    }
+
+    /// <summary>
+    /// D-415: the final paragraph of the previous scene, with CRLF normalized and blank lines marking paragraphs. The
+    /// previous scene's separate close summary is context, not this handoff.
+    /// </summary>
+    private static string? LastParagraph(string? scene)
+    {
+        if (string.IsNullOrWhiteSpace(scene))
+        {
+            return null;
+        }
+
+        var normalized = scene.Replace("\r\n", "\n", StringComparison.Ordinal).Trim();
+        var paragraphs = normalized.Split(
+            new[] { "\n\n" },
+            StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return paragraphs.Length > 0 ? paragraphs[^1] : null;
     }
 
     private static string Tail(string text, int maxLength)
@@ -979,6 +1066,17 @@ public static class DramaScenePromptBuilder
         return agentId;
     }
 
+    /// <summary>
+    /// D-415 (operator 2026-12-17): the shared <see cref="WritingStyle"/> directive list is also printed by the character
+    /// renders, where "Stay inside this character's perceptions" is correct and "Move between locations" serves the
+    /// story. The shared SCENE writer is third-person with no interiority and is bound to the plan's single place, so
+    /// those two directives contradict the scene prompt's own rules. The character prompts keep the unfiltered list.
+    /// </summary>
+    private static IEnumerable<string> SceneStyleDirectives(WritingStyle style, int rung)
+        => style.DirectivesFor(rung).Where(directive =>
+            !directive.Contains("Stay inside this character's perceptions", StringComparison.Ordinal)
+            && !directive.Contains("Move between locations", StringComparison.Ordinal));
+
     private static string FormatStyle(
         WritingStyle style,
         IntensityRung rung,
@@ -1029,7 +1127,7 @@ public static class DramaScenePromptBuilder
         body.Append("Focus: ").Append(rung.Directives.Focus).AppendLine();
         body.Append("Heat Level: ").Append(rung.Directives.Heat).AppendLine();
         body.Append("Scene guidance: ").Append(rung.Directives.Scene).AppendLine();
-        foreach (var directive in style.DirectivesFor(rung.Rung))
+        foreach (var directive in SceneStyleDirectives(style, rung.Rung))
         {
             body.Append("- ").Append(directive).AppendLine();
         }

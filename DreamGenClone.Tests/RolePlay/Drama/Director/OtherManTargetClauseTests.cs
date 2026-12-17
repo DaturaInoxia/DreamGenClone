@@ -41,6 +41,18 @@ public sealed class OtherManTargetClauseTests
     }
 
     [Fact]
+    public void AnActWithContentOm_NamesTheOtherManWithoutAnAgendaPursueTag()
+    {
+        // B.2 (2026-12-16): the ladder acts are acts, not the other man's approach. They carry content:om for the
+        // other-man subject; agenda:pursue no longer has to be overloaded onto every act.
+        var positions = Build("act.gaze", tags: ["ladder", "content:om"]);
+
+        var include = string.Join(" ", positions[0].Contract.MustInclude);
+        Assert.Contains("the other man is Dean", include, StringComparison.Ordinal);
+        Assert.Contains("she is drawn to HIM", include, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ABeatThatMerelyHasHimPresent_DoesNotClaimHeIsTheOneSheWants()
     {
         // A husband beat has no other-man subject; telling the writer "he is the one she is drawn to" would be a different bug.

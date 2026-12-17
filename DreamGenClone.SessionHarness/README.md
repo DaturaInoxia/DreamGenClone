@@ -57,6 +57,10 @@ drama-create --source-db DreamGenClone.Web/data/dreamgenclone.dev.db \
   seed it used, so a run can be reproduced later.
 - `--wife-personality` / `--wife-sexual-self` change the wife cast member's preset layers on the draft, which re-derives
   every dimension those presets declare (the same edit the review screen's preset dropdowns make).
+- `--husband-personality` / `--husband-sexual-self` and `--other-personality` / `--other-sexual-self` pin the same
+  profile layers for the husband and first other man. The extra sexual-self flags exist so a validation sweep can repeat
+  an exact profile across seeds (the Party draws those layers at genesis otherwise). `--wife-dimension` and
+  `--husband-dimension` pin dimensions after the preset edit.
 - `--wife-dimension path=value` pins one of her draft dimensions after that re-derivation (repeatable), which is the
   review screen's second edit. The path is the draft's dimension path, e.g. `disposition.conscience=95`.
 - Each run writes `run-<i>/transcript.md` (verbatim journal prose per beat), `run-<i>/run.json` (the analysis: beat

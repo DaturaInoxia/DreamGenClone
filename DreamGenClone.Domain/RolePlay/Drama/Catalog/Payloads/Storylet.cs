@@ -136,6 +136,18 @@ public static class StoryletRelocations
             || string.Equals(relocation, PrivateRoom, StringComparison.Ordinal);
 
     /// <summary>
+    /// D-378: the watcher-return policy. The beat happens at the place the wife last saw the husband (his alibi), not at
+    /// the hiding place he starts in. It is deliberately not one of the private-place policies: the destination is the
+    /// sighting, and the storylet only moves the husband role. Missing sighting resolves to nowhere and the beat is
+    /// ineligible; the engine never invents a place.
+    /// </summary>
+    public const string BelievedPlace = "believed-place";
+
+    /// <summary>True for every supported relocation policy.</summary>
+    public static bool IsKnownPolicy(string? relocation)
+        => IsPrivatePolicy(relocation) || string.Equals(relocation, BelievedPlace, StringComparison.Ordinal);
+
+    /// <summary>
     /// D-316 W6b (operator 2026-12-11: "they should not be moving, the wife and other actors … it should not … try to
     /// move them to be private area"): an ACT never relocates the pair. The act is the encounter's continuation and the
     /// pair are already where they are; the commitment move belongs to the beat that opens the encounter (the content's
@@ -193,6 +205,29 @@ public static class StoryletStopPoints
         || string.Equals(stopPoint, StopAtAct, StringComparison.Ordinal)
         || string.Equals(stopPoint, FinishInAct, StringComparison.Ordinal);
 }
+/// <summary>
+/// The encounter act's authored clothing requirement. <c>None</c> means the act has no clothing/exposure requirement
+/// and can happen while clothed or naked; it is NOT a cap tier and never enters the cap comparison. The four caps use the
+/// one existing <c>ActStaging.ExposureOrder</c> vocabulary/index (<c>cloth=0</c>, <c>freed=1</c>, <c>bare=2</c>,
+/// <c>undressed=3</c>). Never on a <c>display.*</c> row.
+/// </summary>
+public enum ExposureTier
+{
+    None,
+    Cloth,
+    Freed,
+    Bare,
+    Undressed,
+}
+
+/// <summary>The encounter contact's authored visibility requirement, separate from the act's exposure depth.</summary>
+public enum PublicContact
+{
+    Open,
+    Covered,
+    Private,
+}
+
 public sealed record Storylet(
     StoryletInitiator Initiator,
     StoryletIntention? Intention,
@@ -278,6 +313,19 @@ public sealed record Storylet(
     /// </summary>
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     string? RequiresSurface = null,
+    /// <summary>
+    /// ENCOUNTER EXPOSURE (Slice 2): the act's authored clothing requirement. Required on every encounter act; forbidden
+    /// on every <c>display.*</c>. The one exposure read is <c>ActExposure.For</c>; no runtime code derives depth from
+    /// intensity/ladder/family.
+    /// </summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    ExposureTier? ExposureTier = null,
+    /// <summary>
+    /// ENCOUNTER EXPOSURE (Slice 2): the contact's authored visibility requirement. Required on every encounter act;
+    /// forbidden on every <c>display.*</c>.
+    /// </summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    PublicContact? PublicContact = null,
     /// <summary>
     /// GROUP SCENES (2026-11-23, THEME-MODEL §2 "Group is not a theme — it is a scene shape"): this beat stages THREE OR
     /// MORE principals together in one room, and the structural half follows from that declaration:

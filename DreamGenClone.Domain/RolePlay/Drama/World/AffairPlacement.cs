@@ -42,6 +42,15 @@ public sealed record AffairContext(
     bool HasHusband = false,
     string? HusbandLocationId = null,
     bool HusbandIsParticipant = false,
+    /// <summary>
+    /// D-379 S2b (2026-12-15): the husband is PERCEIVED — nobody has him hidden under an in-force concealment. It is
+    /// D-317's <see cref="ConcealmentState"/> read, computed once by <see cref="AffairPlacement.Ambient"/> from the
+    /// committed facts and carried here, so a concealed husband is never an occupant of the room he hides in: the pair
+    /// believe they are alone, and the route's occupancy block must read their side. A context built without the
+    /// concealment read (a fixture, <see cref="None"/>) carries true, which is exactly the derivation over an empty
+    /// fact list — nobody is hidden — never a second default path.
+    /// </summary>
+    bool HusbandVisible = true,
     OpportunityBand? Window = null,
     TrafficBand? Traffic = null,
     decimal WifeArousal = 0m,
@@ -216,6 +225,19 @@ public static class AffairPlacement
                 HusbandPresence.Absent => 0.5m,
                 _ => 0.8m,
             };
+        // D-379 S2b: a co-located husband the pair cannot see keeps his proximity priced at the co-present factor —
+        // he IS in the place, and the risk model must not silently treat him as absent — while the occupancy block
+        // lifts (the pair believe they are alone). The reason names that treatment so the journal says exactly how a
+        // hidden husband moved a score.
+        if (!context.HusbandVisible
+            && context.HasHusband
+            && PresenceFor(place, context, locations) == HusbandPresence.CoPresent)
+        {
+            reasons.Add(
+                "husband hidden in the room (concealed): not an occupant for the pair's alone-decision, "
+                + "proximity priced at the co-present factor");
+        }
+
         var traffic = context.Traffic switch
         {
             TrafficBand.None => 0.9m,
@@ -272,12 +294,14 @@ public static class AffairPlacement
     }
 
     /// <summary>
-    /// D-179 (2026-12-03, session <c>c8bc01b4</c> step 18): true when her husband is standing in this place and is not
-    /// part of this beat. A private act cannot be staged in the room he is in â€” the conceal frame's own clause says he is
-    /// somewhere else, so a destination that holds him makes the beat's contract unsatisfiable (the writer is told both
-    /// "go to Bunkie One" and "he is elsewhere in the house"). The place is skipped by <see cref="Choose"/> and
-    /// <see cref="ChooseRoom"/>; when no unoccupied place remains the relocation answers "nowhere" and the beat is
-    /// ineligible, never shadow-placed in his room.
+    /// D-179 (2026-12-03, session <c>c8bc01b4</c> step 18): true when her husband is standing in this place, is not part
+    /// of this beat, and is PERCEIVED — D-379 S2b (2026-12-15) adds the visibility half of D-317's reading: a husband
+    /// hidden under an in-force concealment is not an occupant. The conceal frame's own clause says he is somewhere
+    /// else, and the pair believe they are alone — so a room he hides in can host the pair's beat and can be a route
+    /// destination. A hidden husband's proximity is still priced (<see cref="EffectiveRisk"/>), never silently absent.
+    /// The place is skipped by <see cref="Choose"/> and <see cref="ChooseRoom"/> while he is visible; when no
+    /// unoccupied place remains the relocation answers "nowhere" and the beat is ineligible, never shadow-placed in
+    /// his room.
     /// </summary>
     public static bool OccupiedByHusband(LocationDefinition place, AffairContext context, LocationMap locations)
     {
@@ -286,6 +310,7 @@ public static class AffairPlacement
         ArgumentNullException.ThrowIfNull(locations);
 
         return context.HasHusband
+            && context.HusbandVisible
             && !context.HusbandIsParticipant
             && PresenceFor(place, context, locations) == HusbandPresence.CoPresent;
     }
@@ -495,12 +520,19 @@ public static class AffairPlacement
     /// traits, and the world's window, traffic and discretion. It is computed once per step (selection evaluation, the
     /// orchestrator's refusal re-resolution and the contract) so every reader scores the same places the same way; the
     /// per-candidate half is just <see cref="ForBeat"/>.
+    /// <para>
+    /// D-379 S2b (2026-12-15): the husband's visibility is D-317's <see cref="ConcealmentState"/> read, computed here
+    /// from the committed facts the caller passes, so route scoring and <see cref="OccupiedByHusband"/> share one
+    /// visible-occupancy truth. A caller that passes none (a fixture, a preview) derives the empty-fact answer — nobody
+    /// is hidden — which is the pre-S2b behaviour, never a second default.
+    /// </para>
     /// </summary>
     public static AffairContext Ambient(
         IReadOnlyCollection<AgentRuntime> agents,
         OpportunityBand? window,
         TrafficBand? traffic,
-        DiscretionLevel? discretion = null)
+        DiscretionLevel? discretion = null,
+        ConcealmentState? concealment = null)
     {
         ArgumentNullException.ThrowIfNull(agents);
 
@@ -527,6 +559,10 @@ public static class AffairPlacement
             HasHusband: husband is not null,
             HusbandLocationId: husband?.LocationId,
             HusbandIsParticipant: false,
+            // D-379 S2b: he is visible unless an in-force concealment hides him — the one D-317 read, shared by every
+            // route consumer through this context.
+            HusbandVisible: husband is null
+                || (concealment is null || !concealment.IsConcealed(husband.AgentId)),
             Window: window,
             Traffic: traffic,
             WifeArousal: Dimension(wife, "affect.arousal"),

@@ -111,6 +111,9 @@ public static class DramaCatalogGroups
                 CatalogKinds.PacingBudget,
                 // D-142: the scene-kind table sits beside it — the other Global table the brief reads.
                 CatalogKinds.ActSituation,
+                // D-379B: the budget policy's matrix cells and the per-kind packets that select them.
+                CatalogKinds.ActBudgetPolicy,
+                CatalogKinds.ActBudgetPolicyPacket,
                 CatalogKinds.IntensityRung,
                 CatalogKinds.WritingStyle,
             ]),

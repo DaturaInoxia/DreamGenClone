@@ -1,142 +1,268 @@
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
+using DreamGenClone.Domain.RolePlay.Drama.Random;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 using DreamGenClone.Infrastructure.RolePlay.Drama.Catalog;
+using DreamGenClone.Infrastructure.RolePlay.Drama.Migration;
 using DreamGenClone.Tests.Architecture;
-using DreamGenClone.Tests.RolePlay.Drama;
 
 namespace DreamGenClone.Tests.RolePlay.Drama.Content;
 
 /// <summary>
-/// D (2026-12-10, operator ruling after session `b7ed8b7b`): THE DISPLAY'S HUSBAND SIDE IS DECIDED, NOT FORBIDDEN. The
-/// kneel pivot carries a <c>Perception</c> check on the husband; these compose the real pack payload through
-/// <see cref="ContractBuilder"/> and assert what the writer is actually told in each branch:
-/// <list type="bullet">
-/// <item><b>lands</b> — he sees it and gives no sign; his position is told to render the sighting, and nothing forbids it;</item>
-/// <item><b>falls-flat</b> — the moment passes and he explains it away; the blindness clause lives here, on HIS position;</item>
-/// <item>the top-level contract is NEUTRAL, so the scene (built from position zero, the wife) never states his perception
-/// either way — the night that made the blindness contractual (step 3 of `b7ed8b7b`) is what this replaces.</item>
-/// </list>
+/// Slice 1 (2026-12-15): the display's husband side is the witness seam, not a storylet Perception result. The seam is
+/// display-only: it places an openly nearby husband, resolves perception from his awareness pair, records what he knows,
+/// and chooses his response from his own state. The display's other man remains the target.
 /// </summary>
 public sealed class DisplayPerceptionDecisionTests
 {
-    private const string BeckyAgent = "4a3e7417-119a-4a86-a1b0-2284f9032d0b";
-    private const string DeanAgent = "a9e0782a-137e-4016-8e9c-d99fdc16a94e";
-    private const string KenAgent = "e5043e83-e414-4ced-9f79-239623df0ab3";
-
-    private static readonly SortedDictionary<string, string> Bindings = new(StringComparer.Ordinal)
-    {
-        ["wife"] = BeckyAgent,
-        ["other"] = DeanAgent,
-        ["husband"] = KenAgent,
-    };
-
-    private static readonly SortedDictionary<string, string> Names = new(StringComparer.Ordinal)
-    {
-        [BeckyAgent] = "Becky",
-        [DeanAgent] = "Dean",
-        [KenAgent] = "Ken",
-    };
-
-    private static readonly SortedDictionary<string, AgentControl> Controls = new(StringComparer.Ordinal)
-    {
-        [BeckyAgent] = AgentControl.Engine,
-        [DeanAgent] = AgentControl.Engine,
-        [KenAgent] = AgentControl.Engine,
-    };
-
-    private const string SeesClausePrefix = "The husband sees the display and gives no sign at all";
-    private const string ExplainAwayPrefix = "the noticing does not happen: the moment passes and he explains it away";
-    private const string BlindnessClause = "the husband seeing the display";
+    private const string WifeId = "becky";
+    private const string OtherId = "dean";
+    private const string HusbandId = "ken";
 
     [Fact]
-    public void Lands_TheHusbandSeesAndGivesNoSign_AndNothingForbidsIt()
+    public void TheHusbandAbsent_ThereIsNoWitnessAndNoHusbandPosition()
     {
-        var positions = Build("lands");
-        var husband = positions.Single(position => position.AgentId == KenAgent).Contract;
-
-        var outcome = Assert.Single(husband.ResolvedOutcomes!);
-        Assert.True(outcome.Lands);
-        Assert.Contains(husband.MustInclude, clause => clause.StartsWith(SeesClausePrefix, StringComparison.Ordinal));
-        Assert.Contains(husband.MustNot, clause => clause.Contains("the husband giving any sign that he saw", StringComparison.Ordinal));
-        Assert.DoesNotContain(husband.MustNot, clause => clause.Contains(BlindnessClause, StringComparison.Ordinal));
+        var state = State(husbandLocation: null);
+        var decision = Resolve("display.kneel", state, seed: 0);
+        Assert.Null(decision);
     }
 
     [Fact]
-    public void FallsFlat_HeMissesItAndExplainsItAway_AndTheBlindnessIsOnHisPositionOnly()
+    public void AnInattentiveHusband_MissesTheDisplay()
     {
-        var positions = Build("falls-flat");
-        var husband = positions.Single(position => position.AgentId == KenAgent).Contract;
+        var state = State(
+            husbandLocation: DramaFixtures.LivingRoom,
+            perceptiveness: 0m,
+            attentiveness: 0m);
+        var decision = Resolve("display.kneel", state, seed: 0);
 
-        var outcome = Assert.Single(husband.ResolvedOutcomes!);
-        Assert.False(outcome.Lands);
-        Assert.Contains(husband.MustInclude, clause => clause.StartsWith(ExplainAwayPrefix, StringComparison.Ordinal));
-        Assert.Contains(husband.MustNot, clause => clause.Contains(BlindnessClause, StringComparison.Ordinal));
+        Assert.NotNull(decision);
+        Assert.Equal(DisplayWitness.PerceptionMiss, decision!.Perception);
+        Assert.Equal(DisplayWitness.KnowledgeMiss, decision.Knowledge);
+        Assert.Equal(DisplayWitness.Misses, decision.Response);
+        Assert.Contains(decision.Effects, effect => effect.Contains("fact('display-response'", StringComparison.Ordinal));
     }
 
-    [Theory]
-    [InlineData("lands")]
-    [InlineData("falls-flat")]
-    public void TheScenePosition_IsNeutral_ItNeverStatesTheHusbandsPerception(string branch)
+    [Fact]
+    public void AnAwareHusband_WhoExplainsItAway_GetsTheExplainAwayResponse()
     {
-        var positions = Build(branch);
-        // BuildScenePrompt reads positions[0] (the wife) as the scene contract.
-        var scene = positions[0].Contract;
+        var state = State(
+            husbandLocation: DramaFixtures.LivingRoom,
+            perceptiveness: 100m,
+            attentiveness: 20m);
+        var decision = Resolve("display.kneel", state, SeedBelow(0.6m));
 
-        Assert.DoesNotContain(scene.MustNot, clause => clause.Contains(BlindnessClause, StringComparison.Ordinal));
-        Assert.DoesNotContain(scene.MustInclude, clause => clause.Contains(SeesClausePrefix, StringComparison.Ordinal));
-        Assert.DoesNotContain(scene.MustInclude, clause => clause.Contains(ExplainAwayPrefix, StringComparison.Ordinal));
-
-        // The B13 clause defers the husband's part to the resolved outcome instead of calling him background.
-        Assert.Contains(
-            scene.MustInclude,
-            clause => clause.Contains("except her husband, whose part in it is whatever this beat's own resolved outcome says",
-                StringComparison.Ordinal));
+        Assert.NotNull(decision);
+        Assert.Equal(DisplayWitness.PerceptionSees, decision!.Perception);
+        Assert.Equal(DisplayWitness.KnowledgeExplain, decision.Knowledge);
+        Assert.Equal(DisplayWitness.ExplainsAway, decision.Response);
     }
 
-    private static IReadOnlyList<PositionPlan> Build(string branch)
+    [Fact]
+    public void Pretends_SeesAndGivesNoSign_AndWritesHidesKnows()
     {
-        var storylet = LoadStorylet("display.kneel");
-        var check = new ResolvedCheck(
-            "beat",
-            OutcomeClass.Perception,
-            KenAgent,
-            new PropensityTerms(0.62m, 1m, 0.62m),
-            branch == "lands" ? 0.11m : 0.93m,
-            branch);
+        var state = State(husbandLocation: DramaFixtures.LivingRoom);
+        var decision = Resolve("display.pretends", state, seed: 0);
+
+        Assert.NotNull(decision);
+        Assert.Equal(DisplayWitness.Pretends, decision!.Response);
+        Assert.Contains(decision.Effects, effect => effect.Contains(
+            "fact('hides-knows', {a: 'ken', b: 'becky'}",
+            StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AThrillShapedHusband_GetsTheThrillResponse()
+    {
+        var state = State(
+            husbandLocation: DramaFixtures.LivingRoom,
+            voyeurism: 90m,
+            riskTolerance: 90m);
+        var decision = Resolve("display.kneel", state, seed: 0);
+
+        Assert.NotNull(decision);
+        Assert.Equal(DisplayWitness.Thrills, decision!.Response);
+    }
+
+    [Fact]
+    public void AHighAcceptanceLowJealousyHusband_KnowsAndDoesNotCare_WithoutConfrontation()
+    {
+        var state = State(
+            husbandLocation: DramaFixtures.LivingRoom,
+            acceptance: 90m,
+            jealousy: 0m);
+        var decision = Resolve("display.kneel", state, seed: 0);
+
+        Assert.NotNull(decision);
+        Assert.Equal(DisplayWitness.DoesNotCare, decision!.Response);
+        Assert.Contains(decision.MustNot, clause =>
+            clause.Contains("a confrontation or a grant of permission", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void TheKnowledgeRow_KeepsTheHusbandAsItsPremise_AndTheWitnessDoesNotDuplicateHisPosition()
+    {
+        var state = State(husbandLocation: DramaFixtures.LivingRoom);
+        var decision = Resolve("display.unaware", state, seed: 0);
+        Assert.NotNull(decision);
+
+        var positions = Contract("display.unaware", state, decision!);
+        Assert.Equal(1, positions.Count(position => position.AgentId == HusbandId));
+        Assert.Equal(1, positions.Count(position => position.AgentId == WifeId));
+        Assert.Equal(1, positions.Count(position => position.AgentId == OtherId));
+    }
+
+    [Fact]
+    public void TheOptionalRow_AppendsTheOpenlyNearbyHusbandAsASceneWitness()
+    {
+        var state = State(husbandLocation: DramaFixtures.LivingRoom);
+        var decision = Resolve("display.kneel", state, seed: 0);
+        Assert.NotNull(decision);
+
+        var positions = Contract("display.kneel", state, decision!);
+        var husband = Assert.Single(positions, position => position.AgentId == HusbandId);
+        Assert.Equal(PositionKind.Scene, husband.Kind);
+        Assert.Contains(husband.Contract.MustInclude, clause =>
+            clause.Contains("the risk and the audience", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void TheOtherManRemainsTheDisplayTarget()
+    {
+        var storylet = Load("display.kneel");
+        var effect = Assert.Single(storylet.Effects, value => value.Contains("fact('displayed'", StringComparison.Ordinal));
+        Assert.Contains("a: wife", effect, StringComparison.Ordinal);
+        Assert.Contains("b: other", effect, StringComparison.Ordinal);
+        Assert.DoesNotContain("b: husband", effect, StringComparison.Ordinal);
+        Assert.DoesNotContain("exposureTier", storylet.Preconditions, StringComparison.Ordinal);
+    }
+
+    private static DisplayWitnessDecision? Resolve(string storyletId, DramaState state, ulong seed)
+    {
+        var bindings = new SortedDictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["wife"] = WifeId,
+            ["other"] = OtherId,
+        };
+        var controls = new SortedDictionary<string, AgentControl>(StringComparer.Ordinal)
+        {
+            [WifeId] = AgentControl.Engine,
+            [OtherId] = AgentControl.Engine,
+            [HusbandId] = AgentControl.Engine,
+        };
+
+        return DisplayWitness.Resolve(
+            LoadEntry(storyletId),
+            bindings,
+            state,
+            DramaFixtures.LivingRoom,
+            seed,
+            drawIndex: 0,
+            controls);
+    }
+
+    private static IReadOnlyList<PositionPlan> Contract(
+        string storyletId,
+        DramaState state,
+        DisplayWitnessDecision decision)
+    {
+        var storylet = LoadEntry(storyletId);
+        var bindings = new SortedDictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["wife"] = WifeId,
+            ["other"] = OtherId,
+        };
+        if (storylet.Payload.Roles.Any(role => role.Name == "husband"))
+        {
+            bindings["husband"] = HusbandId;
+        }
+
+        var controls = new SortedDictionary<string, AgentControl>(StringComparer.Ordinal)
+        {
+            [WifeId] = AgentControl.Engine,
+            [OtherId] = AgentControl.Engine,
+            [HusbandId] = AgentControl.Engine,
+        };
+        var names = new SortedDictionary<string, string>(StringComparer.Ordinal)
+        {
+            [WifeId] = "Becky",
+            [OtherId] = "Dean",
+            [HusbandId] = "Ken",
+        };
 
         return ContractBuilder.Build(new ContractRequest(
             storylet,
-            Bindings,
-            [check],
+            bindings,
+            [],
             [],
             DramaFixtures.Tempo(),
             "tempo.steady",
             2,
             [],
-            Controls,
-            Names)).Positions;
+            controls,
+            names,
+            DisplayWitness: decision)).Positions;
     }
 
-    private static StoryletEntry LoadStorylet(string entryId)
+    private static DramaState State(
+        string? husbandLocation,
+        decimal perceptiveness = 80m,
+        decimal attentiveness = 80m,
+        decimal jealousy = 0m,
+        decimal voyeurism = 0m,
+        decimal riskTolerance = 0m,
+        decimal acceptance = 0m)
     {
-        var packDir = Path.Combine(TestRepositoryRoot.Find(), "content", "drama");
-        foreach (var file in Directory.EnumerateFiles(packDir, "*.md", SearchOption.AllDirectories)
-                     .Order(StringComparer.Ordinal))
+        var agents = new List<AgentRuntime>
         {
-            var entry = ContentPackFormat.ReadEntry(File.ReadAllText(file));
-            if (!string.Equals(entry.Kind, CatalogKinds.Storylet, StringComparison.Ordinal)
-                || !string.Equals(entry.EntryId, entryId, StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            var payload = Assert.IsType<Storylet>(
-                PayloadSchemaValidator.Validate(entry.Kind, entry.EntryId, entry.PayloadJson));
-            return new StoryletEntry(entry.EntryId, 10, payload);
+            DramaFixtures.Agent(WifeId, "wife"),
+            DramaFixtures.Agent(OtherId, "other"),
+        };
+        if (husbandLocation is not null)
+        {
+            var husband = DramaFixtures.Agent(HusbandId, "husband", location: husbandLocation);
+            husband.Dims["disposition.perceptiveness"] = perceptiveness;
+            husband.Dims["disposition.attentiveness"] = attentiveness;
+            husband.Dims["disposition.jealousy"] = jealousy;
+            husband.Dims["disposition.voyeurism"] = voyeurism;
+            husband.Dims["disposition.riskTolerance"] = riskTolerance;
+            husband.Dims["disposition.acceptance"] = acceptance;
+            agents.Add(husband);
         }
 
-        throw new InvalidOperationException("storylet not in the pack: " + entryId);
+        var state = DramaFixtures.State(
+            agents: agents,
+            dyads: [DramaFixtures.Dyad(WifeId, OtherId)],
+            clockMinute: 120);
+        state.Agents[WifeId].Dims["disposition.exhibitionism"] = 80m;
+        state.Agents[WifeId].Dims["affect.thrill"] = 60m;
+        return state;
     }
+
+    /// <summary>A deterministic session seed whose first display-witness draw is below the supplied bound.</summary>
+    private static ulong SeedBelow(decimal bound)
+    {
+        for (ulong seed = 0; seed < 1000; seed++)
+        {
+            var value = RandomStreams.Uniform(RandomStreams.Draw(
+                RandomStreams.StreamSeed(seed, DisplayWitness.DrawStream),
+                0));
+            if (value < bound)
+            {
+                return seed;
+            }
+        }
+
+        throw new InvalidOperationException("No display-witness seed below the requested bound.");
+    }
+
+    private static Storylet Load(string id)
+    {
+        var directory = Path.Combine(TestRepositoryRoot.Find(), "content", "drama", "Storylet");
+        var entry = ContentPackFormat.ReadEntry(File.ReadAllText(Path.Combine(directory, id + ".md")));
+        return Assert.IsType<Storylet>(PayloadSchemaValidator.Validate(entry.Kind, entry.EntryId, entry.PayloadJson));
+    }
+
+    private static StoryletEntry LoadEntry(string id) => new(id, 10, Load(id));
 }

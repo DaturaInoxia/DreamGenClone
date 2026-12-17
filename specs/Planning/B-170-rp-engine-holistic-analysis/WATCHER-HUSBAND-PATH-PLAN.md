@@ -37,13 +37,14 @@ and POV, and never spends an act. The required order is:
    spends one budget unit, even when engine + prose rung facts are written on that step.
 4. HER in-act quake does not end the encounter; HIS terminal finish does.
 5. Resolve/cleanup follows the terminal finish.
-6. The boundary writes `scene-close`; **only then** `WatcherReturn.Decide` runs (Stage 6a prelude in `StateCommitter`)
-   and releases/moves him to the wife's latest believed place — or journals `watcher-return-skipped` and leaves him
-   concealed if no sighting exists. No location is invented.
+6. The boundary writes `scene-close`; the resolve then leaves him concealed. `WatcherReturnPending` makes
+   `conceal.watcher.return` own the next beat: it stages his walk to the wife's latest believed place and only its
+   `watcher-returned` marker releases/moves him (D-378). If no sighting exists, no return is selected and no location
+   is invented.
 7. Only after that does the wife's return-to-husband beat play. The release's "she was away" stat read uses the
    pre-return map so his alibi move is not mistaken for separation.
 
-Tests: `StateCommitterTests.AClosedEncounter_ReleasesTheConcealedWatcherAndMovesHimToTheWifesBelievedPlace` and
+Tests: `StateCommitterTests.TheResolveStep_WaitsForTheRenderedWatcherReturn` and
 `AClosedEncounter_WithoutASurvivingWifeSighting_DoesNotInventAWatcherReturn`; the shared lifecycle tests are
 `SceneBoundaryTests.AnInActFinish_DoesNotCloseTheScene_ButATerminalFinishDoes`,
 `D142ActSituationTests.AnExplicitClose_IsNotResurrectedByTheRungFallback`, and
@@ -441,3 +442,25 @@ watcher's hidden prose is forced into the public scene — that is the surface P
 covert action (the `display.*` precedent), the watcher's POV becomes a **position** segment, the scene's contract stays
 the pair's act, and the follow's movement/sight is covert text rather than a scene must-include. The take/follow and the
 `watch.*` response keep their roles; the scene-vs-watcher contract split is the core code change (doc §5 D-F).
+
+## Lifecycle correction (2026-12-15) � the watcher's return is rendered (D-378)
+
+D-376 placed the release at the resolve, but `a0ea005b` showed the missing visible step: the state moved him to the
+believed place while the next page simply found him there. The release-at-resolve wording above is superseded for the
+watcher path. The required order is:
+
+5. Resolve/cleanup follows the terminal finish.
+6. `conceal.watcher.return` owns the next beat. It is the only rendered bridge: `WatcherReturn.AwaitingReturn` reads
+   the terminal finish + its scene-close + `finish-resolved` + concealment + no `watcher-returned`;
+   `WatcherReturnPending` prevents `FinishReturnPending` from running early.
+7. The storylet uses `believed-place` (the wife's latest `seen`), moves only him from the hiding place, stages the
+   departure/walk/arrival/composure, and writes `watcher-returned`. `WatcherReturn.Decide` releases on that marker
+   only. The wife's return then sees him there. No sighting = no beat, no move, no invented place.
+8. The wife's return private carries the physical finish/residue. The husband's private must know what he watched,
+   including the finish/resolve, and must deliberately perform the ordinary surface; D-179 suppression no longer
+   removes his own private directives because they are `PrivateDirectives`, not shared `MustInclude`.
+
+Rebuilt-binary proof: D-378 core **91/0/1** plus extended watcher/finish **107/0/0**; the earlier `113/0/1` was
+stale `--no-build` output. Pack `drama-core@1.9.128`. Acceptance is a fresh non-harness session on the republished
+build; the old `a0ea005b` return is evidence only. No publish, reseed, harness, or new session was run for this
+documentation pass. **[code/test]**

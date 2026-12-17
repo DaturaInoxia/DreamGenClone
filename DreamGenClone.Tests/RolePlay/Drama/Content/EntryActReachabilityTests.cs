@@ -122,13 +122,6 @@ public sealed class EntryActReachabilityTests
 
         var state = ThreeTogether(exhibitionism: 40m, thrill: 30m);
 
-        // D-115 (2026-11-27): a display whose aim is the other man is legal when the husband cannot see it - here she is out of
-        // his sight, which is the "in the room but hidden" case the ruling legalises.
-        if (!state.AllFacts().Any(fact => fact.FactTypeId == "concealed"))
-        {
-            state.AddFact("concealed", FactArgs(("agent", Becky), ("cover", "curtain")), clockMinute: 120);
-        }
-
         // LEVEL PROOF (a): the entry act's whole gate is state. With NO `displayed` fact committed it is eligible.
         Assert.True(Evaluate(kneel.Preconditions, state), "the first display must fire from state alone");
 
@@ -271,9 +264,9 @@ public sealed class EntryActReachabilityTests
         state.SetPresence(Becky, "living-room");
         state.SetPresence(Dean, "living-room");
         state.SetPresence(Ken, "living-room");
-        // D-115 (2026-11-27): the husband is in the room, so the display needs her OUT OF HIS SIGHT - the `hidden(wife)` arm of
-        // the sightline. This fixture is about her band, not about the sightline, so the case-2 arrangement is supplied here.
-        state.AddFact("concealed", FactArgs(("agent", Becky), ("cover", "curtain")), clockMinute: 40);
+        // Slice 1: displays no longer need the old D-115 husband-blindness fixture; the husband may be openly nearby.
+        // No concealed fact is added here: `together(wife, other)` requires mutual perception (D-340), and a hidden
+        // wife would make the display's own co-presence gate false.
         state.SetLocationPrivacy(Becky, 50m);
         state.SetSession("scene.number", 0m);
         state.SetAgentDimension(Becky, "disposition.exhibitionism", exhibitionism);

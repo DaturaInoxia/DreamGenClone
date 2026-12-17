@@ -9,7 +9,7 @@ using DreamGenClone.Domain.RolePlay.Drama.Verification;
 namespace DreamGenClone.Tests.RolePlay.Drama.Verification;
 
 /// <summary>
-/// T-S2-37: table-style coverage of the deterministic verifier â€” one test per violation class, plus the passing render
+/// T-S2-37: table-style coverage of the deterministic verifier — one test per violation class, plus the passing render
 /// and the operator-position rules (ARCHITECTURE-V2 section 13).
 /// </summary>
 public sealed class DeterministicVerifierTests
@@ -238,6 +238,41 @@ public sealed class DeterministicVerifierTests
     /// jump. The page must stay in the beat's recorded place.
     /// </summary>
     [Fact]
+    public void TheDenLowerFloor_DoesNotProbeTheCommonWordFloor_InTheLivingRoom()
+    {
+        // Session 24a5a4a7 step 6 (iteration 6): the real label is "The Den — Lower Floor". The bracket dash was
+        // mojibake in ShortPlaceLabel, so the label was never shortened to "The Den"; "Floor" from the second segment
+        // became a location probe and the ordinary "set on the floor beside her knee" was read as opening in the den.
+        // The first sentence is correctly in the living room and never names the den.
+        const string scene =
+            "<public>The hand rested on the boards between them, and Becky's glass came down from her lips and was set "
+            + "on the floor beside her knee, and still she did not put her hand in his.</public>";
+        var contract = Contract(mustInclude: [], mustNot: []);
+        var plan = DramaVerifyFixtures.Position("becky", contract);
+        var labels = new SortedDictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["living-room"] = "Living and Dining Room",
+            ["den"] = "The Den — Lower Floor",
+        };
+
+        var violations = DeterministicVerifier.Verify(new DeterministicVerifyRequest(
+            [plan],
+            [new PositionRender("becky", scene)],
+            DramaVerifyFixtures.Presence(),
+            [],
+            DramaVerifyFixtures.Policy(),
+            DramaVerifyFixtures.Format,
+            new PositionRender(DeterministicVerifier.SceneAgentId, scene),
+            [plan],
+            SceneLocationId: "living-room",
+            LocationLabels: labels));
+
+        Assert.DoesNotContain(
+            violations,
+            violation => violation.Evidence.StartsWith("locationDrift: ", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void ASceneOpenedInADifferentRoom_IsAContinuityViolation()
     {
         const string scene =
@@ -246,7 +281,7 @@ public sealed class DeterministicVerifierTests
         var plan = DramaVerifyFixtures.Position("becky", contract);
         var labels = new SortedDictionary<string, string>(StringComparer.Ordinal)
         {
-            ["garden"] = "Secluded Garden â€” Hot Tub Overlook",
+            ["garden"] = "Secluded Garden — Hot Tub Overlook",
             ["guest-room"] = "Guest Room",
         };
 
@@ -278,7 +313,7 @@ public sealed class DeterministicVerifierTests
         var plan = DramaVerifyFixtures.Position("becky", contract);
         var labels = new SortedDictionary<string, string>(StringComparer.Ordinal)
         {
-            ["garden"] = "Secluded Garden â€” Hot Tub Overlook",
+            ["garden"] = "Secluded Garden — Hot Tub Overlook",
             ["guest-room"] = "Guest Room",
         };
 
@@ -312,7 +347,7 @@ public sealed class DeterministicVerifierTests
         var plan = DramaVerifyFixtures.Position("becky", contract);
         var labels = new SortedDictionary<string, string>(StringComparer.Ordinal)
         {
-            ["garden"] = "Secluded Garden â€” Hot Tub Overlook",
+            ["garden"] = "Secluded Garden — Hot Tub Overlook",
             ["den"] = "The Den",
         };
 
@@ -475,6 +510,84 @@ public sealed class DeterministicVerifierTests
         Assert.Contains(violations, violation => violation.Evidence.Contains("locationDrift", StringComparison.Ordinal));
     }
 
+    /// <summary>
+    /// D-380 (2026-12-14, session b1ed44a5 step 13): the plan's garden page opens "The wisteria ... under the vines
+    /// where the deck light did not reach." The deck is the hot tub deck beyond the bamboo and only its LIGHT is named;
+    /// the page is in the garden. A background/modifier place is not the opening place.
+    /// </summary>
+    [Fact]
+    public void ADeckLightMentionedInTheGardenOpening_IsNotALocationDrift()
+    {
+        const string scene =
+            "The wisteria swung against her shoulder and Becky turned, her back to the fountain, and put her hand flat "
+            + "on his chest and pushed — not away, a step, the length of the bench, into the deeper dark under the vines "
+            + "where the deck light did not reach. \"Here,\" Becky said, and her voice was low and steady, and the "
+            + "party's hum came through the garden door without coming near them.";
+
+        var violations = VerifySceneWithLabels("garden", scene);
+
+        Assert.DoesNotContain(
+            violations,
+            violation => violation.Evidence.Contains("locationDrift", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void APageThatOpensOnTheDeck_IsStillALocationDrift()
+    {
+        var violations = VerifySceneWithLabels(
+            "garden",
+            "On the deck, the hot tub steamed under the bamboo and the party was a murmur behind the screen.");
+
+        Assert.Contains(
+            violations,
+            violation => violation.Evidence.Contains("locationDrift", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ABackgroundPartysRoomMention_IsNotThePagesOpeningPlace()
+    {
+        // D-229's own example: the party in the living room heard from the garden. The party's room is the party's
+        // place; the page is in the garden.
+        var violations = VerifySceneWithLabels(
+            "garden",
+            "The party in the living room heard from the garden and the music was loud beyond the hedge.");
+
+        Assert.DoesNotContain(
+            violations,
+            violation => violation.Evidence.Contains("locationDrift", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// D-381 (2026-12-15, session 3ff90c7b step 8): "Becky and Dean sat across from each other in the steaming water of
+    /// the hot tub on the cedar deck" is the ordinary preposition "across", not the other location's "Across the Hall".
+    /// A direction word in a multiword label must not be a probe.
+    /// </summary>
+    [Fact]
+    public void ADirectionWordInALocationLabel_IsNotAProbe()
+    {
+        const string scene =
+            "Becky and Dean sat across from each other in the steaming water of the hot tub on the cedar deck, the "
+            + "bamboo wall a solid green dark behind them and the party a muffled brightness beyond it.";
+
+        var violations = VerifySceneWithLabels("hot-tub", scene);
+
+        Assert.DoesNotContain(
+            violations,
+            violation => violation.Evidence.Contains("locationDrift", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void APageThatOpensAcrossTheHall_IsStillADrift()
+    {
+        var violations = VerifySceneWithLabels(
+            "hot-tub",
+            "Across the hall, the guest room was dark and the party's noise came up the stairs.");
+
+        Assert.Contains(
+            violations,
+            violation => violation.Evidence.Contains("locationDrift", StringComparison.Ordinal));
+    }
+
     private static IReadOnlyList<VerificationViolation> VerifySceneWithLabels(
         string sceneLocationId,
         string scene,
@@ -487,6 +600,9 @@ public sealed class DeterministicVerifierTests
             ["living-room"] = "Living and Dining Room",
             ["kitchen"] = "Kitchen",
             ["garden"] = "Secluded Garden",
+            ["deck"] = "Deck",
+            ["hot-tub"] = "Hot Tub Deck",
+            ["across-hall"] = "Across the Hall",
             // The party's room graph includes the cabins ("Bunkie One/Two/Three"); the ordinal must not become a probe.
             ["bunkie-two"] = "Bunkie Two",
             ["game-room"] = "Game Room",
@@ -516,7 +632,7 @@ public sealed class DeterministicVerifierTests
         {
             ["living-room"] = "Living and Dining Room",
             ["kitchen"] = "Kitchen",
-            ["garden"] = "Secluded Garden â€” Hot Tub Overlook",
+            ["garden"] = "Secluded Garden — Hot Tub Overlook",
         };
 
         return DeterministicVerifier.Verify(new DeterministicVerifyRequest(

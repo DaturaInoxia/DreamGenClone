@@ -858,3 +858,52 @@ unchanged. Tests: `TheSceneSoFarSection_ForAWatcher_IsNotSensoryEvidence`,
 `TheSceneOnThePageSection_ForAWatcher_KeepsTheCloseUpSceneOutOfHisSightline`, the ordinary-position negatives, and
 the vantage/covert tests. Combined D-374/D-375 union **145/0** excluding the pre-existing ALiveThemeReservation baseline; full union 145/1. Acceptance is a fresh non-harness session on the
 republished build.
+
+## 18. The watcher watches the finish and the resolve (D-376, 2026-12-14)
+
+`930219cc` steps 14-15 had no watcher position. `finish.him` authors only stat effects (the orchestrator writes the
+terminal `finish`), and the resolve writes `finish-resolved`, so the old `IsEncounterBeat` (payload effects only)
+missed both. Worse, `WatcherReturn` released on the finish step's `scene-close`, so by the time the resolve rendered he
+was already back in the living room. This was a state/POV defect, not a writer miss.
+
+The fix is two rules in one lifecycle:
+
+- `WatcherPov.IsEncounterBeat` adds the `finish-renderer` tag and `content:finish-resolve`; `content:finish-return` is
+  excluded. The watcher therefore gets the same covert/private position on finish and resolve as on the acts.
+- `WatcherReturn.Decide` requires `finish-resolved` in the current step and terminal `finish` + `scene-close` in prior
+  state. The finish step keeps him concealed; the resolve step releases/moves him; `finishresolve.return` is next.
+
+Tests: `WatcherPovTests` (real renderer and resolve/return split), `WatcherReturnTests` (finish no-release, resolve
+release, in-act, no-sighting), `StateCommitterTests` (finish keeps concealed; resolve releases/moves). Lifecycle
+**89/0/1**; broader **187/1/1** with the known theme baseline. Acceptance is a fresh non-harness session on the
+republished build: finish + resolve both carry his covert/private; he is back before the wife's return.
+
+## 19. The rendered watcher return and the aware return private (D-378, 2026-12-15)
+
+`a0ea005b` steps 15-16 exposed two separate gaps after D-376:
+
+1. Release at `finish-resolved` was state only: the resolve wrote `concealed cover:none`, so the next page found Ken
+   already in the living room. No beat showed the departure, the walk, the arrival, or composing himself.
+2. The husband's return plan Had the knowledge clauses, but all nine render requests for step 16 omitted them.
+   `DramaStepOrchestrator` intentionally sends no shared `MustInclude` to `PositionKind.Scene` (D-179), and his
+   knowledge lived only in that list. His private therefore read as accidental discovery.
+
+D-378 changes the lifecycle and the prompt boundary:
+
+- `WatcherReturn.AwaitingReturn` requires terminal finish + same-step scene-close + resolve + still concealed, with no
+  `watcher-returned`. `SceneSelectionContext.WatcherReturnPending` holds the wife's return until the rendered
+  `conceal.watcher.return` owns and commits its beat.
+- The new storylet uses `relocation: believed-place`, moves only the husband from the hidden place to the wife's
+  latest sighting, writes `watcher-returned`, and is the sole release trigger. The commit does not duplicate the
+  plan's move.
+- `BeatContract.PrivateDirectives` is the actor-private channel. D-179 remains true for the shared scene action, but
+  the husband receives his knowledge, watched acts, finish/resolve recall and pretence; the wife receives the same
+  journal's finish/residue. `FinishMemory` (terminal finish place/act + resolve how) feeds both.
+- The return private is 80-180 words / 3-6 sentences. The husband's contract explicitly forbids accidental-discovery
+  framing: he already knows and is choosing the ordinary lie.
+
+Proof: current rebuilt D-378 core **91/0/1** (pre-existing skip) plus extended watcher/finish **107/0/0**;
+`ReturnSettleTests` pending-vs-marker ordering; `StateCommitterTests.TheResolveStep_WaitsForTheRenderedWatcherReturn`
+and the no-sighting case; `WatcherPovContractTests`; `DramaPromptBuilderTests`. The earlier `113/0/1` was a stale
+`--no-build` result. Pack `drama-core@1.9.128`, 880 entries, hash
+`41ad4117...`. Acceptance is a fresh non-harness session on the republished build.

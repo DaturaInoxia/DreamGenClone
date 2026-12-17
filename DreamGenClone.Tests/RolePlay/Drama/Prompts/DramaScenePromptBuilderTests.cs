@@ -40,7 +40,7 @@ public sealed class DramaScenePromptBuilderTests
         });
 
         var headings = prompt.Sections.Select(section => section.Heading).ToList();
-        Assert.True(headings.IndexOf("INTERACTION HISTORY") > headings.IndexOf("SCENE MEMORY"));
+        Assert.True(headings.IndexOf("INTERACTION HISTORY") > headings.IndexOf(DramaScenePromptBuilder.SceneMemoryHeading));
         Assert.True(headings.IndexOf("INTERACTION HISTORY") < headings.IndexOf("PLACE"));
         Assert.Contains("[beat 1] He leaned in.", Section(prompt, "INTERACTION HISTORY"), StringComparison.Ordinal);
     }
@@ -95,7 +95,7 @@ public sealed class DramaScenePromptBuilderTests
             "SCENE",
             "SETTING AND TIME",
             "SCENE FRAME",
-            "SCENE MEMORY",
+            DramaScenePromptBuilder.SceneMemoryHeading,
             "INTERACTION HISTORY",
             "PLACE",
             "PRESENT",
@@ -103,6 +103,7 @@ public sealed class DramaScenePromptBuilderTests
             "STATE RIGHT NOW",
             "STATE IN WORDS",
             "WHAT EVERYONE IS WEARING",
+            DramaScenePromptBuilder.SceneHandoffHeading,
             "CONTRACT",
             "STYLE",
             "OUTPUT FORMAT",
@@ -376,6 +377,91 @@ public sealed class DramaScenePromptBuilderTests
         Assert.Contains("The door clicked shut and the party dropped to a hum.", memory.Body, StringComparison.Ordinal);
         Assert.Contains("In summary: She stayed by the window.", memory.Body, StringComparison.Ordinal);
         Assert.DoesNotContain(DramaScenePromptBuilder.SceneMemoryHeading, Section(prompt, "SCENE"), StringComparison.Ordinal);
+        Assert.DoesNotContain(DramaScenePromptBuilder.SceneHandoffHeading, prompt.Text, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// D-415 (session 266e83dd step 10, operator 2026-12-17): the previous page began "The kiss broke..." and ended in
+    /// mutual oral. The writer replayed the opening. The whole previous page is context; only its final paragraph is the
+    /// handoff, and that handoff is the last narrative block before the contract, after the older interaction history.
+    /// </summary>
+    [Fact]
+    public void TheContinuationHandoff_IsOnlyTheFinalParagraph_AndIsTheLastBlockBeforeTheContract()
+    {
+        const string opening = "The kiss broke with a wet sound.";
+        const string middle = "The middle of the page.";
+        const string ending = "They stayed bent over each other, mouths busy at once, and neither of them slowed.";
+        var prompt = DramaScenePromptBuilder.Build(Request(DramaFixtures.Setup(), continueFromPreviousPage: true) with
+        {
+            Memory = new SceneMemory(opening + "\n\n" + middle + "\n\n" + ending, null),
+            InteractionHistory = "[beat 8] The kiss held until it broke.",
+        });
+
+        var handoff = Section(prompt, DramaScenePromptBuilder.SceneHandoffHeading);
+        Assert.Contains(DramaScenePromptBuilder.SceneHandoffLead, handoff, StringComparison.Ordinal);
+        Assert.Contains(ending, handoff, StringComparison.Ordinal);
+        Assert.DoesNotContain(opening, handoff, StringComparison.Ordinal);
+        Assert.DoesNotContain(middle, handoff, StringComparison.Ordinal);
+
+        var headings = prompt.Sections.Select(section => section.Heading).ToList();
+        var handoffIndex = headings.IndexOf(DramaScenePromptBuilder.SceneHandoffHeading);
+        Assert.True(handoffIndex > headings.IndexOf("INTERACTION HISTORY"));
+        Assert.Equal(headings.IndexOf("CONTRACT") - 1, handoffIndex);
+        Assert.True(handoffIndex < headings.IndexOf("STYLE"));
+        Assert.DoesNotContain("continue from this", prompt.Text, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// D-415 (operator 2026-12-17): the shared style directive list also contains character-render language. The shared
+    /// SCENE is third-person, writes no interiority, and is bound to the plan's place, so the two conflicting directives
+    /// are dropped from its STYLE block. The other style directives and the character prompts' list are untouched.
+    /// </summary>
+    [Fact]
+    public void TheSceneStyle_DropsThePositionOnlyDirectives_FromTheSharedStyle()
+    {
+        var style = new WritingStyle(
+            [
+                "Favor atmosphere, tension, and sensory detail over speed.",
+                "Stay inside this character's perceptions, thoughts, feelings, and physical sensations. Show, don't tell.",
+                "Advance the scene forward. Move between locations, escalate the dynamic — drive the story toward its next beat.",
+                "Do not defer the act: deliver it plainly.",
+            ],
+            "third",
+            "past",
+            []);
+
+        var prompt = DramaScenePromptBuilder.Build(Request(DramaFixtures.Setup()) with { Style = style });
+        var body = Section(prompt, "STYLE");
+
+        Assert.Contains("Favor atmosphere, tension, and sensory detail over speed.", body, StringComparison.Ordinal);
+        Assert.Contains("Do not defer the act: deliver it plainly.", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("Stay inside this character's perceptions", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("Move between locations", body, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// D-416 (operator 2026-12-17): the operator's shorthand for a 2-budget encounter is not prompt language. The STYLE
+    /// block renders the qualities as prose (urgent, rushed, frantic, animalistic, passionate, raw) and carries no
+    /// negative instruction. The old "Do not write it slow or leisurely" told the model what not to do and was inverted.
+    /// </summary>
+    [Fact]
+    public void TheTwoBudgetEncounterStyle_IsUrgentProse_WithoutTheOperatorsShorthand()
+    {
+        var prompt = DramaScenePromptBuilder.Build(Request(DramaFixtures.Setup(), continueFromPreviousPage: true) with
+        {
+            Brief = EncounterBrief(actBudget: 2),
+        });
+        var style = Section(prompt, "STYLE");
+
+        Assert.Contains(DramaScenePromptBuilder.QuickUrgencyStyle, style, StringComparison.Ordinal);
+        Assert.Contains("urgent, rushed, frantic, animalistic, passionate, raw", style, StringComparison.Ordinal);
+        Assert.Contains("with the pressure of time behind every touch", style, StringComparison.Ordinal);
+        Assert.DoesNotContain("quickie", prompt.Text, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Do not write it slow", prompt.Text, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("They want each other off", prompt.Text, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("not", DramaScenePromptBuilder.QuickUrgencyStyle, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("never", DramaScenePromptBuilder.QuickUrgencyStyle, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("without", DramaScenePromptBuilder.QuickUrgencyStyle, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -424,7 +510,7 @@ public sealed class DramaScenePromptBuilderTests
         var prompt = DramaScenePromptBuilder.Build(Request(DramaFixtures.Setup()));
 
         Assert.DoesNotContain(DramaScenePromptBuilder.SceneMemoryHeading, prompt.Text, StringComparison.Ordinal);
-        Assert.DoesNotContain("WHAT HAS ALREADY HAPPENED", prompt.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain(DramaScenePromptBuilder.SceneHandoffHeading, prompt.Text, StringComparison.Ordinal);
         Assert.DoesNotContain(prompt.Sections, section => section.Section == DramaPromptSection.History);
     }
 
@@ -480,7 +566,10 @@ public sealed class DramaScenePromptBuilderTests
     }
 
     private static PromptSection MemorySection(ScenePrompt prompt)
-        => prompt.Sections.Single(section => section.Section == DramaPromptSection.History);
+        => prompt.Sections.Single(section => string.Equals(
+            section.Heading,
+            DramaScenePromptBuilder.SceneMemoryHeading,
+            StringComparison.Ordinal));
 
     /// <summary>
     /// D-239 (2026-12-08): a place that authors a room graph prints it in the PLACE block, in the writer's language, so
@@ -562,6 +651,37 @@ public sealed class DramaScenePromptBuilderTests
             DramaFixtures.Timeframe(),
             300,
             ContinueFromPreviousPage: continueFromPreviousPage);
+
+    /// <summary>A scene brief with a fixed encounter act budget, for the D-415 urgency style test.</summary>
+    private static SceneBrief EncounterBrief(int actBudget)
+    {
+        var setup = DramaFixtures.Setup();
+        var place = setup.Locations[0];
+        var environment = setup.Environments![0];
+        var pacing = DramaFixtures.PacingBudgets().First(budget => budget.Id == "pacing.normal").Payload;
+        var situation = new ActSituation(ActSituationKind.Facade, actBudget, true, 0);
+        return SceneBriefBuilder.Build(new SceneFrame(
+            setup,
+            place,
+            environment,
+            pacing,
+            [],
+            ["becky", "dean"],
+            [],
+            HasOpenScene: true,
+            SceneNumber: 1,
+            BeatsCommittedInScene: 1,
+            Rung: 3,
+            CoverKind: null,
+            PairConcealed: false,
+            Situation: situation,
+            FinishMoves:
+            [
+                new FinishMove("finish-locations", "On Thighs", ["manual", "grinding"], "nothing", 1, false, "him", null, null),
+            ],
+            EncounterActBudget: actBudget,
+            EncounterSituation: situation));
+    }
 
     [Fact]
     public void TheSceneWardrobe_PrintsTheGarmentsAuthoredDescription()

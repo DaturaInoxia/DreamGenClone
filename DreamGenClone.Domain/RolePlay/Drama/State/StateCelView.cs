@@ -44,6 +44,30 @@ public sealed class StateCelView : ICelState
     /// <summary>The committed state behind the view (read-only use; the view never mutates it).</summary>
     public DramaState State => _state;
 
+    /// <summary>
+    /// A read-only projection with the named agents moved to a destination. The exposure route planner uses this to
+    /// judge the DESTINATION's live gate without committing the move; the original state is untouched.
+    /// </summary>
+    public StateCelView WithAgentsAt(IReadOnlyDictionary<string, string> locations)
+    {
+        ArgumentNullException.ThrowIfNull(locations);
+        var agents = new SortedDictionary<string, AgentRuntime>(_state.Agents, StringComparer.Ordinal);
+        foreach (var pair in locations)
+        {
+            if (!agents.TryGetValue(pair.Key, out var agent))
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"StateCelView.WithAgentsAt: agent '{pair.Key}' is not in the state; a destination projection cannot "
+                    + "invent an agent.");
+            }
+
+            agents[pair.Key] = agent with { LocationId = pair.Value };
+        }
+
+        return new StateCelView(_state with { Agents = agents }, _settings, _locationPrivacy, _recent);
+    }
+
     public int ClockMinute => _state.Clock.Minute;
 
     public int StepIndex => _state.StepIndex;

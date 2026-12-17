@@ -56,11 +56,14 @@ public sealed class ActRelocationTests
     }
 
     /// <summary>
-    /// The six warm-ups that were changed are the ones without the window arm, and the acts that DO need a private place
-    /// kept their relocation — so the fix cannot silently strip it from the 3x+ family.
+    /// D-379 S2c (2026-12-15): NO act declares a relocation any more — the route is the producers' beat
+    /// (<c>world.commit.a-private-room</c>, the slip-away family), and an act happens where the pair already are.
+    /// The warm-ups stay in the room exactly as before; the exposed acts lost their legacy
+    /// <c>private-if-needed</c> declaration (W6b already suppressed its movement), so the pack's own rule is now
+    /// uniform: an act never moves the pair.
     /// </summary>
     [Fact]
-    public void TheWarmUps_StayInTheRoom_AndThePrivateActsStillRelocate()
+    public void NoAct_DeclaresARelocation_TheRouteIsTheProducers()
     {
         foreach (var id in new[]
                  {
@@ -70,34 +73,25 @@ public sealed class ActRelocationTests
                      // shape (no window arm, no relocation), so the same rule is asserted for all of them.
                      "act.kiss.hesitant", "act.kiss.hungry", "act.kiss.performative",
                      "act.grind.through-cloth.hesitant", "act.grind.through-cloth.hungry", "act.grind.through-cloth.performative",
-                 })
-        {
-            Assert.True(Acts.ContainsKey(id), $"missing act {id}");
-            Assert.Null(Acts[id].Relocation);
-        }
-
-        foreach (var id in new[]
-                 {
+                     // The exposed acts carried the legacy `private-if-needed` declaration; S2c retired it.
                      "act.manual.him", "act.manual.her", "act.oral.him", "act.penetrative.missionary",
-                     // 2026-12-02 (the b27823f8 read): the bare grind is no longer a warm-up that stays in the room.
-                     // It needs privacy for its contact (the window arm) and therefore moves the pair somewhere private
-                     // when the room cannot give it — the same shape as act.grind.her and the manual/oral acts.
                      "act.grind.bare", "act.grind.bare.hesitant", "act.grind.bare.hungry", "act.grind.bare.performative",
-                     // EROTIC-ARC PHASE 3: the penetrative registers keep the base's declared private destination.
                      "act.penetrative.ride.hesitant", "act.penetrative.ride.hungry", "act.penetrative.ride.performative",
                      "act.penetrative.missionary.hesitant", "act.penetrative.missionary.hungry",
                      "act.penetrative.missionary.performative",
                      "act.penetrative.behind.hesitant", "act.penetrative.behind.hungry", "act.penetrative.behind.performative",
                  })
         {
-            Assert.NotNull(Acts[id].Relocation);
+            Assert.True(Acts.ContainsKey(id), $"missing act {id}");
+            Assert.Null(Acts[id].Relocation);
         }
     }
 
     /// <summary>
-    /// EROTIC-ARC PHASE 3, final batch (2026-12-02): every register variant of the WHOLE ladder keeps its base's
-    /// destination policy — a warm-up variant still stays in the room, and a private act's variant still declares
-    /// <c>private-if-needed</c>. Derived from the converter's own table, so the rule cannot fall behind the rows.
+    /// EROTIC-ARC PHASE 3, final batch (2026-12-02); D-379 S2c (2026-12-15): every register variant of the WHOLE ladder
+    /// keeps its base's destination policy — which is now "none" for every act (the route is the producers' beat), so
+    /// a variant can never silently re-declare the relocation its base retired. Derived from the converter's own
+    /// table, so the rule cannot fall behind the rows.
     /// </summary>
     [Fact]
     public void EveryRegisterVariant_KeepsItsBasesDestinationPolicy()

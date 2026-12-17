@@ -6,16 +6,14 @@ using DreamGenClone.Infrastructure.RolePlay.Drama.Catalog;
 namespace DreamGenClone.Infrastructure.RolePlay.Drama.Migration;
 
 /// <summary>
-/// The display acts (2026-11-21): Exhibitionism's missing focus beats, and the <c>displayed</c> fact they write.
+/// The display acts (2026-11-21; Slice 1 rework 2026-12-15): Exhibitionism's focus beats, and the <c>displayed</c> fact
+/// they write.
 /// <para>
 /// <b>The fact.</b> <c>displayed(a=wife, b=other, what=&lt;act&gt;, deniability=&lt;plain|deniable|unmistakable&gt;,
-/// aim=&lt;direct|incidental&gt;)</c> is written on the <b>Private</b> channel and names exactly the wife and the other man.
-/// Private is the engine's point-to-point channel: <c>ViewBuilder.Perceives</c> lets a Private fact be perceived only by
-/// the agents its args name, so the wife's and the other man's prompts carry the display and the husband's does not — he
-/// is present in the scene, and blind to the act. That is the existing believed-presence/concealment machinery, not a new
-/// one: the fact never enters his <c>PerceivedHistory</c> and no <c>seen</c> sighting writes the act into his belief. The
-/// <c>cover</c>/<c>dyad.concealment</c> state is the physical half (the table, the angle, the dark at the edge of the
-/// room), read as a precondition; the Private channel is the knowledge half.
+/// aim=&lt;direct|incidental&gt;)</c> is written on the <b>Private</b> channel and names exactly the wife and the OTHER
+/// MAN. It is the wife's offer to him, not a blindness claim: the husband's side is a separate display witness decision
+/// (perception, knowledge, response) resolved by <c>DisplayWitness</c>. The display no longer encodes "the husband must
+/// not see it" as a universal rule; the Private channel only keeps the <c>displayed</c> fact itself out of his history.
 /// </para>
 /// <para>
 /// <b>The state chain.</b> Deniability is not a phase or a counter: each act's precondition reads the earlier acts'
@@ -24,28 +22,24 @@ namespace DreamGenClone.Infrastructure.RolePlay.Drama.Migration;
 /// chain is monotone across the night. The facts are the whole record — no stage variable exists.
 /// </para>
 /// <para>
-/// <b>The entry acts (2026-11-22 night).</b> The two <c>plain</c> acts are the family's ENTRY acts, and their whole gate is
-/// state: the three are present and the pair co-located, the place is private enough or they are concealed, and SHE is in
-/// the band that makes an exhibition plausible — <c>disposition.exhibitionism &gt;= 40</c> or
-/// <c>affect.thrill &gt;= 45</c>. No prior <c>displayed</c> fact is read, so the first display can fire from a standing
-/// start; every later act reads an earlier deniability fact (the chain above) and cannot precede it. The numbers exist
-/// because the measured live night drew the same beats for every preset: without a her-side threshold an entry act is
-/// equally eligible for a reserved wife and an exhibitionist, so the preset never showed. Genesis seeds
-/// <c>affect.thrill</c> at 30, which is why the alternative floor is 45 rather than 30 — a 30 floor would let every preset
-/// through on the opening beat and the gate would be decorative.
+/// <b>The entry acts (2026-11-22 night; Slice 1 2026-12-15).</b> The two <c>plain</c> acts are the family's ENTRY acts,
+/// and their whole gate is state: the wife and the other man are present and co-located (the husband is not required for
+/// these sixteen rows), the place is private enough or they are concealed, and SHE is in the band that makes an
+/// exhibition plausible — <c>disposition.exhibitionism &gt;= 40</c> or <c>affect.thrill &gt;= 45</c>. No prior
+/// <c>displayed</c> fact is read, so the first display can fire from a standing start; every later act reads an earlier
+/// deniability fact (the chain above) and cannot precede it. The numbers exist because the measured live night drew the
+/// same beats for every preset: without a her-side threshold an entry act is equally eligible for a reserved wife and an
+/// exhibitionist, so the preset never showed. Genesis seeds <c>affect.thrill</c> at 30, which is why the alternative floor
+/// is 45 rather than 30 — a 30 floor would let every preset through on the opening beat and the gate would be decorative.
 /// </para>
 /// <para>
-/// <b>The three knowledge variants (EXHIBITIONISM COMPLETE, 2026-11-23).</b> THEME-MODEL §2b names the combination that
-/// changes an exhibition: a husband who is unaware, one who pretends not to know, and one who knows while she does not know
-/// he knows. The original nine acts are all variant (i) — the Private <c>displayed</c> fact never reaches him. The slice
-/// adds one act per case at the DENIABLE stage, so the plain entry acts remain the chain's only front door:
-/// <c>display.unaware</c> (he is present and absorbed elsewhere, <c>attentiveness &lt;= 39</c>), <c>display.pretends</c>
-/// (<c>hides-knows</c> present, OR an attentive husband — <c>attentiveness &gt;= 40</c>, the complement of the unaware
-/// row's axis, so he sees and gives no sign the first time too) and <c>display.knows-she-does-not</c>
-/// (<c>knows-she-does-not</c>
-/// present: she performs for an audience of one she does not know is there, and the contract forbids telling her). The two
-/// seeing variants write <c>watched</c> on the Covert channel with the husband as the beat's covert actor, so he is its
-/// only perceiver; the unaware variant never writes it.
+/// <b>The three knowledge variants (EXHIBITIONISM COMPLETE, 2026-11-23; Slice 1 2026-12-15).</b> THEME-MODEL §2b names
+/// the combination that changes an exhibition: a husband who is unaware, one who pretends not to know, and one who knows
+/// while she does not know he knows. These three rows are the only display rows that require the husband, because he is
+/// their premise: <c>display.unaware</c> (<c>attentiveness &lt;= 39</c>), <c>display.pretends</c> (<c>hides-knows</c>
+/// present, or an attentive husband — <c>attentiveness &gt;= 40</c>) and <c>display.knows-she-does-not</c>
+/// (<c>knows-she-does-not</c> present; she performs for an audience of one she does not know is there). The response
+/// itself is resolved by <c>DisplayWitness</c>, not by a storylet <c>watched</c> effect or a covert action.
 /// </para>
 /// <para>
 /// <b>Visual only.</b> Every act is a display aimed at one man; the effects carry no touch fact and the contract forbids
@@ -67,7 +61,7 @@ namespace DreamGenClone.Infrastructure.RolePlay.Drama.Migration;
 /// enjoyed.</item>
 /// </list>
 /// <para>
-/// A register row keeps the base's act (<c>what</c>), deniability, aim, chain gate, band, sightline, roles and tags; it
+/// A register row keeps the base's act (<c>what</c>), deniability, aim, chain gate, band, roles and tags; it
 /// differs in its own entry id, its own <c>interest</c> over dims disjoint from the base's and its sibling's, its own
 /// contract clause naming the register, and one state delta. The pivot's repeat guards are generated from this table, so
 /// the base and its registers are ALTERNATIVES for the same moment: once any of them has committed <c>displayed</c> for
@@ -87,6 +81,14 @@ public static class DisplayStoryletConverter
 
     /// <summary>The tag that marks a focus act (not a theme stage entry).</summary>
     internal const string DisplayTag = "content:display";
+
+    /// <summary>Slice 1: every generated display row participates in the display witness/response seam.</summary>
+    internal const string WitnessTag = "display:witness";
+
+    internal const string KnowledgeUnawareTag = "display:knowledge-unaware";
+    internal const string KnowledgePretendsTag = "display:knowledge-pretends";
+    internal const string KnowledgeKnowsSheDoesNotTag = "display:knowledge-knows-she-does-not";
+    internal const string ExplicitNudityTag = "display:explicit-nudity";
 
     /// <summary>The deniability values, in the order the chain climbs.</summary>
     internal const string Plain = "plain";
@@ -159,73 +161,16 @@ public static class DisplayStoryletConverter
         + " + 12 * (agent(other).affect.arousal / 100)"
         + " + 8 * (dyad(wife, other).concealment / 100), 0, 44)";
 
-    /// <summary>
-    /// D (2026-12-10, operator ruling after session `b7ed8b7b`): THE HUSBAND'S SIDE OF A DISPLAY IS DECIDED, NOT FORBIDDEN.
-    /// The base family hard-coded his blindness into the contract ("the husband seeing the display" as a must-not), so a
-    /// watchful, perceptive husband could never see a display and the preset changed nothing about the night. A row that
-    /// carries this decision attaches a Perception check on him instead: the propensity is the awareness pair the C2
-    /// ruling named (<c>perceptiveness</c> and <c>attentiveness</c>), and the branches carry the two honest outcomes -
-    /// he sees it and gives no sign, or the moment passes and he explains it away. The blindness clause moves into the
-    /// failing branch, so neither outcome is forbidden and neither is assumed.
-    /// <para>
-    /// The <c>lands</c> branch writes <c>watched</c> on the Covert channel. The row declares no covert action, so the fact
-    /// has no perceiver: it records the sighting for the state and the journal, and no prompt of hers can read it. Giving
-    /// the branch its own covert action is a later schema change (a per-outcome <c>covertActions</c>), named in the
-    /// backlog item.
-    /// </para>
-    /// </summary>
-    internal sealed record DisplayHusbandPerception(
-        string Propensity,
-        IReadOnlyList<string> LandsMustInclude,
-        IReadOnlyList<string> LandsMustNot,
-        IReadOnlyList<string> FallsFlatMustInclude,
-        IReadOnlyList<string> FallsFlatMustNot,
-        IReadOnlyList<string> LandsEffects);
-
-    /// <summary>
-    /// The decision the marked rows share: the C2 awareness pair (the AVERAGE — a display is a co-located sighting, not an
-    /// act of vigilance, so the product the watchful beat uses would under-state every husband who is simply in the room),
-    /// and the two branch contracts. The landed clause and the pretence prohibitions are the proven `display.pretends`
-    /// wording; the failing clause is the explain-away D-032/F-003 requires, never the flat null.
-    /// </summary>
-    internal static readonly DisplayHusbandPerception HusbandSeesOrMisses = new(
-        "clamp((agent(husband).disposition.perceptiveness / 100"
-        + " + agent(husband).disposition.attentiveness / 100) / 2, 0, 1)",
-        LandsMustInclude:
-        [
-            "The husband sees the display and gives no sign at all: no reaction, no comment, no change in what he is "
-            + "doing. She does not notice him looking, and neither of them acknowledges it.",
-        ],
-        LandsMustNot:
-        [
-            "the husband giving any sign that he saw",
-            "the wife catching him watching",
-            "the display acknowledged out loud between them",
-        ],
-        FallsFlatMustInclude:
-        [
-            "the noticing does not happen: the moment passes and he explains it away - the small story he tells himself "
-            + "about why nothing is wrong. Do not write the noticing.",
-        ],
-        FallsFlatMustNot:
-        [
-            "the husband seeing the display",
-            "the husband registering, approving or allowing the display",
-        ],
-        LandsEffects: ["fact('watched', {a: husband, b: wife}, channel: 'Covert')"]);
-
-    /// <param name="ExtraGate">A knowledge/state term the act adds to the shared precondition. The three EXHIBITIONISM
-    /// COMPLETE variants use it for the husband's side of the display: the unaware variant reads his inattention, the
-    /// pretends variant reads <c>(hides-knows OR attentiveness &gt;= 40)</c> — the recorded knowledge or the attentive
-    /// first sighting — and the knows-she-does-not variant reads the coupling fact.</param>
-    /// <param name="HusbandSees">True for the variants where he DOES see the display and gives no sign. It changes the
-    /// contract (he is watching, she must not learn it) and adds the <c>watched</c> fact on the Covert channel, with the
-    /// beat's husband covert action as its perceiver.</param>
-    /// <param name="Knowledge">The knowledge variant this act expresses, or null for the original display acts (which are
-    /// all the "he is unaware" case: the Private <c>displayed</c> fact never reaches him).</param>
-    /// <param name="Perception">D: the row's husband-side is a DECISION — a Perception check on his awareness pair, with the
-    /// seeing and the explain-away as its two branches. Null for the rows that keep the authored blindness (the base
-    /// family and its registers other than the kneel pivot).</param>
+    /// <param name="ExtraGate">A knowledge/state term the act adds to the shared precondition. The three knowledge
+    /// variants use it for the husband's side of the display: the unaware variant reads his inattention, the pretends
+    /// variant reads <c>(hides-knows OR attentiveness &gt;= 40)</c> — the recorded knowledge or the attentive first
+    /// sighting — and the knows-she-does-not variant reads the coupling fact.</param>
+    /// <param name="RequiresHusband">True only for the three explicit knowledge situations (unaware / pretends /
+    /// knows-she-does-not). The other sixteen rows are legal without him and carry no husband role.</param>
+    /// <param name="KnowledgeTag">The display-owned knowledge-mode tag the witness seam reads. Null for the sixteen
+    /// rows that resolve from the live state.</param>
+    /// <param name="ExplicitNudity">True for the rows that show bare breasts, ass or genitals. The CEL precondition
+    /// carries the display-owned visible-audience predicate; this is not the encounter exposure policy.</param>
     /// <param name="Register">EROTIC-ARC PHASE 3: the register this row names, or null for the pivot's base row. The
     /// register is the row's OWN id suffix (<c>display.bend.unaware</c>) and the <c>what</c> its <c>displayed</c> fact
     /// records, so a night's facts say HOW the display was given.</param>
@@ -241,12 +186,12 @@ public static class DisplayStoryletConverter
         string MustInclude,
         IReadOnlyList<string> ExtraThemeTags,
         string? ExtraGate = null,
-        bool HusbandSees = false,
-        string? Knowledge = null,
+        bool RequiresHusband = false,
+        string? KnowledgeTag = null,
+        bool ExplicitNudity = false,
         string? Register = null,
         string? Interest = null,
-        IReadOnlyList<string>? ExtraEffects = null,
-        DisplayHusbandPerception? Perception = null);
+        IReadOnlyList<string>? ExtraEffects = null);
 
     /// <summary>
     /// The pack entry id of a row below <c>display.</c>: the act, plus the register when the row is a register variant
@@ -274,55 +219,55 @@ public static class DisplayStoryletConverter
             + "neckline falls open and shows him the tops of her breasts; the hem rides up the outside of her "
             + "thigh, so there is something concrete for him to look at, and she does not tug the top or the skirt back "
             + "into place. It could have been only the way she knelt, and it is aimed at him; no one touches anyone.",
-            [],
-            Perception: HusbandSeesOrMisses),
+            []),
         new("reach-up", "Reaching up, her top lifts", Plain, Incidental,
             "She reaches up for something and her top lifts, baring her midriff and the underside of her breasts to the "
-            + "other man while the husband is not looking.",
+            + "other man.",
             "She reaches up for something and her top lifts, baring her midriff and the underside of her breasts; the "
-            + "other man is the one who can see it, and the husband is not looking.",
+            + "other man is the one who can see it.",
             []),
         new("down-blouse", "The view down her blouse", Deniable, Incidental,
             "She leans and lets her blouse fall open so the other man can see down it: a display she can pass off as an "
             + "accident.",
-            "She leans and her blouse falls open so the other man can see down it; she could call it an accident, and the "
-            + "husband does not see it.",
+            "She leans and her blouse falls open so the other man can see down it; she could call it an accident.",
             [ExhibitionTag, "theme:public-facade"]),
         new("bend", "She bends in front of him", Deniable, Incidental,
             "She bends at the waist in front of the other man, offering the line of her body and her ass: a display that "
             + "could be ordinary.",
             "She bends at the waist in front of him, offering the line of her body and her ass; it could be an ordinary "
-            + "movement, and the husband's attention is elsewhere.",
+            + "movement.",
             [ExhibitionTag, "theme:public-facade"]),
         new("upskirt", "A glimpse under her skirt", Deniable, Incidental,
             "She shifts and lets her skirt ride up so that the other man catches a flash of her panties: a glimpse she "
             + "could deny.",
             "The register is deniable: she shifts and her skirt rides up so the other man catches a flash of her panties — "
             + "the edge of the fabric, the crease of her thigh — and it could have been the way she sat; she does not look "
-            + "down, and the husband does not look.",
+            + "down.",
             [ExhibitionTag, "theme:public-facade"]),
         new("flash.ass", "She shows him her ass", Deniable, Direct,
             "She turns and lifts her dress or bends so the other man sees her bare ass: a deliberate display aimed at him.",
             "She turns and lifts her dress, or bends and lets it ride, so the other man sees her bare ass; it is aimed at "
-            + "him and the husband does not see it.",
-            [ExhibitionTag, "theme:public-facade"]),
+            + "him.",
+            [ExhibitionTag, "theme:public-facade"],
+            ExplicitNudity: true),
         new("flash.tits", "She shows him her breasts", Unmistakable, Direct,
             "She opens or lifts her top and shows the other man her bare breasts: a deliberate flash held long enough for "
             + "him to see.",
-            "She opens or lifts her top and shows him her bare breasts, holding it long enough for him to see; the husband "
-            + "is turned away and does not see it.",
-            [ExhibitionTag]),
+            "She opens or lifts her top and shows him her bare breasts, holding it long enough for him to see.",
+            [ExhibitionTag],
+            ExplicitNudity: true),
         new("flash.pussy", "She shows him her pussy", Unmistakable, Direct,
             "She lifts her skirt or opens her legs so the other man can see her bare pussy: a deliberate, unmistakable "
             + "display held for him.",
             "She lifts her skirt or opens her legs so he can see her bare pussy, and holds it for him; it cannot be read "
-            + "as anything else, and the husband does not see it.",
-            [ExhibitionTag]),
+            + "as anything else.",
+            [ExhibitionTag],
+            ExplicitNudity: true),
         new("self-touch", "She touches herself for him", Unmistakable, Direct,
             "She touches herself where the other man can see — a hand between her legs or on her breast — unmistakably for "
             + "him.",
             "She touches herself where he can see, a hand between her legs or on her breast, unmistakably for him; no one "
-            + "touches her, and the husband does not see it.",
+            + "touches her.",
             [ExhibitionTag]),
 
         // ── EXHIBITIONISM COMPLETE (2026-11-23, THEME-MODEL §2b): the three knowledge variants. ───────────────────────
@@ -335,12 +280,12 @@ public static class DisplayStoryletConverter
         new("unaware", "He does not see it", Deniable, Incidental,
             "She displays for the other man while the husband is present but absorbed elsewhere: his attention is on the "
             + "room, the phone or the conversation, and the display is concealed from him by the moment itself.",
-            "She shows the other man something she would not show in front of her husband, and the husband is present but "
-            + "looking at something else; the display stays hidden from him and is never announced.",
+            "She shows the other man something she would not show in front of her husband; the display is for him and is "
+            + "never announced.",
             [ExhibitionTag],
             ExtraGate: "agent(husband).disposition.attentiveness <= 39",
-            HusbandSees: false,
-            Knowledge: "unaware"),
+            RequiresHusband: true,
+            KnowledgeTag: KnowledgeUnawareTag),
 
         // (ii) He pretends not to know: he sees, and gives no sign. `hides-knows` is the pack's existing pretence fact,
         // and the SAME axis `display.unaware` reads opens the variant on his attention: an attentive husband can pretend
@@ -351,13 +296,13 @@ public static class DisplayStoryletConverter
         new("pretends", "He watches and gives no sign", Deniable, Direct,
             "She displays in the husband's sight, believing him unaware or not looking; he sees everything and his face "
             + "does not change. She never catches him watching.",
-            "The husband sees the display and gives no sign at all: no reaction, no comment, no change in what he is "
-            + "doing. She does not notice him looking, and neither of them acknowledges it.",
+            "She displays for the other man and for the room; the display is aimed at him and the room sees only the "
+            + "surface. She does not notice who is watching her.",
             [ExhibitionTag],
             ExtraGate: "(exists(fact('hides-knows', {a: husband, b: wife}))"
                 + $" or agent(husband).disposition.attentiveness >= {(int)AttentiveHusbandFloor})",
-            HusbandSees: true,
-            Knowledge: "pretends"),
+            RequiresHusband: true,
+            KnowledgeTag: KnowledgePretendsTag),
 
         // (iii) He knows and she does not know he knows: her display becomes a performance for an audience of one she
         // does not know is there. The contract forbids telling her, in any line.
@@ -365,12 +310,12 @@ public static class DisplayStoryletConverter
             "She displays as though she were unseen, or to the other man alone, while the husband watches from inside the "
             + "room and knows what she is; she does not know that he knows, so the display is given to an audience of one "
             + "she does not know is there.",
-            "She performs the display for the room and for the other man, unaware that her husband is the audience: he "
-            + "watches, he knows, and she never learns it in this beat. Every line is written from inside her ignorance.",
+            "She performs the display for the room and for the other man; the display is aimed at him and is never "
+            + "announced. She never learns who else is watching in this beat.",
             [ExhibitionTag],
             ExtraGate: "exists(fact('knows-she-does-not', {a: husband, b: wife}))",
-            HusbandSees: true,
-            Knowledge: "knows-she-does-not"),
+            RequiresHusband: true,
+            KnowledgeTag: KnowledgeKnowsSheDoesNotTag),
 
         // ── EROTIC-ARC PHASE 3 (2026-12-02): the OPPOSED REGISTERS of the three pivot displays. ───────────────────
         // Same act, same deniability stage, same chain fact, same band, same sightline, same roles and tags: the row
@@ -395,8 +340,7 @@ public static class DisplayStoryletConverter
             [],
             Register: "unaware",
             Interest: UnawareInterest,
-            ExtraEffects: ["add(agent(wife).affect.arousal, 1)"],
-            Perception: HusbandSeesOrMisses),
+            ExtraEffects: ["add(agent(wife).affect.arousal, 1)"]),
 
         // The plain entry: she kneels. Daring = she kneels where he can look, and knows it.
         new("kneel", "She kneels where he will look", Plain, Direct,
@@ -409,8 +353,7 @@ public static class DisplayStoryletConverter
             [],
             Register: "daring",
             Interest: DaringInterest,
-            ExtraEffects: ["add(agent(wife).disposition.selfRegard, 1)"],
-            Perception: HusbandSeesOrMisses),
+            ExtraEffects: ["add(agent(wife).disposition.selfRegard, 1)"]),
 
         // The deniable incident: she bends. Unaware = a bend that is only a bend, and the view is his.
         new("bend", "She bends, and does not think of the view", Deniable, Incidental,
@@ -463,8 +406,7 @@ public static class DisplayStoryletConverter
             + "and the black lace of her panties is showing, the front pulled taut across her and damp at the crotch; "
             + "she does not pull the hem back down. She opens her knees a finger's width, holds his eyes while he looks, "
             + "and lets the conversation go on around the thing she has given him — his words stop and his gaze drops "
-            + "to her lap and stays there. If her husband turns towards her, the skirt is flat again by the time he "
-            + "looks; the glimpse was for the man who saw it.",
+            + "to her lap and stays there. The glimpse was for the man who saw it.",
             [ExhibitionTag, "theme:public-facade"],
             Register: "daring",
             Interest: DaringInterest,
@@ -482,21 +424,23 @@ public static class DisplayStoryletConverter
             "The register is unmistakable: she has prepared for this — she may have taken her panties off before the "
             + "beat (in the bathroom, under the table, or while he was not looking), and now she lets the skirt ride up "
             + "and shows him her bare pussy. There is nothing under the skirt; she holds it for him long enough to be "
-            + "seen, and he knows it is on purpose: no accident, no 'could have been the way I sat'. The husband does "
-            + "not see it; no one touches anyone.",
+            + "seen, and he knows it is on purpose: no accident, no 'could have been the way I sat'. No one touches "
+            + "anyone.",
             [ExhibitionTag, "theme:public-facade"],
             ExtraGate: "(exists(fact('displayed', {a: wife, b: other, what: 'upskirt'})) or "
                 + "exists(fact('displayed', {a: wife, b: other, what: 'upskirt.unaware'})) or "
                 + "exists(fact('displayed', {a: wife, b: other, what: 'upskirt.daring'})))",
+            ExplicitNudity: true,
             Interest: ShowPussyInterest,
             ExtraEffects: ["add(agent(wife).disposition.selfRegard, 1)"]),
     ];
 
     public static IReadOnlyList<ContentPackEntry> Convert()
     {
-        var entries = new List<ContentPackEntry>(All.Count + 1)
+        var entries = new List<ContentPackEntry>(All.Count + 2)
         {
             FactType(),
+            DisplayResponseFactType(),
         };
 
         foreach (var spec in All)
@@ -515,9 +459,10 @@ public static class DisplayStoryletConverter
             FactTypeId,
             "Global",
             "A display for one man",
-            "A visual display the wife makes for the other man: she shows him a part of her body or a deliberate view, "
-            + "and the husband present in the same room does not perceive it. `a` is the wife, `b` the other man, `what` "
-            + "the act, `deniability` one of plain / deniable / unmistakable, and `aim` direct or incidental.",
+            "A visual display the wife makes for the OTHER MAN: she shows him a part of her body or a deliberate view. "
+            + "`a` is the wife, `b` the other man, `what` the act, `deniability` one of plain / deniable / unmistakable, "
+            + "and `aim` direct or incidental. The Private channel gives it to the wife and the other man; the husband's "
+            + "knowledge of the display is recorded separately by the display-response witness.",
             MigrationCommon.Source(new SourceItem(
                 "generated",
                 "DISPLAY-ACTS (operator request 2026-11-21)",
@@ -537,8 +482,65 @@ public static class DisplayStoryletConverter
                 Influence: [],
                 MilestoneCandidate: false,
                 ExtractionHint: "Never extracted. The display acts write it on the Private channel: the wife and the other "
-                    + "man perceive it, the husband present in the room does not.",
+                    + "man perceive it. The husband's own perception/response is a separate display-response fact.",
                 PresenceEffect: null)));
+
+    /// <summary>
+    /// The display witness's engine bookkeeping: what the husband perceived, what he knew, and how he responded. It
+    /// names only the husband so the wife cannot read his knowledge from it; the panel and the state read the record.
+    /// </summary>
+    private static ContentPackEntry DisplayResponseFactType() =>
+        new(
+            CatalogKinds.FactType,
+            "display-response",
+            "Global",
+            "The husband's display response",
+            "The display witness's record of the husband's side of a display: `a` is the husband, `what` the display "
+            + "storylet, `perception` sees/misses, `knowledge` miss/explains-away/knows, `response` one of misses, "
+            + "explains-away, pretends, thrills, does-not-care, confront-later or participate-later, `drive` the reading "
+            + "that decided it, `reading` its value, and `risk`/`thrill` the wife's believed-proximity reading.",
+            MigrationCommon.Source(new SourceItem(
+                "generated",
+                "DISPLAY EXPOSURE Slice 1 (2026-12-15)",
+                "the display witness's own response record; written on the Private channel with only the husband named")),
+            MigrationCommon.Serialize(new FactType(
+                FactCategory.Texture,
+                FactObservability.Observable,
+                OutcomeClass.Perception,
+                [
+                    new FactArg("a", FactArgType.Agent, true),
+                    new FactArg("what", FactArgType.Text, true),
+                    new FactArg("perception", FactArgType.Text, true),
+                    new FactArg("knowledge", FactArgType.Text, true),
+                    new FactArg("response", FactArgType.Text, true),
+                    new FactArg("drive", FactArgType.Text, true),
+                    new FactArg("reading", FactArgType.Number, true),
+                    new FactArg("risk", FactArgType.Number, true),
+                    new FactArg("thrill", FactArgType.Number, true),
+                ],
+                Effects: [],
+                Influence: [],
+                MilestoneCandidate: false,
+                ExtractionHint: "Never extracted. The engine writes the husband's display perception, knowledge and "
+                    + "response; the fact names only the husband, so the wife does not perceive his side of it.",
+                PresenceEffect: null)));
+
+    private static IReadOnlyList<StoryletRole> RolesOf(DisplayActSpec spec)
+    {
+        var roles = new List<StoryletRole>
+        {
+            new(Wife, "true", true, 0),
+            new(Other, "true", true, 1),
+        };
+        // The three knowledge situations require the husband as their premise. The other sixteen are legal alone with
+        // the other man; the witness seam appends an openly-nearby husband when he is there.
+        if (spec.RequiresHusband)
+        {
+            roles.Add(new StoryletRole(Husband, "true", true, 2));
+        }
+
+        return roles;
+    }
 
     private static ContentPackEntry Act(DisplayActSpec spec)
     {
@@ -547,14 +549,7 @@ public static class DisplayStoryletConverter
             Intention: new StoryletIntention(
                 "agent(wife).disposition.exhibitionism >= 0",
                 "agent(wife).disposition.exhibitionism"),
-            Roles:
-            [
-                new StoryletRole(Wife, "true", true, 0),
-                new StoryletRole(Other, "true", true, 1),
-                // The husband RENDERS: his prompt is the measure of the blindness. The Private fact never enters his
-                // PerceivedHistory, so his position is written from what he can actually see (the surface, not the act).
-                new StoryletRole(Husband, "true", true, 2),
-            ],
+            Roles: RolesOf(spec),
             Preconditions: Preconditions(spec),
             Interest: spec.Interest
                 ?? "clamp(6 + 14 * (agent(wife).disposition.exhibitionism / 100)"
@@ -562,17 +557,15 @@ public static class DisplayStoryletConverter
                 + " + 8 * (agent(other).need.attention / 100)"
                 + " + 6 * (dyad(wife, other).concealment / 100), 0, 44)",
             Tags: Tags(spec),
-            Checks: spec.Perception is { } perception ? [HusbandPerceptionCheck(perception)] : [],
+            // The display's husband side is the witness seam's resolved decision, not a storylet check. The content
+            // carries the knowledge premises; the seam appends the response contract.
+            Checks: [],
             Effects: Effects(spec),
             Contract: new StoryletContract(
                 [spec.MustInclude],
                 MustNot(spec),
-                "Stop when the display has been seen by him and has passed; nothing follows it in this beat.",
-                // The husband's covert action is what makes `watched` his alone: the Covert channel's perceivers are the
-                // beat's covert actors, so the wife never reads the fact in her prompt and the prose cannot tell her.
-                spec.HusbandSees
-                    ? [new CovertAction("watch", Husband, "He watches the display without giving a sign.", [])]
-                    : []),
+                "Stop when the other man has seen the display and it has passed; nothing follows it in this beat.",
+                []),
             Tempo: "tempo.steady",
             Duration: new MinuteRange(5, 15),
             Gap: new MinuteRange(0, 0),
@@ -596,14 +589,27 @@ public static class DisplayStoryletConverter
     }
 
     /// <summary>
-    /// The state chain and the physical precondition, in one expression:
-    /// present/together with the target, the husband present (the blindness is the Private channel), a private or
-    /// covered place, the earlier deniability fact this act requires, and no repeat of this act.
+    /// The state chain and the physical precondition, in one expression: present/together with the target, the husband
+    /// present only for the three knowledge rows, a private or covered place, the earlier deniability fact this act
+    /// requires, the display-owned explicit-nudity audience bound, and no repeat of this act.
     /// </summary>
     private static string Preconditions(DisplayActSpec spec)
     {
-        var preconditions = "present(wife) and present(other) and together(wife, other) and present(husband)"
-            + $" and (location(wife).privacy >= {(int)PrivacyFloor} or dyad(wife, other).concealment >= {(int)ConcealmentFloor})";
+        var preconditions = "present(wife) and present(other) and together(wife, other)";
+        if (spec.RequiresHusband)
+        {
+            preconditions += " and present(husband)";
+        }
+
+        preconditions += $" and (location(wife).privacy >= {(int)PrivacyFloor}"
+            + $" or dyad(wife, other).concealment >= {(int)ConcealmentFloor})";
+
+        if (spec.ExplicitNudity)
+        {
+            // DISPLAY-ONLY safety bound: bare breasts/ass/genitals cannot be shown in front of any visibly present
+            // person other than the husband. It is not the encounter exposure policy and has no route.
+            preconditions += " and display_safe_audience(wife, other)";
+        }
 
         var required = spec.Deniability switch
         {
@@ -661,26 +667,20 @@ public static class DisplayStoryletConverter
     }
 
     /// <summary>
-    /// The act's effects: the Private <c>displayed</c> fact (the wife and the other man perceive it; the husband does
-    /// not), her thrill and arousal, his arousal — plus, for the two variants where he SEES, the <c>watched</c> fact on
-    /// the Covert channel. `watched` is written only when he saw unseen, which is exactly the two <see cref="DisplayActSpec.HusbandSees"/>
-    /// variants; the unaware variant never writes it.
+    /// The act's effects: the Private <c>displayed</c> fact (the wife and the other man perceive it), her thrill and
+    /// arousal, his arousal, and the register's own state delta. The husband's perception and response are committed by
+    /// the display witness seam, never by a storylet <c>watched</c> effect.
     /// </summary>
     private static IReadOnlyList<string> Effects(DisplayActSpec spec)
     {
-        var capacity = 4;
-        if (spec.HusbandSees)
-        {
-            capacity = 5;
-        }
-
-        var effects = new List<string>(capacity)
+        var effects = new List<string>(5)
         {
             $"fact('{FactTypeId}', {{a: wife, b: other, what: '{EntryIdOf(spec)}', deniability: '{spec.Deniability}', "
             + $"aim: '{spec.Aim}'}}, channel: 'Private')",
-            "add(agent(wife).affect.thrill, 3)",
+            "add(agent(wife).affect.thrill, 5)",
             "add(agent(wife).affect.arousal, 1)",
-            "add(agent(other).affect.arousal, 2)",
+            "add(agent(other).affect.arousal, 4)",
+            "add(dyad(wife, other).attraction, 2)",
         };
 
         if (spec.ExtraEffects is not null)
@@ -689,47 +689,15 @@ public static class DisplayStoryletConverter
             effects.AddRange(spec.ExtraEffects);
         }
 
-        if (spec.HusbandSees)
-        {
-            effects.Add("fact('watched', {a: husband, b: wife}, channel: 'Covert')");
-        }
-
         return effects;
     }
 
     /// <summary>
-    /// D: the row's husband-side check. <c>lands</c> is the first outcome (the engine takes it when the draw is below the
-    /// propensity, so it is the seeing), <c>falls-flat</c> the explain-away. The two branch contracts replace the family's
-    /// authored blindness on his position; the top-level contract stays neutral so the scene and her position never state
-    /// his perception either way.
-    /// </summary>
-    private static StoryletCheck HusbandPerceptionCheck(DisplayHusbandPerception perception) => new(
-        "beat",
-        OutcomeClass.Perception,
-        Husband,
-        perception.Propensity,
-        [
-            new StoryletOutcome(
-                "lands",
-                perception.LandsEffects,
-                new OutcomeContract(perception.LandsMustInclude, perception.LandsMustNot),
-                false),
-            new StoryletOutcome(
-                "falls-flat",
-                [],
-                new OutcomeContract(perception.FallsFlatMustInclude, perception.FallsFlatMustNot),
-                false),
-        ]);
-
-    /// <summary>
-    /// The contract's must-not list. The unaware case forbids the husband seeing the display; the two seeing variants
-    /// invert it — he DOES see, so the prohibition moves to any sign from him, and the knows-she-does-not variant also
-    /// forbids every line that would tell her he is watching or that he knows.
-    /// <para>
-    /// D (2026-12-10): a row whose husband side is DECIDED (<see cref="DisplayActSpec.Perception"/>) carries the
-    /// blindness clause in its failing branch only, never at the top level — the top-level must-not is seeded into every
-    /// position, so leaving it there would forbid the very sighting the landed branch requires.
-    /// </para>
+    /// The contract's must-not list. The sixteen optional rows carry no husband-blindness clause: the witness seam's
+    /// position decides whether he missed, explained it away, pretended, thrilled, did not care, or would confront or
+    /// join later. The three knowledge rows keep their own premise: unaware forbids his sight, pretends forbids a sign,
+    /// and knows-she-does-not forbids telling her or behaving as if she knows. Every row keeps the display's own
+    /// no-contact, no-public-nudity and no-stranger constraints.
     /// </summary>
     private static IReadOnlyList<string> MustNot(DisplayActSpec spec)
     {
@@ -738,17 +706,17 @@ public static class DisplayStoryletConverter
             "physical contact between her and the other man",
         };
 
-        if (!spec.HusbandSees && spec.Perception is null)
+        if (spec.KnowledgeTag == KnowledgeUnawareTag)
         {
             mustNot.Add("the husband seeing the display");
         }
-        else
+        else if (spec.KnowledgeTag == KnowledgePretendsTag || spec.KnowledgeTag == KnowledgeKnowsSheDoesNotTag)
         {
             mustNot.Add("the husband giving any sign that he saw");
             mustNot.Add("the wife catching him watching");
         }
 
-        if (string.Equals(spec.Knowledge, "knows-she-does-not", StringComparison.Ordinal))
+        if (spec.KnowledgeTag == KnowledgeKnowsSheDoesNotTag)
         {
             mustNot.Add("any line that tells her he is watching or that he knows");
             mustNot.Add("her behaving as though she knows she has an audience");
@@ -765,7 +733,23 @@ public static class DisplayStoryletConverter
 
     private static IReadOnlyList<string> Tags(DisplayActSpec spec)
     {
-        var tags = new List<string> { ExhibitionTag, DisplayTag, "agenda:attention-seeking" };
+        var tags = new List<string>
+        {
+            ExhibitionTag,
+            DisplayTag,
+            WitnessTag,
+            "agenda:attention-seeking",
+        };
+        if (spec.KnowledgeTag is not null)
+        {
+            tags.Add(spec.KnowledgeTag);
+        }
+
+        if (spec.ExplicitNudity)
+        {
+            tags.Add(ExplicitNudityTag);
+        }
+
         foreach (var tag in spec.ExtraThemeTags)
         {
             if (!tag.Equals(ExhibitionTag, StringComparison.Ordinal) && !tags.Contains(tag, StringComparer.Ordinal))

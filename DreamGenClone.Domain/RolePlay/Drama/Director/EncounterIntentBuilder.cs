@@ -10,15 +10,10 @@ public static class EncounterIntentBuilder
     /// <summary>The hard conditions — the only vetoes: the genuine boundary/limit/consent. A beat is refused only here.</summary>
     public const string HardBoundary = "boundary";
 
-    /// <summary>The soft conditions — reported and routed (the cover/the slip/the move), never a veto.</summary>
-    public const string SoftPrivacy = "privacy";
-    public const string SoftCast = "cast-exclusive";
-    public const string SoftAlone = "alone";
-    public const string SoftCover = "cover";
-
     /// <summary>
     /// Builds the intent from the situation terms. The job of the intent: what the encounter is for, with whom, the
-    /// outcome, the secrecy, the urgency, and the conditions (hard vs soft). It names no storylet.
+    /// outcome, the secrecy, the urgency, and the hard conditions. The old soft privacy/cast/cover conditions are
+    /// retired (D-385); the live exposure gate and route planner own those needs. It names no storylet.
     /// </summary>
     public static EncounterIntent Build(SituationTerms terms)
     {
@@ -61,24 +56,9 @@ public static class EncounterIntentBuilder
             _ => 0.5m,
         };
 
-        // The hard boundary is always present (the genuine limits/consent are checked from the state by the manager);
-        // the soft conditions say what the engine must route around.
+        // The hard boundary is always present (the genuine limits/consent are checked from the state by the manager).
+        // D-385: the old soft privacy/cast/cover conditions are not emitted; the exposure gate and route own them.
         var conditions = new List<string> { HardBoundary };
-        if (terms.Visibility == SituationVisibility.Covert
-            && (terms.Proximity == SituationProximity.SameRoom || terms.Proximity == SituationProximity.Nearby))
-        {
-            conditions.Add(SoftPrivacy);
-            conditions.Add(SoftAlone);
-        }
-        if (terms.Knowledge == KnowledgeState.Unaware)
-        {
-            conditions.Add(SoftCover);
-        }
-        if (terms.Situation == SituationType.Threesome || terms.Situation == SituationType.Cuckold
-            || terms.Situation == SituationType.Stag)
-        {
-            conditions.Add(SoftCast);
-        }
 
         return new EncounterIntent(goal, with, outcome, secrecy, urgency, conditions);
     }

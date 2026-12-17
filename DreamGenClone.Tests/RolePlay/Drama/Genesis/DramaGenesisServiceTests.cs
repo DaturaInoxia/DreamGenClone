@@ -5,6 +5,7 @@ using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Genesis;
 using DreamGenClone.Domain.RolePlay.Drama.State;
+using DreamGenClone.Tests.RolePlay.Drama;
 using DreamGenClone.Tests.RolePlay.Drama.Persistence;
 using DreamGenClone.Web.Application.RolePlay.Drama.Genesis;
 using DomainGenesisMode = DreamGenClone.Domain.RolePlay.Drama.Genesis.GenesisSeedMode;
@@ -157,6 +158,43 @@ public sealed class DramaGenesisServiceTests
     }
 
     [Fact]
+    public async Task AcceptedSessionPin_ContainsBudgetPoliciesAndPackets_WithOneSelectedCellPerKind()
+    {
+        var db = await DramaTestDb.CreateAsync();
+        try
+        {
+            var (service, _) = await CreateServiceAsync(db, GenesisMode.AutoAccept);
+            await service.AutoAcceptGenesisAsync(SessionId);
+
+            var session = await db.Sessions.GetSessionAsync(SessionId);
+            Assert.NotNull(session);
+            var pin = JsonSerializer.Deserialize<SortedDictionary<string, SortedDictionary<string, int>>>(
+                session!.PinnedCatalogJson,
+                DramaJson.Options);
+            Assert.NotNull(pin);
+            Assert.True(pin!.TryGetValue(CatalogKinds.ActBudgetPolicy, out var cells));
+            Assert.True(pin.TryGetValue(CatalogKinds.ActBudgetPolicyPacket, out var packets));
+            Assert.Equal(DramaFixtures.BudgetPolicies().Count, cells.Count);
+            Assert.Equal(DramaFixtures.BudgetPolicyPackets().Count, packets.Count);
+
+            foreach (var (packetId, packet) in DramaFixtures.BudgetPolicyPackets())
+            {
+                Assert.True(packets.ContainsKey(packetId), $"the pin has no packet '{packetId}'");
+                var selected = Assert.Single(packet.PolicyIds, id => id == packet.DefaultSelector);
+                Assert.True(cells.ContainsKey(selected), $"the pin has no selected cell '{selected}'");
+            }
+
+            // The session pin is the durable snapshot: re-reading the session returns the same policy/packet versions.
+            var reread = await db.Sessions.GetSessionAsync(SessionId);
+            Assert.Equal(session.PinnedCatalogJson, reread!.PinnedCatalogJson);
+        }
+        finally
+        {
+            await db.DisposeAsync();
+        }
+    }
+
+    [Fact]
     public async Task Pin_CopiesTheAcceptedWorldIntoSessionsStepZero()
     {
         var db = await DramaTestDb.CreateAsync();
@@ -250,6 +288,16 @@ public sealed class DramaGenesisServiceTests
         await SeedAsync(db, CatalogKinds.EngineSettings, "engine", GenesisTestData.Engine(), "Global");
         await SeedAsync(db, CatalogKinds.TimeframeProfile, "timeframe.party", GenesisTestData.Timeframe(), "Global");
         await SeedAsync(db, CatalogKinds.ScenarioSetup, "setup", GenesisTestData.Setup(openPair: true), "Scenario:" + ScenarioId);
+
+        foreach (var (id, payload) in DramaFixtures.BudgetPolicies())
+        {
+            await SeedAsync(db, CatalogKinds.ActBudgetPolicy, id, payload, "Global");
+        }
+
+        foreach (var (id, payload) in DramaFixtures.BudgetPolicyPackets())
+        {
+            await SeedAsync(db, CatalogKinds.ActBudgetPolicyPacket, id, payload, "Global");
+        }
 
         var settings = GenesisTestData.Settings(mode);
         var now = DateTime.UtcNow;

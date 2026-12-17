@@ -141,9 +141,12 @@ the scheduler plays the highest utility, one reaction per round.
 **Design:** the policy proposes; the manager checks; the scheduler picks.
 
 **How:** `AgentPolicy.Propose` (the goal-alignment × the urgency × the feasibility); the `AgentGoals.ForRole`; the
-`TurnScheduler.Next`.
+`TurnScheduler.Next`. D-390: when the agent has a legal `content:display` candidate, the frame's start-rung preference
+is not applied to that agent's candidates; the display entry is decided by the D-182 own-pleasure alignment, and the
+preference resumes when no display is offered.
 
-**State:** works; the goals/weights are code constants (the pack weights are a planned move).
+**State:** works; the goals/weights are code constants (the pack weights are a planned move); the start-rung preference
+never suppresses a legal display entry.
 
 ### 3.5 `EncounterManager` / `EncounterIntentBuilder` — the manager
 
@@ -151,13 +154,32 @@ the scheduler plays the highest utility, one reaction per round.
 conditions — and the pick is the law.
 
 **Design:** the intent is **data** (the goal/with/outcome/secrecy/urgency/conditions); the hard no is the genuine
-boundary/limit/consent; the soft conditions (the privacy/the cast/the alone/the cover) are **reported and routed**.
+boundary/limit/consent. The old soft privacy/cast/cover conditions are retired (D-385): the live exposure gate and the
+shared `ExposureRoutePlanner` own those needs from authored metadata and the live context. `alone` was retired in Slice
+1. The manager reports no soft unmet.
 
 **How:** the `EncounterIntentBuilder.Build(terms)` from the situation terms; `EncounterManager.Check` returns
-`Allowed`/`Unmet`; the `AgentDirectedSelection` pins the pick and routes the unmet.
+`Allowed`/`FailedCondition` (no soft `Unmet` in current beats); `AgentDirectedSelection` pins the pick and routes the
+exposure need through `ExposureRoutePlanner`.
 
-**State:** the intent is derived from the terms (the first slice, hard-wired to the under-his-nose); the routing exists
-(the `brief.slip-away`); the pick is now unconditional.
+**State:** the intent is derived from the terms; the manager's soft-unmet routing and D-189 substitution are retired; the
+pick is unconditional and the exposure route is the one named route path.
+
+**Display seam:** `DisplayWitness` is the display's own optional openly-nearby-husband reader/response (perception from
+his awareness pair, knowledge and response from his state, a `display-response` fact). `DisplayRisk` reads her believed
+proximity and known husband personality; `DisplayAudience` is the explicit-nudity audience rule. None of the three reads
+the encounter exposure policy or route, and the display is not an encounter act. `DisplayStoryletConverter` generates 16
+husband-optional rows and 3 knowledge rows that require him.
+
+**Encounter exposure seam (D-385, complete in source/content/tests):** `ActExposure` is the one reader of the authored
+`exposureTier`/`publicContact`; `ExposureContextReader` reads the live place/environment/clock/traffic/occupancy/
+`WalkIn`+`lock`/cover/frame; `ExposureRisk` adds the wife/state/other-man terms and the husband she believes
+near/far/unknown plus his known personality (`SituationKnowledge.Open` is the only Open; secret stance is not read);
+`ExposurePolicy.Evaluate` is the live place/actor/hard-ceiling gate. `ExposureRoutePlanner` is the shared route decision
+for the selected exposure act, S2 and D-284; the D-189 manager-unmet substitution, manager soft privacy/cast unmet,
+`NoUndressBand`, `SoftPrivacy` and `SoftCast` are retired. `SceneBriefBuilder` consumes the same `ExposureContext`.
+`StoryletSelector` keeps the direct gate for the non-agent path. `EngineSettings.exposureRisk` is the required authored
+actor-risk block, with a required JSON field in `DramaKindDescriptors`. D-386 fixes the `64fcc280` facade budget loop.
 
 ### 3.6 `CompletionCheck` — the ending
 
@@ -192,9 +214,12 @@ verifier → the `StateCommitter` → the journal.
 output format; **the engine's intent in every call**.
 
 **How:** `DramaScenePromptBuilder` (the `SceneTemplate`) / `DramaPromptBuilder.RenderPrompt` (the `RendererTemplate`);
-the sections; the budgets.
+the sections; the budgets. D-387: the writer's SELF omits the selector's storylet-level `AgentIntention` table
+(`storylet id + agenda tag + strength`); the selector and the journal keep the full snapshot, and the writer keeps the
+writable wants (Desires/Fantasies/Attractions/state).
 
-**State:** the intent block is added to both; the render pipeline works.
+**State:** the intent block is added to both; the render pipeline works; the writer SELF carries no storylet-intention
+table.
 
 ### 4.3 The panel / the inspector
 

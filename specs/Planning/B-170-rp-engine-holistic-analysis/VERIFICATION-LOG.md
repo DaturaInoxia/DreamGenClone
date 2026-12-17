@@ -3,6 +3,168 @@
 > made during Pass 4; where they disagree, the session file is authoritative for Pass 4.
 # DRAMA â€” VERIFICATION LOG
 
+## D-379 correction verification - 2026-12-15 (session 1e56d413 failed acceptance)
+
+**Scope.** Source + targeted tests only; no publish/restart/reseed/harness/new session. The night itself is recorded in
+`artifacts/analysis/1e56d413-beat-by-beat-notes.md`; it is a failed D-379 acceptance (head 15, step 16 failed).
+Corrections: S4 open-act/new-act ActDefining and must-not promotion; `VerificationRecord.DiscardedMustNots` audit; 2a/2d
+window arm + `ExposurePolicy.RequiredCap` cap 2; `ActBudgetPolicy`/`ActBudgetPolicyPacket` pinned in genesis and required
+on a non-empty step pin; pack `drama-core@1.9.132`.
+
+**Build.** `dotnet build DreamGenClone.Tests --no-restore` (from the .NET 9 SDK selection) -> **0 errors**; warnings are
+the repository's existing set. No `--no-build` run against stale binaries. `[test]`
+
+**Requested targeted union (new tests + `S4FailedActConsistencyTests`, `ExposureStateTests`,
+`StartRungPreferenceTests`, `D142ActSituationTests`, `RungEarnedTests`, `StateCommitterTests`, `SceneBoundaryTests`,
+`SceneActBudgetTests`, `FinishReservationTests`, `RepairLoopTests`, `DeterministicVerifierTests`,
+`DramaKindDescriptorsTests`, `VerifierOutputParserTests`, `DramaGenesisServiceTests`, `PrivateRouteTests`,
+`PrivateRouteFrameTests`, `PrivateRouteContentTests`, `OccupancyTests`).** **223 tests: 221 passed, 1 failed, 1 skipped.**
+The failed test is the pre-existing
+`DeterministicVerifierTests.PrivateTextOverThePrivateTarget_IsAStyleViolationNamingThePrivateTarget`; the skip is
+`StateCommitterTests.Commit_RecognizesTheBasinButDoesNotScheduleTheSessionClosing`. `[test]`
+
+**New/changed tests that pass.**
+- `S4FailedActConsistencyTests` **13/13**: the original ten plus
+  `NewActMustNot_OnFinish_PromotesToActDefiningBeforeMustNotCorroboration`,
+  `ValidOralOpenActFinish_IsNotRejectedByTheActDefiningGuard`,
+  `UncorroboratedNonActMustNot_IsPersistedOnTheAttempt`.
+- `ExposureStateTests` **11/11**: the original seven plus
+  `Every2aAnd2dStoryletRow_HasTheCanonicalWindowArm_AndNoBareSlippedAwayGate`,
+  `PublicLivingRoom_WithVisiblePeople_MakesBareSkinAndBreastIneligible`,
+  `PrivatePlace_AdmitsBareSkinAndBreast_WhileFullUndressStaysStricter`,
+  `ConcealedWatcher_DoesNotBreakTheBareSkinAndBreastWindow`.
+- `DramaGenesisServiceTests.AcceptedSessionPin_ContainsBudgetPoliciesAndPackets_WithOneSelectedCellPerKind`.
+- `PrivateRouteTests.D284_DoesNotTreatAHealthyPrivateEncounter_AsUnfinishable` now places the pair in the frame's live
+  place; the fixture previously put them in the living room under a Garden frame, which the new frame-floor/exposure
+  gate correctly rejected. `[test]`
+
+**Additional finish/must-not checks.** `FinishMoveSelectorTests`, `FinishOutcomeSpaceTests`,
+`MustNotCorroborationTests`: **25/25 passed**; the existing D-220 mouth/face reachability remains.
+`DramaDebugEventsTests` (the VerificationRecord serialization surface): **23/23 passed**. `[test]`
+
+**Content checks and pre-existing reds (kept separate).**
+- `EveryActRegisterVariant_SharesItsBasesGateTagsAndEffects` passes after the D-379 exposure-edit expectation was named
+  in the test (the converter table is historical and not edited).
+- `Phase3FinalBatchTests.TheSmallFamilyRegisters_ShareTheirBasesGateAndCommittedFact` remains a pre-existing red
+  (already recorded in the S3/S2 consumer set).
+- `PackValidityTests` and `PackCelSyntaxTests` pass.
+- `PackCatalogValidationTests` has two pre-existing reds: `ActBudgetPolicyPacket` `source[0].type` is `operator`, which
+  the current cross-entry validator does not allow (`V-014`). Not introduced by this pass; no policy content was edited.
+  `[test]`
+
+**Status.** D-379 remains **not accepted** and no S5 closure was run. Republish + reseed and ONE fresh non-harness night
+remain owed. `[operator]`
+
+## D-379 S4 verification - 2026-12-15 (failed-act consistency)
+
+**Scope.** The S4 handoff's targeted proofs on rebuilt binaries (`dotnet build DreamGenClone.Tests` -> 0 errors).
+Source + targeted tests only; no publish/restart/seed/harness/night. Full evidence and the implementation record:
+`ACT-BUDGET-AND-ENCOUNTER-FRAME-DESIGN.md` §13.14.
+
+| # | question | evidence | result |
+|---|---|---|---|
+| 1 | a ladder wrong-act mechanics omission rejects even when Commitment is AcceptWithDeviation | `S4FailedActConsistencyTests.LadderWithWrongActMechanics_RejectsEvenWhenCommitmentWouldAcceptWithDeviation` (real `act.bare-skin`, real defining + physical clause, `Commitment = AcceptWithDeviation`, maxRepairs 0) | pass - `RepairOutcome.Rejected`, `DRAMA-VER-001`, remaining class `ActDefining`, `[ActDefining]` in the message |
+| 2 | a finish wrong-act omission rejects even when Commitment is AcceptWithDeviation | `S4FailedActConsistencyTests.FinishWithWrongActMechanics_RejectsEvenWhenCommitmentWouldAcceptWithDeviation` (real `finish.him`) | pass - `RepairOutcome.Rejected`, `DRAMA-VER-001`, `ActDefining` |
+| 3 | rejection writes no act-in-progress / intimacy-step / finish fact | `S4FailedActConsistencyTests.Rejection_WritesNoActInProgressOrIntimacyStepOrFinishFact` (end-to-end harness, real `act.gaze`, permissive Commitment policy) | pass - step Failed, zero committed steps, replay state has no act-in-progress/intimacy-step/finish/scene-close |
+| 4 | rejection does not close the previously open act or advance ladder history | `S4FailedActConsistencyTests.Rejection_DoesNotCloseThePreviouslyOpenActOrAdvanceLadderHistory` (open scene + act-in-progress 1a + intimacy-step 1a; wrong `act.bare-skin` render) | pass - previously open 1a remains open, no act-closed, no 2a intimacy-step, no committed step |
+| 5 | attempts are diagnostics only and do not count as landed acts | `S4FailedActConsistencyTests.Attempts_AreDiagnosticsOnly_AndDoNotCountAsLandedActs` | pass - attempt-only state: `ActsLandedInKind` 0, `ActContinuity.Open` null, selector does not refuse a lower-band or same-code act as `ladder:down`/`ladder:repeat` |
+| 6 | ordinary non-act Commitment AcceptWithDeviation behavior is unchanged | `S4FailedActConsistencyTests.OrdinaryNonActBeat_CommitmentAcceptWithDeviation_BehaviorUnchanged` (real `wife.seek-attention`, empty defining list) | pass - AcceptedWithDeviation, violation stays Commitment, policy AcceptWithDeviation |
+| 7 | D-367: a real act-clause Commitment miss still rejects the rung | `S4FailedActConsistencyTests.D367_CommitmentClauseMiss_StillRejectsTheRungCorrectly` (real `act.gaze`) | pass - `RungEarned.Of` / `ActStaged` false |
+| 8 | D-161: an injected open-commitment clause does not veto the rung or become ActDefining | `S4FailedActConsistencyTests.D161_InjectedOpenCommitmentClause_DoesNotVetoRung` | pass - `RungOwnedClauses` exclusion still yields the rung; the injected clause is not in the defining list; repair loop accepts with deviation |
+| 9 | D-382: the promoted finish still owns the spent Brief when act-defining clauses are present | `S4FailedActConsistencyTests.D382_PromotedFinish_StillOwnsSpentBrief_WhenActDefiningClausesArePresent` | pass - finish selected, `Budget.FinishPromoted` true; the real finish defining clause is in the defining list |
+| 10 | a genuine boundary/limit/consent rejection remains a rejection | `S4FailedActConsistencyTests.GenuineBoundaryLimitConsent_RemainsARejection` | pass - `DRAMA-BND-001`, Boundary violation retained, no ActDefining softening |
+| 11 | affected targeted verification | `RungEarnedTests`, `D142ActRecordIntegrationTests`, `StateCommitterTests`, `SceneBoundaryTests`, `SceneActBudgetTests`, `FinishReservationTests`, `RepairLoopTests`, `DeterministicVerifierTests`, `VerifierOutputParserTests`, `DramaKindDescriptorsTests`, `D142ActSituationTests` | **166 passed / 2 failed / 1 skipped** - the two failures are pre-existing baselines: `DeterministicVerifierTests.PrivateTextOverThePrivateTarget_IsAStyleViolationNamingThePrivateTarget` (the private-text Style red already recorded) and `D142ActRecordIntegrationTests.AnActThatLands_WritesTheRecord_AndTheNextActClosesItAsEscalated` (prologue opens at 'hallway' not declared by the content setup); the skip is the existing `StateCommitterTests.Commit_RecognizesTheBasinButDoesNotScheduleTheSessionClosing` |
+| 12 | the S3 targeted union is not regressed by the shared verifier/repair change | the S3 union classes | **90 passed / 1 pre-existing red** (`EscalationIsNeverExcludedTests.ALiveThemeReservation_NeverExcludesAnEligibleAct`, unchanged) |
+
+**Totals on rebuilt binaries:** new S4 class **10 passed / 0 failed**; affected targeted union **166 passed / 2
+pre-existing reds / 1 pre-existing skip**; S3 targeted union unchanged **90 passed / 1 pre-existing red**. Build **0
+errors**. No content pack change in S4 (`drama-core@1.9.131` remains the pack). No publish, restart, seed, harness, or
+night. **The operator's one fresh non-harness session with an actual wrong-act render is the acceptance and is still
+owed.**
+
+## D-379 S3 verification - 2026-12-15 (start-rung preference and state-aware exposure)
+
+**Scope.** The S3 handoff's targeted proofs on rebuilt binaries (`dotnet build DreamGenClone.Tests` -> 0 errors).
+Source + targeted tests only; no publish/restart/seed/harness/night. Full evidence and the implementation record:
+`ACT-BUDGET-AND-ENCOUNTER-FRAME-DESIGN.md` §13.13.
+
+| # | question | evidence | result |
+|---|---|---|---|
+| 1 | the four StartRungMode semantics rank differently and are a preference, not a gate | `StartRungPreferenceTests.StartRung_Any_State_Low_High_RankTheEligibleBandsDifferently`, `DirectorPolicy_ReadsTheFramesStartRungPreference`, `StartRungMode_DoesNotBypassStateLegality` | pass - Any neutral; State prefers the state-opened band; Low lower; High higher; all factors >= 1; the selector and director share the one helper |
+| 2 | a Brief high start preserves the budget and finish permission | `StartRungPreferenceTests.Brief_HighStart_PreservesBudgetAndFinish` | pass - budget 2, finish allowed true, unspent |
+| 3 | a Private low start builds gradually | `StartRungPreferenceTests.Private_LowStart_BuildsGradually` | pass - low band outranks high under Low |
+| 4 | a high start still reaches the terminal finish, incl. the D-382 regression | `StartRungPreferenceTests.HighStart_StillReachesTerminalFinish_AndIncludesTheD382Regression` | pass - a spent Brief under High promotes/keeps the finish; the lateral act carries `finish:reserved-for-the-encounter` |
+| 5 | a world beat never re-resolves the frame or its start rung | `S3StartRungFrameTests.WorldBeat_DoesNotReResolveFrameOrStartRung`, `OpeningBeat_ResolvesTheProspectivePacketCellsStartRung` | pass - the frozen High survives (Brief default is State); the opening beat reads the prospective cell's mode |
+| 6 | act.undress is ineligible in an open public place even with a slipped-away fact | `ExposureStateTests.Undress_PublicOpenPlace_IsIneligible_EvenWithSlippedAway` | pass - the public living room fails preconditions; a high-privacy open garden fails `exposure:full-undress-not-allowed-here` (partial cap) |
+| 7 | a completed private route makes undress eligible | `ExposureStateTests.Undress_WithCompletedPrivateRoute_IsEligible` | pass - Brief frame routed to the garden; the successor frame carries the route; live place is private |
+| 8 | a private place without a route makes undress eligible | `ExposureStateTests.Undress_PrivatePlaceWithoutRoute_IsEligible` | pass - Private frame, no route completed, current place meets floor/cap |
+| 9 | post-undress bare-skin has no removed-clothing clause | `ExposureStateTests.PostUndress_BareSkin_HasNoRemovedClothingClause` | pass - no top/shirt/pushed-up/anything-off when both are recorded removed; a worn garment's clause survives |
+| 10 | undress mechanics reflect the current exposure state, not the storylet defaults | `ExposureStateTests.UndressMechanics_ReflectCurrentExposureState_NotStoryletDefaults` | pass - buttons/belt/clothes/zip/undress-her/one-garment are gone when the wardrobe records nothing on; both already removed declares no further transition; a dressed pair declares both characters' removals |
+| 11 | public route/cover transitions do not produce a naked ladder | `ExposureStateTests.Public_RouteOrCoverTransitions_DoNotProduceANakedLadder` | pass - a slip fact alone admits neither undress nor the exposed act; a partial (table) cover in a none-limit public room cannot make full undress legal |
+| 12 | a world beat preserves the frame while exposure follows the live place/wardrobe state | `ExposureStateTests.WorldBeats_PreserveFrame_WhileExposureFollowsLivePlaceAndWardrobeState` | pass - the frame still records the garden/budget/StartRung; exposure judges the live public living room and rejects; post-undress clothing clauses stay absent |
+| 13 | the operator's required union is green apart from the documented baseline | `D142ActSituationTests`, `SceneActBudgetTests`, `EncounterFrameTests`, `PrivateRouteTests`, `PrivateRouteFrameTests`, `OccupancyTests`, `PrivateRouteContentTests`, `FinishReservationTests`, `EscalationIsNeverExcludedTests` + the three S3 classes | **90 passed / 1 failed** - the one is the documented pre-existing `EscalationIsNeverExcludedTests.ALiveThemeReservation_NeverExcludesAnEligibleAct` (`facade:no-cover, theme:reserved:public-facade`) |
+| 14 | the touched content/director consumers report their reds separately | `ActCycleTests`, `ActStagingTests`, `GarmentClausesTests`, `PreconditionWindowTests`, `ActRelocationTests`, `Phase3FinalBatchTests`, `WardrobeExposureTests`, `PackValidityTests`, `AgentDirectorTests`, `AgentPolicyTests` | **77 passed / 5 pre-existing reds** - the three stale `AgentPolicyTests` expectations (hard-veto/om price), `AgentDirectorTests.TheDirector_DoesNotProposeAnActTheManagerWouldVeto`, and the S2-listed `Phase3FinalBatchTests.TheSmallFamilyRegisters_ShareTheirBasesGateAndCommittedFact`; the act/frame/mechanic classes and pack validity pass |
+
+**Totals on rebuilt binaries:** new S3 classes **15 passed / 0 failed** (`StartRungPreferenceTests` 6,
+`ExposureStateTests` 7, `S3StartRungFrameTests` 2); the S3 + operator's required union **90 passed / 1 pre-existing
+red**; touched content/director consumers **77 passed / 5 pre-existing reds**. Build **0 errors**. Pack
+`drama-core@1.9.131` (893 entries, hash
+`66d8931c0c1be02d17ceb79ba234b9b5a3357e90c5696d53bdc28e7b5df909c9`) re-manifested by the approved tool. No publish,
+restart, seed, harness, or night. **The fresh non-harness night is the acceptance and is still owed.**
+
+## D-379 S2 verification — 2026-12-15 (the private route once)
+
+**Scope.** The S2 handoff's targeted proofs, on rebuilt binaries (`dotnet build DreamGenClone.Tests` -> 0 errors;
+no `--no-build` against stale output). Full evidence and the implementation record:
+`ACT-BUDGET-AND-ENCOUNTER-FRAME-DESIGN.md` §13.11.
+
+| # | question | evidence | result |
+|---|---|---|---|
+| 1 | the reachability sequence for a public-start Private intent | `PrivateRouteTests.ReachabilityProbe_MapsTheLegalOpeningTransitions` (real pack: the Private packet's selector cell, the commitment's state-only preconditions, the derivation's floor rows, the frame at the routed room, the pack's route-producer scan) | proven — Path A; the `RouteRequired` flag is the policy record, the executable triggers are the policy branch and the stuck branch |
+| 2 | the required frame reserves its named producer, and only it | `PrivateRouteTests.RequiredPrivateFrame_ReservesTheNamedProducer_Only` | pass — `world.commit.a-private-room` selected, the rest carry `route:private-reserved` |
+| 3 | the route runs once; a completed frame never routes again | `PrivateRouteTests.StuckBriefEncounter_ReservesTheSlip_Once` (+ the completed-frame failure by name) | pass |
+| 4 | the route never beats the finish / D-284 stays terminal | `PrivateRouteTests.TheRoute_DoesNotBeatTheFinishReservation`, `D284_DoesNotTreatAHealthyPrivateEncounter_AsUnfinishable` | pass |
+| 5 | a committed route writes ONE successor frame with the S1 fields copied; a failed route writes none | `PrivateRouteFrameTests` 4/4 (the successor latest-wins, the failed route, the pre-scene route, the commit's move + successor agreement) | pass |
+| 6 | concealed vs visible occupancy | `OccupancyTests` 8/8 (stay/route with a hidden husband, the visible block, all-occupied = null + `presence:scene`, kind/POV unchanged, pair cover ≠ self concealment, the hidden-husband reason) | pass |
+| 7 | content: no act carries the private policy; the undress gate reads the place | `PrivateRouteContentTests` 8/8 (`Content_AllActRows_NoLongerCarryPrivateIfNeeded_ExceptExplicitRouteProducers`, the undress matrix, `ContinuationAct_NoLongerResolvesPrivateRouteOnItsOwn`) | pass |
+| 8 | pre-existing reds are not this change's reds | HEAD worktree runs of the same filters (`AffairPlacementTests`/`RelocationTests`/`BeatLocationTests`/`ConcurrentArenasTests` families: 10 identical names; the act/theme families: 35 identical rows; `Phase3FinalBatchTests.TheSmallFamilyRegisters_…` and the in-flight `D142ActSituationTests.OpenAct_AfterBudgetSpent_…` fail identically) | identical at HEAD — pre-existing, separately reported |
+
+**Totals on rebuilt binaries:** the S2 union (`PrivateRouteTests` + `PrivateRouteFrameTests` + `OccupancyTests` +
+`PrivateRouteContentTests` + `ActRelocationTests` + `SceneActBudgetTests` + `SceneBoundaryTests` +
+`EncounterRouteTests` + `ActBudgetPolicyTableTests` + `EncounterFrameTests`) — **90 passed / 0 failed**; the wider
+consumer union (content/act/frame families) — **138 passed / 1 pre-existing red**. Pack `drama-core@1.9.130`
+(893 entries, `bf02696c351af5a6ba19f02eed8b9ca94707227c27f2b35768e9f828f5362dd4`) re-manifested by the approved
+tool. **A fresh non-harness night is the acceptance and is still owed.**
+
+## D-382 - the promoted finish survives the open-act ownership pass (2026-12-15)
+
+- Evidence: `c4d1f1fe-8970-4e84-964c-b23b4d8c119e` steps 10-18. `[journal]`
+- Root cause: `StoryletSelector.ApplyLadderOwnsTheOpenAct` matched the promoted finish into `IsLadderBeat`'s zero-salience branch before its preserve branch, so `ApplyFinishReservation`/`ApplyFinishAtBudget` saw 0 and the lateral acts stayed drawable. `[code]`
+- Fix: finish-first ordering in `ApplyLadderOwnsTheOpenAct`; unpromoted finishes still zero, promoted finishes stay drawable. `[code]`
+- `D142ActSituationTests.OpenAct_AfterBudgetSpent_ThePromotedFinishOwnsTheBeat` -> **1 passed / 0 failed** (isolated runner, real production projects); full D-142 class -> **19 passed / 0 failed**. `[test]`
+- Production `DreamGenClone.Web` build -> **0 errors**. `[test]`
+- Normal test project build blocked by concurrent S2 `SceneActBudgetTests.cs:254` `DramaStepCatalog` constructor mismatch; not introduced or modified here. `[code/test]`
+- No publish/restart/seed/harness/night. Acceptance is a fresh non-harness session after republish: budget spent -> his finish -> resolve -> return -> watcher return. `[inference]`
+
+## Current-tree verification index - 2026-12-15 (D-378/reference)
+
+**This is the current rebuilt-binary result; it supersedes the earlier D-378 `113/0/1` figure where the two differ.**
+
+- Build: `dotnet build DreamGenClone.Tests --nologo --verbosity:minimal` -> **0 errors**.
+- D-378 core filter (`WatcherReturnTests`, `ReturnSettleTests`, `StateCommitterTests`, `WatcherPovContractTests`,
+  `DramaPromptBuilderTests`) -> **91 passed / 0 failed / 1 pre-existing skip**.
+- Extended watcher/finish filter (`WatcherPovTests`, `WatcherVisibilityTests`, `WatcherPovFactsTests`,
+  `WatcherFollowReservationTests`, `WatcherResponseReservationTests`, `WatcherTrailTests`, `WatcherContractTests`,
+  `ConcealmentContentTests`, `NonTerminalFinishTests`, `SceneBoundaryTests`, `ReturnToTheHusbandTests`,
+  `FinishReservationTests`, `FinishSystemS1Tests`, `FinishMoveSelectorTests`) -> **107 passed / 0 failed**.
+- The earlier `113/0/1` was produced with `--no-build` after a test fixture had changed, so it ran stale binaries.
+  It is retained below only as history. The rebuilt results above are the proof for the current tree. [test]
+- `WatcherContractTests` now supplies `SceneLocationLabel: "Garden"` for the three `conceal.watcher.follow*` contracts,
+  whose authored clauses use `{place}`. That was a test-fixture correction, not a production change. [code/test]
+- **Not proven:** a fresh app session. No publish/restart, reseed, harness, or new session was run. The running app
+  may predate this source; the pack is `drama-core@1.9.128` (880 entries) but is not newly seeded. Acceptance remains:
+  finish + resolve POV -> rendered `conceal.watcher.return` -> `finishresolve.return`, with both privates aware of the
+  same finish/residue and the wife never learning he watched. [code/inference]
 ## D-372 — HER in-act climax no longer ends the encounter (2026-12-14)
 
 **The journal.** `a83efe65` step 10 committed `act.grind.her` with `finish {a: Becky, b: Dean, act: grinding,
@@ -239,7 +401,7 @@ Session `093d0854-5fc5-4d79-8230-1b003cecd83e` exposed four faults. Evidence in 
 | 1 | HER in-act finish must not close the encounter | `SceneBoundary.PairNamesTerminalFinish` rejects `FinishTerminal.IsInAct`; `AnInActFinish_DoesNotCloseTheScene_ButATerminalFinishDoes` | landed (targeted) |
 | 2 | An explicit close must not be resurrected by the rung fallback | `ActContinuity.CurrentOpenScene` + scene-bounded fallback; `AnExplicitClose_IsNotResurrectedByTheRungFallback` | landed (targeted) |
 | 3 | One planned act spends one budget unit even with engine+prose rungs | `DramaStepOrchestrator.ActsLandedInKind` uses distinct `StepIndex`; `ABudgetCountsAPlannedActOnce_EvenWhenTheStepCarriesTwoRungs` | landed (targeted) |
-| 4 | The watcher cannot return until the boundary has written `scene-close` | `StateCommitter` Stage 6a-prelude runs after the boundary; pre-return map for the release's away check; `AClosedEncounter_ReleasesTheConcealedWatcherAndMovesHimToTheWifesBelievedPlace` and `AClosedEncounter_WithoutASurvivingWifeSighting_DoesNotInventAWatcherReturn` | landed (targeted) |
+| 4 | The watcher cannot return until the boundary has written `scene-close`; D-378 further requires the rendered return marker | `StateCommitter` Stage 6a-prelude runs after the boundary; `TheResolveStep_WaitsForTheRenderedWatcherReturn` and `AClosedEncounter_WithoutASurvivingWifeSighting_DoesNotInventAWatcherReturn` | landed (targeted) |
 | 5 | The affected suite is green | `SceneBoundaryTests|D142ActSituationTests|SceneActBudgetTests|StateCommitterTests|WatcherReturnTests|NonTerminalFinishTests|FinishReservationTests` = **78 passed / 0 failed / 1 pre-existing skip** | green |
 | 6 | Pre-existing unrelated failures are not hidden | `EscalationIsNeverExcludedTests.ALiveThemeReservation_NeverExcludesAnEligibleAct` still fails (`facade:no-cover` + theme reservation); `D142ActRecordIntegrationTests` still fails on the fixture's `hallway` location | baseline |
 
@@ -2134,3 +2296,415 @@ or a refusal), and the answer is in the journal as `display-answered`. **Open:**
 | D-374 | A concealed watcher does not block the terminal finish; a visible third party still does | `FinishWillingGateTests` (concealed watcher allowed, visible observer blocked); `finish_unobservable` CEL | fixed (unit + content) |
 | D-375 | The shared scene is event continuity, not sensory evidence for the watcher; the hidden vantage alone bounds sight/hearing | `DramaPromptBuilderTests.TheSceneSoFarSection_ForAWatcher_IsNotSensoryEvidence`; `TheSceneOnThePageSection_ForAWatcher_KeepsTheCloseUpSceneOutOfHisSightline`; the two ordinary-position negatives; `WatcherPovContractTests.TheWatchersVantage_IsStatedFirst_AndBoundsTheSight`; `DeterministicVerifierTests.AWatcherCovert_UnderItsFloor_IsAStyleDeviation` | fixed (unit) |
 | D-374/D-375 | Combined targeted union, excluding the pre-existing ALiveThemeReservation baseline | build 0 errors; **145 passed / 0 failed**; full union 145/1 (the baseline) | verified (tests + baseline reported); night/republish owed |
+
+## 2026-12-14 - D-376 watcher finish/resolve POV and release timing
+
+| item | claim | proof | status |
+|---|---|---|---|
+| D-376 | The watcher gets a POV on the terminal finish and the resolve, but not `finishresolve.return` | `WatcherPovTests.ARealFinishRenderer_IsAnEncounterBeat_EvenThoughTheEngineWritesTheFinishFact`; `AFinishResolveBeat_IsAnEncounterBeat_ButTheReturnBeatIsNot` | fixed (unit) |
+| D-376 | The finish step does not release the watcher; the resolve step prepares the return | `WatcherReturnTests.TheFinishStep_DoesNotReleaseTheWatcher_BeforeTheResolve`, `TheResolveStep_DoesNotReleaseHim_UntilTheRenderedReturn`; `StateCommitterTests` finish/resolve lifecycle cases | fixed (unit; release moved to rendered return by D-378) |
+| D-376 | Her in-act finish cannot release; no-sighting skip stays | `WatcherReturnTests.AnInActFinish_WithoutATerminalFinishOrResolve_DoesNotReturn`, `WithoutASightingTheEngineDoesNotInventAPlace` | fixed (unit) |
+| D-376 | Targeted lifecycle union | **89 passed / 0 failed / 1 pre-existing skip**; broader **187 passed / 1 failed / 1 skip** (known `ALiveThemeReservation_NeverExcludesAnEligibleAct` baseline) | verified (tests + baseline reported); night/republish owed |
+
+## D-378 - the watcher return is a rendered beat and the husband knows it (2026-12-15)
+
+**Journal.** `a0ea005b` step 15 `finishresolve.pussy.hold` writes `finish-resolved {how: hold}` and `concealed
+{cover:none}`; step 16 `finishresolve.return` contains only wife + husband Scene positions and starts with Ken already
+on the living-room couch. The step-16 plan includes `He knows what she was doing ... he saw her do it` and
+`What he has already watched tonight ...`, but the nine stored render requests for that step contain neither clause.
+The husband private reads "like I've walked in on something I wasn't meant to see", not deliberate concealment. The
+watched list ends `finish.him; finishresolve.pussy.hold`, so the finish/resolve memory is only ids. [journal]
+
+**Fix.** `WatcherReturn.AwaitingReturn` (terminal finish, same-step scene-close, resolve, concealment, no marker)
+feeds `WatcherReturnPending`; the selector reserves `conceal.watcher.return`, and `FinishReturnPending` is held false
+until its `watcher-returned` marker. The storylet relocates only the husband to the wife's latest `seen` place and the
+release requires the marker. `PrivateDirectives` carries the husband's knowledge/memory/pretence independently of
+D-179; `FinishMemory` feeds both return privates from the same finish/resolve facts; `WatchedActsFor` stops turning
+finish/resolve ids into acts. [code]
+
+**Verification.** Build **0 errors**. Targeted union **113 passed / 0 failed / 1 pre-existing skip**, including:
+`WatcherReturnTests` 7/7; `ReturnSettleTests` (pending vs marker ordering); `StateCommitterTests`
+`TheResolveStep_WaitsForTheRenderedWatcherReturn` and the no-sighting case; `WatcherPovContractTests`;
+`DramaPromptBuilderTests`; watcher/POV/content tests. Pack manifest **880 entries**, `drama-core@1.9.128`, hash
+`41ad41179cdb0ec620ff666f49055f95010ec5d863a833de61d11778c98a70fe`. No seed, publish/restart, harness, or new
+session. Acceptance is a fresh non-harness session: rendered watcher return between resolve and return, then both
+privates knowing the same finish/residue. [test]
+
+**Current rebuilt result (2026-12-15, supersedes the earlier 113 figure above).** A `--no-build` run had used stale
+test binaries after `ReturnSettleTests` changed. After building the test assembly, the D-378 core filter is
+**91 passed / 0 failed / 1 pre-existing skip** and the extended watcher/finish filter is **107 passed / 0 failed**.
+`WatcherContractTests` had a separate stale-fixture issue: the follow contracts use `{place}`, so its builder now
+supplies `SceneLocationLabel: "Garden"`. The follow suite is 6/6 in the rebuilt extended run. [test]
+
+**Final targeted run after the last placement/content assertions (same D-378 scope).** `ReturnSettleTests` now also
+proves the selected return starts in `DramaFixtures.Garden`, resolves `SceneLocationId = living-room`, and carries
+`ArrivedAgentIds = [husband]` only. The historical `TheWatcherReturnContentCarriesOneMarker_NotASecondActOrResolve`
+assertion from the earlier pass no longer exists in the current test tree and is **not** part of the 91/107 proof.
+The Web build is **0 errors**. Pack hash is
+`41ad41179cdb0ec620ff666f49055f95010ec5d863a833de61d11778c98a70fe`. [test/code]
+| 20 | A background/modifier place ("the deck light", "the party in the living room", "the light from the deck") is not the page's opening place; the 2x act family names its own contact (2a/2b/2d) and the undress's 2b early-return carries it | `DeterministicVerifierTests` (the deck light, the deck-open drift, the party room; 67/68 with the pre-existing private-text red); `ActStagingTests.TheBodyWords_NameTheActsOwnContact_NotAGenericOrganList` (the 2b clause); `BeatLocationTests` are pre-existing reds (D-319 + the newer contract clauses) | fixed (unit + code) |
+| 21 | A direction/preposition word in a multiword location label ("Across" from "Across the Hall") is not a probe; the ordinary "sat across from each other" is not the opening place; the full label still probes | Tests added in `DeterministicVerifierTests` (`ADirectionWordInALocationLabel_IsNotAProbe`, `APageThatOpensAcrossTheHall_IsStillADrift`); Domain/Web build 0 errors; **the test project does not compile** (`SceneActBudgetTests.cs:254` `DramaStepCatalog` missing the required `Locations` argument — pre-existing), so the new tests have not run | fixed (code; test run blocked) |
+| 22 | The recorded wardrobe is a baseline, not an allow-list: a new garment the actor introduces (swim trunks at the tub) is recorded as garment-worn, not namedNotWorn; a recorded wear replaced by different clothes with no shown/logical explanation is a wardrobeStateRegression and the D-239 removal filter keeps it | Prompt/filter/extraction tests added (`WardrobeContinuityPromptTests` +2; `DramaExtractionClientTests` new garment); Domain/Web build 0 errors; **test project does not compile** (`SceneActBudgetTests.cs:254` `DramaStepCatalog` missing `Locations` — pre-existing), so the new tests have not run | fixed (code; test run blocked) |
+
+## 2026-12-15 - Display Slice 1 (D-383): display witness, sealed audience, retired `alone`
+
+**Implemented.** The 19 display rows now split 16 optional-husband / 3 knowledge-husband; `DisplayWitness` resolves an openly nearby husband and writes `display-response` + bounded affect (`hides-knows` on pretence); `DisplayRisk` reads only `BelievedPresenceBuilder` + the known husband personality; `DisplayAudience`/`display_safe_audience` is the display-only explicit-nudity bound; `SoftAlone`/`EncounterManager.Alone` are removed; the panel separates the original pick, played storylet and route reason. Pack `drama-core@1.9.133` (894 entries, hash `79e9051b...`). No publish/reseed/harness/new session.
+
+**Targeted tests.**
+
+- `dotnet test DreamGenClone.Tests --filter "FullyQualifiedName~Display"`: **99 passed / 2 failed / 0 skipped**. The two reds are pre-existing and outside this change: `DisplayAnswerTests.TheLadder_AllowsADisplayAnswerFromAnyLowerAnchor...` (`LadderPolicy.Deny("1c", ["2c"])` returns `ladder:down`) and `ConcurrentArenasTests.WithACastThatCanDisplay...` (the prologue opens at `hallway`, which the fixture's scenario does not declare).
+- `dotnet test DreamGenClone.Tests --filter "FullyQualifiedName~AgentPolicyTests|...AgentDirectorTests|...EncounterPhaseTests|...PackValidityTests|...DramaSessionInspectorDirectorPanelTests"`: **38 passed / 6 failed / 0 skipped**. The six reds are pre-existing stale expectations: the manager hard-veto tests (`AgentPolicyTests.TheManager_VetoesAPublicAct_ButAllowsTheSlipAway`, `.TheManager_AllowsALowBandAct_InCompany`), the non-act serving tests (`EncounterPhaseTests.ANonAct_DoesNotServe_WhenAnActIsLegal_AndDoesWhenNoActIs`, `.TheManager_ReportsThePropositionAsNotServing_WhenTheActIsLegal`), `AgentPolicyTests.TheOtherMan_ProposesTheAct_WhenItIsAvailable`, and `AgentDirectorTests.TheDirector_DoesNotProposeAnActTheManagerWouldVeto`. Their assertions predate the D-186 soft-unmet / D-017 approach-serving behavior.
+- New `DisplayRiskTests`, `DisplayAudienceTests`, `DisplayExposureSeparationTests`, `DisplaySightlineTests`, `DisplayPerceptionDecisionTests`; updated `DisplayContentTests`, `DisplayEaseTests`, `ExhibitionismCompleteTests`, `ComposedPromptMatrixTests`, `EntryActReachabilityTests`, `DirectedSelectionIgnitionTests`, `DramaSessionInspectorDirectorPanelTests`. The targeted display filter includes all of these.
+
+**Build.** Domain/Infrastructure/Web build **0 errors** after the changes. No full suite run.
+
+**Extra orchestrator check.** `dotnet test DreamGenClone.Tests --no-build --filter "FullyQualifiedName~DramaStepOrchestratorTests"`: **12 passed / 1 failed**. The red is pre-existing and unrelated to the display slice: `PlayStep_ExtractionWithOneInvalidFact_CommitsTheRestAndJournalsTheDiscard` expects a `saw` fact to commit, but `content/drama/FactType/saw.md` does not exist in this pack. No display/encounter-exposure code is involved in that test's failing assertion.
+
+## 2026-12-15 - Display Slice 2 (D-385): encounter exposure metadata, live gate, actor risk; PARTIAL
+
+**Implemented (source/content/tests, no publish/reseed).** `Storylet.exposureTier`/`publicContact` on every encounter
+act and forbidden on `display.*`/non-encounter rows; one `ActExposure` reader; `ExposureContextReader` (place, environment
+via `SceneBriefBuilder.SelectEnvironment`, clock/traffic, visible occupancy, `WalkIn` + existing `Facilities` `"lock"`,
+cover/concealment, pair/frame); `ExposureRisk` (wife willingness + bounded state/other-man + believed husband and known
+personality; `SituationKnowledge.Open` only; secret stance not read); `ExposurePolicy.Evaluate` (place/actor/visible/entry/
+traffic ceilings + frame floor; `display.*` excluded); required `EngineSettings.exposureRisk` schema/editor with the
+operator-approved values; `ExposureRoutePlanner` wired for the selected exposure-blocked act on the agent-directed path.
+Pack `drama-core@1.9.134` (894 entries, hash
+`88a5a55e821a93d1219da6f9229ddea3e15f12205c43e2b7b9d81a830bd9ac2f`). **Pending:** D-189 manager-unmet route and
+`RoutingCandidateOrNull`/`IsRoutingBeat`, S2/D-284 caller migration, `NoUndressBand`/`SoftPrivacy`/`SoftCast` retirement,
+full `SceneBriefBuilder` context consumption. Slice 2 is PARTIAL, not night-proven.
+
+**Targeted tests.**
+- Exposure core (`ExposureRiskTests|ExposureRoutePlannerTests|ExposureStateTests|EncounterExposureMetadataTests|DisplayExposureSeparationTests|ExposureEditorDescriptorTests`): **35 passed / 0 failed**.
+- Pack + display (`PackValidityTests|Display`): **106 passed / 2 pre-existing reds / 0 skipped** (108 total). The two reds are the D-383 pre-existing `DisplayAnswerTests.TheLadder...` and `ConcurrentArenasTests.WithACastThatCanDisplay...`.
+- `DramaStepOrchestratorTests`: **12 passed / 1 pre-existing red** (13) — the missing `saw` FactType.
+- Manager/phase/ignition/panel filter (`AgentPolicyTests|AgentDirectorTests|EncounterPhaseTests|DirectedSelectionIgnitionTests|DramaSessionInspectorDirectorPanelTests`): **40 passed / 6 pre-existing reds** (46) — the same stale expectations recorded under D-383; the panel route reason now also covers the planner note (`Panel_ShowsThePlannerRouteReason_WhenTheManagerUnmetListIsEmpty`).
+- `PayloadSchemaValidatorTests|ExposureEditorDescriptorTests`: **62 passed / 0 failed**.
+- Domain/Infrastructure/Web builds: **0 errors**. No full suite.
+
+**Pre-existing/unrelated reds observed in wider filters (not this change).** `PurposeBuiltEditorWiringTests` 5 reds at the
+pre-existing missing `ArcRecognizer` descriptor; `CloseRelocationTests.ACommittedCloseThatRelocates_JournalsTheNamedDeviation`
+verification prose. The new `ExposureEditorDescriptorTests` proves the `exposureRisk` EngineSettings descriptor field
+independently.
+
+## 2026-12-15 - Display Slice 2 completion + D-386 facade budget loop
+
+**Slice 2 completion.** D-189 manager-unmet routing, `RoutingCandidateOrNull`, `IsRoutingBeat`, `NoUndressBand`,
+`SoftPrivacy` and `SoftCast` are retired; S2/D-284 call the shared `ExposureRoutePlanner`; `SceneBriefBuilder` consumes
+the live `ExposureContext`; the panel reads the planner route note. No publish/reseed.
+
+**D-386 (session `64fcc280`).** [journal] Steps 3-18 loop `act.gaze`/`act.grind.through-cloth`; step 19 plan has
+`actKind=facade`, `actBudget=2`, `finishAllowed=true`, `beatsRemaining=0`; step 19 `EligibilityJson` has only the clothed
+1g eligible, `act.gaze` `ladder:repeat`, high acts `fact:cover`/`location(wife).privacy`, low acts
+`budget:must-end-finishable`, and all relocation producers `encounter:the-open-act-owns-the-beat`. [code]
+`SceneExitRouteNeeded` is shared; `ApplyLadderOwnsTheOpenAct` preserves the `content:relocation` producers when the scene
+needs D-284's route; no move catalog means no D-284 route. [code]
+
+**Targeted tests after completion.**
+- Exposure/schema/editor filter: **96 passed / 0 failed**.
+- `SceneBrief|SceneFrame`: **94 passed / 0 failed**.
+- Manager/facade/private/route/ignition/brief filter: **141 passed / 1 pre-existing red** (142).
+- `DramaStepOrchestratorTests|PackValidityTests|Display`: **118 passed / 3 pre-existing reds** (121).
+- Manager/phase/ignition/panel filter: **42 passed / 4 pre-existing reds** (46).
+- `EncounterRouteTests` **9/9** (including the new spent-budget clothed-act loop regression); `PrivateRouteTests|EncounterRouteTests` **17/17**.
+- Domain/Infrastructure/Web builds **0 errors**. No full suite.
+
+**Pre-existing reds:** display ladder/prologue two; missing `saw` FactType; `AgentPolicyTests.TheOtherMan...`; the two
+`EncounterPhaseTests` non-act/proposition expectations; `AgentDirectorTests.TheDirector_DoesNotPropose...`. The two
+manager soft-unmet tests were updated for the D-385 retirement.
+
+**Status.** D-385 is implemented in source/content/tests; D-386 is fixed in source. Both need a fresh non-harness session
+after publish/reseed; the existing session `64fcc280` is evidence, not the test bed. No publish/restart/reseed/harness/new
+session was run.
+
+## 2026-12-15 - D-387: the writer SELF no longer prints the selector's storylet-intention table
+
+**Evidence [journal: 1e56d413-5ff9-46ff-9032-90eddc425299 step 1 render call].** Request length 23,632; `Intentions:`
+begins at 11,196. [code: `DramaPromptBuilder.SelfBody`] The selector and journal already read/journal the snapshot; the
+writer was its only model-facing renderer.
+
+**Change.** Removed the `Intentions:` block from `SelfBody`; the snapshot remains on the actor and in the journal; the
+writer keeps Desires/Fantasies/Attractions/state/limits/self-description. No replacement storylet list; the top-intention
+plain-language line is not added. The 11,000 SELF budget is unchanged. [code]
+
+**Tests.** `DramaPromptBuilderTests` **34 passed / 0 failed**, including the new
+`Build_SelfSection_DoesNotCarryTheSelectorsStoryletIntentionsTable` (view retains two intentions; writer SELF contains no
+`Intentions:`, storylet id, agenda tag or strength). Web build **0 errors**. No pack/content change; no
+publish/restart/reseed/harness/new session. **Night owed.**
+
+## 2026-12-16 - D-388: the pinned/reserved/arrival early return no longer needs a direction journal
+
+**Report.** `DRAMA-CFG-002 Exposure route: the agent-directed selection returned no direction journal; the route
+decision has no record to extend.` [operator report] The current dev DB had no `FailureJson` row for the string at the
+time of the query. [journal: query]
+
+**Cause/fix [code].** `AgentDirectedSelectionCore` returns reserved/pinned/opening-arrival beats without an
+`AgentDirection`; `ResolveExposureSelection` required a direction before checking `ExposurePolicy.RequiredCap`. It now
+checks the exposure requirement first; a non-exposure beat returns untouched. A routed pinned/reserved exposure beat gets
+the existing journal extended or a minimal `AgentTurnJournal` naming the chosen beat and the planner reason; no invented
+proposal/verdict/intent. [code: `DramaStepOrchestrator.ResolveExposureSelection`/`DirectionWithNote`]
+
+**Tests.** New `ExposureRouteWiringTests` 2/2:
+`ResolveExposureSelection_DoesNotRequireADirection_ForANonExposureBeat` and
+`DirectionWithNote_CreatesAMinimalRouteRecord_WhenThereIsNoDirection`; orchestrator/route/private/exposure set 48/49 (the
+one red is the pre-existing missing `saw` FactType). Web build 0 errors. No publish/restart/reseed/harness/new session.
+
+## 2026-12-16 - D-390: the frame start-rung preference must not suppress a legal display entry
+
+**Evidence [journal: 8ea8c5b2-40bd-496f-8432-35b54bade25f, steps 3-4].** Step 3 `act.gaze`, step 4 `act.hand-brush`;
+the operator expected a Display. Step 3 facade, scene not open, `encounter-frame.startRungMode=State`; `display.kneel` /
+`display.reach-up` salience 2129.66 vs band-1 acts 2095.03; wife exhibitionism 88.59, risk 78.72, arousal 40.29, climax
+75.56; wife proposes `act.gaze` utility 2.03294; other `compete.courted` 0.85. Step 4 `act.hand-brush` with the scene
+open. [journal]
+
+**Cause [code].** `AgentPolicy.Propose` applied the 2.5x State start-rung factor to `act.gaze`; the legal display's
+D-182 alignment 0.9658 lost to the boosted act. The selector baseline also drew `act.gaze`; the proposal stage is the
+first point the expected display was lost. D-386's spent-budget route is not this state.
+
+**Fix [code: AgentPolicy.cs].** When the agent's candidate list contains a legal `content:display` beat, the start-rung
+multiplier is not applied to that agent's candidates; D-182 alignment decides. With manager urgency 1 the display utility
+is 0.9658, above the other's 0.85 and the unboosted act 0.614. The preference resumes when no display is offered.
+
+**Tests.** New `TheExhibitionistWife_WithTheFramesStateStartRung_StillProposesHerDisplay` (display proposed; utility >
+0.85) and `TheReservedWife_WithTheFramesStateStartRung_StillProposesTheLadderAct`; `AgentPolicyTests|StartRungPreferenceTests`
+16 passed / 1 pre-existing red (the unrelated `TheOtherMan_ProposesTheAct_WhenItIsAvailable`). Web build 0 errors. No
+pack/content change; no publish/restart/reseed/harness/new session. **Night acceptance owed.**
+
+## 2026-12-16 - D-387 additional proof: the opening SELF budget failure in 8ea8c5b2
+
+**Evidence [journal: 8ea8c5b2-40bd-496f-8432-35b54bade25f step 1 attempt 1].** `DRAMA-BUD-001` — "prompt section
+'self' is 19017 characters, over its budget of 11000 characters" — the storylet-level `Intentions:` table. Attempt 2
+committed. The D-387 source fix removes that table from `DramaPromptBuilder.SelfBody`; its targeted tests are 34/34
+(`DramaPromptBuilderTests`) and 86/86 (Drama prompt namespace). No publish/restart/new session; the opening acceptance
+after republish remains owed. [journal; code]
+
+## 2026-12-16 - D-391: the exposure no-route fallback must turn the direct gate on
+
+**Evidence [operator error; journal: 8ea8c5b2-40bd-496f-8432-35b54bade25f, head 7].** The session's step 6 routed to the
+hot-tub; step 7 `act.gaze`; the next beat threw `DRAMA-CFG-002 Exposure route: sixteen re-selections did not resolve the
+selected act's exposure requirement`. The failed beat was not persisted; the only committed failure row is the step-1
+D-387 budget failure. [journal/operator]
+
+**Cause/fix [code: DramaStepOrchestrator.ResolveExposureSelection].** The no-route fallback kept
+`RouteExposureBlockedActs=true`, so the selector's `ApplyExposureRequirement` skipped the whole exposure pool and the
+loop excluded one blocked act at a time until the sixteen guard threw. The fallback and `afterAll` now set the flag false,
+so the ordinary exposure gate excludes the blocked acts before the open-act ownership; a legal shallower act or the
+D-284 route can take the beat. The fallback also clears `PickedStoryletId`, so a blocked pinned act cannot keep
+reselecting itself. [code]
+
+**Tests.** New
+`ExposureRouteWiringTests.ResolveExposureSelection_WhenNoRouteExists_ReSelectsWithTheDirectGate_NotSeventeenBlockedActs`
+(17 blocked bare acts + legal hand-brush; returns hand-brush); class 3/3. Route/private/exposure/orchestrator 49/50 (one
+pre-existing missing `saw` FactType). Web build 0 errors. No pack change; no publish/restart/reseed/harness/new session.
+**Night acceptance owed.**
+
+## 2026-12-16 - D-393: display witness knowledge must not become encounter watch memory
+
+**Evidence [journal: 644e1335-0153-43b8-9ade-f9289465bf33 step 13].** The step-3 display witness made Ken Secret; the
+step-11/12 garden finish had Ken alone in the living room (isolation diagnostic); the step-13 return contract for Ken
+claimed "he saw her do it" and "the finish he watched: Pearl Necklace, during grinding." No WatcherPov was committed for
+the encounter. The summary named Graham as the watcher while Ken's private named Ken; the extraction added
+`secret-voyeur-watch(a=Graham)` as a proseAddition. The D-322/D-325/D-378 clauses keyed only on generic Secret knowledge.
+
+**Fix.** `DramaStepOrchestrator.WatchedEncounterFor` requires a committed WatcherPov plan for the husband;
+`ContractRequest.WatchedEncounter` carries it; ContractBuilder gates the husband return/finish clauses and finish memory
+on watch evidence. The display-witness Secret alone no longer supplies them. The wife's residue still applies.
+
+**Tests.** New `WatcherPovContractTests.ADisplayWitnessSecret_WithoutWatcherPovMemory_DoesNotClaimTheHusbandSawTheFinish`
+and `WatcherMemoryTests.ADisplayWitnessWithoutWatcherPov_IsNotWatchedEncounterMemory`; the two classes 21/21; harness
+build 0 errors. No pack change; iteration 2 pending. The unplanned Graham watcher is a separate follow-up if it persists.
+
+## 2026-12-16 - D-394: VerifierPolicy must cover every VerificationClass
+
+**Evidence [journal: 77baef36-eaa6-4764-a823-c1442e126862 iteration 2].** The run crashed at 0 steps with
+`DRAMA-CFG-002 ... no policy is configured for class 'Continuity'`. The engine has Staging/Continuity/ActDefining beyond
+the pack's earlier eleven classes.
+
+**Fix [content].** `verifier.default` now adds Staging, Continuity and ActDefining as RejectStep; pack re-manifested
+`drama-core@1.9.135` (894 entries, hash `1edd7b89bc9d64288e8c9e05412b4ef855eb8fda99256cb06048e0c902261bd8`). New
+`PackValidityTests.Pack_VerifierPolicy_HasAnExplicitPolicyForEveryVerificationClass`; class 7/7. Source DB remains 1.9.134;
+harness seeds 1.9.135. No publish. Iteration 3 (D-393 + 1.9.135) pending.
+
+## 2026-12-16 - D-395: the place-label em dash separator was mojibake
+
+**Evidence [journal: 24a5a4a7-5b58-49b9-8f84-1fd57259c208 step 6].** The verifier said the living-room page opened in
+'Floor' because the label "The Den — Lower Floor" was not shortened; the code's `ShortPlaceLabel` separators were
+mojibake strings instead of the real em/en dash. The page's first sentence mentions the floor as a surface; no den. The
+false Continuity (RejectStep after D-394) blocked the step after three attempts; the Tempo stopOverrun was an
+AcceptWithDeviation.
+
+**Fix.** `ShortPlaceLabel` uses `\u2014`/`\u2013` plus ASCII hyphen; verifier test labels corrected to real em dashes. New
+`TheDenLowerFloor_DoesNotProbeTheCommonWordFloor_InTheLivingRoom`; class 45/46 with one pre-existing private-sentence-test
+red. No pack change; no publish; iteration 7 pending.
+
+## 2026-12-16 - f093d9bb operator night, D-396/D-397, open D-398/D-399/D-392
+
+**Session.** `f093d9bb-d7e1-4fa6-a8ee-9a7ac85bacf2`, head 27, pack `drama-core@1.9.135`, 28 DramaSteps rows. The
+operator accepted display.kneel/om.flirt/keep-distance/ambient; D-390 confirmed; step 17 finishreturn clean (D-393
+negative path); no locationDrift in the session (D-395). [journal]
+
+**Step 10.** Proposals act.gaze 2.055 (wife own-pleasure) vs om.proposition 0.85; all eligible; selector salience ranks
+om.pursue 3189 / om.proposition 2880 / act.gaze 2808. D-294 chooses the serving act; not a scoring bug. Operator prefers
+the proposition; open question D-399; no change. [journal; code]
+
+**Step 11.** ActKind=facade, sightline couch back; the pair contract carried the D-316 conceal "husband elsewhere" plus
+witness, not the cover; prose at the long table with "nobody turned around." Fixed D-396: facade frame states the room's
+cover and the risk that he turns. Tests:
+`SceneFrameContentTests.AFacadeContactAct_StatesTheRoomsCover_NotThatTheHusbandIsElsewhere`; facade/watcher/contract set
+**43/43**, open-act/contract **81/82** (pre-existing `EscalationIsNeverExcludedTests.ALiveThemeReservation_NeverExcludes
+AnEligibleAct`). [code/test]
+
+**Steps 13-14.** Manager picks act.penetrative.lap and act.manual.her failed `exposure:hard-ceiling`; garden
+undressLimit=full but party environment high traffic; fallback kiss/grind. D-392 open; no change. [journal]
+
+**Watcher.** Step 12 slipped-away; step 13 conceal.watcher.trail eligible but D-363/D-365 open-act ownership skipped it;
+fired at step 24 after the step 22 finish. Fixed D-397: trail reservation before open-act ownership; no-act guard
+recognizes it. Test: `WatcherTrailTests.ASlippedAwayPair_WithAnOpenAct_StillGetsTheTrail`; trail/follow/response and
+facade set **43/43**. Night acceptance owed. [code/test]
+
+**Finish.** Step 15 finish act grinding place On Back; step 22 act grinding place Facial Open Mouth; operator ruled the
+finish needs a separate situational design. D-398 open; no code changed. [journal]
+
+**Pack/app.** No content-pack change; no publish/restart; app remains pack 1.9.135 with D-396/D-397 not live. New
+session is acceptance for D-396/D-397; f093d9bb is evidence.
+
+## 2026-12-16 follow-up — D-294 reasoning, D-396 confirmation, D-392 vs D-384, D-397/D-400
+
+- **D-294**: 2026-12-09 Q1 ruling; session 6dfc7865 one-selection miss; `AgentDirector.ServingAct` applies while a
+  serving escalation act is eligible and ServesIntent; current code does not separately test pair-covered. D-399 open.
+- **D-396**: code + `SceneFrameContentTests.AFacadeContactAct_StatesTheRoomsCover_NotThatTheHusbandIsElsewhere`;
+  facade/watcher/contract 43/43; not published. [code/test]
+- **Steps 13-14**: all manual/oral variants + lap failed `exposure:hard-ceiling`; kiss/grind legal. Not a fallback
+  skip; D-392/D-401. [journal]
+- **D-384**: spec/plan read; PLAN, reconciled, not approved, nothing implemented; §5A keeps ExposurePolicy; §5B does not
+  select act; proposed garden privacy 45; D-392 separate. No code. [code: plan/spec]
+- **D-397/D-400**: D-397 immediate catch-up is source/test only; operator prefers a late-arrival suspicion outcome;
+  D-400 open; late path must not write watched/WatchedEncounter; no code changed. [code; journal]
+
+## 2026-12-16 - A (D-402), B.2 (D-403), D-400 deferred
+
+- **D-402 code/content/data:** `ExposurePolicy` reads authored `HardCeilings` (EngineSettings highTraffic 3/nearby 3;
+  visible/walkin 0); `publicContact` gate for covered/private under pair cover; garden `DramaUndressLimit` full→partial
+  (source DB, backup `artifacts/tmp/db-backup-garden-undress-20261216-131500.db`); venue-fit spec garden partial.
+  `ExposureStateTests` 19/19; `PackValidityTests` 30/30; source DB backup. No publish.
+- **B.2:** act descriptions fixed; `agenda:pursue`→`agenda:intimacy` on 120 act files; `content:om` other-man subject;
+  `ContractBuilder` consumer + test; pack 1.9.136 seed `upgraded=121`; new guard test. [code/content/test]
+- **B.1/B.3:** `artifacts/analysis/serving-intent-and-act-priority-evidence.md`; no code; D-294/utility unchanged.
+- **D-400:** deferred by operator; D-397 held source/test only. [operator]
+- Remaining: publicContact staging/contract/verifier; actual-nearby occupancy; D-384 docs only/unapproved; D-392
+  venue layer; B.1/B.3 ruling; new session after restart.
+
+## 2026-12-16 A/B.2 harness validation (3 runs, 12-step cap)
+
+- D-404/D-405: `356c6a3d` failed at step 6; watch frame over-application (D-404) and hand-brush direction (D-405);
+  fixed, pack 1.9.137; `6accd664` and `47412068` 12 steps clean; step 6 contracts 3 positions/watch clause/correct
+  hand-brush. `PackValidityTests|SceneFrameContentTests|WatcherPovContractTests|OtherManTargetClauseTests|
+  ExposureStateTests` 72/72.
+- D-402: `6accd664` garden partial; act.manual.her eligible at step 10, lap at 11; no hard ceiling at high traffic;
+  `47412068` hot-tub same manual/lap. D-403: gaze -> hand-brush -> grind; D-397: trail at step 9 in both.
+- No publish. D-402 act.oral not picked; publicContact pair-cover unit-only; G2-2 false at cap, G2-3 0/0; D-400
+  deferred; D-384/B.1/B.3 no code. [journal/test]
+
+## 2026-12-16 D-406 WatcherPov no-speech contract (bb709d9d step 9)
+
+- Session bb709d9d step 9 `act.hand-brush` failed: watcher contract had the unconditional speech clause and "the
+  mouths" while the act's sound says neither says anything; the covert invented speech/mouths; Perception
+  `knowledgeOutsideView`; `[Style] wordBandMissed` 342 vs 180-340.
+- D-406 code: `WatcherPovPosition` reads the act's `Mechanics.Sound`; no-speech acts use the no-speech sight/no-speech
+  clause, speech acts keep the speech clause; generic sight no longer hardcodes bamboo/fountain. New
+  `WatcherPovContractTests` tests; targeted 65/65. No pack change; no publish; new app session owed.
+- D-407 open: speech clause still default for acts without explicit no-speech sound; 342/340 style overshoot separate.
+
+## 2026-12-16 D-408 restoration - agenda:pursue on all 120 acts
+
+- Content: 120 `act.*` tags now include `agenda:pursue` + `agenda:intimacy` + `ladder` + `content:om`; all 120 verified.
+  Pack 1.9.138 (`bb7ba87b93a179404a6d7577bcddecb0223401926502301ff1bf4e0fa5526a2d`), source DB seeded `upgraded=120`;
+  backup `artifacts/tmp/db-backup-agenda-pursue-20261216-1945.db`.
+- Tests: targeted 62/64 (known pre-existing EncounterPhase 2); director/policy 28/32 (known pre-existing 4). No new red.
+  No harness/publish; same-seed/app acceptance owed.
+
+## 2026-12-16 D-409 - ea3607e2 step 9 hot-tub locationDrift valid; no code
+
+- Session ea3607e2 step 9 act.penetrative.lap at garden/brief: page "The steam ... at the overlook ... low cedar bench
+  beside the tub" is the Hot Tub Deck, not the garden (stone bench, overlooks the hot tub). The locationDrift is valid.
+- A trial own-full-label probe fix was reverted; it would mask garden->hot-tub drift. The covert 167 under 180-340 is
+  a writer miss (D-407/D-319), not D-406. Verifier correct on both. No code/publish; short/primary place anchor proposed.
+
+## 2026-12-16 D-409 labels renamed
+
+- `SceneAssets`: `garden` "Secluded Garden"; `hot-tub` "Hot Tub"; both verified. No code/pack/seed/publish.
+- The two locations keep separate voyeur descriptions and the strict locationDrift verifier. New sessions get the
+  short labels; ea3607e2 keeps its pinned old label and failed step. D-407/D-319 covert underlength separate.
+
+## 2026-12-16 D-410 - Hot Tub legs-up bed/sheets contradiction (206801de step 10)
+
+- `act.penetrative.legs-up` at Hot Tub (surfaces water/ledge/floor) carries bed/sheets mechanics; the writer relocated
+  to a guest room and abandoned the open act; the five verifier violations are valid. 32 act files (8 families) name
+  bed/sheets. Same ActStaging contradiction class as the potting-shed note. No code/publish; content/engine/exclusion
+  options pending ruling.
+
+## 2026-12-16 D-410 resolution - act posture and furniture neutralisation (content, pack 1.9.139)
+
+- Operator ruling: *"no, just make all the appropriate posture and removal of furniture/objects."* Option 1, content only;
+  no `ActStaging`, no inheritance, no verifier weakening.
+- All 32 D-410 act files (behind, bent-over, lap, legs-up, missionary, pounding, prone, spoon; four registers each) drop
+  bed/sheets/desk/chair/furniture/headboard words from mechanics and contract. Posture is explicit: missionary, legs-up
+  and prone say "lying..."; prone says "lying face down"; pounding says "in any position except her on top, he is the one
+  driving into her". The other position acts keep hands-and-knees / on-her-feet / in-his-lap / on-their-sides.
+- Guard `ActMechanicsTests.EveryAct_NamesNoFurniture_AndThePositionActsNameTheirPosture` forbids furniture nouns in every
+  act mechanics/contract. Targeted guard + manifest/hash tests 3/3. Broader ActMechanics+PackValidity run 14 passed / 2
+  pre-existing reds (both read the untracked `finish.penetrative.her.md`).
+- Pack `drama-core@1.9.139`
+  (`80ab7cfb368b74c627fbc2ed64cfae0b33205cdc8ce8cf3020e1756afada78e8`, 894 entries); source DB seeded
+  `inserted=0 upgraded=32 skippedOperatorEdited=1 unchanged=861`; backup `artifacts/tmp/db-backup-d410-20261216-2150.db`.
+- App/night acceptance still owed. Wall/floor posts in `standing`/`wall`/`neck` remain (those acts' position, not
+  removable furniture).
+
+## 2026-12-16 D-412–D-414 - gear replacement, inside-finish staging, private first person (session beb2e274)
+
+- **D-412 gear re-dress [journal/code/test].** Beat 7's prompt said everyone was dressed for Hot Tub while its worn block
+  listed the black dress, Blue Swimsuit and red lingerie at once; step 15 still listed the swimsuit (`pushed up`) and
+  lingerie (`pulled aside`) beside the dress. New `WardrobeReDress.Plan` diffs worn -> outfit, emits removals and
+  re-wears `Adjusted` articles; `BuildReDressFactsAsync` builds from it; the acknowledgement asks for what came off/on.
+  The extraction prompt now treats a bundled/carried garment as off the body and a put-back-on garment as `garment-worn`.
+  Tests: `WardrobeStateFoldTests.ReDressPlan_*` (3) + `WardrobeExtractionPromptTests` (1). The hot tub's replacement is
+  engine-written; the living room authors no garment hint, so the return still relies on extraction — a new session is
+  the acceptance. No pack/schema change.
+- **D-413 finish staging [journal/code/test].** Beat 10 legs-up staged on her back; beat 11 `finish.him` reset to lap.
+  Act plans now record `StagingPosition`; inside finishes read the open act's plan (new field or old-plan `Staged:`
+  clause) and get a concrete `Staged:` + stay clause. Off-body finishes still reposition. Tests:
+  `FinishContractDirectnessTests.AnInsideFinish_InheritsTheOpenActsStaging_AndAnOffBodyFinishDoesNot` + three
+  `FinishStagingInheritanceTests`. D-411's pounding rule remains open.
+- **D-414 private first person [journal/code/test].** Ken's beat-10 private was the only third-person one; the prompt now
+  requires first-person (I/me/my), present-tense private in the system rule and OUTPUT FORMAT. The prompt assertion is in
+  `DramaPromptBuilderTests.Build_PositionPrompt_SaysThePublicSegmentIsIgnored_AndPrivateIsWhereTheWritingCounts`.
+- **Verification.** Build 0 errors. Combined class run (`WardrobeStateFoldTests`, `FinishStagingInheritanceTests`,
+  `WardrobeExtractionPromptTests`, `DramaPromptBuilderTests`, `FinishContractDirectnessTests`): **73 passed / 1
+  pre-existing red** (old `finish.him` phrase). New/changed path tests **9/9**. Related staging/finish/orchestrator
+  union: **47 passed / 4 pre-existing reds** (3 `ActStagingTests` undress-limit states, 1 `DramaStepOrchestratorTests`
+  location-clause fixture). No full suite, no pack, no publish/restart, no night. App/night acceptance owed.
+
+## 2026-12-17 D-415-D-416 - previous-page handoff, verifier rewind rule, positive urgency prose (session 266e83dd step 10)
+
+- **D-415 previous-page handoff [journal/code/test].** Step 9 ends in mutual oral; step 10 begins with step 9's opening
+  image ("The kiss broke and...") and jumps to penetration. The step-10 prompt did carry the full previous page and the
+  continuation clauses, but the previous page sat under a "continue from this" heading starting with its opening, and
+  the verifier had `previousPage` with no rule to compare openings.
+  - The context block is now `PREVIOUS PAGE - WHAT THE LAST PAGE ESTABLISHED`; its last paragraph is repeated under
+    `CONTINUE FROM HERE` after the older `INTERACTION HISTORY` and all state blocks, immediately before the CONTRACT.
+  - The scene STYLE drops the shared-style directives "Stay inside this character's perceptions" and "Move between
+    locations"; the shared style and character renders are unchanged.
+  - `VerifierPromptTemplate` adds the REWIND rule; it reports a replay as `mustIncludeMissing` for the `Continue:`
+    clause, which the parser promotes to `Continuity`.
+  - New/updated tests: `DramaScenePromptBuilderTests.TheContinuationHandoff_IsOnlyTheFinalParagraph_AndIsTheLastBlockBeforeTheContract`,
+    `TheSceneStyle_DropsThePositionOnlyDirectives_FromTheSharedStyle`, the memory tests; and
+    `DramaVerifierClientTests.ThePrompt_RequiresARewindToBeReportedAgainstTheContinueClause`.
+- **D-416 positive urgency prose [code/test].** `QuickUrgencyStyle` replaces the "Urgency: this is a quickie ... Do not
+  write it slow or leisurely" block with: "Urgency: this moment is urgent, rushed, frantic, animalistic, passionate,
+  raw...". The prompt no longer uses the operator's shorthand or the negative instruction. Test:
+  `DramaScenePromptBuilderTests.TheTwoBudgetEncounterStyle_IsUrgentProse_WithoutTheOperatorsShorthand`.
+- **Verification.** Build 0 errors. New prompt/verifier tests **6/6**. Final targeted filter
+  (`DramaScenePromptBuilderTests`, `DramaVerifierClientTests`, `VerifierOutputParserTests`, `RepairLoopTests`):
+  **66 passed / 0 failed**. The separate first-run filter still has two `SceneContinuityTests` failures in
+  `FirstRunFixture` with `DRAMA-SEED-001` EngineSettings `exposureRisk` required, before the changed prompt path. No
+  publish/restart, no pack, no night. Fresh-session/night acceptance owed.

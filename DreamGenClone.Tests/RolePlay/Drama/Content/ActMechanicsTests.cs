@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
@@ -97,6 +98,56 @@ public sealed class ActMechanicsTests
         }
 
         Assert.Equal(90, checkedVariants);
+    }
+
+    /// <summary>
+    /// D-410 (2026-12-16): an act's mechanics may not hard-code furniture the place does not host. The bed/sheets
+    /// mechanics sent a Hot Tub legs-up beat to a guest room. Position belongs in the act, but the surface belongs to
+    /// the staging and the place. The positional acts name their posture explicitly, and pounding names its one
+    /// position constraint (he drives; not her on top).
+    /// </summary>
+    [Fact]
+    public void EveryAct_NamesNoFurniture_AndThePositionActsNameTheirPosture()
+    {
+        var furniture = new Regex(
+            @"\b(bed|sheets?|desk|chair|furniture|headboard|mattress|couch|sofa|table|counter|bench|ledge)\b",
+            RegexOptions.IgnoreCase);
+        var directory = Path.Combine(TestRepositoryRoot.Find(), "content", "drama", "Storylet");
+        foreach (var path in Directory.GetFiles(directory, "act.*.md"))
+        {
+            var id = Path.GetFileNameWithoutExtension(path);
+            var storylet = Payload(id);
+            var mechanics = storylet.Mechanics;
+            Assert.NotNull(mechanics);
+
+            var texts = new[]
+            {
+                mechanics!.Hands, mechanics.Body, mechanics.Sound, mechanics.Response, mechanics.Pacing,
+                mechanics.StopHint,
+            }.Concat(storylet.Contract.MustInclude);
+
+            foreach (var text in texts)
+            {
+                if (string.IsNullOrWhiteSpace(text))
+                {
+                    continue;
+                }
+
+                Assert.False(
+                    furniture.IsMatch(text),
+                    $"{id}: mechanics/contract names furniture the place may not host: '{text}'");
+            }
+        }
+
+        Assert.Contains("lying face down", Payload("act.penetrative.prone").Mechanics!.Body!, StringComparison.Ordinal);
+        Assert.Contains("lying on her back", Payload("act.penetrative.legs-up").Mechanics!.Body!, StringComparison.Ordinal);
+        Assert.Contains("lying on her back", Payload("act.penetrative.missionary").Mechanics!.Body!, StringComparison.Ordinal);
+        Assert.Contains("on her hands and knees", Payload("act.penetrative.behind").Mechanics!.Body!, StringComparison.Ordinal);
+        Assert.Contains("on her feet, bent over", Payload("act.penetrative.bent-over").Mechanics!.Body!, StringComparison.Ordinal);
+        Assert.Contains("in his lap", Payload("act.penetrative.lap").Mechanics!.Body!, StringComparison.Ordinal);
+        Assert.Contains("on their sides", Payload("act.penetrative.spoon").Mechanics!.Body!, StringComparison.Ordinal);
+        Assert.Contains("except her on top", Payload("act.penetrative.pounding").Mechanics!.Body!, StringComparison.Ordinal);
+        Assert.Contains("he is the one driving", Payload("act.penetrative.pounding").Mechanics!.Body!, StringComparison.Ordinal);
     }
 
     private static Storylet Payload(string id)

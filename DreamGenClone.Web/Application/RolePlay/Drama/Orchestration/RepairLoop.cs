@@ -66,7 +66,13 @@ public sealed record RepairRequest(
     /// D-315 (2026-12-11, session 52b3225c step 17): the places the beat's arriving agents came from, so a movement
     /// beat's page may open at its departure without being a location drift. Null keeps the check exactly.
     /// </summary>
-    IReadOnlyList<string>? DepartureLocationIds = null);
+    IReadOnlyList<string>? DepartureLocationIds = null,
+    /// <summary>
+    /// D-379 S4 (2026-12-15): the selected ladder/finish act's defining clauses (authored defining must-include + the
+    /// composed physical/mechanics clause), computed by the orchestrator from the built contracts. Null/empty for a
+    /// non-act beat or a fixture: no act-defining classification applies.
+    /// </summary>
+    IReadOnlyList<string>? ActDefiningClauses = null);
 
 /// <summary>
 /// One pass's prose as the <see cref="ProseGate"/> judges it: the shared scene, the accepted records, the raw render
@@ -385,6 +391,11 @@ public sealed class RepairLoop
                 // D-315: the movement beat's departure places, so the page may open at its origin.
                 request.DepartureLocationIds)));
 
+            // The model's must-not verdicts that are rejected as uncorroborated are still journaled on this attempt.
+            // They are not committed deviations or facts: the prose stands and the verdict is kept as evidence of what
+            // the model reported and why the engine did not keep it.
+            var discardedMustNots = new List<VerificationViolation>();
+
             if (!CarriesFormatViolation(violations))
             {
                 var verdict = await _verifier.VerifyAsync(
@@ -393,6 +404,16 @@ public sealed class RepairLoop
                 calls.AddRange(verdict.Calls);
                 foreach (var violation in verdict.Violations)
                 {
+                    // D-379 S4: the act-defining clauses are classified before the corroboration filters can overrule
+                    // them. The finish's open-act clause and the "a new act starting" prohibition are authored by the
+                    // engine but define whether the selected act/finish happened; a model's label (Commitment,
+                    // Crossing, ...) must not turn that into an accepted deviation. Boundary/Format never match.
+                    if (ActDefiningClauses.IsActDefining(violation, request.ActDefiningClauses))
+                    {
+                        violations.Add(violation with { Class = VerificationClass.ActDefining });
+                        continue;
+                    }
+
                     // D-371 (2026-12-14, session a83efe65 step 8): this model call happens only after
                     // DeterministicVerifier's ChannelParser has accepted every render (the `if (!CarriesFormatViolation)`
                     // gate above). The model's Format verdict is therefore a prose/dialogue reading, not a channel
@@ -441,6 +462,7 @@ public sealed class RepairLoop
             if (MustNotDeviations.IsMustNotPresent(violation)
                         && !MustNotDeviations.Corroborated(violation, request.Plan, TextFor(violation, texts, sceneText)))
                     {
+                        discardedMustNots.Add(violation);
                         await _debugEvents.WriteAsync(
                             DramaDebugEvents.ProseDeviationEvent(
                                 request.SessionId,
@@ -472,6 +494,23 @@ public sealed class RepairLoop
                     }
 
                     violations.Add(violation);
+                }
+            }
+
+            // D-379 S4 (2026-12-15): A WRONG-ACT RENDER IS NOT AN ORDINARY COMMITMENT DEVIATION. On a ladder/finish beat,
+            // a missed must-include or a present must-not whose evidence names the selected act's defining clause (its
+            // authored defining must-include, the composed physical/mechanics clause, the open-act continuity clause, or
+            // "a new act starting in this beat") is promoted to the named ActDefining class. It is RejectStep
+            // unconditionally (VerificationClasses.ActionFor ignores the configured Commitment policy, and
+            // OnlyMustNotRejecting refuses to absorb an ActDefining must-not), so the writer gets the normal repair
+            // attempts and, if the clause is still wrong at the budget, the step is Rejected before any fact, scene
+            // opener/closer or act record is committed. The original evidence is preserved; only non-defining
+            // violations keep the configured class policy.
+            for (var index = 0; index < violations.Count; index++)
+            {
+                if (ActDefiningClauses.IsActDefining(violations[index], request.ActDefiningClauses))
+                {
+                    violations[index] = violations[index] with { Class = VerificationClass.ActDefining };
                 }
             }
 
@@ -542,7 +581,7 @@ public sealed class RepairLoop
             // names the people and says to re-aim rather than delete.
             if (contradictions.Count > 0 && attempt < repairCeiling)
             {
-                attempts.Add(VerificationRecord.From(attempt, recorded));
+                attempts.Add(VerificationRecord.From(attempt, recorded, discardedMustNots));
                 await EmitVerifierResultAsync(request, attempts[^1], cancellationToken);
                 (request, sceneText) = await RepairSceneAsync(
                     request,
@@ -558,7 +597,7 @@ public sealed class RepairLoop
                 continue;
             }
 
-            var record = VerificationRecord.From(attempt, recorded);
+            var record = VerificationRecord.From(attempt, recorded, discardedMustNots);
             attempts.Add(record);
             await EmitVerifierResultAsync(request, record, cancellationToken);
 
@@ -1308,6 +1347,13 @@ private const decimal ShrinkFloor = 0.5m;
         var rejecting = new List<VerificationViolation>(violations.Count);
         foreach (var violation in violations)
         {
+            // D-379 correction: an ActDefining must-not has already been classified as a failed act. The must-not
+            // survival path must never launder it back into an accepted deviation, even though its evidence kind is
+            // still mustNotPresent.
+            if (violation.Class == VerificationClass.ActDefining)
+            {
+                return false;
+            }
 
             if (MustNotDeviations.IsMustNotPresent(violation))
             {
@@ -1409,6 +1455,13 @@ private const decimal ShrinkFloor = 0.5m;
         VerificationViolation violation,
         RepairRequest? request)
     {
+        // D-379 S4: act-defining omissions are always RejectStep; neither the configured Commitment policy nor the
+        // non-landing-branch exemption may soften a wrong-act render into an accepted deviation.
+        if (violation.Class == VerificationClass.ActDefining)
+        {
+            return VerifierAction.RejectStep;
+        }
+
         var action = VerificationClasses.ActionFor(policy, violation.Class);
         if (action != VerifierAction.RejectStep || request is null)
         {
@@ -1764,7 +1817,7 @@ private const decimal ShrinkFloor = 0.5m;
             request.Plan.Brief is { SceneOpen: true } ? request.Plan.StoryletId : null);
     }
 
-    /// <summary>D-307: the previous page's tail, from the writer's SCENE MEMORY section.</summary>
+    /// <summary>D-307: the previous page's tail, from the writer's PREVIOUS PAGE section.</summary>
     private static string? PreviousPageOf(RepairRequest request)
         => request.Scene.Sections
             .FirstOrDefault(section => string.Equals(

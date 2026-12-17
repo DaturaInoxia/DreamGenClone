@@ -2,10 +2,12 @@ using System.Text.Json;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Cel;
+using DreamGenClone.Domain.RolePlay.Drama.Director;
 using DreamGenClone.Domain.RolePlay.Drama.Journal;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 using DreamGenClone.Infrastructure.RolePlay.Drama.Catalog;
 using DreamGenClone.Tests.Architecture;
+using DreamGenClone.Tests.RolePlay.Drama;
 using DreamGenClone.Tests.RolePlay.Drama.Cel;
 
 namespace DreamGenClone.Tests.RolePlay.Drama.Journal;
@@ -45,6 +47,45 @@ public sealed class SceneBoundaryTests
 
         var stamped = Assert.Single(result.StepFacts);
         Assert.Equal(1m, stamped.Args["scene"]);
+    }
+
+    /// <summary>
+    /// D-379/D-379B: the opening beat's resolved frame is written as the SIBLING `encounter-frame` fact when the
+    /// boundary opens the scene — stamped with the boundary's own scene number, with canonical string/numeric
+    /// arguments (booleans 0/1). A beat that resolved no frame writes none.
+    /// </summary>
+    [Fact]
+    public void ThePendingFrame_IsWrittenBesideTheSceneOpen_WithTheBoundarySceneNumber()
+    {
+        var frame = EncounterFrameResolver.Resolve(
+            DramaFixtures.BudgetPolicyTable(),
+            ActSituationKind.Brief,
+            encounterNumber: 7,
+            sceneNumber: 7,
+            openSceneLocationId: Garden,
+            currentLocationId: Garden);
+        var step = new List<Fact> { Fact("f1", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1a")) };
+
+        var result = Apply(step, pendingFrame: frame);
+
+        var open = Assert.Single(result.NewFacts, fact => fact.FactTypeId == SceneBoundary.OpenFactType);
+        var written = Assert.Single(result.NewFacts, fact => fact.FactTypeId == EncounterFrame.FactType);
+        Assert.Equal(1m, written.Args[EncounterFrame.Args.Scene]);
+        Assert.Equal(1m, written.Args[EncounterFrame.Args.Encounter]);
+        Assert.Equal("actbudget.brief.ordinary", written.Args[EncounterFrame.Args.PolicyId]);
+        Assert.Equal(2m, written.Args[EncounterFrame.Args.ActBudget]);
+        Assert.Equal(1m, written.Args[EncounterFrame.Args.FinishAllowed]);
+        Assert.Equal(Garden, written.Args[EncounterFrame.Args.OpenSceneLocationId]);
+        Assert.Equal(Garden, written.Args[EncounterFrame.Args.CurrentLocationId]);
+        // The reader reads the fact the writer wrote, with the boundary's scene number — not the plan's prediction (7).
+        var read = EncounterFrame.FromFact(written);
+        Assert.Equal(1, read!.SceneNumber);
+        Assert.Equal(2, read.ActBudget);
+        Assert.Equal(open.Args["scene"], written.Args[EncounterFrame.Args.Scene]);
+
+        // A beat with no pending frame writes no frame fact.
+        var bare = Apply([Fact("f2", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "2a"))], prior: result.NewFacts);
+        Assert.DoesNotContain(bare.NewFacts, fact => fact.FactTypeId == EncounterFrame.FactType);
     }
 
     [Fact]
@@ -573,7 +614,8 @@ public sealed class SceneBoundaryTests
         bool endsEncounter = false,
         string? sceneLocation = null,
         LocationDefinition? scenePlace = null,
-        IReadOnlyDictionary<string, string>? agentRoles = null)
+        IReadOnlyDictionary<string, string>? agentRoles = null,
+        EncounterFrame? pendingFrame = null)
     {
         var factId = 0;
         return SceneBoundary.Apply(new SceneBoundaryRequest(
@@ -590,7 +632,8 @@ public sealed class SceneBoundaryTests
             NextFactId: () => "boundary-" + (++factId),
             SceneLocationId: sceneLocation,
             ScenePlace: scenePlace,
-            AgentRoles: agentRoles));
+            AgentRoles: agentRoles,
+            PendingFrame: pendingFrame));
     }
 
     private static FakeCelState SatietyView(decimal arousal, decimal oversensitivity)

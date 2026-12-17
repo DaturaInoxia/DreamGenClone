@@ -169,7 +169,7 @@ entry (the situation that gets them together: the approach / the display / the s
 | the outcome | the recognized end state (the finish, the joining, and the terminal ending) |
 | the secrecy | what the world may see (the unaware/secret/open) |
 | by when | the urgency (the theme window/the segment's the/the night) |
-| the conditions | the hard boundaries (the consent/limits) + the soft conditions to route (the privacy/the cover/the cast/the alone) |
+| the conditions | the hard boundaries (the consent/limits) + the soft conditions to route (the privacy/the cover/the cast) |
 
 - the intent is **derived** from the live state (the live arc, the theme, the place, the state), not authored per scenario; one finite mapping;
 - the manager **checks** the proposals against the intent; it **vetoes only the hard conditions** (the genuine

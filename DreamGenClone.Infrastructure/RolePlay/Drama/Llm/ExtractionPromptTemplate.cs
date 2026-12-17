@@ -205,10 +205,18 @@ public static class ExtractionPromptTemplate
                 + "record. Report garment-adjusted only when the state of dress itself changed (opened, pushed aside, "
                 + "pulled down), and garment-changed only when the slot now holds a DIFFERENT garment, naming that "
                 + "garment and its assetId when the prose is clearly the same recorded item. "
-                + "A garment the prose NEWLY puts on (one not in the wardrobe list) "
-                + "must be reported as garment-worn with an evidenceSpan that shows it going ON (or arriving worn); a "
-                + "garment that merely appears with no dressing shown is NOT reported as worn. Never report a garment the "
-                + "prose does not show, and never move a character out of an article the prose does not name.";
+                + "A garment not in the wardrobe list that the prose shows a character WEARING is a new garment the "
+                + "actor introduces (swim trunks at the hot tub, a coat from the hall, an outfit the scene puts them in): "
+                + "report it as garment-worn with an evidenceSpan that names the garment on the body, even when the "
+                + "character is already wearing it as the scene opens and no dressing is shown. Choose the closest "
+                + "canonical article slot and put the prose's own word for the garment in the \"garment\" argument. A "
+                + "garment merely mentioned, wished for, or remembered is NOT reported as worn. Never move a character "
+                + "out of an article the prose does not name: a removal is reported only when the prose shows the "
+                + "garment coming off or gone. A garment the prose puts away from the body — bundled under an arm, "
+                + "carried in a hand, dropped, or left on a chair — is gone from the body: report it as garment-removed "
+                + "for the character it just left, even when the sentence names it in a possessive phrase (\"her blue "
+                + "swimsuit bundled under one arm\"). A garment she puts back on after it was off is garment-worn, not "
+                + "a removal.";
         }
 
         // D-039 (2026-11-26): the ONE re-ask after a readable `{"facts": []}` on a beat whose landed outcome owed the

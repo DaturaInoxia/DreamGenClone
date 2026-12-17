@@ -1,3 +1,4 @@
+using DreamGenClone.Domain.RolePlay.Drama.Cel;
 using DreamGenClone.Domain.RolePlay.Drama.Journal;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 
@@ -206,6 +207,71 @@ public static class BelievedPresenceBuilder
     }
 
     /// <summary>
+    /// The same three-branch belief over the CEL read port (the selector/exposure gate holds an <see cref="ICelState"/>,
+    /// not a <see cref="DramaState"/>). Display names are the agent ids because the exposure reader needs only the
+    /// believed location/confidence/source, never a rendered name.
+    /// </summary>
+    public static BelievedPresence ForOne(
+        ICelState state,
+        string sceneLocationId,
+        string observerId,
+        string targetId,
+        int beatIndex,
+        ConcealmentState concealment,
+        IReadOnlyCollection<string>? scenePresentAgentIds = null)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(concealment);
+        ArgumentException.ThrowIfNullOrWhiteSpace(observerId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(targetId);
+
+        var observerHere = string.Equals(state.LocationOf(observerId), sceneLocationId, StringComparison.Ordinal)
+            || (scenePresentAgentIds is not null && scenePresentAgentIds.Contains(observerId, StringComparer.Ordinal));
+        var targetHere = string.Equals(state.LocationOf(targetId), sceneLocationId, StringComparison.Ordinal)
+            || (scenePresentAgentIds is not null && scenePresentAgentIds.Contains(targetId, StringComparer.Ordinal));
+        if (observerHere && targetHere && concealment.Perceives(observerId, targetId))
+        {
+            return new BelievedPresence(
+                targetId,
+                targetId,
+                sceneLocationId,
+                SightConfidence,
+                PresenceSources.Sight,
+                null,
+                null);
+        }
+
+        var sighting = LatestSighting(state.AllFacts(), observerId, targetId, beatIndex);
+        if (sighting is not null)
+        {
+            var found = sighting.Value;
+            var beats = beatIndex - found.StepIndex;
+            if (beats < 0)
+            {
+                beats = 0;
+            }
+
+            return new BelievedPresence(
+                targetId,
+                targetId,
+                found.LocationId,
+                Clamp(SightConfidence - (DecayPerBeat * beats)),
+                PresenceSources.LastKnown,
+                beats,
+                found.FactId);
+        }
+
+        return new BelievedPresence(
+            targetId,
+            targetId,
+            null,
+            0m,
+            PresenceSources.Unknown,
+            null,
+            null);
+    }
+
+    /// <summary>
     /// True when the agent is in the beat's scene: its committed location is that place, or the beat itself puts it
     /// there (a rendering position or a declared movement — <paramref name="scenePresentAgentIds"/>). The second half is
     /// what makes "a character always knows where they are" true for a beat that is moving them: the movement commits
@@ -265,9 +331,16 @@ public static class BelievedPresenceBuilder
     /// by list order (the journal appends in commit order), so the answer is deterministic.
     /// </summary>
     private static Sighting? LatestSighting(DramaState state, string observerId, string targetAgentId, int beatIndex)
+        => LatestSighting(state.Facts, observerId, targetAgentId, beatIndex);
+
+    private static Sighting? LatestSighting(
+        IReadOnlyList<Fact> facts,
+        string observerId,
+        string targetAgentId,
+        int beatIndex)
     {
         Sighting? latest = null;
-        foreach (var fact in state.Facts)
+        foreach (var fact in facts)
         {
             if (!string.Equals(fact.FactTypeId, SightingWriter.SeenFactType, StringComparison.Ordinal))
             {

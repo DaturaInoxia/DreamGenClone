@@ -122,6 +122,24 @@ public static class StagingGarments
         return assertions;
     }
 
+    /// <summary>
+    /// D-379 S3: the UNDRESS act's exposure is "undressed" — both of them out of their clothes — so the declared
+    /// transition moves BOTH records to that state: every still-worn article on her and every still-worn article on him
+    /// is asserted removed, and nothing is asserted for an article the state already records as gone (the wardrobe is
+    /// the source, never the storylet's default picture). This keeps the act's exposure, its garment facts and the
+    /// post-undress page in one state.
+    /// </summary>
+    public static IReadOnlyList<GarmentAssertion> ForUndress(CharacterWardrobe? him, CharacterWardrobe? her)
+    {
+        var assertions = new List<GarmentAssertion>();
+        AssertSlots(assertions, her, HerOuter, remove: true, adjustedDetail: "pushed aside", removedDetail: "taken off");
+        AssertSlots(assertions, her, HerUnder, remove: true, adjustedDetail: "pulled aside", removedDetail: "taken off");
+        AssertSlots(assertions, him, HisOuter, remove: true, adjustedDetail: "open", removedDetail: "taken off");
+        AssertSlots(assertions, him, HisLower, remove: true, adjustedDetail: "open", removedDetail: "taken off");
+        AssertSlots(assertions, him, HisUnder, remove: true, adjustedDetail: "pushed down", removedDetail: "taken off");
+        return assertions;
+    }
+
     /// <summary>One sentence naming the declared state, or null when nothing is declared.</summary>
     public static string? Clause(IReadOnlyList<GarmentAssertion> assertions)
     {

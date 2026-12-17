@@ -485,6 +485,13 @@ internal static class ConvertRunner
         entries.AddRange(await GenesisRequirementConverter.ConvertAsync(connection, ct).ConfigureAwait(false));
         entries.AddRange(PrologueContentConverter.Convert());
 
+        // Slice 2: author the encounter exposure metadata at conversion time (never at runtime). Display rows are
+        // excluded by ActExposure.IsEncounterAct; the authored content rows already carry the same fields.
+        for (var index = 0; index < entries.Count; index++)
+        {
+            entries[index] = EncounterExposureMigration.Author(entries[index]);
+        }
+
         // Validate every payload before a single file is written.
         foreach (var entry in entries)
         {

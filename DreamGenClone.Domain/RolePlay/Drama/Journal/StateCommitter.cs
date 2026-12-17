@@ -1106,7 +1106,12 @@ public static class StateCommitter
             input.State.Agents.ToDictionary(
                 pair => pair.Key,
                 pair => pair.Value.Role,
-                StringComparer.Ordinal)));
+                StringComparer.Ordinal),
+            // D-379/D-379B: the frame the opening beat resolved, written beside the scene-open this pass may write.
+            input.Plan.EncounterFrame,
+            // D-379 S2: the committed route's own plan record — the beat's private relocation and whether it fired.
+            input.Plan.RouteRelocation,
+            input.Plan.RouteApplied));
 
         // The stamp REPLACES the step's fact list (a stamped fact is a new record with the same id and channel), so the
         // journaled facts and the state agree on the scene every scene-scoped fact happened in.
@@ -1141,8 +1146,15 @@ public static class StateCommitter
             if (watcherReturn.Release is { } releaseFact && watcherReturn.Place is { } returnPlace)
             {
                 newFacts.Add(releaseFact);
-                workingLocations[watcherReturn.HusbandId] = returnPlace;
-                moves.Add(new MoveUpdate(watcherReturn.HusbandId, returnPlace));
+                // D-378: the rendered return's own plan has already walked him to the believed place in this same
+                // commit. Only append the state move when this path somehow has no plan move to rely on; the journal
+                // must never show two moves for the one visible return.
+                if (!workingLocations.TryGetValue(watcherReturn.HusbandId, out var currentLocation)
+                    || !string.Equals(currentLocation, returnPlace, StringComparison.Ordinal))
+                {
+                    workingLocations[watcherReturn.HusbandId] = returnPlace;
+                    moves.Add(new MoveUpdate(watcherReturn.HusbandId, returnPlace));
+                }
                 steps.Add(new CommitStep(WatcherReturn.CommitStep, watcherReturn.Detail));
             }
             else

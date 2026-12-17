@@ -790,6 +790,17 @@ public sealed class DramaStepOrchestratorTests
             catalog.AddPayload(CatalogKinds.ActSituation, id, "Global", payload);
         }
 
+        // D-379/D-379B: the budget policy's cells and per-kind packets (the load requires all four packets).
+        foreach (var (id, payload) in DramaFixtures.BudgetPolicies())
+        {
+            catalog.AddPayload(CatalogKinds.ActBudgetPolicy, id, "Global", payload);
+        }
+
+        foreach (var (id, payload) in DramaFixtures.BudgetPolicyPackets())
+        {
+            catalog.AddPayload(CatalogKinds.ActBudgetPolicyPacket, id, "Global", payload);
+        }
+
         for (var rung = 1; rung <= 5; rung++)
         {
             catalog.AddPayload(
@@ -853,7 +864,8 @@ public sealed class DramaStepOrchestratorTests
             ChannelFormat: new DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads.ChannelFormat("public", "covert", "private"),
             ModelSeeds: [],
             AutoPlay: new AutoPlay(5),
-            SessionDefaults: new SessionDefaults(0m, 1m, 1, 5, GenesisMode.Review), CloseExtraction: false, Commitments: CommitmentFixtures.Settings);
+            SessionDefaults: new SessionDefaults(0m, 1m, 1, 5, GenesisMode.Review), CloseExtraction: false,
+        Commitments: CommitmentFixtures.Settings, ExposureRisk: DramaFixtures.ExposureRisk());
 
     private static VerifierPolicy BuildVerifierPolicy(int maxRepairs)
         => new(

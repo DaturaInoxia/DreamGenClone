@@ -127,6 +127,30 @@ public sealed class DramaPromptBuilderTests
     /// description. The preset id alone is opaque to the writer, and the sampled numbers are not a character.
     /// </summary>
     [Fact]
+    public void Build_SelfSection_DoesNotCarryTheSelectorsStoryletIntentionsTable()
+    {
+        var view = View(
+            "becky",
+            intentions:
+            [
+                new AgentIntention("becky", "act.gaze", "agenda:pursue", 24.67m),
+                new AgentIntention("becky", "discovery.evidence-appears.certain", "agenda:watchful", 90.62m),
+            ]);
+
+        // D-387: the snapshot remains on the view for the selector and the journal; the writer does not receive the
+        // storylet-id/agenda/strength table in SELF.
+        Assert.Equal(2, view.Self.Intentions.Count);
+        var prompt = DramaPromptBuilder.Build(Request(view, Contract("becky")));
+        var self = prompt.Sections.Single(section => section.Section == DramaPromptSection.Self).Body;
+        Assert.DoesNotContain("Intentions:", self, StringComparison.Ordinal);
+        Assert.DoesNotContain("act.gaze", self, StringComparison.Ordinal);
+        Assert.DoesNotContain("agenda:pursue", self, StringComparison.Ordinal);
+        Assert.DoesNotContain("strength 24.67", self, StringComparison.Ordinal);
+        Assert.Contains("Desires", self, StringComparison.Ordinal);
+        Assert.Contains("State:", self, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Build_SelfSection_StatesTheGenesisSelectionAndItsDescription()
     {
         var prompt = DramaPromptBuilder.Build(Request(
@@ -339,6 +363,35 @@ public sealed class DramaPromptBuilderTests
     }
 
     [Fact]
+    public void Build_PositionPrompt_RendersPrivateDirectives_WithoutTheSharedSceneMustInclude()
+    {
+        // D-378 (session a0ea005b step 16): D-179 correctly removes shared scene action from the actor's prompt, but
+        // the husband's own private knowledge must survive. The old code dropped it and the writer returned him to an
+        // accidental-discovery private instead of deliberate pretence.
+        var contract = Contract("ken") with
+        {
+            PrivateDirectives = ["He knows; he is pretending not to know."],
+            PrivateWordTarget = new WordRange(80, 180),
+            PrivateSentenceTarget = new WordRange(3, 6),
+        };
+        var prompt = DramaPromptBuilder.Build(Request(View("ken"), contract));
+        var contractSection = prompt.Sections.Single(section => section.Section == DramaPromptSection.Contract).Body;
+
+        Assert.Contains("Private must include:", contractSection, StringComparison.Ordinal);
+        Assert.Contains("He knows; he is pretending not to know.", contractSection, StringComparison.Ordinal);
+        Assert.DoesNotContain("Must include: her hand settles on his", contractSection, StringComparison.Ordinal);
+        Assert.Contains("Private words: 80-180; sentences: 3-6", contractSection, StringComparison.Ordinal);
+        Assert.Contains(
+            "PRIVATE LENGTH OVERRIDE: 80-180 words across 3-6 sentences",
+            prompt.Sections.Single(section => section.Section == DramaPromptSection.System).Body,
+            StringComparison.Ordinal);
+
+        var format = prompt.Sections.Single(section => section.Section == DramaPromptSection.Format).Body;
+        Assert.Contains("3-6 sentences", format, StringComparison.Ordinal);
+        Assert.DoesNotContain("at most two sentences", format, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Build_PositionPrompt_SaysThePublicSegmentIsIgnored_AndPrivateIsWhereTheWritingCounts()
     {
         var prompt = DramaPromptBuilder.Build(Request(View("becky"), Contract("becky")));
@@ -349,6 +402,11 @@ public sealed class DramaPromptBuilderTests
         Assert.Contains("THIS IS WHERE THIS CHARACTER'S WRITING COUNTS", prompt.Text, StringComparison.Ordinal);
         Assert.Contains("Interiority only", prompt.Text, StringComparison.Ordinal);
         Assert.Contains("shared scene is where the interaction happens", prompt.Text, StringComparison.Ordinal);
+        // D-414 (session beb2e274 step 10): the private is the character's own voice; "their own voice" let the writer
+        // return a third-person paragraph. The first-person requirement is in both the system rule and the output shape.
+        Assert.Contains("first-person voice: I/me/my", prompt.SystemText, StringComparison.Ordinal);
+        Assert.Contains("Write it in the first person (I/me/my), present tense", prompt.SystemText, StringComparison.Ordinal);
+        Assert.Contains("the character's own first-person voice (I/me/my)", prompt.Text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -770,7 +828,8 @@ public sealed class DramaPromptBuilderTests
         int stepIndex = 8,
         int historyFacts = 0,
         ScenarioSetup? setup = null,
-        IReadOnlyList<string>? preset = null)
+        IReadOnlyList<string>? preset = null,
+        IReadOnlyList<AgentIntention>? intentions = null)
     {
         var frame = new ActorFrame(
             agentId,
@@ -792,7 +851,7 @@ public sealed class DramaPromptBuilderTests
             [new Limit("no violence", true)],
             ["kindness"],
             ["playful"],
-            [],
+            intentions ?? [],
             preset ?? []);
 
         var history = new List<ViewSegment>

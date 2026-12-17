@@ -1,4 +1,5 @@
 using System.Text.Json;
+using ActExposure = DreamGenClone.Domain.RolePlay.Drama.Director.ActExposure;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 using DreamGenClone.Domain.RolePlay.Drama.World;
@@ -50,6 +51,19 @@ public static class CatalogKinds
     /// brief builder and a content test).
     /// </summary>
     public const string ActSituation = "ActSituation";
+
+    /// <summary>
+    /// D-379B: ONE matrix cell of the budget policy — exactly one <c>actBudget</c> and one <c>finishAllowed</c> per
+    /// row, plus the start-rung mode, the route fields and the privacy floor. The per-kind packet's selector names the
+    /// cell the kind uses; no candidate list and no fallback exists.
+    /// </summary>
+    public const string ActBudgetPolicy = "ActBudgetPolicy";
+
+    /// <summary>
+    /// D-379B: the per-kind policy packet — the selection unit for one situation kind. It lists the kind's legal cells
+    /// and carries the kind's one visible, persisted selector; the selector picks exactly one cell for the frame.
+    /// </summary>
+    public const string ActBudgetPolicyPacket = "ActBudgetPolicyPacket";
 }
 
 /// <summary>
@@ -104,6 +118,8 @@ public static class PayloadSchemaValidator
                 CatalogKinds.ScenarioSetup => Deserialize<ScenarioSetup>(payloadJson),
                 CatalogKinds.PacingBudget => Deserialize<PacingBudget>(payloadJson),
                 CatalogKinds.ActSituation => Deserialize<ActSituation>(payloadJson),
+                CatalogKinds.ActBudgetPolicy => Deserialize<ActBudgetPolicy>(payloadJson),
+                CatalogKinds.ActBudgetPolicyPacket => Deserialize<ActBudgetPolicyPacket>(payloadJson),
                 _ => throw Invalid(kind, entryId, null, $"unknown catalog kind '{kind}'."),
             };
         }
@@ -197,6 +213,12 @@ public static class PayloadSchemaValidator
                 break;
             case ActSituation p:
                 ValidateActSituation(kind, entryId, p);
+                break;
+            case ActBudgetPolicy p:
+                ValidateActBudgetPolicy(kind, entryId, p);
+                break;
+            case ActBudgetPolicyPacket p:
+                ValidateActBudgetPolicyPacket(kind, entryId, p);
                 break;
             default:
                 throw Invalid(kind, entryId, null, "payload deserialized to an unexpected type.");
@@ -371,6 +393,32 @@ public static class PayloadSchemaValidator
         RequireString(kind, entryId, "interest", p.Interest);
         RequireStringList(kind, entryId, "tags", p.Tags);
 
+        // Slice 2: encounter exposure metadata is required on encounter acts and forbidden everywhere else (display
+        // especially). The runtime reader is ActExposure; this load check keeps a missing/misplaced field from reaching it.
+        var isEncounterAct = ActExposure.IsEncounterAct(p);
+        if (!isEncounterAct && (p.ExposureTier is not null || p.PublicContact is not null))
+        {
+            throw Invalid(
+                kind,
+                entryId,
+                "exposureTier",
+                "is only allowed on an encounter act; a display or other non-encounter row cannot carry it.");
+        }
+
+        if (isEncounterAct)
+        {
+            if (p.ExposureTier is null || p.PublicContact is null)
+            {
+                throw Invalid(
+                    kind,
+                    entryId,
+                    "exposureTier",
+                    "an encounter act must author both exposureTier and publicContact; no runtime default exists.");
+            }
+
+            ActExposure.For(p, entryId);
+        }
+
         RequireItems(kind, entryId, "checks", p.Checks, (i, check) =>
         {
             RequireString(kind, entryId, $"checks[{i}].id", check.Id);
@@ -462,15 +510,15 @@ public static class PayloadSchemaValidator
         // ignored relocation would silently stage the beat where the initiator is.
         if (p.Relocation is not null)
         {
-            if (!StoryletRelocations.IsPrivatePolicy(p.Relocation))
+            if (!StoryletRelocations.IsKnownPolicy(p.Relocation))
             {
                 throw Invalid(
                     kind,
                     entryId,
                     "relocation",
                     $"'{p.Relocation}' is not a known relocation; expected "
-                    + $"'{StoryletRelocations.Private}', '{StoryletRelocations.PrivateIfNeeded}' or "
-                    + $"'{StoryletRelocations.PrivateRoom}'.");
+                    + $"'{StoryletRelocations.Private}', '{StoryletRelocations.PrivateIfNeeded}', "
+                    + $"'{StoryletRelocations.PrivateRoom}' or '{StoryletRelocations.BelievedPlace}'.");
             }
 
             if (p.Location is not null)
@@ -968,6 +1016,58 @@ public static class PayloadSchemaValidator
             throw Invalid(kind, entryId, "sessionDefaults.intensityCeiling", "must be non-negative.");
         if (p.SessionDefaults.IntensityFloor > p.SessionDefaults.IntensityCeiling)
             throw Invalid(kind, entryId, "sessionDefaults.intensityFloor", $"intensityFloor {p.SessionDefaults.IntensityFloor} exceeds intensityCeiling {p.SessionDefaults.IntensityCeiling}.");
+
+        if (p.ExposureRisk is null)
+            throw Invalid(
+                kind,
+                entryId,
+                "exposureRisk",
+                "is required: the encounter actor-risk block is authored data and has no code default.");
+
+        RequireWeights(kind, entryId, "exposureRisk.wifeWillingness.weights", p.ExposureRisk.WifeWillingness.Weights);
+        var thresholds = p.ExposureRisk.WifeWillingness.TierThresholds;
+        if (thresholds.Freed < 0m || thresholds.Bare < thresholds.Freed || thresholds.Undressed < thresholds.Bare)
+            throw Invalid(kind, entryId, "exposureRisk.wifeWillingness.tierThresholds", "must be ordered 0 <= freed <= bare <= undressed.");
+        if (p.ExposureRisk.StateBonus.MaxTiers < 0)
+            throw Invalid(kind, entryId, "exposureRisk.stateBonus.maxTiers", "must be non-negative.");
+        if (p.ExposureRisk.StateBonus.Threshold < 0m || p.ExposureRisk.StateBonus.Threshold > 100m)
+            throw Invalid(kind, entryId, "exposureRisk.stateBonus.threshold", "must be in 0..100.");
+        RequireWeights(kind, entryId, "exposureRisk.stateBonus.weights", p.ExposureRisk.StateBonus.Weights);
+        if (p.ExposureRisk.HusbandCaution.WatchfulFloor < 0m || p.ExposureRisk.HusbandCaution.WatchfulFloor > 100m)
+            throw Invalid(kind, entryId, "exposureRisk.husbandCaution.watchfulFloor", "must be in 0..100.");
+        RequireTierCap(kind, entryId, "exposureRisk.husbandCaution.nearWatchfulCap", p.ExposureRisk.HusbandCaution.NearWatchfulCap);
+        RequireTierCap(kind, entryId, "exposureRisk.husbandCaution.nearObliviousCap", p.ExposureRisk.HusbandCaution.NearObliviousCap);
+        RequireTierCap(kind, entryId, "exposureRisk.husbandCaution.believedFarCap", p.ExposureRisk.HusbandCaution.BelievedFarCap);
+        RequireTierCap(kind, entryId, "exposureRisk.husbandCaution.unknownCap", p.ExposureRisk.HusbandCaution.UnknownCap);
+        if (p.ExposureRisk.OtherMan.MaxTierDelta < 0 || p.ExposureRisk.OtherMan.MaxTierDelta > 3)
+            throw Invalid(kind, entryId, "exposureRisk.otherMan.maxTierDelta", "must be in 0..3.");
+        RequireWeights(kind, entryId, "exposureRisk.otherMan.weights", p.ExposureRisk.OtherMan.Weights);
+        RequireTierCap(kind, entryId, "exposureRisk.hardCeilings.visibleBystanderCap", p.ExposureRisk.HardCeilings.VisibleBystanderCap);
+        RequireTierCap(kind, entryId, "exposureRisk.hardCeilings.walkInUnlockedCap", p.ExposureRisk.HardCeilings.WalkInUnlockedCap);
+        RequireTierCap(kind, entryId, "exposureRisk.hardCeilings.highTrafficCap", p.ExposureRisk.HardCeilings.HighTrafficCap);
+        RequireTierCap(kind, entryId, "exposureRisk.hardCeilings.nearbyPeopleCap", p.ExposureRisk.HardCeilings.NearbyPeopleCap);
+    }
+
+    private static void RequireWeights(
+        string kind,
+        string entryId,
+        string field,
+        IReadOnlyDictionary<string, decimal> weights)
+    {
+        if (weights is null || weights.Count == 0)
+            throw Invalid(kind, entryId, field, "must be a non-empty dimension->weight map.");
+        foreach (var pair in weights)
+        {
+            RequireString(kind, entryId, field + "." + pair.Key, pair.Key);
+            if (pair.Value == 0m)
+                throw Invalid(kind, entryId, field + "." + pair.Key, "a zero weight is not an authored term.");
+        }
+    }
+
+    private static void RequireTierCap(string kind, string entryId, string field, int value)
+    {
+        if (value < 0 || value > 3)
+            throw Invalid(kind, entryId, field, "a tier cap must be in 0..3 (cloth..undressed).");
     }
 
     private static void ValidateWritingStyle(string kind, string entryId, WritingStyle p)
@@ -1830,6 +1930,101 @@ public static class PayloadSchemaValidator
     /// <c>DRAMA-SEED-001</c> naming the file and the field. A default here would silently mean "no acts, no finish".
     /// </para>
     /// </summary>
+    private static void ValidateActBudgetPolicy(string kind, string entryId, ActBudgetPolicy p)
+    {
+        if (!Enum.IsDefined(p.SituationKind))
+        {
+            throw Invalid(kind, entryId, "situationKind", $"'{p.SituationKind}' is not a scene kind (facade, brief, private, open).");
+        }
+
+        if (!Enum.IsDefined(p.DurationIntent))
+        {
+            throw Invalid(kind, entryId, "durationIntent", $"'{p.DurationIntent}' is not a duration intent (urgent, ordinary, lingering).");
+        }
+
+        if (!Enum.IsDefined(p.StartRungMode))
+        {
+            throw Invalid(kind, entryId, "startRungMode", $"'{p.StartRungMode}' is not a start-rung mode (any, state, low, high).");
+        }
+
+        if (string.IsNullOrWhiteSpace(p.Variation))
+        {
+            throw Invalid(kind, entryId, "variation", "a variation axis is required (low, mid, high, or an authored id).");
+        }
+
+        var expectedId = ActBudgetPolicy.EntryIdOf(p.SituationKind, p.Variation);
+        if (!string.Equals(entryId, expectedId, StringComparison.Ordinal))
+        {
+            throw Invalid(
+                kind,
+                entryId,
+                "variation",
+                $"the entry id must be '{expectedId}' for situation '{p.SituationKind}' and variation '{p.Variation}'.");
+        }
+
+        if (p.ActBudget < 0 || p.ActBudget > 8)
+        {
+            throw Invalid(kind, entryId, "actBudget", $"budget {p.ActBudget} is outside 0..8.");
+        }
+
+        if (p.PrivacyFloor < 0 || p.PrivacyFloor > 100)
+        {
+            throw Invalid(kind, entryId, "privacyFloor", "must be between 0 and 100.");
+        }
+
+        if (p.RouteRequired && !p.MayRouteToPrivate)
+        {
+            throw Invalid(kind, entryId, "routeRequired", "a required route cannot be disabled by mayRouteToPrivate=false.");
+        }
+
+        if (p.SituationKind == ActSituationKind.Open && (p.RouteRequired || p.MayRouteToPrivate || p.ActBudget > 0))
+        {
+            throw Invalid(kind, entryId, "actBudget", "the open kind permits contact only: no budget and no private route.");
+        }
+    }
+
+    private static void ValidateActBudgetPolicyPacket(string kind, string entryId, ActBudgetPolicyPacket p)
+    {
+        if (!Enum.IsDefined(p.SituationKind))
+        {
+            throw Invalid(kind, entryId, "situationKind", $"'{p.SituationKind}' is not a scene kind (facade, brief, private, open).");
+        }
+
+        var expectedId = ActBudgetPolicyPacket.EntryIdOf(p.SituationKind);
+        if (!string.Equals(entryId, expectedId, StringComparison.Ordinal))
+        {
+            throw Invalid(
+                kind,
+                entryId,
+                "situationKind",
+                $"the entry id must be '{expectedId}' for situation '{p.SituationKind}'.");
+        }
+
+        if (p.PolicyIds is null || p.PolicyIds.Count == 0)
+        {
+            throw Invalid(kind, entryId, "policyIds", "a packet lists at least one policy cell id.");
+        }
+
+        if (p.PolicyIds.Distinct(StringComparer.Ordinal).Count() != p.PolicyIds.Count)
+        {
+            throw Invalid(kind, entryId, "policyIds", "the policy cell ids must be unique within the packet.");
+        }
+
+        if (string.IsNullOrWhiteSpace(p.DefaultSelector))
+        {
+            throw Invalid(kind, entryId, "defaultSelector", "the packet's one persisted selector is required.");
+        }
+
+        if (!p.PolicyIds.Contains(p.DefaultSelector, StringComparer.Ordinal))
+        {
+            throw Invalid(
+                kind,
+                entryId,
+                "defaultSelector",
+                $"the selector '{p.DefaultSelector}' must be one of the packet's own policy cells.");
+        }
+    }
+
     private static void ValidateActSituation(string kind, string entryId, ActSituation p)
     {
         if (!Enum.IsDefined(p.Kind))

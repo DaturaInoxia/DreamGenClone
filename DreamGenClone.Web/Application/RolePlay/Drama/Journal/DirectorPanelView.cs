@@ -126,7 +126,13 @@ public sealed record DirectorAgentDirectionView(
     /// D-223 (2026-12-07): the agents the scheduler had already played this round (its exclusion set), as display names.
     /// An empty list is the reset beat (nobody had acted yet); null means the beat predates the field.
     /// </summary>
-    IReadOnlyList<string>? RoundActed = null);
+    IReadOnlyList<string>? RoundActed = null,
+    /// <summary>
+    /// DISPLAY EXPOSURE Slice 1: when the final played storylet differs from the original pick because the manager's
+    /// soft condition was routed, this is the plain-language reason (for example "Routed because alone (someone else can
+    /// see)"). Null when the pick was played, or when the difference had another cause (the Note carries that).
+    /// </summary>
+    string? RouteReason = null);
 
 /// <summary>
 /// ARCHITECTURE-V2 section 7 stage 4 and DATA-MODEL 8, read back for the operator: what the Director decided for one
@@ -428,7 +434,37 @@ public static class DirectorPanelViewBuilder
             journal.Intent?.Conditions,
             journal.Unmet,
             journal.IntentMatch,
-            journal.RoundActed?.Select(id => NameOf(names, id)).ToList());
+            journal.RoundActed?.Select(id => NameOf(names, id)).ToList(),
+            RouteReasonOf(plan, journal));
+    }
+
+    /// <summary>
+    /// The plain reason a routed beat replaced the original pick. The manager already journaled the unmet soft condition;
+    /// the panel derives the words from that same record so "the slip was proposed" can never be the reading.
+    /// </summary>
+    private static string? RouteReasonOf(StepPlan? plan, AgentTurnJournal journal)
+    {
+        if (plan is null
+            || journal.ChosenStoryletId is null
+            || string.Equals(plan.StoryletId, journal.ChosenStoryletId, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        if (journal.Unmet is { Count: > 0 } unmet)
+        {
+            return "Routed because " + string.Join("; ", unmet.Select(ConditionLabel));
+        }
+
+        // Slice 2: the shared ExposureRoutePlanner writes its named reason into the direction note. The manager's
+        // legacy unmet list is empty on these routes, so the note is the plan record the panel reads.
+        if (journal.Note is { Length: > 0 } note
+            && note.StartsWith("routed ", StringComparison.Ordinal))
+        {
+            return "Routed because " + note["routed ".Length..];
+        }
+
+        return null;
     }
 
     private static string GoalLabel(string goal) => goal switch
@@ -443,6 +479,8 @@ public static class DirectorPanelViewBuilder
     {
         EncounterManager.Privacy => "privacy (the place does not allow undress)",
         EncounterManager.CastExclusive => "cast-exclusive (someone else is present)",
+        EncounterManager.Cover => "cover (they need a cover or a private spot)",
+        "alone" => "alone (someone else can see)",
         _ => condition,
     };
 

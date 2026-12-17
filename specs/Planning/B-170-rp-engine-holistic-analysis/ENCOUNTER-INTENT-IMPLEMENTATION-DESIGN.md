@@ -217,7 +217,7 @@ The `AgentGoals`/the goal weights/the goal→candidate alignment currently in th
 
 1. **The intent + the derivation** — `EncounterIntentBuilder` (new), the mapping table, the orchestrator's the wiring; tests: the arc → the intent per arc.
 2. **The check** — `EncounterManager.Check` uses the fields; the hard vetoes; the journal; tests: the match/the veto/the unmet.
-3. **The alone/private condition** — the condition read/the unmet; the content fixes (the slip-away/the get-air/the follow); the tests.
+3. **The privacy/cast/cover conditions** — the condition read/the unmet; the content fixes (the slip-away/the get-air/the follow); the tests. The old universal `alone` condition was retired in Display Slice 1 (2026-12-15).
 4. **The end** — the recognized end (the finish/the resolve/the return/the basin); the tests.
 5. **The pack weights** — the content schema/the loader/the policy; the tests.
 6. **The acceptance** — the headless + the night; the `the intent-based probe`.

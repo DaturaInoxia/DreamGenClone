@@ -28,8 +28,10 @@ public sealed class DramaEditorChecklistTests
     public void EveryCatalogKind_HasADescriptor()
     {
         // 22 kinds from DATA-MODEL 3.2 plus S2's PacingBudget (SCENE-FRAMING DESIGN E.1(c)) plus D-142's ActSituation
-        // (spec v2 §1/§7, operator choice (a) 2026-11-29: the scene-kind table is its own kind beside the pacing table).
-        Assert.Equal(24, CatalogKindNames.Count);
+        // (spec v2 §1/§7, operator choice (a) 2026-11-29: the scene-kind table is its own kind beside the pacing table),
+        // plus D-379's ActBudgetPolicy and D-379B's ActBudgetPolicyPacket. (The ArcRecognizer registration is a
+        // separate in-flight change; its missing descriptor is a pre-existing red, reported separately.)
+        Assert.Equal(26, CatalogKindNames.Count);
         var registered = DramaKindDescriptors.All.Keys.OrderBy(name => name, StringComparer.Ordinal).ToList();
         Assert.Equal(CatalogKindNames, registered);
     }

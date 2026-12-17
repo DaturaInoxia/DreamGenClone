@@ -54,7 +54,11 @@ public sealed record AgentPolicyInput(
     AgentGoal Goal,
     IReadOnlyList<AgentCandidate> Candidates,
     IReadOnlyDictionary<string, decimal> Dimensions,
-    decimal? ManagerUrgency = null);
+    decimal? ManagerUrgency = null,
+    /// <summary>D-379 S3: the frame's start-rung preference (null when no frame is assembled — a fixture/preview).</summary>
+    StartRungMode? StartRung = null,
+    /// <summary>D-379 S3: the deepest band the current eligible pool opens, read only by State mode.</summary>
+    int StateBand = 0);
 
 /// <summary>What an agent decided: one storylet, its utility and urgency, and the goal it served.</summary>
 public sealed record AgentProposal(
@@ -84,12 +88,22 @@ public static class AgentPolicy
         decimal threshold = DefaultThreshold)
     {
         ArgumentNullException.ThrowIfNull(input);
+        if (input.StartRung is { } startMode)
+        {
+            StartRungRanking.EnsureDefined(startMode);
+        }
+
         if (input.Candidates.Count == 0)
         {
             return null;
         }
 
         var urgency = Urgency(input);
+        // D-389: the frame's start-rung preference ranks the LADDER acts. A legal display is the encounter's entry, not
+        // a rung; when the agent has a display candidate, the preference may not suppress it (the D-182 own-pleasure
+        // alignment decides the display vs ladder choice). The preference resumes when no display is offered.
+        var hasDisplay = input.Candidates.Any(candidate =>
+            candidate.Entry.Payload.Tags.Contains("content:display", StringComparer.Ordinal));
         AgentProposal? best = null;
         foreach (var candidate in input.Candidates)
         {
@@ -99,7 +113,19 @@ public static class AgentPolicy
             var effectiveUrgency = candidate.ServesIntent && input.ManagerUrgency is { } managerUrgency
                 ? Math.Max(urgency, managerUrgency)
                 : urgency;
-            var utility = Alignment(input, candidate) * effectiveUrgency * Feasibility(input, candidate) * managerBias;
+            // D-379 S3: the frame's start-rung preference ranks the acts by band through the one shared helper. It is a
+            // multiplier on the utility, never an exclusion; a non-act has no band and keeps factor 1.
+            var startRung = hasDisplay
+                ? 1m
+                : StartRungRanking.FactorOrOne(
+                    input.StartRung,
+                    ActRungs.CodeOf(candidate.Entry.Payload),
+                    input.StateBand);
+            var utility = Alignment(input, candidate)
+                * effectiveUrgency
+                * Feasibility(input, candidate)
+                * managerBias
+                * startRung;
             if (best is null || utility > best.Utility)
             {
                 best = new AgentProposal(input.AgentId, candidate, utility, effectiveUrgency, input.Goal);

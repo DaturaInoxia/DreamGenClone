@@ -301,6 +301,126 @@ public sealed class SceneFrameContentTests
         }
     }
 
+    [Fact]
+    public void AFacadeContactAct_StatesTheRoomsCover_NotThatTheHusbandIsElsewhere()
+    {
+        // D-396 (session f093d9bb step 11): the facade beat was in the shared living room with the husband present; the
+        // D-316 conceal frame told the pair he was "somewhere else, with a wall or a door between them" and the prose
+        // left seen/unseen ambiguous. The facade clause states the authored sightline: the long couch's back hides them
+        // while he faces the fire, and he would see if he turned.
+        var sightline = new RoomSightline(
+            "living-room.hearth-couch",
+            "the long couch at the hearth",
+            "living-room.couch-back-hearth",
+            "the long couch's back",
+            "blocked",
+            "nothing while he faces the fire; if he turns, the heads over the back and the movement");
+        var brief = BuildBrief() with
+        {
+            EncounterSituation = new ActSituation(ActSituationKind.Facade, 2, true, 0),
+            FacadeSightline = sightline,
+            ContactAct = true,
+        };
+        var storylet = LoadStorylet("act.grind.through-cloth");
+
+        var contracts = ContractBuilder.Build(new ContractRequest(
+            storylet,
+            new SortedDictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["wife"] = "becky",
+                ["other"] = "dean",
+                ["husband"] = "ken",
+            },
+            [],
+            [],
+            new TempoBounds(TempoMode.Scene, new WordRange(200, 400)),
+            "tempo.steady",
+            1,
+            [],
+            new SortedDictionary<string, AgentControl>(StringComparer.Ordinal)
+            {
+                ["becky"] = AgentControl.Engine,
+                ["dean"] = AgentControl.Engine,
+                ["ken"] = AgentControl.Engine,
+            },
+            new SortedDictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["becky"] = "Becky",
+                ["dean"] = "Dean",
+                ["ken"] = "Ken",
+            },
+            Brief: brief,
+            Knowledge: KnowledgeState.Secret,
+            Stance: SceneStance.Watches,
+            WatcherPovAgentId: "ken"));
+
+        var wife = contracts.Positions[0].Contract;
+        Assert.Contains(wife.MustInclude, clause => clause.Contains("long couch's back", StringComparison.Ordinal));
+        Assert.Contains(wife.MustInclude, clause => clause.Contains("risk that he turns", StringComparison.Ordinal));
+        Assert.DoesNotContain(wife.MustInclude, clause => clause.Contains("Nobody knows where she is", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AFacadeWatchBeat_KeepsTheWatchFrameAndTheWatcherPosition()
+    {
+        // D-404 (harness ab2-01 step 6): the D-396 facade cover replacement must only replace the CONCEAL frame. The
+        // watch frame already states the husband is in the room; it must keep its watcher position and clause, or the
+        // writer loses the in-room anchor and leaves (or the watch is silently dropped).
+        var sightline = new RoomSightline(
+            "living-room.hearth-couch",
+            "the long couch at the hearth",
+            "living-room.couch-back-hearth",
+            "the long couch's back",
+            "blocked",
+            "nothing while he faces the fire; if he turns, the heads over the back and the movement");
+        var brief = BuildBrief() with
+        {
+            EncounterSituation = new ActSituation(ActSituationKind.Facade, 2, true, 0),
+            FacadeSightline = sightline,
+            ContactAct = true,
+        };
+        var storylet = LoadStorylet("act.hand-brush");
+
+        var contracts = ContractBuilder.Build(new ContractRequest(
+            storylet,
+            new SortedDictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["wife"] = "becky",
+                ["other"] = "dean",
+                ["husband"] = "ken",
+            },
+            [],
+            [],
+            new TempoBounds(TempoMode.Scene, new WordRange(200, 400)),
+            "tempo.steady",
+            1,
+            [],
+            new SortedDictionary<string, AgentControl>(StringComparer.Ordinal)
+            {
+                ["becky"] = AgentControl.Engine,
+                ["dean"] = AgentControl.Engine,
+                ["ken"] = AgentControl.Engine,
+            },
+            new SortedDictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["becky"] = "Becky",
+                ["dean"] = "Dean",
+                ["ken"] = "Ken",
+            },
+            Brief: brief,
+            Knowledge: KnowledgeState.Open,
+            Stance: SceneStance.Watches,
+            WatcherAgentId: "ken"));
+
+        Assert.Contains("ken", contracts.Positions.Select(position => position.AgentId));
+        Assert.Contains(
+            contracts.Positions[0].Contract.MustInclude,
+            clause => clause.Contains("He is in the room and excluded from it", StringComparison.Ordinal));
+        Assert.DoesNotContain(
+            contracts.Positions[0].Contract.MustInclude,
+            clause => clause.Contains("the long couch's back is the cover", StringComparison.Ordinal));
+    }
+
     /// <summary>
     /// D-293 (2026-12-10, session `b7ed8b7b` step 18): the beat was set in the walled garden and the relocation clause
     /// named it, while the conceal frame said "the room she is in has a door between them" - a clause that was false in

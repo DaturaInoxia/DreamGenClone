@@ -1,5 +1,7 @@
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
+using DreamGenClone.Domain.RolePlay.Drama.State;
+using DreamGenClone.Tests.RolePlay.Drama;
 using DreamGenClone.Web.Application.RolePlay.Drama.Orchestration;
 
 namespace DreamGenClone.Tests.RolePlay.Drama.Orchestration;
@@ -77,23 +79,58 @@ public sealed class DirectedSelectionIgnitionTests
         Assert.Empty(DramaStepOrchestrator.ManagerBlockedIds(turn with { Blocked = null }));
     }
 
+    [Fact]
+    public void TheIntentBuilder_NoLongerEmitsSoftPrivacyCastOrCover()
+    {
+        var terms = new SituationTerms(
+            SituationType.Threesome,
+            SituationProximity.SameRoom,
+            KnowledgeState.Unaware,
+            SceneStance.Unaware,
+            SituationDuration.Brief,
+            SituationVisibility.Covert);
+
+        var intent = EncounterIntentBuilder.Build(terms);
+
+        Assert.Equal([EncounterIntentBuilder.HardBoundary], intent.Conditions);
+    }
+
     /// <summary>
-    /// D-189 / component-flow #9 (2026-12-07, session <c>c165b7da</c> step 9): the routing may only pick an ELIGIBLE
-    /// beat. The old search returned the first routing id regardless of eligibility, so the already-played
-    /// <c>brief.slip-away</c> was pinned, its private place resolved to nowhere (the husband was in the only private
-    /// room), and the pin's empty place crashed the verifier.
+    /// Slice 1 (2026-12-15): the manager no longer reports a universal `alone` condition. Slice 2 (D-385) also retires
+    /// the D-189 soft-unmet substitution entirely: the exposure route is owned by the shared ExposureRoutePlanner after
+    /// the pick, so a legal gaze in company keeps a clean manager verdict and is not routed to a slip.
     /// </summary>
     [Fact]
-    public void RoutingCandidate_OnlyReturnsAnEligibleRoutingBeat()
+    public void AConcealedGazeInCompany_HasNoAloneUnmet_AndIsNotRouted()
     {
-        var ineligibleRouting = Candidate("brief.slip-away", eligible: false);
-        var eligibleAct = Candidate("act.gaze", eligible: true);
-        var eligibleRouting = Candidate("wife.get-air", eligible: true);
+        var terms = new SituationTerms(
+            SituationType.UnderHisNose,
+            SituationProximity.SameRoom,
+            KnowledgeState.Unaware,
+            SceneStance.Unaware,
+            SituationDuration.Brief,
+            SituationVisibility.Covert);
+        var intent = EncounterIntentBuilder.Build(terms);
 
-        Assert.Equal(
-            "wife.get-air",
-            DramaStepOrchestrator.RoutingCandidateOrNull([ineligibleRouting, eligibleAct, eligibleRouting], ["alone"]));
-        Assert.Null(DramaStepOrchestrator.RoutingCandidateOrNull([ineligibleRouting, eligibleAct], ["alone"]));
+        Assert.DoesNotContain("alone", intent.Conditions);
+        var gaze = DramaFixtures.MakeStorylet(
+            "act.gaze",
+            tags: ["ladder"],
+            band: new IntensityBand(1, 2));
+        var candidate = new AgentCandidate(
+            gaze,
+            new SortedDictionary<string, string>(StringComparer.Ordinal),
+            Interest: 1m,
+            IntentionStrength: 1m,
+            Salience: 1m);
+        var verdict = EncounterManager.Check(
+            candidate,
+            intent,
+            placeUndressLimit: "none",
+            coLocatedAgentIds: ["becky", "dean", "ken", "guest"]);
+
+        Assert.True(verdict.Allowed);
+        Assert.True(verdict.Unmet is null || verdict.Unmet.Count == 0);
     }
 
     /// <summary>

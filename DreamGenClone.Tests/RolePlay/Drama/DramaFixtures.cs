@@ -1,10 +1,13 @@
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
+using DreamGenClone.Domain.RolePlay.Drama.Journal;
 using DreamGenClone.Domain.RolePlay.Drama.Random;
 using DreamGenClone.Domain.RolePlay.Drama.Social;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 using DreamGenClone.Domain.RolePlay.Drama.World;
+using DreamGenClone.Infrastructure.RolePlay.Drama.Catalog;
+using DreamGenClone.Tests.Architecture;
 using ArcRecognizerPayload = DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads.ArcRecognizer;
 
 namespace DreamGenClone.Tests.RolePlay.Drama;
@@ -13,6 +16,31 @@ namespace DreamGenClone.Tests.RolePlay.Drama;
 internal static class DramaFixtures
 {
     /// <summary>The scenario setup the view and prompt tests build against: one room, described once.</summary>
+    /// <summary>The authored encounter exposureRisk block from the content pack (no code default in tests).</summary>
+    internal static ExposureRiskSettings ExposureRisk()
+    {
+        var path = Path.Combine(TestRepositoryRoot.Find(), "content", "drama", "EngineSettings", "engine.md");
+        var entry = ContentPackFormat.ReadEntry(File.ReadAllText(path));
+        var settings = PayloadSchemaValidator.Validate(entry.Kind, entry.EntryId, entry.PayloadJson)
+            as EngineSettings;
+        return settings?.ExposureRisk
+            ?? throw new InvalidOperationException("The content pack's engine settings declare no exposureRisk block.");
+    }
+
+    /// <summary>
+    /// The exposure-gate fixture scenario: the same rooms, but two authored environments so a test can prove the
+    /// 8PM/high-traffic and 3AM/quiet readings are the live environment, not the place's cap alone.
+    /// </summary>
+    internal static ScenarioSetup ExposureSetup() => Setup() with
+    {
+        Environments =
+        [
+            new ScenarioEnvironment("party", "The party", "high", "critical", "long", "world.clock.minute < 90"),
+            new ScenarioEnvironment("late", "Late night", "none", "relaxed", "long", "true"),
+        ],
+        DefaultEnvironmentId = "late",
+    };
+
     internal static ScenarioSetup Setup() => new(
         "timeframe.test",
         "style.test",
@@ -108,6 +136,92 @@ internal static class DramaFixtures
     ];
 
     /// <summary>
+    /// D-379B: the budget policy's matrix cells, matching the shipped pack (`content/drama/ActBudgetPolicy/*.md`): one
+    /// budget and one finish behavior per cell. Reproduced here because a fixture catalog is built in memory.
+    /// </summary>
+    internal static IReadOnlyList<(string Id, ActBudgetPolicy Payload)> BudgetPolicies() =>
+    [
+        ("actbudget.brief.urgent", new ActBudgetPolicy(
+            "actbudget.brief.urgent", ActSituationKind.Brief, DurationIntentKind.Urgent, "urgent",
+            2, true, StartRungMode.Any, true, false, 0)),
+        ("actbudget.brief.ordinary", new ActBudgetPolicy(
+            "actbudget.brief.ordinary", ActSituationKind.Brief, DurationIntentKind.Ordinary, "ordinary",
+            2, true, StartRungMode.State, true, false, 0)),
+        ("actbudget.brief.lingering", new ActBudgetPolicy(
+            "actbudget.brief.lingering", ActSituationKind.Brief, DurationIntentKind.Lingering, "lingering",
+            2, true, StartRungMode.Low, true, false, 0)),
+        ("actbudget.private.urgent", new ActBudgetPolicy(
+            "actbudget.private.urgent", ActSituationKind.Private, DurationIntentKind.Urgent, "urgent",
+            3, true, StartRungMode.High, true, true, 67)),
+        ("actbudget.private.ordinary", new ActBudgetPolicy(
+            "actbudget.private.ordinary", ActSituationKind.Private, DurationIntentKind.Ordinary, "ordinary",
+            3, true, StartRungMode.Low, true, true, 67)),
+        ("actbudget.private.lingering", new ActBudgetPolicy(
+            "actbudget.private.lingering", ActSituationKind.Private, DurationIntentKind.Lingering, "lingering",
+            3, true, StartRungMode.Low, true, true, 67)),
+        ("actbudget.facade.ordinary", new ActBudgetPolicy(
+            "actbudget.facade.ordinary", ActSituationKind.Facade, DurationIntentKind.Ordinary, "ordinary",
+            2, true, StartRungMode.State, false, false, 0)),
+        ("actbudget.open.ordinary", new ActBudgetPolicy(
+            "actbudget.open.ordinary", ActSituationKind.Open, DurationIntentKind.Ordinary, "ordinary",
+            0, false, StartRungMode.Any, false, false, 0)),
+    ];
+
+    /// <summary>D-379B: the four per-kind packets, matching the shipped pack; each selector is the kind's ordinary cell.</summary>
+    internal static IReadOnlyList<(string Id, ActBudgetPolicyPacket Payload)> BudgetPolicyPackets() =>
+    [
+        ("budgetpacket.brief", new ActBudgetPolicyPacket(
+            "budgetpacket.brief",
+            ActSituationKind.Brief,
+            ["actbudget.brief.urgent", "actbudget.brief.ordinary", "actbudget.brief.lingering"],
+            "actbudget.brief.ordinary")),
+        ("budgetpacket.private", new ActBudgetPolicyPacket(
+            "budgetpacket.private",
+            ActSituationKind.Private,
+            ["actbudget.private.urgent", "actbudget.private.ordinary", "actbudget.private.lingering"],
+            "actbudget.private.ordinary")),
+        ("budgetpacket.facade", new ActBudgetPolicyPacket(
+            "budgetpacket.facade",
+            ActSituationKind.Facade,
+            ["actbudget.facade.ordinary"],
+            "actbudget.facade.ordinary")),
+        ("budgetpacket.open", new ActBudgetPolicyPacket(
+            "budgetpacket.open",
+            ActSituationKind.Open,
+            ["actbudget.open.ordinary"],
+            "actbudget.open.ordinary")),
+    ];
+
+    /// <summary>The fixture policy table: every shipped cell and packet, built the way the load builds it.</summary>
+    internal static ActBudgetPolicyTable BudgetPolicyTable() => ActBudgetPolicyTable.From(
+        BudgetPolicies().ToDictionary(pair => pair.Id, pair => pair.Payload, StringComparer.Ordinal),
+        BudgetPolicyPackets().ToDictionary(pair => pair.Id, pair => pair.Payload, StringComparer.Ordinal));
+
+    /// <summary>
+    /// D-379/D-379B: a frame fact for an OPEN fixture scene, exactly the record the opening beat's boundary would have
+    /// written (the Brief cell's one budget and finish behavior, the scene's place). <paramref name="situationKind"/>
+    /// selects the packet whose cell the frame froze.
+    /// </summary>
+    internal static Fact MakeFrameFact(
+        string factId,
+        int sceneNumber,
+        string locationId,
+        ActSituationKind situationKind = ActSituationKind.Brief,
+        int stepIndex = 1,
+        int clockMinute = 100)
+    {
+        var table = BudgetPolicyTable();
+        var frame = EncounterFrameResolver.Resolve(
+            table,
+            situationKind,
+            encounterNumber: sceneNumber,
+            sceneNumber: sceneNumber,
+            openSceneLocationId: locationId,
+            currentLocationId: locationId);
+        return EncounterFrame.ToFact(factId, frame, sceneNumber, StateCommitter.Provenance, clockMinute, stepIndex);
+    }
+
+    /// <summary>
     /// D-169 (2026-12-04): the REAL authored writer-facing band lexicon, loaded from the shipped pack, so a fixture catalog
     /// that needs it (the prompt wiring test) reads the same words the game reads instead of a second hand-kept copy.
     /// </summary>
@@ -164,6 +278,7 @@ internal static class DramaFixtures
             // able to WANT a humiliation beat without any dimension being absent; the beat is still gated on the husband's
             // band, which the fixture husband does not have (0).
             ["disposition.assertiveness"] = 50m,
+            ["drive.pursuit"] = 0m,
             // HUSBAND-DISPOSITION (2026-11-21): the two husband-side readings exist on every fixture agent so that a CEL
             // read of them (the facilitate.* preconditions / intentions, the humiliate.* gates) is total. Zero keeps a
             // fixture husband OUT of both families — a fixture is not a session, and the beats must not appear in tests
@@ -451,32 +566,44 @@ internal static class DramaFixtures
         string? location = null,
         string? relocation = null,
         bool dayEnd = false)
-        => new(
-            id,
-            version,
-            new Storylet(
-                Initiator: new StoryletInitiator(initiatorRole, world ? true : null),
-                Intention: world || initiatorRole is null
-                    ? null
-                    : new StoryletIntention(intentionPredicate, intentionStrength),
-                Roles: roles ?? [],
-                Preconditions: preconditions,
-                Interest: interest,
-                Tags: tags ?? ["agenda:socialize"],
-                Checks: checks ?? [],
-                Effects: effects ?? [],
-                Contract: contract ?? new StoryletContract([], [], "stop when the beat is done", []),
-                Tempo: tempo,
-                Duration: Duration(),
-                Gap: NoGap,
-                IntensityBand: band ?? new IntensityBand(1, 2),
-                Cooldown: cooldown ?? new StoryletCooldown(60, null, new StoryletScope()),
-                Milestones: milestones ?? [],
-                ClosesBasins: closesBasins,
-                Location: location,
-                Relocation: relocation,
-                // STEP 10: the night-closing declaration, absent on every beat that does not declare it.
-                DayEnd: dayEnd ? true : null));
+    {
+        var payload = new Storylet(
+            Initiator: new StoryletInitiator(initiatorRole, world ? true : null),
+            Intention: world || initiatorRole is null
+                ? null
+                : new StoryletIntention(intentionPredicate, intentionStrength),
+            Roles: roles ?? [],
+            Preconditions: preconditions,
+            Interest: interest,
+            Tags: tags ?? ["agenda:socialize"],
+            Checks: checks ?? [],
+            Effects: effects ?? [],
+            Contract: contract ?? new StoryletContract([], [], "stop when the beat is done", []),
+            Tempo: tempo,
+            Duration: Duration(),
+            Gap: NoGap,
+            IntensityBand: band ?? new IntensityBand(1, 2),
+            Cooldown: cooldown ?? new StoryletCooldown(60, null, new StoryletScope()),
+            Milestones: milestones ?? [],
+            ClosesBasins: closesBasins,
+            Location: location,
+            Relocation: relocation,
+            // STEP 10: the night-closing declaration, absent on every beat that does not declare it.
+            DayEnd: dayEnd ? true : null);
+
+        // Synthetic encounter acts need the same required metadata the content pack carries; the fixture's generic
+        // ladder/contact probes are neutral (no exposure requirement), while the exposure-specific tests load real rows.
+        if (ActExposure.IsEncounterAct(payload))
+        {
+            payload = payload with
+            {
+                ExposureTier = ExposureTier.None,
+                PublicContact = PublicContact.Open,
+            };
+        }
+
+        return new(id, version, payload);
+    }
 
     internal static StoryletRole Role(string name, string eligibility = "true", bool renders = true, int order = 0)
         => new(name, eligibility, renders, order);
@@ -598,7 +725,9 @@ internal static class DramaFixtures
         int rung = 2,
         string tempoId = "tempo.steady",
         string sceneLocationId = LivingRoom,
-        IReadOnlyList<string>? arrivedAgentIds = null)
+        IReadOnlyList<string>? arrivedAgentIds = null,
+        string? routeRelocation = null,
+        bool routeApplied = false)
         => new(
             "step-1",
             stepIndex,
@@ -618,7 +747,9 @@ internal static class DramaFixtures
             [],
             rung,
             tempoId,
-            draws ?? []);
+            draws ?? [],
+            RouteRelocation: routeRelocation,
+            RouteApplied: routeApplied);
 
     /// <summary>
     /// The scenario's declared places for the test fixtures (ARCHITECTURE-V2 section 16.1): the living room is the hub,
@@ -627,9 +758,12 @@ internal static class DramaFixtures
     /// </summary>
     internal static IReadOnlyList<LocationDefinition> Locations() =>
     [
-        new LocationDefinition(LivingRoom, "Living room", null, 40m, [Kitchen, Garden], "A long low room with the good sofa at one end."),
-        new LocationDefinition(Kitchen, "Kitchen", null, 15m, [LivingRoom], "Bright, tiled, bottles in ranks on the counter."),
-        new LocationDefinition(Garden, "Garden", null, 80m, [LivingRoom], "Gravel, a lit path, and the cold coming up off the ground."),
+        new LocationDefinition(LivingRoom, "Living room", null, 40m, [Kitchen, Garden], "A long low room with the good sofa at one end.",
+            UndressLimit: "none", Facilities: [], WalkIn: true, Surfaces: ["floor", "seat", "wall"]),
+        new LocationDefinition(Kitchen, "Kitchen", null, 15m, [LivingRoom], "Bright, tiled, bottles in ranks on the counter.",
+            UndressLimit: "none", Facilities: ["water"], WalkIn: true, Surfaces: ["counter", "floor", "wall"]),
+        new LocationDefinition(Garden, "Garden", null, 80m, [LivingRoom], "Gravel, a lit path, and the cold coming up off the ground.",
+            UndressLimit: "full", Facilities: ["lock"], WalkIn: false, Surfaces: ["bench", "floor", "tree", "wall"]),
     ];
 
     /// <summary>The same declaration as the committer's map, which presence validation reads.</summary>

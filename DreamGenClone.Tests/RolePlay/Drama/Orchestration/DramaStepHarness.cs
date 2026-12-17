@@ -199,6 +199,20 @@ internal sealed class DramaStepHarness : IAsyncDisposable
         params string[] responses)
         => CreateCoreAsync(maxRepairs, storylets, [], null, null, responses, null, factTypes, policy);
 
+    /// <summary>
+    /// D-379 S4: an explicit committed head state AND a policy (for example Commitment AcceptWithDeviation on a ladder
+    /// beat whose act-defining clause is missed), so the wrong-act rejection is proven end to end against the same
+    /// persisted state the night reads.
+    /// </summary>
+    internal static Task<DramaStepHarness> CreateWithStateAndPolicyAsync(
+        int maxRepairs,
+        IReadOnlyList<StoryletEntry> storylets,
+        DramaState head,
+        VerifierPolicy policy,
+        IReadOnlyList<FactTypeEntry>? factTypes = null,
+        params string[] responses)
+        => CreateCoreAsync(maxRepairs, storylets, [], null, head, responses, extraFactTypes: factTypes, policy: policy);
+
     private static async Task<DramaStepHarness> CreateCoreAsync(
         int maxRepairs,
         IReadOnlyList<StoryletEntry> storylets,
@@ -352,6 +366,18 @@ internal sealed class DramaStepHarness : IAsyncDisposable
         foreach (var (id, payload) in DramaFixtures.ActSituations())
         {
             catalog.AddPayload(CatalogKinds.ActSituation, id, "Global", payload);
+        }
+
+        // D-379/D-379B: the budget policy's cells and the per-kind packets. The catalog load requires all four
+        // packets, and the opening beat's frame resolver reads the selected cell — no code fallback.
+        foreach (var (id, payload) in DramaFixtures.BudgetPolicies())
+        {
+            catalog.AddPayload(CatalogKinds.ActBudgetPolicy, id, "Global", payload);
+        }
+
+        foreach (var (id, payload) in DramaFixtures.BudgetPolicyPackets())
+        {
+            catalog.AddPayload(CatalogKinds.ActBudgetPolicyPacket, id, "Global", payload);
         }
 
         for (var rung = 1; rung <= 5; rung++)
@@ -517,7 +543,8 @@ internal sealed class DramaStepHarness : IAsyncDisposable
             ModelSeeds: [],
             AutoPlay: new AutoPlay(5),
             SessionDefaults: new SessionDefaults(0m, 1m, 1, 5, GenesisMode.Review),
-            CloseExtraction: closeExtraction, Commitments: CommitmentFixtures.Settings);
+            CloseExtraction: closeExtraction, Commitments: CommitmentFixtures.Settings,
+            ExposureRisk: DramaFixtures.ExposureRisk());
 
     private static VerifierPolicy BuildVerifierPolicy(int maxRepairs)
         => new(

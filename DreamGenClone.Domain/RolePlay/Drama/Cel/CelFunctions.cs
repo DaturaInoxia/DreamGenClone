@@ -1,4 +1,5 @@
 using System.Globalization;
+using DreamGenClone.Domain.RolePlay.Drama.Director;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 
 namespace DreamGenClone.Domain.RolePlay.Drama.Cel;
@@ -212,6 +213,52 @@ public static class CelFunctions
         var present = state.PresentAt(locationA);
         return present.Count == 2 && present.Contains(a, StringComparer.Ordinal) && present.Contains(b, StringComparer.Ordinal);
     }
+
+    /// <summary>
+    /// D-379 S3 (2026-12-15): <c>visible_alone(a, b)</c> — the pair are at the same place and no VISIBLE third party is
+    /// there. A concealed watcher (a husband behind the curtain) is at the place but is not perceived by the pair, so he
+    /// does not break their belief that they are alone: this is the exposure/undress reading of D-317's visible-cast rule
+    /// (the same reading <see cref="Director.ActSituationDerivation.PairAlone"/> gives), and it is the live-occupancy
+    /// half of the exposure gate beside the place's privacy/undress limit. Deliberately separate from the physical
+    /// <see cref="Alone"/>: the room may hold him while the pair still have their window.
+    /// </summary>
+    public static bool VisibleAlone(ICelState state, string a, string b)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentException.ThrowIfNullOrWhiteSpace(a);
+        ArgumentException.ThrowIfNullOrWhiteSpace(b);
+
+        var location = state.LocationOf(a);
+        if (location is null || !string.Equals(state.LocationOf(b), location, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var concealment = ConcealmentState.InForce(state.AllFacts());
+        foreach (var present in state.PresentAt(location))
+        {
+            if (string.Equals(present, a, StringComparison.Ordinal)
+                || string.Equals(present, b, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (!concealment.IsConcealed(present))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Display-owned audience predicate for explicit nudity: the wife and the other man can show themselves to each
+    /// other and to her own husband, but not to any other visible bystander. Deliberately separate from the encounter
+    /// exposure cap and route; a concealed watcher is not a visible audience.
+    /// </summary>
+    public static bool DisplaySafeAudience(ICelState state, string wife, string other)
+        => DisplayAudience.Safe(state, wife, other);
 
     /// <summary>
     /// <c>unobservable(a, b)</c> - the pair are at the same place and NO third party there can perceive either of them.

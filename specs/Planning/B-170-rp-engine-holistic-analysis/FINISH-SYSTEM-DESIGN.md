@@ -2998,3 +2998,45 @@ becomes the reserved continuation when its own preconditions pass. **[code]**
 The finish's visibility predicate is `finish_unobservable(wife, other)`. A **concealed** watcher does not count as a
 visible observer and therefore cannot block his own path's finish. A visible third party still blocks it. This is
 specific to the finish; ordinary `unobservable` for concealment and cover remains untouched. **[code]**
+
+## Watcher POV on the finish and resolve; return only after the resolve (D-376, 2026-12-14)
+
+The terminal finish and its resolve are both encounter material for the concealed watcher. `WatcherPov` recognizes the
+`finish-renderer` tag (the engine writes the terminal `finish` for `finish.him`/`finish.her`) and
+`content:finish-resolve` (which writes `finish-resolved`). `content:finish-return` is excluded: she returns after he
+has gone. This does not change the pair's plan, the finish eligibility, or the resolve/return reservations. **[code]**
+
+The release lifecycle is `finish -> resolve -> finishresolve.return`. `WatcherReturn.Decide` requires `finish-resolved`
+in the current step and a terminal `finish` plus `scene-close` in prior state. The previous D-356 rule fired on the
+finish step's `scene-close`, releasing and moving him before the resolve. In `930219cc` step 14 `finish.him` had no
+watcher POV and wrote `concealed cover:none`; step 15 `finishresolve.facial.feed` had no POV. Under D-376 both carry
+the watcher POV, step 15 releases/moves him, and step 16 `finishresolve.return` finds him where she believes he is.
+**[journal/code]**
+
+Tests: `WatcherPovTests`, `WatcherReturnTests`, and `StateCommitterTests` lifecycle cases; lifecycle **89/0/1** (one
+pre-existing skip). Acceptance is a fresh non-harness session on the republished build.
+
+## The watcher return is rendered, and its memory comes from the finish (D-378, 2026-12-15)
+
+D-376 moved the release from the finish to the resolve so the watcher could see both. `a0ea005b` showed that this
+fixed the POV but not the return: `finishresolve.return` found him already where he was supposed to be, with no
+page for the walk back. It also showed that his actor did not receive the knowledge clauses that were present in
+the plan, because ordinary Scene position prompts suppress shared `MustInclude` (D-179).
+
+The binding lifecycle is now:
+
+`terminal finish -> resolve -> watcher-return rendered -> watcher-returned marker -> finishresolve.return`
+
+- `WatcherReturn.AwaitingReturn` is the single waiting predicate (terminal finish, its scene-close, resolve, still
+  concealed, no marker). `WatcherReturnPending` reserves `conceal.watcher.return`; `FinishReturnPending` is false
+  until the marker commits. The release is `WatcherReturn.Decide` on `watcher-returned`, never on resolve alone.
+- The return storylet uses `believed-place` (the wife's latest `seen`) and moves only the husband. With no sighting
+  there is no destination and no return beat; no teleported alibi is invented.
+- The return's private is actor-owned (`PrivateDirectives`), not shared scene direction. Both the husband's recall
+  and the wife's residue are built from one `FinishMemory`: the terminal finish's place/act and the resolve's how.
+  `finish.him`/`finishresolve.pussy.hold` are no longer the memory; the facts are.
+- The ordinary non-watcher path is unchanged: finish -> resolve -> finishresolve.return.
+
+Tests: rebuilt D-378 core **91/0/1** + extended watcher/finish **107/0/0** (the earlier `113/0/1` was stale
+`--no-build` output); pack `drama-core@1.9.128` (880 entries). Acceptance is a fresh non-harness session.
+**[code/test]**

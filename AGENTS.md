@@ -37,7 +37,7 @@ operator changes it.
 | Diagnosing an issue | the page to find the id, then the item's section in `DRAMA-BACKLOG.md` (or the archived-item index, which names the archive) | the item's evidence (session id, test, file) |
 | Analysing prose | the page for what is already known, then the session | the **session journal/render** — a night can contradict the page, and the night wins |
 | Analysing a night beat by beat (a beat landed, the operator walks a session, or a night's alignment/continuity is in question) | the skill `.agents/skills/drama-night-analysis/SKILL.md` (intake, component flow, the operator's arc, the fix protocol), then the session | the **session journal/render** and the operator's expectation |
-| Implementing a work item | the item's handoff (`D122-ACT-CHAIN-HANDOFF.md`, `D123-ACTS-HANDOFF.md`, or the item section) and the code sites | the spec, not the page |
+| Implementing a work item | the item's handoff (`D122-ACT-CHAIN-HANDOFF.md`, `D123-ACTS-HANDOFF.md`, or the item section), the relevant subsystem section of `ENCOUNTER-ENGINE-REFERENCE.md` (when the work touches the encounter), and the code sites | the spec, not the page |
 | Cast-parity or variety work (D-136*, F-003, D-137, OM wiring, the second other man, funnel audit, divergence tests) | the item's section, then `specs/Planning/B-170-rp-engine-holistic-analysis/CHARACTER-DRIVEN-OUTCOMES-PLAN.md` — read its RULING LOG before anything, the tail of its SESSION LOG (§7) to resume where the last session stopped, and append your log entry in the same pass (not logged = not done) | the plan + the operator's ruling (agents propose options; the operator decides) |
 | Reporting | — | cite the session id / test name / file line — **never the page** |
 
@@ -110,6 +110,8 @@ you catch yourself guessing, say `[inference]` and stop, or verify it and re-sta
 
 | document | role |
 |---|---|
+| `specs/Planning/B-170-rp-engine-holistic-analysis/ENCOUNTER-ENGINE-REFERENCE.md` | **the canonical safe-change reference**: encounter start/identity, effective act budget, ladder, finish, resolve, watcher and non-watcher returns, render/verify/extract/commit pipeline, extension seams, and symptom-to-owner recovery map — read before changing any encounter subsystem |
+| `specs/Planning/B-170-rp-engine-holistic-analysis/ACT-BUDGET-AND-ENCOUNTER-FRAME-DESIGN.md` | **proposed D-379**: the encounter frame and authored budget policy (situation, intent, location/privacy, opportunity, state, continuity, start-rung preference); fixes D-227's Brief 2 → 8 override and one-time private routing |
 | `specs/Planning/B-170-rp-engine-holistic-analysis/DRAMA-BACKLOG.md` | the live item ledger — evidence, sections, statuses, and an index of archived ids; closed and session-history sections live in `DRAMA-BACKLOG-ARCHIVE-2026-Q4.md` |
 | `DECISIONS.md` | the operator's running decision log — read it with the holistic page; append-only |
 | `specs/Planning/B-170-rp-engine-holistic-analysis/NEEDS-A-NIGHT-MATRIX.md` | the 16 items provable only by a night |

@@ -21,6 +21,33 @@ Every principal has: a persona (personality, sexual self, the five stats, desire
 arousal, guilt, thrill, tension), a knowledge (what they know/believe/suspect/conceal), relationships, a wardrobe, and
 intentions. The wife's **willingness** is her state, not a switch.
 
+## The display is for the other man
+
+A display is the wife's seduction of the **other man**; it is not an encounter intimacy act and never enters the
+encounter exposure policy or route. The husband may be absent or nearby. His proximity, perception, knowledge and
+response are separate axes, decided by his own state; he may miss it, explain it away, pretend, thrill, not care, or
+decide to confront or join later. Her risk and thrill read only her **believed** proximity and the husband she knows —
+never his hidden knowledge, private stance or hidden location. Explicit nudity in a display is bounded by the display's
+own visible-audience rule, not by the encounter's exposure cap. The frame's start-rung preference ranks the ladder acts;
+it never suppresses a legal display entry for the agent who has one — the display is the seduction, not a rung.
+
+## Encounter exposure is authored and live
+
+An encounter act's clothing requirement is authored on the act (`exposureTier`/`publicContact`), never inferred at
+runtime from its intensity, ladder code or family. What she will do is her stated willingness and state, bounded by the
+husband she believes is near/far/unknown and the personality she knows — not by secret facts — and by the live place:
+its undress cap, visible occupancy, unlocked walk-in and traffic. Those hard ceilings are never raised by arousal. The
+act's requirement is met where the pair are, or the shared planner offers the one named route to a destination that can
+host it; if no route exists the act is not played. Display remains outside this contract.
+
+## The writer gets wants, not the selector's table
+
+The storylet-level `AgentIntention` list (storylet id + agenda tag + strength) is the selector's internal scoring input.
+The selector and the journal keep the full snapshot; the writer's SELF does not print the storylet catalog. The writer
+gets the character's writable wants — Desires, Fantasies, Attractions, state, limits and the self description. The
+writer does not choose the beat; the manager does. A short "drawn toward" line, if it is ever wanted, must be the top
+intention in plain language, never the storylet-id/agenda/strength table.
+
 ## The warm-up ladder — the heart of the design
 
 A loyal, low-desire wife is **not** ready for penetrative sex. She may allow a grope, a grind, a handjob. **That act

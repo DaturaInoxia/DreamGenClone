@@ -975,6 +975,8 @@ public sealed class RelocationTests
           "preconditions": "present(wife) and present(other)",
           "interest": "10",
           "tags": ["ladder"],
+          "exposureTier": "none",
+          "publicContact": "open",
           "checks": [],
           "effects": [],
           "contract": { "mustInclude": [], "mustNot": [], "stopCondition": "stop", "covertActions": [] },

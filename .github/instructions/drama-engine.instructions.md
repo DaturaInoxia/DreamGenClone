@@ -12,6 +12,25 @@ in `DATA-MODEL.md`; the character and genesis model is
 your task entry (`TASKS-Sx.md`) before editing; S2 work also reads `CONTENT-S2.md` and `EDITORS-S2.md`. These rules
 restate the invariants (I-01..I-19) so every task inherits them.
 
+**Encounter work also reads `specs/Planning/B-170-rp-engine-holistic-analysis/ENCOUNTER-ENGINE-REFERENCE.md`.** It is the
+canonical safe-change reference for the encounter lifecycle (start/identity, kind and effective act budget, ladder,
+finish/resolve/returns, the watcher's rendered return), the render/verify/extract/commit pipeline, the section-by-
+section extension seams, and the symptom-to-owner recovery map. `NIGHT-INVARIANTS.md` is the six-invariant acceptance
+checklist over it. When an encounter subsystem changes, update both pages in the same pass; a change that contradicts
+the reference must fix the code or record the design change, never silently leave the doc stale.
+
+**Budget/placement work also reads `specs/Planning/B-170-rp-engine-holistic-analysis/ACT-BUDGET-AND-ENCOUNTER-FRAME-DESIGN.md`**
+(D-379/D-379B; S1 landed 2026-12-14; S2 landed 2026-12-15 — its implementation record is that document's §13.11). The
+D-227 `OpportunityActBudget(...) ?? situation.ActBudget` line is DELETED: the budget and the finish permission come
+from the frozen `encounter-frame` — the per-kind `BudgetPolicyPacket`'s one persisted selector names one
+`ActBudgetPolicy` matrix cell (one budget, one finish behavior). The private route (S2) is an explicit one-time actor
+action: the frame's route fields are the one trigger source (`ApplyPrivateRouteReservation`, the frame's named route
+producer per kind), a committed route appends the successor `encounter-frame`, and a completed frame never routes
+again. Occupancy is the D-317 visible read (`AffairContext.HusbandVisible`): a concealed watcher is not a visible
+occupant, a visible husband still blocks. The acts carry no relocation (the route is the producers' beat) and the
+undress gate reads the place, never a bare `slipped-away` fact. Do not change the D-226 dynamic-budget semantics to a
+hardcoded 2/4/8 patch; the source is the authored cell and the frame.
+
 ## Hard rules
 
 1. **No fallback.** No literal defaults (`?? <literal>`, ternary defaults, `GetValueOrDefault(<literal>)`), no

@@ -264,7 +264,9 @@ public sealed partial class DramaStepOrchestrator
                     // BOUNDARY-PROSE: same known-sex cast as the primary step path.
                     BoundaryAgents: BoundarySexes.Of(driftState.Agents.Values),
                     // D-315: a movement beat's page may open at the place the arriving agents came from.
-                    DepartureLocationIds: DepartureLocationIds(plan, storylet, driftState)),
+                    DepartureLocationIds: DepartureLocationIds(plan, storylet, driftState),
+                    // D-379 S4: the same act-defining classification as the primary step path.
+                    ActDefiningClauses: ActDefiningClauses.Of(storylet.Payload, plan.Positions)),
                 cancellationToken);
 
             journal.Attempts.AddRange(outcome.Attempts);
@@ -454,6 +456,12 @@ public sealed partial class DramaStepOrchestrator
                 storylet,
                 plan.RoleBindings,
                 plan.Checks);
+        var displayWitnessEffects = new List<string>();
+        if (plan.DisplayWitness is { } displayWitness)
+        {
+            displayWitnessEffects.AddRange(displayWitness.Effects);
+        }
+
         var commit = StateCommitter.Commit(
             new CommitInput(
                 driftState,
@@ -472,7 +480,7 @@ public sealed partial class DramaStepOrchestrator
                 factIds,
                 withheldOutcomes,
                 catalog.Setup.SceneSatiety,
-                threadEffects,
+                [.. threadEffects, .. displayWitnessEffects],
                 // THE PARTY AS CONCURRENT ARENAS: the retried step re-commits the SAME clock, so the same arenas are live
                 // (`LiveAt` is a pure read of the plan's own clock) and the room pass reaches the same decision.
                 ArenaSchedule.LiveAt(

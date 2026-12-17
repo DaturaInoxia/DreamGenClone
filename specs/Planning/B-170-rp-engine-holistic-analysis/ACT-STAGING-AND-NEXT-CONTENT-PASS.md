@@ -103,6 +103,18 @@ visible in the beat rather than defaulted away. Closing it means deciding whethe
 non-penetrative families by the undress limit — a one-line rule with content consequences (an outdoor bare grind would
 become illegal). Operator call.
 
+**D-413 (2026-12-16) — an inside finish keeps the open act's staging.** Session `beb2e274` steps 10-11: the `legs-up`
+act staged "on her back, him over her or beside her"; the `finish.him` beat opened in the lap position with no
+repositioning. The finish contract had no position and `StepPlan` did not record the chosen one. Act plans now carry
+`StagingPosition` (`ContractSet.Staging`), and for a `finish-renderer` whose landing is in
+`FrameBands.InsideFinishLocations` (`Creampie`, `Inside Her`) `DramaStepOrchestrator.OpenActStagingHint` reads the open
+act's plan at its `act-in-progress` start step — the stored position, or the old plan's `Staged:` clause for a live
+retry — and `ContractBuilder` prints a concrete `Staged:` + "Stay in that staging through the finish" clause. A
+landing off her body may still reposition and the finish writer stages that move. Tests:
+`FinishContractDirectnessTests.AnInsideFinish_InheritsTheOpenActsStaging_AndAnOffBodyFinishDoesNot` and
+`FinishStagingInheritanceTests` (field, old-plan fallback, no-plan null). Position memory is the half of D-411 now
+landed; the `pounding` positionless-act rule stays open. `[code/test/session beb2e274]`
+
 **Also landed with it (D-160), the family hygiene that must not resurface in the pass:**
 - `act.grind.her` is now a real grind at `4c` (she grinds on his cock to her own finish) and `4c` is classified
   **grinding**, so the grinding finishes end it and it no longer duplicates `act.manual.her`.
@@ -232,3 +244,17 @@ register/order ("on her back beneath him"); the writer followed the act and the 
 attempts. `ActStaging.Select` now reads `Storylet.Mechanics.Body`; "over him" stages the top positions (`Cowgirl` first)
 before the register fallback. The same act's body said "naked" while its code (`4c`) is the `bare` exposure; it now says
 the dress is up and the underwear pulled aside, so the act text, the staging and the wardrobe minimum agree.
+
+## D-380 follow-up (2026-12-14, session b1ed44a5 step 13)
+
+The body-words clause (`Name what is touching what, in the body's own words: …`) is the act's own contact, derived by
+`ActStaging.ContactNaming` from the act's intimacy code (D-285). The warm-up 2x family now has its own words: `2a`
+bare-skin → "his hands, her bare skin"; `2b` undress → "her hand, his cock, her breasts, her bare skin"; `2d` breast →
+"his hands and his mouth, her breasts". The undress's special early-return `StagingChoice` must carry `ContactNaming(code)`
+(it previously omitted it and fell to the generic "his cock, her pussy, the hand, the mouth", which names organs the
+undress mechanics never put on the page). The bare-skin/breast acts publish no staging/naming clause at all
+(`ActStaging.Select` returns null); their switch entries are family completeness. Tests:
+`ActStagingTests.TheBodyWords_NameTheActsOwnContact_NotAGenericOrganList`.
+
+The location check's companion fix (D-380 A) is in `ENCOUNTER-ENGINE-REFERENCE.md` §8.3: a background/modifier place
+("the deck light", "the party in the living room") is not the page's opening place.

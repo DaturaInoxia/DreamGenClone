@@ -67,6 +67,19 @@ public sealed class WatcherTrailTests
     }
 
     [Fact]
+    public void ASlippedAwayPair_WithAnOpenAct_StillGetsTheTrail()
+    {
+        // D-397 (session f093d9bb steps 12-13): the pair slipped away while an act was open. The trail was eligible,
+        // but D-363/D-365's open-act ownership ran before the one-shot catch-up and zeroed it; the trail did not fire
+        // until after the second encounter. The specific post-slip catch-up must run before the open-act ownership.
+        var outcome = Select(trailPending: true, openAct: true);
+
+        var trail = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == Trail);
+        Assert.True(trail.Eligible, string.Join(",", trail.Failed));
+        Assert.Equal(Trail, outcome.Result?.Storylet.Id);
+    }
+
+    [Fact]
     public void WithoutThePendingFlag_TheTrailTakesNoBeat()
     {
         // The reservation is one-shot and cue-driven: with no slip on the previous step the catch-up is an ordinary
@@ -78,7 +91,7 @@ public sealed class WatcherTrailTests
         Assert.NotEqual(Trail, outcome.Result?.Storylet.Id);
     }
 
-    private static SelectionOutcome Select(bool trailPending)
+    private static SelectionOutcome Select(bool trailPending, bool openAct = false)
     {
         var agents = new List<AgentRuntime>
         {
@@ -137,9 +150,10 @@ public sealed class WatcherTrailTests
             0,
             0,
             DramaFixtures.Locations(),
-            Scene: new SceneSelectionContext(IsOpen: false, PairTogether: false, GapActive: false)
+            Scene: new SceneSelectionContext(IsOpen: openAct, PairTogether: openAct, GapActive: false)
             {
                 Phase = EncounterPhase.None,
+                OpenActCode = openAct ? "1g" : null,
             },
             WatcherTrailPending: trailPending));
     }

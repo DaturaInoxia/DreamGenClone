@@ -6,9 +6,11 @@ using DreamGenClone.Tests.Architecture;
 namespace DreamGenClone.Tests.RolePlay.Drama.Content;
 
 /// <summary>
-/// The display acts (2026-11-21): Exhibitionism's focus beats and the <c>displayed</c> fact. Each act is a VISUAL display
-/// aimed at the other man, hidden from the husband by the Private channel and the cover precondition; deniability climbs
-/// through committed facts (plain -> deniable -> unmistakable), never through a phase. Nothing here touches him.
+/// The display acts (Slice 1, 2026-12-15): Exhibitionism's focus beats and the <c>displayed</c> fact. Each act is a
+/// VISUAL display aimed at the OTHER MAN; the husband is optional on sixteen rows and required only by the three
+/// knowledge rows. The display no longer encodes universal blindness or a storylet <c>watched</c> effect: the display
+/// witness seam owns his perception/response. Deniability climbs through committed facts (plain -> deniable ->
+/// unmistakable), never through a phase.
 /// </summary>
 public sealed class DisplayContentTests
 {
@@ -46,8 +48,37 @@ public sealed class DisplayContentTests
             var payload = storylets[act];
             Assert.Contains("theme:exhibitionism", payload.Tags);
             Assert.Contains("content:display", payload.Tags);
+            Assert.Contains("display:witness", payload.Tags);
             Assert.Equal("wife", payload.Initiator.Role);
             Assert.DoesNotContain("content:theme", payload.Tags);
+            Assert.Empty(payload.Checks);
+        }
+    }
+
+    [Fact]
+    public void OnlyTheThreeKnowledgeRowsBindTheHusband_TheOtherSixteenAreLegalWithoutHim()
+    {
+        var knowledge = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "display.unaware",
+            "display.pretends",
+            "display.knows-she-does-not",
+        };
+
+        foreach (var act in Acts)
+        {
+            var payload = Storylets()[act];
+            var hasHusband = payload.Roles.Any(role => role.Name == "husband");
+            if (knowledge.Contains(act))
+            {
+                Assert.True(hasHusband, act + " must bind the husband for its knowledge premise");
+                Assert.Contains("present(husband)", payload.Preconditions, StringComparison.Ordinal);
+            }
+            else
+            {
+                Assert.False(hasHusband, act + " must work without the husband");
+                Assert.DoesNotContain("present(husband)", payload.Preconditions, StringComparison.Ordinal);
+            }
         }
     }
 
@@ -125,37 +156,37 @@ public sealed class DisplayContentTests
     }
 
     [Fact]
-    public void TheThreeKnowledgeVariants_AreExpressibleAndOnlyTheSeeingOnesWriteWatched()
+    public void TheThreeKnowledgeVariants_AreExpressibleWithoutTheOldWatchedChannel()
     {
         var storylets = Storylets();
 
-        // (i) unaware: his attention is elsewhere and the Private displayed fact never reaches him.
+        // (i) unaware: his attention is elsewhere; the witness seam owns his miss, not a storylet watched effect.
         var unaware = storylets["display.unaware"];
         Assert.Contains("agent(husband).disposition.attentiveness <= 39", unaware.Preconditions, StringComparison.Ordinal);
+        Assert.Contains("display:knowledge-unaware", unaware.Tags);
         Assert.DoesNotContain(unaware.Effects, effect => effect.Contains("fact('watched'", StringComparison.Ordinal));
         Assert.Contains(unaware.Contract.MustNot, clause => clause.Contains("the husband seeing the display", StringComparison.Ordinal));
 
-        // (ii) pretends: hinges on the existing hides-knows fact and writes watched (he sees, she does not know he saw).
+        // (ii) pretends: hinges on hides-knows or an attentive husband; the witness seam writes hides-knows on a
+        // pretence response, not a storylet watched/covert effect.
         var pretends = storylets["display.pretends"];
         Assert.Contains("exists(fact('hides-knows', {a: husband, b: wife}))", pretends.Preconditions, StringComparison.Ordinal);
-        Assert.Contains(pretends.Effects, effect => effect.Contains(
-            "fact('watched', {a: husband, b: wife}, channel: 'Covert')", StringComparison.Ordinal));
+        Assert.Contains("display:knowledge-pretends", pretends.Tags);
+        Assert.DoesNotContain(pretends.Effects, effect => effect.Contains("fact('watched'", StringComparison.Ordinal));
         Assert.Contains(pretends.Contract.MustNot, clause => clause.Contains("giving any sign", StringComparison.Ordinal));
-        Assert.Contains(pretends.Contract.CovertActions, action => action.ActorRole == "husband");
+        Assert.Empty(pretends.Contract.CovertActions);
 
-        // (iii) knows-she-does-not: hinges on the coupling fact, writes watched, and the prose must not tell her.
+        // (iii) knows-she-does-not: hinges on the coupling fact, and the prose must not tell her.
         var coupling = storylets["display.knows-she-does-not"];
         Assert.Contains(
             "exists(fact('knows-she-does-not', {a: husband, b: wife}))",
             coupling.Preconditions,
             StringComparison.Ordinal);
-        Assert.Contains(coupling.Effects, effect => effect.Contains(
-            "fact('watched', {a: husband, b: wife}, channel: 'Covert')", StringComparison.Ordinal));
+        Assert.Contains("display:knowledge-knows-she-does-not", coupling.Tags);
+        Assert.DoesNotContain(coupling.Effects, effect => effect.Contains("fact('watched'", StringComparison.Ordinal));
         Assert.Contains(coupling.Contract.MustNot, clause => clause.Contains("tells her he is watching", StringComparison.Ordinal));
-        Assert.Contains(coupling.Contract.CovertActions, action => action.ActorRole == "husband");
-
-        // The Covert channel + the husband covert action is exactly "he saw unseen": the wife is not a perceiver.
         Assert.Contains(coupling.Contract.MustNot, clause => clause.Contains("her behaving as though she knows", StringComparison.Ordinal));
+        Assert.Empty(coupling.Contract.CovertActions);
     }
 
     [Fact]
@@ -170,11 +201,10 @@ public sealed class DisplayContentTests
             Assert.Contains("agent(wife).disposition.exhibitionism", payload.Interest, StringComparison.Ordinal);
             Assert.Contains("agent(other).affect.arousal", payload.Interest, StringComparison.Ordinal);
             Assert.Contains("dyad(wife, other).concealment", payload.Interest, StringComparison.Ordinal);
-            // D-115: the nine carry the sightline (he cannot see it), the three knowledge variants keep him present.
-            Assert.True(
-                payload.Preconditions.Contains("(not sees(husband, wife) or hidden(wife))", StringComparison.Ordinal)
-                || payload.Preconditions.Contains("present(husband)", StringComparison.Ordinal),
-                $"{act}: no sightline clause");
+            // THE DISPLAY IS THE WIFE'S SEDUCTION OF THE OTHER MAN. The manifest now marks every row for the witness
+            // seam; no row keeps the old husband-blindness sightline. Only the three knowledge rows require him.
+            Assert.Contains("display:witness", payload.Tags);
+            Assert.DoesNotContain("(not sees(husband, wife) or hidden(wife))", payload.Preconditions, StringComparison.Ordinal);
         }
     }
 
@@ -302,6 +332,14 @@ public sealed class DisplayContentTests
         Assert.Contains("nothing under the skirt", clause, StringComparison.Ordinal);
         Assert.Contains("knows it is on purpose", clause, StringComparison.Ordinal);
         Assert.Contains("no accident", clause, StringComparison.Ordinal);
+
+        // DISPLAY-ONLY audience safety: the explicit row is refused in front of any visible third party other than the
+        // husband, and it never enters the encounter exposure policy.
+        var payload = Storylets()["display.upskirt.showpussy"];
+        Assert.Contains("display:explicit-nudity", payload.Tags);
+        Assert.Contains("display_safe_audience(wife, other)", payload.Preconditions, StringComparison.Ordinal);
+        Assert.DoesNotContain("exposureTier", payload.Preconditions, StringComparison.Ordinal);
+        Assert.DoesNotContain("publicContact", payload.Preconditions, StringComparison.Ordinal);
     }
 
     /// <summary>

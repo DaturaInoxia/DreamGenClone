@@ -49,26 +49,31 @@ public sealed class ActCycleTests
     }
 
     [Fact]
-    public void APublicPlace_AllowsTheActsOnlyInsideAWindow()
+    public void APrivateAct_NeedsTheWindow_TheRouteIsNotTheActsAnyMore()
     {
-        // D-123 RELOCATION MODEL (2026-11-28, operator ruling): a public place no longer gates the act in its PRECONDITION. The act
-        // declares `relocation: private-if-needed` + `exclusivePair`, so the beat MOVES the pair somewhere private and the act is
-        // legal there by construction. The old hybrid clause (privacy OR a slip-away window) is gone, so the window is no longer what
-        // permits the act - it permits the beat, the relocation makes the place.
-        Assert.Contains("act.manual.him", Eligible(boundary: 6.86m, conscience: 67.55m, arousal: 58m, privacy: 20m, window: false));
+        // D-379 S3 (2026-12-15): the exposed act no longer carries `relocation: private-if-needed` and a bare
+        // `slipped-away` fact is no longer a window. The act is judged WHERE THE PAIR ARE: in a public room with a
+        // visible third party, no cover and no private privacy the window arm fails; a dyad cover (or the place's own
+        // privacy, or being visibly alone) is the window that makes it legal — the route (the producers' beat) is what
+        // moves the pair to a place that can host it.
+        Assert.DoesNotContain("act.manual.him", Eligible(boundary: 6.86m, conscience: 67.55m, arousal: 58m, privacy: 20m, window: false));
         Assert.Contains("act.manual.him", Eligible(boundary: 6.86m, conscience: 67.55m, arousal: 58m, privacy: 20m, window: true));
 
-        // And the mechanism is on the storylet itself: no privacy term in the precondition, the relocation declared, the pair exclusive.
+        // And the mechanism is on the storylet itself: the window arm is the precondition's own place gate, it reads
+        // the place/cover/visible-alone state (never a slip fact), and the act declares no relocation.
         var handjob = Payload("act.manual.him");
-        Assert.DoesNotContain("privacy", handjob.Preconditions, StringComparison.Ordinal);
-        Assert.Equal(StoryletRelocations.PrivateIfNeeded, handjob.Relocation);
-        Assert.True(handjob.ExclusivePair);    }
+        Assert.Contains("location(wife).privacy", handjob.Preconditions, StringComparison.Ordinal);
+        Assert.Contains("visible_alone(wife, other)", handjob.Preconditions, StringComparison.Ordinal);
+        Assert.DoesNotContain("slipped-away", handjob.Preconditions, StringComparison.Ordinal);
+        Assert.Null(handjob.Relocation);
+        Assert.True(handjob.ExclusivePair);
+    }
 
     [Fact]
     public void TheNymphoCast_CanBeDrawnIntoAHandjobOrBlowjobWithNoPreamble()
     {
         // Her real genesis: boundary 6.86, conscience 67.55 -> the average 0.372, so the gate scales DOWN by 0.87.
-        // arousal 58 clears manual (39.2) and oral (48.0) as soon as she is out of sight - here, one beat after slipping away.
+        // arousal 58 clears manual (39.2) and oral (48.0) as soon as she is under a cover / out of sight.
         var firstBeat = Eligible(boundary: 6.86m, conscience: 67.55m, arousal: 58m, privacy: 20m, window: true);
 
         Assert.Contains("act.manual.him", firstBeat);
@@ -117,8 +122,9 @@ public sealed class ActCycleTests
         var facts = new List<Fact>();
         if (window)
         {
-            // A slip-away one beat ago: the hybrid's cover arm. The privacy of the place is then irrelevant.
-            facts.Add(DramaFixtures.MakeFact("w1", "slipped-away", 55, ("a", Wife), ("b", Other), ("how", "out the back door")));
+            // D-379 S3: the window is the pair's own cover (or the place's privacy, or being visibly alone), never a
+            // bare slipped-away fact.
+            facts.Add(DramaFixtures.MakeFact("w1", "cover", 55, ("a", Wife), ("b", Other), ("kind", "table")));
         }
 
         var state = DramaFixtures.State(
@@ -126,6 +132,8 @@ public sealed class ActCycleTests
             [
                 DramaFixtures.Agent(Wife, "wife", arousal: arousal),
                 DramaFixtures.Agent(Other, "other", arousal: 50m),
+                // A visible third party in the room: the low-privacy room is not "visibly alone" for the pair.
+                DramaFixtures.Agent("ken", "husband", location: DramaFixtures.LivingRoom),
             ],
             facts: facts,
             clockMinute: 60);

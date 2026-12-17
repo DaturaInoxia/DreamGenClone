@@ -198,6 +198,19 @@ public sealed class DramaVerifierClientTests
     }
 
     [Fact]
+    public void ThePrompt_RequiresARewindToBeReportedAgainstTheContinueClause()
+    {
+        // D-415 (session 266e83dd step 10): the verifier had previousPage but no rule to compare the new opening with the
+        // previous page. A replay of the previous page's opening shipped as a committed scene. The rule must use the
+        // existing Continue: prefix, which the parser promotes to Continuity (D-307).
+        Assert.Contains("REWIND", VerifierPromptTemplate.SystemPrompt, StringComparison.Ordinal);
+        Assert.Contains("previousPage", VerifierPromptTemplate.SystemPrompt, StringComparison.Ordinal);
+        Assert.Contains("previous page's opening", VerifierPromptTemplate.SystemPrompt, StringComparison.Ordinal);
+        Assert.Contains("Continue:", VerifierPromptTemplate.SystemPrompt, StringComparison.Ordinal);
+        Assert.Contains("mustIncludeMissing", VerifierPromptTemplate.SystemPrompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void TheRequestCarriesThePreviousPageAndThePlacement()
     {
         // D-307 (2026-12-11): the verifier's prompt can judge a rewind and a place drift because it sees the previous

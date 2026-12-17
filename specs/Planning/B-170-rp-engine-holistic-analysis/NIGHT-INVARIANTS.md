@@ -15,10 +15,12 @@ The night's acceptance shape is:
 
 The two variants share one lifecycle. **The non-watcher path** is: the pair slip to a private place, play the budgeted
 acts, reach HIS terminal finish, play resolve/cleanup, and return to the ordinary surface. **The watcher path** adds:
-the husband goes to a separate hidden vantage first; every act also has his concealed POV and private reaction; his
-`scene-close`-triggered return happens before the wife's return to him. His watching never spends an act. If no sighting
-of him survives, he is not moved and is not released — an explicit skip, never a guess. `[spec: operator's 2026-12-13
-acceptance definition]`
+the husband goes to a separate hidden vantage first; every act also has his concealed POV and private reaction; he
+watches the terminal finish and resolve; then a **rendered** `conceal.watcher.return` takes him back to the place his
+wife believes he is, before her return. His watching never spends an act, and the release is only the
+`watcher-returned` marker written by that rendered beat (D-378, superseding D-376). If no sighting of him survives,
+he is not moved and is not released — an explicit skip, never a guess. `[spec: operator's 2026-12-13 acceptance
+definition; code: `WatcherReturn`, `StoryletSelector`]
 
 Each invariant below is a **state/eligibility rule**, not a script. The manager's pick remains the law; the ladder owns the
 open encounter; no lower layer may refuse the pick except a genuine boundary/limit/consent.
@@ -41,9 +43,9 @@ A row may be `wired + targeted-tested` while its night acceptance is still owed.
 | 1 | The scene kind is derived per beat from journal facts; the physical return ends the slip. | `ActSituationDerivation` | `D142ActSituationTests` | The same night can be `brief`, `private`, `facade`, or `open`; a return does not leave every later scene `brief`. | wired + targeted-tested; kind acceptance exercised in `368f2886`; full composition night owed |
 | 2 | While an act is open AND an eligible real ladder act exists, that act owns the beat: it is drawable, and every non-ladder/non-finish candidate is either excluded or held at zero salience (watcher family visible but not drawable). When `FinishPending` is false a finish is also held at zero salience; the budget's promoted finish is the one finish beat. The manager sees only drawable (`Eligible && Salience > 0`) candidates. Non-act beats do not spend the budget. If no ladder act/finish is available, the open encounter must still not fall through to world/social beats: only a designed watcher transition or D-284's route-out is legal; otherwise selection fails `DRAMA-SEL-002`. | `StoryletSelector.ApplyLadderOwnsTheOpenAct` (D-363/D-364); `StoryletSelector.EnforceOpenEncounterHasAction` (D-372); `AgentDirector.Decide` (drawable candidates only); `DramaStepOrchestrator.ActsLandedInKind` (D-245/D-299) | `EscalationIsNeverExcludedTests`; `EncounterRouteTests`; `PostCrossingFactsTests`; `WatcherFollowReservationTests.AnEligibleLadderAct_OwnsTheBeat_AndTheFollowDoesNotReplaceIt`; `AgentDirectorTests.ASuppressedWatcherCatchUp_IsNotAManagerCandidate_WhileTheActIsOpen`; `SceneActBudgetTests` | A frame/display/world/watcher-catch-up beat cannot replace a budgeted act; a non-act sharing the scene does not spend two act units; there is never a no-act/world-beat fallback inside the open encounter. | wired + targeted-tested; night `6064da8e` motivated the D-364 ordering, `a83efe65` motivated D-372, post-fix acceptance owed |
 | 3 | A landed act writes `act-in-progress`; a finish/escalation/close supersedes it; the contract suppresses the "one act" contradiction and carries continuity. | `ActContinuity`; `ContractBuilder` (D-142) | `D142ActSituationTests`; `D142ActRecordIntegrationTests` | The next beat continues/escalates the same physical act; no second act starts inside it. | wired; unit covered, real-pack integration has a known fixture blocker (below) |
-| 4 | The act budget promotes/reserves the first eligible matching finish; it never makes an ineligible finish eligible. | `StoryletSelector.ApplyFinishReservation`; `FinishPending` derivation in `DramaStepOrchestrator.SceneBudget` | `FinishReservationTests`; `D142EligibilityAuditTests` | With `finishAllowed`, budget spent, and no HIS finish for the scene, the beat is reserved; a HER in-act finish is not HIS terminal finish. | wired + targeted-tested; night per kind owed |
+| 4 | The act budget promotes/reserves the first eligible matching finish; it never makes an ineligible finish eligible. The open-act ownership pass must preserve that promoted finish's positive salience **before** its general ladder-beat suppression, so `ApplyFinishReservation` and `ApplyFinishAtBudget` can see it. | `StoryletSelector.ApplyLadderOwnsTheOpenAct` (finish-first ordering, D-382); `ApplyFinishReservation`; `FinishPending` derivation in `DramaStepOrchestrator.SceneBudget` | `FinishReservationTests`; `D142EligibilityAuditTests`; `D142ActSituationTests.OpenAct_AfterBudgetSpent_ThePromotedFinishOwnsTheBeat` | With `finishAllowed`, budget spent, and no HIS finish for the scene, the beat is reserved; a HER in-act finish is not HIS terminal finish. A promoted finish is not zeroed by the open-act pass (`c4d1f1fe` step 10). | wiring fix landed 2026-12-15; targeted proof + night per kind owed |
 | 5 | After the finish, resolve precedes return; the return follows the resolved residue, not the party. | `StoryletSelector.ApplyFinishResolveReservation`, `ApplyFinishReturnReservation`; `SceneSelectionContext.FinishUnresolved` / `FinishReturnPending` | `NonTerminalFinishTests`; `FinishSystemS1Tests`; `SceneThreadTests.AFinishResolveBeat_SurvivesALiveEscalationThread_AndIsReserved` | The beat after his finish is the cleanup/resolve; the next is the return; a HER in-act finish does not end the encounter. | wired; targeted coverage exists but a single composed cross-stage assertion is still owed |
-| 6 | A concealed watcher is released only at the encounter's `scene-close`, and only to the latest place the wife saw him. No sighting means no invented destination and no release. | `Journal.WatcherReturn`; `StateCommitter` stage after the watcher pass (D-322/D-356) | `WatcherReturnTests`; `WatcherPovContractTests` returning knowledge | Watch → HER in-act finish → still concealed; his finish/scene-close → released/moved; the return is his knowing performance while she does not know. | wired + targeted-tested; night acceptance owed |
+| 6 | A concealed watcher watches the finish and resolve, then **renders the walk back** before the wife's return; only the `watcher-returned` marker releases him, and only to the latest place the wife saw him. No sighting means no destination and no return beat. | `Journal.WatcherReturn` (`AwaitingReturn`/marker-only `Decide`); `SceneSelectionContext.WatcherReturnPending`; `StateCommitter` stage 6a-prelude (D-322/D-378) | `WatcherReturnTests`; `ReturnSettleTests`; `StateCommitterTests`; `WatcherPovContractTests`; `DramaPromptBuilderTests` | Watch → HER in-act finish → still concealed; finish + resolve POV → `conceal.watcher.return` → `finishresolve.return`; both return privates know the same finish/residue; she never learns he watched. | wired + targeted-tested; night acceptance owed |
 
 ## 1. The scene kind and the slip
 
@@ -189,12 +191,32 @@ the current vantage-specific instruction survives every attempt. The ordinary po
 `AWatcherCovert_UnderItsFloor_IsAStyleDeviation` (the floor never licenses close-up detail).
 `[code/journal/test]`
 
-**The active budget source (D-226).** `SceneBudget` uses
-`OpportunityActBudget(...) ?? situation.ActBudget`. The active budget is the opportunity window's authored mapping:
-Brief=2, Some=4, Long=8, Open=8; the `ActSituation` row is used only when no place/environment/dyad window resolves.
-Session `020dc906` had `den=long`, party environment=`long`, dyad opportunity=50 -> Long, so the top-level
-`brief.actBudget=8` was correct; `brief.situation.actBudget=2` was the fallback row, not the active budget, and no
-fallback was executing. `[code/journal]`
+**The active budget source (D-379/D-379B, 2026-12-14 — supersedes the D-226 window reading).** `SceneBudget` reads
+the open encounter's budget and finish permission from the FROZEN `EncounterFrame` — the per-kind `BudgetPolicyPacket`'s
+one persisted selector names one `ActBudgetPolicy` matrix cell, and the opening beat's boundary writes it as the
+sibling `encounter-frame` fact (canonical string/numeric args, booleans 0/1; latest frame wins). The D-227
+`OpportunityActBudget(...) ?? situation.ActBudget` line is deleted: opportunity never overrides the situation, and the
+long-place Brief stays 2. The kind in force for act legality, contracts and `ActsLandedInKind` remains the LIVE
+per-beat derivation (design §2B.3). A session with no packet, selector or cell fails `DRAMA-CFG-002`; an open
+encounter with no frame fact fails `DRAMA-CFG-003` — no budget default exists. Tests:
+`SceneActBudgetTests.AWorldBeat_UsesTheOpenEncountersBudget_NotItsOwnLocation` (now Brief 2),
+`ALiveKindChange_DoesNotRewriteTheFramesBudgetOrRoute`, `AnOpenEncounterWithoutAFrame_FailsFastWithCfg003`,
+`ActBudgetPolicyTableTests`, `EncounterFrameTests`, `SceneBoundaryTests.ThePendingFrame_IsWrittenBesideTheSceneOpen_WithTheBoundarySceneNumber`.
+`[code/test]`
+
+**The private route is a selected beat, once (D-379 S2, 2026-12-15).** The open frame's route fields are the one
+trigger source (`SceneSelectionContext.Frame`): `ApplyPrivateRouteReservation` reserves the frame's named route
+producer (Brief → the `brief.slip-away` family, Private → `world.commit.a-private-room`) only when the frame's
+policy or a stuck ladder requires it, ordered after the finish/return/watcher reservations and before D-284; a
+committed route appends the successor `encounter-frame` (`RouteDestinationId`/`CurrentLocationId`/`RouteCompletedAtStep`,
+every policy field copied) and a completed frame never routes again (`route:completed`), except D-284's terminal
+cannot-finish case. A failed or suppressed route leaves the frame unchanged; a retry runs fresh. Occupancy is the
+D-317 visible read (`AffairContext.HusbandVisible`): a concealed husband is not an occupant, a visible one still
+blocks, all-visible-occupied answers `presence:scene` by name. The acts carry no relocation (the route is the
+producers' beat) and the undress gate reads the place, never a bare `slipped-away` fact. Pack `drama-core@1.9.130`.
+Tests: `PrivateRouteTests` (8), `PrivateRouteFrameTests` (4), `OccupancyTests` (8),
+`PrivateRouteContentTests` (8), `ActRelocationTests`, `Phase3FinalBatchTests.
+EveryActRegisterVariant_SharesItsBasesGateTagsAndEffects`. `[code/test]`
 
 **Tests.**
 
@@ -309,18 +331,21 @@ the party does not resume in between. **Status:** wired + unit covered; composed
 
 ## 6. The watcher returns at the end, to where she believes he is
 
-**Invariant.** `WatcherReturn.Decide` requires, in order:
+**Invariant.** D-378 supersedes the D-376 release-at-resolve trigger. The rendered watcher-return beat is the only
+release path:
 
-1. a `scene-close` in this step's new facts (D-356) — a HER in-act `finish` is not the encounter end;
-2. the husband still concealed after those facts;
-3. the wife's newest `seen` fact for him, from which the return place is read (D-322). `[code]`
+1. `WatcherReturn.AwaitingReturn` requires a terminal `finish`, its same-step `scene-close`, a later
+   `finish-resolved`, continued concealment, and no `watcher-returned` marker — a HER in-act `finish` is not the
+   encounter end;
+2. `SceneSelectionContext.WatcherReturnPending` makes `conceal.watcher.return` own the beat and holds
+   `FinishReturnPending` false, so `finishresolve.return` cannot fire early;
+3. the rendered beat uses `believed-place` (the wife's newest `seen`), moves only the husband, and writes
+   `watcher-returned {a: husband}`; `WatcherReturn.Decide` releases only on that marker. No sighting means no
+   destination and no return beat; nothing is invented. `[code]`
 
-If no sighting survives, the plan has **no place and no release** and the caller journals `watcher-return-skipped`; it never
-invents a destination. If a place is found, the release is `concealed {agent, cover: none}` (Private) and the move is to
-that place, applied after the watcher's response so the response was decided while concealed. The return runs in the
-**Stage 6a prelude**, after `SceneBoundary.Apply` has written `scene-close`; the earlier 2d-bis placement ran before the
-boundary and could never see the close it requires. The release's post-crossing location reading uses the pre-return
-map, so the husband's alibi move is not misread as separation. `[code: StateCommitter]`
+The release is `concealed {agent, cover: none}` (Private). The plan's own movement has already staged the walk in the
+same commit, so the commit does not add a second move. The release's post-crossing location reading uses the
+pre-return map, so the husband's alibi move is not misread as separation. `[code: StateCommitter]`
 
 The return prose is not the no-watcher prose: D-322's `HusbandKnowsReturnClause` on the husband's return position states
 that he knows what he watched and performs the ordinary surface; the prohibition keeps her from knowing he knows.
@@ -328,14 +353,20 @@ The watched-act memory (`WatchedActsFor`, D-325) gives him the same history on l
 
 **Tests.**
 
-- `WatcherReturnTests.AFinishWithAConcealedWatcher_ReleasesHimAndMovesHimToTheSeenPlace`.
-- `WatcherReturnTests.AnInActFinish_WithoutASceneClose_DoesNotReturn`.
+- `WatcherReturnTests.TheFinishStep_DoesNotReleaseTheWatcher_BeforeTheResolve`.
+- `WatcherReturnTests.TheResolveStep_DoesNotReleaseHim_UntilTheRenderedReturn` and
+  `TheRenderedWatcherReturn_ReleasesHimAndMovesHimToTheSeenPlace`.
+- `WatcherReturnTests.AnInActFinish_WithoutATerminalFinishOrResolve_DoesNotReturn`.
+- `StateCommitterTests.TheFinishStep_WritesTheClose_ButKeepsTheWatcherConcealedForTheResolve` and
+  `TheResolveStep_WaitsForTheRenderedWatcherReturn`; `ReturnSettleTests` for the pending order.
 - `WatcherReturnTests.WithoutASightingTheEngineDoesNotInventAPlace`.
 - `WatcherReturnTests.AWatcherWhoIsNotConcealed_HasNothingToReturnFrom`.
 - `WatcherPovContractTests` for the knowing-return and watched-act clauses on his position only.
 
-**Night claim.** Her in-act finish leaves him in the dark; `scene-close` sends him back to her believed place before the
-return beat; she never learns he was there. **Status:** targeted-tested; real night owed.
+**Night claim.** Her in-act finish leaves him in the dark; he watches the terminal finish and the resolve; a rendered
+watcher-return beat takes him back to her believed place; then `finishresolve.return` plays with both privates aware.
+She never learns he was there. **Status:**
+targeted-tested; real night owed.
 
 ## Cross-cutting acceptance checklist
 
@@ -344,7 +375,9 @@ return beat; she never learns he was there. **Status:** targeted-tested; real ni
 - [ ] no one-act contradiction on an open-act beat; the same act continues until its record closes (invariant 3)
 - [ ] first eligible matching finish; no finish named when none is eligible (invariant 4)
 - [ ] resolve then return, in that order, with HER in-act finish not ending the encounter (invariant 5)
-- [ ] watcher release only on `scene-close`, to the believed place, with the no-sighting skip intact (invariant 6)
+- [ ] watcher POV on acts + finish + resolve; the rendered `conceal.watcher.return` runs after `finish-resolved`,
+  then `finishresolve.return`; release happens only on `watcher-returned`, to the believed place, with the no-sighting
+  skip intact (invariant 6)
 
 ## Implementation notes / known limits
 
@@ -369,9 +402,10 @@ return beat; she never learns he was there. **Status:** targeted-tested; real ni
   **0 errors** (220 existing warnings).
 - **The 2026-12-13 lifecycle correction is targeted-tested:** the affected union (`SceneBoundaryTests`,
   `D142ActSituationTests`, `SceneActBudgetTests`, `StateCommitterTests`, `WatcherReturnTests`, `NonTerminalFinishTests`,
-  `FinishReservationTests`) is **78 passed / 0 failed / 1 pre-existing skip**. The watcher integration cases are
-  `StateCommitterTests.AClosedEncounter_ReleasesTheConcealedWatcherAndMovesHimToTheWifesBelievedPlace` and
-  `AClosedEncounter_WithoutASurvivingWifeSighting_DoesNotInventAWatcherReturn`.
+  `FinishReservationTests`) is **78 passed / 0 failed / 1 pre-existing skip**. **D-376 (2026-12-14)** superseded the watcher
+  integration names/behavior: `TheFinishStep_WritesTheClose_ButKeepsTheWatcherConcealedForTheResolve`,
+  `TheResolveStep_ReleasesTheConcealedWatcherAndMovesHimToTheWifesBelievedPlace`, and
+  `AClosedEncounter_WithoutASurvivingWifeSighting_DoesNotInventAWatcherReturn`; lifecycle **89/0/1**.
 - **Night policy:** the harness is opt-in and one session (`--runs 1`). A row becomes night-proven only when the session id,
   the beats, and the observed sequence are recorded here or in the backlog item and verification log.
 
@@ -405,3 +439,252 @@ verifier stays strict.
 **Targeted union (D-374/D-375):** **145 passed / 0 failed** excluding the pre-existing ALiveThemeReservation baseline; the full union is 145/1. The night acceptance is one fresh non-harness session on
 the republished build: lateral/top-rung finishing on every path, the watcher finish not blocked by his own concealment,
 and a watcher POV that stays inside its supplied vantage.
+
+## 2026-12-14 addendum ? the watcher watches the finish and the resolve (D-376)
+
+**The order.** `finish -> resolve -> finishresolve.return`. The watcher gets concealed POV on the terminal finish and
+the resolve, just as he does on the acts. The return beat comes after he has hurried back, so it is excluded from the
+watcher POV.
+
+**The release.** `WatcherReturn.Decide` now requires (1) `finish-resolved` in the current step, (2) a terminal `finish`
+and (3) the `scene-close` already in prior state. The prior D-356 implementation released on the finish step's
+`scene-close`; because the terminal finish writes that close immediately, the watcher was moved before the resolve
+(session `930219cc` steps 14-15). The new rule keeps him concealed through finish/resolve and releases him at the end
+of the resolve, in time for the wife's return.
+
+**The POVs.** `WatcherPov.IsEncounterBeat` recognizes `finish-renderer` and `content:finish-resolve`; the real
+`finish.him` payload authors only stat effects (the orchestrator writes the finish), and resolve writes
+`finish-resolved`. `content:finish-return` is excluded. The pair's finish/resolve/return selection is unchanged.
+
+**Targeted union:** lifecycle **89 passed / 0 failed / 1 pre-existing skip**; broader watcher/finish **187 passed /
+1 failed** (the pre-existing theme baseline). Acceptance is a fresh non-harness session on the republished build.
+
+## 2026-12-15 addendum � the watcher's return is rendered and knows (D-378)
+
+**The order.** `finish -> resolve -> conceal.watcher.return -> finishresolve.return`. D-376's release-at-resolve is
+superseded. `WatcherReturn.AwaitingReturn` is the single waiting predicate: terminal finish + same-step `scene-close`
++ `finish-resolved` + still concealed + no `watcher-returned`. `SceneSelectionContext.WatcherReturnPending` reserves
+`conceal.watcher.return`; `FinishReturnPending` remains false until the marker exists. A watcher path without a
+rendered return cannot reach the wife's return by a silent state move. The non-watcher order remains
+`finish -> resolve -> finishresolve.return`. [code]
+
+**The visible return.** `conceal.watcher.return` uses the `believed-place` relocation policy (the wife's latest
+`seen`), moves only the husband, stages the walk and composes him, and writes `watcher-returned {a: husband}`.
+`WatcherReturn.Decide` releases only on that marker; the commit does not duplicate the plan's move. No sighting means
+no destination and no return beat, not an invented place. [code]
+
+**The private is not accidental discovery.** Ordinary `Scene` position prompts still omit the shared `MustInclude`
+(D-179), but `BeatContract.PrivateDirectives` carries actor-owned directives. The returning husband receives his
+knowledge, watched acts, finish/resolve recall and deliberate pretence. The wife receives the physical residue from
+the same `FinishMemory` (`finish {place, act}` + `finish-resolved {how}`). The return private target is 80-180 words
+and 3-6 sentences; accidental-discovery framing is a violation of the contract, not a substitute for knowledge.
+[code]
+
+**Tests.** Current rebuilt-binary results: the D-378 core union is **91 passed / 0 failed / 1 pre-existing skip**;
+the extended watcher/finish union is **107 passed / 0 failed**. The earlier `113/0/1` figure was stale `--no-build`
+output and is not the current proof. Pack `drama-core@1.9.128` (880 entries, hash `41ad4117...`). Acceptance is one
+fresh non-harness session on the republished build showing the visible return and the two aware privates;
+`a0ea005b` is evidence only. No publish/restart, seed, harness, or new session was performed for this documentation
+update.
+
+
+## 2026-12-15 addendum - start-rung preference and state-aware exposure (D-379 S3; source + targeted tests, night owed)
+
+**Invariant 2** now also carries the exposure half: an exposed act (the undress act and the window-gated ladder) is
+judged on its own authored exposure requirement against the LIVE place's undress cap lifted by visible occupancy/cover
+(a concealed watcher is not visible occupancy), the open frame's own `privacyFloor`, and the committed wardrobe state.
+A bare `slipped-away` fact is never a window; the place/cover/visible-alone gate is. The S3 exposure gate
+(`ExposurePolicy` + `StoryletSelector.ApplyExposureRequirement`) names its failures
+(`exposure:full-undress-not-allowed-here`, `exposure:bare-contact-not-allowed-here`,
+`exposure:below-frame-privacy-floor`) and adds no second router; the S2 private-route reservation remains the only way
+the pair move to a place that can host the act. `ActStaging`'s undress branch requires the FULL cap and declares both
+characters' still-worn garments removed; `GarmentClauses` drops removed-garment and already-done clothing-step clauses
+from every mechanics field, so post-undress bare-skin carries no removed-clothing contradiction. Evidence:
+`ExposureStateTests` (7), including `Undress_PublicOpenPlace_IsIneligible_EvenWithSlippedAway`,
+`Undress_WithCompletedPrivateRoute_IsEligible`, `Undress_PrivatePlaceWithoutRoute_IsEligible`,
+`PostUndress_BareSkin_HasNoRemovedClothingClause`,
+`UndressMechanics_ReflectCurrentExposureState_NotStoryletDefaults`,
+`Public_RouteOrCoverTransitions_DoNotProduceANakedLadder`,
+`WorldBeats_PreserveFrame_WhileExposureFollowsLivePlaceAndWardrobeState`; pack `drama-core@1.9.131`. [code/test]
+
+**Invariant 4** is unchanged in mechanism and now carries the start-rung preference proof: the frame's frozen
+`StartRungMode` (Any | State | Low | High) ranks eligible acts only (positive factors from the one
+`StartRungRanking` helper; the selector salience and the director policy utility read the same factor), it never gates
+an ineligible act, and it never alters the frame's budget or finish permission. The D-382 finish-first ordering still
+lets a promoted finish own the spent Brief under High. `SceneBudget` copies the mode from the frozen frame; a world
+beat reads the same frame and never re-resolves the packet; the beat that opens an encounter resolves the prospective
+packet cell's mode for selection only and the boundary still writes the frame once. Evidence:
+`StartRungPreferenceTests` (6), including `StartRung_Any_State_Low_High_RankTheEligibleBandsDifferently`,
+`Brief_HighStart_PreservesBudgetAndFinish`, `Private_LowStart_BuildsGradually`,
+`StartRungMode_DoesNotBypassStateLegality`,
+`HighStart_StillReachesTerminalFinish_AndIncludesTheD382Regression`; `S3StartRungFrameTests` (2), including
+`WorldBeat_DoesNotReResolveFrameOrStartRung`. [code/test]
+
+**Status.** Build 0 errors; new S3 classes 15/15; the operator's required targeted union 90 passed / 1 pre-existing red
+(`EscalationIsNeverExcludedTests.ALiveThemeReservation_NeverExcludesAnEligibleAct`, the documented baseline); touched
+content/director consumers 77 passed / 5 pre-existing reds (reported in the S3 design record). No publish, restart,
+seed, harness, or new session. The fresh non-harness night is the acceptance and is still owed: a Brief quickie stays
+2 and may start high if her state admits; a Private low start builds gradually; a private route occurs once; no public
+naked ladder; post-undress prose/contracts carry no removed-clothing contradiction; budget -> finish -> resolve ->
+return with the watcher return only at the end. [test/inference]
+
+
+## 2026-12-15 addendum - failed-act consistency (D-379 S4; source + targeted tests, night owed)
+
+**Wrong acts cannot advance the night.** On a ladder or finish beat, a render that misses the selected act's defining
+must-include or mechanics clause is a wrong-act render, not an ordinary Commitment deviation. The repair loop promotes
+such a missed clause to the named `VerificationClass.ActDefining` class; `VerificationClasses.ActionFor` returns
+`RejectStep` for it unconditionally, before the configured `perClass` lookup, so `Commitment = AcceptWithDeviation`
+cannot soften it. The defining clauses are `ActDefiningClauses.Of(storylet, plan.Positions)` -- the storylet's first
+authored must-include and the composed physical/mechanics clause (`"The act: ... Its mechanics: ..."`). The original
+evidence and `[ActDefining]` diagnostics are preserved; repair still runs; after the budget the step is `Rejected`
+before extraction/commit. Non-act/social beats carry an empty defining list and keep the configured Commitment policy.
+`[code: `ActDefiningClauses.cs`, `RepairLoop.cs`, `DramaStepOrchestrator.cs`; tests: `S4FailedActConsistencyTests`]
+
+**No malformed record on a fail path.** A rejected step returns before commit; `JournalFailureAsync` writes the failed
+step with no renders and no facts. No `act-in-progress`, `intimacy-step`, `finish`, scene-open or scene-close is
+written for a rejected wrong-act render; a previously open act is not closed; on a finish beat the terminal finish /
+scene-close is never written when the selected finish's defining clause was missed. This protects invariant 2 (the open
+act is only advanced by a real act) and invariant 4 (the terminal finish only lands when the selected finish happened).
+`[code/test: S4FailedActConsistencyTests tests 3/4]`
+
+**Attempts are diagnostics only.** `intimacy-attempt` no longer enters the selector's recorded ladder history: only a
+LANDED `intimacy-step` is a recorded rung, so an attempt neither blocks the next rung nor raises the band floor, and
+`ActContinuity.Open` / `ActsLandedInKind` never count it as an act or a rung. A rejected wrong-act render writes no
+attempt fact either; an accepted ordinary deviation's attempt remains a diagnostic, never a ladder/finish record.
+`[code/test: StoryletSelector.LadderGate, S4FailedActConsistencyTests test 5]`
+
+**Preserved.** D-382's finish-first ownership is unchanged
+(`D382_PromotedFinish_StillOwnsSpentBrief_WhenActDefiningClausesArePresent`); D-367's real act-clause rung veto is
+unchanged (`D367_CommitmentClauseMiss_StillRejectsTheRungCorrectly`); D-161's injected open-commitment clause still does
+not veto the rung (`D161_InjectedOpenCommitmentClause_DoesNotVetoRung`); a genuine boundary/limit/consent rejection
+stays a rejection (`GenuineBoundaryLimitConsent_RemainsARejection`). `[test]
+
+**Status.** Build 0 errors; `S4FailedActConsistencyTests` 10/10; affected targeted union 166 passed / 2 pre-existing reds
+/ 1 pre-existing skip (`DeterministicVerifierTests.PrivateTextOverThePrivateTarget...` and
+`D142ActRecordIntegrationTests.AnActThatLands...` -- unrelated setup baselines); S3 targeted union unchanged at 90 passed
+/ 1 pre-existing red (`EscalationIsNeverExcludedTests.ALiveThemeReservation...`). No publish, restart, seed, harness,
+or new session. The operator's one fresh non-harness session with an actual wrong-act render is the acceptance and is
+still owed. [test/inference]
+
+## 2026-12-15 correction addendum - after the failed D-379 night 1e56d413
+
+**The night.** Session `1e56d413-5ff9-46ff-9032-90eddc425299` is a **failed D-379 acceptance**: head 15, step 16
+`Failed` (Commitment + WardrobeContinuity; no facts, head unchanged). The first encounter was a Brief 2 frame at the
+hot tub (`act.gaze` 1a, `act.grind.through-cloth` 1g, `finish.him`, `finishresolve.mouth.swallow`,
+`conceal.watcher.return`, `finishresolve.return`); S1 frame freeze, D-382 promotion and the watcher POV/return order
+were observed. The second was a Facade 2 frame in the living room: `act.bare-skin` (2a) and `act.breast` (2d) were
+eligible with `undressLimit:"none"` and a visible husband plus three visible guests; step 15 removed the dress and bra,
+its raw `mustNotPresent "naked"` was absent from stored verification, and the next world beat failed on
+`wardrobeStateRegression`. Step 7's finish beat started a new oral act on the grinding open act; its raw
+`mustNotPresent "a new act starting in this beat"` was absent from stored verification, the missed open-act clause
+remained Commitment, and the finish fact recorded `act:"grinding", place:"In Mouth Swallow"`. The route was the
+pre-scene `brief.slip-away`; the S2 frame-owned route/successor was not exercised. `[journal]`
+
+**Correction (source + targeted tests only; no publish/restart/reseed/harness/session).**
+- S4: `ActDefiningClauses.Of` now includes the built open-act continuity clause (`ContractBuilder.OpenActAroundPrefix`)
+  and the `ContractBuilder.NewActProhibition`; `IsActDefining` accepts both `mustIncludeMissing` and `mustNotPresent`
+  (never Boundary/Format). `RepairLoop` promotes before `EngineClauseCorroboration`/`MustNotDeviations`; `OnlyMustNotRejecting`
+  refuses an ActDefining must-not. The raw uncorroborated must-not is retained on the attempt as
+  `VerificationRecord.DiscardedMustNots`. `[code]`
+- S3: the 8 rows of `act.bare-skin*`/`act.breast*` (2a/2d base + three registers each) carry the canonical
+  cover/privacy/`visible_alone` window arm, never a bare `slipped-away`; `ExposurePolicy.RequiredCap` maps 2a/2d to
+  bare-contact cap 2, with 2b still full-undress cap 3. The live place, visible occupancy/cover, frame floor and
+  wardrobe remain authoritative; a concealed watcher does not block. `[code/content]`
+- S1: `GenesisCatalogBuilder.BuildPinned` includes `ActBudgetPolicy` and `ActBudgetPolicyPacket`; a non-empty session pin
+  missing either fails `DRAMA-CFG-001`. The empty-pin harness fixture remains outside the enforcement. `[code]`
+- The finish-locations audit retains `In Mouth Swallow`'s `grinding` entry per the existing D-220 outcome-space rule
+  (mouth/face reachable after every family); under the operator's B ruling the universal new-act guard rejects a finish
+  render that starts another act, and the disputed grinding-to-oral wrong-finish test is dropped. `[operator/code]`
+- Pack becomes `drama-core@1.9.132`, 893 entries, hash
+  `ec02f8d8430d00c6acd8d5d54364e353271271e7abe0659b0df54d22a25377d8`; no migration converter was edited. `[content/test]`
+
+**Proof.** Build 0 errors. Requested targeted union **223 tests: 221 passed, 1 pre-existing red, 1 pre-existing skip**
+(the red is `DeterministicVerifierTests.PrivateTextOverThePrivateTarget_IsAStyleViolationNamingThePrivateTarget`; the skip
+is `StateCommitterTests.Commit_RecognizesTheBasinButDoesNotScheduleTheSessionClosing`). Finish/must-not additional
+classes **25/25**; `EveryActRegisterVariant_SharesItsBasesGateTagsAndEffects` passes; `PackValidityTests` and
+`PackCelSyntaxTests` pass. Pre-existing reds kept separate: `Phase3FinalBatchTests.TheSmallFamilyRegisters_ShareTheirBasesGateAndCommittedFact`
+and the two `PackCatalogValidationTests` failures on the S1 `ActBudgetPolicyPacket` `source.type: operator`. `[test]`
+
+**Status.** D-379 remains **not accepted**; no S5 closure. The operator still owes republish + reseed and ONE fresh
+non-harness session from the beginning: wrong-act finish rejected, no malformed fact, public 2a/2d ineligible,
+private/cover-valid exposure eligible, frame route/successor exercised or explicitly marked unexercised, and terminal
+finish -> resolve -> return -> watcher return. `[operator]`
+
+## 2026-12-15 addendum - display is not an encounter exposure route; the manager no longer emits alone
+
+The display is the wife's seduction of the OTHER MAN, not an encounter act. Sixteen display rows are legal with the
+husband absent and carry no husband role; only `display.unaware`, `display.pretends`, `display.knows-she-does-not` keep
+him (`DisplayWitness` then resolves an openly nearby husband's perception, knowledge and response; no `WatcherPov`).
+`EncounterIntentBuilder.SoftAlone` and `EncounterManager.Alone` are removed, so a legal public gaze/approach has no
+`alone` unmet and no privacy route pre-empts it. The display's explicit-nudity audience bound is its own
+(`display_safe_audience`), not the encounter exposure policy; no display row carries exposure metadata and
+`ExposurePolicy.RequiredCap` is null for every display row. Targeted display tests: 99 passed / 2 pre-existing reds;
+affected manager/pack/panel set: 38 passed / 6 pre-existing reds. **No publish/reseed/night; the fresh non-harness night
+remains owed.**
+
+## 2026-12-15 addendum - encounter exposure metadata, live actor risk, and the shared route (D-385, Slice 2; PARTIAL)
+
+Encounter exposure is authored data now. Every encounter act carries `exposureTier` (`none|cloth|freed|bare|undressed`)
+and `publicContact` (`open|covered|private`); no display row and no other non-encounter row carries either. `ActExposure`
+is the only reader: runtime no longer derives the depth from intensity, ladder code or family. `ExposureContextReader`
+resolves the live place, the same environment `SceneBriefBuilder.SelectEnvironment` uses, clock/traffic, visible
+occupancy, `WalkIn` + the existing `Facilities` `"lock"`, concealment/cover and the open frame. `ExposureRisk` adds the
+actor leg: wife willingness/state, the bounded other-man modifier, and the husband she believes near/far/unknown plus
+the personality she knows; secret stance is never read. `SituationKnowledge.Open` alone turns the husband term off;
+`husband-allows` is not Open. The visible-bystander, unlocked-walk-in and high-traffic hard ceilings are never raised by
+arousal. Missing config/dimension/place affordance is a named `DRAMA-CFG-002`. Display remains separate and is never
+passed into exposure.
+
+A selected exposure-blocked act on the agent-directed path is routed through `ExposureRoutePlanner`; the planner
+validates the named destination against both caps, refuses a repeat, and never routes a public gaze/display/flirt/
+proposition/pursue. The non-agent path keeps the selector gate. **Not yet retired:** the D-189 manager-unmet route,
+`RoutingCandidateOrNull`, `IsRoutingBeat`, `NoUndressBand`, `SoftPrivacy`, `SoftCast`; the S2/D-284 route callers have
+not yet moved to the planner. **Slice 2 is partial, not night-proven.**
+
+Targeted exposure core **35 passed / 0 failed**; pack+display **106 passed / 2 D-383 pre-existing reds**;
+`DramaStepOrchestratorTests` **12/13** (one pre-existing); manager/phase/ignition/panel **40/46** (six pre-existing).
+Pack `drama-core@1.9.134` (894 entries,
+`88a5a55e821a93d1219da6f9229ddea3e15f12205c43e2b7b9d81a830bd9ac2f`). No publish/reseed/night was run; the fresh
+non-harness night remains owed. [code/test]
+
+## 2026-12-15 completion addendum - D-385 complete; D-386 facade budget loop fixed in source
+
+The D-385 addendum above is completed: D-189 manager-unmet routing, `RoutingCandidateOrNull`, `IsRoutingBeat`,
+`NoUndressBand`, `SoftPrivacy` and `SoftCast` are retired; S2's private route and D-284's scene exit call the shared
+`ExposureRoutePlanner`; `SceneBriefBuilder` consumes the live `ExposureContext` (environment, traffic, walk-in, cover,
+pair concealment, authored place cap); the panel reads the planner's route note. Still not read: the plan 4.3b
+known-stance term and the separate other-man "min of the pair's own undress willingness" (the approved block has no such
+weights); the other-man term is the configured disposition modifier. No fallback is added.
+
+**D-386 (session `64fcc280`) - loop fixed in source; night owed.** The session looped `act.gaze`/`act.grind.through-cloth`
+in a spent `facade` budget: the plan had `beatsRemaining=0`, `finishAllowed=true`, only the clothed 1g eligible, and the
+route producers `brief.slip-away`/`wife.get-air`/`world.commit.a-private-room` ineligible as
+`encounter:the-open-act-owns-the-beat`. `ApplyLadderOwnsTheOpenAct` excluded the relocation candidates before D-284's
+`ApplySceneExitReservation` could reserve. New `SceneExitRouteNeeded` is shared by both; the open-act pass preserves the
+`content:relocation` candidates when the scene needs the D-284 route. The manager soft `privacy` unmet and D-189 route
+are gone. `EncounterRouteTests` 9/9 (new spent-budget clothed-act test); manager/facade/private/route/ignition/brief
+141 passed / 1 pre-existing; Web build 0 errors. **No publish/reseed/new session was run; the existing session is
+evidence, not the test bed.** [journal: 64fcc280 step 19; code: StoryletSelector.SceneExitRouteNeeded,
+ApplyLadderOwnsTheOpenAct; test: EncounterRouteTests]
+
+## 2026-12-16 addendum - the start-rung preference does not suppress a legal display entry (D-390)
+
+Session `8ea8c5b2` steps 3-4 (facade, exhibitionist wife, display rows legal) played `act.gaze` then `act.hand-brush`
+because the frame's `State` start-rung factor multiplied the band-1 act by 2.5 (act utility 2.03294) and the D-182
+display alignment 0.9658 lost; the operator expected a Display. `AgentPolicy.Propose` now applies the start-rung
+multiplier only when the agent has no legal `content:display` candidate. With manager urgency 1 the display's utility is
+0.9658, above the other man's 0.85 court and the unboosted act 0.614. The preference resumes when no display is offered;
+the selector's own start-rung scaling is unchanged. New `AgentPolicyTests` cover the display and the low-exhibitionist
+act; targeted set 16/17 with one pre-existing red; Web build 0 errors. **Night acceptance owed; no publish/session.**
+
+## 2026-12-16 addendum - the exposure no-route fallback turns the direct gate on (D-391)
+
+Session `8ea8c5b2` head 7 (hot-tub after a slip-away; `act.gaze`) threw `DRAMA-CFG-002 Exposure route: sixteen
+re-selections...` on the next beat. The post-pick fallback kept `RouteExposureBlockedActs=true`, so
+`ApplyExposureRequirement` skipped the whole blocked exposure pool and the loop excluded one act at a time. The fallback
+and its `afterAll` now set the flag false and clear `PickedStoryletId`; the direct live gate excludes every blocked
+exposure act before `ApplyLadderOwnsTheOpenAct`, so a legal shallower act, the D-284 route, or a named no-action failure
+takes the beat. The normal first pass still routes the picked act. New regression test: 17 blocked synthetic bare acts
+plus legal `act.hand-brush` returns hand-brush; class 3/3; route/private/exposure/orchestrator 49/50 (one pre-existing
+missing `saw` FactType); Web build 0 errors. No pack change; no publish/session; **night owed**.

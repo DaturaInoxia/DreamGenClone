@@ -70,6 +70,25 @@ public sealed class EncounterRouteTests
     }
 
     [Fact]
+    public void AClothedAct_AtTheSpentScene_DoesNotOwnTheBeatAgainstTheD284Route()
+    {
+        // Session 64fcc280 evidence: the budget was spent, the only eligible act was the clothed 1g, the finish was not
+        // eligible, and every route producer was marked `encounter:the-open-act-owns-the-beat`. The ladder then looped
+        // act.gaze/act.grind.through-cloth. The open-act pass must preserve the D-284 route out in that state. This
+        // uses a brief scene so the fixture's no-cover living room does not hide the open-act pass behind facade:no-cover.
+        var act = Beat("act.grind.through-cloth", "1g", interest: 30m);
+        var route = Route();
+
+        var outcome = Select([act, route], scene: SpentFinishedScene() with { ActKind = "brief" }, moves: ManualMoves());
+
+        Assert.NotNull(outcome.Result);
+        Assert.Equal("brief.slip-away", outcome.Result!.Storylet.Id);
+        Assert.Contains(
+            StoryletSelector.SceneExitFailure,
+            outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "act.grind.through-cloth").Failed);
+    }
+
+    [Fact]
     public void ASceneWithNoFinishableAct_ReservesTheRoute_AndNamesTheExclusion()
     {
         // The RESERVATION itself, isolated from the room's cover (a brief-kind scene: the cover pass does not run, so the

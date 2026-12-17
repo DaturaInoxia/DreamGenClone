@@ -260,7 +260,7 @@ public sealed class ActStagingTests
         // still recorded it "adjusted". The undress act now declares every garment still on her as removed.
         var her = Wardrobe("her", ("dress", GarmentWearState.Adjusted), ("underwear", GarmentWearState.Adjusted));
 
-        var staging = ActStaging.Select(Payload("act.undress"), BedAndFloor, "partial", null, null, her);
+        var staging = ActStaging.Select(Payload("act.undress"), BedAndFloor, "full", null, null, her);
 
         Assert.NotNull(staging);
         Assert.Equal("undressed", staging!.Exposure);
@@ -270,7 +270,9 @@ public sealed class ActStagingTests
             assertion.FactType == "garment-removed" && assertion.Article == "underwear");
         Assert.Contains("Wardrobe this beat:", ActStaging.Clause(staging), StringComparison.Ordinal);
 
-        // A place that allows no undress cannot stage the act at all.
+        // D-379 S3: the undress act's exposure is full undress, so a partial place (no full nudity) cannot honestly
+        // stage it either — the exposure gate rejects it by name, and no staging line is invented for it.
+        Assert.Null(ActStaging.Select(Payload("act.undress"), BedAndFloor, "partial", null, null, her));
         Assert.Null(ActStaging.Select(Payload("act.undress"), BedAndFloor, "none", null, null, her));
     }
 
@@ -408,6 +410,15 @@ public sealed class ActStagingTests
         var oral = Select("act.oral.her", ["bed", "floor", "wall"], "full");
         Assert.NotNull(oral);
         Assert.Contains("his mouth and his tongue", ActStaging.Clause(oral!), StringComparison.Ordinal);
+
+        // D-380 (2026-12-14, session b1ed44a5 step 13): the undress (2b) has a staging line and must name its own
+        // contact, not the generic organ list. The bare-skin/breast acts (2a/2d) publish no staging/naming clause at all
+        // (ActStaging.Select returns null), so they are not made worse or better by the switch entry.
+        var undress = Select("act.undress", ["bench", "floor", "wall"], "full");
+        Assert.NotNull(undress);
+        var undressClause = ActStaging.Clause(undress!);
+        Assert.Contains("her hand, his cock, her breasts, her bare skin", undressClause, StringComparison.Ordinal);
+        Assert.DoesNotContain("her pussy", undressClause, StringComparison.Ordinal);
     }
 
     private static StagingChoice? Select(

@@ -92,6 +92,10 @@ public static class CatalogValidator
                     // D-142: the scene-kind table is read by the brief, not by any cross-entry rule, so it is indexed
                     // nowhere here. The step catalog requires all four kinds at load.
                     case CatalogKinds.ActSituation:
+                    // D-379/D-379B: the budget-policy cells and the per-kind packets are read by the encounter frame
+                    // resolver, not by cross-entry catalog rules.
+                    case CatalogKinds.ActBudgetPolicy:
+                    case CatalogKinds.ActBudgetPolicyPacket:
                         break;
                     case CatalogKinds.FactType:
                         Add(_factTypes, entry);

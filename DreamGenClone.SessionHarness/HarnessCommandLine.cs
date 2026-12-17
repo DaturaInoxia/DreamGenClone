@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 
 namespace DreamGenClone.SessionHarness;
@@ -118,7 +118,14 @@ internal sealed record DramaCreateCommand(
     /// D-168 acceptance (2026-12-03): play every step through the AGENT DIRECTOR instead of the selector's global argmax.
     /// Off by default; the intent-based probe sets it.
     /// </summary>
-    bool AgentDirected = false)
+    bool AgentDirected = false,
+    /// <summary>
+    /// Same review-screen edit as <see cref="WifeSexualSelf"/>, for the husband. The Party draws the husband's sexual
+    /// self; pinning it keeps the same character profile across validation runs (e.g. sexself.voyeur).
+    /// </summary>
+    string? HusbandSexualSelf = null,
+    /// <summary>The first other man's sexual-self preset, mirroring <see cref="OtherPersonality"/>.</summary>
+    string? OtherSexualSelf = null)
     : HarnessCommand("drama-create");
 
 /// <summary>
@@ -178,6 +185,9 @@ internal static class HarnessCommandLine
                   [--wife-sexual-self <id>]   wife's sexual-self preset, e.g. sexself.high-libido
                   [--husband-personality <id>] husband's personality preset, e.g. husband.proud (the Party draws it
                                               otherwise, so a sweep needs this to pin the husband)
+                  [--husband-sexual-self <id>] husband's sexual-self preset, e.g. sexself.voyeur
+                  [--other-personality <id>]  first other man's personality preset, e.g. om.experienced
+                  [--other-sexual-self <id>]  first other man's sexual-self preset, e.g. sexself.high-libido
                   [--other-character <scenarioCharId>] one scenario character per other-man slot, in order (repeatable):
                                               slot 1 = other, slot 2 = other2. No pack character; a one-other-man
                                               scenario passes one id. The character must be in the scenario setup cast.
@@ -358,8 +368,10 @@ internal static class HarnessCommandLine
         string? wifePersonality = null;
         string? wifeSexualSelf = null;
         string? husbandPersonality = null;
+        string? husbandSexualSelf = null;
         var otherCharacters = new List<string>();
         string? otherPersonality = null;
+        string? otherSexualSelf = null;
         var tendencies = new List<string>();
         DramaGranularity? granularity = null;
         var wifeDimensions = new List<DramaDimensionPin>();
@@ -458,6 +470,10 @@ internal static class HarnessCommandLine
                     RequireOnce(seen, key);
                     husbandPersonality = value;
                     break;
+                case "husband-sexual-self":
+                    RequireOnce(seen, key);
+                    husbandSexualSelf = value;
+                    break;
                 case "tendency":
                     if (string.IsNullOrWhiteSpace(value))
                     {
@@ -471,6 +487,10 @@ internal static class HarnessCommandLine
                     // as --wife-personality. The second slot keeps its drawn preset.
                     RequireOnce(seen, key);
                     otherPersonality = value;
+                    break;
+                case "other-sexual-self":
+                    RequireOnce(seen, key);
+                    otherSexualSelf = value;
                     break;
                 case "other-character":
                     // OPERATOR CORRECTION (2026-11-24): repeatable, ONE SCENARIO CHARACTER PER OTHER-MAN SLOT, in order.
@@ -534,7 +554,9 @@ internal static class HarnessCommandLine
             otherCharacters,
             OtherPersonality: string.IsNullOrWhiteSpace(otherPersonality) ? null : otherPersonality.Trim(),
             Tendencies: tendencies.Count == 0 ? null : tendencies,
-            AgentDirected: agentDirected);
+            AgentDirected: agentDirected,
+            HusbandSexualSelf: string.IsNullOrWhiteSpace(husbandSexualSelf) ? null : husbandSexualSelf.Trim(),
+            OtherSexualSelf: string.IsNullOrWhiteSpace(otherSexualSelf) ? null : otherSexualSelf.Trim());
     }
 
     /// <summary>The storylet pin: <c>&lt;stepIndex&gt;=&lt;storyletId&gt;</c>. The step is the journal step index, the same

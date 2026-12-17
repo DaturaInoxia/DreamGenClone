@@ -112,7 +112,14 @@ public sealed record SceneFrame(
     /// encounter state as <see cref="EncounterActBudget"/>. Passed together; one without the other is a configuration
     /// error, because the brief has no way to know which kind the budget belongs to.
     /// </summary>
-    ActSituation? EncounterSituation = null);
+    ActSituation? EncounterSituation = null,
+    /// <summary>
+    /// D-385 Slice 2: the live place/environment/occupancy/entry/cover reading the exposure gate also consumes. The
+    /// orchestrator supplies it for the pair; the brief uses its environment, traffic, walk-in, cover and pair
+    /// concealment instead of resolving those readings a second time. Null on a legacy/fixture frame, which keeps the
+    /// pre-D-385 frame readings (no production step creates a null context for a pair).
+    /// </summary>
+    ExposureContext? ExposureContext = null);
 
 /// <summary>
 /// The scene brief: the eight fields and the belief header of SCENE-FRAMING DESIGN A.3, plus the enforceable half of the

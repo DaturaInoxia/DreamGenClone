@@ -179,8 +179,8 @@ public static class DramaPromptBuilder
         - Name only the characters the LOCATION AND PRESENT AGENTS section lists as present. Anyone else is elsewhere: do not name them, do not have them act, and do not mention them even in dialogue. The engine treats a named absent character as a perception breach and rejects the render.
         - Obey the CONTRACT section exactly; it is the engine's decision, not a suggestion.
         - The shared scene has already been written and it is the ONLY writer of the <public> channel: your <public> segment is IGNORED by the reader. Keep it to a short structural line (or a repeat of the scene) so the format is valid, and never put this character's writing there.
-        - THIS character's material belongs in <private> (what they think, feel, notice and want, in their own voice) and <covert> (a hidden action they take). The scene's events are already on the page: show this character's part in them, not a retelling of the scene.
-        - <private> is interiority only, at most two sentences, and only about what this character wants, fears or decides right now. Never write the scene, another character's actions, or an exchange there: the interaction happens in the shared scene. Atmosphere, backstory recap and scene description belong in the public scene, not in interiority.
+        - THIS character's material belongs in <private> (what they think, feel, notice and want, in their own first-person voice: I/me/my) and <covert> (a hidden action they take). The scene's events are already on the page: show this character's part in them, not a retelling of the scene.
+        - <private> is interiority only, at most two sentences, and only about what this character wants, fears or decides right now. Write it in the first person (I/me/my), present tense; never third-person narration. Never write the scene, another character's actions, or an exchange there: the interaction happens in the shared scene. Atmosphere, backstory recap and scene description belong in the public scene, not in interiority.
         - The private target is 20-80 words. Do not fill the segment with detail to reach a length: a private segment over 80 words is rejected, and the scene carries the beat's prose and its length, not this character's interiority.
         - Respect every hard boundary it lists, without exception.
         - Follow the STYLE section for prose voice and heat.
@@ -531,6 +531,23 @@ public static class DramaPromptBuilder
             request.View.Self.Role,
             request.Voice).TrimEnd());
 
+        // D-378: the renderer template states the ordinary 20-80 / two-sentence cap. A private that must carry memory
+        // and pretence cannot sit under that cap or the prompt contradicts itself. State the position's actual target
+        // once, after the template, so this block is the single active sentence/word instruction.
+        if (request.Contract.PrivateWordTarget is not null
+            || request.Contract.PrivateSentenceTarget is not null)
+        {
+            var target = request.Contract.PrivateWordTarget ?? ContractBuilder.PrivateWordTarget;
+            var sentences = request.Contract.PrivateSentenceTarget ?? ContractBuilder.DefaultPrivateSentenceTarget;
+            body.AppendLine().AppendLine();
+            body.Append("PRIVATE LENGTH OVERRIDE: ").Append(target.Min).Append('-').Append(target.Max)
+                .Append(" words across ").Append(sentences.Min).Append('-').Append(sentences.Max)
+                .Append(" sentences for this position. This replaces every earlier private-length sentence limit.")
+                .AppendLine();
+            body.Append("Keep the private in this character's own interior: no public scene rewrite, no other character's ")
+                .Append("actions, no dialogue exchange. Stay within the configured word and sentence range.");
+        }
+
         // What story this is. The characters know they are at a party in a house they are staying in; without this they
         // know only the room they are standing in, which is why every scene used to render as a generic bedroom.
         var premise = request.View.Setup.Premise;
@@ -676,28 +693,9 @@ public static class DramaPromptBuilder
         AppendList(body, "Hard limits", hard);
         AppendList(body, "Soft limits", soft);
 
-        if (frame.Intentions.Count > 0)
-        {
-            body.Append("Intentions: ");
-            for (var i = 0; i < frame.Intentions.Count; i++)
-            {
-                if (i > 0)
-                {
-                    body.Append(" | ");
-                }
-
-                var intention = frame.Intentions[i];
-                body.Append(intention.StoryletId)
-                    .Append(" (")
-                    .Append(intention.AgendaTag)
-                    .Append(", strength ")
-                    .Append(Decimal(intention.Strength))
-                    .Append(')');
-            }
-
-            body.AppendLine();
-        }
-
+        // D-387: the storylet-level Intentions list is the selector's internal scoring table (storylet id + agenda tag +
+        // strength). The selector and the journal keep it; the writer's SELF is the character's writable wants — the
+        // Desires/Fantasies/Attractions/state above — not the catalog that produced the draw.
         return body.ToString().TrimEnd();
     }
 
@@ -1133,15 +1131,37 @@ public static class DramaPromptBuilder
         // channel to the floor. The enforceable private target replaces it for this prompt.
         // D-316: a position may carry its own private target (the watcher POV's 40-160); the cast keeps 20-80.
         var privateTarget = contract.PrivateWordTarget ?? ContractBuilder.PrivateWordTarget;
+        var sentenceTarget = contract.PrivateSentenceTarget ?? ContractBuilder.DefaultPrivateSentenceTarget;
         body.Append("Private words: ").Append(privateTarget.Min).Append('-')
-            .Append(privateTarget.Max)
-            .Append(" (at most two sentences; only what this character wants, fears or decides right now). The scene "
-                + "carries the beat's length; do not pad the private segment.")
-            .AppendLine();
-        // D-179: the position prompt does NOT carry the must-include (the scene's direction and its private why);
-        // it carries the guardrails and the resolved outcomes. The scene prompt keeps the must-include.
-        // D-316: a WATCHER position is the exception — its must-include is its own instruction (what he sees, how it
-        // reaches him, that the private carries how it lands), and it never carries another character's direction.
+            .Append(privateTarget.Max);
+        if (contract.PrivateSentenceTarget is null)
+        {
+            body.Append(" (at most two sentences; only what this character wants, fears or decides right now). The scene "
+                + "carries the beat's length; do not pad the private segment.");
+        }
+        else
+        {
+            body.Append("; sentences: ").Append(sentenceTarget.Min).Append('-').Append(sentenceTarget.Max)
+                .Append("; only what this character wants, fears or decides right now. The scene carries the beat's length; "
+                    + "do not pad the private segment.");
+        }
+        body.AppendLine();
+        // D-179: the position prompt does NOT carry the shared scene's must-include (the scene's direction and its
+        // private why); it carries the guardrails and the resolved outcomes. The scene prompt keeps the must-include.
+        // D-378: a position's PrivateDirectives are actor-owned, not shared scene direction. They are present only for
+        // the character whose interior they describe, so the husband's witnessed knowledge and pretended ignorance
+        // survive D-179 without leaking the wife's directives into his prompt.
+        if (contract.PrivateDirectives is { Count: > 0 } privateDirectives)
+        {
+            body.AppendLine();
+            body.AppendLine("Private must include:");
+            foreach (var directive in privateDirectives)
+            {
+                body.Append("- ").AppendLine(directive);
+            }
+        }
+        // D-316: a WATCHER position is the exception to D-179 — its must-include is its own instruction (what he sees,
+        // how it reaches him, that the private carries how it lands), and it never carries another character's direction.
         body.Append(ContractBuilder.Render(contract, includeWordTarget: false, includeMustInclude: includeMustInclude).TrimEnd());
         return body.ToString().TrimEnd();
     }
@@ -1207,12 +1227,18 @@ public static class DramaPromptBuilder
                 .AppendLine(".");
         }
 
+        var privateSentences = contract.PrivateSentenceTarget ?? ContractBuilder.DefaultPrivateSentenceTarget;
         body.Append('<').Append(format.PrivateTag).Append(">...</").Append(format.PrivateTag)
             .AppendLine(">  - THIS IS WHERE THIS CHARACTER'S WRITING COUNTS: what they think, feel, notice and want, in "
-                + "their own voice. Interiority only, at most two sentences, and only about what they want, fear or decide "
-                + "right now. No atmosphere, backstory recap or scene description (those belong in the public scene); no "
-                + "scene narration, no other character's actions, and no exchange (the shared scene is where the "
-                + "interaction happens).");
+                + "the character's own first-person voice (I/me/my). Interiority only, ")
+            .Append(privateSentences.Min == 1 && privateSentences.Max == 2
+                ? "at most two sentences"
+                : privateSentences.Min.ToString(CultureInfo.InvariantCulture) + "-"
+                    + privateSentences.Max.ToString(CultureInfo.InvariantCulture) + " sentences")
+            .Append(", and only about what they want, fear or decide right now. No atmosphere, backstory recap or scene "
+                + "description (those belong in the public scene); no scene narration, no other character's actions, "
+                + "and no exchange (the shared scene is where the interaction happens).")
+            .AppendLine();
         body.Append("Do not write text outside the tags, do not nest segments, and never repeat an id.");
 
         return body.ToString();

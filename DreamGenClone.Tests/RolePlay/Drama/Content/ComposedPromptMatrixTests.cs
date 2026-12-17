@@ -16,53 +16,31 @@ namespace DreamGenClone.Tests.RolePlay.Drama.Content;
 public sealed class ComposedPromptMatrixTests
 {
     /// <summary>
-    /// D (2026-12-10, operator ruling after `b7ed8b7b`): the kneel pivot is the family's FIRST display, and its husband
-    /// side is a DECISION, not the authored blindness — a Perception check on his awareness pair whose landed branch is
-    /// "he sees it and gives no sign" and whose failing branch is the explain-away. The rest of the family keeps D-248
-    /// (the blindness must-not, no check), which is why the slice is asserted beside an untouched row.
+    /// Slice 1 (2026-12-15): the display's husband side is the witness seam, not a storylet check and not the old
+    /// authored blindness. The kneel pivot and the other optional rows carry no husband role or blindness clause; the
+    /// three knowledge rows keep him only for their explicit premise.
     /// </summary>
     [Fact]
-    public void TheDisplayVariants_DecideTheHusbandOnTheKneelPivot()
+    public void TheDisplayRows_UseTheWitnessSeam_NotTheOldKneelCheck()
     {
-        foreach (var id in new[] { "display.kneel", "display.kneel.unaware", "display.kneel.daring" })
+        foreach (var id in new[] { "display.kneel", "display.kneel.unaware", "display.kneel.daring", "display.reach-up" })
         {
             var storylet = Load(id);
-            var husband = storylet.Roles.Single(role => role.Name == "husband");
-
-            // He must render: his private states which branch the dice took.
-            Assert.True(husband.Renders, id + " must render the husband: his private carries the decided outcome");
+            Assert.DoesNotContain(storylet.Roles, role => role.Name == "husband");
             Assert.DoesNotContain(
                 storylet.Contract.MustNot,
                 clause => clause.Contains("the husband seeing the display", StringComparison.Ordinal));
-
-            var check = Assert.Single(storylet.Checks);
-            Assert.Equal(OutcomeClass.Perception, check.Class);
-            Assert.Equal("husband", check.SubjectRole);
-            Assert.Contains("agent(husband).disposition.perceptiveness", check.Propensity, StringComparison.Ordinal);
-            Assert.Contains("agent(husband).disposition.attentiveness", check.Propensity, StringComparison.Ordinal);
-            Assert.Equal(["lands", "falls-flat"], check.Outcomes.Select(outcome => outcome.Id));
-
-            var lands = check.Outcomes[0];
-            Assert.Contains(lands.Effects, effect => effect.Contains("watched", StringComparison.Ordinal));
-            Assert.Contains(
-                lands.Contract.MustNot,
-                clause => clause.Contains("the husband giving any sign", StringComparison.Ordinal));
-
-            var missed = check.Outcomes[1];
-            Assert.Contains(
-                missed.Contract.MustNot,
-                clause => clause.Contains("the husband seeing the display", StringComparison.Ordinal));
-            Assert.Contains(
-                missed.Contract.MustInclude,
-                clause => clause.Contains("explains it away", StringComparison.Ordinal));
+            Assert.Empty(storylet.Checks);
+            Assert.Contains("display:witness", storylet.Tags);
         }
 
-        // The slice's boundary: an untouched display row keeps D-248's authored blindness and carries no check.
-        var reachUp = Load("display.reach-up");
-        Assert.Contains(
-            reachUp.Contract.MustNot,
-            clause => clause.Contains("the husband seeing the display", StringComparison.Ordinal));
-        Assert.Empty(reachUp.Checks);
+        // The three knowledge rows keep the husband as the premise, and still leave the response to the seam.
+        foreach (var id in new[] { "display.unaware", "display.pretends", "display.knows-she-does-not" })
+        {
+            var storylet = Load(id);
+            Assert.Contains(storylet.Roles, role => role.Name == "husband");
+            Assert.Empty(storylet.Checks);
+        }
     }
 
     [Fact]

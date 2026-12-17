@@ -19,7 +19,7 @@ public static class CelTypeChecker
     private static readonly HashSet<string> Functions = new(StringComparer.Ordinal)
     {
         "min", "max", "clamp", "abs", "exists", "count", "since", "beats_since",
-        "together", "colocated", "alone", "unobservable", "finish_unobservable", "sees", "present", "spouse", "married", "hidden",
+        "together", "colocated", "alone", "visible_alone", "display_safe_audience", "unobservable", "finish_unobservable", "sees", "present", "spouse", "married", "hidden",
         "overlap", "has",
         "set", "add", "believe", "fact", "milestone", "cooldown", "move", "move_to",
     };
@@ -202,7 +202,7 @@ public static class CelTypeChecker
                 CheckSince(arguments, context, "beats_since");
                 return CelType.Number;
 
-            case "together" or "colocated" or "alone" or "unobservable" or "finish_unobservable" or "sees":
+            case "together" or "colocated" or "alone" or "visible_alone" or "display_safe_audience" or "unobservable" or "finish_unobservable" or "sees":
                 Infer(ArgValue(arguments, 0, name), context);
                 Infer(ArgValue(arguments, 1, name), context);
                 return CelType.Bool;

@@ -355,6 +355,18 @@ public static class CelEvaluator
                     AsString(EvalArg(arguments, 0, name, state, bindings), name),
                     AsString(EvalArg(arguments, 1, name, state, bindings), name));
 
+            case "visible_alone":
+                return CelFunctions.VisibleAlone(
+                    state,
+                    AsString(EvalArg(arguments, 0, name, state, bindings), name),
+                    AsString(EvalArg(arguments, 1, name, state, bindings), name));
+
+            case "display_safe_audience":
+                return CelFunctions.DisplaySafeAudience(
+                    state,
+                    AsString(EvalArg(arguments, 0, name, state, bindings), name),
+                    AsString(EvalArg(arguments, 1, name, state, bindings), name));
+
             case "unobservable":
                 return CelFunctions.Unobservable(
                     state,

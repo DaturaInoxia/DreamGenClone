@@ -96,6 +96,10 @@ public sealed class GenesisCatalogBuilder
         var recognizerEntries = await LoadScopedAsync(CatalogKinds.ArcRecognizer, scenarioId, cancellationToken);
         var timeframeEntries = await LoadScopedAsync(CatalogKinds.TimeframeProfile, scenarioId, cancellationToken);
         var engineEntries = await LoadScopedAsync(CatalogKinds.EngineSettings, scenarioId, cancellationToken);
+        // D-379/D-379B: the encounter frame's budget authority travels with the session's pin. Genesis does not read the
+        // tables itself, but it must pin them so a step cannot resolve a different cell after the pack changes.
+        var budgetPolicyEntries = await LoadScopedAsync(CatalogKinds.ActBudgetPolicy, scenarioId, cancellationToken);
+        var budgetPacketEntries = await LoadScopedAsync(CatalogKinds.ActBudgetPolicyPacket, scenarioId, cancellationToken);
 
         var setupEntry = FindScenarioSetup(setupEntries, scenarioId);
         var setup = string.IsNullOrWhiteSpace(session.ResolvedSetupJson)
@@ -147,7 +151,9 @@ public sealed class GenesisCatalogBuilder
             (CatalogKinds.Storylet, storyletEntries),
             (CatalogKinds.ArcRecognizer, recognizerEntries),
             (CatalogKinds.TimeframeProfile, timeframeEntries),
-            (CatalogKinds.EngineSettings, engineEntries));
+            (CatalogKinds.EngineSettings, engineEntries),
+            (CatalogKinds.ActBudgetPolicy, budgetPolicyEntries),
+            (CatalogKinds.ActBudgetPolicyPacket, budgetPacketEntries));
 
         var input = new GenesisInput(
             session.SessionId,

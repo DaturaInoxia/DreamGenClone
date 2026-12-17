@@ -32,9 +32,8 @@ namespace DreamGenClone.Domain.RolePlay.Drama.Director;
 /// exists only for the facade check);</item>
 /// <item>he perceives at least one participant (<see cref="ConcealmentState.Perceives"/>): a pair under their own
 /// cover is not visible to him, which is the point of the two concealment fact types;</item>
-/// <item>the beat is an ENCOUNTER beat — it writes an <c>intimacy-step</c> or a <c>finish</c>, the same evidence set
-/// <see cref="Journal.WatcherPass.EvidenceFactTypes"/> uses. Any other beat is not something he can be shown
-/// witnessing;</item>
+/// <item>the beat is an ENCOUNTER beat — it writes an <c>intimacy-step</c> or a <c>finish</c>, or it is one of the
+/// engine's finish-renderer/resolve beats. Any other beat is not something he can be shown witnessing;</item>
 /// <item>the beat does not already render the husband: on his own beats (<c>conceal.watcher.*</c>, <c>watch.*</c>) he
 /// already owns the position and the scene is his.</item>
 /// </list>
@@ -134,12 +133,22 @@ public static class WatcherPov
 
     /// <summary>
     /// True when the storylet stages the encounter itself: any branch (the beat's own effects or a check outcome's)
-    /// writes an <c>intimacy-step</c> or a <c>finish</c>. The same two fact types are the watcher pass's evidence, so
-    /// "he can watch it" and "the engine records the watching" cannot disagree about what counts as the act.
+    /// writes an <c>intimacy-step</c> or a <c>finish</c>. The engine's own <c>finish.him</c>/<c>finish.her</c>
+    /// renderers write the finish fact in the orchestrator rather than in payload effects, so they carry the
+    /// <c>finish-renderer</c> tag. The residue beats carry <c>content:finish-resolve</c> and write
+    /// <c>finish-resolved</c>: the watcher must stay for those too, because he watches what his finish leaves behind
+    /// before he hurries back. The return beat (<c>content:finish-return</c>) is deliberately not included: she returns
+    /// after he has gone. The same two fact types, plus the two engine beat families, are what the watcher can witness.
     /// </summary>
     public static bool IsEncounterBeat(Storylet storylet)
     {
         ArgumentNullException.ThrowIfNull(storylet);
+
+        if (storylet.Tags.Contains("finish-renderer", StringComparer.Ordinal)
+            || storylet.Tags.Contains("content:finish-resolve", StringComparer.Ordinal))
+        {
+            return true;
+        }
 
         if (WritesEncounterFact(storylet.Effects))
         {

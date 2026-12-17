@@ -37,6 +37,11 @@ public sealed record DramaStepCatalog(
     /// </summary>
     ActSituationTable ActSituations,
     /// <summary>
+    /// D-379/D-379B: the encounter frame's budget authority — the per-kind packets and their matrix cells. The stable
+    /// EncounterFrame reads one selected cell once at scene open; opportunity dimensions never replace it.
+    /// </summary>
+    ActBudgetPolicyTable ActBudgetPolicies,
+    /// <summary>
     /// FINISH-LOCATIONS IS THE FINISH (2026-11-30): every finishing move authored in <c>finish-locations</c> and
     /// <c>finish-her-locations</c>, parsed from the pinned vocabularies. The finish selector reads this instead of the
     /// hard-coded place rotation the twelve per-act finish beats carried; both lists are required.
@@ -316,6 +321,30 @@ public sealed class DramaStepCatalogBuilder
         // From fails fast on a missing kind (and on an entry whose id and payload kind disagree), so the table is total.
         var situationTable = ActSituationTable.From(BuildActSituations(situationEntries));
 
+        // D-379/D-379B: the budget authority for the stable encounter frame. Like every other engine table, it is pinned
+        // and required: the per-kind packets must all be authored, and each packet's one persisted selector names its
+        // kind's cell. There is no code default when a packet or cell is missing.
+        var budgetPolicyEntries = await LoadScopedAsync(CatalogKinds.ActBudgetPolicy, scenarioId, cancellationToken);
+        RequirePinned(pinned, CatalogKinds.ActBudgetPolicy, budgetPolicyEntries.Values);
+        RequirePinnedKind(pinned, CatalogKinds.ActBudgetPolicy);
+        var budgetPacketEntries = await LoadScopedAsync(CatalogKinds.ActBudgetPolicyPacket, scenarioId, cancellationToken);
+        RequirePinned(pinned, CatalogKinds.ActBudgetPolicyPacket, budgetPacketEntries.Values);
+        RequirePinnedKind(pinned, CatalogKinds.ActBudgetPolicyPacket);
+        var budgetPolicyTable = ActBudgetPolicyTable.From(
+            BuildActBudgetPolicies(budgetPolicyEntries),
+            BuildActBudgetPolicyPackets(budgetPacketEntries));
+        foreach (var kind in new[] { ActSituationKind.Facade, ActSituationKind.Brief, ActSituationKind.Private, ActSituationKind.Open })
+        {
+            if (!budgetPacketEntries.ContainsKey(ActBudgetPolicyPacket.EntryIdOf(kind)))
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"Required catalog entry is missing: Kind='{CatalogKinds.ActBudgetPolicyPacket}', "
+                    + $"EntryId='{ActBudgetPolicyPacket.EntryIdOf(kind)}'. Every scene kind needs its authored packet; "
+                    + "the encounter frame has no budget default.");
+            }
+        }
+
         var characterEntries = await LoadScopedAsync(CatalogKinds.CharacterDefinition, scenarioId, cancellationToken);        RequirePinned(pinned, CatalogKinds.CharacterDefinition, characterEntries.Values);
 
         // The prologue is DERIVED from the scenario's own setup and character definitions (ARCHITECTURE-V2 section 7):
@@ -414,6 +443,7 @@ public sealed class DramaStepCatalogBuilder
             tempoMap,
             pacingMap,
             situationTable,
+            budgetPolicyTable,
             finishMoves,
             finishFacialTypes,
             finishControls,
@@ -559,6 +589,26 @@ public sealed class DramaStepCatalogBuilder
                     + $"{entry.Version}; a pinned catalog version is authoritative (re-pin is an explicit operator action).");
             }
         }
+    }
+
+    /// <summary>
+    /// D-379 S1 pin correction: the policy cells and packets are the encounter frame's budget authority, so a real
+    /// session must carry them. A session with a non-empty pin and no policy/packet kind is an incomplete pin and fails
+    /// by name; a truly empty pin map is the existing no-pin test fixture (DramaStepHarness) and is left alone.
+    /// </summary>
+    private static void RequirePinnedKind(
+        SortedDictionary<string, SortedDictionary<string, int>> pinned,
+        string kind)
+    {
+        if (pinned.Count == 0 || pinned.ContainsKey(kind))
+        {
+            return;
+        }
+
+        throw new DramaConfigurationException(
+            "DRAMA-CFG-001",
+            $"Session pins no '{kind}' entries. The encounter frame's budget authority must be pinned with the session; "
+            + "an active-catalog policy cannot replace a missing session pin (D-379 S1).");
     }
 
     private static T ParseRequired<T>(
@@ -722,6 +772,32 @@ public sealed class DramaStepCatalogBuilder
         foreach (var entry in entries.Values)
         {
             result[entry.EntryId] = Parse<PacingBudget>(CatalogKinds.PacingBudget, entry);
+        }
+
+        return result;
+    }
+
+    /// <summary>D-379: the act-budget policy table, parsed once at load.</summary>
+    private static IReadOnlyDictionary<string, ActBudgetPolicy> BuildActBudgetPolicies(
+        SortedDictionary<string, DramaCatalogEntry> entries)
+    {
+        var result = new SortedDictionary<string, ActBudgetPolicy>(StringComparer.Ordinal);
+        foreach (var entry in entries.Values)
+        {
+            result[entry.EntryId] = Parse<ActBudgetPolicy>(CatalogKinds.ActBudgetPolicy, entry);
+        }
+
+        return result;
+    }
+
+    /// <summary>D-379B: the per-kind policy packets, parsed once at load.</summary>
+    private static IReadOnlyDictionary<string, ActBudgetPolicyPacket> BuildActBudgetPolicyPackets(
+        SortedDictionary<string, DramaCatalogEntry> entries)
+    {
+        var result = new SortedDictionary<string, ActBudgetPolicyPacket>(StringComparer.Ordinal);
+        foreach (var entry in entries.Values)
+        {
+            result[entry.EntryId] = Parse<ActBudgetPolicyPacket>(CatalogKinds.ActBudgetPolicyPacket, entry);
         }
 
         return result;

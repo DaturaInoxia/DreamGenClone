@@ -40,6 +40,7 @@ fresh session (the acceptance is the night, never the unit test).
 | 20 | The husband "heard" and "looked for her" after watching | `45e7a979` 13-14 | the knowledge gate on the husband-noticing family (D-336) | **landed**, 1.9.115 |
 | 21 | The encounter opened in the kitchen | `45e7a979` 12-18 | a prose movement may not walk a principal out of the staged place (D-338) | **landed** |
 | 22 | The watcher imported the shared scene's close-up details despite a floor-level vantage | `930219cc` 7 | shared scene is event continuity only; hidden vantage is the sole sensory source; covert floor stays inside the vantage (D-375) | **source-fixed; 145/0 ex. baseline; republish/new session** |
+| 23 | The watcher had no POV on finish/resolve and was released before resolve | `930219cc` 14-15 | `WatcherPov` includes finish-renderer + resolve; `WatcherReturn` waits for `finish-resolved` (D-376) | **source-fixed; 89/0/1; republish/new session** |
 
 ## What is left
 
@@ -56,3 +57,13 @@ fresh session (the acceptance is the night, never the unit test).
 - Packs: 1.9.108 (trail), 1.9.110 (discovery gate), 1.9.112 (phone gate), 1.9.114 (trail contract), 1.9.115 (husband
   gate), 1.9.116 (vantage), 1.9.117 (call-off). All seeded.
 - Every content fix needs a **new session**; every code fix needs a **republish**.
+
+## 24. The watcher was released at resolve but had no rendered return, and his return actor lost his knowledge
+
+`a0ea005b` steps 15-16: the resolve wrote `concealed cover:none`, then `finishresolve.return` began with Ken already on
+the living-room couch; the walk back never existed. The return plan knew what he saw, but the nine step-16 render
+requests omitted those clauses (D-179 drops shared `MustInclude` on Scene positions), so his private read as accidental
+discovery. D-378 adds the rendered `conceal.watcher.return` (believed-place, husband-only movement,
+`watcher-returned` as the sole release), plus `PrivateDirectives` and shared `FinishMemory` for both return privates.
+**[journal/code] [source-fixed; rebuilt D-378 core 91/0/1 + extended watcher/finish 107/0/0; pack 1.9.128;
+republish/new session owed; the earlier 113/0/1 was stale `--no-build` output]**
