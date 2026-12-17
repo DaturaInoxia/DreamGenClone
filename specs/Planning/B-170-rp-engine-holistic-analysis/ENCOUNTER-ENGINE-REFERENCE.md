@@ -642,6 +642,15 @@ sensory detail must not be imported into his covert. The 180–340 covert target
 `DramaPromptBuilder`, `RepairLoop`, D-370/D-375] `content:finish-return` is deliberately excluded: she returns after
 he has gone (D-376).
 
+D-417 (2026-12-17, session `83105d9b` steps 8-10): for the appended `WatcherPov` position the cover is now **first
+person** (both `<covert>` and `<private>`) and the must-include order is **sight, vantage limit, speech, private
+landing**. The sight clause starts with what he sees of the act and includes the finish on a finish beat; the vantage
+is the limit, not the lead; the hidden-cost clause moved into the private. The Scene-kind conceal family also gets the
+first-person `WatcherCoverRule`; its beat remains the hide. The position prompt carries `WatcherCoverRule` (contracts
+with the watcher cover target + `watch`), which overrides the generic "a position must not retell the scene" line for
+this cover. The verifier's `WATCHER COVER` exception judges the sight clause on the watcher's covert and reports a
+hiding-place-only or third-person cover as `mustIncludeMissing`. `[code: ContractBuilder.WatcherPovPosition, DramaPromptBuilder.WatcherCoverRule, VerifierPromptTemplate]`
+
 ### 8.3 Verification and repair
 
 `RepairLoop` parses channels first (`ChannelParser`), runs deterministic checks, and only then calls the model

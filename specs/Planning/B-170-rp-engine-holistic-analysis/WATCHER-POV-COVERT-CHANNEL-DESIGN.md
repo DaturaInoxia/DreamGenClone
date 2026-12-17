@@ -211,3 +211,19 @@ second act and it does not spend an act.
 - `content/drama/Storylet/conceal.watcher.*`, `watch.*` (`covertActions: []`, the gap).
 - Session `52b3225c-be75-49f0-9ce1-96b22f26efd5` step 17 (the failure) and steps 12-16 (the take/follows/act).
 - `DramaStepOrchestrator`/`RepairLoop`/`ContractBuilder`/`DeterministicVerifier`/`WatcherPass` (the current surfaces).
+
+---
+
+## 9. D-417 addendum (2026-12-17, session 83105d9b steps 8-10) - first person and act-first
+
+The channel split in this document stands: the covert is his view, the private is how it lands. What changed:
+
+- the watcher's covert and private are both **first person** (I/me/my);
+- for an appended `WatcherPov` position the must-include order is **sight first, vantage second as the limit, speech,
+  private landing**; the sight names the act at the beat's register and the finish on a finish beat;
+- the hidden-cost requirement moved into the private landing (the separate hidden clause is gone);
+- the generic "a position must not retell the scene" rule is explicitly overridden for a watcher cover by
+  `DramaPromptBuilder.WatcherCoverRule`;
+- the verifier judges the watcher sight clause on the covert - the one position must-include it judges - and reports a
+  hiding-place-only or third-person cover as `mustIncludeMissing`;
+- the Scene-kind `conceal.watcher.*` family gets the first-person cover only; its trail beat stays the hide.

@@ -335,6 +335,13 @@ public sealed class FinishSystemS1Tests
             Assert.Contains(
                 storylet.Effects,
                 effect => effect.Contains("'finish-resolved'", StringComparison.Ordinal));
+            // D-421: the resolve fact names the wife as `a` (the finish-resolved fact contract). The watcher-return path
+            // keys on {a: wife}; the body.clean/body.leave effects had `a: other` and silently made the watcher return
+            // ineligible (session be784b31 step 13).
+            var resolved = Assert.Single(
+                storylet.Effects,
+                effect => effect.Contains("'finish-resolved'", StringComparison.Ordinal));
+            Assert.Contains("a: wife", resolved, StringComparison.Ordinal);
         }
 
         var ret = ReadStorylet("finishresolve.return");

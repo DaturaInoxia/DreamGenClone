@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
@@ -100,10 +101,15 @@ public sealed record ScenePromptRequest(
 
 /// <summary>
 /// The most recent committed prose, for continuity. <see cref="Scene"/> is what the previous scene established and
-/// <see cref="Close"/> is its closing paragraph when it had one. Either may be empty; when both are, there is no memory
-/// block at all (a previous step whose scene render failed must not emit an empty heading).
+/// <see cref="Summary"/> is its closing summary. Either may be empty; when both are, there is no memory block at all
+/// (a previous step whose scene render failed must not emit an empty heading). <see cref="WatcherAgentIds"/> lists the
+/// concealed watcher position(s) the previous step carried, from its plan: the scene handoff uses that to tell a pair
+/// scene that the previous page ended on an absent observer, so the pair's shared scene does not open on his view.
 /// </summary>
-public sealed record SceneMemory(string Scene, string? Summary);
+public sealed record SceneMemory(
+    string Scene,
+    string? Summary,
+    IReadOnlyList<string>? WatcherAgentIds = null);
 
 /// <summary>
 /// ARCHITECTURE-V2 12.1a: the ONE writer of the public channel. Until this existed every rendering position wrote its
@@ -135,7 +141,7 @@ public static class DramaScenePromptBuilder
         + "- Scene Context (SETTING AND TIME, PLACE, PRESENT, SCENE FRAME, STATE RIGHT NOW, WHAT EVERYONE IS WEARING) — where "
         + "you are and what is true. Build on it, do not re-describe it.\n"
         + "- PREVIOUS PAGE — what already happened in prior beats; use it as established fact, never repeat or contradict it.\n"
-        + "- CONTINUE FROM HERE — when present, the previous page's final paragraph; start this page on its last sentence.\n"
+        + "- CONTINUE FROM HERE — when present, the previous page's ending; follow the continuation rule and handoff block.\n"
         + "- The CONTRACT — the beat's direction: its must-include is what must happen this beat, its must-not is absolute.\n"
         + "- STYLE — prose quality, voice, heat and the word target. Match it.\n"
         + "- OUTPUT FORMAT — the return.\n\n"
@@ -207,6 +213,17 @@ public static class DramaScenePromptBuilder
         + "<room>...\"; the previous page ends where this one begins.";
 
     /// <summary>
+    /// D-419: the D-415 continuation rule, but for the pair scene whose previous page ended with a concealed watcher's
+    /// closing paragraph. The final paragraph is the time context; the pair's last shared action is appended as the
+    /// start anchor. The normal D-415 literal last-sentence handoff stays in force for every other scene.
+    /// </summary>
+    public const string ScenePairContinuationRule =
+        "CONTINUE FROM THE PREVIOUS PAGE'S FINAL MOMENT. This page is the present cast's scene at that same moment; the "
+        + "previous page's closing observation is the time, not a character to bring into this page. Continue their action "
+        + "without restarting the moment. Do not re-establish the room, the people, the position or the clothes; do not "
+        + "open with \"In the <room>...\"; the previous page ends where this one begins.";
+
+    /// <summary>
     /// D-416 (operator 2026-12-17): a 2-budget encounter act is a short, urgent encounter, written as prose qualities. The
     /// prompt carries the qualities (urgent, rushed, frantic, animalistic, passionate, raw) and the pressure of time; it
     /// does not use the operator's shorthand for them and does not state the register as a prohibition.
@@ -225,15 +242,32 @@ public static class DramaScenePromptBuilder
         "PREVIOUS PAGE — WHAT THE LAST PAGE ESTABLISHED:";
 
     /// <summary>
-    /// The final handoff: only the previous page's last paragraph, placed after the older interaction history and
-    /// immediately before the contract. This is the block the writer starts from.
+    /// The final handoff: the previous page's final moment (and, when the previous step carried a watcher who is not in
+    /// this scene, the pair's last shared action at that moment), placed after the older interaction history and
+    /// immediately before the contract. The final paragraph is the time context; the scene is the present cast's.
     /// </summary>
     public const string SceneHandoffHeading =
-        "CONTINUE FROM HERE — the previous page's final paragraph:";
+        "CONTINUE FROM HERE — the previous page's final moment:";
 
     /// <summary>The positive instruction at the top of the handoff block; the paragraph follows it.</summary>
     public const string SceneHandoffLead =
         "Begin this page on the last sentence of this paragraph:";
+
+    /// <summary>
+    /// D-419: the handoff lead for the pair scene whose previous page ended with a concealed watcher's observation.
+    /// The final paragraph is the time context; the pair's own last shared action is appended last.
+    /// </summary>
+    public const string SceneWatcherHandoffLead =
+        "The previous page ends at this moment. This scene opens in that same moment for the people present; continue "
+        + "their action:";
+
+    /// <summary>
+    /// D-419: the pair's own last shared action at that same moment, used when the previous page carried a concealed
+    /// watcher who is not in the present scene. It is the last block before the contract, so the pair's scene starts
+    /// from the pair's action rather than from the watcher's closing observation.
+    /// </summary>
+    public const string ScenePairHandoffLead =
+        "The pair's last shared action, at that same moment:";
 
     /// <summary>
     /// D-169 (2026-12-04): the heading and lead line of the writer-facing band lexicon block. It sits beside STATE RIGHT NOW
@@ -274,6 +308,27 @@ public static class DramaScenePromptBuilder
         var sections = new List<PromptSection>(7);
         var silent = StopClauseForbidsSpeech(request.Contract);
 
+        // D-419: compute the pair handoff before the system rule, because only the watcher-only-final handoff changes
+        // the continuation rule. A normal scene keeps D-415's literal last-sentence handoff.
+        var presentIds = request.Present
+            .Select(agent => agent.AgentId)
+            .ToHashSet(StringComparer.Ordinal);
+        var previousAbsentWatcher = request.Memory?.WatcherAgentIds is { Count: > 0 } watcherIds
+            && watcherIds.Any(agentId => !presentIds.Contains(agentId));
+        var pairHandoff = request.ContinueFromPreviousPage
+            && request.Memory is { } pairMemory
+            && previousAbsentWatcher
+                ? PairLastParagraph(pairMemory.Scene, request.Present, request.Setup)
+                : null;
+        if (pairHandoff is not null
+            && request.Memory is { } finalMemory
+            && string.Equals(pairHandoff, LastParagraph(finalMemory.Scene), StringComparison.Ordinal))
+        {
+            pairHandoff = null;
+        }
+
+        var pairHandoffApplies = pairHandoff is not null;
+
         var system = new StringBuilder(SceneTemplate
             .Replace(
                 "{{INTERACTION_RULE}}",
@@ -281,7 +336,9 @@ public static class DramaScenePromptBuilder
                 StringComparison.Ordinal)
             .Replace(
                 "{{OPENING_RULE}}",
-                request.ContinueFromPreviousPage ? SceneContinuationRule : SceneEstablishingRule,
+                request.ContinueFromPreviousPage
+                    ? (pairHandoffApplies ? ScenePairContinuationRule : SceneContinuationRule)
+                    : SceneEstablishingRule,
                 StringComparison.Ordinal)
             .Replace(
                 "{{ATTRIBUTION_RULE}}",
@@ -336,11 +393,15 @@ public static class DramaScenePromptBuilder
             ? BuildSceneMemoryBody(memory, request.Settings.SectionBudgets.History)
             : null;
 
-        // The previous page's last paragraph, not the whole page, is the handoff. It is emitted LAST among the history
-        // (after INTERACTION HISTORY and the state blocks, immediately before the contract) so the opening of the
-        // previous page cannot be the most recent continuation target.
+        // The previous page's last paragraph is the time handoff; for a pair scene after an absent watcher it is
+        // paired with the pair's last shared action. It is emitted LAST among the history (after INTERACTION HISTORY
+        // and the state blocks, immediately before the contract) so the opening of the previous page cannot be the
+        // most recent continuation target.
         var handoffBody = request.ContinueFromPreviousPage && request.Memory is { } handoffMemory
-            ? BuildSceneHandoffBody(handoffMemory.Scene, request.Settings.SectionBudgets.History)
+            ? BuildSceneHandoffBody(
+                handoffMemory,
+                pairHandoff,
+                request.Settings.SectionBudgets.History)
             : null;
 
         if (request.IsClosing)
@@ -348,6 +409,9 @@ public static class DramaScenePromptBuilder
             system.AppendLine().AppendLine();
             system.Append(ClosingLandingDirection);
         }
+
+        system.AppendLine().AppendLine();
+        system.Append(DramaPromptBuilder.ResolvedIntensityContract(request.Rung));
 
         if (system.Length > request.Settings.SectionBudgets.System)
         {
@@ -675,8 +739,11 @@ public static class DramaScenePromptBuilder
                 ? "Format: the stop clause forbids speech - do not write any dialogue or quoted words; "
                 : "Format: every line of dialogue names its speaker in the sentence itself (\"Ken said\"); ")
             + (request.ContinueFromPreviousPage
-                ? "the scene opens by continuing the previous page's last sentence - it does not re-establish the room, the "
-                  + "position or the clothes."
+                ? pairHandoffApplies
+                    ? "the scene opens at the same moment the previous page ended - it does not re-establish the room, the "
+                      + "position or the clothes."
+                    : "the scene opens by continuing the previous page's last sentence - it does not re-establish the room, "
+                      + "the position or the clothes."
                 : "the scene opens by establishing, in one clause, who is present and where they are.");
 
         sections.Add(new PromptSection(
@@ -690,6 +757,7 @@ public static class DramaScenePromptBuilder
             request.Rung,
             request.Contract.WordTarget,
             request.ContinueFromPreviousPage,
+            pairHandoffApplies,
             silent);
         // D-231 (2026-12-08, session ad34b608 steps 11-12): a 2-budget ENCOUNTER ACT is a quickie. The window says "now",
         // but the writer still wrote it slow ("he went in slow, deep"). The register is part of the contract's budget,
@@ -783,20 +851,48 @@ public static class DramaScenePromptBuilder
     }
 
     /// <summary>
-    /// D-415: the handoff body for a scene that continues the previous page. It carries only the previous page's last
-    /// paragraph, under a positive "begin on the last sentence" lead. Null when the previous page has no prose to hand
-    /// off. The body is bounded to the History budget by keeping the paragraph's tail, because the final sentence is the
-    /// continuation point.
+    /// D-415 / D-419: the handoff body for a scene that continues the previous page. The previous page's final paragraph
+    /// is the time context. When the previous step carried a concealed watcher who is not in this scene, the pair's last
+    /// shared action at that same moment is appended last, so the pair's scene starts from the pair, not from the
+    /// watcher's observation. Null when the previous page has no prose to hand off. The body is bounded to the History
+    /// budget.
     /// </summary>
-    private static string? BuildSceneHandoffBody(string? scene, int budget)
+    private static string? BuildSceneHandoffBody(
+        SceneMemory memory,
+        string? pair,
+        int budget)
     {
-        var paragraph = LastParagraph(scene);
-        if (paragraph is null)
+        var final = LastParagraph(memory.Scene);
+        if (final is null)
         {
             return null;
         }
 
-        var lead = SceneHandoffLead + "\n";
+        if (pair is null)
+        {
+            return FitHandoff(SceneHandoffLead + "\n", final, budget);
+        }
+
+        var lead = SceneWatcherHandoffLead + "\n";
+        var pairBlock = ScenePairHandoffLead + "\n" + pair;
+        if (lead.Length + final.Length + 2 + pairBlock.Length <= budget)
+        {
+            return lead + final + "\n\n" + pairBlock;
+        }
+
+        // The pair action is the anchor nearest the contract; bound the time paragraph and keep the pair action whole
+        // whenever it fits.
+        var availableForFinal = budget - lead.Length - 2 - pairBlock.Length;
+        if (availableForFinal <= 0)
+        {
+            return Tail(lead + pairBlock, budget);
+        }
+
+        return lead + Tail(final, availableForFinal) + "\n\n" + pairBlock;
+    }
+
+    private static string? FitHandoff(string lead, string paragraph, int budget)
+    {
         if (lead.Length + paragraph.Length <= budget)
         {
             return lead + paragraph;
@@ -811,20 +907,80 @@ public static class DramaScenePromptBuilder
     }
 
     /// <summary>
-    /// D-415: the final paragraph of the previous scene, with CRLF normalized and blank lines marking paragraphs. The
-    /// previous scene's separate close summary is context, not this handoff.
+    /// D-419: the last paragraph of the previous scene that belongs to the present cast — it names a present character
+    /// and names no absent cast member. The final paragraph can be a concealed watcher's observation (and can use only
+    /// pronouns for him); this finds the pair's last shared action in the same page. Null when no paragraph qualifies;
+    /// the caller then falls back to the final paragraph.
     /// </summary>
-    private static string? LastParagraph(string? scene)
+    private static string? PairLastParagraph(
+        string? scene,
+        IReadOnlyList<PresentAgent> present,
+        ScenarioSetup setup)
     {
-        if (string.IsNullOrWhiteSpace(scene))
+        var presentIds = present.Select(agent => agent.AgentId).ToHashSet(StringComparer.Ordinal);
+        var presentNames = present
+            .Select(agent => agent.DisplayName)
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (presentNames.Count == 0)
         {
             return null;
         }
 
+        var absentNames = setup.Cast
+            .Where(member => !presentIds.Contains(member.AgentId))
+            .Select(member => member.DisplayName)
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var paragraphs = Paragraphs(scene);
+        for (var i = paragraphs.Length - 1; i >= 0; i--)
+        {
+            var paragraph = paragraphs[i];
+            if (!presentNames.Any(name => ContainsName(paragraph, name)))
+            {
+                continue;
+            }
+
+            if (absentNames.Any(name => ContainsName(paragraph, name)))
+            {
+                continue;
+            }
+
+            return paragraph;
+        }
+
+        return null;
+    }
+
+    private static bool ContainsName(string text, string name)
+        => Regex.IsMatch(
+            text,
+            $@"\b{Regex.Escape(name)}\b",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    private static string[] Paragraphs(string? scene)
+    {
+        if (string.IsNullOrWhiteSpace(scene))
+        {
+            return [];
+        }
+
         var normalized = scene.Replace("\r\n", "\n", StringComparison.Ordinal).Trim();
-        var paragraphs = normalized.Split(
+        return normalized.Split(
             new[] { "\n\n" },
             StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    }
+
+    /// <summary>
+    /// D-415: the final paragraph of the previous scene, with CRLF normalized and blank lines marking paragraphs. The
+    /// previous scene's separate close summary is context, not the handoff.
+    /// </summary>
+    private static string? LastParagraph(string? scene)
+    {
+        var paragraphs = Paragraphs(scene);
         return paragraphs.Length > 0 ? paragraphs[^1] : null;
     }
 
@@ -1082,6 +1238,7 @@ public static class DramaScenePromptBuilder
         IntensityRung rung,
         WordRange wordTarget,
         bool continueFromPreviousPage,
+        bool pairHandoffApplies,
         bool silent)
     {
         ArgumentNullException.ThrowIfNull(style);
@@ -1109,8 +1266,11 @@ public static class DramaScenePromptBuilder
                 : "Attribution: every line of dialogue names its speaker in the sentence itself - \"Ken said\", "
                   + "\"Becky said\" - never a bare quoted line and never an outside tag. ")
             .Append(continueFromPreviousPage
-                ? "Continue from the previous page's last sentence: no establishing clause, no re-description of the room, "
-                  + "the position or the clothes."
+                ? pairHandoffApplies
+                    ? "Continue at the same moment the previous page ended: no establishing clause, no re-description of "
+                      + "the room, the position or the clothes."
+                    : "Continue from the previous page's last sentence: no establishing clause, no re-description of the "
+                      + "room, the position or the clothes."
                 : "Open the scene by establishing, in one clause, who is present and where they are (one clause, not a "
                   + "paragraph of setting).")
             .AppendLine();
@@ -1127,6 +1287,18 @@ public static class DramaScenePromptBuilder
         body.Append("Focus: ").Append(rung.Directives.Focus).AppendLine();
         body.Append("Heat Level: ").Append(rung.Directives.Heat).AppendLine();
         body.Append("Scene guidance: ").Append(rung.Directives.Scene).AppendLine();
+        // D-418: the scene writer gets the same rung rules the position prompts already get. At rung 5 that is the
+        // "do not slow for atmosphere" rule; without it the scene had the heat descriptors but not the pacing half.
+        if (rung.RulesOfThumb.Count > 0)
+        {
+            body.Append("Rules of thumb: ").Append(string.Join(" | ", rung.RulesOfThumb)).AppendLine();
+        }
+
+        if (rung.Avoid.Count > 0)
+        {
+            body.Append("Heat avoid: ").Append(string.Join(" | ", rung.Avoid)).AppendLine();
+        }
+
         foreach (var directive in SceneStyleDirectives(style, rung.Rung))
         {
             body.Append("- ").Append(directive).AppendLine();

@@ -49,6 +49,9 @@ public sealed class WatcherTrailTests
         // The contract stays place-agnostic: the pair may be in a garden, a hall or a room, and it never stages a
         // discovery (that is the decided `watch.confront` beat's business).
         Assert.DoesNotContain("room", string.Join(" ", storylet.Payload.Contract.MustInclude), StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(
+            storylet.Payload.Contract.MustInclude,
+            clause => clause.Contains("first new movement is Ken's", StringComparison.Ordinal));
         Assert.Contains(storylet.Payload.Contract.MustNot, clause => clause.Contains("discovery", StringComparison.Ordinal));
     }
 

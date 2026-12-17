@@ -63,9 +63,10 @@ same night on a different place (garden/bunkie) shows that place's vantage, not 
 
 1. **The POV contract states the location's voyeur text.** `ContractBuilder.WatcherVantageClause` is built from the
    scene location's `VoyeurDescription` (the request's `ScenePlace`), not from the generic `vantage` fact's detail. The
-   clause keeps the existing shape: *"His vantage is what his hiding place gives him: <authored text>. He sees only
-   what that allows and hears what carries; name the act only within it, and say plainly what it hides."* The D-370
-   spatial framing must travel with it (it is the room's hidden vantage, entering it is part of the beat).
+   clause now starts *"The limit on his sight is his hiding place: <authored text>. He sees only what that allows and
+   hears what carries; name the act within that limit and say plainly what it hides."* (D-417 puts the sight clause
+   first and the vantage second; the D-339 bound remains.) The D-370 spatial framing must travel with it (it is the
+   room's hidden vantage, entering it is part of the beat).
 2. **The room's sightline bounds what he sees.** When the location carries a vantage/sightline for the watcher, the POV
    contract states the authored split: *"From there he can see: <reveals>. What it hides: <blockedBy / the note>."* A
    `RoomGraph` helper resolves the watcher's vantage (the vantage whose notes describe the voyeur spot) and its

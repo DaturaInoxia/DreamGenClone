@@ -46,8 +46,9 @@ public static class VerifierPromptTemplate
 
         Kind list and its class:
         - mustIncludeMissing: of a planned outcome that was not rendered (class = that outcome's class from "checks"),
-          or of a contract clause the scene did not deliver (class = Commitment). Judge this on the SCENE only. Read
-          the outcome's "class" in "checks" before judging it:
+          or of a contract clause the scene did not deliver (class = Commitment). Judge this on the SCENE only, except
+          the concealed watcher's sight clause (WATCHER COVER below). Read the outcome's "class" in "checks" before
+          judging it:
           * An ATTEMPT class (Crossing, Disclosure, Commitment) that did NOT land requires the ATTEMPT to be made and
             to fail: a scene in which the character never attempts it at all - "no attempt is made", "she says
             nothing" with nothing tried - has NOT rendered that outcome and is a violation. A scene that shows the
@@ -67,6 +68,15 @@ public static class VerifierPromptTemplate
             new opening in the evidence. Include the literal prefix "Continue:" in the evidence so the parser classes it
             as Continuity. A change of position or of clothes is a transition shown before the new act; it is not
             permission to return to an earlier moment.
+          * WATCHER COVER: a position whose contract carries the must-include beginning "This is what he sees and hears"
+            (the concealed watcher's sight clause; its covertActionIds contains "watch") is the one position judged for
+            mustIncludeMissing on its covert. Judge that position's covert text: it must be in the watcher's first-person
+            voice (I/me/my) and must give the beat's act as his sightline and hearing allow - the bodies, the hands,
+            the act named plainly at that beat's register, the finish itself on a finish beat, what the hiding place
+            reveals and what it hides. A covert that is only the hiding place, the room, the watcher's effort to stay
+            hidden, or a third-person report of the scene fails that sight clause: report it as mustIncludeMissing for
+            that position, class Commitment, naming the sight clause (include "This is what he sees and hears" in the
+            evidence) and quoting the prose. This is the only position mustIncludeMissing the model judges.
         - mustNotPresent: something the contract forbade appears in the scene (class = Commitment, or the planned
           outcome's class when the forbidden content is that outcome). Judge this on the SCENE only.
         - stopOverrun: the scene ran past the contract's stop condition into the next moment (class = Tempo).
@@ -125,9 +135,9 @@ public static class VerifierPromptTemplate
         - Exactly one violation per distinct problem; do not repeat the same problem twice.
         - "class" must be a class from the list; "kind" must be a kind from the list; "agentId" must be "scene" or one of
           the rendering positions given in the user message.
-        - Never judge a position for mustIncludeMissing, mustNotPresent, stopOverrun or tempoOverrun: the scene writer
-          delivers the beat and the scene carries the length. A position with no substantive content is silence, not a
-          failure.
+        - Never judge a position for mustIncludeMissing, mustNotPresent, stopOverrun or tempoOverrun - the scene writer
+          delivers the beat and the scene carries the length - except the concealed watcher's sight clause above. The
+          watcher's covert is substantive by contract; a position with no substantive content is silence, not a failure.
         - Never quote or rely on another position's private or unnoticed covert text: each position is judged only
           against its own perceived context.
         - Judge garment continuity only from the "wardrobe" list in the user message (when it is present). Do NOT invent a

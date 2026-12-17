@@ -2708,3 +2708,66 @@ session is acceptance for D-396/D-397; f093d9bb is evidence.
   **66 passed / 0 failed**. The separate first-run filter still has two `SceneContinuityTests` failures in
   `FirstRunFixture` with `DRAMA-SEED-001` EngineSettings `exposureRisk` required, before the changed prompt path. No
   publish/restart, no pack, no night. Fresh-session/night acceptance owed.
+## 2026-12-17 D-417 - the watcher cover is first person and act-first (session 83105d9b steps 7-10)
+
+- **Evidence [journal/code].** Step 10's shared scene has the finish; Ken's covert was mostly the gap/wisteria/fountain/
+  gravel/path and never named the finish. The final verification has no Ken cover violation. Steps 8-9 opened on the
+  hiding place; step 7 is the trail. Code put the vantage first, the sight second, and a hidden-cost clause fourth; the
+  generic position system still said "not a retelling of the scene"; the verifier never judged a position's
+  must-include. The operator ruled A, both channels first person, keeping the split.
+- **Landed [code/test].** `ContractBuilder.WatcherPovPosition` order is sight, vantage limit, speech, private landing;
+  the hidden-cost must-include moved into the private landing and its separate clause was removed. The sight clause is
+  first-person and act-first, with the finish on a finish beat; the vantage clause is the limit and keeps the D-375
+  guard. `DramaPromptBuilder.WatcherCoverRule` applies to contracts with the watcher cover target + `watch` (Scene-kind
+  conceal family and WatcherPov): both channels first person and the generic "not a retelling" rule explicitly scoped to
+  cast positions. The verifier's `WATCHER COVER` exception judges the sight clause on the covert and reports a
+  hiding-place-only or third-person cover as `mustIncludeMissing`. Tests:
+  `WatcherPovContractTests` (order, location text, first person, finish, private landing),
+  `DramaPromptBuilderTests` (WatcherPov and Scene-kind watcher cover, cast no rule),
+  `DramaVerifierClientTests` (watch cover exception).
+- **Verification.** Build 0 errors; affected prompt/verifier/watcher/RepairLoop filter **87 passed / 0 failed**. Separately,
+  `DeterministicVerifierTests.PrivateTextOverThePrivateTarget_IsAStyleViolationNamingThePrivateTarget` remains red: it
+  expects "at most two sentences" while the current message says "at most 2 sentences" (pre-existing; not this path). No
+  publish/restart, no pack, no night. New session on the republished build is the acceptance.
+## 2026-12-17 D-418/D-419 - required resolved intensity and pair-only handoff (session 3ee657a6 steps 8-10)
+
+- **D-418 required resolved intensity [journal/code/test].** The selected rung now has a binding resolved-intensity
+  contract in the scene and every position system (`DramaPromptBuilder.ResolvedIntensityContract`): the rung's own
+  description, floor-not-ceiling, and the explicit-rung body-own-words requirement. The position contract says
+  `Required intensity`, not `Heat ceiling`; the watcher cover style is first person/present and drops
+  `Move between locations`; the scene STYLE carries the rung rules of thumb. Tests:
+  `DramaPromptBuilderTests.Build_CarriesTheRequiredResolvedIntensityContract_WithTheSelectedRung`,
+  `DramaScenePromptBuilderTests.Build_CarriesTheSeededRungDirectiveTextForEveryHighRung`, and the watcher style assertions
+  in `DramaPromptBuilderTests.AWatcherPosition_IsGivenItsPovClauses_AndItsOwnPrivateTarget` and
+  `AConcealWatcherScenePosition_GetsTheWatcherCoverRule`.
+- **D-419 pair-only handoff [journal/code/test].** `SceneMemory` carries the previous step's concealed watcher ids from
+  the plan (`WatcherAgentIdsFromPlan` covers `WatcherPov` and the Scene `watch` cover). A pair scene after an absent
+  watcher keeps the previous page's final moment as time context and places the pair's last shared action last before
+  the contract; the continuation rule is same-moment for the present cast (superseding D-415's literal last-sentence
+  lead; the rewind verifier remains). `PRESENT` and the scene band are unchanged. Tests:
+  `DramaScenePromptBuilderTests.ThePairHandoff_AfterAnAbsentWatcher_AddsThePairActionLast`,
+  `ThePairHandoff_IsNotAdded_WhenTheWatcherIsPresent`, and
+  `WatcherMemoryTests.WatcherIdsFromPlan_CoversTheAppendedPovAndTheWatcherWatchScene`.
+- **Verification.** Targeted prompt/scene/watcher-memory filter: **72 passed / 0 failed**. `SceneContinuityTests +
+  RepairLoopTests`: 18 passed / 2 pre-existing reds in `FirstRunFixture` (`DRAMA-SEED-001: EngineSettings.exposureRisk`
+  required). No publish/restart, no pack, no night. Fresh-session/night acceptance owed; the pair-anchor paragraph
+  selection is name-based with a final-paragraph fallback.
+## 2026-12-17 D-418/D-419 harness validation + D-419 correction
+
+- **Harness iteration 1 (3 runs x 15 steps, pack drama-core@1.9.139).** `54f5e2e3` reached 15 steps without verification failure; `6cc1269b` failed step 15 `display.bend` (no handoff, continuation rewind); `f57a007b` failed step 10 `act.hold` (scene rewind + watcher covert 175/180). The `act.hold` rewind was caused by the global same-moment change: D-415's literal last-sentence lead was restored for normal continuations; only the watcher-only-final handoff uses the pair anchor/same-moment rule. After the correction: prompt/scene/watcher-memory tests **73 passed / 0 failed**.
+- **Harness iteration 2 (3 runs x 15 steps, corrected).** `df78b7bc` reached 15 steps with no verification failure; `bef6942d` failed step 2 `world.join-the-party` (no handoff, continuation rewind); `324e2d46` failed step 6 `act.grind.through-cloth` (location drift to Garden while the plan is Living Room). The clean run's step 9 `conceal.watcher.trail` had an empty shared scene, so step 10 had no handoff; steps 10-15 stayed pair-only. The clean run validated the resolved-intensity contract and the rung-5 scenes/watcher covers; the special pair handoff is validated by tests and by `54f5e2e3` step 9.
+- **Residual D-420.** No-handoff scene-opening rewinds, location drift, the empty watcher-trail shared scene, the watcher covert under its 180-word floor, and the no-handoff `act.hand-brush` pair-scene leak are logged in D-420; they are outside the D-418/D-419 prompt paths. No publish/restart; app remains the older build. Analysis trail: `artifacts/analysis/d418-d419-harness-validation.md` and the three final session notes.
+## 2026-12-17 be784b31 - D-418 watcher prompt gap and D-421 watcher-return fact fix
+
+- **Prompt comparison [journal].** `be784b31` step 9 watcher call `8479e9773ac7476ea30a5cd44abebf16` (system 7472) carried the generic resolved-intensity block, watcher style first/present, no `Move between locations`, and the rung-5 STYLE rules of thumb. It did not carry the tested candidate's watcher-specific sightline-anatomy paragraph; the body-word sentence was conditional. The tested candidate (`artifacts/prompt-experiments/3ee657a6-step10/watcher.contract.system.txt`) had the watcher paragraph and required body words. Actual watcher covers at steps 9-11 were 2/2/1 explicit body words (212/288/242 words); the tested candidate was 4 explicit terms in 330 words. D-419 did land at step 9 (pair anchor + pair handoff system rule).
+- **Watcher return [journal/code].** Step 12 `finishresolve.body.clean` wrote `finish-resolved {a: other, b: wife}`. Step 13 eligibility for `conceal.watcher.return` failed on `fact:finish-resolved`; `finishresolve.return` was eligible/drawn. No `watcher-returned` fact exists; concealment from step 8 remains. The FactType (`content/drama/FactType/finish-resolved.md`) and all other finish-resolve beats use `a: wife`; only body.clean and body.leave used `a: other`. D-421 fixes both and adds a content test.
+- **Tests.** Prompt+content targeted run: **56 passed / 0 failed**. ReturnSettle/WatcherReturn/FinishResolvePrecondition targeted run: **34 passed / 0 failed**. No publish/restart. Existing be784b31 step 13 cannot be retrofitted; a new session is needed to observe the restored watcher-return bridge.
+## 2026-12-17 e34c84eb - watcher-trail continuation rewind
+
+- **Evidence [journal].** Step 7 final "And she stayed..." was the exact `CONTINUE FROM HERE` paragraph in the step-8 prompt; system rule `CONTINUE FROM THE LAST SENTENCE`; no pair-anchor block. Both step-8 attempts failed the same D-415 Continuity rewind; attempt 2's scene opened "Dean took the last step..." after copying the final sentence. Rung 2, no watcher cover, no finish: the last-turn D-421/D-422 paths are not reached.
+- **Fix/test.** `conceal.watcher.trail` now requires the page to start at the previous final moment with Ken's first new movement and the pair's earlier movement/exchange already history. `WatcherTrailTests.TheTrailStorylet_IsThePreActCatchUp` asserts it; targeted `WatcherTrailTests`: **4 passed / 0 failed**. Not published; existing attempts cannot be retrofitted.- **Consumer check.** `S4WatcherArcTests`: **29 passed / 0 failed** after the trail contract change.
+## 2026-12-17 d87df4c5 - watcher current-staging and return-cover
+
+- **Journal.** Step 9 lap in the water; step 10 legs-up on the tub bench, her cunt out of the water; the step-10 watcher cover still says "I can't see where they join under the surface" (lap geometry). Step 13 `conceal.watcher.return` had a 180-340 watch cover (759-char recap from the gap) and a 43-word private; its storylet declares `covertActions: []`. Step 14 finishresolve.return failed attempt 1 and committed attempt 2 (prose/dressing/perception).
+- **Fixes.** D-424: exclude `conceal.watcher.return` from the watch-cover prefix; include it in `IsReturnBeat` so the D-378 80-180 return private carries the recall. D-425: add `WatcherCurrentStagingClause`; allow the shared scene's current pose while retaining the close-up visibility limit.
+- **Tests.** `WatcherPovContractTests` + `DramaPromptBuilderTests` + `RepairLoopTests` + `WatcherTrailTests`: **80 passed / 0 failed**. `WatcherReturnTests` + `ReturnSettleTests` + `StateCommitterTests` + `WatcherPovTests`: **53 passed / 0 failed / 1 pre-existing skip**. Not published; existing d87 steps cannot be retrofitted.

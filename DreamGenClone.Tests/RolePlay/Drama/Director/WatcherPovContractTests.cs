@@ -192,11 +192,18 @@ public sealed class WatcherPovContractTests
 
         Assert.Equal(ContractBuilder.WatcherCovertWordTarget, watcher.Contract.CovertWordTarget);
         Assert.Equal(ContractBuilder.WatcherPrivateWordTarget, watcher.Contract.PrivateWordTarget);
+        // D-425: the cover must track the current act pose, not the previous page's water/lap geometry.
+        Assert.Contains(ContractBuilder.WatcherCurrentStagingClause, watcher.Contract.MustInclude);
 
         var render = ContractBuilder.Render(watcher.Contract);
         Assert.Contains("Covert words: 180-340", render, StringComparison.Ordinal);
         Assert.Contains("explicit and detailed", render, StringComparison.Ordinal);
         Assert.Contains("what reaches him as sound", render, StringComparison.Ordinal);
+        // D-417: the cover is first-person, the act-first sight is first, and the hiding cost belongs to the private.
+        Assert.Contains("first-person voice (I/me/my)", render, StringComparison.Ordinal);
+        Assert.Contains("on a finish beat the finish itself", render, StringComparison.Ordinal);
+        Assert.Contains("cost of staying hidden", render, StringComparison.Ordinal);
+        Assert.DoesNotContain(watcher.Contract.MustInclude, clause => clause.Contains("The cost of staying hidden belongs to him", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -327,6 +334,32 @@ public sealed class WatcherPovContractTests
     }
 
     [Fact]
+    public void TheConcealWatcherReturn_IsNotAWatchCoverBeat()
+    {
+        // D-424 (session d87df4c5 step 13): the return was caught by the `conceal.watcher.` prefix and got the 180-340
+        // watch cover; the writer filled the cover with a recap from the gap while the shared scene showed his return.
+        // The return's recall belongs to the private, so it must carry no covert target and no watch action.
+        var storylet = DramaFixtures.MakeStorylet(
+            "conceal.watcher.return",
+            roles:
+            [
+                DramaFixtures.Role(DramaRoles.Husband, order: 0),
+                DramaFixtures.Role(DramaRoles.Wife, renders: false, order: 1),
+                DramaFixtures.Role(DramaRoles.Other, renders: false, order: 2),
+            ],
+            contract: new StoryletContract(["Show him leaving and getting back to his believed place."], [], "stop once he is back", []));
+
+        var ken = Assert.Single(
+            Build(storylet, knowledge: KnowledgeState.Secret, stance: SceneStance.Watches, watchedEncounter: true).Positions,
+            position => position.AgentId == "ken");
+
+        Assert.Null(ken.Contract.CovertWordTarget);
+        Assert.DoesNotContain(ContractBuilder.WatcherPovCovertId, ken.Contract.CovertActionIds);
+        Assert.Equal(ContractBuilder.ReturnPrivateWordTarget, ken.Contract.PrivateWordTarget);
+        Assert.NotEmpty(ken.Contract.PrivateDirectives ?? []);
+    }
+
+    [Fact]
     public void ThePovContract_UsesTheLocationsVoyeurText_NotTheGenericVantageFact()
     {
         // D-377 T1 (2026-12-15, session 597d281e): the generic vantage fact ("a gap or a door-width ... he cannot see the
@@ -339,25 +372,28 @@ public sealed class WatcherPovContractTests
             sceneVoyeurDescription: "The bamboo screen opens at eye level at the deck's garden edge, a gap in the stalks six feet from the tub.").Positions;
         var watcher = positions.Single(position => position.AgentId == "ken" && position.Kind == PositionKind.WatcherPov);
 
-        Assert.StartsWith("His vantage is what his hiding place gives him:", watcher.Contract.MustInclude[0], StringComparison.Ordinal);
-        Assert.Contains("The bamboo screen opens at eye level", watcher.Contract.MustInclude[0], StringComparison.Ordinal);
-        Assert.DoesNotContain("a gap or a door-width", watcher.Contract.MustInclude[0], StringComparison.Ordinal);
+        // D-417: the sight comes first; the vantage is the second must-include, still the location's own voyeur text.
+        Assert.Equal(ContractBuilder.WatcherPovSightClause, watcher.Contract.MustInclude[0]);
+        var limit = watcher.Contract.MustInclude.Single(clause => clause.StartsWith("The limit on his sight", StringComparison.Ordinal));
+        Assert.Contains("The bamboo screen opens at eye level", limit, StringComparison.Ordinal);
+        Assert.DoesNotContain("a gap or a door-width", limit, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void TheWatchersVantage_IsStatedFirst_AndBoundsTheSight()
+    public void TheSight_IsStatedFirst_AndTheVantageAfterItLimitsIt()
     {
-        // D-339 (2026-12-13, session 0b4c33f8 beats 9-10): a quarter-inch floor gap became a full view of the act because
-        // no beat held his sightline. The POV contract now states the vantage his hiding beat recorded, before the sight.
+        // D-339 held the sightline; D-417 (session 83105d9b steps 8-10) makes the act the subject and the vantage its
+        // limit. The first must-include is the sight; the recorded vantage is second, not the lead instruction.
         const string vantage = "a gap under a baseboard: a strip of the floor edge, and the sound carries";
         var positions = Build(Encounter(), watcherPovAgentId: "ken", watcherVantage: vantage).Positions;
         var watcher = positions.Single(position => position.AgentId == "ken" && position.Kind == PositionKind.WatcherPov);
 
-        Assert.Equal(ContractBuilder.WatcherVantageClause(vantage), watcher.Contract.MustInclude[0]);
-        Assert.Contains("say plainly what it hides", watcher.Contract.MustInclude[0], StringComparison.Ordinal);
-        Assert.Contains("His vantage is what his hiding place gives him", ContractBuilder.Render(watcher.Contract), StringComparison.Ordinal);
-        Assert.Contains("event continuity only, never proof of what he can see or hear", watcher.Contract.MustInclude[0], StringComparison.Ordinal);
-        Assert.Contains("faces, expressions, mouths or words", watcher.Contract.MustInclude[0], StringComparison.Ordinal);
+        Assert.Equal(ContractBuilder.WatcherPovSightClause, watcher.Contract.MustInclude[0]);
+        Assert.Equal(ContractBuilder.WatcherVantageClause(vantage), watcher.Contract.MustInclude[1]);
+        Assert.Contains("The limit on his sight is his hiding place", watcher.Contract.MustInclude[1], StringComparison.Ordinal);
+        Assert.Contains("say plainly what it hides", watcher.Contract.MustInclude[1], StringComparison.Ordinal);
+        Assert.Contains("event continuity only, never proof of what he can see or hear", watcher.Contract.MustInclude[1], StringComparison.Ordinal);
+        Assert.Contains("faces, expressions, mouths or words", watcher.Contract.MustInclude[1], StringComparison.Ordinal);
     }
     [Theory]
     [InlineData("finishresolve.return")]

@@ -146,3 +146,7 @@ commits at all and this guard becomes a no-op.
 **Why not "write the landed rung":** the landed rung exists only in the verifier's evidence string; parsing it into
 state would make the journal depend on prose analysis. If D-081/D-083 later need it, the extractor can write it as its
 own fact — not the effect executor.
+## Addendum (D-418, 2026-12-17) - the prompt's intensity contract is now a required floor
+
+The act-ceiling/plan clamp is unchanged: `ActRungs.CeilingOf` and the plan still clamp a ladder act to its own code. `DramaPromptBuilder.ContractBody` now prints `Required intensity: rung N ... is the floor, not a ceiling` (was `Heat ceiling ... stay at or below it`), and the scene and position system prompts carry the resolved-intensity contract. This changes the prompt wording and makes the selected rung a minimum for the writer; it does not change the act's ceiling or the rung selection. A fresh session on the republished build is the acceptance.
+**D-418 prompt correction (session be784b31, 2026-12-17).** The watcher prompt now carries the tested candidate's sightline-anatomy paragraph in addition to the generic resolved-intensity block, and the body-word requirement is binding at rungs 4/5 rather than conditional. The candidate's negative euphemism blacklist remains out per the operator's no-negative-instruction rule; the positive rule is `WatcherIntensityAnatomyRule`. The generic scene prompt also now requires the body's own words at rungs 4/5. Source + prompt tests only; no publish.

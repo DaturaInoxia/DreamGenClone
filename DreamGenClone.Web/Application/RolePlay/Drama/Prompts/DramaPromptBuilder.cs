@@ -164,7 +164,7 @@ public static class DramaPromptBuilder
         - HARD CONSTRAINT blocks — non-negotiable rules. They override everything else in this prompt.
         - The CONTRACT — the engine's decision for this beat: follow it exactly.
         - SELF, LOCATION AND PRESENT AGENTS, BODIES IN THIS SCENE, PERCEIVED HISTORY, RELEVANT BELIEFS — what your character perceives and knows. Never use another agent's private material.
-        - STYLE — prose voice and heat. Match it.
+        - STYLE — prose voice and heat. Match it at this beat's required intensity.
         - OUTPUT FORMAT — the return.
 
         You render exactly one character's present moment in a live ensemble drama.
@@ -187,6 +187,70 @@ public static class DramaPromptBuilder
         - Write plain prose. Never use markdown emphasis (asterisks, underscores) or any other markup; the renderer shows text literally.
         - Return only the channel segments the OUTPUT FORMAT section defines.
         """;
+
+    /// <summary>
+    /// D-417 (2026-12-17, session 83105d9b steps 7-10): a position whose contract carries the watcher cover target
+    /// (CovertWordTarget) is the watcher's hidden cover. Its <c>&lt;covert id="watch"&gt;</c> is his own first-person
+    /// passage, not a cast position's discarded public; this explicitly overrides the generic "the scene's events are
+    /// already on the page, not a retelling" rule below for that position. The contract's watcher clauses still limit
+    /// him to the hiding place's sightline, and the shared scene is never proof of what he can see or hear.
+    /// </summary>
+    public const string WatcherCoverRule =
+        "WATCHER COVER - this position is the watcher's hidden cover. Write its <covert id=\"watch\"> in his first-person "
+        + "voice (I/me/my), present tense, and its <private> in his first-person voice as well. The shared scene is event "
+        + "continuity only, never proof of what he can see or hear; use its current staging to know where each body is "
+        + "now, but keep the cover to what his hiding place gives him. The generic rule above - that the scene's events "
+        + "are already on the page and a position must not retell the scene - is about the cast positions; for this "
+        + "watcher the hidden cover is his own part. When the contract carries the sight clause, the cover opens with "
+        + "what he sees of the act, in that first-person voice, and on a finish beat includes the finish itself as his "
+        + "sight and hearing give it. Stay within the vantage the contract states; where it hides the act, write what he "
+        + "sees and hears of it and what it hides.";
+
+    /// <summary>
+    /// The resolved rung as a binding style contract for this turn. The per-rung STYLE text is the rung's working
+    /// description; this block is the legacy prompt's "Resolved Intensity / Intensity Writing Contract" and makes that
+    /// description a required floor instead of a ceiling the model may undercut. It applies to the scene and every
+    /// position. At the explicit rungs (4 and 5) the body's own words are required, and the watcher cover receives its
+    /// own sightline-anatomy paragraph: the viewed body and what the act exposes at that hiding place.
+    /// </summary>
+    public static string ResolvedIntensityContract(IntensityRung rung, bool watcherCover = false)
+    {
+        ArgumentNullException.ThrowIfNull(rung);
+        var body = new StringBuilder();
+        body.Append("RESOLVED INTENSITY — REQUIRED FOR THIS TURN").AppendLine();
+        body.Append("Resolved intensity: Rung ").Append(rung.Rung.ToString(CultureInfo.InvariantCulture))
+            .Append(" (").Append(rung.Label).Append(").").AppendLine();
+        body.Append(rung.Directives.Scene).AppendLine();
+        body.AppendLine();
+        body.Append("This is a required style contract for this turn. It governs HOW the beat is written. It does not command ")
+            .Append("what happens in the beat — the CONTRACT does — and it never overrides a hard boundary. Rung ")
+            .Append(rung.Rung.ToString(CultureInfo.InvariantCulture))
+            .AppendLine(" is the floor, not a ceiling: do not de-escalate below it. The STYLE section's rung details and "
+                + "rules of thumb are part of this contract.");
+        if (rung.Rung >= 4)
+        {
+            body.AppendLine().AppendLine(
+                "The body's own words are required: his cock, her pussy/cunt, his cum and where it lands.");
+        }
+
+        if (watcherCover && rung.Rung >= 4)
+        {
+            body.AppendLine().AppendLine(WatcherIntensityAnatomyRule);
+        }
+
+        return body.ToString().TrimEnd();
+    }
+
+    /// <summary>
+    /// D-418 correction (session be784b31, 2026-12-17): the tested watcher prompt carried a sightline-anatomy paragraph
+    /// in addition to the generic resolved-intensity block. The implementation's generic block did not, so the watcher
+    /// cover read softer than the tested candidate. This is the positive form of that paragraph; the tested candidate's
+    /// euphemism blacklist was intentionally not reinstated because the operator had rejected negative instruction lists.
+    /// </summary>
+    public const string WatcherIntensityAnatomyRule =
+        "The covert is the watcher's first-person view. Name what his sightline actually exposes in raw, explicit anatomy "
+        + "— his cock, her pussy/cunt, his cum and where it lands. Say plainly what the hiding place reveals as well as "
+        + "what it hides, and on a finish beat include the finish itself as he sees or hears it.";
 
     private const string SystemHeading = "SYSTEM";
     private const string SelfHeading = "SELF";
@@ -243,7 +307,7 @@ public static class DramaPromptBuilder
         Add(sections, DramaPromptSection.Bodies, BodiesHeading, BodiesBody(request.View), budgets);
         Add(sections, DramaPromptSection.History, HistoryHeading, HistoryBody(request.View, budgets.History), budgets);
         Add(sections, DramaPromptSection.Beliefs, BeliefsHeading, BeliefsBody(request.View), budgets);
-        Add(sections, DramaPromptSection.Style, StyleHeading, StyleBody(request.Style, request.Rung), budgets);
+        Add(sections, DramaPromptSection.Style, StyleHeading, StyleBody(request.Style, request.Rung, IsWatcherCover(request.Contract)), budgets);
         Add(sections, DramaPromptSection.Format, FormatHeading, FormatBody(request.Settings.ChannelFormat, request.Contract), budgets);
 
         var systemText = sections[0].Body;
@@ -485,7 +549,7 @@ public static class DramaPromptBuilder
             [ContractHeading] =
                 "What the engine has already decided this moment contains. Deliver every must-include as something that "
                 + "happens on the page; obey every must-not.",
-            [StyleHeading] = "How to write it: voice, tense, and the heat ceiling you may not exceed.",
+            [StyleHeading] = "How to write it: voice, tense, and the intensity this beat requires.",
             [FormatHeading] = "The exact output shape. Return nothing outside it.",
         };
 
@@ -548,6 +612,15 @@ public static class DramaPromptBuilder
                 .Append("actions, no dialogue exchange. Stay within the configured word and sentence range.");
         }
 
+        // D-417: the concealed watcher's covert is his own first-person sight; the generic cast rule that a position
+        // must not retell the shared scene does not apply to this hidden cover. The clause limits still come from the
+        // watcher's contract.
+        if (IsWatcherCover(request.Contract))
+        {
+            body.AppendLine().AppendLine();
+            body.Append(WatcherCoverRule);
+        }
+
         // What story this is. The characters know they are at a party in a house they are staying in; without this they
         // know only the room they are standing in, which is why every scene used to render as a generic bedroom.
         var premise = request.View.Setup.Premise;
@@ -584,6 +657,9 @@ public static class DramaPromptBuilder
                     .Append(request.View.Setup.OpeningGuidanceText.Trim());
             }
         }
+
+        body.AppendLine().AppendLine();
+        body.Append(ResolvedIntensityContract(request.Rung, IsWatcherCover(request.Contract)));
 
         return body.ToString();
     }
@@ -1060,10 +1136,12 @@ public static class DramaPromptBuilder
     public static string SceneSoFarSection(string text, bool perceiveThroughHiddenVantage = false) =>
         "\n\nSCENE SO FAR (this same moment, already written by the characters who acted before you)\n" + text
         + (perceiveThroughHiddenVantage
-            ? "\n\nThis page is EVENT CONTINUITY ONLY, not what the hidden watcher can see or hear. His hidden vantage is "
-                + "the only source of his sensory detail: do not import its close-up actions, gestures, clothing, bodies, "
-                + "faces, expressions, mouths or words into his cover unless his vantage supplies them. Keep the event "
-                + "continuous, but write only the part his hiding place exposes and what it hides."
+            ? "\n\nThis page is EVENT CONTINUITY ONLY, not what the hidden watcher can see or hear. Use it for the "
+                + "current staging - where each body is now and how the pose changed since the previous page - and keep "
+                + "the cover to what his hidden vantage gives him. His hidden vantage is the only source of his sensory "
+                + "detail: do not import its close-up actions, gestures, clothing, body detail, faces, expressions, mouths "
+                + "or words into his cover unless his vantage supplies them. Keep the event continuous, but write only "
+                + "the part his hiding place exposes and what it hides."
             : "\n\nContinue this exact scene: the same room, the same minute, the same conversation. Do not start a new scene, "
                 + "do not move anyone, and do not repeat what has already happened.");
 
@@ -1119,11 +1197,13 @@ public static class DramaPromptBuilder
 
     private static string ContractBody(BeatContract contract, IntensityRung rung, bool includeMustInclude)
     {
-        // The heat ceiling is a rung number plus a label; the STYLE section already carries that rung's directives in
-        // full, so this line anchors the requirement rather than repeating it as a bare integer.
+        // The rung is the beat's required intensity, not only a cap to stay under (D-418, the legacy resolved-intensity
+        // contract). The STYLE section carries the rung's descriptions in full; this anchors the floor as a contract.
         var body = new StringBuilder();
-        body.Append("Heat ceiling: rung ").Append(rung.Rung).Append(" (").Append(rung.Label)
-            .Append("); stay at or below it — the STYLE section says what it permits.")
+        body.Append("Required intensity: rung ").Append(rung.Rung).Append(" (").Append(rung.Label)
+            .Append("); rung ").Append(rung.Rung)
+            .Append(" is the floor, not a ceiling. Write this beat at rung ").Append(rung.Rung)
+            .Append(" — the STYLE section says what it permits.")
             .AppendLine();
 
         // The tempo word band is the SCENE's measure, not the position's: the position writes interiority only and the
@@ -1166,14 +1246,24 @@ public static class DramaPromptBuilder
         return body.ToString().TrimEnd();
     }
 
-    private static string StyleBody(WritingStyle style, IntensityRung rung)
+    private static string StyleBody(WritingStyle style, IntensityRung rung, bool watcherCover)
     {
         var body = new StringBuilder();
-        body.Append("Perspective: ").Append(style.Perspective)
-            .Append(" | Tense: ").Append(style.Tense)
+        // D-417 / D-418: the watcher cover and private are first person and present tense (and the cover rule already
+        // says so). The room's WritingStyle is third/past; restating it in a watcher prompt contradicts the contract.
+        body.Append("Perspective: ").Append(watcherCover ? "first" : style.Perspective)
+            .Append(" | Tense: ").Append(watcherCover ? "present" : style.Tense)
             .AppendLine();
 
-        AppendList(body, "Directives", style.DirectivesFor(rung.Rung));
+        // The shared style's "Advance the scene forward. Move between locations" is a character/story instruction; a
+        // watcher is fixed to one hiding place and one angle, so it would pull the cover toward a walk. "Stay inside
+        // this character's perceptions" remains correct for him.
+        var styleDirectives = watcherCover
+            ? style.DirectivesFor(rung.Rung).Where(directive => !directive.Contains(
+                "Move between locations",
+                StringComparison.Ordinal))
+            : style.DirectivesFor(rung.Rung);
+        AppendList(body, "Directives", styleDirectives.ToList());
         AppendList(body, "Avoid", style.Avoid);
 
         var directives = rung.Directives;
@@ -1243,6 +1333,13 @@ public static class DramaPromptBuilder
 
         return body.ToString();
     }
+
+    private static bool IsWatcherCover(BeatContract contract)
+        => contract.CovertWordTarget is not null
+            && contract.CovertActionIds.Any(action => string.Equals(
+                action,
+                ContractBuilder.WatcherPovCovertId,
+                StringComparison.Ordinal));
 
     private static void AppendList(StringBuilder body, string label, IReadOnlyList<string> values)
     {

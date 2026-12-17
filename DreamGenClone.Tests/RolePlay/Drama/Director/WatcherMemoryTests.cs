@@ -13,6 +13,26 @@ public sealed class WatcherMemoryTests
     private const string Ken = "ken";
 
     [Fact]
+    public void WatcherIdsFromPlan_CoversTheAppendedPovAndTheWatcherWatchScene()
+    {
+        const string plan =
+            "{\"storyletId\":\"act.penetrative\",\"positions\":["
+            + "{\"agentId\":\"becky\",\"kind\":\"Scene\"},"
+            + "{\"agentId\":\"dean\",\"kind\":\"Scene\"},"
+            + "{\"agentId\":\"ken\",\"kind\":\"WatcherPov\"}]}";
+        Assert.Equal(["ken"], DramaStepOrchestrator.WatcherAgentIdsFromPlan(plan));
+
+        const string conceal =
+            "{\"storyletId\":\"conceal.watcher.trail\",\"positions\":["
+            + "{\"agentId\":\"ken\",\"kind\":\"Scene\",\"contract\":{\"covertActionIds\":[\"watch\"]}}]}";
+        Assert.Equal(["ken"], DramaStepOrchestrator.WatcherAgentIdsFromPlan(conceal));
+
+        const string plain =
+            "{\"storyletId\":\"act.bare-skin\",\"positions\":[{\"agentId\":\"becky\",\"kind\":\"Scene\"}]}";
+        Assert.Null(DramaStepOrchestrator.WatcherAgentIdsFromPlan(plain));
+    }
+
+    [Fact]
     public void TheActsHeWatched_AreJournalOrdered_AndDeduped()
     {
         var acts = DramaStepOrchestrator.WatchedActsFor(

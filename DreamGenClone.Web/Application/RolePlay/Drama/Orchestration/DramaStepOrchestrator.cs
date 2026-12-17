@@ -3613,6 +3613,77 @@ public sealed partial class DramaStepOrchestrator
 
         return detail;
     }
+    /// <summary>
+    /// D-419: the concealed watcher position(s) a committed plan carried — an appended <see cref="PositionKind.WatcherPov"/>
+    /// for an act, or the watcher's own <see cref="PositionKind.Scene"/> concealed beat with the watch covert action.
+    /// A display witness or an open watcher is not this hidden view. Null when the plan has none or cannot be read.
+    /// </summary>
+    internal static IReadOnlyList<string>? WatcherAgentIdsFromPlan(string? planJson)
+    {
+        if (string.IsNullOrWhiteSpace(planJson))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(planJson);
+            if (document.RootElement.ValueKind != JsonValueKind.Object
+                || !document.RootElement.TryGetProperty("positions", out var positions)
+                || positions.ValueKind != JsonValueKind.Array)
+            {
+                return null;
+            }
+
+            var ids = new List<string>();
+            foreach (var position in positions.EnumerateArray())
+            {
+                if (position.ValueKind != JsonValueKind.Object
+                    || !position.TryGetProperty("agentId", out var agent)
+                    || agent.ValueKind != JsonValueKind.String
+                    || string.IsNullOrWhiteSpace(agent.GetString()))
+                {
+                    continue;
+                }
+
+                var id = agent.GetString()!;
+                var watcher = position.TryGetProperty("kind", out var kind)
+                    && kind.ValueKind == JsonValueKind.String
+                    && string.Equals(kind.GetString(), nameof(PositionKind.WatcherPov), StringComparison.Ordinal);
+                if (!watcher
+                    && position.TryGetProperty("contract", out var contract)
+                    && contract.ValueKind == JsonValueKind.Object
+                    && contract.TryGetProperty("covertActionIds", out var covert)
+                    && covert.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var action in covert.EnumerateArray())
+                    {
+                        if (action.ValueKind == JsonValueKind.String
+                            && string.Equals(
+                                action.GetString(),
+                                ContractBuilder.WatcherPovCovertId,
+                                StringComparison.Ordinal))
+                        {
+                            watcher = true;
+                            break;
+                        }
+                    }
+                }
+
+                if (watcher && !ids.Contains(id, StringComparer.Ordinal))
+                {
+                    ids.Add(id);
+                }
+            }
+
+            return ids.Count > 0 ? ids : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
     private static bool PlanWatchesAsPov(string planJson, string husbandId, out string? storyletId)
     {
         storyletId = null;
@@ -4976,7 +5047,12 @@ public sealed partial class DramaStepOrchestrator
             var prose = StepProse.Parse(step.RendersJson, $"Committed step {step.StepIndex}");
             if (!string.IsNullOrWhiteSpace(prose.Scene) || !string.IsNullOrWhiteSpace(prose.Summary))
             {
-                return new SceneMemory(prose.Scene, prose.Summary);
+                // D-419: the previous step's concealed watcher(s), so a pair scene that follows one can anchor its
+                // handoff on the pair's last shared action instead of the watcher's closing observation.
+                return new SceneMemory(
+                    prose.Scene,
+                    prose.Summary,
+                    WatcherAgentIdsFromPlan(step.PlanJson));
             }
         }
 

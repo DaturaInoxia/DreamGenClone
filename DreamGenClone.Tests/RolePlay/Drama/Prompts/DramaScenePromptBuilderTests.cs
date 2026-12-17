@@ -412,6 +412,113 @@ public sealed class DramaScenePromptBuilderTests
     }
 
     /// <summary>
+    /// D-419: the previous page's final paragraph can be the concealed watcher's observation (the 3ee657a6 chain: step 9
+    /// ends "Ken stood in the gap and watched"). The pair scene's handoff keeps the final moment as time context and puts
+    /// the pair's last shared action last, immediately before the contract; the watcher is never made present.
+    /// </summary>
+    [Fact]
+    public void ThePairHandoff_AfterAnAbsentWatcher_AddsThePairActionLast()
+    {
+        const string pairAction = "Becky rode him close and quick, her hands in his jacket.";
+        const string watcherClosing =
+            "At the gap in the bamboo Ken stood in the gap and watched, and neither of them looked up.";
+        var setup = DramaFixtures.Setup() with
+        {
+            Cast =
+            [
+                new CastMember("becky", "Becky", "character.becky", "wife", CastControl.Engine, true, []),
+                new CastMember("dean", "Dean", "character.dean", "other", CastControl.Engine, true, []),
+                new CastMember("ken", "Ken", "character.ken", "husband", CastControl.Engine, true, []),
+            ],
+        };
+
+        var prompt = DramaScenePromptBuilder.Build(Request(setup, continueFromPreviousPage: true) with
+        {
+            Present = [new PresentAgent("becky", "Becky", "wife"), new PresentAgent("dean", "Dean", "other")],
+            Memory = new SceneMemory(pairAction + "\n\n" + watcherClosing, null, ["ken"]),
+        });
+
+        var handoff = Section(prompt, DramaScenePromptBuilder.SceneHandoffHeading);
+        Assert.Contains(DramaScenePromptBuilder.SceneWatcherHandoffLead, handoff, StringComparison.Ordinal);
+        Assert.Contains(pairAction, handoff, StringComparison.Ordinal);
+        Assert.Contains(watcherClosing, handoff, StringComparison.Ordinal);
+        Assert.Contains(DramaScenePromptBuilder.ScenePairHandoffLead, handoff, StringComparison.Ordinal);
+        Assert.Contains(DramaScenePromptBuilder.ScenePairContinuationRule, Section(prompt, "SCENE"), StringComparison.Ordinal);
+        Assert.DoesNotContain(DramaScenePromptBuilder.SceneContinuationRule, Section(prompt, "SCENE"), StringComparison.Ordinal);
+        Assert.True(
+            handoff.IndexOf(pairAction, StringComparison.Ordinal)
+            > handoff.IndexOf(watcherClosing, StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// D-419 harness correction (f57a007b step 10): the previous step carried a watcher, but its final paragraph was the
+    /// pair's own action, so there is no watcher-only closing to replace. The normal D-415 literal-last-sentence handoff
+    /// stays in force; changing every continuation to "same moment" let the pair scene restart an earlier hand-to-waist.
+    /// </summary>
+    [Fact]
+    public void ThePairHandoff_UsesTheNormalLastSentenceLead_WhenTheFinalParagraphIsThePairsOwn()
+    {
+        const string pairFinal = "Dean's mouth curved, and he set his glass down while he watched her go.";
+        var setup = DramaFixtures.Setup() with
+        {
+            Cast =
+            [
+                new CastMember("becky", "Becky", "character.becky", "wife", CastControl.Engine, true, []),
+                new CastMember("dean", "Dean", "character.dean", "other", CastControl.Engine, true, []),
+                new CastMember("ken", "Ken", "character.ken", "husband", CastControl.Engine, true, []),
+            ],
+        };
+
+        var prompt = DramaScenePromptBuilder.Build(Request(setup, continueFromPreviousPage: true) with
+        {
+            Present = [new PresentAgent("becky", "Becky", "wife"), new PresentAgent("dean", "Dean", "other")],
+            Memory = new SceneMemory(pairFinal, null, ["ken"]),
+        });
+
+        var handoff = Section(prompt, DramaScenePromptBuilder.SceneHandoffHeading);
+        Assert.Contains(DramaScenePromptBuilder.SceneHandoffLead, handoff, StringComparison.Ordinal);
+        Assert.Contains(pairFinal, handoff, StringComparison.Ordinal);
+        Assert.DoesNotContain(DramaScenePromptBuilder.ScenePairHandoffLead, handoff, StringComparison.Ordinal);
+        Assert.Contains(DramaScenePromptBuilder.SceneContinuationRule, Section(prompt, "SCENE"), StringComparison.Ordinal);
+        Assert.DoesNotContain(DramaScenePromptBuilder.ScenePairContinuationRule, Section(prompt, "SCENE"), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// D-419: when the watcher is in the current scene, there is no absent-watcher handoff to special-case; the final
+    /// paragraph remains the handoff and no pair-only action block is appended.
+    /// </summary>
+    [Fact]
+    public void ThePairHandoff_IsNotAdded_WhenTheWatcherIsPresent()
+    {
+        const string watcherClosing = "Ken watched Becky and Dean from the gap in the bamboo.";
+        var setup = DramaFixtures.Setup() with
+        {
+            Cast =
+            [
+                new CastMember("becky", "Becky", "character.becky", "wife", CastControl.Engine, true, []),
+                new CastMember("dean", "Dean", "character.dean", "other", CastControl.Engine, true, []),
+                new CastMember("ken", "Ken", "character.ken", "husband", CastControl.Engine, true, []),
+            ],
+        };
+
+        var prompt = DramaScenePromptBuilder.Build(Request(setup, continueFromPreviousPage: true) with
+        {
+            Present =
+            [
+                new PresentAgent("becky", "Becky", "wife"),
+                new PresentAgent("dean", "Dean", "other"),
+                new PresentAgent("ken", "Ken", "husband"),
+            ],
+            Memory = new SceneMemory(watcherClosing, null, ["ken"]),
+        });
+
+        var handoff = Section(prompt, DramaScenePromptBuilder.SceneHandoffHeading);
+        Assert.Contains(watcherClosing, handoff, StringComparison.Ordinal);
+        Assert.Contains(DramaScenePromptBuilder.SceneHandoffLead, handoff, StringComparison.Ordinal);
+        Assert.DoesNotContain(DramaScenePromptBuilder.ScenePairHandoffLead, handoff, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// D-415 (operator 2026-12-17): the shared style directive list also contains character-render language. The shared
     /// SCENE is third-person, writes no interiority, and is bound to the plan's place, so the two conflicting directives
     /// are dropped from its STYLE block. The other style directives and the character prompts' list are untouched.
@@ -781,6 +888,11 @@ public sealed class DramaScenePromptBuilderTests
         Assert.Contains(distinctive, prompt.Text, StringComparison.Ordinal);
         Assert.Contains(rung.Directives.Heat, prompt.Text, StringComparison.Ordinal);
         Assert.Contains($"Rung {rung.Rung}", prompt.Text, StringComparison.Ordinal);
+        // D-418: the rung is a binding required style contract, and the scene STYLE now carries the rung's own rules
+        // of thumb (the position prompts already did).
+        Assert.Contains("RESOLVED INTENSITY — REQUIRED FOR THIS TURN", prompt.Text, StringComparison.Ordinal);
+        Assert.Contains("is the floor, not a ceiling", prompt.Text, StringComparison.Ordinal);
+        Assert.Contains("Rules of thumb:", prompt.Text, StringComparison.Ordinal);
     }
 
     /// <summary>Loads one <c>IntensityRung</c> payload from the shipped content pack.</summary>

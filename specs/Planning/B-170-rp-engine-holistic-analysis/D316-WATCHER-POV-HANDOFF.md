@@ -341,6 +341,10 @@ PositionPlan(AgentId: husband, Control: Engine, Contract: <watcher POV contract>
 
 ## 5. The watcher position's contract (draft)
 
+> **D-417 (2026-12-17, session `83105d9b` steps 8-10) supersedes the draft's order:** the sight is first, the vantage is
+> the limit after it, the hidden cost is in the private, and the watcher's covert and private are first person. The draft
+> below is the 2026-12-11 starting point; see `DRAMA-BACKLOG.md` D-417 for the landed shape.
+
 `ContractBuilder.WatcherPosition` already exists for the open watcher (`:1884-1899`) with
 `[frame.Clause, WatcherPovClause, WatcherNoPartClause]` / `[WatcherNoJoinClause]` and the 80-150 band. The POV version
 reuses the shape and changes the content:
@@ -907,3 +911,11 @@ Proof: current rebuilt D-378 core **91/0/1** (pre-existing skip) plus extended w
 and the no-sighting case; `WatcherPovContractTests`; `DramaPromptBuilderTests`. The earlier `113/0/1` was a stale
 `--no-build` result. Pack `drama-core@1.9.128`, 880 entries, hash
 `41ad4117...`. Acceptance is a fresh non-harness session on the republished build.
+
+## Addendum (D-419, 2026-12-17) - pair scene after a concealed watcher
+
+The D-316 cast split is unchanged: the scene `PRESENT`, the scene contract, the word band and the pair's side remain the pair's, with the watcher only as an appended `WatcherPov`. `SceneMemory` now carries the previous step's concealed watcher ids from its plan. When that watcher is absent from the current scene, the pair's handoff keeps the previous page's final moment as time context and places the pair's last shared action last, immediately before the contract; the continuation rule now opens at that same moment for the present cast instead of on the last sentence. This is to stop the step 8->9->10 watcher closing paragraph from becoming the pair's scene opening. Target tests: `DramaScenePromptBuilderTests.ThePairHandoff_AfterAnAbsentWatcher_AddsThePairActionLast`, `ThePairHandoff_IsNotAdded_WhenTheWatcherIsPresent`, and `WatcherMemoryTests.WatcherIdsFromPlan_CoversTheAppendedPovAndTheWatcherWatchScene`. No publish; a night is the acceptance; the pair-anchor paragraph selection is name-based and falls back to the final paragraph when no pair paragraph qualifies.
+**D-419 harness correction (2026-12-17).** The same-moment continuation rule applies **only** to the handoff whose final paragraph is a watcher-only observation and which appends the pair's own last shared action. Every other continuation keeps D-415's literal last-sentence lead and rule. The harness showed that applying "same moment" globally let a normal pair scene restart an earlier moment; tests after the correction were 73 passed / 0 failed. See D-420 for the residual no-handoff/opening, empty-scene, location-drift and covert-floor harness findings.
+**D-418 watcher prompt correction (session be784b31, 2026-12-17).** The watcher position's system prompt now carries the sightline-anatomy paragraph from the tested candidate at rungs 4/5: name what his sightline exposes in raw, explicit anatomy, say plainly what the hiding place reveals as well as hides, and include the finish on a finish beat. The generic resolved-intensity block alone made the watcher cover softer than the tested candidate. The candidate's euphemism blacklist was not restored (operator's no-negative-instruction rule). See D-422.
+**D-423 watcher-trail start correction (session e34c84eb, 2026-12-17).** The trail scene had the correct D-415 handoff but replayed the pair's earlier approach. `conceal.watcher.trail` now requires the page to start at the previous final moment, with Ken's first new movement and the pair's earlier movement/exchange as history. This is a content contract fix, not a global continuation-rule change; targeted `WatcherTrailTests`: 4/0.
+**D-424/D-425 watcher POV corrections (session d87df4c5, 2026-12-17).** `conceal.watcher.return` is not a watch-cover beat: it now carries no watch covert and uses the return private (80-180 words, D-378). Act watcher positions now receive the current staging clause: the shared scene supplies where each body is now and how the pose changed, then the hiding place limits what the cover may name. This lets the watcher track lap/water to legs-up/bench; the shared scene already bridged that pose change. A move to the deck is a separate place/surface relocation, not supplied by the watch POV change. The old D-375 event-continuity/close-up limit remains in force.

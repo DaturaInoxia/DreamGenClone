@@ -346,7 +346,12 @@ public static class ContractBuilder
         // conceal.watcher family (take / trail / follow) renders the WATCHER, and his prose is his covert - his own hidden
         // view. Its position was a Scene, so the page carried no covert segment at all. The family's husband position is the
         // WatcherPov kind with the covert target, exactly as his POV on the act beats.
-        var concealWatcherBeat = request.Storylet.Id.StartsWith("conceal.watcher.", StringComparison.Ordinal);
+        // D-424 (session d87df4c5 step 13): the RETURN of the watcher is not a watch-cover beat. The prefix test used to
+        // include `conceal.watcher.return`, so the returning husband still received the 180-340-word watch cover and the
+        // writer filled it with a recap from the gap while the scene showed him walking back into the party. The return's
+        // recall belongs to his private (D-378); the public scene is his return.
+        var concealWatcherBeat = request.Storylet.Id.StartsWith("conceal.watcher.", StringComparison.Ordinal)
+            && !string.Equals(request.Storylet.Id, "conceal.watcher.return", StringComparison.Ordinal);
         // D-343: the scene render uses the FIRST rendering role's contract, so the place clause goes there.
         var sceneRoleName = roles.Where(role => role.Renders).Select(role => role.Name).FirstOrDefault();
         foreach (var role in roles)
@@ -2306,14 +2311,15 @@ public static class ContractBuilder
     /// D-375 (2026-12-14, session 930219cc step 7): the repair path also supplies the shared scene. The scene is event
     /// continuity only; it never widens the sightline. A close-up hand, sleeve, face or expression on the shared page
     /// is still outside a floor-level vantage unless the vantage itself supplies it.
+    /// D-417 (2026-12-17, session 83105d9b steps 7-10): the clause is the LIMIT, not the subject: the sight clause comes
+    /// first in the must-include order, and the hiding place only bounds what the watcher's first-person cover may see.
     /// </summary>
     public static string WatcherVantageClause(string vantage)
-        => "His vantage is what his hiding place gives him: " + vantage
-            + " He sees only what that allows and hears what carries; name the act only within it, and say plainly what it "
-            + "hides. The shared scene is event continuity only, never proof of what he can see or hear. Do not import "
-            + "its close-up actions, gestures, clothing, bodies, faces, expressions, mouths or words into his cover unless "
-            + "this vantage itself supplies them; if the page shows more, keep the event continuous but write only the "
-            + "part this vantage exposes.";
+        => "The limit on his sight is his hiding place: " + vantage
+            + " He sees only what that allows and hears what carries; name the act within that limit and say plainly what "
+            + "it hides. The shared scene is event continuity only, never proof of what he can see or hear; use its "
+            + "current staging to know where each body is now, but do not import its close-up actions, gestures, clothing, "
+            + "body detail, faces, expressions, mouths or words into his cover unless this vantage itself supplies them.";
 
     /// <summary>
     /// D-341 (2026-12-13): the prohibition that pairs with a clause naming the body in its own words.
@@ -2398,14 +2404,25 @@ public static class ContractBuilder
 
         return false;
     }
-    /// <summary>What he sees: only what his vantage adds â€” never a retelling of the shared scene.</summary>
+    /// <summary>
+    /// D-425 (session d87df4c5 steps 9-11, 2026-12-17): the shared scene is event continuity; when the pair change
+    /// position between beats (lap to legs-up, water to bench/deck), the watcher needs the current staging to know what
+    /// he is looking at. This clause grants the current body positions as event context, never wide enough to override
+    /// the hiding place: the cover still writes only the part that vantage exposes and says what it hides.
+    /// </summary>
+    public const string WatcherCurrentStagingClause =
+        "The current staging is part of the event: use the shared scene to know where each body is now and how the pose "
+        + "changed since the previous page, then write only the part his hiding place exposes and name what it hides.";
+
+    /// <summary>What he sees and hears: the act first, in his first-person voice, bounded by his hiding place.</summary>
     public const string WatcherPovSightClause =
-        "This is what he sees and hears, and it is the material the reader gets from him: the act as it happens in his "
-        + "sightline â€” the bodies, the hands and the mouths, the act named plainly at this beat's register, the angle and "
-        + "the distance he holds it from, the part of it his angle or the dark hides and the part it does not, what "
-        + "reaches him as sound and what the room noise swallows. Be explicit and detailed â€” that is the point "
-        + "of his view. Do not copy the shared scene's sentences; write the same act in his own words, from where he "
-        + "stands.";
+        "This is what he sees and hears, and it is the material the reader gets from him. Start with what he sees of "
+        + "them: the act as it happens in his sightline - the bodies, the hands and the mouths, the act named plainly at "
+        + "this beat's register, and on a finish beat the finish itself as his sightline and hearing give it. The hiding "
+        + "place is the lens and the limit: name what it reveals and what it hides, and what reaches him as sound and "
+        + "what the room noise swallows. Be explicit and detailed - that is the point of his view. Write the covert in "
+        + "his first-person voice (I/me/my), present tense. Do not copy the shared scene's sentences; write the same act "
+        + "in his own words, from where he stands.";
 
     /// <summary>
     /// D-406 (2026-12-16, operator session bb709d9d step 9): the watcher's cover is his view of THIS act. When the act's
@@ -2414,12 +2431,13 @@ public static class ContractBuilder
     /// verifier correctly rejected it as knowledgeOutsideView.
     /// </summary>
     public const string WatcherPovSightClauseNoSpeech =
-        "This is what he sees and hears, and it is the material the reader gets from him: the act as it happens in his "
-        + "sightline â€” the bodies and the hands, the act named plainly at this beat's register, the angle and "
-        + "the distance he holds it from, the part of it his angle or the dark hides and the part it does not, what "
-        + "reaches him as sound and what the room noise swallows. Be explicit and detailed â€” that is the point "
-        + "of his view. Do not copy the shared scene's sentences; write the same act in his own words, from where he "
-        + "stands.";
+        "This is what he sees and hears, and it is the material the reader gets from him. Start with what he sees of "
+        + "them: the act as it happens in his sightline - the bodies and the hands, the act named plainly at this beat's "
+        + "register, and on a finish beat the finish itself as his sightline and hearing give it. The hiding place is "
+        + "the lens and the limit: name what it reveals and what it hides, and what reaches him as sound and what the "
+        + "room noise swallows. Be explicit and detailed - that is the point of his view. Write the covert in his "
+        + "first-person voice (I/me/my), present tense. Do not copy the shared scene's sentences; write the same act in "
+        + "his own words, from where he stands.";
 
     /// <summary>What she says, as it reaches him across the room.</summary>
     public const string WatcherPovSpeechClause =
@@ -2434,15 +2452,14 @@ public static class ContractBuilder
         "Neither of them says anything in this beat: no line, no answer, no mouth moving in speech. What reaches him is "
         + "the room noise only; do not invent an exchange or a spoken word that the scene does not supply.";
 
-    /// <summary>The effort of staying unseen â€” the act of watching is a hidden act, so it is his.</summary>
-    public const string WatcherPovHiddenClause =
-        "The cost of staying hidden belongs to him: the angle he holds, the dark, the stillness, the breath he does not "
-        + "take.";
-
-    /// <summary>How it lands: the private channel's whole job for this position.</summary>
+    /// <summary>
+    /// D-417 (2026-12-17): how it lands — the private channel's whole job for this position, including the effort of
+    /// staying hidden (the angle, the dark, the stillness) as his body and mind, not the room's.
+    /// </summary>
     public const string WatcherPovLandingClause =
-        "The private is how it lands with him â€” arousal, jealousy, shame, the thought he cannot put down. It is his body "
-        + "and his mind, not the room's.";
+        "The private is how it lands with him, in his first-person voice (I/me/my) - arousal, jealousy, shame, the thought "
+        + "he cannot put down, and the cost of staying hidden: the angle, the dark, the stillness, the breath he does not "
+        + "take. It is his body and his mind, not the room's.";
 
     /// <summary>The pair never perceive him in this beat.</summary>
     public const string WatcherPovUnseenClause =
@@ -2482,29 +2499,22 @@ public static class ContractBuilder
         ArgumentNullException.ThrowIfNull(request);
         ArgumentException.ThrowIfNullOrWhiteSpace(watcherId);
 
-        // D-339 (2026-12-13): the vantage first when the hiding beat recorded one, so everything the sight clause asks for
-        // is bounded by what his hiding place actually gives him.
+        // D-417 (2026-12-17, session 83105d9b steps 8-10): the sight is the subject, so it comes first. D-339's vantage
+        // follows as the limit on that sight, not as the lead instruction; the old separate hidden-cost clause moved
+        // into the private landing clause so the covert is not filled with the hiding place.
         var mustInclude = new List<string>(5);
         var vantage = !string.IsNullOrWhiteSpace(request.SceneVoyeurDescription)
             ? request.SceneVoyeurDescription!.Trim()
             : request.WatcherVantage;
+        var silent = ActForbidsSpeech(request.Storylet.Payload);
+        mustInclude.Add(silent ? WatcherPovSightClauseNoSpeech : WatcherPovSightClause);
         if (vantage is { Length: > 0 })
         {
             mustInclude.Add(WatcherVantageClause(vantage));
         }
 
-        if (ActForbidsSpeech(request.Storylet.Payload))
-        {
-            mustInclude.Add(WatcherPovSightClauseNoSpeech);
-            mustInclude.Add(WatcherPovNoSpeechClause);
-        }
-        else
-        {
-            mustInclude.Add(WatcherPovSightClause);
-            mustInclude.Add(WatcherPovSpeechClause);
-        }
-
-        mustInclude.Add(WatcherPovHiddenClause);
+        mustInclude.Add(WatcherCurrentStagingClause);
+        mustInclude.Add(silent ? WatcherPovNoSpeechClause : WatcherPovSpeechClause);
         mustInclude.Add(WatcherPovLandingClause);
 
         var contract = new BeatContract(
@@ -3395,7 +3405,11 @@ public static class ContractBuilder
     private static bool IsReturnBeat(StoryletEntry storylet)
         => storylet.Id.StartsWith("finishresolve.return", StringComparison.Ordinal)
             || storylet.Id.StartsWith("brief.return-composed", StringComparison.Ordinal)
-            || storylet.Id.StartsWith("publicfacade.composed-return", StringComparison.Ordinal);
+            || storylet.Id.StartsWith("publicfacade.composed-return", StringComparison.Ordinal)
+            // D-424 (session d87df4c5 step 13): the watcher's own rendered return is also a return beat. Without this
+            // the returning husband missed the D-378 80-180-word recall private and the finish/residue memory directives;
+            // the cover (since removed) had been carrying a thin recap instead.
+            || storylet.Id.StartsWith("conceal.watcher.return", StringComparison.Ordinal);
 
     /// <summary>
     /// D-322 (operator: "the return is now different, the husband knows what she was doing he saw it"). The husband's

@@ -211,6 +211,23 @@ public sealed class DramaVerifierClientTests
     }
 
     [Fact]
+    public void ThePrompt_JudgesTheWatcherCoverAgainstTheSightClause_AndRequiresFirstPerson()
+    {
+        // D-417 (session 83105d9b steps 8-10): the watcher covert shipped without the finish and mostly as hiding-place
+        // reportage. The verifier must be told that the sight clause is the one position must-include it judges, the
+        // covert must be first-person, and the finish must be there on a finish beat.
+        var prompt = VerifierPromptTemplate.SystemPrompt;
+
+        Assert.Contains("WATCHER COVER", prompt, StringComparison.Ordinal);
+        Assert.Contains("This is what he sees and hears", prompt, StringComparison.Ordinal);
+        Assert.Contains("first-person", prompt, StringComparison.Ordinal);
+        Assert.Contains("(I/me/my)", prompt, StringComparison.Ordinal);
+        Assert.Contains("on a finish beat", prompt, StringComparison.Ordinal);
+        Assert.Contains("only position mustIncludeMissing", prompt, StringComparison.Ordinal);
+        Assert.Contains("except the concealed watcher's sight clause", prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void TheRequestCarriesThePreviousPageAndThePlacement()
     {
         // D-307 (2026-12-11): the verifier's prompt can judge a rewind and a place drift because it sees the previous

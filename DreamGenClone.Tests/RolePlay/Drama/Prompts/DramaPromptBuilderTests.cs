@@ -311,10 +311,42 @@ public sealed class DramaPromptBuilderTests
         var expected = ContractBuilder.Render(contract, includeWordTarget: false, includeMustInclude: false).TrimEnd();
         Assert.Contains(expected, prompt.Text);
         Assert.DoesNotContain("Must include: her hand settles on his", prompt.Text);
-        Assert.Contains("Heat ceiling: rung ", prompt.Text);
+        Assert.Contains("Required intensity: rung ", prompt.Text);
         Assert.Contains("Must not: explicit anatomy", prompt.Text);
         Assert.Contains("Private words: 20-80", prompt.Text);
         Assert.DoesNotContain("Words: 200-400", prompt.Text, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// D-418: the selected rung is a required style contract, not only a ceiling. This is the legacy resolved-intensity
+    /// contract; at the explicit rungs it names the body's own words. The rung remains content-driven: the block repeats
+    /// the selected rung's own description, not a hardcoded rung-5 description.
+    /// </summary>
+    [Fact]
+    public void Build_CarriesTheRequiredResolvedIntensityContract_WithTheSelectedRung()
+    {
+        var rung = new IntensityRung(
+            5,
+            "Hardcore",
+            new IntensityDirectives(
+                "Pure explicit hardcore erotica.",
+                "Unflinching, explicit prose.",
+                "Prioritize physical description and sensation.",
+                "Raw, intense, explicitly explicit.",
+                "Maximum physical detail.",
+                "Hardcore."),
+            ["The atmosphere IS the encounter now."],
+            [],
+            "Climax");
+
+        var prompt = DramaPromptBuilder.Build(Request(View("becky"), Contract("becky"), rung: rung));
+
+        Assert.Contains("RESOLVED INTENSITY — REQUIRED FOR THIS TURN", prompt.SystemText, StringComparison.Ordinal);
+        Assert.Contains("Resolved intensity: Rung 5 (Hardcore).", prompt.SystemText, StringComparison.Ordinal);
+        Assert.Contains("Pure explicit hardcore erotica.", prompt.SystemText, StringComparison.Ordinal);
+        Assert.Contains("is the floor, not a ceiling", prompt.SystemText, StringComparison.Ordinal);
+        Assert.Contains("his cock, her pussy/cunt, his cum and where it lands", prompt.SystemText, StringComparison.Ordinal);
+        Assert.Contains("Required intensity: rung 5 (Hardcore); rung 5 is the floor, not a ceiling.", prompt.Text, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -761,6 +793,87 @@ public sealed class DramaPromptBuilderTests
         Assert.Contains("Private words: 40-160", prompt.Text, StringComparison.Ordinal);
         Assert.Contains("Covert words: 180-340", prompt.Text, StringComparison.Ordinal);
         Assert.Contains(ContractBuilder.WatcherPovCovertId, prompt.Text, StringComparison.Ordinal);
+        // D-417: a watcher cover overrides the generic "not a retelling of the scene" rule for its first-person covert.
+        Assert.Contains(DramaPromptBuilder.WatcherCoverRule, prompt.SystemText, StringComparison.Ordinal);
+        Assert.Contains("first-person voice (I/me/my)", prompt.SystemText, StringComparison.Ordinal);
+        Assert.Contains("the hidden cover is his own part", prompt.SystemText, StringComparison.Ordinal);
+        // D-418: the watcher style matches the channel rule, and the story-level move directive is not in a fixed-vantage
+        // cover prompt. The contract itself is now a required intensity, not only a ceiling.
+        Assert.Contains("Perspective: first | Tense: present", prompt.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Move between locations", prompt.Text, StringComparison.Ordinal);
+        Assert.Contains("Required intensity: rung 3 (heated); rung 3 is the floor, not a ceiling.", prompt.Text, StringComparison.Ordinal);
+        Assert.Contains("RESOLVED INTENSITY — REQUIRED FOR THIS TURN", prompt.SystemText, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// D-418 correction (session be784b31 step 9, 2026-12-17): the tested watcher prompt added a sightline-anatomy
+    /// paragraph to the generic resolved-intensity block. The implementation had only the generic block, so the watcher
+    /// cover was softer than the tested candidate. The watcher gets the sightline/anatomy requirement at the explicit
+    /// rungs; the scene does not get the watcher-specific paragraph.
+    /// </summary>
+    [Fact]
+    public void TheWatcherIntensityContract_AddsTheSightlineAnatomy_AtTheExplicitRungs()
+    {
+        var rung = new IntensityRung(
+            5,
+            "Hardcore",
+            new IntensityDirectives(
+                "Pure explicit hardcore erotica.",
+                "Unflinching, explicit prose.",
+                "Prioritize physical description and sensation.",
+                "Raw, intense, explicitly explicit.",
+                "Maximum physical detail.",
+                "Hardcore."),
+            ["The atmosphere IS the encounter now."],
+            [],
+            "Climax");
+        var watcher = new BeatContract(
+            "ken",
+            [ContractBuilder.WatcherPovSightClause],
+            [ContractBuilder.WatcherPovUnseenClause],
+            "His part ends when the beat ends.",
+            "tempo.steady",
+            3,
+            ContractBuilder.WatcherWordTarget,
+            [ContractBuilder.WatcherPovCovertId],
+            [],
+            [],
+            PrivateWordTarget: ContractBuilder.WatcherPrivateWordTarget,
+            CovertWordTarget: ContractBuilder.WatcherCovertWordTarget);
+
+        var watcherPrompt = DramaPromptBuilder.Build(Request(View("ken"), watcher, rung: rung));
+        var scenePrompt = DramaPromptBuilder.Build(Request(View("becky"), Contract("becky"), rung: rung));
+
+        Assert.Contains(DramaPromptBuilder.WatcherIntensityAnatomyRule, watcherPrompt.SystemText, StringComparison.Ordinal);
+        Assert.Contains("The body's own words are required", watcherPrompt.SystemText, StringComparison.Ordinal);
+        Assert.DoesNotContain(DramaPromptBuilder.WatcherIntensityAnatomyRule, scenePrompt.SystemText, StringComparison.Ordinal);
+        Assert.Contains("The body's own words are required", scenePrompt.SystemText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AConcealWatcherScenePosition_GetsTheWatcherCoverRule()
+    {
+        // D-350 addendum's family stays PositionKind.Scene but still writes the watcher's covert; D-417's first-person
+        // watcher-cover rule must reach it as well as the appended WatcherPov position.
+        var concealScene = new BeatContract(
+            "ken",
+            ["He follows them and settles into the dark."],
+            [],
+            "His part ends when the beat ends.",
+            "tempo.steady",
+            2,
+            ContractBuilder.WatcherWordTarget,
+            [ContractBuilder.WatcherPovCovertId],
+            [],
+            [],
+            CovertWordTarget: ContractBuilder.WatcherCovertWordTarget);
+
+        var prompt = DramaPromptBuilder.Build(Request(View("ken"), concealScene));
+
+        Assert.Contains(DramaPromptBuilder.WatcherCoverRule, prompt.SystemText, StringComparison.Ordinal);
+        Assert.Contains("first-person voice (I/me/my)", prompt.SystemText, StringComparison.Ordinal);
+        Assert.Contains("Perspective: first | Tense: present", prompt.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Move between locations", prompt.Text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -772,6 +885,7 @@ public sealed class DramaPromptBuilderTests
 
         Assert.DoesNotContain("her hand settles on his", prompt.Text, StringComparison.Ordinal);
         Assert.Contains("Private words: 20-80", prompt.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain(DramaPromptBuilder.WatcherCoverRule, prompt.SystemText, StringComparison.Ordinal);
     }
 
     private static RenderPromptRequest Request(
