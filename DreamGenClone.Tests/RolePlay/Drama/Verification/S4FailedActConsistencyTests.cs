@@ -94,17 +94,35 @@ public sealed class S4FailedActConsistencyTests
     [Fact]
     public async Task Rejection_WritesNoActInProgressOrIntimacyStepOrFinishFact()
     {
-        var storylet = LoadStorylet("act.gaze");
+        var storylet = LoadStorylet("act.kiss");
         var defining = storylet.Payload.Contract.MustInclude[0];
         var verification = VerificationResponse(
             "mustIncludeMissing",
             $"the must-include clause '{defining}' was missed: the prose staged a different act.");
+        var head = DramaFixtures.State(
+            agents:
+            [
+                DramaFixtures.Agent(Wife, "wife", arousal: 70m, location: DramaFixtures.LivingRoom,
+                    characterDefinitionId: "char.becky"),
+                DramaFixtures.Agent(Other, "other", arousal: 60m, location: DramaFixtures.LivingRoom,
+                    characterDefinitionId: "char.dean"),
+                DramaFixtures.Agent(Husband, "husband", control: AgentControl.Operator, location: DramaFixtures.Kitchen,
+                    characterDefinitionId: "char.ken"),
+            ],
+            facts:
+            [
+                DramaFixtures.MakeFact("lovers-before", "lovers-before", 0,
+                    ("a", Wife), ("b", Other)),
+            ],
+            clockMinute: 0,
+            stepIndex: 1);
 
-        await using var harness = await DramaStepHarness.CreateWithFactTypesAndPolicyAsync(
+        await using var harness = await DramaStepHarness.CreateWithStateAndPolicyAsync(
             maxRepairs: 0,
             storylets: [storylet],
-            factTypes: [],
+            head: head,
             policy: PermissivePolicy(),
+            factTypes: [],
             responses: [DramaStepHarness.RenderText, DramaStepHarness.RenderText, verification]);
         harness.Completion.UseScene(
             "<public>She lets her look linger on him across the room, and neither of them looks away while the party goes on.</public>");

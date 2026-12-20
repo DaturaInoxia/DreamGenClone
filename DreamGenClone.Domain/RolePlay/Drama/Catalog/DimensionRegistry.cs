@@ -124,7 +124,7 @@ public static class DimensionRegistry
             "couple" => path == "intimacy.type" ? CelType.Enum : path is "intimacy.frequency" or "intimacy.variety" or "intimacy.initiativeBalance" or "intimacy.satisfaction" ? CelType.Number : null,
             "reason" => path is "progress" ? CelType.Number : path is "active" ? CelType.Bool : null,
             "belief" => path is "confidence" or "level" ? CelType.Number : path is "value" ? CelType.Bool : null,
-            "location" => path == "privacy" ? CelType.Number : null,
+            "location" => path == "privacy" ? CelType.Number : path == "water" ? CelType.Bool : null,
             // FINISH-SYSTEM-DESIGN B.1.1 (decision 10): the scene identity is DERIVED, not stored —
             // world.scene.number is count(fact('scene-open')) evaluated at read time by CelEvaluator.EvaluateWorld.
             // It is listed here so V-001 accepts the path under the read-only `world` root; it has no

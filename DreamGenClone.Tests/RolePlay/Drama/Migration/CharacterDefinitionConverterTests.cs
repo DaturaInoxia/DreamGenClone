@@ -101,6 +101,74 @@ public sealed class CharacterDefinitionConverterTests
     }
 
     [Fact]
+    public async Task EveryConvertedCharacter_CarriesItsAuthoredSpeechProfile()
+    {
+        // D-437 (§0 rulings 2-4): the migrated cast's profiles are authored in the generator source and emitted with
+        // the payload — the same template across scenarios carries the same range, and the quiet/bold extremes are the
+        // authored data the planner reads.
+        var db = await MigrationTestDb.CreateAsync();
+        try
+        {
+            await InsertScenarioAsync(db, JsonSerializer.Serialize(new
+            {
+                Id = ScenarioId,
+                Name = "The Party",
+                Characters = new object[]
+                {
+                    // E1 (2026-12-01): Sam is a proper Party character, so the converter's Party specs include him.
+                    new
+                    {
+                        Id = "28d673b0-88ce-4932-a99e-65c5b4957412",
+                        Name = "Sam",
+                        Role = "OtherMan",
+                        TemplateId = "4684be8f-73d4-4599-bd9b-3369eddba7d3",
+                        Description = "Sam's authored description.",
+                    },
+                    new
+                    {
+                        Id = BeckyAgent,
+                        Name = "Becky",
+                        TemplateId = "de351eb3-69d3-421a-a762-79ae8ee183ed",
+                        Description = "Becky's authored description.",
+                    },
+                    new
+                    {
+                        Id = KenAgent,
+                        Name = "Ken",
+                        TemplateId = "51923303-fe6a-4e65-a657-bfa1b5995f71",
+                        Description = "The cast husband's authored description.",
+                    },
+                    new
+                    {
+                        Id = DeanAgent,
+                        Name = "Dean",
+                        TemplateId = "a4894571-2513-4063-9e16-ef8c4f8134ed",
+                        Description = "Dean's authored description.",
+                    },
+                },
+            }));
+
+            var becky = await ConvertAsync(db, "char.becky");
+            var dean = await ConvertAsync(db, "char.dean");
+
+            Assert.NotNull(becky.SpeechProfile);
+            Assert.Equal(0, becky.SpeechProfile!.VocalMin);
+            Assert.Equal(3, becky.SpeechProfile.VocalMax);
+            Assert.Equal(2, becky.SpeechProfile.ExplicitMax);
+            Assert.Equal(SpeechHusbandReference.Mention, becky.SpeechProfile.Husband);
+
+            Assert.NotNull(dean.SpeechProfile);
+            Assert.Equal(5, dean.SpeechProfile!.VocalMax);
+            Assert.Equal(3, dean.SpeechProfile.ExplicitMax);
+            Assert.Equal(SpeechHusbandReference.Compare, dean.SpeechProfile.Husband);
+        }
+        finally
+        {
+            await db.DisposeAsync();
+        }
+    }
+
+    [Fact]
     public async Task PrincipalWithoutDescriptionPhysicalAttributesOrBaseStats_StillConverts()
     {
         var db = await MigrationTestDb.CreateAsync();

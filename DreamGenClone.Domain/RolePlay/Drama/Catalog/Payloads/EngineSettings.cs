@@ -8,7 +8,7 @@ namespace DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
 /// current story time. It is its own key because it is its own section (A5-01/A5-02); the alternative was to charge two
 /// unrelated sections to <c>Location</c>, which would make an overflow name the wrong section.
 /// </remarks>
-public sealed record SectionBudgets(int System, int Self, int Location, int History, int Beliefs, int Contract, int Style, int Format, int Anchor, int Frame);
+public sealed record SectionBudgets(int System, int Self, int Location, int History, int Beliefs, int Contract, int Style, int Format, int Anchor, int Frame, int Speech);
 
 /// <summary>B-170 DATA-MODEL 3.2 <c>EngineSettings.channelFormat</c> (A-35).</summary>
 public sealed record ChannelFormat(string PublicTag, string CovertTag, string PrivateTag);
@@ -80,7 +80,36 @@ public sealed record EngineSettings(
     /// missing/invalid is a named <c>DRAMA-CFG-002</c>, never a code default. Display never reads this block. The
     /// operator-approved starting values live in the pack, not here.
     /// </summary>
-    ExposureRiskSettings? ExposureRisk = null);
+    ExposureRiskSettings? ExposureRisk = null,
+    /// <summary>
+    /// D-437 (§0 ruling 8): the speech-progression policy. Required when an encounter's dialogue bands are computed;
+    /// missing/invalid is a named <c>DRAMA-CFG-002</c>, never a code default. Every value is authored data (I-02): the
+    /// arousal thresholds and the climb steps ARE the within-encounter progression, so the pack states them and no C#
+    /// literal stands in for one.
+    /// </summary>
+    SpeechSettings? Speech = null);
+
+/// <summary>
+/// D-437: how a character's dialogue bands move inside an encounter. The baseline is the journaled per-actor draw; the
+/// per-beat band adds the authored climb by arousal, the register's pull and the finish's climb, clamped to the
+/// character's profile. The husband-reference allowance activates from <see cref="HusbandArousalFloor"/> arousal
+/// upward. No stage, counter or beat number is an input (I-18): committed state only.
+/// </summary>
+public sealed record SpeechSettings(
+    /// <summary>At or below this arousal a beat climbs nothing; the baseline speaks.</summary>
+    decimal ArousalLow,
+    /// <summary>The midpoint threshold: at or above it the high climb applies instead of the mid one.</summary>
+    decimal ArousalHigh,
+    /// <summary>Climb steps added to the baseline between <see cref="ArousalLow"/> and <see cref="ArousalHigh"/>.</summary>
+    int MidClimb,
+    /// <summary>Climb steps added to the baseline at or above <see cref="ArousalHigh"/>.</summary>
+    int HighClimb,
+    /// <summary>The pull a <c>hesitant</c> register applies (negative or zero; it can only hold the band down).</summary>
+    int HesitantPull,
+    /// <summary>Extra climb on a finish beat, so the finish may reach the top of the range.</summary>
+    int FinishClimb,
+    /// <summary>The arousal from which the husband-reference allowance may activate (0-100).</summary>
+    decimal HusbandArousalFloor);
 
 /// <summary>
 /// D-161 §6 B6: how an open commitment becomes due and how many may reach one beat. Every field is authored data (I-02);

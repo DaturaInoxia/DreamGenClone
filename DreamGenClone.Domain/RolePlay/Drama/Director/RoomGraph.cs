@@ -27,6 +27,20 @@ public static class RoomGraph
     public static readonly IReadOnlyList<string> CoveredParts =
         ["lap", "lower-body", "standing-grope", "seated-act", "whole-body", "faces"];
 
+    /// <summary>The facade family for the warm-up bands a lap/standing cover can hide (1a-1b, 1e-1f, 2a-2d).</summary>
+    public const string WarmUpFamily = "warm-up";
+
+    /// <summary>
+    /// D-460 (2026-12-18): the face-level warm-up family. The kiss (1c) and the neck (1d) are at mouth/face height: a
+    /// waist/chest cover hides the lap and hands but leaves the faces over it, so their cover reading asks the zone to
+    /// hide <c>faces</c> or <c>whole-body</c>, never the lap-level <c>warm-up</c> family.
+    /// </summary>
+    public const string FaceLevelWarmUpFamily = "warm-up-face";
+
+    // D-462 (2026-12-18, operator: "act hold is like act kissing, not where the husband or other people can see"):
+    // the hold (1e) is part of the face-level family alongside the kiss (1c) and neck (1d). It is not a lap/waist
+    // cover act: the cover that hides the hands and lap leaves the two faces and upper bodies in plain view.
+
     /// <summary>The height a vantage's occupant is at.</summary>
     public static readonly IReadOnlyList<string> VantageHeights = ["seated", "standing", "kneeling"];
 
@@ -139,6 +153,7 @@ public static class RoomGraph
     /// </para>
     /// </summary>
     public static RoomSightline? ReadFacade(LocationDefinition place, string role, string? actFamily)
+
     {
         if (!IsComplete(place) || place.Vantages is null || place.CoverZones is null || place.Sightlines is null)
         {
@@ -199,15 +214,181 @@ public static class RoomGraph
         return best;
     }
 
+    /// <summary>
+    /// D-460 (2026-12-18, operator: "kissing in plain sight of the husband and other people"): the facade cover reading
+    /// for the WHOLE visible audience. The husband is the main risk, but a room full of other people is an audience too;
+    /// each role must have a cover that hides the act's family, and the reading returned is the LEAST occluded of them
+    /// (a partial line from the guests wins over a blocked line from the husband, so the writer stages the weaker cover).
+    /// A null means the room cannot hide the act from at least one audience role; an empty role list means there is no
+    /// audience and the caller must not ask for a cover. The caller reads the role presence; this reader never guesses a
+    /// seat or invents an audience.
+    /// </summary>
+    public static RoomSightline? ReadFacadeForAudience(
+        LocationDefinition place, IReadOnlyList<string> roles, string? actFamily)
+    {
+        ArgumentNullException.ThrowIfNull(place);
+        ArgumentNullException.ThrowIfNull(roles);
+        if (roles.Count == 0)
+        {
+            return null;
+        }
+
+        RoomSightline? worst = null;
+        var worstScore = int.MaxValue;
+        foreach (var role in roles)
+        {
+            var reading = ReadFacade(place, role, actFamily);
+            if (reading is null)
+            {
+                return null;
+            }
+
+            var score = reading.State switch
+            {
+                "blocked" => 2,
+                "partial" => 1,
+                _ => 0,
+            };
+            if (score < worstScore)
+            {
+                worst = reading;
+                worstScore = score;
+            }
+        }
+
+        return worst;
+    }
+
+    /// <summary>
+    /// D-463 (2026-12-18, session 707bef99 step 6): the pair's own room-graph cover. The wife and other man share an
+    /// authored vantage (the garden bench), and a cover zone blocks at least one sightline TO that vantage (the pergola
+    /// over the bench). The band is the LEAST occluded line to the pair's vantage (the path sees the bench, the house
+    /// door and the bamboo gap see it partially), so a real but partial cover is not reported as full. Null when the pair
+    /// share no authored vantage, no sightline reaches it, or no cover zone blocks a line to it.
+    /// </summary>
+    public static RoomPairCover? ReadPairCover(LocationDefinition place)
+    {
+        ArgumentNullException.ThrowIfNull(place);
+        if (!IsComplete(place) || place.Vantages is null || place.CoverZones is null || place.Sightlines is null)
+        {
+            return null;
+        }
+
+        Vantage? shared = null;
+        var others = VantagesOf(place, DramaRoles.Other);
+        foreach (var wife in VantagesOf(place, DramaRoles.Wife))
+        {
+            if (others.Any(other => string.Equals(other.Id, wife.Id, StringComparison.Ordinal)))
+            {
+                shared = wife;
+                break;
+            }
+        }
+
+        if (shared is null)
+        {
+            return null;
+        }
+
+        var lines = place.Sightlines
+            .Where(line => string.Equals(line.To, shared.Id, StringComparison.Ordinal))
+            .ToList();
+        if (lines.Count == 0)
+        {
+            return null;
+        }
+
+        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var line in lines)
+        {
+            if (string.Equals(line.State, "clear", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            foreach (var zoneId in line.BlockedBy)
+            {
+                if (place.CoverZones.Any(zone => string.Equals(zone.Id, zoneId, StringComparison.Ordinal)))
+                {
+                    counts[zoneId] = counts.TryGetValue(zoneId, out var count) ? count + 1 : 1;
+                }
+            }
+        }
+
+        if (counts.Count == 0)
+        {
+            return null;
+        }
+
+        var bestZoneId = counts
+            .OrderByDescending(pair => pair.Value)
+            .ThenBy(pair => pair.Key, StringComparer.Ordinal)
+            .First()
+            .Key;
+        var zone = Zone(place, bestZoneId);
+        if (zone is null)
+        {
+            return null;
+        }
+
+        var worst = lines
+            .OrderBy(line => line.State switch
+            {
+                "blocked" => 2,
+                "partial" => 1,
+                _ => 0,
+            })
+            .ThenBy(line => line.Id, StringComparer.Ordinal)
+            .First();
+
+        var band = string.Equals(worst.State, "blocked", StringComparison.Ordinal)
+            ? ConcealmentBand.Hidden
+            : ConcealmentBand.Partly;
+        return new RoomPairCover(
+            shared.Id,
+            shared.Label,
+            zone.Id,
+            zone.Label,
+            zone.Kind,
+            band,
+            worst.State,
+            worst.Reveals);
+    }
+
+    /// <summary>
+    /// D-460 (2026-12-18): the one facade-family reader shared by the selector, the brief and the verifier. A kiss/neck
+    /// is a face-level contact (its own family); the remaining warm-up rungs are the lap/standing family; the higher acts
+    /// keep their finish family (manual/oral/grinding/penetrative). A display, an approach or a finish has no family here.
+    /// </summary>
+    public static string? FacadeFamily(Storylet storylet)
+    {
+        ArgumentNullException.ThrowIfNull(storylet);
+        var code = ActRungs.CodeOf(storylet);
+        if (code is "1c" or "1d" or "1e")
+        {
+            return FaceLevelWarmUpFamily;
+        }
+
+        var family = ActStaging.FamilyOf(storylet);
+        if (family is not null)
+        {
+            return family;
+        }
+
+        return code is not null && SceneSelectionContext.LadderRungOf(code) <= 2 ? WarmUpFamily : null;
+    }
+
     /// <summary>What a cover zone must hide for an act family to be staged behind it (null for a non-act beat).</summary>
     private static IReadOnlyList<string>? HidingPartsOf(string? actFamily) => actFamily switch
     {
         "penetrative" => ["seated-act", "lap", "lower-body"],
         "manual" or "oral" => ["lap", "lower-body"],
         "grinding" => ["lap", "standing-grope"],
-        // A warm-up rung (1a-1f) is a contact act too: the claw-pull, the brush, the hand at the waist are hidden by a
-        // table or a bar exactly as a bare act is. It has no finish family, so the caller names it "warm-up".
-        "warm-up" => ["lap", "lower-body", "standing-grope"],
+        // A warm-up rung is a contact act too: the hold, the clothed touch and the grind are hidden by a table or a bar
+        // exactly as a bare act is. They have no finish family, so the caller names them "warm-up".
+        WarmUpFamily => ["lap", "lower-body", "standing-grope"],
+        // D-460: a kiss/neck is not hidden by a lap-level cover; the zone must hide the faces (or the whole body).
+        FaceLevelWarmUpFamily => ["faces", "whole-body"],
         _ => null,
     };
 
@@ -297,5 +478,21 @@ public sealed record RoomSightline(
     string VantageLabel,
     string ZoneId,
     string ZoneLabel,
+    string State,
+    string Reveals);
+
+/// <summary>
+/// D-463: the pair's room-graph cover reading. Vantage is the pair's shared authored position (the garden bench), Zone
+/// the cover that blocks a sightline to it (the pergola), Band the least occluded line to that vantage (the path sees the
+/// bench, so Partly). The room graph says what furniture is over the pair; the brief/state use it as the pair's real
+/// cover instead of the page's wisteria being unsupported.
+/// </summary>
+public sealed record RoomPairCover(
+    string VantageId,
+    string VantageLabel,
+    string ZoneId,
+    string ZoneLabel,
+    string ZoneKind,
+    ConcealmentBand Band,
     string State,
     string Reveals);

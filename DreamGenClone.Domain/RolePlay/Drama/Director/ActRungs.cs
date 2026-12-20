@@ -36,6 +36,15 @@ public static class ActRungs
     }
 
     /// <summary>
+    /// Slice 1 (operator, 2026-12-18): 1a gaze and 1b hand-brush still play as acts, but they do not OPEN the encounter.
+    /// The first opening rung is 1c; a finish always opens. This is the one predicate the boundary and the prospective
+    /// brief read, so the plan and the committed scene-open agree.
+    /// </summary>
+    public static bool OpensEncounter(string? code)
+        => !string.Equals(code, "1a", StringComparison.Ordinal)
+            && !string.Equals(code, "1b", StringComparison.Ordinal);
+
+    /// <summary>
     /// THE ORDERED LADDER, exactly one code per step: <c>1a</c> .. <c>8g</c>. D-122 change 5's "one rung above" is the next CODE in
     /// this list, not the next number - <c>2a</c> -> <c>2b</c> is one rung, and treating <c>2b</c>/<c>2d</c>/<c>2e</c> as the same
     /// "rung 2" would skip three of them.
@@ -53,14 +62,14 @@ public static class ActRungs
     ];
 
     /// <summary>
-    /// The codes no act carries, and why (2026-12-02, D-160): the retired ladder's 4-band was "a handjob" (4a),
-    /// "fingering" (4b), "grinding naked" (4c) and "two hands at once" (4d). When the acts replaced that ladder (D-089)
-    /// the hands content was authored one band earlier — 3a handjob, 3b fingering, 3c two hands at once — so 4a/4b/4d
-    /// would today be duplicates of 3a/3b/3c, which is exactly the defect act.grind.her had. 4c stays: it is the band's
-    /// own act ("grinding naked"). <see cref="LadderPolicy"/> crosses these codes, and a pack test proves every code NOT
-    /// in this list has an act, so a new accidental hole fails the suite instead of hiding.
+    /// The codes no act carries, and why. 4a/4b/4d (2026-12-02, D-160): the retired ladder's 4-band was "a handjob"
+    /// (4a), "fingering" (4b), "grinding naked" (4c) and "two hands at once" (4d); the hands content moved to 3a/3b/3c,
+    /// and 4c stays. 1a/1b (2026-12-18, D-443 slice 2): gaze and hand-brush were reclassified as pre-encounter
+    /// `content:flirt` beats and no longer write an intimacy-step code. <see cref="LadderPolicy"/> crosses these codes,
+    /// and a pack test proves every code NOT in this list has an act, so a new accidental hole fails the suite instead of
+    /// hiding.
     /// </summary>
-    public static readonly IReadOnlyList<string> NoActCodes = ["4a", "4b", "4d"];
+    public static readonly IReadOnlyList<string> NoActCodes = ["1a", "1b", "4a", "4b", "4d"];
 
     /// <summary>The next code after <paramref name="recorded"/>, or the first code when nothing is recorded yet.</summary>
     public static string? NextAfter(string? recorded)

@@ -36,6 +36,55 @@
     </div>
     <p class="text-muted">Start, continue, or delete sessions from this dedicated page.</p>
 
+    @* OPERATOR REQUEST 2026-12-19: multi-select and a batch delete. The selection toolbar only shows while the list
+       holds sessions; deleting runs the same per-session delete path the single-row delete uses, once per selected
+       session, and reports how many went. *@
+    @if (_sessions.Count > 0)
+    {
+        <div class="d-flex flex-wrap align-items-center gap-3 mb-2 py-2 border-top border-bottom">
+            <div class="form-check mb-0">
+                <input class="form-check-input" type="checkbox" id="sessions-select-all"
+                       checked="@AllSelected"
+                       disabled="@(_batchBusy || _busySessionId is not null)"
+                       @onchange="@(() => ToggleSelectAll(!AllSelected))" />
+                <label class="form-check-label" for="sessions-select-all">Select all</label>
+            </div>
+            @if (_selectedIds.Count > 0)
+            {
+                <span class="text-muted">@_selectedIds.Count selected</span>
+                <button class="btn btn-sm btn-outline-danger" disabled="@(_batchBusy || _busySessionId is not null)"
+                        @onclick="AskBatchDelete">
+                    Delete selected…
+                </button>
+                <button class="btn btn-sm btn-outline-secondary" disabled="@_batchBusy" @onclick="ClearSelection">
+                    Clear selection
+                </button>
+            }
+        </div>
+
+        @if (_pendingBatchDelete)
+        {
+            <div class="alert alert-warning d-flex justify-content-between align-items-center py-2">
+                <span>
+                    Delete <strong>@_selectedIds.Count</strong> selected session(s)? This cannot be undone.
+                </span>
+                <div class="d-flex gap-2">
+                    <button class="btn btn-sm btn-danger" disabled="@_batchBusy"
+                            @onclick="ConfirmBatchDeleteAsync">
+                        @if (_batchBusy)
+                        {
+                            <span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>
+                        }
+                        Confirm Delete
+                    </button>
+                    <button class="btn btn-sm btn-outline-secondary" disabled="@_batchBusy" @onclick="CancelBatchDelete">
+                        Cancel
+                    </button>
+                </div>
+            </div>
+        }
+    }
+
     @if (!string.IsNullOrWhiteSpace(_statusMessage))
     {
         <div class="alert @(_statusIsError ? "alert-danger" : "alert-info")">@_statusMessage</div>
@@ -67,7 +116,10 @@
                     ThemeSummary="@GetThemeSummary(session)"
                     PersonaSummary="@GetPersonaSummary(session)"
                     CharactersSummary="@GetCharactersSummary(session)"
-                    IsBusy="@(_busySessionId == session.Id)"
+                    IsBusy="@(_busySessionId == session.Id || _batchBusy)"
+                    Selectable="true"
+                    IsSelected="@_selectedIds.Contains(session.Id)"
+                    OnSelectedChanged="@(_ => ToggleSelection(session))"
                     OnPrimaryAction="@(() => OpenSessionAsync(session))"
                     OnDeleteAction="@(() => AskDelete(session))" />
 
@@ -77,9 +129,9 @@
                         <div class="d-flex justify-content-between align-items-center">
                             <span>Delete <strong>@session.Title</strong>? This cannot be undone.</span>
                             <div class="d-flex gap-2">
-                                <button class="btn btn-sm btn-danger" disabled="@_loading"
+                                <button class="btn btn-sm btn-danger" disabled="@(_loading || _batchBusy)"
                                         @onclick="() => ConfirmDeleteAsync(session.Id)">Confirm Delete</button>
-                                <button class="btn btn-sm btn-outline-secondary" disabled="@_loading"
+                                <button class="btn btn-sm btn-outline-secondary" disabled="@(_loading || _batchBusy)"
                                         @onclick="CancelDelete">Cancel</button>
                             </div>
                         </div>
@@ -103,6 +155,19 @@
     private Dictionary<string, string> _scenarioNames = new(StringComparer.OrdinalIgnoreCase);
     private Dictionary<string, string> _themeLabels = new(StringComparer.OrdinalIgnoreCase);
     private Dictionary<string, string> _characterProfileNames = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>
+    /// The batch delete's selection (operator request 2026-12-19): the ids the operator checked, owned by the page and
+    /// reset whenever the list reloads or the batch completes.
+    /// </summary>
+    private HashSet<string> _selectedIds = new(StringComparer.Ordinal);
+    /// <summary>True between "Delete selected…" and the operator's confirm, so the bar asks once.</summary>
+    private bool _pendingBatchDelete;
+    /// <summary>True while the batch delete runs, so the confirm cannot be pressed twice.</summary>
+    private bool _batchBusy;
+
+    /// <summary>Select all is checked exactly while every listed session is selected.</summary>
+    private bool AllSelected =>
+        _sessions.Count > 0 && _sessions.All(session => _selectedIds.Contains(session.Id));
 
     // Prerendering is intentionally off for this page. The list is the expensive part of the page,
     // and a prerendered-but-not-yet-interactive button is a silent no-op. Waiting for the circuit
@@ -261,7 +326,7 @@
 
     private async Task OpenSessionAsync(RolePlaySessionSummary session)
     {
-        if (_busySessionId is not null || _disposed)
+        if (_busySessionId is not null || _batchBusy || _disposed)
         {
             return;
         }
@@ -305,7 +370,7 @@
 
     private void AskDelete(RolePlaySessionSummary session)
     {
-        if (_busySessionId is not null)
+        if (_busySessionId is not null || _batchBusy)
         {
             return;
         }
@@ -322,7 +387,7 @@
 
     private async Task ConfirmDeleteAsync(string sessionId)
     {
-        if (_busySessionId is not null || _disposed)
+        if (_busySessionId is not null || _batchBusy || _disposed)
         {
             return;
         }
@@ -332,6 +397,7 @@
         {
             var deleted = await RolePlayEngine.DeleteSessionAsync(sessionId);
             _pendingDeleteSessionId = null;
+            _selectedIds.Remove(sessionId);
 
             await ReloadAsync();
 
@@ -350,6 +416,121 @@
         finally
         {
             _busySessionId = null;
+        }
+    }
+
+    /// <summary>The batch-delete selection handlers (operator request 2026-12-19). The checkbox owns nothing: the
+    /// page's selection set is the one source, and every change keeps the toolbar's counts and the rows in step.</summary>
+    private void ToggleSelection(RolePlaySessionSummary session)
+    {
+        if (_batchBusy || _busySessionId is not null)
+        {
+            return;
+        }
+
+        if (!_selectedIds.Add(session.Id))
+        {
+            _selectedIds.Remove(session.Id);
+        }
+
+        _statusMessage = string.Empty;
+        _statusIsError = false;
+    }
+
+    private void ToggleSelectAll(bool selectAll)
+    {
+        if (_batchBusy || _busySessionId is not null)
+        {
+            return;
+        }
+
+        _selectedIds = selectAll
+            ? new HashSet<string>(_sessions.Select(session => session.Id), StringComparer.Ordinal)
+            : new HashSet<string>(StringComparer.Ordinal);
+        _pendingBatchDelete = false;
+        _statusMessage = string.Empty;
+        _statusIsError = false;
+    }
+
+    private void ClearSelection()
+    {
+        if (_batchBusy)
+        {
+            return;
+        }
+
+        _selectedIds.Clear();
+        _pendingBatchDelete = false;
+    }
+
+    private void AskBatchDelete()
+    {
+        if (_batchBusy || _busySessionId is not null || _selectedIds.Count == 0)
+        {
+            return;
+        }
+
+        _pendingBatchDelete = true;
+        _pendingDeleteSessionId = null;
+        _statusMessage = string.Empty;
+        _statusIsError = false;
+    }
+
+    private void CancelBatchDelete()
+    {
+        if (_batchBusy)
+        {
+            return;
+        }
+
+        _pendingBatchDelete = false;
+    }
+
+    /// <summary>
+    /// The batch delete runs the SAME per-session delete path the single-row confirm uses, once per selected session,
+    /// in a stable order. A session the engine reports as already gone still counts as deleted (it is not in the list
+    /// afterwards either way); one that fails is logged and counted, and the rest still go. The list reloads once at
+    /// the end, so the rows and the count agree.
+    /// </summary>
+    private async Task ConfirmBatchDeleteAsync()
+    {
+        if (_batchBusy || _busySessionId is not null || !_pendingBatchDelete || _selectedIds.Count == 0 || _disposed)
+        {
+            return;
+        }
+
+        _batchBusy = true;
+        SafeStateHasChanged();
+        var deleted = 0;
+        var failed = 0;
+        try
+        {
+            foreach (var sessionId in _selectedIds.OrderBy(id => id, StringComparer.Ordinal).ToList())
+            {
+                try
+                {
+                    await RolePlayEngine.DeleteSessionAsync(sessionId);
+                    deleted++;
+                }
+                catch (Exception ex)
+                {
+                    failed++;
+                    Logger.LogError(ex, "Batch delete failed for {SessionId}", sessionId);
+                }
+            }
+
+            _pendingBatchDelete = false;
+            await ReloadAsync();
+            _selectedIds.Clear();
+            _statusMessage = failed == 0
+                ? $"Deleted {deleted} session(s)."
+                : $"Deleted {deleted} session(s); {failed} could not be deleted. Use Refresh to try again.";
+            _statusIsError = failed > 0;
+        }
+        finally
+        {
+            _batchBusy = false;
+            SafeStateHasChanged();
         }
     }
 

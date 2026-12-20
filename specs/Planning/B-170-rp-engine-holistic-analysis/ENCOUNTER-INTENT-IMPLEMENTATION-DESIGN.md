@@ -297,3 +297,19 @@ entry (the situation: the slip / the display / the approach)
 - **The resolve/the aftermath**: the beats exist (`finishresolve.*`/`after.*`/`fling.aftermath`) but the **segment's resolve stage** is not part of the manager's end (it reads the finish, not the resolve/return).
 - **The knowledge coupling**: ARC-MODEL-V2 S4's `mutual` state and the second-order belief are not representable yet.
 - **The segment budget**: ARC-MODEL-V2 is proposed, not implemented - the segment's budget/entry/resolve are not in the engine.
+
+## D-466 - post-encounter intent and the minimal per-actor next intents
+
+The manager's `EncounterIntent` is still the situation intent: the post window uses `EncounterIntentBuilder.PostEncounter()` (`aftermath`), and the next encounter is rebuilt from the actual `SituationKnowledge`/`SituationStance` (not the old hardcoded Unaware). The per-actor B state is `ActorIntent` (`Role`, `ActorId`, `Goal`, `WithRole`, `Mode`, `Stance`, `Urgency`, `Basis`) with the coarse `ActorIntentKinds` vocabulary; `PostEncounterState.NextIntents` derives wife (compose; then seek/withdraw/socialize from the existing stats), husband (watch/hide; regular-life when unaware), other (away while Settling; pursue/direct post-crossing), and guests/world (regular-life ambient/activity). The four operator thoughts are examples/interpretations the model may write from the readings, not engine branches. This is deliberately minimal: the state is exposed on the B state and the next intent is rebuilt, but the intents are not yet a selection/agent-policy input. Open questions for the operator: exact goal/mode/stance vocabulary; curiosity/satisfaction/one-time-ness as data or model interpretation; how the intents feed the agent policy/selection; guests/world actor shape; physical presence vs phase rule for the other man; later configurations. No full intent/configuration model in this pass.
+
+---
+
+## D-467 (2026-12-19) - post-encounter handoff and the retired actor-intent projection
+
+The D-466 `ActorIntent`/`NextIntents` projection is retired. `PostEncounterState` no longer carries `NextIntent`/`NextIntents`; after `got-away` the orchestrator uses the normal `EncounterIntentBuilder.Build(terms)` from the real knowledge/stance, not a stored next intent. The active post window still uses `EncounterIntentBuilder.PostEncounter()` (`aftermath`). D-443/D-446 now own the next approach/advance/act: either side can pursue via actor-authored content, the target's active state answers at the act's band, and the engine keeps trying under changed conditions. The husband's arrange/suggest/watch/join/stop are existing `stag`/`group`/`facilitate`/confront beats, served beside an available act by `EncounterPhasePolicy.Serves` and proposed by his policy; no new per-actor intent enum. The north star is unchanged: a refusal is a current verdict, not a permanent withdrawal; only a genuine boundary/limit/consent is a hard no.
+
+---
+
+## D-468 (2026-12-19) - full actor-owned ladder
+
+D-443's ladder is complete under the actor-owned model. Every original base act and its three registers has an actor-authored other-man-initiated form; every wife-initiated base/register has an other counterpart; no wife-only act family remains. The male-action acts (breast, neck, hold, undress, bare-skin, male-action penetrative positions) are other-initiated under D-405; the wife initiates her own action acts. The D-467 target response applies to every ladder act/register in either direction. See D-443/D-446 and the D-468 decision.

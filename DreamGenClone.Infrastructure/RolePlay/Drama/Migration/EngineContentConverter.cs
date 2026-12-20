@@ -248,7 +248,11 @@ public static class EngineContentConverter
                 // S2 (SCENE-FRAMING DESIGN E.5): the SCENE FRAME section. The measured scene sections leave room
                 // (SCENE 4,403/8,000; PLACE 459/2,000; PRESENT 2,851/6,000), so 1,600 is ~14% of the scene prompt, and
                 // the section is bounded by construction: eight fields, one header, no prose from the model.
-                Frame: 1600),
+                Frame: 1600,
+                // D-437: the SPEECH section — one band line per bound speaker plus the shared instructions and the
+                // audibility line, all bounded by construction (no model prose). 2,000 is a generous runaway guard for
+                // a group scene's three speakers, in the same spirit as the other budgets.
+                Speech: 2000),
             ChannelFormat: new ChannelFormat(PublicTag, CovertTag, PrivateTag),
             ModelSeeds:
             [
@@ -324,7 +328,19 @@ public static class EngineContentConverter
                     VisibleBystanderCap: 0,
                     WalkInUnlockedCap: 0,
                     HighTrafficCap: 0,
-                    NearbyPeopleCap: 0)));
+                    NearbyPeopleCap: 0)),
+            // D-437 (§0 ruling 8): the speech-progression policy, authored data the planner reads. The thresholds put a
+            // quiet start on the warm-up ladder (no climb below 30 arousal, one step through the middle, two at 70+),
+            // the hesitant register holds a band down one, a finish climbs two, and the husband-reference allowance
+            // activates from 45 arousal. Values are the conversion's proposal; the operator can tune them in the pack.
+            Speech: new SpeechSettings(
+                ArousalLow: 30m,
+                ArousalHigh: 70m,
+                MidClimb: 1,
+                HighClimb: 2,
+                HesitantPull: -1,
+                FinishClimb: 2,
+                HusbandArousalFloor: 45m));
 
         return Entry(
             CatalogKinds.EngineSettings,
@@ -333,8 +349,8 @@ public static class EngineContentConverter
             "Engine-wide settings: snapshot every committed step, prompt retention 20 steps, top-5 suggestions, tendency "
             + "influence cap 0.5, genesis click spread 20, one genesis repair, the prompt section budgets, the A-35 "
             + "channel tags (public/covert/private), the per-role model seeds, auto-play capped at 12 steps, session "
-            + "defaults with the seeded genesis mode Review, the D-161 open-commitment policy, and the Slice 2 encounter "
-            + "exposureRisk block (encounter-only; display never reads it).",
+            + "defaults with the seeded genesis mode Review, the D-161 open-commitment policy, the Slice 2 encounter "
+            + "exposureRisk block (encounter-only; display never reads it), and the D-437 speech progression block.",
             payload);
     }
 

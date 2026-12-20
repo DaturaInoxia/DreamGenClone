@@ -1,3 +1,4 @@
+using DreamGenClone.Application.Abstractions;
 using DreamGenClone.Application.RolePlay;
 using DreamGenClone.Application.RolePlay.Drama;
 using DreamGenClone.Infrastructure.RolePlay.Drama.Llm;
@@ -46,7 +47,20 @@ public static class DramaServiceCollectionExtensions
         // Step orchestrator, stages 0-12 (T-S2-39); T-S2-41 supplies the compatibility projector.
         services.AddScoped<DramaStepCatalogBuilder>();
         services.AddScoped<DramaReplayer>();
-        services.AddScoped<DramaStepOrchestrator>();
+        // D-465: construct the orchestrator explicitly with the finish-move chooser resolved. The chooser is the one
+        // isolated finish-selection seam; the finish beat has no tier-draw fallback if this registration is absent.
+        services.AddScoped<DramaStepOrchestrator>(services =>
+            new DramaStepOrchestrator(
+                services.GetRequiredService<IDramaSessionStore>(),
+                services.GetRequiredService<IDramaJournalStore>(),
+                services.GetRequiredService<DramaReplayer>(),
+                services.GetRequiredService<DramaStepCatalogBuilder>(),
+                services.GetRequiredService<IDramaCloseClient>(),
+                services.GetRequiredService<IDramaExtractionClient>(),
+                services.GetRequiredService<RepairLoop>(),
+                services.GetRequiredService<IDramaStepProjector>(),
+                services.GetRequiredService<IRolePlayDebugEventSink>(),
+                finishChooser: services.GetRequiredService<IFinishMoveChooser>()));
         services.AddScoped<IDramaStepProjector, CompatibilityProjector>();
         services.AddScoped<IDramaSessionService, DramaSessionService>();
 
@@ -63,6 +77,8 @@ public static class DramaServiceCollectionExtensions
 
         // Render, close, verifier, and extraction clients (T-S2-36..38) and the render + verify + repair loop (T-S2-37).
         services.AddScoped<IDramaRenderClient, DramaRenderClient>();
+        // D-465: the finish-move chooser uses the existing DramaRender model row; this is the one isolated finish-choice seam.
+        services.AddScoped<IFinishMoveChooser, DramaFinishMoveChooser>();
         services.AddScoped<IDramaCloseClient, DramaCloseClient>();
         services.AddScoped<IDramaVerifierClient, DramaVerifierClient>();
         services.AddScoped<IDramaExtractionClient, DramaExtractionClient>();

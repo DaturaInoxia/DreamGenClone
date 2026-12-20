@@ -88,6 +88,29 @@ public sealed class ReturnSettleTests
     }
 
     [Fact]
+    public void TheBriefReturn_NeedsALiveSlip_NotAFinishedReturn()
+    {
+        // D-456: session 123e86c7 step 17 ran brief.return-composed after step 15's finish-return had already closed the
+        // slip (D-291: aftermath{return} closes it), because the storylet still read the session-wide slipped-away fact.
+        // With a live slip only (no finish-return), the brief return remains eligible; after the return it is refused.
+        var briefReturn = Load("brief.return-composed");
+        var slip = DramaFixtures.MakeFact("slip-1", "slipped-away", 100, ("a", Wife));
+        var finishReturn = DramaFixtures.MakeFact("return-1", "aftermath", 120, ("a", Wife), ("kind", "return"));
+
+        var live = Select([briefReturn], [slip]);
+
+        Assert.NotNull(live.Result);
+        Assert.Equal("brief.return-composed", live.Result!.Storylet.Id);
+
+        var afterReturn = Select([briefReturn], [slip, finishReturn]);
+
+        Assert.Null(afterReturn.Result);
+        Assert.Contains(
+            "preconditions",
+            afterReturn.Report.Candidates.Single(candidate => candidate.StoryletId == "brief.return-composed").Failed);
+    }
+
+    [Fact]
     public void WatcherReturnPending_ReservesTheRenderedReturn_AndHoldsTheWifeReturn()
     {
         var watcherReturn = Load("conceal.watcher.return");
@@ -174,6 +197,8 @@ public sealed class ReturnSettleTests
         foreach (var agent in agents)
         {
             agent.Dims["affect.tension"] = 50m;
+            // D-456: the real brief.return-composed reads the wife's need.validation in its intention/interest.
+            agent.Dims["need.validation"] = 50m;
         }
         if (husbandLocation is not null)
         {

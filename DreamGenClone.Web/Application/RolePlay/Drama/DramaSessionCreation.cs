@@ -45,19 +45,24 @@ public sealed record DramaRungOption(int Rung, string Label);
 /// </summary>
 public sealed record DramaCastControlOption(string AgentId, string DisplayName, AgentControl Control, DramaOptionSource Source);
 
+/// <summary>
+/// D-437 (§0 ruling 11, amended 2026-12-18): the speech axes a cast member's STANDING profile offers the creation step.
 /// <summary>One preset the operator may choose for a cast member's layer, shown by its catalog label (never a raw id).</summary>
 public sealed record DramaPresetOption(string PresetId, string Label);
 
 /// <summary>
-/// B-193 section 4.2-4.6: the personality and sexual-self presets a cast member may be given on the session-creation step.
-/// The lists are already filtered to the member's role and to universally scoped presets.
+/// D-437 (§0 ruling 11, amended 2026-12-18): the speech axes a cast member's STANDING profile offers the creation step.
+/// The vocal and explicit selects list the bands inside the standing range; the husband select lists the ladder up to
+/// the standing allowance. A character with no standing profile offers nothing (documented absence).
 /// </summary>
 public sealed record DramaCastPresetOptions(
     string AgentId,
     string DisplayName,
     string Role,
     IReadOnlyList<DramaPresetOption> Personality,
-    IReadOnlyList<DramaPresetOption> SexualSelf);
+    IReadOnlyList<DramaPresetOption> SexualSelf,
+    /// <summary>The standing profile's speech axes; null when the character has none (no options offered, no pins accepted).</summary>
+    SpeechProfile? SpeechAxes = null);
 
 /// <summary>
 /// B-170 T-S2-55 / EDITORS-S2 section 4.2: the Drama options a session is pre-filled from. Every value is resolved from the
@@ -400,7 +405,8 @@ public static class DramaSessionCreation
 
             var personality = NormalizePreset(pair.Value.PersonalityPresetId);
             var sexualSelf = NormalizePreset(pair.Value.SexualSelfPresetId);
-            if (personality is null && sexualSelf is null)
+            if (personality is null && sexualSelf is null
+                && pair.Value.SpeechVocal is null && pair.Value.SpeechExplicit is null && pair.Value.SpeechHusband is null)
             {
                 continue;
             }
@@ -432,10 +438,74 @@ public static class DramaSessionCreation
                 RequirePresetOption(cast, PresetLayer.SexualSelf, sexualSelf);
             }
 
-            result[pair.Key] = new SessionPresetOverride(personality, sexualSelf);
+            if (pair.Value.SpeechVocal is { } pinnedVocal)
+            {
+                RequireSpeechAxis(cast, pinnedVocal, null, null);
+            }
+
+            if (pair.Value.SpeechExplicit is { } pinnedExplicit)
+            {
+                RequireSpeechAxis(cast, null, pinnedExplicit, null);
+            }
+
+            if (pair.Value.SpeechHusband is { } pinnedHusband)
+            {
+                RequireSpeechAxis(cast, null, null, pinnedHusband);
+            }
+
+            result[pair.Key] = new SessionPresetOverride(
+                personality,
+                sexualSelf,
+                pair.Value.SpeechVocal,
+                pair.Value.SpeechExplicit,
+                pair.Value.SpeechHusband);
         }
 
         return result.Count == 0 ? null : result;
+    }
+
+    /// <summary>
+    /// D-437 (§0 ruling 11, amended 2026-12-18): a per-axis speech pin must sit inside the character's standing profile
+    /// — the vocal and explicit pins within the authored range, the husband pin at or below the authored allowance on
+    /// its ladder. The pin is the session's baseline; the engine's progression still climbs inside the range.
+    /// </summary>
+    private static void RequireSpeechAxis(
+        DramaCastPresetOptions cast,
+        int? vocal,
+        int? explicitBand,
+        SpeechHusbandReference? husband)
+    {
+        if (cast.SpeechAxes is not { } axes)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Cast member '{cast.DisplayName}', Field='speech': the character has no standing speech profile, so "
+                + "there is nothing to pin.");
+        }
+
+        if (vocal is { } v && (v < axes.VocalMin || v > axes.VocalMax))
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Cast member '{cast.DisplayName}', Field='speechVocal': {v} is outside the character's vocal range "
+                + $"({axes.VocalMin}-{axes.VocalMax}).");
+        }
+
+        if (explicitBand is { } e && (e < axes.ExplicitMin || e > axes.ExplicitMax))
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Cast member '{cast.DisplayName}', Field='speechExplicit': {e} is outside the character's explicit "
+                + $"range ({axes.ExplicitMin}-{axes.ExplicitMax}).");
+        }
+
+        if (husband is { } h && h > axes.Husband)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Cast member '{cast.DisplayName}', Field='speechHusband': {h} exceeds the character's husband "
+                + $"allowance ({axes.Husband}).");
+        }
     }
 
     private static void RequirePresetOption(DramaCastPresetOptions cast, PresetLayer layer, string presetId)
@@ -732,9 +802,11 @@ public static class DramaSessionCreation
     {
         var labels = await GenesisReviewLabelsLoader.LoadAsync(store, scenarioId, cancellationToken);
         var roles = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        var definitionIds = new SortedDictionary<string, string>(StringComparer.Ordinal);
         foreach (var member in setup.Cast)
         {
             roles[member.AgentId] = member.Role;
+            definitionIds[member.AgentId] = member.CharacterDefinitionId;
         }
 
         var result = new List<DramaCastPresetOptions>(cast.Count);
@@ -753,10 +825,37 @@ public static class DramaSessionCreation
                 member.DisplayName,
                 role,
                 PresetsFor(labels, PresetLayer.Personality, role),
-                PresetsFor(labels, PresetLayer.SexualSelf, role)));
+                PresetsFor(labels, PresetLayer.SexualSelf, role),
+                await SpeechAxesFor(store, definitionIds.TryGetValue(member.AgentId, out var definitionId) ? definitionId : null, cancellationToken)));
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// D-437 (§0 ruling 11, amended 2026-12-18): the cast member's standing speech axes, offered per-axis on the
+    /// creation step. A character with no definition or no standing profile offers none (documented absence, never an
+    /// invented list); the pins are validated against these axes at creation.
+    /// </summary>
+    private static async Task<SpeechProfile?> SpeechAxesFor(
+        IDramaCatalogStore store,
+        string? definitionId,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(definitionId))
+        {
+            return null;
+        }
+
+        var entry = await store.GetCurrentAsync(CatalogKinds.CharacterDefinition, definitionId, cancellationToken);
+        if (entry is null)
+        {
+            return null;
+        }
+
+        return PayloadSchemaValidator.Validate(entry.Kind, entry.EntryId, entry.PayloadJson) is CharacterDefinition definition
+            ? definition.SpeechProfile
+            : null;
     }
 
     private static IReadOnlyList<DramaPresetOption> PresetsFor(GenesisReviewLabels labels, PresetLayer layer, string role)

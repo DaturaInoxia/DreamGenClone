@@ -31,6 +31,16 @@ public static class MustNotDeviations
 {
     private const string ForbiddenClauseMarker = "forbidden clause '";
 
+    /// <summary>
+    /// D-461 (2026-12-18, session d55745e8 step 5): the watch frame puts the witness's exclusion on the MUST-INCLUDE
+    /// ("he is not spoken to") because the frame is one instruction. That is an absence, not a positive event, and the
+    /// model verifier correctly reports a direct address to the witness as <c>mustNotPresent</c>; there is no must-not
+    /// clause to corroborate it against, so the old corroboration dropped the finding (the line "But he's not going to
+    /// say anything, are you." was committed with the finding only in <c>discardedMustNots</c>). The model is the only
+    /// reader of an absence; a must-include that names the witness address now confirms the finding.
+    /// </summary>
+    private const string WitnessNotSpokenToPhrase = "not spoken to";
+
     /// <summary>True when the violation is a must-not verdict that may commit with a deviation (never Format/Boundary).</summary>
     public static bool IsMustNotPresent(VerificationViolation violation)
     {
@@ -86,7 +96,7 @@ public static class MustNotDeviations
         var matched = parsedWords is null ? detail.Trim() : parsedWords;
         if (clause is null)
         {
-            clause = FindClause(clauses, sceneText, detail);
+            clause = FindNegativeMustInclude(plan, detail) ?? FindClause(clauses, sceneText, detail);
         }
 
         if (clause is null)
@@ -146,6 +156,13 @@ public static class MustNotDeviations
 
         var clauses = plan.Positions.Count > 0 ? plan.Positions[0].Contract.MustNot : [];
         if (clauses.Count == 0)
+        {
+            return true;
+        }
+
+        // D-461: the watch frame's "he is not spoken to" is a negative must-include; the model is the only reader of
+        // that absence. A finding whose quote names the same phrase stands without must-not keyword corroboration.
+        if (FindNegativeMustInclude(plan, detail) is not null)
         {
             return true;
         }
@@ -218,6 +235,31 @@ public static class MustNotDeviations
             + $"\"{occurrence.MatchedWords}\" and the sentence(s) that state them. SURGICAL FIX, not a rewrite: do not "
             + "replace them with another way of showing the same thing, keep every other line of the scene, and change "
             + "nothing else.";
+    }
+
+    /// <summary>
+    /// D-461: the plan's watch-frame must-include that names the witness address, when the model's finding names the same
+    /// negative phrase. Searches every position so the scene's first-position contract does not have to own the frame.
+    /// </summary>
+    private static string? FindNegativeMustInclude(StepPlan plan, string detail)
+    {
+        if (!detail.Contains(WitnessNotSpokenToPhrase, StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        foreach (var position in plan.Positions)
+        {
+            foreach (var clause in position.Contract.MustInclude)
+            {
+                if (clause.Contains(WitnessNotSpokenToPhrase, StringComparison.OrdinalIgnoreCase))
+                {
+                    return clause;
+                }
+            }
+        }
+
+        return null;
     }
 
     private static string? ParseDeterministicClause(string detail)

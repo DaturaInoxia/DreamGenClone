@@ -249,6 +249,35 @@
                                 </div>
                             </div>
 
+                            @if (agent.SpeechProfile is { } speech)
+                            {
+                                // D-437 (§0 ruling 11, amended): the session's speech truth — the effective profile
+                                // (the drawn option for characters with options, the standing profile when the
+                                // operator pinned axes) and the operator's per-axis pins, when set.
+                                <div class="small mt-2">
+                                    <span class="fw-semibold">Speech profile for this session:</span>
+                                    <span class="badge text-bg-secondary">@ProvenanceSource("agent." + agent.AgentId + ".speechProfile")</span>
+                                    <span>vocal @speech.VocalMin-@speech.VocalMax, words @speech.ExplicitMin-@speech.ExplicitMax, husband @speech.Husband.ToString().ToLowerInvariant()</span>
+                                    @if (agent.SpeechVocal.HasValue || agent.SpeechExplicit.HasValue || agent.SpeechHusband.HasValue)
+                                    {
+                                        var pinned = new List<string>(3);
+                                        if (agent.SpeechVocal.HasValue)
+                                        {
+                                            pinned.Add("vocal V" + agent.SpeechVocal.Value);
+                                        }
+                                        if (agent.SpeechExplicit.HasValue)
+                                        {
+                                            pinned.Add("explicit X" + agent.SpeechExplicit.Value);
+                                        }
+                                        if (agent.SpeechHusband.HasValue)
+                                        {
+                                            pinned.Add("husband " + agent.SpeechHusband.Value.ToString().ToLowerInvariant());
+                                        }
+                                        <div class="text-muted">Pinned for this session: @string.Join("; ", pinned)</div>
+                                    }
+                                </div>
+                            }
+
                             <div class="row g-2 mt-1">
                                 <div class="col-12 col-md-6">
                                     <div class="small fw-semibold mt-2">

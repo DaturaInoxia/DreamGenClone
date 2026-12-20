@@ -91,7 +91,14 @@ public sealed record DramaStepCatalog(
     /// appearance and body from it; the position prompts keep the private sensation stats in BODIES. Null for a
     /// caller that assembles no definitions (a fixture), which renders no block rather than an invented one.
     /// </summary>
-    IReadOnlyDictionary<string, CharacterDefinition>? CharacterDefinitions = null)
+    IReadOnlyDictionary<string, CharacterDefinition>? CharacterDefinitions = null,
+    /// <summary>
+    /// Every pinned storylet's authored TITLE (the catalog row's own name) by entry id, plus the prologue's authored
+    /// opening title, so the operator-facing pages print the storylet's NAME where only its id was printed before
+    /// (operator request 2026-12-19). Optional because a caller that assembles no catalog rows (a fixture) has no names;
+    /// a page that finds no title prints the id exactly as the journal wrote it, never a guessed name.
+    /// </summary>
+    IReadOnlyDictionary<string, string>? StoryletTitles = null)
 {
     /// <summary>The storylet with <paramref name="storyletId"/>, or a <c>DRAMA-CFG-001</c> diagnostic.</summary>
     public StoryletEntry RequireStorylet(string storyletId)
@@ -373,6 +380,23 @@ public sealed class DramaStepCatalogBuilder
 
         storyletDescriptions[PrologueBuilder.StoryletId] = PrologueBuilder.Description;
 
+        // The pinned storylets' authored titles, the same pinned rows' own names. The scheduled prologue is not a
+        // catalog entry; its title is the scenario's authored opening title, and a setup without one leaves the
+        // prologue's id alone.
+        var storyletTitles = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        foreach (var entry in storyletEntries.Values)
+        {
+            if (!string.IsNullOrWhiteSpace(entry.Title))
+            {
+                storyletTitles[entry.EntryId] = entry.Title;
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(setup.OpeningTitle))
+        {
+            storyletTitles[PrologueBuilder.StoryletId] = setup.OpeningTitle.Trim();
+        }
+
         var storyletList = new List<StoryletEntry>(BuildStorylets(storyletEntries)) { prologue.Storylet };
         var rungList = BuildRungs(rungEntries);
         var tempoMap = new SortedDictionary<string, TempoBounds>(StringComparer.Ordinal);
@@ -455,7 +479,8 @@ public sealed class DramaStepCatalogBuilder
             privacy,
             prologue,
             LocationMap.From(setup.Locations),
-            CharacterDefinitions: characterDefinitions);
+            CharacterDefinitions: characterDefinitions,
+            StoryletTitles: storyletTitles);
     }
 
     private async Task<ScenarioSetup> LoadScenarioSetupAsync(

@@ -44,6 +44,9 @@ public interface ICelState
 
     decimal LocationPrivacy(string agentId);
 
+    /// <summary>D-475: whether the agent's current location is water (hot tub/pool/bath); used to keep clothed acts out of the water.</summary>
+    bool LocationWater(string agentId);
+
     decimal SessionNumber(string name);
 
     decimal RecentTension();
@@ -454,7 +457,12 @@ public static class CelEvaluator
                 return EvaluateBelief(path, state, bindings);
 
             case "location":
-                return state.LocationPrivacy(AsString(EvalRootArg(path, 0, state, bindings), "location"));
+            {
+                var locationAgent = AsString(EvalRootArg(path, 0, state, bindings), "location");
+                return string.Equals(LastMemberName(path), "water", StringComparison.Ordinal)
+                    ? state.LocationWater(locationAgent)
+                    : state.LocationPrivacy(locationAgent);
+            }
 
             case "world":
                 return EvaluateWorld(path, state);

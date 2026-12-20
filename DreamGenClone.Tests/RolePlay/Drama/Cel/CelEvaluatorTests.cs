@@ -254,6 +254,19 @@ public sealed class CelEvaluatorTests
         Assert.Equal("DRAMA-CEL-003", ex.Code);
     }
 
+    [Fact]
+    public void LocationWater_IsTrueInTheHotTub_AndFalseInTheGarden()
+    {
+        // D-481 (D-475 follow-up): the clothed-touch content needs the venue, not just the privacy number; the hot tub's
+        // privacy (85) is the same band as the garden/den, so `location(wife).water` is the CEL route.
+        var state = new FakeCelState();
+        state.SetPresence("becky", "hot-tub");
+        Assert.True(EvalBool("location(x).water", state));
+
+        state.SetPresence("becky", "garden");
+        Assert.False(EvalBool("location(x).water", state));
+    }
+
     private static SortedDictionary<string, object> Args(params (string Key, object Value)[] pairs)
     {
         var result = new SortedDictionary<string, object>(StringComparer.Ordinal);

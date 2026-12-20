@@ -847,6 +847,12 @@ public static class PayloadSchemaValidator
         RequireStringList(kind, entryId, "rulesOfThumb", p.RulesOfThumb);
         RequireStringList(kind, entryId, "avoid", p.Avoid);
         RequireString(kind, entryId, "imageNarrativePhase", p.ImageNarrativePhase);
+
+        // D-437 (§0 ruling 1): every rung states its explicit-dialogue ceiling; the ruled map is data in the pack.
+        if (p.SpeechExplicitnessCeiling is not { } ceiling)
+            throw Invalid(kind, entryId, "speechExplicitnessCeiling", "is required (X0-X3): the pack must state the rung's explicit-dialogue ceiling.");
+        if (ceiling < 0 || ceiling > 3)
+            throw Invalid(kind, entryId, "speechExplicitnessCeiling", $"{ceiling} is outside the X0-X3 bands.");
     }
 
     private static void ValidateTimeframeProfile(string kind, string entryId, TimeframeProfile p)
@@ -1167,6 +1173,51 @@ public static class PayloadSchemaValidator
         });
 
         RequireString(kind, entryId, "voice", p.Voice);
+
+        // D-437 (§0 ruling 3): every cast member carries an authored speech profile; a missing one is a named load
+        // failure, never an inferred default. The bands are bounded ranges; the husband allowance is the enum.
+        if (p.SpeechProfile is not { } speech)
+            throw Invalid(kind, entryId, "speechProfile", "is required: every character authors a speech profile (vocal range, explicit range, husband allowance).");
+        ValidateSpeechProfile(kind, entryId, speech);
+
+        // D-437 (§0 ruling 11): optional weighted options. When authored, genesis draws one per session; an empty list
+        // is treated as absent (the standing profile governs), and every option's profile is validated like the
+        // standing one.
+        if (p.SpeechOptions is { Count: > 0 })
+        {
+            RequireItems(kind, entryId, "speechOptions", p.SpeechOptions, (i, option) =>
+            {
+                if (option is null)
+                    throw Invalid(kind, entryId, $"speechOptions[{i}]", "is required.");
+                if (option.Profile is null)
+                    throw Invalid(kind, entryId, $"speechOptions[{i}].profile", "is required.");
+                ValidateSpeechProfile(kind, entryId, option.Profile);
+                if (option.Weight <= 0m)
+                    throw Invalid(kind, entryId, $"speechOptions[{i}].weight", $"{option.Weight} must be positive.");
+            });
+        }
+        else if (p.SpeechOptions is not null)
+        {
+            throw Invalid(kind, entryId, "speechOptions", "an authored options list may not be empty: remove the field to let the standing profile govern.");
+        }
+    }
+
+    private static void ValidateSpeechProfile(string kind, string entryId, SpeechProfile p)
+    {
+        if (p.VocalMin < SpeechProfile.VocalFloor || p.VocalMin > SpeechProfile.VocalCeiling)
+            throw Invalid(kind, entryId, "speechProfile.vocalMin", $"{p.VocalMin} is outside the V0-V5 bands.");
+        if (p.VocalMax < SpeechProfile.VocalFloor || p.VocalMax > SpeechProfile.VocalCeiling)
+            throw Invalid(kind, entryId, "speechProfile.vocalMax", $"{p.VocalMax} is outside the V0-V5 bands.");
+        if (p.VocalMin > p.VocalMax)
+            throw Invalid(kind, entryId, "speechProfile.vocalMin", $"{p.VocalMin} exceeds vocalMax {p.VocalMax}.");
+        if (p.ExplicitMin < SpeechProfile.ExplicitFloor || p.ExplicitMin > SpeechProfile.ExplicitCeiling)
+            throw Invalid(kind, entryId, "speechProfile.explicitMin", $"{p.ExplicitMin} is outside the X0-X3 bands.");
+        if (p.ExplicitMax < SpeechProfile.ExplicitFloor || p.ExplicitMax > SpeechProfile.ExplicitCeiling)
+            throw Invalid(kind, entryId, "speechProfile.explicitMax", $"{p.ExplicitMax} is outside the X0-X3 bands.");
+        if (p.ExplicitMin > p.ExplicitMax)
+            throw Invalid(kind, entryId, "speechProfile.explicitMin", $"{p.ExplicitMin} exceeds explicitMax {p.ExplicitMax}.");
+        if (!Enum.IsDefined(p.Husband))
+            throw Invalid(kind, entryId, "speechProfile.husband", $"{p.Husband} is not a husband-reference allowance (none, mention, compare, humiliate).");
     }
 
     private static void ValidateOriginType(string kind, string entryId, OriginType p)

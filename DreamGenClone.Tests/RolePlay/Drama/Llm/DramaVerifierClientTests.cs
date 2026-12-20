@@ -203,11 +203,32 @@ public sealed class DramaVerifierClientTests
         // D-415 (session 266e83dd step 10): the verifier had previousPage but no rule to compare the new opening with the
         // previous page. A replay of the previous page's opening shipped as a committed scene. The rule must use the
         // existing Continue: prefix, which the parser promotes to Continuity (D-307).
+        // D-450 (sessions eaeab176 step 13 and b8813df3 step 2): the verifier applied REWIND to contracts that had NO
+        // Continue: clause and reported an invented Continue: mustIncludeMissing, calling a normal continuation (the
+        // last footsteps/the arrival; the watcher leaving after the couple) a restart. REWIND now fires only on an
+        // actual Continue: clause, must never invent one, and a new character's action after the previous page's end is
+        // a continuation.
         Assert.Contains("REWIND", VerifierPromptTemplate.SystemPrompt, StringComparison.Ordinal);
         Assert.Contains("previousPage", VerifierPromptTemplate.SystemPrompt, StringComparison.Ordinal);
         Assert.Contains("previous page's opening", VerifierPromptTemplate.SystemPrompt, StringComparison.Ordinal);
         Assert.Contains("Continue:", VerifierPromptTemplate.SystemPrompt, StringComparison.Ordinal);
         Assert.Contains("mustIncludeMissing", VerifierPromptTemplate.SystemPrompt, StringComparison.Ordinal);
+        Assert.Contains("ONLY when the contract's must-include list literally contains a clause beginning", VerifierPromptTemplate.SystemPrompt, StringComparison.Ordinal);
+        Assert.Contains("Never invent a \"Continue:\" clause", VerifierPromptTemplate.SystemPrompt, StringComparison.Ordinal);
+        Assert.Contains("is a continuation, not a restart", VerifierPromptTemplate.SystemPrompt, StringComparison.Ordinal);
+        Assert.Contains("The page starts at", VerifierPromptTemplate.SystemPrompt, StringComparison.Ordinal);
+        Assert.Contains("general clause, not a Continue: rewind", VerifierPromptTemplate.SystemPrompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("REWIND: when the contract has a must-include clause beginning \"Continue:\"", VerifierPromptTemplate.SystemPrompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ThePrompt_TreatsAWornGarmentFallingBackIntoPlaceAsAnAdjustment()
+    {
+        // Session 52bf43ca step 7 (2026-12-19): the verifier reported "the black dress falling back into place" as a
+        // wardrobe regression although the dress was recorded Worn and no removal fact existed (D-192).
+        Assert.Contains("falling back", VerifierPromptTemplate.SystemPrompt, StringComparison.Ordinal);
+        Assert.Contains("into place after being lifted or pulled aside", VerifierPromptTemplate.SystemPrompt, StringComparison.Ordinal);
+        Assert.Contains("is an ADJUSTMENT, never a removal", VerifierPromptTemplate.SystemPrompt, StringComparison.Ordinal);
     }
 
     [Fact]

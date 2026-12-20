@@ -67,6 +67,8 @@ public sealed partial class DramaStepOrchestrator
         var settings = ParseSettings(session);
         var catalog = await _catalogBuilder.LoadAsync(session, settings, cancellationToken);
         var presetNotes = await LoadPresetNotesAsync(session, catalog, cancellationToken);
+        // D-437 (§0 ruling 11, amended): the retry resolves the same per-agent speech session the first pass used.
+        var speechPins = await LoadSpeechSessionAsync(session, cancellationToken);
         var committed = await _journal.LoadCommittedStepsAsync(sessionId, cancellationToken);
         var head = RequireRetriedStep(session, committed, stepIndex);
         var planJson = head.PlanJson ?? throw new DramaConfigurationException(
@@ -197,6 +199,7 @@ public sealed partial class DramaStepOrchestrator
             PresetNotes: presetNotes));
 
         journal.Stage = "prompts";
+        var previousWatcherCovers = BuildPreviousWatcherCovers(before, stepIndex);
         var positions = BuildRepairPositions(
             sessionId,
             stepId,
@@ -207,7 +210,8 @@ public sealed partial class DramaStepOrchestrator
             format,
             opening,
             // A retry re-renders the SAME plan, so the moment's clock is the planned clock, exactly as attempt 1 used.
-            plan.ClockEnd);
+            plan.ClockEnd,
+            previousWatcherCovers);
 
         var renders = new List<RenderRecord>();
         string sceneText = string.Empty;
@@ -245,7 +249,19 @@ public sealed partial class DramaStepOrchestrator
                         journal.Kind == DramaStepKind.Closing,
                         presetNotes,
                         // D-064 part 5: the retry renders under the same state description as the first pass.
-                        AffectMoodNotes(driftState, plan.RoleBindings)),
+                        AffectMoodNotes(driftState, plan.RoleBindings),
+                        // D-437: the retry recomputes the same bands from the same plan and state — deterministic, so
+                        // the retried prompt carries the SPEECH section the first pass had.
+                        speechBands: SpeechBandsFor(
+                            catalog,
+                            driftState,
+                            storylet.Payload,
+                            plan.RoleBindings,
+                            plan.Encounter,
+                            plan.SpeechModes,
+                            speechPins,
+                            RequireRung(catalog, plan.Rung),
+                            IsFinishBeat(storylet))),
                     Gate: (pass, ct) => RunProseGateAsync(
                         sessionId,
                         stepId,
@@ -462,6 +478,13 @@ public sealed partial class DramaStepOrchestrator
             displayWitnessEffects.AddRange(displayWitness.Effects);
         }
 
+        // D-446: the retried step re-commits the same engine-authored advance answer from the plan.
+        var advanceResponseEffects = new List<string>();
+        if (plan.AdvanceResponse is { } advanceResponse)
+        {
+            advanceResponseEffects.AddRange(advanceResponse.Effects);
+        }
+
         var commit = StateCommitter.Commit(
             new CommitInput(
                 driftState,
@@ -480,7 +503,7 @@ public sealed partial class DramaStepOrchestrator
                 factIds,
                 withheldOutcomes,
                 catalog.Setup.SceneSatiety,
-                [.. threadEffects, .. displayWitnessEffects],
+                [.. threadEffects, .. displayWitnessEffects, .. advanceResponseEffects],
                 // THE PARTY AS CONCURRENT ARENAS: the retried step re-commits the SAME clock, so the same arenas are live
                 // (`LiveAt` is a pure read of the plan's own clock) and the room pass reaches the same decision.
                 ArenaSchedule.LiveAt(

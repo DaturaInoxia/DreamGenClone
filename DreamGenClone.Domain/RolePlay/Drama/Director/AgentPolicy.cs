@@ -1,5 +1,6 @@
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+using DreamGenClone.Domain.RolePlay.Drama.Random;
 
 namespace DreamGenClone.Domain.RolePlay.Drama.Director;
 
@@ -55,10 +56,21 @@ public sealed record AgentPolicyInput(
     IReadOnlyList<AgentCandidate> Candidates,
     IReadOnlyDictionary<string, decimal> Dimensions,
     decimal? ManagerUrgency = null,
-    /// <summary>D-379 S3: the frame's start-rung preference (null when no frame is assembled — a fixture/preview).</summary>
-    StartRungMode? StartRung = null,
-    /// <summary>D-379 S3: the deepest band the current eligible pool opens, read only by State mode.</summary>
-    int StateBand = 0);
+    /// <summary>
+    /// D-458 (2026-12-18): the seeded uniform draw that breaks an equal-utility tie. Null for callers that do not run
+    /// the seeded agent path (fixtures/previews): those keep the first-wins (catalog) order.
+    /// </summary>
+    decimal? Tiebreak = null,
+    /// <summary>
+    /// D-462 (2026-12-18): the act currently open in the encounter (its intimacy-step code), or null. The agents prefer
+    /// continuing/escalating that act over switching to an unrelated one. This is a scene preference, not a ladder
+    /// rank; the act's state/place/consent gates still decide eligibility.
+    /// </summary>
+    string? OpenActCode = null,
+    /// <summary>
+    /// D-476: the tone of the open act (the newest <c>act-register</c> kind), when one is recorded.
+    /// </summary>
+    string? OpenActRegister = null);
 
 /// <summary>What an agent decided: one storylet, its utility and urgency, and the goal it served.</summary>
 public sealed record AgentProposal(
@@ -82,29 +94,51 @@ public static class AgentPolicy
     /// <summary>An agent below this utility would rather do nothing than act.</summary>
     public const decimal DefaultThreshold = 0.15m;
 
+    /// <summary>D-462: the scene-aware preference for continuing the act already open (base or register).</summary>
+    public const decimal OpenActContinuation = 1.25m;
+
+    /// <summary>
+    /// D-476 (operator, session c3bc9d81 step 6, 2026-12-19): a small preference for the same TONE as the open act. The
+    /// register variants share the act code and the utility, so without this the D-458 tiebreak swaps a hungry tone for
+    /// a hesitant one; the tone is not an escalation and the base/other registers stay legal. Preference, never exclusion.
+    /// </summary>
+    public const decimal RegisterContinuation = 1.10m;
+
+    /// <summary>D-458: the RNG stream the equal-utility tiebreak draws come from; its own stream, never the selector's.</summary>
+    public const string TiebreakStream = "director.agent-tiebreak";
+
+    /// <summary>
+    /// D-458 (operator, 2026-12-18: "seeded tiebreak"): the seeded uniform draw an agent uses to break an equal-utility
+    /// tie. The caller passes the state's next index for <see cref="TiebreakStream"/> and journals the returned draw, so
+    /// a replay reproduces it and the state's RNG counter advances like every other draw.
+    /// </summary>
+    public static RngDraw TiebreakDraw(ulong sessionSeed, long index)
+    {
+        if (index < 0)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Agent tiebreak: negative draw index {index}.");
+        }
+
+        var streamSeed = RandomStreams.StreamSeed(sessionSeed, TiebreakStream);
+        var value = RandomStreams.Uniform(RandomStreams.Draw(streamSeed, index));
+        return new RngDraw(TiebreakStream, index, value, "agent-tiebreak");
+    }
+
     public static AgentProposal? Propose(
         AgentPolicyInput input,
         decimal managerBias = 1m,
         decimal threshold = DefaultThreshold)
     {
         ArgumentNullException.ThrowIfNull(input);
-        if (input.StartRung is { } startMode)
-        {
-            StartRungRanking.EnsureDefined(startMode);
-        }
-
         if (input.Candidates.Count == 0)
         {
             return null;
         }
 
         var urgency = Urgency(input);
-        // D-389: the frame's start-rung preference ranks the LADDER acts. A legal display is the encounter's entry, not
-        // a rung; when the agent has a display candidate, the preference may not suppress it (the D-182 own-pleasure
-        // alignment decides the display vs ladder choice). The preference resumes when no display is offered.
-        var hasDisplay = input.Candidates.Any(candidate =>
-            candidate.Entry.Payload.Tags.Contains("content:display", StringComparer.Ordinal));
-        AgentProposal? best = null;
+        var tied = new List<(AgentCandidate Candidate, decimal Utility, decimal Urgency)>();
         foreach (var candidate in input.Candidates)
         {
             // §12: the manager's goal is a floor for a candidate that SERVES the encounter, so the encounter's urgency
@@ -113,33 +147,60 @@ public static class AgentPolicy
             var effectiveUrgency = candidate.ServesIntent && input.ManagerUrgency is { } managerUrgency
                 ? Math.Max(urgency, managerUrgency)
                 : urgency;
-            // D-379 S3: the frame's start-rung preference ranks the acts by band through the one shared helper. It is a
-            // multiplier on the utility, never an exclusion; a non-act has no band and keeps factor 1.
-            var startRung = hasDisplay
-                ? 1m
-                : StartRungRanking.FactorOrOne(
-                    input.StartRung,
-                    ActRungs.CodeOf(candidate.Entry.Payload),
-                    input.StateBand);
+            // D-462 (2026-12-18): the ladder's start-rung factor is removed. The scene preference is the open act:
+            // while an act is open, the agent prefers continuing/escalating that act (the base act or a register of it)
+            // over switching to a different action. This is a preference, never an exclusion.
+            var continuation = input.OpenActCode is { Length: > 0 } openCode
+                && string.Equals(ActRungs.CodeOf(candidate.Entry.Payload), openCode, StringComparison.Ordinal)
+                ? OpenActContinuation
+                : 1m;
+            // D-476: carry the open act's TONE as well as its code. The register variants are equal-utility tone
+            // choices of the same act; without this the D-458 tiebreak flips hungry -> hesitant. Preference, not a gate.
+            var registerContinuation = input.OpenActRegister is { Length: > 0 } openRegister
+                && string.Equals(ActRungs.CodeOf(candidate.Entry.Payload), input.OpenActCode, StringComparison.Ordinal)
+                && string.Equals(ContractBuilder.RegisterKindOf(candidate.Entry.Payload), openRegister, StringComparison.Ordinal)
+                ? RegisterContinuation
+                : 1m;
             var utility = Alignment(input, candidate)
                 * effectiveUrgency
                 * Feasibility(input, candidate)
                 * managerBias
-                * startRung;
-            if (best is null || utility > best.Utility)
+                * continuation
+                * registerContinuation;
+            if (tied.Count == 0 || utility > tied[0].Utility)
             {
-                best = new AgentProposal(input.AgentId, candidate, utility, effectiveUrgency, input.Goal);
+                tied.Clear();
+                tied.Add((candidate, utility, effectiveUrgency));
+            }
+            else if (utility == tied[0].Utility)
+            {
+                tied.Add((candidate, utility, effectiveUrgency));
             }
         }
 
-        return best is not null && best.Utility >= threshold ? best : null;
+        if (tied.Count == 0 || tied[0].Utility < threshold)
+        {
+            return null;
+        }
+
+        // D-458 (operator, 2026-12-18: "seeded tiebreak"): an equal-utility tie is broken by the seeded agent-tiebreak
+        // draw, not by candidate order. The catalog is alphabetical, so the old first-wins loop made the first act win
+        // every tie (session d568ec45 step 31: grind/kiss/neck/touch stayed tied across beats). A fixture/preview with no
+        // draw keeps the first-wins order.
+        var chosen = tied[0];
+        if (tied.Count > 1 && input.Tiebreak is { } draw)
+        {
+            var index = Math.Clamp((int)Math.Floor(draw * tied.Count), 0, tied.Count - 1);
+            chosen = tied[index];
+        }
+
+        return new AgentProposal(input.AgentId, chosen.Candidate, chosen.Utility, chosen.Urgency, input.Goal);
     }
 
     /// <summary>
-    /// FINISH PROGRESSION (2026-12-03, probe `4fea8329`): the act IS the goal, so the ladder advances. HIS acts (the ones
-    /// that open his finish) outrank HER acts at the same rung, and the higher rung outranks the lower; the finish itself
-    /// is the top. A flat alignment let the scheduler sample the ladder and wander into her acts without ever opening his
-    /// finish.
+    /// Act goal alignment. The finish is still the top; HIS acts (the ones that open his finish) stay ahead of HER acts,
+    /// and the open-act continuation preference lives in <see cref="Propose"/> rather than in a rung rank. D-462: no
+    /// act is preferred for having a higher ladder code; the higher-rung bonus is removed.
     /// </summary>
     private static decimal Alignment(AgentPolicyInput input, AgentCandidate candidate)
     {
@@ -147,24 +208,24 @@ public static class AgentPolicy
         var tags = storylet.Tags;
         var isFinish = tags.Contains("finish", StringComparer.Ordinal);
         var isAct = tags.Contains("ladder", StringComparer.Ordinal) || isFinish;
-        var rung = SceneSelectionContext.LadderRungOf(ActRungs.CodeOf(storylet));
-        var his = isFinish
-            || candidate.Entry.Id.Contains(".him", StringComparison.Ordinal)
-            || candidate.Entry.Id.Contains("penetrative", StringComparison.Ordinal);
-        var her = !his && candidate.Entry.Id.Contains(".her", StringComparison.Ordinal);
         var has = (string tag) => tags.Contains(tag, StringComparer.Ordinal);
         return input.Goal.Kind switch
         {
+            // D-443/D-467: either side pursues. When an act is legal the other man's pursuit proposes an act, not only a
+            // second approach; the finish remains above it, and the Feasibility risk discount still prices a public act.
             AgentGoals.PursueSex => isFinish ? 1.0m
-                : isAct ? Math.Min(0.98m, (his ? 0.86m : her ? 0.80m : 0.82m) + (rung * 0.02m))
+                : isAct ? 1.10m
                 : has("agenda:pursue") || has("agenda:opportunity") ? 0.85m
                 : 0.15m,
-            AgentGoals.OwnPleasure => isAct ? Math.Min(1.0m, 0.90m + (rung * 0.01m))
+            AgentGoals.OwnPleasure => isAct ? 0.90m
                 : has("content:display") ? DisplayAlignment(input.Dimensions)
                 : has("agenda:attention-seeking") ? 0.70m
                 : has("agenda:conceal") ? 0.60m
                 : 0.20m,
-            _ => has("agenda:couple-time") || has("agenda:watchful") || has("agenda:confront") ? 0.80m : 0.20m,
+            _ => has("agenda:couple-time") || has("agenda:watchful") || has("agenda:confront")
+                || has("agenda:encourage") || has("agenda:guard") || has("agenda:intimacy")
+                || has("content:facilitate") || has("content:group") || has("content:watch")
+                || has("content:boundary") ? 0.80m : 0.20m,
         };
     }
 

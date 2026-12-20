@@ -74,6 +74,25 @@ public sealed class PartyRoomGraphContentTests
     }
 
     /// <summary>
+    /// D-463 (2026-12-18, session 707bef99 step 6): the garden bench is a real pair cover — the wisteria pergola over it
+    /// — but the path still sees the bench, so the room reading is Partly, not Hidden. This is the authored room graph
+    /// the exposure/brief read instead of leaving the page's wisteria unsupported.
+    /// </summary>
+    [Fact]
+    public void TheGardenBench_ReadsThePergolaAsThePairCover_AtThePathBand()
+    {
+        var garden = Assert.Single(Probes(), place => place.Id == "garden");
+        var cover = RoomGraph.ReadPairCover(garden);
+
+        Assert.NotNull(cover);
+        Assert.Equal("garden.bench", cover!.VantageId);
+        Assert.Equal("garden.pergola", cover.ZoneId);
+        Assert.Equal("pergola", cover.ZoneKind);
+        Assert.Equal(ConcealmentBand.Partly, cover.Band);
+        Assert.Equal("clear", cover.State);
+    }
+
+    /// <summary>
     /// D-239: exactly the three public party rooms offer a facade spot — a cover zone whose sightline from a vantage the
     /// husband occupies is partial/blocked for a contact act. The hallway is deliberately none; every private room is
     /// none. This is the data answer the engine's <c>ReadFacade</c> uses.
@@ -124,6 +143,24 @@ public sealed class PartyRoomGraphContentTests
         }
 
         return probes;
+    }
+
+    /// <summary>
+    /// D-460 (2026-12-18): the living room's chimney alcove can hide a kiss from the husband, but the guests at the
+    /// dining end see into the alcove; the room cannot hide a face-level kiss from the whole party. The lap-level
+    /// clothed grope behind the couch back is still hidden from the husband and (to the waist) from the guests.
+    /// </summary>
+    [Fact]
+    public void TheLivingRoom_DoesNotHideAFaceLevelKiss_FromTheParty()
+    {
+        var livingRoom = Probes().Single(probe => probe.Id == "living-room");
+
+        Assert.NotNull(RoomGraph.ReadFacade(livingRoom, "husband", RoomGraph.FaceLevelWarmUpFamily));
+        Assert.Null(RoomGraph.ReadFacadeForAudience(
+            livingRoom,
+            ["husband", "guests"],
+            RoomGraph.FaceLevelWarmUpFamily));
+        Assert.NotNull(RoomGraph.ReadFacadeForAudience(livingRoom, ["husband", "guests"], RoomGraph.WarmUpFamily));
     }
 
     [Fact]

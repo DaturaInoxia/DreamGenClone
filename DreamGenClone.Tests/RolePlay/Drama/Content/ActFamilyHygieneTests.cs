@@ -51,9 +51,10 @@ public sealed class ActFamilyHygieneTests
             checkedActs++;
         }
 
-        // The four finish-bearing families: 3 grind bases + 3 manual + 3 oral + 11 penetrative = 20 bases, each with its
+        // The four finish-bearing families: 3 grind bases + 3 manual + 3 oral + 11 penetrative = 20 wife-facing bases,
+        // plus the D-468 other-man counterparts (3 grind + 1 manual + 1 oral + 2 penetrative = 7 bases), each with its
         // three registers.
-        Assert.Equal(80, checkedActs);
+        Assert.Equal(108, checkedActs);
     }
 
     /// <summary>

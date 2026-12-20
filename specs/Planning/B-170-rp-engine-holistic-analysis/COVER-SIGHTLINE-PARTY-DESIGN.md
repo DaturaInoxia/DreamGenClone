@@ -1,4 +1,4 @@
-﻿# The Party - cover & sightline design (D-239)
+# The Party - cover & sightline design (D-239)
 
 **Status: implemented (2026-12-08).** This is the per-room design pack and the engine-mapping record for the Party's
 room graph. The data is `content/drama/room-graph/party.json`; the applier is `DreamGenClone.DbQuery/DramaRoomGraph.cs`
@@ -265,7 +265,7 @@ Private (90). The pergola hides the bench from the house door; the path sees the
 
 **Facade spots**
 
-- none (private). The pergola hides the bench from the house door; that is privacy, not a facade.
+- none (private). The pergola hides the bench from the house door; that is privacy, not a facade. **D-463 (2026-12-18):** the room graph's `garden.bench`/`garden.pergola` is read as the pair's room cover by `RoomGraph.ReadPairCover` (band **Partly**: the house door and the bamboo gap see the bench partially, the path sees it); the brief/state carry the cover, and the `pergola` frame-cover kind is partial. The garden remains private, not a facade.
 
 ---
 

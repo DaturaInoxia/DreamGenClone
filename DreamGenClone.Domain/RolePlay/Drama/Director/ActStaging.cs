@@ -269,7 +269,10 @@ public static class ActStaging
         "6a" => "his mouth and her mouth, his cock and her pussy",
         "1g" => "his cock and her pussy, through the cloth",
         "2e" or "4c" => "his cock against her pussy, bare skin",
-        _ when code is { Length: >= 2 } && code[0] >= '6' && code[0] <= '8' => "his cock, her pussy",
+        // D-492 (session 933d9c50 step 27, 2026-12-19): the pack's system prompt already names the body's words as
+        // "his cock, her pussy/cunt", but the penetrative clause offered only "her pussy"; the writer used "cunt" and
+        // the verifier failed the clause on the synonym for three attempts. Offer both words the prompt allows.
+        _ when code is { Length: >= 2 } && code[0] >= '6' && code[0] <= '8' => "his cock, her pussy/cunt",
         _ => null,
     };
 
@@ -324,15 +327,41 @@ public static class ActStaging
             _ when id.Contains("lap", StringComparison.OrdinalIgnoreCase)
                 => new[] { "Seated Lap", "Cradle", "Cowgirl" },
             _ when id.Contains("cowgirl", StringComparison.OrdinalIgnoreCase)
-                => new[] { "Cowgirl", "Reverse Cowgirl" },
+                || id.Contains("ride", StringComparison.OrdinalIgnoreCase)
+                => new[] { "Cowgirl", "Reverse Cowgirl", "Amazon", "Seated Lap" },
             _ when id.Contains("doggy", StringComparison.OrdinalIgnoreCase) || id.Contains("behind", StringComparison.OrdinalIgnoreCase)
                 => new[] { "Doggy Style", "Kneeling Behind", "Standing Rear Entry" },
+            // D-427 (session 8adaf99c step 9, 2026-12-17): act.penetrative.prone is face-down; without this the fallback
+            // staged it "on her back" (Missionary) while the act's own contract said "On her front, lying face down". The
+            // writer followed the act and the verifier failed the contradictory Staged: clause.
+            _ when id.Contains("prone", StringComparison.OrdinalIgnoreCase)
+                => new[] { "Prone Bone", "Doggy Style", "Kneeling Behind" },
+            // D-492 (session 933d9c50 step 27, 2026-12-19): act.penetrative.bent-over names bent over on her feet, him
+            // behind her, but ChooseForAct had no mapping, so the fallback staged the base act Missionary ("on her back")
+            // and the performative register Cowgirl ("astride him, facing him", "She sets the rhythm"). The writer
+            // followed the act's own body and the verifier failed the contradictory Staged clause for three attempts.
+            _ when id.Contains("bent-over", StringComparison.OrdinalIgnoreCase)
+                || id.Contains("bent over", StringComparison.OrdinalIgnoreCase)
+                => new[] { "Standing Rear Entry", "Over the Edge", "Standing", "Doggy Style" },
             _ when id.Contains("spoon", StringComparison.OrdinalIgnoreCase)
                 => new[] { "Spooning" },
             _ when id.Contains("missionary", StringComparison.OrdinalIgnoreCase)
                 => new[] { "Missionary" },
             _ when id.Contains("wall", StringComparison.OrdinalIgnoreCase)
                 => new[] { "Against the Wall", "Standing" },
+            // D-493 (app session 933d9c50 step 39, 2026-12-19): the remaining penetrative position ids were not in the
+            // map, so the register fallback contradicted the acts: act.penetrative.standing (step 39) staged Cowgirl
+            // ("astride him, facing him", "She sets the rhythm") against its "lifted against the wall, her feet off the
+            // floor"; the same hole left act.penetrative.ride (her on top) falling to Missionary in non-performative
+            // registers, act.penetrative.legs-up to Missionary/Cowgirl, and act.penetrative.pounding (a PACE, its body
+            // says "in any position except her on top") to Cowgirl. Each now maps to the positions its body names.
+            _ when id.Contains("standing", StringComparison.OrdinalIgnoreCase)
+                => new[] { "Suspended (Lifted)", "Against the Wall", "Standing" },
+            _ when id.Contains("legs-up", StringComparison.OrdinalIgnoreCase)
+                || id.Contains("legs up", StringComparison.OrdinalIgnoreCase)
+                => new[] { "Butterfly (Legs Raised)", "Piledriver", "Missionary" },
+            _ when id.Contains("pounding", StringComparison.OrdinalIgnoreCase)
+                => new[] { "Doggy Style", "Against the Wall", "Standing", "Prone Bone", "Butterfly (Legs Raised)", "Missionary" },
             _ => [],
         };
         foreach (var key in named)

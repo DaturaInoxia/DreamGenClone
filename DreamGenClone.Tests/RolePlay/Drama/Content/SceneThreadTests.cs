@@ -306,6 +306,38 @@ public sealed class SceneThreadTests
     }
 
     [Fact]
+    public void Read_AWatcherReturned_EndsTheWatch_ButNotAnotherThread()
+    {
+        var start = ThreadFact("w1", SceneThread.StartFactType, SceneThread.Watch, step: 7, scene: 1);
+        var cont = ThreadFact("w2", SceneThread.ContinueFactType, SceneThread.Watch, step: 12, scene: 1);
+        var returned = Fact("r1", SceneThread.WatcherReturnedFactType, 13, [("a", (object)"ken")]);
+
+        var watch = SceneThread.Read([start, cont, returned], 15);
+        Assert.Null(watch.Live);
+        Assert.Equal(SceneThreadState.BeatReason, watch.EndReason);
+
+        // The watcher's return is the end of the watch, not of an unrelated thread that was live at the same time.
+        var socialStart = ThreadFact("s1", SceneThread.StartFactType, SceneThread.Social, step: 12, scene: 1);
+        var social = SceneThread.Read([socialStart, returned], 15);
+        Assert.NotNull(social.Live);
+        Assert.Equal(SceneThread.Social, social.Live!.Kind);
+    }
+
+    [Fact]
+    public void Read_AWatchStartedInTheWatcherReturnStep_DoesNotReopenTheWatch()
+    {
+        // D-477 (session c3bc9d81 steps 13/15): the return beat writes watcher-returned and starts a fresh watch thread
+        // in the same step (its agenda:watchful tag). The watch is over; the start must not leave the D-466 compose
+        // blocked on thread:watch.
+        var returned = Fact("r1", SceneThread.WatcherReturnedFactType, 13, [("a", (object)"ken")]);
+        var restart = ThreadFact("w1", SceneThread.StartFactType, SceneThread.Watch, step: 13, scene: 0);
+
+        var read = SceneThread.Read([returned, restart], 15);
+
+        Assert.Null(read.Live);
+    }
+
+    [Fact]
     public void PlanChange_ContinuesTheSameKind_ResolvesADifferentOne_AndStartsFromNothing()
     {
         var live = StateFor("humiliation", beat: 2);
@@ -697,6 +729,43 @@ public sealed class SceneThreadTests
         var flirtRow = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "om.flirt");
         Assert.True(flirtRow.Eligible, string.Join(",", flirtRow.Failed));
         Assert.DoesNotContain(StoryletSelector.SceneContinuityFailure, flirtRow.Failed);
+    }
+
+    [Fact]
+    public void ThreadReport_RecordsTheClassifierAndTheExcludedCandidate()
+    {
+        var flirt = Synthetic(
+            "wife.flirt",
+            ["content:flirt", "agenda:attention-seeking", "agenda:opportunity"],
+            ["wife", "other"],
+            interest: "20");
+        var social = Synthetic(
+            "wife.social",
+            ["agenda:attention-seeking"],
+            ["wife", "other"],
+            interest: "20");
+
+        var outcome = Select([flirt, social], stateForThread: StateFor(SceneThread.Escalation, beat: 2));
+
+        var report = Assert.IsType<ThreadSelectionReport>(outcome.Result!.Thread);
+        Assert.Equal(SceneThread.Escalation, report.LiveKind);
+        Assert.Equal(1, report.LiveScene);
+        Assert.Equal(1, report.LiveStartedAtStep);
+        Assert.Equal(2, report.LiveBeats);
+
+        var flirtRow = report.Candidates.Single(candidate => candidate.StoryletId == "wife.flirt");
+        Assert.Equal(SceneThread.Escalation, flirtRow.Kind);
+        Assert.Equal("continue", flirtRow.Decision);
+        Assert.True(flirtRow.EligibleBefore);
+        Assert.True(flirtRow.EligibleAfter);
+        Assert.Equal(3m, flirtRow.InterestMultiplier);
+
+        var socialRow = report.Candidates.Single(candidate => candidate.StoryletId == "wife.social");
+        Assert.Equal(SceneThread.Social, socialRow.Kind);
+        Assert.Equal("excluded", socialRow.Decision);
+        Assert.Equal("thread:escalation", socialRow.Reason);
+        Assert.True(socialRow.EligibleBefore);
+        Assert.False(socialRow.EligibleAfter);
     }
 
     private static StoryletEntry Synthetic(

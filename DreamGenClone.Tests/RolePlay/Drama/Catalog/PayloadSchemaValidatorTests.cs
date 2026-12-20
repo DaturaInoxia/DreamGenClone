@@ -55,8 +55,15 @@ public sealed class PayloadSchemaValidatorTests
         yield return new object[]
         {
             CatalogKinds.IntensityRung,
-            """{"rung":1,"label":"Warm","directives":{"scene":"s","prose":"p","voice":"v","tone":"t","focus":"f","heat":"h"},"rulesOfThumb":["r"],"avoid":[],"imageNarrativePhase":"Explicit"}""",
-            """{"rung":0,"label":"Warm","directives":{"scene":"s","prose":"p","voice":"v","tone":"t","focus":"f","heat":"h"},"rulesOfThumb":[],"avoid":[],"imageNarrativePhase":"Explicit"}""",
+            """{"rung":1,"label":"Warm","directives":{"scene":"s","prose":"p","voice":"v","tone":"t","focus":"f","heat":"h"},"rulesOfThumb":["r"],"avoid":[],"imageNarrativePhase":"Explicit","speechExplicitnessCeiling":1}""",
+            """{"rung":0,"label":"Warm","directives":{"scene":"s","prose":"p","voice":"v","tone":"t","focus":"f","heat":"h"},"rulesOfThumb":[],"avoid":[],"imageNarrativePhase":"Explicit","speechExplicitnessCeiling":1}""",
+        };
+        yield return new object[]
+        {
+            // D-437 (§0 ruling 1): every rung states its explicit-dialogue ceiling; an out-of-range ceiling is a load failure.
+            CatalogKinds.IntensityRung,
+            """{"rung":2,"label":"Warm","directives":{"scene":"s","prose":"p","voice":"v","tone":"t","focus":"f","heat":"h"},"rulesOfThumb":[],"avoid":[],"imageNarrativePhase":"Explicit","speechExplicitnessCeiling":0}""",
+            """{"rung":2,"label":"Warm","directives":{"scene":"s","prose":"p","voice":"v","tone":"t","focus":"f","heat":"h"},"rulesOfThumb":[],"avoid":[],"imageNarrativePhase":"Explicit","speechExplicitnessCeiling":4}""",
         };
         yield return new object[]
         {
@@ -111,8 +118,16 @@ public sealed class PayloadSchemaValidatorTests
         yield return new object[]
         {
             CatalogKinds.CharacterDefinition,
+            """{"identity":{"source":"ScenarioCharacter"},"presets":{"personality":{"options":[{"presetId":"p1","weight":1}]},"sexualSelf":{"options":[{"presetId":"s1","weight":1}]}},"hardLimits":[],"statedFacts":[],"voice":"soft","speechProfile":{"vocalMin":0,"vocalMax":3,"explicitMin":0,"explicitMax":2,"husband":"Mention"}}""",
             """{"identity":{"source":"ScenarioCharacter"},"presets":{"personality":{"options":[{"presetId":"p1","weight":1}]},"sexualSelf":{"options":[{"presetId":"s1","weight":1}]}},"hardLimits":[],"statedFacts":[],"voice":"soft"}""",
-            """{"identity":{"source":"ScenarioCharacter"},"presets":{"personality":{"options":[]},"sexualSelf":{"options":[{"presetId":"s1","weight":1}]}},"hardLimits":[],"statedFacts":[],"voice":"soft"}""",
+        };
+        yield return new object[]
+        {
+            // D-437 (§0 ruling 11): optional weighted speech options; an authored list may not be empty and every
+            // option's profile and positive weight are validated.
+            CatalogKinds.CharacterDefinition,
+            """{"identity":{"source":"ScenarioCharacter"},"presets":{"personality":{"options":[{"presetId":"p1","weight":1}]},"sexualSelf":{"options":[{"presetId":"s1","weight":1}]}},"hardLimits":[],"statedFacts":[],"voice":"soft","speechProfile":{"vocalMin":0,"vocalMax":3,"explicitMin":0,"explicitMax":2,"husband":"Mention"},"speechOptions":[{"profile":{"vocalMin":1,"vocalMax":4,"explicitMin":1,"explicitMax":2,"husband":"Mention"},"weight":0.5}]}""",
+            """{"identity":{"source":"ScenarioCharacter"},"presets":{"personality":{"options":[{"presetId":"p1","weight":1}]},"sexualSelf":{"options":[{"presetId":"s1","weight":1}]}},"hardLimits":[],"statedFacts":[],"voice":"soft","speechProfile":{"vocalMin":0,"vocalMax":3,"explicitMin":0,"explicitMax":2,"husband":"Mention"},"speechOptions":[{"profile":{"vocalMin":1,"vocalMax":4,"explicitMin":1,"explicitMax":2,"husband":"Mention"},"weight":0}]}""",
         };
         yield return new object[]
         {

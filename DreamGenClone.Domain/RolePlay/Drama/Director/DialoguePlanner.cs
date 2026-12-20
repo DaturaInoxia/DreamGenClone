@@ -1,0 +1,196 @@
+using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+using DreamGenClone.Domain.RolePlay.Drama.Random;
+using DreamGenClone.Domain.RolePlay.Drama.State;
+
+namespace DreamGenClone.Domain.RolePlay.Drama.Director;
+
+/// <summary>
+/// One beat's speech band for one actor: the vocal-presence band (V0-V5), the explicitness band (X0-X3, already capped
+/// by the rung's <c>SpeechExplicitnessCeiling</c>), the encounter's husband-reference allowance and whether it may
+/// activate this beat. Computed by <see cref="DialoguePlanner.Beat"/> from the journaled baseline and committed state;
+/// never stored.
+/// </summary>
+public sealed record SpeechBeat(
+    int Vocal,
+    int Explicit,
+    SpeechHusbandReference HusbandAllowance,
+    bool HusbandPermitted);
+
+/// <summary>
+/// D-437: the ONE pure planner behind the actors' spoken dialogue. It draws each actor's per-encounter baseline once
+/// (seeded within the character's authored <see cref="SpeechProfile"/> range, on the named <c>speech</c> stream) and
+/// computes each beat's band from committed state only — arousal, the act register and the rung's authored ceiling.
+/// There is no stage, counter, beat number or arc input (invariant I-18), no C# literal threshold (the climb lives in
+/// the pack's <c>SpeechSettings</c>), and no fallback: a missing profile, setting or rung ceiling fails by name.
+/// <para>
+/// An agent the state gives no arousal to gets no band (<c>null</c>) — a documented absence, never a guessed value, the
+/// same rule the dimension-band lexicon follows.
+/// </para>
+/// </summary>
+public static class DialoguePlanner
+{
+    /// <summary>The named RNG stream the per-encounter baselines draw on.</summary>
+    public const string StreamName = "speech";
+
+    private const string ArousalDimension = "affect.arousal";
+
+    /// <summary>The act register that pulls the band toward quiet (the packs' <c>hesitant</c> register variants).</summary>
+    public const string HesitantRegister = "hesitant";
+
+    /// <summary>
+    /// The encounter's per-actor baseline, drawn once at the encounter's opening: seeded within the profile's range. The
+    /// per-beat climb is NOT folded in — the opening beat computes its own band from this baseline like every other
+    /// beat, so the mode is the character's starting point and the climb is state, not part of the draw.
+    /// </summary>
+    public static SpeechMode Baseline(
+        SpeechProfile profile,
+        AgentRuntime agent,
+        SpeechSettings settings,
+        decimal vocalDraw,
+        decimal explicitDraw)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        ArgumentNullException.ThrowIfNull(agent);
+        ValidateSettings(settings);
+
+        return new SpeechMode(
+            SceneNumber: 0,
+            AgentId: agent.AgentId,
+            VocalBaseline: Band(profile.VocalMin, profile.VocalMax, vocalDraw),
+            ExplicitBaseline: Band(profile.ExplicitMin, profile.ExplicitMax, explicitDraw),
+            Husband: profile.Husband,
+            VocalDraw: vocalDraw,
+            ExplicitDraw: explicitDraw);
+    }
+
+    /// <summary>
+    /// One beat's band for one actor: the journaled baseline moved by the authored climb (arousal thresholds), the
+    /// <c>hesitant</c> register's pull and the finish's climb, clamped to the character's own range, with the
+    /// explicitness additionally capped by the rung's authored ceiling. Null when the agent carries no arousal — a
+    /// documented absence, never a default.
+    /// </summary>
+    public static SpeechBeat? Beat(
+        SpeechMode mode,
+        SpeechProfile profile,
+        AgentRuntime agent,
+        string? register,
+        IntensityRung rung,
+        SpeechSettings settings,
+        bool isFinish,
+        string rungLabel)
+    {
+        ArgumentNullException.ThrowIfNull(mode);
+        ArgumentNullException.ThrowIfNull(profile);
+        ArgumentNullException.ThrowIfNull(agent);
+        ArgumentNullException.ThrowIfNull(rung);
+        ValidateSettings(settings);
+
+        if (rung.SpeechExplicitnessCeiling is not { } ceiling)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"IntensityRung '{rungLabel}' (rung {rung.Rung}) carries no speechExplicitnessCeiling: the pack must "
+                + "state every rung's explicit-dialogue ceiling; no code default is substituted.");
+        }
+
+        if (ceiling < SpeechProfile.ExplicitFloor || ceiling > SpeechProfile.ExplicitCeiling)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"IntensityRung '{rungLabel}' (rung {rung.Rung}) speechExplicitnessCeiling {ceiling} is outside the "
+                + $"X{SpeechProfile.ExplicitFloor}-X{SpeechProfile.ExplicitCeiling} bands.");
+        }
+
+        if (!agent.Dims.TryGetValue(ArousalDimension, out var arousal))
+        {
+            return null;
+        }
+
+        var climb = arousal < settings.ArousalLow
+            ? 0
+            : arousal < settings.ArousalHigh
+                ? settings.MidClimb
+                : settings.HighClimb;
+        if (register is not null && string.Equals(register, HesitantRegister, StringComparison.OrdinalIgnoreCase))
+        {
+            climb += settings.HesitantPull;
+        }
+
+        if (isFinish)
+        {
+            climb += settings.FinishClimb;
+        }
+
+        var vocal = Math.Clamp(mode.VocalBaseline + climb, profile.VocalMin, profile.VocalMax);
+        var explicitBand = Math.Clamp(mode.ExplicitBaseline + climb, profile.ExplicitMin, profile.ExplicitMax);
+        explicitBand = Math.Min(explicitBand, ceiling);
+        var husbandPermitted = mode.Husband != SpeechHusbandReference.None
+            && arousal >= settings.HusbandArousalFloor;
+
+        return new SpeechBeat(vocal, explicitBand, mode.Husband, husbandPermitted);
+    }
+
+    /// <summary>
+    /// D-437 (§0 rulings 2, 3, 11): the ONE speech-profile resolution rule. A character whose definition authors
+    /// weighted <c>speechOptions</c> runs on the genesis seed's pinned profile — a session without the pin (created
+    /// before the options were authored) fails by name and must be re-genesis'd (I-19); a character without options
+    /// runs on the definition's standing profile. No third source, no silent default.
+    /// </summary>
+    public static SpeechProfile Resolve(CharacterDefinition definition, string agentId, SpeechProfile? pinned)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        ArgumentException.ThrowIfNullOrWhiteSpace(agentId);
+
+        if (definition.SpeechOptions is { Count: > 0 })
+        {
+            if (pinned is null)
+            {
+                throw new DramaConfigurationException(
+                    "DRAMA-CFG-002",
+                    $"Agent '{agentId}' authors speechOptions, but its genesis seed pins no speech profile. A session "
+                    + "created before the options were authored must be re-genesis'd (I-19); no default is substituted.");
+            }
+
+            return pinned;
+        }
+
+        if (definition.SpeechProfile is not { } profile)
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Agent '{agentId}' has no authored speech profile: every principal's CharacterDefinition carries a "
+                + "speechProfile; no inferred default is substituted.");
+        }
+
+        return profile;
+    }
+
+    private static int Band(int min, int max, decimal draw)
+        => Math.Min(max, min + (int)Math.Floor(draw * (max - min + 1)));
+
+    /// <summary>Validates the authored progression policy; every failure names the setting, never a silent value.</summary>
+    public static void ValidateSettings(SpeechSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+
+        if (settings.ArousalLow < 0m || settings.ArousalLow > 100m)
+            throw Invalid("speech.arousalLow", $"{settings.ArousalLow} is outside 0-100.");
+        if (settings.ArousalHigh < 0m || settings.ArousalHigh > 100m)
+            throw Invalid("speech.arousalHigh", $"{settings.ArousalHigh} is outside 0-100.");
+        if (settings.ArousalLow >= settings.ArousalHigh)
+            throw Invalid("speech.arousalLow", $"{settings.ArousalLow} must be below arousalHigh {settings.ArousalHigh}.");
+        if (settings.MidClimb < 0)
+            throw Invalid("speech.midClimb", $"{settings.MidClimb} is negative; a climb never lowers a band.");
+        if (settings.HighClimb < settings.MidClimb)
+            throw Invalid("speech.highClimb", $"{settings.HighClimb} is below midClimb {settings.MidClimb}; higher arousal never climbs less.");
+        if (settings.HesitantPull > 0)
+            throw Invalid("speech.hesitantPull", $"{settings.HesitantPull} is positive; the hesitant register only holds a band down.");
+        if (settings.FinishClimb < 0)
+            throw Invalid("speech.finishClimb", $"{settings.FinishClimb} is negative; a finish never lowers a band.");
+        if (settings.HusbandArousalFloor < 0m || settings.HusbandArousalFloor > 100m)
+            throw Invalid("speech.husbandArousalFloor", $"{settings.HusbandArousalFloor} is outside 0-100.");
+    }
+
+    private static DramaConfigurationException Invalid(string setting, string problem)
+        => new("DRAMA-CFG-002", $"EngineSettings.speech {setting} {problem} The speech progression is authored data; no default is substituted.");
+}

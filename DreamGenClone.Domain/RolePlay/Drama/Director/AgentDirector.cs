@@ -17,12 +17,16 @@ public sealed record AgentTurnInput(
     IReadOnlyList<string> CoLocatedAgentIds,
     EncounterIntent Intent,
     EncounterPhase Phase = EncounterPhase.None,
+    /// <summary>D-462: the act currently open in the encounter, so the agent policy can prefer continuing/escalating it.</summary>
+    string? OpenActCode = null,
+    /// <summary>D-476: the open act's tone (the newest act-register kind), so the policy can continue the register.</summary>
+    string? OpenActRegister = null,
     /// <summary>
-    /// D-379 S3: the encounter frame's authored start-rung preference, or null for a fixture/preview that assembles no
-    /// frame. It ranks the agent policy's eligible acts by band (the same <see cref="StartRungRanking"/> the selector
-    /// uses); it never excludes or forces one.
+    /// D-466: the other man is explicitly away for the return/compose (Settling) part of the post-encounter window. An
+    /// agent-initiated beat that binds him is blocked; a world beat may bring him back for the world; the absence ends
+    /// with the world/realization and is never permanent.
     /// </summary>
-    StartRungMode? StartRung = null);
+    bool OtherManAway = false);
 
 /// <summary>D-178: one candidate the manager filtered out before the proposal, with the condition it failed.</summary>
 public sealed record AgentBlocked(string AgentId, string StoryletId, string Condition);
@@ -75,7 +79,8 @@ public static class AgentDirector
         AgentTurnInput input,
         IReadOnlySet<string>? agentsActedThisRound = null,
         decimal managerBias = 1m,
-        IReadOnlySet<string>? displayConsumedFamilies = null)
+        IReadOnlySet<string>? displayConsumedFamilies = null,
+        IReadOnlyDictionary<string, decimal>? agentTiebreaks = null)
     {
         ArgumentNullException.ThrowIfNull(input);
 
@@ -120,6 +125,9 @@ public static class AgentDirector
         // D-298/D-299: in the deferred/rebuffed phases the filter is INVERTED - the ordinary party/husband beats are what
         // serve, and the act/approach/route are the ones that must not take the beat.
         var approachOverPhase = state.Phase is EncounterPhase.Deferred or EncounterPhase.Rebuffed;
+        // D-466: the post-encounter window is an ALLOW-list phase too (compose, regular life/world, realization). The
+        // next approach may not take the beat before the realization, even though the pre-scene would normally admit it.
+        var postEncounterPhase = state.Phase is EncounterPhase.PostEncounter;
         foreach (var candidate in drawable)
         {
             if (!entries.TryGetValue(candidate.StoryletId, out var entry))
@@ -157,6 +165,14 @@ public static class AgentDirector
                 continue;
             }
 
+            // D-466 (operator scope correction): while the other man is away for the return/compose part, no
+            // agent-initiated beat binds him. World/ambient beats have no agent initiator and are not filtered here.
+            if (input.OtherManAway && EncounterPhasePolicy.BindsTheOtherMan(entry))
+            {
+                blockedCandidates.Add(new AgentBlocked(agentId, entry.Id, EncounterPhasePolicy.PostCounterOtherManAwayFailure));
+                continue;
+            }
+
             if (!byAgent.TryGetValue(agentId, out var list))
             {
                 byAgent[agentId] = list = [];
@@ -190,7 +206,7 @@ public static class AgentDirector
 
             // Â§12: the manager's match is a phase filter, not a note. When the phase expects the act, a non-serving
             // proposal is not offered, so the scheduler cannot pick it. The hard boundary stays the only veto.
-            if ((phaseNeedsTheAct || approachOverPhase) && verdict.IntentMatch == false)
+            if ((phaseNeedsTheAct || approachOverPhase || postEncounterPhase) && verdict.IntentMatch == false)
             {
                 blockedCandidates.Add(new AgentBlocked(agentId, entry.Id, "phase:not-the-encounter"));
                 continue;
@@ -200,23 +216,6 @@ public static class AgentDirector
         }
 
         var acted = agentsActedThisRound ?? new HashSet<string>(StringComparer.Ordinal);
-        // D-379 S3: the state-opened band is the deepest band among the DRAWABLE candidates the manager may choose
-        // from — the same eligible pool the selector's State mode reads. Computed once, shared by every agent.
-        var stateBand = 0;
-        if (input.StartRung == StartRungMode.State)
-        {
-            var codes = new List<string?>();
-            foreach (var candidate in drawable)
-            {
-                if (entries.TryGetValue(candidate.StoryletId, out var bandEntry)
-                    && bandEntry.Payload.Tags.Contains("ladder", StringComparer.Ordinal))
-                {
-                    codes.Add(ActRungs.CodeOf(bandEntry.Payload));
-                }
-            }
-
-            stateBand = StartRungRanking.StateBandOf(codes);
-        }
 
         var proposals = new List<AgentProposal>();
         foreach (var (agentId, candidates) in byAgent.OrderBy(pair => pair.Key, StringComparer.Ordinal))
@@ -230,8 +229,9 @@ public static class AgentDirector
                     candidates,
                     agent.Dims,
                     ManagerUrgency: state.Intent.Urgency,
-                    StartRung: input.StartRung,
-                    StateBand: stateBand),
+                    Tiebreak: TiebreakFor(agentTiebreaks, agentId),
+                    OpenActCode: input.OpenActCode,
+                    OpenActRegister: input.OpenActRegister),
                 managerBias);
             if (proposal is not null)
             {
@@ -265,6 +265,27 @@ public static class AgentDirector
             input.PlaceUndressLimit,
             input.CoLocatedAgentIds);
         return new AgentTurn(next, verdictFinal, proposals, blockedCandidates, input.Intent);
+    }
+
+    /// <summary>
+    /// D-458: a caller that runs the seeded agent path supplies one draw per agent. A missing draw is a caller error, not
+    /// a silent fallback to catalog order; a caller that does not run the seeded path supplies no map at all.
+    /// </summary>
+    private static decimal? TiebreakFor(IReadOnlyDictionary<string, decimal>? draws, string agentId)
+    {
+        if (draws is null)
+        {
+            return null;
+        }
+
+        if (!draws.TryGetValue(agentId, out var draw))
+        {
+            throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"AgentDirector: the seeded tiebreak map has no draw for agent '{agentId}'.");
+        }
+
+        return draw;
     }
 
     /// <summary>

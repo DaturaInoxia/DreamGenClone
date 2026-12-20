@@ -1,11 +1,13 @@
 using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+using DreamGenClone.Domain.RolePlay.Drama.Cel;
 using DreamGenClone.Domain.RolePlay.Drama.Director;
 using DreamGenClone.Domain.RolePlay.Drama.Social;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 using DreamGenClone.Infrastructure.RolePlay.Drama.Catalog;
 using DreamGenClone.Tests.Architecture;
+using DreamGenClone.Tests.RolePlay.Drama.Cel;
 using StoryletEntry = DreamGenClone.Domain.RolePlay.Drama.Catalog.StoryletEntry;
 
 namespace DreamGenClone.Tests.RolePlay.Drama.Director;
@@ -40,7 +42,10 @@ public sealed class WatcherTrailTests
         Assert.Contains("slipped-away", storylet.Payload.Preconditions, StringComparison.Ordinal);
         Assert.Contains("overheard", storylet.Payload.Preconditions, StringComparison.Ordinal);
         Assert.DoesNotContain("intimacy-step", storylet.Payload.Preconditions, StringComparison.Ordinal);
-        Assert.Contains("not exists(fact('concealed'", storylet.Payload.Preconditions, StringComparison.Ordinal);
+        // D-486: the "not already concealed" gate reads the CURRENT concealment (not hidden), not the existence of any
+        // earlier concealed fact; the session-wide form made the watcher watch only the first encounter.
+        Assert.Contains("not hidden(husband)", storylet.Payload.Preconditions, StringComparison.Ordinal);
+        Assert.DoesNotContain("not exists(fact('concealed'", storylet.Payload.Preconditions, StringComparison.Ordinal);
 
         // What it does: he hides (the fact the follow and the POV predicate both need) and moves to where they are.
         Assert.Contains(storylet.Payload.Effects, effect => effect.Contains("fact('concealed'", StringComparison.Ordinal));
@@ -83,6 +88,63 @@ public sealed class WatcherTrailTests
     }
 
     [Fact]
+    public void AfterTheTrail_WithAConcealedWatcher_ThePairActTakesTheBeat_AndCarriesHisPov()
+    {
+        var act = LoadStorylet("act.neck.performative");
+        var watchful = LoadStorylet("husband.watchful");
+
+        var outcome = Select(
+            trailPending: false,
+            concealed: true,
+            threads: StateFor(SceneThread.Watch, beat: 1),
+            storylets: [act, watchful]);
+
+        var watchRow = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "husband.watchful");
+        Assert.False(watchRow.Eligible, string.Join(",", watchRow.Failed));
+        Assert.Contains(SceneThread.WatchYieldsToActFailure, watchRow.Failed);
+        Assert.Equal("act.neck.performative", outcome.Result?.Storylet.Id);
+        Assert.Contains(act.Payload.Effects, effect => effect.Contains("fact('intimacy-step'", StringComparison.Ordinal));
+
+        var agents = new List<AgentRuntime>
+        {
+            DramaFixtures.Agent(Wife, DramaRoles.Wife, location: DramaFixtures.Garden),
+            DramaFixtures.Agent(Dean, DramaRoles.Other, location: DramaFixtures.Garden),
+            DramaFixtures.Agent(Husband, DramaRoles.Husband, location: DramaFixtures.Garden),
+        };
+        var state = DramaFixtures.State(
+            agents: agents,
+            facts: [DramaFixtures.MakeFact("hidden", "concealed", 1200, ("agent", Husband), ("cover", "dark"))],
+            stepIndex: 7);
+        var bindings = new SortedDictionary<string, string>(StringComparer.Ordinal)
+        {
+            [DramaRoles.Wife] = Wife,
+            [DramaRoles.Other] = Dean,
+        };
+        var husbandPov = WatcherPov.AgentId(
+            state,
+            DramaFixtures.Garden,
+            act,
+            bindings,
+            ConcealmentState.InForce(state.Facts));
+        Assert.Equal(Husband, husbandPov);
+    }
+
+    [Fact]
+    public void BeforeTheTrail_WithoutAConcealedWatcher_TheGenericWatchIsNotSuppressed()
+    {
+        var outcome = Select(
+            trailPending: false,
+            concealed: false,
+            husbandInGarden: true,
+            threads: StateFor(SceneThread.Watch, beat: 1),
+            storylets: [LoadStorylet("act.neck.performative"), LoadStorylet("husband.watchful")]);
+
+        var watchRow = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "husband.watchful");
+        Assert.True(watchRow.Eligible, string.Join(",", watchRow.Failed));
+        Assert.DoesNotContain(SceneThread.WatchYieldsToActFailure, watchRow.Failed);
+    }
+
+    [Fact]
     public void WithoutThePendingFlag_TheTrailTakesNoBeat()
     {
         // The reservation is one-shot and cue-driven: with no slip on the previous step the catch-up is an ordinary
@@ -94,18 +156,135 @@ public sealed class WatcherTrailTests
         Assert.NotEqual(Trail, outcome.Result?.Storylet.Id);
     }
 
-    private static SelectionOutcome Select(bool trailPending, bool openAct = false)
+    [Theory]
+    [InlineData("conceal.watcher.trail")]
+    [InlineData("conceal.watcher.take")]
+    [InlineData("conceal.watcher.take.predatory")]
+    [InlineData("conceal.watcher.take.reluctant")]
+    public void TheConcealmentBeats_ReadCurrentConcealment_NotTheFirstWatch(string id)
+    {
+        // D-486 (run 8 85f9b71c): the voyeur watcher concealed himself for the first encounter only. The trail/take
+        // gates read `not exists(fact('concealed', {agent: husband, cover: 'dark'}))` over the whole session, so after
+        // the first conceal the husband could never conceal again even after the watcher-return released him.
+        var storylet = LoadStorylet(id);
+
+        Assert.Contains("not hidden(husband)", storylet.Payload.Preconditions, StringComparison.Ordinal);
+        Assert.DoesNotContain("not exists(fact('concealed'", storylet.Payload.Preconditions, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ASecondWatch_IsEligibleAgain_AfterTheFirstReturnReleasedTheHusband()
+    {
+        var trail = LoadStorylet(Trail);
+        var state = new FakeCelState { StepIndex = 30 };
+        state.AddAgent(Husband);
+        state.AddAgent(Wife);
+        state.AddAgent(Dean);
+        state.SetPresence(Husband, "game-room");
+        state.SetPresence(Wife, DramaFixtures.Garden);
+        state.SetPresence(Dean, DramaFixtures.Garden);
+        state.SetAgentDimension(Husband, "disposition.voyeurism", 84m);
+        state.SetAgentDimension(Husband, "disposition.attentiveness", 77m);
+        state.AddFactAtStep("slipped-away", Args(("a", Wife), ("b", Dean), ("how", "unnoticed")), 1200, 8);
+        state.AddFactAtStep("concealed", Args(("agent", Husband), ("cover", "dark")), 1300, 9);
+        state.AddFactAtStep("concealed", Args(("agent", Husband), ("cover", "none")), 1400, 14);
+        state.AddFactAtStep("watcher-returned", Args(("a", Husband)), 1400, 14);
+
+        var bindings = new SortedDictionary<string, object>(StringComparer.Ordinal)
+        {
+            [DramaRoles.Husband] = Husband,
+            [DramaRoles.Wife] = Wife,
+            [DramaRoles.Other] = Dean,
+        };
+        Assert.True((bool)CelEvaluator.Evaluate(CelParser.Parse(trail.Payload.Preconditions), state, bindings)!);
+
+        // Currently hidden: the trail is not a second conceal; the follow/take cover that.
+        state.AddFactAtStep("concealed", Args(("agent", Husband), ("cover", "dark")), 1500, 20);
+        Assert.False((bool)CelEvaluator.Evaluate(CelParser.Parse(trail.Payload.Preconditions), state, bindings)!);
+    }
+
+    [Fact]
+    public void TheWatcherReturn_IsScopedToTheCurrentEncounter_NotTheFirstReturn()
+    {
+        var ret = LoadStorylet("conceal.watcher.return");
+        Assert.DoesNotContain("not exists(fact('watcher-returned'", ret.Payload.Preconditions, StringComparison.Ordinal);
+        Assert.Contains("beats_since(fact('finish', {}), none: 99) <= 3", ret.Payload.Preconditions, StringComparison.Ordinal);
+        Assert.Contains("beats_since(fact('finish-resolved', {a: wife}), none: 99) <= 2", ret.Payload.Preconditions, StringComparison.Ordinal);
+
+        var state = new FakeCelState { StepIndex = 22 };
+        state.AddAgent(Husband);
+        state.AddAgent(Wife);
+        state.AddAgent(Dean);
+        state.SetPresence(Husband, DramaFixtures.Garden);
+        state.SetPresence(Wife, DramaFixtures.Garden);
+        state.SetPresence(Dean, DramaFixtures.Garden);
+        state.AddFactAtStep("finish", Args(("a", Dean), ("b", Wife), ("place", "On Tits"), ("scene", 1m)), 1200, 12);
+        state.AddFactAtStep("scene-close", Args(("a", Wife), ("b", Dean), ("scene", 1m)), 1200, 12);
+        state.AddFactAtStep("finish-resolved", Args(("a", Wife), ("b", Dean), ("how", "leave")), 1210, 13);
+        state.AddFactAtStep("concealed", Args(("agent", Husband), ("cover", "dark")), 1250, 9);
+        state.AddFactAtStep("concealed", Args(("agent", Husband), ("cover", "none")), 1260, 14);
+        state.AddFactAtStep("watcher-returned", Args(("a", Husband)), 1260, 14);
+        state.AddFactAtStep("concealed", Args(("agent", Husband), ("cover", "dark")), 1300, 20);
+
+        var bindings = new SortedDictionary<string, object>(StringComparer.Ordinal)
+        {
+            [DramaRoles.Husband] = Husband,
+            [DramaRoles.Wife] = Wife,
+            [DramaRoles.Other] = Dean,
+        };
+
+        // During the second encounter, before its finish: the old finish/resolve are too old.
+        Assert.False((bool)CelEvaluator.Evaluate(CelParser.Parse(ret.Payload.Preconditions), state, bindings)!);
+
+        // After the second finish and resolve: the return is this encounter's, not the first one's.
+        state.AddFactAtStep("finish", Args(("a", Dean), ("b", Wife), ("place", "On Tits"), ("scene", 2m)), 1350, 24);
+        state.AddFactAtStep("scene-close", Args(("a", Wife), ("b", Dean), ("scene", 2m)), 1350, 24);
+        state.AddFactAtStep("finish-resolved", Args(("a", Wife), ("b", Dean), ("how", "leave")), 1360, 25);
+        state.StepIndex = 26;
+        Assert.True((bool)CelEvaluator.Evaluate(CelParser.Parse(ret.Payload.Preconditions), state, bindings)!);
+
+        // Once this encounter's watcher-return has committed, the beat does not repeat.
+        state.AddFactAtStep("watcher-returned", Args(("a", Husband)), 1370, 26);
+        state.StepIndex = 27;
+        Assert.False((bool)CelEvaluator.Evaluate(CelParser.Parse(ret.Payload.Preconditions), state, bindings)!);
+    }
+
+    private static SortedDictionary<string, object> Args(params (string Key, object Value)[] pairs)
+    {
+        var values = new SortedDictionary<string, object>(StringComparer.Ordinal);
+        foreach (var (key, value) in pairs)
+        {
+            values[key] = value;
+        }
+
+        return values;
+    }
+
+    private static SelectionOutcome Select(
+        bool trailPending,
+        bool openAct = false,
+        bool concealed = false,
+        bool husbandInGarden = false,
+        SceneThreadState? threads = null,
+        IReadOnlyList<StoryletEntry>? storylets = null)
     {
         var agents = new List<AgentRuntime>
         {
-            WithTension(DramaFixtures.Agent(Wife, DramaRoles.Wife, location: DramaFixtures.Garden), 20m),
+            WithTension(DramaFixtures.Agent(Wife, DramaRoles.Wife, arousal: 50m, location: DramaFixtures.Garden), 20m),
             WithTension(DramaFixtures.Agent(Dean, DramaRoles.Other, location: DramaFixtures.Garden), 30m),
-            // 9ca16636's husband: voyeurism 84.01, attentiveness 77.5 â€” far above the trail's 20/25.
+            // 9ca16636's husband: voyeurism 84.01, attentiveness 77.5 — far above the trail's 20/25. In the D-463
+            // regression he is in the garden and already concealed by the trail.
             WithTension(
-                DramaFixtures.Agent(Husband, DramaRoles.Husband, location: DramaFixtures.LivingRoom) with
+                DramaFixtures.Agent(
+                    Husband,
+                    DramaRoles.Husband,
+                    location: concealed || husbandInGarden ? DramaFixtures.Garden : DramaFixtures.LivingRoom) with
                 {
                     Dims = WithDims(
-                        DramaFixtures.Agent(Husband, DramaRoles.Husband, location: DramaFixtures.LivingRoom).Dims,
+                        DramaFixtures.Agent(
+                            Husband,
+                            DramaRoles.Husband,
+                            location: concealed || husbandInGarden ? DramaFixtures.Garden : DramaFixtures.LivingRoom).Dims,
                         ("disposition.voyeurism", 84.01m),
                         ("disposition.attentiveness", 77.5m)),
                 },
@@ -119,9 +298,19 @@ public sealed class WatcherTrailTests
             // Step 8: he heard them.
             DramaFixtures.MakeFact("heard", "overheard", 1200, ("a", Wife), ("by", Husband), ("what", "her laugh")),
         };
+        if (concealed)
+        {
+            facts.Add(DramaFixtures.MakeFact("hidden", "concealed", 1200, ("agent", Husband), ("cover", "dark")));
+            facts.Add(DramaFixtures.MakeFact(
+                "vantage",
+                "vantage",
+                1200,
+                ("agent", Husband),
+                ("detail", "the place he has found hides him; the garden's own cover breaks their view of him")));
+        }
 
         var state = DramaFixtures.State(agents: agents, facts: facts, stepIndex: 7);
-        var storylets = new List<StoryletEntry>
+        var candidates = storylets ?? new List<StoryletEntry>
         {
             LoadStorylet(Trail),
             // The competition that matters: the first act is LEGAL in this state (the pair are together in the garden),
@@ -136,9 +325,9 @@ public sealed class WatcherTrailTests
         };
 
         return StoryletSelector.TrySelect(new SelectionRequest(
-            storylets,
+            candidates,
             agents,
-            IntentionCalculator.Compute(agents, storylets, DramaFixtures.View(state)),
+            IntentionCalculator.Compute(agents, candidates, DramaFixtures.View(state)),
             DramaFixtures.View(state),
             new SortedDictionary<string, Cooldown>(StringComparer.Ordinal),
             Array.Empty<BoundaryRuleEntry>(),
@@ -158,10 +347,15 @@ public sealed class WatcherTrailTests
                 Phase = EncounterPhase.None,
                 OpenActCode = openAct ? "1g" : null,
             },
+            Threads: threads,
             WatcherTrailPending: trailPending));
     }
 
+
     /// <summary>The fixture carries no <c>affect.tension</c>; the trail's interest reads it (and the packet's tension is real).</summary>
+    private static SceneThreadState StateFor(string kind, int beat)
+        => new(new LiveSceneThread(kind, 0, Wife, Dean, Husband, 5, beat), null);
+
     private static AgentRuntime WithTension(AgentRuntime agent, decimal tension)
         => agent with { Dims = WithDims(agent.Dims, ("affect.tension", tension)) };
 

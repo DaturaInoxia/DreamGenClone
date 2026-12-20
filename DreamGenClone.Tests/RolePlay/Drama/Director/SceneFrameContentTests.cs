@@ -379,7 +379,7 @@ public sealed class SceneFrameContentTests
             FacadeSightline = sightline,
             ContactAct = true,
         };
-        var storylet = LoadStorylet("act.hand-brush");
+        var storylet = LoadStorylet("act.kiss");
 
         var contracts = ContractBuilder.Build(new ContractRequest(
             storylet,

@@ -141,13 +141,17 @@ public sealed record SceneSelectionContext(bool IsOpen, bool PairTogether, bool 
     public EncounterFrame? Frame { get; init; }
 
     /// <summary>
-    /// D-379 S3: the start-rung preference in force for this beat, read from the encounter frame's <c>StartRungMode</c>
-    /// when the encounter is open, or from the prospective frame the beat that may open one resolves (the same packet
-    /// selector). Null only for a fixture/preview that assembles no frame at all; a present value is validated by
-    /// <see cref="StartRungRanking"/>, never defaulted. It ranks candidates in <see cref="StoryletSelector"/> and the
-    /// director policy; it is never a gate.
+    /// Legacy D-379 field: the frame's start-rung mode, journaled for the plan. D-462 removed its effect from selection
+    /// and the agent policy; it no longer ranks or forces an act.
     /// </summary>
     public StartRungMode? StartRung { get; init; }
+
+    /// <summary>
+    /// D-466 (2026-12-19): the post-encounter state the phase and the phase lanes are read from. Null for a caller
+    /// that does not assemble one (a fixture or preview): the post-encounter window is then not active and the
+    /// pre-D-466 behaviour is unchanged.
+    /// </summary>
+    public PostEncounterState? PostEncounter { get; init; }
 
     /// <summary>D-142: the scene kind in force, in the design's spelling (<c>facade</c>, <c>brief</c>, <c>private</c>, <c>open</c>).</summary>
     public string ActKind { get; init; } = "open";
@@ -160,6 +164,13 @@ public sealed record SceneSelectionContext(bool IsOpen, bool PairTogether, bool 
     /// leaves it null, which is the pre-act-record selector: no finish is restricted, exactly as before.
     /// </summary>
     public string? OpenActCode { get; init; }
+
+    /// <summary>
+    /// D-476 (operator, session c3bc9d81 step 6, 2026-12-19): the open act's tone (the newest <c>act-register</c> kind:
+    /// hesitant/hungry/performative), so the agent policy can prefer continuing that tone instead of letting the D-458
+    /// tiebreak swap the register variants. Null when the open act is a base act or no register is recorded.
+    /// </summary>
+    public string? OpenActRegister { get; init; }
 
     /// <summary>
     /// THE ENCOUNTER ENDS ON THE FINISH (2026-11-29, operator: *"the engine needs to keep the next step for the finish â€¦ it
@@ -337,6 +348,10 @@ public sealed record SceneSelectionContext(bool IsOpen, bool PairTogether, bool 
         var deferred = deferredFact is not null;
         // D-299: a refused explicit approach (no later appointment) holds the party/husband beats for a couple of beats.
         var rebuffed = RebuffWindow(facts, wife.AgentId, other.AgentId, head);
+        // D-466: after the return and before the realization the night is in the post-encounter window, not the closed
+        // encounter's hold and not a fresh pre-scene. The state is derived from the return/aftermath, the composure, the
+        // world/timetable window, the wife's realization and the real knowledge state.
+        var postEncounter = PostEncounterState.Of(facts, agents, head);
         var phase = pair.IsOpen
             ? EncounterPhase.Act
             : finishUnresolved
@@ -347,11 +362,14 @@ public sealed record SceneSelectionContext(bool IsOpen, bool PairTogether, bool 
                         ? EncounterPhase.Deferred
                         : rebuffed
                             ? EncounterPhase.Rebuffed
-                            : EncounterPhase.None;
+                            : postEncounter is { Active: true }
+                                ? EncounterPhase.PostEncounter
+                                : EncounterPhase.None;
 
         return new SceneSelectionContext(pair.IsOpen, together, gap)
         {
             Phase = phase,
+            PostEncounter = postEncounter,
             Finishes = finishes,
             FinishUnresolved = finishUnresolved,
             FinishReturnPending = finishReturnPending,
@@ -824,7 +842,13 @@ public sealed record SelectionRequest(
     /// ENCOUNTER EXPOSURE Slice 2: the agent-directed caller routes a blocked selected act instead of excluding it at
     /// selection. The post-manager route planner owns that decision; the non-agent path keeps the gate.
     /// </summary>
-    bool RouteExposureBlockedActs = false)
+    bool RouteExposureBlockedActs = false,
+    /// <summary>
+    /// D-458 (2026-12-18): the state's next index in <see cref="AgentPolicy.TiebreakStream"/>, from which the
+    /// agent-directed selection takes one seeded equal-utility tiebreak draw per agent. Null for callers that do not run
+    /// the agent-director path; the agent-directed path fails loudly if it is missing.
+    /// </summary>
+    long? AgentTiebreakDrawIndex = null)
 {
     /// <summary>The scenario's declared places, the one answer existence and adjacency come from.</summary>
     public LocationMap Places { get; } = LocationMap.From(Locations);
@@ -866,7 +890,14 @@ public sealed record SelectionResult(
     /// </summary>
     BudgetPromotion? Budget = null,
     /// <summary>D-168 (2026-12-04): the agent director's decision, when the caller ran it (proposals, pick, verdict).</summary>
-    AgentTurnJournal? AgentDirection = null);
+    AgentTurnJournal? AgentDirection = null,
+    /// <summary>
+    /// D-444 (2026-12-18): the thread pass that shaped the pre-manager candidate pool. It is carried through a manager
+    /// re-selection (which is pinned and skips the pass) so the inspect page can show the classification and exclusions
+    /// the manager actually saw, rather than the pinned report's post-pass view. Null when there was no live thread or
+    /// the beat was a pin before the pass.
+    /// </summary>
+    ThreadSelectionReport? Thread = null);
 
 /// <summary>
 /// The outcome of one selection attempt: the chosen storylet and its report, or <c>null</c> plus the eligibility
@@ -890,6 +921,33 @@ public sealed record BudgetPromotion(
     bool FinishAllowed,
     bool FinishPromoted,
     bool FinishExempted);
+
+/// <summary>
+/// D-444 (2026-12-18): the thread pass's own journal. The final eligibility report can be a pinned re-selection that
+/// skips the coherence passes, so it cannot show why the manager did not receive a candidate. This report is taken at
+/// the moment <c>ApplyThread</c> shapes the pre-manager pool: the live thread, the classifier's kind for every
+/// candidate, its decision, and the before/after eligibility the manager actually saw.
+/// </summary>
+public sealed record ThreadSelectionReport(
+    string LiveKind,
+    int LiveScene,
+    int LiveStartedAtStep,
+    int LiveBeats,
+    bool CanResolve,
+    bool EscapeHatch,
+    IReadOnlyList<ThreadCandidateDecision> Candidates);
+
+/// <summary>One candidate in the thread pass, with the kind the classifier derived and the pass's disposition.</summary>
+public sealed record ThreadCandidateDecision(
+    string StoryletId,
+    string? Kind,
+    string Decision,
+    string? Reason,
+    bool EligibleBefore,
+    decimal SalienceBefore,
+    bool EligibleAfter,
+    decimal SalienceAfter,
+    decimal? InterestMultiplier = null);
 
 /// <summary>
 /// B-170 T-S2-31 / ARCHITECTURE-V2 section 11 items 1-3, 5, 8: the storylet selector. It gathers the candidates, binds
@@ -944,11 +1002,16 @@ public static class StoryletSelector
 
     /// <summary>
     /// D-242 (2026-12-08, operator's facade brainstorm): the named failure a facade CONTACT act carries when the room's
-    /// authored cover cannot hide its contact from the husband's vantage. The cover is the capacity, not a wall: the act
-    /// stays eligible when a cover zone fits it (`RoomGraph.ReadFacade`), and the pair's route when none does is the
-    /// cover/slip, not the act. A display/approach (no contact family) is untouched.
+    /// authored cover cannot hide its contact from the people who can see it. D-460 (2026-12-18) makes the audience the
+    /// husband and any visible other people present, and the cover capacity is matched to the act family. The cover is
+    /// the capacity, not a wall: the act stays eligible when a cover zone fits it (`RoomGraph.ReadFacadeForAudience`),
+    /// and the pair's route when none does is the cover/slip, not the act. A display/approach (no contact family) is
+    /// untouched.
     /// </summary>
     private const string FacadeNoCoverFailure = "facade:no-cover";
+
+    /// <summary>D-460: the same cover failure for a contact act in an open scene with a visible guest audience.</summary>
+    private const string ContactNoCoverFailure = "contact:no-cover";
 
     /// <summary>The tag that marks the single ending beat (2026-11-30): the move catalog stages it, not a per-act variant.</summary>
     private const string FinishRendererTag = "finish-renderer";
@@ -1096,6 +1159,9 @@ public static class StoryletSelector
     /// The tag is on <c>wife.composes</c> and <c>husband.reads</c>; the entries' own gates bound the window.
     /// </summary>
     public const string ReturnSettleTag = "content:return-settle";
+
+    /// <summary>D-466: the wife's post-encounter realization beat. It is the post-encounter window's exit.</summary>
+    public const string RealizationTag = "content:realization";
 
     public const string ReturnSettleFailure = "return:settle-reserved";
 
@@ -1340,17 +1406,16 @@ public static class StoryletSelector
         ApplyDisplayOutOfEncounterExclusion(evaluations, request);
         ApplyFrameOutOfEncounterExclusion(evaluations, request);
 
-        // ONE DRAWING PER RUNG (2026-12-02, the b27823f8 read). A rung is four rows â€” the base act and its three
-        // registers â€” which are alternatives for HOW the same act is done, not four different beats. Leaving them all in
-        // the pool let one act fill a night (5 of 7 act beats in that session) and the id changes made the repeat
-        // invisible. The best-scoring row of each rung stays; its siblings are excluded by name.
-        ApplyOneDrawingPerRung(evaluations);
+        // D-462 (2026-12-18): the act ladder's one-drawing-per-rung pass is removed. The base act and its three
+        // registers are all legal candidates; the open-act continuation preference in the agent policy lets the
+        // chosen act repeat/vary/escalate without the rung siblings being suppressed.
 
-        // THE FACADE COVER IS THE CAPACITY (D-242, 2026-12-08, operator's facade brainstorm). A facade CONTACT act is
-        // drawable only when the room's authored cover can hide its family from the husband's vantage; when no cover fits,
-        // the act is not the beat - the cover/slip is the route, and the manager's pick is still law for whatever remains.
-        // It is an eligibility failure (`facade:no-cover`), the same shape as the other pass failures, and it runs before
-        // the theme pass so a theme's family capability sees the truth.
+        // THE FACADE COVER IS THE CAPACITY (D-242, 2026-12-08, operator's facade brainstorm; D-460 2026-12-18: the
+        // audience is the husband AND any visible other people, and a kiss/neck needs a face-hiding cover). A contact act
+        // is drawable only when the room's authored cover can hide its family from the people who can see it; when no
+        // cover fits, the act is not the beat - the cover/slip is the route, and the manager's pick is still law for
+        // whatever remains. It is an eligibility failure (`facade:no-cover` / `contact:no-cover`), the same shape as the
+        // other pass failures, and it runs before the theme pass so a theme's family capability sees the truth.
         ApplyFacadeCover(evaluations, request);
 
         // THE SITUATION MODEL (D-271): the SHAPE of the encounter is the scene's, not a theme's. A shape-exclusive act whose
@@ -1375,11 +1440,9 @@ public static class StoryletSelector
         // same gates, a different draw.
         ApplyCrossingBias(evaluations, request);
 
-        // D-379 S3 (2026-12-15): THE START-RUNG PREFERENCE. The frame's authored StartRungMode (Any | State | Low | High)
-        // ranks the eligible acts by band; it never changes eligibility or forces an act (every factor is >= 1, and the
-        // act's own state gates still decide what is admitted). One explicit helper — StartRungRanking — interprets the
-        // four modes for both the selector's weighted draw and the director's policy.
-        ApplyStartRungPreference(evaluations, request);
+        // D-462 (2026-12-18): the start-rung preference is removed from selection. The frame's StartRungMode remains in
+        // plan data for now, but it no longer ranks or scales acts; the act's own state/place/consent gates decide what
+        // is admitted. The rung codes are identity/history only for this cut.
 
         // THE IGNITION PASS (2026-11-21, THEMES-IGNITE): themes leave the selection draw. Every eligible spark is tested
         // on its own stream, at most one takes a free slot, and the live themes' stage beats are then gated and biased.
@@ -1448,7 +1511,12 @@ public static class StoryletSelector
         // interest, a beat that RESOLVES it keeps 2x, a world beat keeps 0.35x, and an ordinary beat of another kind is
         // not a candidate at all. Escalation and a live theme's beats are exempt (the scene's spine and the theme's own
         // life, see the reasons on ApplyThread). No live thread (or no SceneThreadState supplied) is a no-op.
-        ApplyThread(evaluations, request);
+        var threadReport = ApplyThread(evaluations, request);
+
+        // D-466: the post-encounter window's own serial and exit. It runs after the thread pass because the phase's
+        // realization is allowed to resolve a live conceal thread; it runs before the theme/escalation reservations so
+        // the new approach (the public facade, the display, the invitations) cannot claim the post-encounter beat.
+        ApplyPostEncounterPhase(evaluations, request);
 
         // THEME-ARC (2026-11-21): the act reservation. While a theme is live, one beat slot is reserved for one of its own
         // acts. LIVENESS (2026-11-22): the window is armed from the ignition beat and re-arms every beat, and a theme act
@@ -1574,6 +1642,13 @@ public static class StoryletSelector
         // other pass so nothing can exclude the arrival itself first, and before the report so the beats it displaced are
         // journaled with their named failure. A PINNED beat is an explicit override and is never displaced.
         ApplyArrivalReservation(evaluations, request);
+
+        // D-446 (operator ruling, 2026-12-18): the response to an accepted advance is path data. A compromise withholds
+        // the highest available act band so the lower counter-act is the one proposed (the higher act is never rendered
+        // first); when an accepted advance is owed a place the pair's current room cannot host, the plan route is
+        // reserved instead of being eligible-but-never-proposed (the 9cc8eeaa defect).
+        ApplyAdvanceCompromiseCeiling(evaluations, request);
+        ApplyPlanNeededReservation(evaluations, request);
 
         // THE ENCOUNTER ENDS ON THE FINISH / THE AFTERMATH (2026-11-29, 2026-12-03): the finish, finish-resolve and
         // finish-return reservations ran here originally; they are now applied BEFORE the thread/theme/continuity passes
@@ -1711,7 +1786,8 @@ public static class StoryletSelector
                 themeReport,
                 effects,
                 ignition.SceneCondition,
-                budgetPromotion),
+                budgetPromotion,
+                Thread: threadReport),
             finalReport);
     }
 
@@ -1738,50 +1814,6 @@ public static class StoryletSelector
     /// available. It is refused by name (<see cref="SilentBeatFailure"/>) so the eligibility report says why, and it is
     /// left in the pool when it is the ONLY thing the night could play â€” a hole is bad, a step that cannot select is worse.
     /// </summary>
-    /// <summary>
-    /// ONE DRAWING PER RUNG (2026-12-02, the b27823f8 read): a rung is four rows â€” the base act plus its three registers
-    /// â€” and they are alternative ways to do the SAME act. All four being in the pool is what let grinding take five of
-    /// seven act beats in one session, with a different storylet id each time so the repeat read as variety. The row
-    /// with the highest salience carries the rung; its siblings are refused by name, with the winner named.
-    /// </summary>
-    private static void ApplyOneDrawingPerRung(List<Evaluation> evaluations)
-    {
-        var winners = new Dictionary<string, (int Index, decimal Salience)>(StringComparer.Ordinal);
-        for (var index = 0; index < evaluations.Count; index++)
-        {
-            var evaluation = evaluations[index];
-            if (!evaluation.Report.Eligible || ActRungs.CodeOf(evaluation.Storylet.Payload) is not { } code)
-            {
-                continue;
-            }
-
-            if (!winners.TryGetValue(code, out var best) || evaluation.Report.Salience > best.Salience)
-            {
-                winners[code] = (index, evaluation.Report.Salience);
-            }
-        }
-
-        for (var index = 0; index < evaluations.Count; index++)
-        {
-            var evaluation = evaluations[index];
-            if (!evaluation.Report.Eligible || ActRungs.CodeOf(evaluation.Storylet.Payload) is not { } code)
-            {
-                continue;
-            }
-
-            if (winners[code].Index == index)
-            {
-                continue;
-            }
-
-            var winner = evaluations[winners[code].Index].Storylet.Id;
-            Exclude(
-                evaluations,
-                index,
-                $"ladder:same-rung (rung '{code}' is drawn once; '{winner}' carries it this beat)");
-        }
-    }
-
     /// <summary>
     /// D-334 (2026-12-13, session 45e7a979 step 12): a display is the invitation, not an intermission. The exhibitionism
     /// family stayed drawable through an open act - the wife's own-pleasure proposal picked "display.bend" at 0.954 while
@@ -3125,57 +3157,6 @@ public static class StoryletSelector
     }
 
     /// <summary>
-    /// D-379 S3 (2026-12-15): THE START-RUNG PREFERENCE. The open encounter frame (or, on the beat that may open one, the
-    /// prospective packet cell) authors one <see cref="StartRungMode"/>. This pass applies <see cref="StartRungRanking"/>'s
-    /// band factor to each ELIGIBLE ladder act's interest — and therefore its salience — so the weighted draw and the
-    /// director's utility prefer the authored start without ever excluding or forcing an act. A finish, a display or any
-    /// non-act has no band and is untouched; an ineligible or zero-salience act is untouched; a missing mode (a fixture
-    /// or preview that assembles no frame) is a no-op; an undefined mode is the named <c>DRAMA-CFG-002</c>.
-    /// </summary>
-    private static void ApplyStartRungPreference(List<Evaluation> evaluations, SelectionRequest request)
-    {
-        var mode = request.Scene?.StartRung;
-        if (mode is null)
-        {
-            return;
-        }
-
-        StartRungRanking.EnsureDefined(mode.Value);
-
-        // State mode needs the band the CURRENT STATE opens: the deepest band among this beat's eligible ladder acts.
-        // The pool is read after the eligibility gates, so a state that cannot admit a deep act cannot name its band.
-        var stateBand = 0;
-        if (mode == StartRungMode.State)
-        {
-            var codes = new List<string?>();
-            foreach (var evaluation in evaluations)
-            {
-                if (evaluation.Report.Eligible && IsLadderActReady(evaluation.Storylet))
-                {
-                    codes.Add(ActRungs.CodeOf(evaluation.Storylet.Payload));
-                }
-            }
-
-            stateBand = StartRungRanking.StateBandOf(codes);
-        }
-
-        for (var index = 0; index < evaluations.Count; index++)
-        {
-            var evaluation = evaluations[index];
-            if (!evaluation.Report.Eligible || evaluation.Report.Salience <= 0m)
-            {
-                continue;
-            }
-
-            var factor = StartRungRanking.Factor(mode.Value, ActRungs.CodeOf(evaluation.Storylet.Payload), stateBand);
-            if (factor != 1m)
-            {
-                ScaleInterest(evaluations, index, factor);
-            }
-        }
-    }
-
-    /// <summary>
     /// D-379 S3 (2026-12-15): STATE-AWARE EXPOSURE. For each ELIGIBLE candidate whose payload carries the authored
     /// exposure window arm, the act's required exposure depth (full undress for <c>2b</c>, bare contact for the exposed
     /// ladder) is checked against the LIVE place the beat would happen in:
@@ -3291,18 +3272,25 @@ public static class StoryletSelector
     /// <summary>
     /// D-242 (2026-12-08, operator's facade brainstorm): THE COVER IS THE CAPACITY. In a facade scene a contact act (a
     /// warm-up rung, a grind, a manual/oral/penetrative act) is drawable only when the room's authored cover can hide its
-    /// family from the husband's vantage (`RoomGraph.ReadFacade`); the same check the brief prints and the verifier's
-    /// `facadeInPlainSight` enforces, moved to the selection so the pair's route when no cover fits is the cover/slip, not
-    /// a beat the verifier will refuse. A display/approach has no contact family and is untouched; the finished act's
-    /// family is the open act's and is checked by the verifier's own sightline rule. The pass never invents a cover.
+    /// family from the people who can see it. D-460 (2026-12-18, operator: "kissing in plain sight of the husband and
+    /// other people"): the audience is the husband AND any visible other people present, and the cover's capacity is
+    /// matched to the act's family (a kiss/neck needs a face-hiding cover; a lap-level cover cannot hide it). The same
+    /// check the brief prints and the verifier's `facadeInPlainSight` enforces, moved to the selection so the pair's
+    /// route when no cover fits is the cover/slip, not a beat the verifier will refuse. A display/approach has no contact
+    /// family and is untouched; the finished act's family is the open act's and is checked by the verifier's own
+    /// sightline rule. The pass never invents a cover and never invents an audience.
     /// </summary>
     private static void ApplyFacadeCover(List<Evaluation> evaluations, SelectionRequest request)
     {
-        if (request.Scene is not { ActKind: "facade" })
+        // D-460: the open scene can have guests (no husband) or the husband (facade) as its audience. The brief/private
+        // scenes are already covered/private and are not asked for a room cover here.
+        if (request.Scene is not { ActKind: "facade" or "open" })
         {
             return;
         }
 
+        var concealment = ConcealmentState.InForce(request.State.AllFacts());
+        var audienceByLocation = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
         for (var index = 0; index < evaluations.Count; index++)
         {
             var evaluation = evaluations[index];
@@ -3313,35 +3301,81 @@ public static class StoryletSelector
                 continue;
             }
 
-            var family = FacadeFamily(evaluation.Storylet.Payload);
+            var family = RoomGraph.FacadeFamily(evaluation.Storylet.Payload);
             if (family is null)
             {
                 continue;
             }
 
-            var place = request.Places.Require(evaluation.SceneLocationId, "the facade cover check");
-            if (RoomGraph.ReadFacade(place, DramaRoles.Husband, family) is null)
+            var location = evaluation.SceneLocationId;
+            if (!audienceByLocation.TryGetValue(location, out var audiences))
             {
-                Exclude(evaluations, index, FacadeNoCoverFailure);
+                audiences = ContactAudienceRoles(location, request, concealment);
+                audienceByLocation[location] = audiences;
+            }
+
+            if (audiences.Count == 0)
+            {
+                // Nobody but the pair is here: no one to hide from.
+                continue;
+            }
+
+            var place = request.Places.Require(location, "the facade cover check");
+            if (RoomGraph.ReadFacadeForAudience(place, audiences, family) is null)
+            {
+                Exclude(
+                    evaluations,
+                    index,
+                    request.Scene.ActKind == "facade" ? FacadeNoCoverFailure : ContactNoCoverFailure);
             }
         }
     }
 
     /// <summary>
-    /// The contact family a facade cover must hide: the warm-up bands (1x/2x: the look, the brush, the clothed touch,
-    /// bare skin, the breast) read as <c>warm-up</c>; the manual/oral/grinding/penetrative families read as themselves.
-    /// A display, an approach or a finish has no contact family here (the finish's family is the open act's and is the
-    /// verifier's sightline rule's job).
+    /// D-460 (2026-12-18): the visible audience in the room, in the room graph's roles. The husband is the role
+    /// <c>husband</c>; the background guests are the role <c>guests</c>. A concealed agent is not an audience (the
+    /// pair cannot see them and the D-239 sightline is the pair's belief), and the pair themselves are never an audience.
     /// </summary>
-    private static string? FacadeFamily(Storylet storylet)
+    private static IReadOnlyList<string> ContactAudienceRoles(
+        string location, SelectionRequest request, ConcealmentState concealment)
     {
-        var code = ActRungs.CodeOf(storylet);
-        if (code is not null && SceneSelectionContext.LadderRungOf(code) <= 2)
+        var roles = new List<string>(2);
+        foreach (var person in request.State.PresentAt(location))
         {
-            return "warm-up";
+            if (concealment.IsConcealed(person))
+            {
+                continue;
+            }
+
+            AgentRuntime? agent = null;
+            foreach (var candidate in request.Agents)
+            {
+                if (string.Equals(candidate.AgentId, person, StringComparison.Ordinal))
+                {
+                    agent = candidate;
+                    break;
+                }
+            }
+
+            if (agent is null)
+            {
+                continue;
+            }
+
+            if (string.Equals(agent.Role, DramaRoles.Husband, StringComparison.Ordinal))
+            {
+                if (!roles.Contains(DramaRoles.Husband, StringComparer.Ordinal))
+                {
+                    roles.Add(DramaRoles.Husband);
+                }
+            }
+            else if (!agent.Principal && !roles.Contains("guests", StringComparer.Ordinal))
+            {
+                roles.Add("guests");
+            }
         }
 
-        return ActStaging.FamilyOf(storylet);
+        return roles;
     }
 
     /// <summary>
@@ -3366,24 +3400,36 @@ public static class StoryletSelector
     /// multipliers: a thread that dead-ends the selector is worse than an incoherent beat. The escape hatch is
     /// deterministic (it depends only on the eligible counts) and is recorded in the decisions log.
     /// </summary>
-    private static void ApplyThread(List<Evaluation> evaluations, SelectionRequest request)
+    private static ThreadSelectionReport? ApplyThread(List<Evaluation> evaluations, SelectionRequest request)
     {
         if (request.Threads is not { Live: { } live })
         {
-            return;
+            return null;
         }
 
         // An operator (or harness) pin is an explicit override, not a draw: it is never thread-excluded and never biased.
         // The pin's own thread consequence is handled at commit (a pinned beat does not become the scene's thread).
         if (request.PickedStoryletId is not null)
         {
-            return;
+            return null;
         }
 
         var canResolve = SceneThread.CanResolve(request.Threads);
         var exclusions = new List<int>();
+        var exclusionReasons = new Dictionary<int, string>();
         var multipliers = new Dictionary<int, decimal>();
+        var rows = new List<ThreadRow>();
         var survivors = 0;
+
+        // D-463 (2026-12-18, session 707bef99 step 6): a CONCEALED husband who has already found his angle is the watcher of
+        // the pair's next act (D-316's trail -> act). While an act is eligible, the generic household watch is not the
+        // beat's substitute; the act survives the watch lane and carries the watcher POV as its covert channel.
+        var concealment = ConcealmentState.InForce(request.State.AllFacts());
+        var concealedHusband = request.Agents.Any(agent =>
+            string.Equals(agent.Role, DramaRoles.Husband, StringComparison.Ordinal)
+            && concealment.IsConcealed(agent.AgentId));
+        var pairActEligible = evaluations.Any(evaluation =>
+            evaluation.Report.Eligible && IsEscalation(evaluation.Storylet));
         for (var index = 0; index < evaluations.Count; index++)
         {
             var evaluation = evaluations[index];
@@ -3392,9 +3438,33 @@ public static class StoryletSelector
                 continue;
             }
 
+            var row = new ThreadRow
+            {
+                Index = index,
+                StoryletId = evaluation.Storylet.Id,
+                Kind = SceneThread.KindOf(evaluation.Storylet),
+                EligibleBefore = evaluation.Report.Eligible,
+                SalienceBefore = evaluation.Report.Salience,
+            };
+            rows.Add(row);
+
             if (IsContentTheme(evaluation.Storylet)
                 || IsLiveThemeBeat(evaluation.Storylet, request.Themes?.Live))
             {
+                row.Decision = "live-theme";
+                row.Reason = "content theme or live theme";
+                survivors++;
+                continue;
+            }
+
+            // D-466: the post-encounter realization is the phase's exit. A live watch/conceal/social thread is the
+            // night's own past; it may not lock the wife out of taking in that she got away with it. The phase pass then
+            // reserves this beat and the next approach starts from a fresh pre-scene.
+            if (request.Scene is { Phase: EncounterPhase.PostEncounter }
+                && evaluation.Storylet.Payload.Tags.Contains(RealizationTag, StringComparer.Ordinal))
+            {
+                row.Decision = "post-encounter-realization";
+                row.Reason = "the post-encounter realization owns the exit and survives a live thread";
                 survivors++;
                 continue;
             }
@@ -3407,20 +3477,34 @@ public static class StoryletSelector
             // so no scene, so no finish, all night.
             if (request.Scene is not { IsOpen: true } && IsEscalation(evaluation.Storylet))
             {
+                row.Decision = "pre-scene-escalation";
+                row.Reason = "no scene open; an escalation beat is not thread-excluded";
                 survivors++;
                 continue;
             }
 
             var kind = SceneThread.KindOf(evaluation.Storylet);
+            row.Kind = kind;
             if (kind is null)
             {
                 if (SceneThread.IsWorldBeat(evaluation.Storylet.Payload))
                 {
-                    multipliers[index] = SceneThread.WorldInterestCap;
+                    // D-466: in the post-encounter window the regular life is the subject, not the thread's interruption.
+                    var worldCap = request.Scene is { Phase: EncounterPhase.PostEncounter }
+                        ? SceneThread.PostEncounterWorldCap
+                        : SceneThread.WorldInterestCap;
+                    row.Decision = "world";
+                    row.Reason = request.Scene is { Phase: EncounterPhase.PostEncounter }
+                        ? "post-encounter world/timetable beat keeps its authored weight"
+                        : "world beat capped while a thread is live";
+                    row.InterestMultiplier = worldCap;
+                    multipliers[index] = worldCap;
                     survivors++;
                 }
                 else
                 {
+                    row.Decision = "unthreaded";
+                    row.Reason = SceneThread.MismatchFailurePrefix + live.Kind;
                     exclusions.Add(index);
                 }
 
@@ -3436,12 +3520,31 @@ public static class StoryletSelector
             if (string.Equals(live.Kind, SceneThread.Watch, StringComparison.Ordinal)
                 && (IsEscalation(evaluation.Storylet) || IsEncounterRelocation(evaluation.Storylet)))
             {
+                row.Decision = "watch-lane";
+                row.Reason = "escalation/relocation is independent of the husband's watch";
                 survivors++;
+                continue;
+            }
+
+            // D-463: the trail is the pre-act sibling; the pair's eligible act is the next beat. Do not let the generic
+            // household watch continue the watch thread in place of that act. The watcher's own lane (take/follow/
+            // response) is untouched; this only defers the generic watch beat while a concealed watcher has an act to see.
+            if (string.Equals(live.Kind, SceneThread.Watch, StringComparison.Ordinal)
+                && concealedHusband
+                && pairActEligible
+                && SceneThread.IsHusbandWatchful(evaluation.Storylet))
+            {
+                row.Decision = "watch-yields-to-act";
+                row.Reason = SceneThread.WatchYieldsToActFailure;
+                exclusionReasons[index] = SceneThread.WatchYieldsToActFailure;
+                exclusions.Add(index);
                 continue;
             }
 
             if (string.Equals(kind, live.Kind, StringComparison.Ordinal))
             {
+                row.Decision = "continue";
+                row.InterestMultiplier = SceneThread.ContinueInterestMultiplier;
                 multipliers[index] = SceneThread.ContinueInterestMultiplier;
                 survivors++;
                 continue;
@@ -3454,6 +3557,8 @@ public static class StoryletSelector
             // finish. A watcher beat is never the pair's scene's subject and never loses its own beat to the thread.
             if (SceneThread.IsWatcherLane(evaluation.Storylet))
             {
+                row.Decision = "watcher-lane";
+                row.Reason = "a watcher beat keeps its own beat under another live thread";
                 survivors++;
                 continue;
             }
@@ -3462,10 +3567,14 @@ public static class StoryletSelector
             {
                 if (canResolve)
                 {
+                    row.Decision = "resolve";
+                    row.InterestMultiplier = SceneThread.ResolveInterestMultiplier;
                     multipliers[index] = SceneThread.ResolveInterestMultiplier;
                 }
                 else
                 {
+                    row.Decision = "resolve-young";
+                    row.Reason = "minimum life not reached; no resolve bonus";
                     // MINIMUM LIFE: the interruption is legal, but not yet. It stays a candidate at its authored weight
                     // (the beat is not lost, and a different kind may still be drawn) but earns no resolve bonus; when it
                     // is drawn the writer starts its own thread WITHOUT a `thread-resolve` for the young one, because the
@@ -3476,26 +3585,52 @@ public static class StoryletSelector
                 continue;
             }
 
+            row.Decision = "mismatch";
+            row.Reason = SceneThread.MismatchFailurePrefix + live.Kind;
             exclusions.Add(index);
         }
 
         var escapeHatch = survivors == 0;
         foreach (var index in exclusions)
         {
+            var row = rows.First(candidate => candidate.Index == index);
             if (escapeHatch)
             {
                 // The thread cannot be continued and nothing else may interrupt it: keep the beat and pay only the world
                 // cap if it is one (it is not, by construction). A no-op here is deliberate.
+                row.Decision = "escape-hatch";
+                row.Reason = "no continuing candidate; the thread exclusion is released";
                 continue;
             }
 
-            Exclude(evaluations, index, SceneThread.MismatchFailurePrefix + live.Kind);
+            row.Decision = "excluded";
+            var reason = exclusionReasons.TryGetValue(index, out var named) ? named : SceneThread.MismatchFailurePrefix + live.Kind;
+            row.Reason = reason;
+            Exclude(evaluations, index, reason);
         }
 
         foreach (var pair in multipliers)
         {
             ScaleInterest(evaluations, pair.Key, pair.Value);
         }
+
+        return new ThreadSelectionReport(
+            live.Kind,
+            live.Scene,
+            live.StartedAtStep,
+            live.BeatsInThread,
+            canResolve,
+            escapeHatch,
+            rows.Select(row => new ThreadCandidateDecision(
+                row.StoryletId,
+                row.Kind,
+                row.Decision,
+                row.Reason,
+                row.EligibleBefore,
+                row.SalienceBefore,
+                evaluations[row.Index].Report.Eligible,
+                evaluations[row.Index].Report.Salience,
+                row.InterestMultiplier)).ToList());
     }
 
     /// <summary>
@@ -3688,6 +3823,21 @@ public static class StoryletSelector
         return null;
     }
 
+    private static string? OtherIdOf(SelectionRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        foreach (var agent in request.Agents)
+        {
+            if (string.Equals(agent.Role, "other", StringComparison.Ordinal))
+            {
+                return agent.AgentId;
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>
     /// THE BUDGET MUST BE SPENDABLE (2026-11-29, operator). On the LAST act beat the scene's budget allows
     /// (<c>ActsLanded + 1 &gt;= ActBudget</c>), an eligible act whose code NO his-finish can end is excluded with
@@ -3817,6 +3967,14 @@ public static class StoryletSelector
     /// </summary>
     private static void ApplyReturnSettleReservation(List<Evaluation> evaluations, SelectionRequest request)
     {
+        // D-466: the post-encounter phase owns the composure ordering. Its serial (settle -> regular life/world ->
+        // realization) is in ApplyPostEncounterPhase; the old reservation must not starve the world/timetable beats or
+        // the realization while a composure check is still eligible. The pre-window return-settle behaviour is unchanged.
+        if (request.Scene is { Phase: EncounterPhase.PostEncounter })
+        {
+            return;
+        }
+
         var index = -1;
         var best = decimal.MinValue;
         for (var i = 0; i < evaluations.Count; i++)
@@ -3862,6 +4020,129 @@ public static class StoryletSelector
                 },
             };
         }
+    }
+
+    /// <summary>
+    /// D-466 (2026-12-19): the post-encounter phase's serial and exit. The window is: composure/read (until the wife
+    /// has composed or the husband has noticed) -&gt; the scenario's generic regular life/timetable/world/ambient beat
+    /// -&gt; the realization that she got away with it. The realization is the exit; the next approach is a fresh
+    /// pre-scene chosen by the derived state/intents and the scenario, never forced to a card table or game room.
+    /// This pass runs after the thread pass (the realization may resolve the conceal thread) and before the theme/
+    /// escalation reservations, so the next approach cannot claim the post-encounter beat.
+    /// </summary>
+    private static void ApplyPostEncounterPhase(List<Evaluation> evaluations, SelectionRequest request)
+    {
+        if (request.Scene is not { Phase: EncounterPhase.PostEncounter } scene)
+        {
+            return;
+        }
+
+        var post = scene.PostEncounter;
+        for (var i = 0; i < evaluations.Count; i++)
+        {
+            var evaluation = evaluations[i];
+            if (!evaluation.Report.Eligible)
+            {
+                continue;
+            }
+
+            if (!EncounterPhasePolicy.ServesInPostEncounter(evaluation.Storylet))
+            {
+                Exclude(evaluations, i, EncounterPhasePolicy.PostEncounterNotServingFailure);
+                continue;
+            }
+
+            // D-466 (operator scope correction): the other man is AWAY for the return/compose (Settling) part. It is
+            // an explicit phase rule, not a proposal accident. World/ambient beats (initiator null) can bring him back
+            // for the world; the world/realization ends the absence for the next approach.
+            if (post is { OtherManAway: true }
+                && EncounterPhasePolicy.BindsTheOtherMan(evaluation.Storylet))
+            {
+                Exclude(evaluations, i, EncounterPhasePolicy.PostCounterOtherManAwayFailure);
+            }
+        }
+
+        if (post is null)
+        {
+            return;
+        }
+
+        if (!post.Composed
+            && !post.Noticed
+            && ReservePostEncounterBeat(
+                evaluations,
+                evaluation => evaluation.Storylet.Payload.Tags.Contains(ReturnSettleTag, StringComparer.Ordinal),
+                EncounterPhasePolicy.PostEncounterSettleFailure))
+        {
+            return;
+        }
+
+        // D-473 (session 2348bd2d step 14, 2026-12-19): the world beat comes BEFORE the realization. The old order
+        // reserved the realization first while its content precondition (`exists(scene-beat)` etc.) could be
+        // satisfied by a pre-return world beat, so the realization jumped the queue on the return beat and the
+        // world/timetable beat never happened. The post state's WorldWindow is the after-return window.
+        if (!post.WorldWindow)
+        {
+            for (var i = 0; i < evaluations.Count; i++)
+            {
+                if (evaluations[i].Report.Eligible
+                    && evaluations[i].Storylet.Payload.Tags.Contains(RealizationTag, StringComparer.Ordinal))
+                {
+                    Exclude(evaluations, i, EncounterPhasePolicy.PostEncounterWorldFailure);
+                }
+            }
+
+            ReservePostEncounterBeat(
+                evaluations,
+                evaluation => SceneThread.IsWorldBeat(evaluation.Storylet.Payload),
+                EncounterPhasePolicy.PostEncounterWorldFailure);
+            return;
+        }
+
+        ReservePostEncounterBeat(
+            evaluations,
+            evaluation => evaluation.Storylet.Payload.Tags.Contains(RealizationTag, StringComparer.Ordinal),
+            EncounterPhasePolicy.PostEncounterRealizationFailure);
+    }
+
+    /// <summary>D-466: keep the highest-salience eligible beat of one family and exclude the rest for this beat.</summary>
+    private static bool ReservePostEncounterBeat(
+        List<Evaluation> evaluations,
+        Func<Evaluation, bool> match,
+        string failure)
+    {
+        var index = -1;
+        var best = decimal.MinValue;
+        for (var i = 0; i < evaluations.Count; i++)
+        {
+            var evaluation = evaluations[i];
+            if (!evaluation.Report.Eligible
+                || evaluation.Report.Salience <= best
+                || !match(evaluation))
+            {
+                continue;
+            }
+
+            index = i;
+            best = evaluation.Report.Salience;
+        }
+
+        if (index < 0)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < evaluations.Count; i++)
+        {
+            if (i == index || !evaluations[i].Report.Eligible)
+            {
+                continue;
+            }
+
+            Exclude(evaluations, i, failure);
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -4222,6 +4503,138 @@ public static class StoryletSelector
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// D-446: a compromise answer withholds the highest act band still eligible, so the lower act is the counter the
+    /// manager can propose. The ceiling stays while the compromise is pending (no act has landed since it).
+    /// </summary>
+    private static void ApplyAdvanceCompromiseCeiling(List<Evaluation> evaluations, SelectionRequest request)
+    {
+        if (request.PickedStoryletId is not null
+            || request.Scene is not { IsOpen: false, Phase: EncounterPhase.None, PairTogether: true })
+        {
+            return;
+        }
+
+        var wifeId = WifeIdOf(request);
+        var otherId = OtherIdOf(request);
+        if (wifeId is null || otherId is null
+            || !AdvanceResponse.HasPendingCompromise(request.State.AllFacts(), wifeId, otherId))
+        {
+            return;
+        }
+
+        int? highest = null;
+        foreach (var evaluation in evaluations)
+        {
+            if (!evaluation.Report.Eligible || evaluation.Report.Salience <= 0m
+                || FinishVariation.IsFinish(evaluation.Storylet))
+            {
+                continue;
+            }
+
+            if (ActRungs.CodeOf(evaluation.Storylet.Payload) is not { } code)
+            {
+                continue;
+            }
+
+            var band = ActRungs.BandOf(code);
+            if (highest is null || band > highest)
+            {
+                highest = band;
+            }
+        }
+
+        if (highest is null)
+        {
+            return;
+        }
+
+        for (var index = 0; index < evaluations.Count; index++)
+        {
+            var evaluation = evaluations[index];
+            if (!evaluation.Report.Eligible || evaluation.Report.Salience <= 0m
+                || FinishVariation.IsFinish(evaluation.Storylet)
+                || ActRungs.CodeOf(evaluation.Storylet.Payload) is not { } code
+                || ActRungs.BandOf(code) != highest.Value)
+            {
+                continue;
+            }
+
+            Exclude(evaluations, index, "response:compromise");
+        }
+    }
+
+    /// <summary>
+    /// D-446: an accepted advance that cannot become an immediate act has a plan owed. When no real act is eligible
+    /// and a pair route the manager can actually propose is available, reserve that route and name every other
+    /// candidate `plan:needed`; this is the plan-needed priority the 9cc8eeaa review found missing.
+    /// </summary>
+    private static void ApplyPlanNeededReservation(List<Evaluation> evaluations, SelectionRequest request)
+    {
+        if (request.PickedStoryletId is not null
+            || request.Scene is not { IsOpen: false, Phase: EncounterPhase.None, PairTogether: true })
+        {
+            return;
+        }
+
+        var wifeId = WifeIdOf(request);
+        var otherId = OtherIdOf(request);
+        if (wifeId is null || otherId is null
+            || !AcceptedAdvanceGate.HasAccepted(request.State.AllFacts(), wifeId, otherId))
+        {
+            return;
+        }
+
+        foreach (var evaluation in evaluations)
+        {
+            if (evaluation.Report.Eligible && evaluation.Report.Salience > 0m && IsEscalation(evaluation.Storylet))
+            {
+                return;
+            }
+        }
+
+        var route = -1;
+        for (var index = 0; index < evaluations.Count; index++)
+        {
+            var evaluation = evaluations[index];
+            if (!evaluation.Report.Eligible || evaluation.Report.Salience <= 0m
+                || !IsEncounterRelocation(evaluation.Storylet)
+                || evaluation.Storylet.Payload.Initiator?.Role is null)
+            {
+                continue;
+            }
+
+            if (route < 0
+                || evaluation.Report.Salience > evaluations[route].Report.Salience
+                || (evaluation.Report.Salience == evaluations[route].Report.Salience
+                    && string.CompareOrdinal(evaluation.Storylet.Id, evaluations[route].Storylet.Id) < 0))
+            {
+                route = index;
+            }
+        }
+
+        if (route < 0)
+        {
+            return;
+        }
+
+        evaluations[route] = evaluations[route] with
+        {
+            Report = evaluations[route].Report with
+            {
+                Salience = Math.Max(evaluations[route].Report.Salience, 1m),
+            },
+        };
+
+        for (var index = 0; index < evaluations.Count; index++)
+        {
+            if (index != route && evaluations[index].Report.Eligible)
+            {
+                Exclude(evaluations, index, "plan:needed");
+            }
+        }
     }
 
     private static void ApplySceneExitReservation(List<Evaluation> evaluations, SelectionRequest request)
@@ -5435,9 +5848,24 @@ public static class StoryletSelector
             var finishRequest = FinishMoveSelector.ForState(
                 agents,
                 request.Scene?.OpenActCode,
-                ownerMoves,
-                draw: 0.5);
-            if (ownerMoves.Count == 0 || finishRequest is null || FinishMoveSelector.TrySelect(finishRequest) is null)
+                ownerMoves);
+            var wifeAgent = agents.FirstOrDefault(agent => string.Equals(agent.Role, "wife", StringComparison.Ordinal));
+            var finishPermitted = ownerMoves.Count > 0
+                && finishRequest is not null
+                && wifeAgent is not null;
+            if (finishPermitted)
+            {
+                // D-465: the finish is offered only when the wife's heat admits at least one move from the act-family,
+                // limit and dominance permitted set. The wife is the scene's initiator; the finish's storylet initiator
+                // (other for finish.him) is not the heat actor. The menu is selected later by the finish chooser.
+                var wifeHeat = FinishSelectionPolicy.WifeHeat(
+                    request.State,
+                    agents,
+                    request.State.LocationPrivacy(wifeAgent!.AgentId));
+                finishPermitted = FinishSelectionPolicy.PermittedMoves(finishRequest!, wifeHeat).Count > 0;
+            }
+
+            if (!finishPermitted)
             {
                 failed.Add(FinishNoPermittedMoveFailure);
             }
@@ -6611,6 +7039,24 @@ public static class StoryletSelector
             return null;
         }
 
+        // D-447 (operator, 2026-12-18): A+B's universal offer/acceptance/plan gate is replaced by the pair's accepted
+        // advance paths. A band-1 act can be the immediate advance; formal yes, an answered display, and established
+        // pairs are accepted. A plan is no longer required here - the place/route and deferred-appointment machinery
+        // own it. Established pairs (crossed / lovers-before) are exempt inside the gate.
+        if (scene.PairTogether && scene.Phase is EncounterPhase.None)
+        {
+            var gateFailure = AcceptedAdvanceGate.Fail(
+                request.State.AllFacts(),
+                WifeIdOf(request),
+                OtherIdOf(request),
+                storylet,
+                request.State);
+            if (gateFailure is not null)
+            {
+                return gateFailure;
+            }
+        }
+
         if (scene.BeatsSinceHisFinish is { } beats
             && scene.FinishedOtherId is { } otherId
             && scene.PairTogether)
@@ -6732,4 +7178,17 @@ public static class StoryletSelector
     /// only the digit, so every act reached LadderPolicy as "1" and was denied with "anchor 1c, expected 1d".
     /// </summary>
     private static string? IntimacyCode(Storylet storylet) => ActRungs.CodeOf(storylet);
+
+    /// <summary>The mutable working row behind <see cref="ThreadSelectionReport"/>, built before the pass mutates reports.</summary>
+    private sealed class ThreadRow
+    {
+        public int Index { get; init; }
+        public string StoryletId { get; init; } = string.Empty;
+        public string? Kind { get; set; }
+        public bool EligibleBefore { get; init; }
+        public decimal SalienceBefore { get; init; }
+        public string Decision { get; set; } = string.Empty;
+        public string? Reason { get; set; }
+        public decimal? InterestMultiplier { get; set; }
+    }
 }

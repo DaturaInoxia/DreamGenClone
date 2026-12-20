@@ -28,6 +28,9 @@
     Operator request 2026-12-02: the popup's identifier rows stay one line high (drama-info-grid), a Words row below
     the status counts the step's committed prose, and the Director panel carries the pinned storylet's own description
     and resolves the facts' agent/place ids into the operator's values.
+    Operator request 2026-12-19: every beat's top line names the storylet that beat ran (the pinned catalog's authored
+    title, description on hover), the ending offer names its closing storylet, the popup's Director panel carries the
+    storylet titles and the thread-classifier report, and every panel section starts collapsed.
 *@
 
 @inject IDramaSessionService Drama
@@ -183,7 +186,7 @@
             <div class="alert alert-info d-flex flex-wrap align-items-center gap-2">
                 <span>
                     <strong>An ending is available</strong>
-                    <span class="text-muted ms-1">(@offer.ClosingStoryletId)</span>
+                    <span class="text-muted ms-1">(@EndingStoryletLabel(offer))</span>
                 </span>
                 <span class="small text-muted">You can keep playing, or end the story here.</span>
                 <button class="btn btn-sm btn-primary ms-auto" disabled="@_busy" @onclick="EndStoryAsync">
@@ -301,6 +304,16 @@
                                 {
                                     <span class="drama-granularity-marker badge text-bg-secondary ms-2">@granularity</span>
                                 }
+                                @* OPERATOR REQUEST 2026-12-19: the top line of every beat names the storylet that beat
+                                   ran - the pinned catalog's authored title, with the catalog description on hover. The
+                                   raw id stays in the step details popup, the page's one identifier surface. *@
+                                @if (line.StepIndex is { } markerStepIndex && _beatStorylets.TryGetValue(markerStepIndex, out var beatStorylet))
+                                {
+                                    <span class="ms-2" title="@beatStorylet.Description">
+                                        <span class="fw-semibold">Storylet:</span>
+                                        <span class="text-body">@beatStorylet.Title</span>
+                                    </span>
+                                }
                             </div>
                             <div class="drama-step-toolbar">
                                 <button class="rw-toolbar-btn" title="Step details" @onclick="@(() => ShowStepInfo(line))">
@@ -371,7 +384,9 @@
                             <DirectorPanel Step="infoStep"
                                             DisplayNames="@_displayNames"
                                             StoryletDescriptions="@_storyletDescriptions"
-                                            LocationLabels="@_locationLabels" />
+                                            StoryletTitles="@_storyletTitles"
+                                            LocationLabels="@_locationLabels"
+                                            ShowThread="true" />
                         }
                         else if (_infoError is not null)
                         {
@@ -423,6 +438,20 @@
     /// </summary>
     private IReadOnlyDictionary<string, string> _storyletDescriptions =
         new SortedDictionary<string, string>(StringComparer.Ordinal);
+    /// <summary>
+    /// The pinned storylets' authored titles by id, so the page and the details panel print the storylet's NAME where
+    /// only its id was printed before (operator request 2026-12-19). One source: the same pinned catalog the session
+    /// runs, built once per load.
+    /// </summary>
+    private IReadOnlyDictionary<string, string> _storyletTitles =
+        new SortedDictionary<string, string>(StringComparer.Ordinal);
+    /// <summary>
+    /// Each committed beat's storylet, by step index: the storylet the committed plan drew, with its authored title and
+    /// description. The clock-marker line reads this map once per load — never a per-render re-parse of the plan JSON.
+    /// A beat whose plan carries no storylet has no entry and the line prints nothing, never a guessed beat.
+    /// </summary>
+    private IReadOnlyDictionary<int, BeatStoryletView> _beatStorylets =
+        new SortedDictionary<int, BeatStoryletView>();
     /// <summary>The step the details popup shows; null while it is closed.</summary>
     private DramaStepRecord? _infoStep;
     /// <summary>The opened step's world-time span, formatted by the transcript's own clock formatter.</summary>
@@ -734,6 +763,8 @@
         _displayNames = new SortedDictionary<string, string>(StringComparer.Ordinal);
         _locationLabels = new SortedDictionary<string, string>(StringComparer.Ordinal);
         _storyletDescriptions = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        _storyletTitles = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        _beatStorylets = new SortedDictionary<int, BeatStoryletView>();
         _infoStep = null;
         _infoClock = null;
         _infoWords = 0;
@@ -854,7 +885,9 @@
         // One label map for every consumer on the page: the night board above and the details panel's facts below.
         _locationLabels = LocationLabels(catalog);
         _storyletDescriptions = catalog.StoryletDescriptions;
+        _storyletTitles = catalog.StoryletTitles ?? new SortedDictionary<string, string>(StringComparer.Ordinal);
         _night = DramaNightViewBuilder.Build(committedSteps, catalog.Timeframe, _locationLabels);
+        _beatStorylets = BeatStorylets(steps, _storyletTitles, _storyletDescriptions);
         LoadPlaces(catalog, head);
         // ENDINGS ARE OFFERED, NOT FORCED: the hint is the same pure rule the engine uses, read from committed state.
         // A resumed session's stale head completion is ignored (the next step will clear it).
@@ -900,6 +933,65 @@
 
         return labels;
     }
+
+    /// <summary>
+    /// Each committed beat's storylet (operator request 2026-12-19: the top line of every beat names the storylet that
+    /// beat ran). It reads the SAME committed rows and the SAME plan parse the transcript was built from
+    /// (<see cref="DramaTranscriptBuilder.DeserializePlan"/>), one parse per load, and resolves the storylet's authored
+    /// title and description from the pinned catalog. The genesis row carries no plan and is skipped; a beat the
+    /// transcript itself could not read never reaches this map, because the transcript's own read fails the load first.
+    /// </summary>
+    private static IReadOnlyDictionary<int, BeatStoryletView> BeatStorylets(
+        IReadOnlyDictionary<int, DramaStepRecord> committedSteps,
+        IReadOnlyDictionary<string, string> storyletTitles,
+        IReadOnlyDictionary<string, string> storyletDescriptions)
+    {
+        var storylets = new SortedDictionary<int, BeatStoryletView>();
+        foreach (var pair in committedSteps)
+        {
+            if (pair.Value.Kind == DramaStepKind.Genesis)
+            {
+                continue;
+            }
+
+            var storyletId = DramaTranscriptBuilder.DeserializePlan(pair.Value).StoryletId;
+            if (string.IsNullOrWhiteSpace(storyletId))
+            {
+                continue;
+            }
+
+            storylets[pair.Key] = new BeatStoryletView(
+                storyletId,
+                StoryletTitleOf(storyletTitles, storyletId),
+                storyletDescriptions.TryGetValue(storyletId, out var description) ? description : null);
+        }
+
+        return storylets;
+    }
+
+    /// <summary>
+    /// The storylet's authored title, or the id when the pinned catalog carries no title for it — the same display
+    /// convention the Director panel already keeps: an id without a name prints as the journal wrote it, never a guess.
+    /// </summary>
+    private static string StoryletTitleOf(IReadOnlyDictionary<string, string> titles, string storyletId) =>
+        titles.TryGetValue(storyletId, out var title) && !string.IsNullOrWhiteSpace(title)
+            ? title
+            : storyletId;
+
+    /// <summary>
+    /// The ending offer's closing storylet, named: the authored title, with the storylet's id kept in brackets beside it
+    /// when the title differs. Nothing is guessed when the catalog has no title for the id.
+    /// </summary>
+    private string EndingStoryletLabel(DramaEndingOffer offer)
+    {
+        var title = StoryletTitleOf(_storyletTitles, offer.ClosingStoryletId);
+        return string.Equals(title, offer.ClosingStoryletId, StringComparison.Ordinal)
+            ? offer.ClosingStoryletId
+            : title + " (" + offer.ClosingStoryletId + ")";
+    }
+
+    /// <summary>One beat's storylet as the transcript's clock-marker line prints it.</summary>
+    private sealed record BeatStoryletView(string StoryletId, string Title, string? Description);
 
     /// <summary>
     /// The session page shows where the cast is, from the committed state, using the setup's location labels.

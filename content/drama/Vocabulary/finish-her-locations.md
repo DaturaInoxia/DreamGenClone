@@ -6,7 +6,7 @@ title: Her finish locations
 ---
 
 ## Description
-Where her climax happened: six authored locations, because hers never existed in the legacy system (FINISH-SYSTEM-DESIGN C.5).
+Where her climax happened: six authored locations, because hers never existed in the legacy system (FINISH-SYSTEM-DESIGN C.5). D-457 (operator, 2026-12-18): the clothed grind (1g) is not a finishing act; the bare grinding codes (2e/4c) remain, so His Thigh stays a grinding-family move.
 
 ## Source
 - generated: FINISH-SYSTEM-DESIGN.md (finish-her-locations)

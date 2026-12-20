@@ -92,7 +92,14 @@ public sealed record ExtractionRequest(
     /// a garment the state does not have may only be added with dressing evidence. Empty/null means no garment state is
     /// recorded (a documented absence; the extractor then reports what the prose shows without a comparison).
     /// </summary>
-    IReadOnlyList<WornGarment>? Wardrobe = null);
+    IReadOnlyList<WornGarment>? Wardrobe = null,
+    /// <summary>
+    /// The fact types the resolved branch of each planned check writes, keyed by check id (see
+    /// <c>CheckOutcomeFacts.ForPlan</c>). The extraction prompt names them so the model confirms a check with a listed
+    /// fact type — the check id is never a fact type. Null on a caller that has no storylet; the prompt then states the
+    /// fallback rule only.
+    /// </summary>
+    IReadOnlyDictionary<string, IReadOnlyList<string>>? OutcomeFactTypes = null);
 
 /// <summary>
 /// B-170 DATA-MODEL 8 / SLICE-S2 section 3: the extracted load-bearing facts plus the journal-ready call records,

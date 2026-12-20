@@ -144,6 +144,9 @@ public static class SceneThread
     /// <summary>The live thread ends (a beat resolved it, or the scene closed).</summary>
     public const string ResolveFactType = "thread-resolve";
 
+    /// <summary>The watcher has returned to his believed place (conceal.watcher.return); the watch is over.</summary>
+    public const string WatcherReturnedFactType = "watcher-returned";
+
     /// <summary>
     /// How many beats a thread may run before it expires and the next beat starts a new one. Measured against the live
     /// session: the humiliation sequence ran four beats (thank-him, compare, make-him-wait, tell-him) and the party's
@@ -180,6 +183,13 @@ public static class SceneThread
     /// world may still interrupt the scene (a guest arrives, the party thins out) but it does not outdraw the thread.
     /// </summary>
     public const decimal WorldInterestCap = 0.35m;
+
+    /// <summary>
+    /// D-466 (2026-12-19): in the post-encounter window the regular life is the subject, not a thread's interruption.
+    /// The live conceal/return thread must not starve the world/timetable beats (the 0.35x cap is lifted to 1x) while
+    /// the wife is returning, composing and taking in that she got away with it.
+    /// </summary>
+    public const decimal PostEncounterWorldCap = 1m;
 
     /// <summary>
     /// The failure an ordinary unthreaded beat carries while a thread is live. Named, journaled, and never applied to a
@@ -221,6 +231,11 @@ public static class SceneThread
         // thread (ApplyThread continues a same-kind beat) and makes the commit record a `thread-continue escalation`, so
         // the ladder resumes in the new place instead of the scene cycling the acts the old place admits.
         (Escalation, "content:relocation", "the encounter's own relocation (the slip / the private room)"),
+        // D-443 (2026-12-18): pre-encounter flirts are the approach, not the wife's social thread. Mapping the group
+        // before agenda:attention-seeking matters: the wife beats carry that attention tag for own-pleasure alignment,
+        // and the first tag match wins. A live escalation thread was classifying them Social and excluding them before
+        // the manager saw them.
+        (Escalation, "content:flirt", "the pre-encounter flirt/approach group"),
         (Conceal, "content:concealment", "the cover/concealment family"),
         (Conceal, "agenda:conceal", "wife.conceal, the frame near miss and the brief-disappearance acts"),
         (Watch, "content:watch", "the four watch responses"),
@@ -229,6 +244,9 @@ public static class SceneThread
         (Social, "agenda:attention-seeking", "the wife-reawakening focus acts (being looked at is the social thread)"),
         (Social, "agenda:couple-time", "the couple beats"),
         (Social, "agenda:socialize", "the social beats"),
+        // D-466 (2026-12-19): the post-encounter realization is a SOCIAL beat - the night's ordinary surface closing
+        // around what happened - so it can resolve the conceal thread without being a confession or a confrontation.
+        (Social, "content:realization", "the wife's post-encounter realization"),
         // AWAKENING COMPLETE (2026-11-23): the wife-reawakening acts (she initiates, asks, offers, takes a stranger and
         // directs him) are steps of the same escalation the ladder and the finishes are. Every existing entry that carries
         // this tag (the ladder rungs and the finish family) also carries `ladder` / `finish`, which map to the same kind,
@@ -258,6 +276,12 @@ public static class SceneThread
             // pursuit is the opposite of couple time, so it earns the interruption rather than being locked out by it.
             // D-188 adds exposure: her display is the offer, his pursuit is the acceptance.
             [Escalation] = [Social, Exposure],
+            // D-466 (2026-12-19): the post-encounter realization is the SOCIAL beat that ends the conceal thread -
+            // she takes in that the surface held, and the next approach may begin. It is not a confrontation. The
+            // existing D-188 exposure/social direction stays untouched: a display does not interrupt a social thread;
+            // the next approach's direct/invitation (Escalation) resolves the Social thread, and the display re-enters
+            // as the offer once the regular-life thread is over (or under a live exhibitionism theme).
+            [Social] = [Conceal],
         };
 
     /// <summary>The kind a storylet's TAGS declare. Null for a world beat.</summary>
@@ -324,6 +348,23 @@ public static class SceneThread
         ArgumentNullException.ThrowIfNull(entry);
         return entry.Id.StartsWith("conceal.watcher.", StringComparison.Ordinal)
             || entry.Id.StartsWith("watch.", StringComparison.Ordinal);
+    }
+
+    /// <summary>The generic household watch beat. It is a Watch-kind beat but not the concealed watcher's own lane.</summary>
+    public const string HusbandWatchfulId = "husband.watchful";
+
+    /// <summary>
+    /// D-463 (2026-12-18, session 707bef99 steps 5-6): after the concealed watcher's trail, the pair's act is the next beat
+    /// (D-316). The generic household watch is excluded while the watcher is already concealed and a pair act is eligible;
+    /// it remains available for its pre-trail and other uses.
+    /// </summary>
+    public const string WatchYieldsToActFailure = "watch:yields-to-act";
+
+    /// <summary>True for the generic household watch beat (<c>husband.watchful</c>).</summary>
+    public static bool IsHusbandWatchful(StoryletEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        return string.Equals(entry.Id, HusbandWatchfulId, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -415,12 +456,25 @@ public static class SceneThread
 
         LiveSceneThread? live = null;
         string? endReason = null;
+        // D-477 (session c3bc9d81 step 15, 2026-12-19): conceal.watcher.return writes watcher-returned and the same
+        // step's beat starts a fresh `watch` thread (its own agenda:watchful tag). The D-469 reader ended the OLD watch
+        // on the return fact, then the new start re-opened it, so the D-466 compose was skipped for thread:watch. The
+        // watcher has returned: a watch start at or before the step of a committed watcher-returned fact does not reopen it.
+        var watcherReturnedStep = 0;
         foreach (var fact in facts)
         {
             if (string.Equals(fact.FactTypeId, StartFactType, StringComparison.Ordinal))
             {
+                var startKind = KindOfFact(fact);
+                if (string.Equals(startKind, Watch, StringComparison.Ordinal)
+                    && watcherReturnedStep > 0
+                    && fact.StepIndex <= watcherReturnedStep)
+                {
+                    continue;
+                }
+
                 live = new LiveSceneThread(
-                    KindOfFact(fact),
+                    startKind,
                     SceneOf(fact),
                     Arg(fact, "a"),
                     Arg(fact, "b"),
@@ -447,6 +501,21 @@ public static class SceneThread
                 }
 
                 continue;
+            }
+
+            if (string.Equals(fact.FactTypeId, WatcherReturnedFactType, StringComparison.Ordinal))
+            {
+                if (fact.StepIndex > watcherReturnedStep)
+                {
+                    watcherReturnedStep = fact.StepIndex;
+                }
+
+                if (live is not null
+                    && string.Equals(live.Kind, Watch, StringComparison.Ordinal))
+                {
+                    live = null;
+                    endReason = SceneThreadState.BeatReason;
+                }
             }
 
             if (string.Equals(fact.FactTypeId, "scene-close", StringComparison.Ordinal)

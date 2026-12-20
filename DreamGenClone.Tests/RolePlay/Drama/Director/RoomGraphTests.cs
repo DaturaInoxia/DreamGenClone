@@ -54,6 +54,78 @@ public sealed class RoomGraphTests
         Assert.Null(RoomGraph.ReadFacade(Place() with { CoverZones = null }, "husband", "penetrative"));
     }
 
+    /// <summary>
+    /// D-460 (2026-12-18): the audience is the husband AND any visible other people. A room whose guests have a clear
+    /// line to the only cover cannot hide the act from the room; the husband's blocked line is not enough.
+    /// </summary>
+    [Fact]
+    public void ReadFacadeForAudience_ReturnsNull_WhenAnyAudienceRoleHasAClearLine()
+    {
+        Assert.Null(RoomGraph.ReadFacadeForAudience(Place(), ["husband", "guests"], "warm-up"));
+        Assert.NotNull(RoomGraph.ReadFacade(Place(), "husband", "warm-up"));
+    }
+
+    /// <summary>D-460: the audience reading is the least occluded role's line, not the husband's best line.</summary>
+    [Fact]
+    public void ReadFacadeForAudience_ReturnsTheWorstVisibleRoleReading()
+    {
+        var place = Place() with
+        {
+            Sightlines =
+            [
+                new Sightline("s1", "game-room.card-chair", "game-room.card-table", ["game-room.card-table"], "partial", "the table hides the lap", "seated eye"),
+                new Sightline("s2", "game-room.card-chair", "game-room.couch", ["game-room.couch"], "blocked", "nothing below the couch back", "the couch back faces him"),
+                new Sightline("s3", "game-room.pool-side", "game-room.couch", ["game-room.couch"], "partial", "heads above the couch back; the lap hidden", "side-on"),
+            ],
+        };
+
+        var reading = RoomGraph.ReadFacadeForAudience(place, ["husband", "guests"], "warm-up");
+
+        Assert.NotNull(reading);
+        Assert.Equal("game-room.pool-side", reading!.VantageId);
+        Assert.Equal("partial", reading.State);
+    }
+
+    /// <summary>D-460: a kiss is face-level; a lap-level cover does not hide it.</summary>
+    [Fact]
+    public void ReadFacade_FaceLevelKiss_IsNotHiddenByALapCover()
+    {
+        Assert.Null(RoomGraph.ReadFacade(Place(), "husband", "warm-up-face"));
+        Assert.NotNull(RoomGraph.ReadFacade(Place(), "husband", "warm-up"));
+    }
+
+    /// <summary>D-460: the shared family reader maps kiss/neck to the face-level family and the rest to their own.</summary>
+    [Fact]
+    public void FacadeFamily_ReadsTheRungAndTheFinishFamily()
+    {
+        var kiss = DramaFixtures.MakeStorylet(
+            "act.kiss",
+            tags: ["ladder"],
+            effects: ["fact('intimacy-step', {a: wife, b: other, code: '1c'}, channel: 'Private')"]);
+        var neck = DramaFixtures.MakeStorylet(
+            "act.neck",
+            tags: ["ladder"],
+            effects: ["fact('intimacy-step', {a: wife, b: other, code: '1d'}, channel: 'Private')"]);
+        var hold = DramaFixtures.MakeStorylet(
+            "act.hold",
+            tags: ["ladder"],
+            effects: ["fact('intimacy-step', {a: wife, b: other, code: '1e'}, channel: 'Private')"]);
+        var touch = DramaFixtures.MakeStorylet(
+            "act.touch.clothed",
+            tags: ["ladder"],
+            effects: ["fact('intimacy-step', {a: wife, b: other, code: '1f'}, channel: 'Private')"]);
+        var manual = DramaFixtures.MakeStorylet(
+            "act.manual.her",
+            tags: ["ladder"],
+            effects: ["fact('intimacy-step', {a: wife, b: other, code: '3a'}, channel: 'Private')"]);
+
+        Assert.Equal(RoomGraph.FaceLevelWarmUpFamily, RoomGraph.FacadeFamily(kiss.Payload));
+        Assert.Equal(RoomGraph.FaceLevelWarmUpFamily, RoomGraph.FacadeFamily(neck.Payload));
+        Assert.Equal(RoomGraph.FaceLevelWarmUpFamily, RoomGraph.FacadeFamily(hold.Payload));
+        Assert.Equal(RoomGraph.WarmUpFamily, RoomGraph.FacadeFamily(touch.Payload));
+        Assert.Equal("manual", RoomGraph.FacadeFamily(manual.Payload));
+    }
+
     [Fact]
     public void Describe_NamesTheCoverTheVantageAndTheSightlines()
     {

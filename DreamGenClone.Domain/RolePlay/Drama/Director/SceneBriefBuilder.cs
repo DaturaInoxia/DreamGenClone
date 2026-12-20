@@ -143,11 +143,20 @@ public static class SceneBriefBuilder
             ? pairContext.PairConcealed
             : frame.PairConcealed;
         var coverLift = FrameBands.LiftOf(coverKind);
-        var concealmentBand = frame.ConcealmentReading is { } concealmentReading
+        // D-463: the room-graph cover is the pair's real cover when they have not chosen one. Its band is the room's own
+        // least-occluded line to their vantage (the garden path sees the bench, so Partly), and it is at least as strong
+        // as the pair's dyad concealment reading; it must not be overridden by that low felt reading.
+        var roomCover = frame.ExposureContext is { RoomCover: true };
+        var roomBand = roomCover ? FrameBands.BandOf(coverLift) : (ConcealmentBand?)null;
+        var stateBand = frame.ConcealmentReading is { } concealmentReading
             ? FrameBands.Concealment(concealmentReading)
-            : frame.PairAlone
-                ? ConcealmentBand.Hidden
-                : (pairConcealed ? FrameBands.BandOf(coverLift) : ConcealmentBand.Exposed);
+            : (ConcealmentBand?)null;
+        var concealmentBand = stateBand is { } readBand
+            ? (roomBand is { } coverBand && readBand < coverBand ? coverBand : readBand)
+            : roomBand
+                ?? (frame.PairAlone
+                    ? ConcealmentBand.Hidden
+                    : (pairConcealed ? FrameBands.BandOf(coverLift) : ConcealmentBand.Exposed));
         var limit = FrameBands.Lift(placeLimit, FrameBands.LiftOf(concealmentBand));
         // S3: audibility is the dyad's noise floored by the place's sound (a loud room hides sound) when noise exists;
         // the S2 sound-plus-heat reading is the fallback when the dimension is absent.
@@ -162,10 +171,10 @@ public static class SceneBriefBuilder
         // D-239 (2026-12-08): the room's own facade geometry. When the scene kind is facade and the picked act has a
         // cover zone that hides its contact from a vantage the husband occupies, the pair are not in PLAIN sight: the
         // exposure reading drops from seen to glimpsed. The room describes; it never chooses the beat or refuses one.
-        // A warm-up rung has no finish family but is still a contact act, so it reads as "warm-up" rather than as no act.
+        // D-460 (2026-12-18): the audience is the husband AND any visible other people present, and the family is the
+        // D-242 capacity match (a kiss/neck needs a face-hiding cover, a lap-level cover cannot hide it).
         var facadeFamily = frame.Selected is { } picked
-            ? ActStaging.FamilyOf(picked.Payload)
-              ?? (ActRungs.CodeOf(picked.Payload) is null ? null : "warm-up")
+            ? RoomGraph.FacadeFamily(picked.Payload)
             : null;
         // D-242 (2026-12-08, operator's facade brainstorm): A FINISH IN A FACADE is hidden by the cover of the act it
         // ends, so the finish reads the open act's family (the manual/oral/penetrative act in progress) rather than its
@@ -182,8 +191,14 @@ public static class SceneBriefBuilder
         var contactAct = frame.Selected is { } beat
             && (ActRungs.CodeOf(beat.Payload) is not null
                 || beat.Payload.Tags.Contains("finish", StringComparer.Ordinal));
+        var audienceRoles = new List<string> { DramaRoles.Husband };
+        if (frame.PresentDisplayNames.Count > 0)
+        {
+            audienceRoles.Add("guests");
+        }
+
         var facadeSightline = frame.Situation?.Kind == ActSituationKind.Facade && facadeFamily is not null
-            ? RoomGraph.ReadFacade(place, DramaRoles.Husband, facadeFamily)
+            ? RoomGraph.ReadFacadeForAudience(place, audienceRoles, facadeFamily)
             : null;
         if (facadeSightline is not null && exposure == ExposureBand.Seen)
         {

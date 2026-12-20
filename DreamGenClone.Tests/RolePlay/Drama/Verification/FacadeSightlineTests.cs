@@ -5,10 +5,11 @@ using DreamGenClone.Domain.RolePlay.Drama.Verification;
 namespace DreamGenClone.Tests.RolePlay.Drama.Verification;
 
 /// <summary>
-/// D-239 (2026-12-08): the deterministic facade sightline check. A <c>facade</c> scene claims the husband is present but
-/// the act is hidden from him; a room that records no cover doing that makes the claim false. The check re-reads the
-/// place, so it does not merely trust the brief's copy, and it is silent whenever the engine cannot know (no brief, no
-/// place, a non-facade kind, a room with no graph, no husband vantage).
+/// D-239 (2026-12-08) / D-460 (2026-12-18): the deterministic facade sightline check. A <c>facade</c> scene claims the
+/// husband is present but the act is hidden from him and any visible other people; a room that records no cover doing
+/// that makes the claim false. The check re-reads the place, so it does not merely trust the brief's copy, and it is
+/// silent whenever the engine cannot know (no brief, no place, a non-facade kind, a room with no graph, no husband
+/// vantage).
 /// </summary>
 public sealed class FacadeSightlineTests
 {
@@ -19,7 +20,7 @@ public sealed class FacadeSightlineTests
 
         var violation = Assert.Single(violations, item => item.Class == VerificationClass.Continuity);
         Assert.StartsWith(VerificationKinds.FacadeInPlainSight + ": ", violation.Evidence, StringComparison.Ordinal);
-        Assert.Contains("he would see the act", violation.Evidence, StringComparison.Ordinal);
+        Assert.Contains("the act would be seen", violation.Evidence, StringComparison.Ordinal);
     }
 
     [Fact]

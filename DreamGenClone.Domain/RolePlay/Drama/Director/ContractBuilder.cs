@@ -140,6 +140,23 @@ public sealed record ContractRequest(
     /// </summary>
     bool WatchedEncounter = false,
     /// <summary>
+    /// D-432 (operator, session 8adaf99c, 2026-12-17): true while this is the first encounter the husband has watched
+    /// (no committed WatcherPov in an earlier encounter scene), false on every later watched encounter, null when the
+    /// caller cannot know. It changes the watcher's private reaction, never his sight or the planning.
+    /// </summary>
+    bool? FirstWatchedEncounter = null,
+    /// <summary>
+    /// D-434 (operator, 2026-12-17): true while this is the first encounter with this other man (no lovers-before and
+    /// no prior intimacy with him), false after. It reaches the wife's private as a novelty reaction, not the scene
+    /// contract; the content's <c>fling.first-time</c> remains the first-time beat gate.
+    /// </summary>
+    bool? FirstTimeWithThisMan = null,
+    /// <summary>
+    /// D-434: true while this is the first other-man intimacy in the run, false after any earlier other-man encounter.
+    /// Per encounter; prior-history lovers-before alone does not assert a prior affair.
+    /// </summary>
+    bool? FirstTimeCheating = null,
+    /// <summary>
     /// ARC SLICE 1 (ruling 3C, 2026-12-03): the husband's scene stance (watches / excluded / serves / participates /
     /// told), or null when the caller has no situation. A frame composes only when both this and
     /// <see cref="Knowledge"/> are known. Appended LAST.
@@ -217,9 +234,22 @@ public sealed record ContractRequest(
     /// <summary>
     /// D-413: the open act's staging position, for a finish renderer. Only an inside finish (the ones that remain in
     /// her) inherits it; the contract prints it as a concrete <c>Staged:</c> position and forbids a silent reset. Null
-    /// on every non-finish beat and on a finish with no open act. Appended LAST.
+    /// on every non-finish beat and on a finish with no open act.
     /// </summary>
-    string? OpenActStagingHint = null);
+    string? OpenActStagingHint = null,
+    /// <summary>
+    /// D-437 (§0 rulings 5-6): the beat's speech bands per bound actor, computed once by the caller from the journaled
+    /// <c>speech-mode</c> baselines and committed state. The watcher's hearing clause reads the PAIR's loudest vocal
+    /// band; the scene's SPEECH section reads the same bands (one decision path, two consumers). Null when the beat has
+    /// no speech modes (no open encounter, an act whose sound forbids speech, a pre-D-437 journal) — every clause keeps
+    /// its pre-feature shape. Appended LAST.
+    /// </summary>
+    IReadOnlyDictionary<string, SpeechBeat>? SpeechBands = null,
+    /// <summary>
+    /// D-446: the engine-side response to an advance beat. Its clauses are added to the initiator's and target's
+    /// positions so the writer renders the answer (accept/refuse/compromise/defer) on the page. Null everywhere else.
+    /// </summary>
+    AdvanceResponseDecision? AdvanceResponse = null);
 
 /// <summary>The positions of one step, ordered by the storylet's role order.</summary>
 public sealed record ContractSet(
@@ -770,6 +800,24 @@ public static class ContractBuilder
                 }
             }
 
+            // D-446: the engine answered the advance from the target's state. The writer renders that answer (not the
+            // old check template): accept, refuse, compromise or defer is stated on the page for both pair positions.
+            if (!isDisplayWitnessPosition
+                && request.AdvanceResponse is { } advanceResponse
+                && (string.Equals(agentId, advanceResponse.InitiatorAgentId, StringComparison.Ordinal)
+                    || string.Equals(agentId, advanceResponse.TargetAgentId, StringComparison.Ordinal)))
+            {
+                foreach (var clause in advanceResponse.MustInclude)
+                {
+                    AddDistinct(mustInclude, clause);
+                }
+
+                foreach (var clause in advanceResponse.MustNot)
+                {
+                    AddDistinct(mustNot, clause);
+                }
+            }
+
             // D-142 spec v2 Â§3: THE ONE-ACT CONTRADICTION, RESOLVED. While an act is open, an act beat would carry both the
             // act's own "one act per beat" sentence and the continuity instruction â€” two clauses that cannot both be
             // obeyed, which is exactly how "Dean touches her breasts while Becky is still giving him a handjob" reached the
@@ -801,7 +849,11 @@ public static class ContractBuilder
             {
                 if (!IsHusbandPosition(request, agentId))
                 {
-                    AddDistinct(mustInclude, OpenActAroundClause(openAround));
+                    AddDistinct(
+                        mustInclude,
+                        request.Finish is not null
+                            ? OpenActFinishClause(openAround)
+                            : OpenActAroundClause(openAround));
                 }
             }
 
@@ -1160,6 +1212,37 @@ public static class ContractBuilder
                 && request.FinishMemory is { } wifeFinish)
             {
                 AddDistinct(privateDirectives, WifeReturnResidueClause(wifeFinish));
+            }
+
+            if (watcherPosition && request.FirstWatchedEncounter is { } firstWatch)
+            {
+                AddDistinct(
+                    privateDirectives,
+                    firstWatch ? FirstWatcherReactionClause : RepeatWatcherReactionClause);
+            }
+
+            if (string.Equals(role.Name, DramaRoles.Wife, StringComparison.Ordinal))
+            {
+                if (request.FirstTimeWithThisMan is { } firstWith)
+                {
+                    AddDistinct(
+                        privateDirectives,
+                        firstWith ? WifeFirstTimeWithThisManClause : WifeRepeatWithThisManClause);
+                }
+
+                if (request.FirstTimeCheating is { } firstCheating)
+                {
+                    AddDistinct(
+                        privateDirectives,
+                        firstCheating ? WifeFirstCheatingClause : WifeRepeatCheatingClause);
+                }
+
+                if (IsClothedTouchOfHim(request.Storylet)
+                    && request.Bindings.TryGetValue(DramaRoles.Other, out var otherId)
+                    && WifeClothedTouchEndowmentClause(request, otherId) is { } endowmentClause)
+                {
+                    AddDistinct(privateDirectives, endowmentClause);
+                }
             }
 
             var isReturnPrivate = privateDirectives.Count > 0 && IsReturnBeat(request.Storylet);
@@ -2059,6 +2142,9 @@ public static class ContractBuilder
         "Creampie" => "deep inside her",
         "In Ass" => "deep inside her arse",
         "On Face" => "across her face",
+        // D-465: the manual hand/ground landings.
+        "On Hand" => "on her hand",
+        "On Ground" => "on the ground",
         _ => where,
     };
 
@@ -2425,6 +2511,53 @@ public static class ContractBuilder
         + "in his own words, from where he stands.";
 
     /// <summary>
+    /// D-429 (session 8adaf99c step 11, 2026-12-17): a finish beat's watcher cover began at the emission and omitted
+    /// the orgasm and the request that led to it. The finish beat's whole arc is the sight; name it from its opening.
+    /// </summary>
+    public const string WatcherFinishCoverClause =
+        "This is a finish beat: cover the whole beat from its opening, not only the final emission. His sight and hearing "
+        + "get the orgasm and the words that ask for the finish before the finish itself, then the finish; begin the "
+        + "cover there.";
+
+    /// <summary>
+    /// D-436 (session dc4505d7 step 12, 2026-12-17): a finish-resolve beat has its own residue action (the facial feed,
+    /// the clean-up), not only the finish behind it. The watcher covers that action, not just the afterglow.
+    /// </summary>
+    public const string WatcherResidueCoverClause =
+        WatcherResiduePrefix + ": the beat's own action is the residue, not only the waiting or the afterglow. "
+        + "Cover that residue action as it happens in his sightline and hearing. Where the residue is the facial feed, "
+        + "name his cum-wet cock at her mouth, her mouth closing on it, her tongue cleaning the rest of his cum off "
+        + "him, and her swallowing. Name the cum, where it was, and how she takes it, in his sightline's terms; write "
+        + "the cum explicitly - never 'it', 'the wet' or 'the mess'. Start the cover there.";
+
+    /// <summary>D-464: the shared marker for a finish-residue watcher clause; the verifier checks the watcher's cum naming.</summary>
+    public const string WatcherResiduePrefix = "This is a finish-residue beat";
+
+    /// <summary>
+    /// D-464 (2026-12-18, session 707bef99 step 11, operator: "Kens concealed needs to say what he is seeing not talk all
+    /// around it, she is wiping cum of her face and putting in her mouth"): the watcher's finish-residue clause follows the
+    /// selected residue action. The facial feed keeps its own clause; every other residue beat names its actual action
+    /// (the facial eat: cheek, lip, under-eye, chin, fingers, taste, swallow) and the cum explicitly. The hard-coded
+    /// facial-feed wording is never used for another residue.
+    /// </summary>
+    public static string WatcherResidueCoverClauseFor(StoryletEntry storylet)
+    {
+        ArgumentNullException.ThrowIfNull(storylet);
+
+        if (string.Equals(storylet.Id, "finishresolve.facial.feed", StringComparison.Ordinal))
+        {
+            return WatcherResidueCoverClause;
+        }
+
+        var residue = storylet.Payload.Contract.MustInclude.FirstOrDefault(clause => !string.IsNullOrWhiteSpace(clause))
+            ?? "the residue action";
+        return WatcherResiduePrefix + ": the beat's own action is the residue, not only the waiting or the afterglow. "
+            + $"Cover that residue action as it happens in his sightline and hearing. The residue action is: {residue} "
+            + "Name the cum, where it was, and how she takes it, in his sightline's terms; write the cum explicitly - "
+            + "never 'it', 'the wet' or 'the mess'. Start the cover there.";
+    }
+
+    /// <summary>
     /// D-406 (2026-12-16, operator session bb709d9d step 9): the watcher's cover is his view of THIS act. When the act's
     /// authored sound says neither of them says anything, the watcher's contract must not list mouths or words: the
     /// speech clause made the writer invent a speech exchange the scene explicitly disclaims, and the Perception
@@ -2445,6 +2578,15 @@ public static class ContractBuilder
         + "what he can and cannot make out.";
 
     /// <summary>
+    /// D-437 (§0 ruling 6): the quiet counterpart. When the pair's loudest voice is V0-V1 the words do not carry: he
+    /// gets breath, pitch and the shape of a voice, never the words themselves. Chosen by the same band the scene's
+    /// audibility line is composed from, so the cover and the scene cannot disagree.
+    /// </summary>
+    public const string WatcherPovMuffledSpeechClause =
+        "What she says reaches him as breath and sound more than words: the shape of a voice, the pitch of a moan, a word "
+        + "or two at most - the words themselves do not carry to him.";
+
+    /// <summary>
     /// D-406: the no-speech counterpart to <see cref="WatcherPovSpeechClause"/>. The beat's own sound is
     /// "neither of them says anything"; the watcher cannot hear what was never said.
     /// </summary>
@@ -2457,13 +2599,98 @@ public static class ContractBuilder
     /// staying hidden (the angle, the dark, the stillness) as his body and mind, not the room's.
     /// </summary>
     public const string WatcherPovLandingClause =
-        "The private is how it lands with him, in his first-person voice (I/me/my) - arousal, jealousy, shame, the thought "
-        + "he cannot put down, and the cost of staying hidden: the angle, the dark, the stillness, the breath he does not "
-        + "take. It is his body and his mind, not the room's.";
+        "The private is how it lands with him, in his first-person voice (I/me/my) - his reaction to what he just watched, "
+        + "coming from his own character and composition rather than a report of the acts: arousal, jealousy, shame, "
+        + "disbelief, pride, compersion ('good for her'), anger, whatever this man actually makes of it, and the thought "
+        + "he cannot put down. It keeps the cost of staying hidden - the angle, the dark, the stillness, the breath he "
+        + "does not take. It is his body and his mind, not the room's.";
+
+    /// <summary>
+    /// D-432 (operator, session 8adaf99c, 2026-12-17): the first time he has watched his wife with another man is a
+    /// different experience from a later watch. The reaction is still private; this marks novelty, not a prescribed
+    /// emotion.
+    /// </summary>
+    public const string FirstWatcherReactionClause =
+        "This is the first time he has watched his wife with another man. His private is not a report and not the "
+        + "practiced reaction of a man who has seen it before: it carries the first-time shock - disbelief, the attempt "
+        + "to fit what he is seeing against the woman he knows, first jealousy, anger, grief, arousal or compersion as "
+        + "this character actually feels them. He has no rehearsed response yet; let it come from his character and "
+        + "composition.";
+
+    /// <summary>D-432: a later watched encounter is recognition and familiarity, not first-time shock.</summary>
+    public const string RepeatWatcherReactionClause =
+        "He has watched his wife with another man before. This is not a first discovery, and his private should not "
+        + "repeat first-time shock: it carries recognition, familiarity and whatever stance or appetite he has built - "
+        + "jealousy, compersion, shame, arousal, anticipation, whatever this man makes of it.";
 
     /// <summary>The pair never perceive him in this beat.</summary>
     public const string WatcherPovUnseenClause =
         "the pair seeing or hearing him in this beat: he is hidden, and nothing in the room gives him away";
+
+    /// <summary>
+    /// D-434 (operator, 2026-12-17): her private must know whether this is her first time with this man. Same
+    /// first/repeat structure as D-432, from her character rather than a prescribed emotion.
+    /// </summary>
+    public const string WifeFirstTimeWithThisManClause =
+        "This is the first time with this man. Her private carries the newness of him - what she does not yet know about "
+        + "his body, what she is learning about her own response to him, the unfamiliarity in her hands and her breath. "
+        + "Let it come from her character and composition; she is discovering him.";
+
+    /// <summary>D-434: a later encounter with the same man carries recognition, not first-time discovery.</summary>
+    public const string WifeRepeatWithThisManClause =
+        "She has been with this man before. Her private carries recognition and ease - the body she knows, the rhythm "
+        + "she remembers, whatever she has learned he likes, and what he has become to her.";
+
+    /// <summary>D-434: the first time she crosses the line with any other man is its own first-time reaction.</summary>
+    public const string WifeFirstCheatingClause =
+        "This is the first time she has cheated on her husband with another man. Her private carries the first-time "
+        + "weight of it: disbelief, guilt, thrill, fear, whichever of these she actually feels, and the thought she "
+        + "cannot put down. Let it come from her character and composition; she is finding her way through it as she goes.";
+
+    /// <summary>D-434: she has cheated before; this is not her first crossing.</summary>
+    public const string WifeRepeatCheatingClause =
+        "She has cheated before. Her private carries recognition and experience - she knows what she is doing and what "
+        + "it costs, and she has whatever stance or appetite she has built around it.";
+
+    /// <summary>
+    /// D-475 (operator, session c3bc9d81 step 4, 2026-12-19): when her palm is on the front of his trousers, the wife can
+    /// feel the shape and size of him through the cloth. This private directive carries the target actor's OWN endowment
+    /// levels (the same authored bands BODIES uses), not a generic guess, and turns her thought to seeing it and touching
+    /// it out of the cloth. It is the tactile exception to D-172's body gate: only his endowment is given here; the rest
+    /// of his body remains gated by sight. The act content carries the same reaction as a scene must-include.
+    /// </summary>
+    private static string? WifeClothedTouchEndowmentClause(ContractRequest request, string otherId)
+    {
+        if (request.Agents is null || !request.Agents.TryGetValue(otherId, out var other))
+        {
+            return null;
+        }
+
+        var length = EndowmentWord(other, "sex.endowmentLength");
+        var girth = EndowmentWord(other, "sex.endowmentGirth");
+        var felt = (length, girth) switch
+        {
+            ({ } l, { } g) => $" - {l.ToLowerInvariant()} length, {g.ToLowerInvariant()} girth",
+            ({ } l, null) => $" - {l.ToLowerInvariant()} length",
+            (null, { } g) => $" - {g.ToLowerInvariant()} girth",
+            _ => string.Empty,
+        };
+
+        return "Her palm is on the front of his trousers in this beat: she can feel the shape of him through the cloth"
+            + felt
+            + ". Her private thinks about what she has found there - the size and weight of him - and wants to see it "
+            + "bare and touch it out of the cloth; it does not say she has not learned his shape, because she has felt "
+            + "it. Whatever is still new about him is in the rest of him.";
+    }
+
+    private static string? EndowmentWord(AgentRuntime other, string dimension)
+        => other.Dims.TryGetValue(dimension, out var value)
+            ? CharacterBodyProjection.BandWord(dimension, value)
+            : null;
+
+    private static bool IsClothedTouchOfHim(StoryletEntry storylet)
+        => string.Equals(storylet.Id, "act.touch.clothed", StringComparison.Ordinal)
+            || storylet.Id.StartsWith("act.touch.clothed.", StringComparison.Ordinal);
 
     /// <summary>He is a watcher, not a participant: no touch, no speech, no part in the act.</summary>
     public const string WatcherPovNoPartInItClause =
@@ -2514,8 +2741,29 @@ public static class ContractBuilder
         }
 
         mustInclude.Add(WatcherCurrentStagingClause);
-        mustInclude.Add(silent ? WatcherPovNoSpeechClause : WatcherPovSpeechClause);
+        if (request.Finish is not null)
+        {
+            mustInclude.Add(WatcherFinishCoverClause);
+        }
+        else if (request.Storylet.Payload.Tags.Contains(StoryletSelector.FinishResolveTag, StringComparer.Ordinal))
+        {
+            mustInclude.Add(WatcherResidueCoverClauseFor(request.Storylet));
+        }
+
+        mustInclude.Add(silent
+            ? WatcherPovNoSpeechClause
+            : PairVocalBand(request) is { } pairBand && pairBand <= 1
+                ? WatcherPovMuffledSpeechClause
+                : WatcherPovSpeechClause);
         mustInclude.Add(WatcherPovLandingClause);
+        if (request.FirstWatchedEncounter is true)
+        {
+            mustInclude.Add(FirstWatcherReactionClause);
+        }
+        else if (request.FirstWatchedEncounter is false)
+        {
+            mustInclude.Add(RepeatWatcherReactionClause);
+        }
 
         var contract = new BeatContract(
             watcherId,
@@ -2535,11 +2783,26 @@ public static class ContractBuilder
     }
 
     /// <summary>
+    /// D-437 (§0 ruling 6): the pair's loudest vocal band this beat, from the caller's speech bands. Null when the beat
+    /// carries no bands (no open encounter, an act whose sound forbids speech, a pre-D-437 journal) — the watcher's
+    /// hearing clause then keeps its pre-feature shape.
+    /// </summary>
+    private static int? PairVocalBand(ContractRequest request)
+    {
+        if (request.SpeechBands is not { Count: > 0 } bands)
+        {
+            return null;
+        }
+
+        return bands.Values.Max(beat => beat.Vocal);
+    }
+
+    /// <summary>
     /// D-406 (2026-12-16, session bb709d9d step 9): an act whose authored sound explicitly says neither of them says
     /// anything supplies no speech for the watcher to hear. The "what she says" clause must not be appended to his
     /// contract: it contradicts the scene and invites the knowledgeOutsideView repair loop.
     /// </summary>
-    private static bool ActForbidsSpeech(Storylet storylet)
+    public static bool ActForbidsSpeech(Storylet storylet)
     {
         var sound = storylet.Mechanics?.Sound;
         if (string.IsNullOrWhiteSpace(sound))
@@ -2554,7 +2817,7 @@ public static class ContractBuilder
             || sound.Contains("says nothing", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static string? RegisterKindOf(Storylet storylet)
+    public static string? RegisterKindOf(Storylet storylet)
     {        foreach (var effect in storylet.Effects)
         {
             var match = Regex.Match(effect, "fact\\('act-register'[^)]*kind:\\s*'([a-z]+)'", RegexOptions.CultureInvariant);
@@ -3131,6 +3394,20 @@ public static class ContractBuilder
     public static string OpenActAroundClause(OpenAct open)
         => OpenActAroundPrefix + open.What + ". This beat happens around it - the pair are still in that, the "
             + "moment has not moved on, and the page does not reset them to before or after it.";
+
+    /// <summary>
+    /// D-453 (2026-12-18, session 123e86c7 step 12): the finish's own open-act clause. A finish whose landing is not
+    /// inside (a Facial) must withdraw to it - the hand the finish mechanics already name - while the open act remains
+    /// the act the finish belongs to. The withdrawal is the finish's staging, not a new act and not a reset: the finish
+    /// still ends the encounter.
+    /// </summary>
+    public const string FinishWithdrawalClause =
+        "This is the encounter's finish: the open act above is the act the finish belongs to. Where the ending's landing "
+        + "is not inside (a Facial), he withdraws to it by the same hand the mechanics name - that withdrawal is the "
+        + "finish's staging, not a new act, and it does not reset the encounter to before or after the open act.";
+
+    public static string OpenActFinishClause(OpenAct open)
+        => OpenActAroundClause(open) + " " + FinishWithdrawalClause;
     public static string ContinuityClause(OpenAct open, ContractRequest request, bool escalated = false)
     {
         ArgumentNullException.ThrowIfNull(open);

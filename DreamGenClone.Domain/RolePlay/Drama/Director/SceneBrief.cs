@@ -230,10 +230,12 @@ public sealed record SceneBrief(
     /// </summary>
     IReadOnlyList<string>? PlaceSurfaces = null,
     /// <summary>
-    /// D-239 (2026-12-08): the room's facade reading for this beat, when the scene kind is <c>facade</c> and the picked
-    /// act has a cover zone that hides its contact from a vantage the husband occupies. It names the vantage, the zone,
-    /// the sightline state and what the viewer sees; the brief prints it and the verifier reads it. Null means the room
-    /// offers no such spot (or the place authors no room graph) - never a guessed vantage.
+    /// D-239 (2026-12-08) / D-460 (2026-12-18): the room's facade reading for this beat, when the scene kind is
+    /// <c>facade</c> and the picked act has a cover zone that hides its contact from the visible audience. The audience
+    /// is the husband and any visible other people present; the reading is the least occluded role's line (a partial
+    /// guest line beats a blocked husband line). It names the vantage, the zone, the sightline state and what the viewer
+    /// sees; the brief prints it and the verifier reads it. Null means the room offers no such spot (or the place authors
+    /// no room graph) - never a guessed vantage.
     /// </summary>
     RoomSightline? FacadeSightline = null,
     /// <summary>

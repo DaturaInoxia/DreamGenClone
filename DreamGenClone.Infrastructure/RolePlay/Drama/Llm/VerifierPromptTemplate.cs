@@ -61,13 +61,23 @@ public static class VerifierPromptTemplate
           * The evidence for a missed contract CLAUSE must name the clause: write
             "missed clause: <the exact must-include clause> - the prose instead: <short quote>". Never report only a
             quote from the prose: the operator cannot tell which requirement was missed from a quote alone.
-          * REWIND: when the contract has a must-include clause beginning "Continue:", read the previous page in
-            "previousPage". The SCENE opens in the moment that page left - its action, its position and its state - and
-            moves from there. If the SCENE restarts at an earlier moment, or its opening repeats or paraphrases the
-            previous page's opening, report the missed "Continue:" clause as mustIncludeMissing, with the clause and the
-            new opening in the evidence. Include the literal prefix "Continue:" in the evidence so the parser classes it
-            as Continuity. A change of position or of clothes is a transition shown before the new act; it is not
-            permission to return to an earlier moment.
+          * REWIND: apply this ONLY when the contract's must-include list literally contains a clause beginning
+            "Continue:" (the encounter-continuation clause). Never invent a "Continue:" clause and never put the
+            "Continue:" prefix in the evidence for a contract that does not contain one: the contract's general clause
+            "The page starts from the moment the last one ended" is a normal contract clause (a missed one is written
+            as "missed clause: <the exact clause>", class Commitment), not a rewind. A clause such as "The page starts at
+            the previous page's final moment" is the same kind of general clause, not a Continue: rewind: a missed one
+            is class Commitment, never Continuity, even if the prose opens by repeating the previous page's closing. When the clause exists, read the
+            previous page in "previousPage": the SCENE opens in the moment that page left - its action, its position
+            and its state - and moves from there. A restart is the same moment replayed - the same character re-enacting
+            the previous page's action, or the scene's opening repeating or paraphrasing the previous page's opening.
+            A new character's action at the same place after the previous page's end - following through the same door
+            or path, the last of a sound or movement the previous page began, the next beat's own action inside the
+            situation already in motion - is a continuation, not a restart. Report the missed "Continue:" clause as
+            mustIncludeMissing only for a real restart; quote the clause and the new opening. Include the literal
+            prefix "Continue:" in the evidence (only for that real clause) so the parser classes it as Continuity. A
+            change of position or of clothes is a transition shown before the new act; it is not permission to return
+            to an earlier moment.
           * WATCHER COVER: a position whose contract carries the must-include beginning "This is what he sees and hears"
             (the concealed watcher's sight clause; its covertActionIds contains "watch") is the one position judged for
             mustIncludeMissing on its covert. Judge that position's covert text: it must be in the watcher's first-person
@@ -120,10 +130,11 @@ public static class VerifierPromptTemplate
             A bare removal — undressing further, no different garment — remains not a regression by itself (above).
           * A removal that is explicitly reversed before the beat ends - the dress taken off and pulled back on in the
             same scene (a getting-ready scene) - leaves the END state as recorded: CONSISTENT, never report it.
-          * Moving a garment aside, opening it, pushing it up or down, or pulling it aside is an ADJUSTMENT, never a
-            removal. It is consistent with a Worn or Adjusted record (the extractor records the adjustment) and must not
-            be reported as a regression. Do not put a "this is consistent" note in the violations array: an empty array
-            is the correct answer for a consistent scene.
+          * Moving a garment aside, opening it, pushing it up or down, pulling it aside, or a worn garment falling back
+            into place after being lifted or pulled aside is an ADJUSTMENT, never a removal. It is consistent with a
+            Worn or Adjusted record (the extractor records the adjustment) and must not be reported as a regression. Do
+            not put a "this is consistent" note in the violations array: an empty array is the correct answer for a
+            consistent scene.
         - format: the render's CHANNELS are not in the configured format - missing/multiple public, unknown/unclosed
           tags, text outside the tags, or a covert segment without an id (class = Format). This is a channel-structure
           verdict only. The deterministic parser has already accepted the channels before this prompt is called, so do

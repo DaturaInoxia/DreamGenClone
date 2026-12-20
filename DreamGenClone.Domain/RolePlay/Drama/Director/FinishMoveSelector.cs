@@ -25,7 +25,13 @@ public sealed record FinishMove(
     bool Submission,
     string Control,
     string? AliasOf,
-    string? Facial);
+    string? Facial,
+    // D-465: content-authored "this is an intense landing" marker (the facial entries and Pearl Necklace in
+    // finish-locations). The finish-selection policy (FinishSelectionPolicy) reads this for the wife-heat gate; the
+    // marker is content, so the gate can be removed or retuned without touching the engine's act choice.
+    bool Intense = false,
+    // The authored move description (the prose before the "| Acts:" fields), for the finish-move chooser's menu.
+    string Description = "");
 
 /// <summary>
 /// THE ENDING, AS THE ENGINE STAGES IT (2026-11-30): the chosen move plus the four registers the fact records. The beat's
@@ -82,6 +88,12 @@ public sealed record FinishMoveRequest(
 /// explicitness the state admits still leads the odds, but it does not decide alone (see <see cref="Select"/>);</item>
 /// <item>her state sets the outcome register (Enthusiastic → CumDodging), his sets <c>control</c>.</item>
 /// </list>
+/// <para>
+/// <b>D-465 (2026-12-18):</b> the finish path no longer uses the D-219 draw. <see cref="Permitted"/> is the draw-free
+/// menu, <see cref="FinishSelectionPolicy"/> heat-gates it from the wife's context, and the finish-move chooser picks one
+/// key. <see cref="Select"/>/<see cref="TrySelect"/> remain legacy/reference for the historic selector tests only; the
+/// finish beat calls neither.
+/// </para>
 /// </summary>
 public static class FinishMoveSelector
 {
@@ -123,10 +135,11 @@ public static class FinishMoveSelector
     }
 
     /// <summary>
-    /// The readings the selector needs, assembled from the step's cast and the act in progress. Both callers (the selector's
-    /// eligibility gate and the orchestrator's commit) use THIS method, so the move that made the beat eligible is the move
-    /// the fact records. Returns null when the cast has no wife/other pair. A missing dimension is a config error, never a
-    /// zero: a gate read from a default would silently change who may finish.
+    /// The readings the menu needs, assembled from the step's cast and the act in progress. The selector's eligibility
+    /// gate and the orchestrator's finish chooser both use this request; the policy heat-gates it and the chooser picks
+    /// from it, and the recorded choice is validated against that same menu. Returns null when the cast has no wife/other
+    /// pair. A missing dimension is a config error, never a zero: a gate read from a default would silently change who may
+    /// finish.
     /// </summary>
     public static FinishMoveRequest? ForState(
         IReadOnlyList<AgentRuntime> agents,
@@ -158,7 +171,7 @@ public static class FinishMoveSelector
 
         return new FinishMoveRequest(
             moves,
-            ActFamilyOf(openActCode) ?? string.Empty,
+            FinishFamilyOf(openActCode),
             Dim(wife, "affect.arousal"),
             Dim(wife, "affect.thrill"),
             Dim(wife, "disposition.selfRegard"),
@@ -168,6 +181,17 @@ public static class FinishMoveSelector
             wife.Limits,
             draw);
     }
+
+    /// <summary>
+    /// D-465: the menu request for the finish policy/chooser. No draw is supplied; the legacy <c>Draw</c> field is only
+    /// read by <see cref="Select"/> and is not a chooser for the finish beat. The finish chooser uses the permitted menu
+    /// and the wife-heat gate, never this value.
+    /// </summary>
+    public static FinishMoveRequest? ForState(
+        IReadOnlyList<AgentRuntime> agents,
+        string? openActCode,
+        IReadOnlyList<FinishMove> moves)
+        => ForState(agents, openActCode, moves, draw: 0.0);
 
     /// <summary>A required dimension, read loudly. <c>DRAMA-CFG-005</c> when the cast lacks it.</summary>
     private static decimal Dim(AgentRuntime agent, string name)
@@ -201,9 +225,13 @@ public static class FinishMoveSelector
         }
     }
 
-    public static FinishChoice Select(FinishMoveRequest request)
-    {        ArgumentNullException.ThrowIfNull(request);
-
+    /// <summary>
+    /// The permitted menu after the act-family, requirement, limit and dominance-fill gate — WITHOUT a draw. This is the
+    /// set the D-465 finish policy heat-gates and the finish-move chooser chooses from; it never chooses a landing itself.
+    /// </summary>
+    public static IReadOnlyList<FinishMove> Permitted(FinishMoveRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
         var permitted = new List<FinishMove>();
         foreach (var move in request.Moves)
         {
@@ -237,6 +265,18 @@ public static class FinishMoveSelector
             permitted.Add(move);
         }
 
+        return permitted;
+    }
+
+    /// <summary>
+    /// D-219 LEGACY REFERENCE DRAW. The finish beat no longer calls this (D-465): the finish move is chosen from the
+    /// permitted menu by the model/agent finish chooser and validated by the finish policy. This method remains for the
+    /// old selector tests and callers that still exercise the historical tier-weighted draw; it is not a fallback.
+    /// </summary>
+    public static FinishChoice Select(FinishMoveRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var permitted = Permitted(request);
         if (permitted.Count == 0)
         {
             throw new DramaConfigurationException(
@@ -277,6 +317,29 @@ public static class FinishMoveSelector
             }
         }
 
+        return BuildChoice(request, chosen);
+    }
+
+    /// <summary>
+    /// D-465: build the recorded choice for a chosen permitted move. Validates the move is in the permitted menu (act,
+    /// requirements, limits, dominance); the finish policy's heat gate and the model chooser's key validation happen at
+    /// the caller. The finish beat uses this, never <see cref="Select"/>.
+    /// </summary>
+    public static FinishChoice ChoiceFor(FinishMoveRequest request, FinishMove chosen)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(chosen);
+        var permitted = Permitted(request);
+        var authoritative = permitted.FirstOrDefault(move => string.Equals(move.Key, chosen.Key, StringComparison.Ordinal))
+            ?? throw new DramaConfigurationException(
+                "DRAMA-CFG-004",
+                $"The chosen finish move '{chosen.Key}' is not permitted after a '{request.ActFamily}' act in this state. "
+                + "The finish chooser may only return a key from the permitted menu.");
+        return BuildChoice(request, authoritative);
+    }
+
+    private static FinishChoice BuildChoice(FinishMoveRequest request, FinishMove chosen)
+    {
         // D-222 (operator, 2026-12-07: "the man can be dominant or not" / "Asks and she gives it, vs Commands and she does
         // it" / "the wife can ask for it"). Three willingnesses decide the page, not the offer:
         //   SHE ASKS  - her state is at the begging level ("She begs him not to stop … desire overrides all restraint"),
@@ -300,7 +363,7 @@ public static class FinishMoveSelector
             // D-288 (2026-12-09): "In Mouth No Swallow" CONTAINS the word "Swallow"; a substring test recorded
             // `swallow: yes` on the very landing that says she did NOT swallow (session a3290526 step 11: place
             // "In Mouth No Swallow" + swallow "yes"). Only the swallow landing swallows.
-            chosen.Requires.Contains("swallow", StringComparison.Ordinal)
+            chosen.Requires.Contains("swallow", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(chosen.Key, "In Mouth Swallow", StringComparison.Ordinal),
             taken);
     }
@@ -310,6 +373,9 @@ public static class FinishMoveSelector
     /// retired ladder called it "grinding naked", the act on it is <c>act.grind.her</c>, and the finish moves for the
     /// grinding family are the ones that can end it. Classifying it as manual was the bug that let a fingering act live
     /// under a grind's name and duplicate <c>act.manual.her</c>.
+    /// D-457 (2026-12-18): the CLOTHED grind 1g keeps this family for its staging/exposure, but it is not a finishing
+    /// act - <see cref="FinishFamilyOf"/> returns empty for it and <see cref="CodesOfFamily"/> leaves it out of
+    /// "grinding", so no finish follows 1g; the bare grinding codes 2e/4c remain finishable.
     /// </summary>
     public static string? ActFamilyOf(string? code) => code switch
     {
@@ -322,10 +388,20 @@ public static class FinishMoveSelector
         _ => null,
     };
 
-    /// <summary>The rungs a move of this family follows: the inverse of <see cref="ActFamilyOf"/>.</summary>
+    /// <summary>
+    /// The family a FINISH may follow for this open-act code. D-457 (operator, 2026-12-18): the clothed grind (1g,
+    /// act.grind.through-cloth) is staged as grinding but is not a finishing act, so it gets no finish family; every
+    /// other code uses <see cref="ActFamilyOf"/>. The bare grinding codes 2e/4c stay finishable.
+    /// </summary>
+    public static string FinishFamilyOf(string? code)
+        => string.Equals(code, "1g", StringComparison.Ordinal)
+            ? string.Empty
+            : ActFamilyOf(code) ?? string.Empty;
+
+    /// <summary>The rungs a move of this family follows: the inverse of <see cref="FinishFamilyOf"/> (D-457 excludes 1g).</summary>
     public static IReadOnlyList<string> CodesOfFamily(string family) => family switch
     {
-        "grinding" => ["1g", "2e", "4c"],
+        "grinding" => ["2e", "4c"],
         "manual" => ["3a", "3b", "3c"],
         "oral" => ["5a", "5b", "6a"],
         "penetrative" => ["6b", "7a", "7b", "8a", "8b", "8c", "8d", "8e", "8f", "8g"],
@@ -439,6 +515,8 @@ public static class FinishVocabulary
         var control = "him";
         string? aliasOf = null;
         string? facial = null;
+        var intense = false;
+        var description = entry.Description.Split('|', 2, StringSplitOptions.TrimEntries)[0];
 
         foreach (var field in entry.Description.Split('|', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
         {
@@ -472,6 +550,16 @@ public static class FinishVocabulary
                     var paren = value.IndexOf(" (", StringComparison.Ordinal);
                     aliasOf = paren > 0 ? value[..paren].Trim() : value;
                     break;
+                case "Intense":
+                    intense = value switch
+                    {
+                        "yes" => true,
+                        "no" => false,
+                        _ => throw new DramaConfigurationException(
+                            "DRAMA-CFG-004",
+                            $"Kind='Vocabulary', EntryId='{listId}', entry '{entry.Key}': 'Intense:' must be yes or no."),
+                    };
+                    break;
             }
 
             var face = Regex.Match(value, @"face:\s*'([^']+)'");
@@ -496,6 +584,6 @@ public static class FinishVocabulary
                 $"Kind='Vocabulary', EntryId='{listId}', entry '{entry.Key}': no 'Tier:' field.");
         }
 
-        return new FinishMove(listId, entry.Key, acts, requires, tier, submission, control, aliasOf, facial);
+        return new FinishMove(listId, entry.Key, acts, requires, tier, submission, control, aliasOf, facial, intense, description);
     }
 }

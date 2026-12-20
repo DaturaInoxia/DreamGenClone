@@ -68,6 +68,29 @@ public sealed class AgentDirectorTests
     }
 
     [Fact]
+    public void APlanRoute_ProposedByARoundActedAgent_PlaysOnTheCompleteRoundReset()
+    {
+        var turn = AgentDirector.Decide(
+            new AgentTurnInput(
+                [Entry("brief.slip-away")],
+                [Candidate("brief.slip-away", ("wife", Wife), ("other", Other))],
+                [
+                    Agent(Wife, "wife", ("affect.arousal", 40m), ("need.climax", 30m)),
+                    Agent(Other, "other", ("drive.pursuit", 70m)),
+                    Agent(Husband, "husband", ("disposition.attentiveness", 50m)),
+                ],
+                PlaceUndressLimit: "full",
+                CoLocatedAgentIds: [Wife, Other],
+                Intent: Intent([EncounterManager.Privacy]),
+                Phase: EncounterPhase.None),
+            new HashSet<string>([Wife], StringComparer.Ordinal));
+
+        Assert.NotNull(turn.Proposal);
+        Assert.Equal("brief.slip-away", turn.Proposal!.Candidate.Entry.Id);
+        Assert.Equal(Wife, turn.Proposal.AgentId);
+    }
+
+    [Fact]
     public void AnAgentWhoAlreadyActed_DoesNotPlayAgainThisRound()
     {
         var input = new AgentTurnInput(
@@ -279,9 +302,9 @@ public sealed class AgentDirectorTests
     public void AServingAct_OutranksTheOtherMansPursuit_WhenBothAreEligible()
     {
         var turn = AgentDirector.Decide(new AgentTurnInput(
-            [Entry("act.gaze"), Entry("om.pursue")],
+            [Entry("act.kiss"), Entry("om.pursue")],
             [
-                Candidate("act.gaze", ("wife", Wife), ("other", Other)),
+                Candidate("act.kiss", ("wife", Wife), ("other", Other)),
                 Candidate("om.pursue", ("other", Other), ("wife", Wife)),
             ],
             [
@@ -294,7 +317,7 @@ public sealed class AgentDirectorTests
             Intent([EncounterManager.Privacy]),
             Phase: EncounterPhase.None));
 
-        Assert.Equal("act.gaze", turn.Proposal?.Candidate.Entry.Id);
+        Assert.Equal("act.kiss", turn.Proposal?.Candidate.Entry.Id);
 
         // The pursuit is still a legal proposal and the fallback; only outranked.
         Assert.Contains(turn.Proposals, proposal => proposal.Candidate.Entry.Id == "om.pursue");
@@ -387,6 +410,40 @@ public sealed class AgentDirectorTests
 
         Assert.NotNull(turn.Proposal);
         Assert.Equal("display.kneel", turn.Proposal.Candidate.Entry.Id);
+    }
+
+    /// <summary>
+    /// D-458: the director passes each agent's seeded tiebreak draw to the policy, so an equal-utility tie is broken by
+    /// the draw rather than by the catalog order. The wife's kiss/neck are tied (same band, same dimensions); the
+    /// scheduler then plays whichever the policy proposed.
+    /// </summary>
+    [Fact]
+    public void TheDirector_UsesEachAgentsSeededTiebreakDraw()
+    {
+        AgentTurn Decide(decimal draw) => AgentDirector.Decide(
+            new AgentTurnInput(
+                [Entry("act.kiss"), Entry("act.neck")],
+                [
+                    Candidate("act.kiss", ("wife", Wife), ("other", Other)),
+                    Candidate("act.neck", ("wife", Wife), ("other", Other)),
+                ],
+                [
+                    Agent(Wife, "wife", ("affect.arousal", 70m), ("need.climax", 60m)),
+                    Agent(Other, "other", ("drive.pursuit", 80m), ("need.sexual", 70m)),
+                    Agent(Husband, "husband", ("disposition.attentiveness", 50m)),
+                ],
+                PlaceUndressLimit: "full",
+                CoLocatedAgentIds: [Wife, Other],
+                Intent: Intent([EncounterManager.Privacy])),
+            agentTiebreaks: new Dictionary<string, decimal>(StringComparer.Ordinal)
+            {
+                [Wife] = draw,
+                [Other] = draw,
+                [Husband] = draw,
+            });
+
+        Assert.Equal("act.kiss", Decide(0.00m).Proposal?.Candidate.Entry.Id);
+        Assert.Equal("act.neck", Decide(0.99m).Proposal?.Candidate.Entry.Id);
     }
 
     private static EncounterIntent Intent(IReadOnlyList<string> conditions) =>

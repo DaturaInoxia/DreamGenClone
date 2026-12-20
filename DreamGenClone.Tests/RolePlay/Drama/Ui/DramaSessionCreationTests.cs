@@ -503,6 +503,99 @@ public sealed class DramaSessionCreationTests
     }
 
     [Fact]
+    public async Task LoadOptions_OffersTheCastMembersSpeechAxes_AndPinsThemPerAxis()
+    {
+        // D-437 (§0 ruling 11, amended 2026-12-18): the creation step offers the standing profile's axes — the vocal
+        // and explicit ranges and the husband allowance — and each pin is validated against its axis.
+        var standing = new SpeechProfile(0, 3, 0, 2, SpeechHusbandReference.Compare);
+        var store = SeedStoreWithPresets();
+        store.AddCurrent(
+            CatalogKinds.CharacterDefinition,
+            "char.becky",
+            "Global",
+            Payload(new CharacterDefinition(
+                new CharacterIdentity(CharacterIdentitySource.ScenarioCharacter, null),
+                new CharacterPresets(
+                    new PresetOptions([new PresetOption("wife.devoted", 1m)]),
+                    new PresetOptions([new PresetOption("sexself.balanced", 1m)]),
+                    null),
+                null,
+                [],
+                [],
+                "voice",
+                null,
+                null,
+                null,
+                standing)));
+
+        var options = await DramaSessionCreation.LoadOptionsAsync(store, Scenario());
+
+        var becky = options.CastPresets.Single(character => character.AgentId == GenesisTestData.Becky);
+        Assert.NotNull(becky.SpeechAxes);
+        Assert.Equal(standing, becky.SpeechAxes);
+
+        // Each axis pins independently: the vocal and explicit values inside the standing range, the husband allowance
+        // at or below the authored ladder.
+        var overrides = new SortedDictionary<string, SessionPresetOverride>(StringComparer.Ordinal)
+        {
+            [GenesisTestData.Becky] = new SessionPresetOverride(null, null, 2, 2, SpeechHusbandReference.Mention),
+        };
+        var settings = DramaSessionCreation.BuildSettings(
+            options,
+            tendencyInfluence: 0.5m,
+            crossingPropensityScale: 1m,
+            intensityFloor: 2,
+            intensityCeiling: 5,
+            intensityPin: null,
+            tendencies: options.Tendencies,
+            castControl: options.AgentControl,
+            personaAgentId: GenesisTestData.Ken,
+            arrangement: "none",
+            genesisMode: GenesisMode.Review,
+            autoPlay: false,
+            presetOverrides: overrides);
+
+        Assert.NotNull(settings.PresetOverrides);
+        var pinned = settings.PresetOverrides![GenesisTestData.Becky];
+        Assert.Equal(2, pinned.SpeechVocal);
+        Assert.Equal(2, pinned.SpeechExplicit);
+        Assert.Equal(SpeechHusbandReference.Mention, pinned.SpeechHusband);
+        Assert.Null(pinned.PersonalityPresetId);
+
+        // A value outside an axis's range is a named rejection, never a silent clamp.
+        var outside = new SortedDictionary<string, SessionPresetOverride>(StringComparer.Ordinal)
+        {
+            [GenesisTestData.Becky] = new SessionPresetOverride(null, null, 5, null, null),
+        };
+        var ex = Assert.Throws<DramaConfigurationException>(() => DramaSessionCreation.BuildSettings(
+            options,
+            tendencyInfluence: 0.5m,
+            crossingPropensityScale: 1m,
+            intensityFloor: 2,
+            intensityCeiling: 5,
+            intensityPin: null,
+            tendencies: options.Tendencies,
+            castControl: options.AgentControl,
+            personaAgentId: GenesisTestData.Ken,
+            arrangement: "none",
+            genesisMode: GenesisMode.Review,
+            autoPlay: false,
+            presetOverrides: outside));
+
+        Assert.Equal("DRAMA-CFG-002", ex.Code);
+        Assert.Contains("speechVocal", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task LoadOptions_CharactersWithoutAxes_OfferNoSpeechChoice()
+    {
+        var options = await DramaSessionCreation.LoadOptionsAsync(SeedStoreWithPresets(), Scenario());
+
+        var ken = options.CastPresets.Single(character => character.AgentId == GenesisTestData.Ken);
+        Assert.Null(ken.SpeechAxes);
+    }
+
+    [Fact]
     public async Task BuildSettings_RejectsAPresetTheCastMemberCannotChoose()
     {
         var options = await DramaSessionCreation.LoadOptionsAsync(SeedStoreWithPresets(), Scenario());
@@ -641,7 +734,9 @@ public sealed class DramaSessionCreationTests
             new IntensityDirectives("scene", "prose", "voice", "tone", "focus", "heat"),
             [],
             [],
-            "phase-" + rung.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            "phase-" + rung.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            // D-437: the rung's authored explicit-dialogue ceiling (the ruled X map), required by the validator.
+            SpeechExplicitnessCeiling: rung >= 5 ? 3 : rung >= 4 ? 2 : rung >= 2 ? 1 : 0);
 
     private static Scenario Scenario()
         => new()

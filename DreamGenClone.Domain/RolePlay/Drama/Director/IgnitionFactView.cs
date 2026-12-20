@@ -123,6 +123,8 @@ internal sealed class IgnitionFactView : ICelState
 
     public decimal LocationPrivacy(string agentId) => _inner.LocationPrivacy(agentId);
 
+    public bool LocationWater(string agentId) => _inner.LocationWater(agentId);
+
     public decimal SessionNumber(string name) => _inner.SessionNumber(name);
 
     public decimal RecentTension() => _inner.RecentTension();

@@ -1,3 +1,5 @@
+using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
+
 namespace DreamGenClone.Domain.RolePlay.Drama.State;
 
 /// <summary>B-170 DATA-MODEL section 4.4: genesis acceptance mode.</summary>
@@ -17,8 +19,20 @@ public sealed record IntensitySettings(int Floor, int Ceiling, int? Pin);
 /// B-193 8.2: the operator's session-creation choice of one agent's layer presets. A null field leaves that layer to the
 /// genesis draw (the character's weighted preset options); a set field fixes the preset the genesis draft is built from,
 /// so the review screen's next step already shows the re-derived values.
+/// <para>
+/// D-437 (§0 ruling 11, amended 2026-12-18): the three SPEECH pins are per-axis — <see cref="SpeechVocal"/> and
+/// <see cref="SpeechExplicit"/> fix that axis's session baseline (the starting value; the engine's progression still
+/// climbs inside the character's authored range), and <see cref="SpeechHusband"/> fixes the session's husband-reference
+/// allowance. Null leaves the axis to the genesis draw and the character's standing profile. The intensity caps for
+/// vocal and husband are deferred (operator ruling); the explicit rung ceiling stays as ruled.
+/// </para>
 /// </summary>
-public sealed record SessionPresetOverride(string? PersonalityPresetId, string? SexualSelfPresetId);
+public sealed record SessionPresetOverride(
+    string? PersonalityPresetId,
+    string? SexualSelfPresetId,
+    int? SpeechVocal = null,
+    int? SpeechExplicit = null,
+    SpeechHusbandReference? SpeechHusband = null);
 
 /// <summary>
 /// B-170 DATA-MODEL section 4.4: per-session settings. Every field is required at creation and pre-filled from the

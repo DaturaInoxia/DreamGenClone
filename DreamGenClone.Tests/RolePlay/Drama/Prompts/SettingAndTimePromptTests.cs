@@ -15,7 +15,7 @@ namespace DreamGenClone.Tests.RolePlay.Drama.Prompts;
 
 /// <summary>
 /// A5-01 / A5-02 / A5-08: every scene and position render prompt carries the scenario's standing setting anchor and the
-/// current story time, derived from the state clock and the timeframe — never guessed. The prologue is step 1 of the same
+/// current story time, derived from the state clock and the timeframe � never guessed. The prologue is step 1 of the same
 /// night, so it carries the clock too. The style may not tell the writer to advance time: the clock is the engine's.
 /// </summary>
 public sealed class SettingAndTimePromptTests
@@ -264,7 +264,7 @@ public sealed class SettingAndTimePromptTests
             new AutoPlay(10),
             new SessionDefaults(0.5m, 1m, 1, 5, GenesisMode.Review), Commitments: CommitmentFixtures.Settings);
 
-    private static SectionBudgets BigBudgets() => new(8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000);
+    private static SectionBudgets BigBudgets() => new(8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000, 2000);
 
     private static IntensityRung Rung()
         => new(

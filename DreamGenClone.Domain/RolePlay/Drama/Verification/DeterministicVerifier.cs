@@ -371,6 +371,7 @@ public static class DeterministicVerifier
                 }
 
                 CheckCovertChannels(render.AgentId, contract, channels, publicText, violations);
+                CheckWatcherResidueNaming(render.AgentId, plan, channels, violations);
                 CheckPrivateLeak(render.AgentId, channels, publicText, violations);
 
                 // The private channel is interiority, not prose: at most two sentences about what the character wants,
@@ -832,6 +833,62 @@ public static class DeterministicVerifier
                         VerificationKinds.PrivateInPublic,
                         "another position's private text appears in this position's render.")));
             }
+        }
+    }
+
+    /// <summary>
+    /// D-464 (2026-12-18, session 707bef99 step 11, operator: "Kens concealed needs to say what he is seeing not talk all
+    /// around it, she is wiping cum of her face and putting in her mouth"): a finish-residue watcher's cover must NAME the
+    /// cum and, where the selected residue has a taste/swallow action, name that action. The generic must-include term
+    /// check passes on a single shared word, so the step-11 cover ("her hand to her cheek ... her lips close on her
+    /// fingers") slipped through without naming his cum. This check is specific to the APPENDED WatcherPov residue
+    /// position and is a Commitment (the residue contract's own class), not a new gate on the pair's scene.
+    /// </summary>
+    private static void CheckWatcherResidueNaming(
+        string agentId,
+        PositionPlan plan,
+        ParsedChannels channels,
+        List<VerificationViolation> violations)
+    {
+        if (plan.Kind != PositionKind.WatcherPov)
+        {
+            return;
+        }
+
+        var clause = plan.Contract.MustInclude.FirstOrDefault(candidate =>
+            candidate.StartsWith(ContractBuilder.WatcherResiduePrefix, StringComparison.Ordinal));
+        if (clause is null)
+        {
+            return;
+        }
+
+        var covertText = string.Join(" ", channels.Covert.Select(segment => segment.Text));
+        if (!ContainsWord(covertText, "cum"))
+        {
+            violations.Add(new VerificationViolation(
+                agentId,
+                VerificationClass.Commitment,
+                VerificationKinds.Evidence(
+                    VerificationKinds.MustIncludeMissing,
+                    "the watcher's finish-residue covert does not name the cum. The residue beat requires him to name "
+                    + "the cum, where it was, and how she takes it; the covert instead talks around it: "
+                    + $"\"{Excerpt(covertText)}\".")));
+            return;
+        }
+
+        if ((clause.Contains("swallow", StringComparison.OrdinalIgnoreCase)
+                || clause.Contains("taste", StringComparison.OrdinalIgnoreCase))
+            && !new[] { "swallow", "swallowing", "swallowed", "taste", "tastes", "tasting", "tasted" }
+                .Any(word => ContainsWord(covertText, word)))
+        {
+            violations.Add(new VerificationViolation(
+                agentId,
+                VerificationClass.Commitment,
+                VerificationKinds.Evidence(
+                    VerificationKinds.MustIncludeMissing,
+                    "the watcher's finish-residue covert names no taste/swallow even though the selected residue is "
+                    + "cleaned up with her tongue and swallowed. The covert instead: "
+                    + $"\"{Excerpt(covertText)}\".")));
         }
     }
 
@@ -1364,7 +1421,8 @@ public static class DeterministicVerifier
 
     private static readonly HashSet<string> BackgroundPlaceIntroducers = new(StringComparer.OrdinalIgnoreCase)
     {
-        "from", "off", "beyond", "behind", "outside", "past", "over", "out", "above", "through", "across",
+        "from", "off", "beyond", "behind", "outside", "past", "over", "out", "above", "through", "across", "toward",
+        "towards",
     };
 
     private static readonly HashSet<string> BackgroundPlaceEntities = new(StringComparer.OrdinalIgnoreCase)
@@ -1433,11 +1491,12 @@ public static class DeterministicVerifier
     }
 
     /// <summary>
-    /// D-239 (2026-12-08): a <c>facade</c> scene claims the husband is present but the act is hidden from him. That claim
-    /// is only true if the room's authored graph records a cover zone that hides the act from a vantage he occupies. The
-    /// brief carries the reading the brief builder made (vantage, zone, state); this check re-reads the place and
-    /// rejects the beat when the reading is missing or clear. It never picks a beat and never changes the plan - it only
-    /// refuses to publish a facade the room does not support (class Continuity, a hard class).
+    /// D-239 (2026-12-08) / D-460 (2026-12-18): a <c>facade</c> scene claims the husband is present but the act is hidden
+    /// from him and from any visible other people. That claim is only true if the room's authored graph records a cover
+    /// zone that hides the act from the visible audience's vantages. The brief carries the reading the brief builder made
+    /// (the least occluded role's vantage, zone, state); this check re-reads the place and rejects the beat when the
+    /// reading is missing or clear. It never picks a beat and never changes the plan - it only refuses to publish a
+    /// facade the room does not support (class Continuity, a hard class).
     /// <para>
     /// Silent when the caller supplies no brief or no place (legacy callers), when the kind is not facade, when the place
     /// authors no room graph, or when it records no vantage for the husband: in those cases the engine cannot know the
@@ -1482,16 +1541,17 @@ public static class DeterministicVerifier
             return;
         }
 
-        var from = vantages[0].Label;
         var why = brief.FacadeSightline is null
-            ? "the room records no cover zone hiding this act from him"
+            ? "the room records no cover zone hiding this act from the people present"
             : $"the sightline from '{brief.FacadeSightline.VantageLabel}' to '{brief.FacadeSightline.ZoneLabel}' is clear";
+        var from = brief.FacadeSightline?.VantageLabel;
+        var seen = from is null ? "the act would be seen" : $"from {from} the act would be seen";
         violations.Add(new VerificationViolation(
             SceneAgentId,
             VerificationClass.Continuity,
             VerificationKinds.Evidence(
                 VerificationKinds.FacadeInPlainSight,
-                $"the scene kind is facade in '{place.Label}', but {why}; from {from} he would see the act")));
+                $"the scene kind is facade in '{place.Label}', but {why}; {seen}")));
     }
 
     private static void CheckBoundRolesPresent(

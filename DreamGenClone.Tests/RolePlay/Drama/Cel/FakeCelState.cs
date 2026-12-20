@@ -106,6 +106,9 @@ public sealed class FakeCelState : ICelState
     public decimal LocationPrivacy(string agentId)
         => _location[agentId];
 
+    public bool LocationWater(string agentId)
+        => _presence.TryGetValue(agentId, out var location) && WaterLocations.IsWater(location);
+
     public decimal SessionNumber(string name)
         => _session[name];
 

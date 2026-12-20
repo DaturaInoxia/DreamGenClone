@@ -8,6 +8,7 @@ using DreamGenClone.Domain.RolePlay.Drama.State;
 using DreamGenClone.Tests.Architecture;
 using DreamGenClone.Tests.RolePlay.Drama.Orchestration;
 using DreamGenClone.Web.Application.RolePlay.Drama.Journal;
+using DreamGenClone.Web.Application.Scenarios;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
@@ -25,6 +26,9 @@ public sealed class DramaSessionInspectorDirectorPanelTests
 {
     private static readonly string PagePath = Path.Combine(
         TestRepositoryRoot.Find(), "DreamGenClone.Web", "Components", "Pages", "DramaSessionInspector.razor");
+
+    private static readonly string PanelPath = Path.Combine(
+        TestRepositoryRoot.Find(), "DreamGenClone.Web", "Components", "Shared", "Drama", "DirectorPanel.razor");
 
     [Fact]
     public async Task Inspector_RendersTheDirectorPanelFromARealJournaledSession()
@@ -88,15 +92,227 @@ public sealed class DramaSessionInspectorDirectorPanelTests
     }
 
     [Fact]
+    public async Task Inspector_RendersCollapsedSectionsAndThePrincipalsFirst()
+    {
+        await using var harness = await PlayOneStepAsync();
+
+        var html = await RenderInspectorAsync(harness);
+
+        // The cast table starts expanded; the wardrobe and the facts start collapsed (operator request 2026-12-19).
+        Assert.Contains("<details class=\"mb-3\" open>", html, StringComparison.Ordinal);
+        Assert.Contains("Cast and state", html, StringComparison.Ordinal);
+        Assert.Contains("Wardrobe — recorded state of dress", html, StringComparison.Ordinal);
+        Assert.Contains("Facts in state", html, StringComparison.Ordinal);
+        Collapsed(html, "<summary class=\"h6\">Wardrobe");
+        Collapsed(html, "<summary class=\"h6\">Facts in state");
+
+        // The principals lead the table in the session's own order: wife, other man, husband.
+        var wife = html.IndexOf("<td>wife</td>", StringComparison.Ordinal);
+        var other = html.IndexOf("<td>other</td>", StringComparison.Ordinal);
+        var husband = html.IndexOf("<td>husband</td>", StringComparison.Ordinal);
+        Assert.True(wife >= 0 && other > wife && husband > other,
+            $"Expected the cast table to lead with wife/other/husband; found wife@{wife}, other@{other}, husband@{husband}.");
+
+        // The step card's own sections render as collapsed details, and the header's storylet resolves through the
+        // harness catalog (whose titles equal the ids, so the header keeps the id alone).
+        Collapsed(html, "<summary>What was decided");
+        Assert.Contains("storylet <strong>", html, StringComparison.Ordinal);
+        Assert.Contains("Theme and timetable — the night board's record for this beat", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Inspector_StillHostsTheDirectorPanelPerStep()
     {
         // No bUnit harness exists in this project, so the wiring is also pinned in source: every step card renders the
-        // panel with the state's display names, and the raw JSON views stay below it.
+        // panel with the state's display names AND the page's loaded catalog surfaces (the storylets' titles and
+        // descriptions, the setup's place labels), the thread classifier stays on, and the raw JSON views stay below it.
         var source = File.ReadAllText(PagePath);
 
-        Assert.Contains("<DirectorPanel Step=\"step\" DisplayNames=\"@_displayNames\" />", source, StringComparison.Ordinal);
+        Assert.Contains("<DirectorPanel Step=\"step\"", source, StringComparison.Ordinal);
+        Assert.Contains("DisplayNames=\"@_displayNames\"", source, StringComparison.Ordinal);
+        Assert.Contains("StoryletDescriptions=\"@_storyletDescriptions\"", source, StringComparison.Ordinal);
+        Assert.Contains("StoryletTitles=\"@_storyletTitles\"", source, StringComparison.Ordinal);
+        Assert.Contains("LocationLabels=\"@_locationLabels\"", source, StringComparison.Ordinal);
+        Assert.Contains("ShowThread=\"true\"", source, StringComparison.Ordinal);
         Assert.Contains("_displayNames = DisplayNames(_state);", source, StringComparison.Ordinal);
         Assert.Contains("Eligibility — why this beat", source, StringComparison.Ordinal);
+
+        // D-444: the shared panel now carries the thread-classifier section, switched on for the inspect page.
+        var panel = File.ReadAllText(PanelPath);
+        Assert.Contains("Thread classifier", panel, StringComparison.Ordinal);
+        Assert.Contains("ShowThread", panel, StringComparison.Ordinal);
+        Assert.Contains("Round decision", panel, StringComparison.Ordinal);
+        Assert.Contains("round-excluded", panel, StringComparison.Ordinal);
+        // D-446: the advance response path is surfaced on the shared panel.
+        Assert.Contains("Advance response", panel, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Inspector_CollapsesEverySectionAndLeadsTheCastWithThePrincipals()
+    {
+        // Operator request 2026-12-19: every section of the state and of each step is collapsible and starts collapsed,
+        // the cast table leads with the wife/other man/husband principals, and each step card carries the night
+        // board's theme/timetable record for that beat.
+        var source = File.ReadAllText(PagePath);
+
+        // The cast table is the one section that starts expanded; the wardrobe and the facts start collapsed.
+        Assert.Contains("Cast and state", source, StringComparison.Ordinal);
+        Assert.Contains("<details class=\"mb-3\" open>", source, StringComparison.Ordinal);
+        Assert.Contains("Wardrobe — recorded state of dress", source, StringComparison.Ordinal);
+        Assert.Contains("<summary class=\"h6\">Facts in state", source, StringComparison.Ordinal);
+        Assert.Contains("_state.Agents.Values.OrderBy(PrincipalOrder)", source, StringComparison.Ordinal);
+        Assert.Contains("LocationLabel(agent.LocationId)", source, StringComparison.Ordinal);
+
+        // The step card's own sections are details too, collapsed by default: the night-board record, the decided
+        // prose, the recap, and the withheld notice.
+        Assert.Contains("Theme and timetable — the night board's record for this beat", source, StringComparison.Ordinal);
+        Assert.Contains("<DramaBeatBlock Beat=\"@beat\" />", source, StringComparison.Ordinal);
+        Assert.Contains("<summary>What was decided — the prose each position rendered</summary>", source, StringComparison.Ordinal);
+        Assert.Contains("<summary>Summary — the close call's recap</summary>", source, StringComparison.Ordinal);
+        Assert.Contains("<summary>Effects withheld from this beat</summary>", source, StringComparison.Ordinal);
+
+        // Every id the page prints resolves: the step header's storylet, the scenario row, the ending events.
+        Assert.Contains("StoryletTitleOrId(storylet)", source, StringComparison.Ordinal);
+        Assert.Contains("@(_scenarioName ?? _record.ScenarioId)", source, StringComparison.Ordinal);
+        Assert.Contains("EndingStoryletName(", source, StringComparison.Ordinal);
+        Assert.Contains("ArgsResolved(fact.Args)", source, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Builder_ProjectsTheThreadClassifierReport()
+    {
+        var step = StepWithIds() with
+        {
+            PlanJson = """
+            {"stepId":"step-1","stepIndex":1,"clockStart":0,"clockEnd":19,"storyletId":"wife.flirt",
+             "storyletVersion":1,"sceneLocationId":"living-room","arrivedAgentIds":[],"roleBindings":{},
+             "checks":[],"positions":[],"rung":1,"tempoId":"tempo.steady","draws":[],
+             "thread":{
+               "liveKind":"escalation","liveScene":1,"liveStartedAtStep":1,"liveBeats":2,
+               "canResolve":true,"escapeHatch":false,
+               "candidates":[
+                 {"storyletId":"wife.flirt","kind":"escalation","decision":"continue","reason":null,
+                  "eligibleBefore":true,"salienceBefore":100,"eligibleAfter":true,"salienceAfter":300,
+                  "interestMultiplier":3},
+                 {"storyletId":"wife.social","kind":"social","decision":"excluded","reason":"thread:escalation",
+                  "eligibleBefore":true,"salienceBefore":100,"eligibleAfter":false,"salienceAfter":0,
+                  "interestMultiplier":null}
+               ]}}
+            """,
+        };
+
+        var view = DirectorPanelViewBuilder.Build(step);
+
+        var thread = Assert.IsType<DirectorThreadView>(view.Thread);
+        Assert.Equal("escalation", thread.LiveKind);
+        Assert.Equal(2, thread.LiveBeats);
+        Assert.True(thread.CanResolve);
+        Assert.Equal("wife.social", thread.Candidates[0].StoryletId);
+        Assert.Equal("social", thread.Candidates[0].Kind);
+        Assert.Equal("excluded", thread.Candidates[0].Decision);
+        Assert.Equal("thread:escalation", thread.Candidates[0].Reason);
+        Assert.False(thread.Candidates[0].EligibleAfter);
+
+        var flirt = Assert.Single(thread.Candidates, candidate => candidate.StoryletId == "wife.flirt");
+        Assert.Equal("escalation", flirt.Kind);
+        Assert.Equal("continue", flirt.Decision);
+        Assert.Equal(3m, flirt.InterestMultiplier);
+    }
+
+    [Fact]
+    public void Builder_ProjectsTheAdvanceResponsePath()
+    {
+        var step = StepWithIds() with
+        {
+            PlanJson = """
+            {"stepId":"step-1","stepIndex":1,"clockStart":0,"clockEnd":19,"storyletId":"wife.proposition",
+             "storyletVersion":1,"sceneLocationId":"living-room","arrivedAgentIds":[],"roleBindings":{},
+             "checks":[],"positions":[],"rung":1,"tempoId":"tempo.steady","draws":[],
+             "advanceResponse":{
+               "storyletId":"wife.proposition","kind":"formal",
+               "initiatorAgentId":"becky","initiatorRole":"wife",
+               "targetAgentId":"dean","targetRole":"other",
+               "verdict":"defer","willingness":0.33,"appointmentMinute":360,
+               "mustInclude":["The target defers the proposition."],"mustNot":[],"effects":[]}}
+            """,
+        };
+
+        var view = DirectorPanelViewBuilder.Build(
+            step,
+            new Dictionary<string, string> { ["becky"] = "Becky", ["dean"] = "Dean" });
+
+        var advance = Assert.IsType<DirectorAdvanceResponseView>(view.Advance);
+        Assert.Equal("wife.proposition", advance.StoryletId);
+        Assert.Equal("formal", advance.Kind);
+        Assert.Equal("Becky", advance.InitiatorDisplayName);
+        Assert.Equal("Dean", advance.TargetDisplayName);
+        Assert.Equal("defer", advance.Verdict);
+        Assert.Equal(360, advance.AppointmentMinute);
+    }
+
+    [Fact]
+    public void Builder_MarksTheHigherScoringProposalRoundExcludedAndTheSelectedOne()
+    {
+        var step = StepWithIds() with
+        {
+            PlanJson = """
+            {"stepId":"step-1","stepIndex":4,"clockStart":0,"clockEnd":19,"storyletId":"om.flirt",
+             "storyletVersion":1,"sceneLocationId":"living-room","arrivedAgentIds":[],"roleBindings":{},
+             "checks":[],"positions":[],"rung":1,"tempoId":"tempo.steady","draws":[],
+             "agentDirection":{
+               "proposals":[
+                 {"agentId":"agent-wife","goal":"own-pleasure","storyletId":"display.bend","utility":0.99556,"urgency":1},
+                 {"agentId":"agent-other","goal":"pursue-sex","storyletId":"om.flirt","utility":0.85,"urgency":1},
+                 {"agentId":"agent-husband","goal":"his-agenda","storyletId":"discovery.someone-notices.suspicious",
+                  "utility":0.8,"urgency":1}
+               ],
+               "chosenAgentId":"agent-other","chosenStoryletId":"om.flirt","managerAllowed":true,
+               "note":"re-selected the director's pick","roundActed":["agent-wife"]
+             }}
+            """,
+        };
+
+        var direction = Assert.IsType<DirectorAgentDirectionView>(
+            DirectorPanelViewBuilder.Build(step).AgentDirection);
+
+        Assert.False(direction.RoundReset);
+        var wife = Assert.Single(direction.Proposals, proposal => proposal.AgentId == "agent-wife");
+        Assert.True(wife.RoundExcluded);
+        Assert.False(wife.Selected);
+        var other = Assert.Single(direction.Proposals, proposal => proposal.AgentId == "agent-other");
+        Assert.True(other.Selected);
+        Assert.False(other.RoundExcluded);
+        var husband = Assert.Single(direction.Proposals, proposal => proposal.AgentId == "agent-husband");
+        Assert.False(husband.RoundExcluded);
+        Assert.False(husband.Selected);
+    }
+
+    [Fact]
+    public void Builder_MarksTheCompleteRoundResetInsteadOfRoundExcluded()
+    {
+        var step = StepWithIds() with
+        {
+            PlanJson = """
+            {"stepId":"step-1","stepIndex":5,"clockStart":0,"clockEnd":19,"storyletId":"om.leading-question",
+             "storyletVersion":1,"sceneLocationId":"living-room","arrivedAgentIds":[],"roleBindings":{},
+             "checks":[],"positions":[],"rung":1,"tempoId":"tempo.steady","draws":[],
+             "agentDirection":{
+               "proposals":[
+                 {"agentId":"agent-wife","goal":"own-pleasure","storyletId":"brief.slip-away","utility":0.6,"urgency":1},
+                 {"agentId":"agent-other","goal":"pursue-sex","storyletId":"om.leading-question","utility":0.85,"urgency":1}
+               ],
+               "chosenAgentId":"agent-other","chosenStoryletId":"om.leading-question","managerAllowed":true,
+               "roundActed":["agent-wife","agent-other"]
+             }}
+            """,
+        };
+
+        var direction = Assert.IsType<DirectorAgentDirectionView>(
+            DirectorPanelViewBuilder.Build(step).AgentDirection);
+
+        Assert.True(direction.RoundReset);
+        Assert.All(direction.Proposals, proposal => Assert.False(proposal.RoundExcluded));
+        Assert.True(Assert.Single(direction.Proposals, proposal => proposal.AgentId == "agent-other").Selected);
     }
 
     [Fact]
@@ -495,6 +711,19 @@ public sealed class DramaSessionInspectorDirectorPanelTests
         }
     }
 
+    /// <summary>
+    /// Asserts the <c>&lt;details&gt;</c> element that opens directly before the given summary carries no <c>open</c>
+    /// attribute — the section starts collapsed (operator request 2026-12-19).
+    /// </summary>
+    private static void Collapsed(string html, string summaryText)
+    {
+        var summaryIndex = html.IndexOf(summaryText, StringComparison.Ordinal);
+        Assert.True(summaryIndex > 0, $"Expected the summary '{summaryText}' to render.");
+        var detailsIndex = html.LastIndexOf("<details", summaryIndex, StringComparison.Ordinal);
+        Assert.True(detailsIndex >= 0, $"Expected a details element before '{summaryText}'.");
+        Assert.DoesNotContain(" open", html[detailsIndex..summaryIndex], StringComparison.Ordinal);
+    }
+
     /// <summary>A beat whose crossing check always lands (propensity 1), so an empty extraction withholds its branch.</summary>
     private static StoryletEntry CheckedStorylet()
         => DramaFixtures.MakeStorylet(
@@ -530,6 +759,11 @@ public sealed class DramaSessionInspectorDirectorPanelTests
         services.AddSingleton<IDramaJournalStore>(harness.Db.Journal);
         services.AddSingleton(harness.Replayer);
         services.AddSingleton<NavigationManager>(new TestNavigationManager());
+        // The inspector reads the session's scenario name and its pinned catalog (the storylets' titles and
+        // descriptions, the setup's place labels, the night board) through the same services the workspace uses, so
+        // the renderer registers the same graph the page consumes.
+        services.AddSingleton<IScenarioService>(new RolePlayTestFactory.NullScenarioService());
+        services.AddSingleton(new DreamGenClone.Web.Application.RolePlay.Drama.Orchestration.DramaStepCatalogBuilder(harness.Catalog));
 
         await using var provider = services.BuildServiceProvider();
         await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());

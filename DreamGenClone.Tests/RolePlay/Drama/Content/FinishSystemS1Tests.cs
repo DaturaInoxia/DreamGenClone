@@ -21,7 +21,7 @@ public sealed class FinishSystemS1Tests
     /// <summary>The nine finish vocabularies and their expected entry counts (§C.1).</summary>
     public static TheoryData<string, int> FinishVocabularies => new()
     {
-        { "finish-locations", 16 },
+        { "finish-locations", 18 },
         { "finish-her-locations", 6 },
         { "finish-her-registers", 8 },
         { "finish-positions", 25 },
@@ -43,7 +43,7 @@ public sealed class FinishSystemS1Tests
     }
 
     /// <summary>
-    /// Every one of the 47 options (25 positions + 16 his locations + 6 her locations) carries the SAME six metadata
+    /// Every one of the 49 options (25 positions + 18 his locations + 6 her locations) carries the SAME six metadata
     /// fields (§A.8.1). The check reads the committed description, so the vocabulary — not a code comment — is the record
     /// the writer and the editor see.
     /// </summary>
@@ -67,7 +67,7 @@ public sealed class FinishSystemS1Tests
             }
         }
 
-        Assert.Equal(47, total);
+        Assert.Equal(49, total);
     }
 
     /// <summary>
@@ -80,10 +80,10 @@ public sealed class FinishSystemS1Tests
         var his = ReadVocabulary("finish-locations").Entries.Select(entry => entry.Key).ToHashSet(StringComparer.Ordinal);
         var hers = ReadVocabulary("finish-her-locations").Entries.Select(entry => entry.Key).ToHashSet(StringComparer.Ordinal);
 
-        Assert.Equal(16, his.Count);
+        Assert.Equal(18, his.Count);
         Assert.Equal(6, hers.Count);
         Assert.Empty(his.Intersect(hers, StringComparer.Ordinal));
-        Assert.Equal(22, his.Count + hers.Count);
+        Assert.Equal(24, his.Count + hers.Count);
     }
 
     /// <summary>

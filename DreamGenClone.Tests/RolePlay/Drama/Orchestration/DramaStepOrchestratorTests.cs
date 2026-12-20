@@ -813,7 +813,16 @@ public sealed class DramaStepOrchestratorTests
                     new IntensityDirectives("scene", "prose", "voice", "tone", "focus", "heat"),
                     ["keep it grounded"],
                     ["purple prose"],
-                    "Committed"));
+                    "Committed",
+                    // D-437 (§0 ruling 1): the rung's authored explicit-dialogue ceiling — the ruled map 1=X0, 2=X1,
+                    // 3=X1, 4=X2, 5=X3, required by the validator, never inferred.
+                    SpeechExplicitnessCeiling: rung switch
+                    {
+                        1 => 0,
+                        2 or 3 => 1,
+                        4 => 2,
+                        _ => 3,
+                    }));
         }
 
         catalog.AddPayload(CatalogKinds.ScenarioSetup, ScenarioId, "Scenario:" + ScenarioId, BuildScenarioSetup(storylets[0].Id));
@@ -860,7 +869,7 @@ public sealed class DramaStepOrchestratorTests
             TendencyInfluenceCap: 0.5m,
             GenesisClickSpread: 5m,
             MaxRepairsGenesis: 1,
-            SectionBudgets: new SectionBudgets(20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000),
+            SectionBudgets: new SectionBudgets(20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000, 2000),
             ChannelFormat: new DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads.ChannelFormat("public", "covert", "private"),
             ModelSeeds: [],
             AutoPlay: new AutoPlay(5),
@@ -958,7 +967,10 @@ public sealed class DramaStepOrchestratorTests
             voice,
             Description: null,
             PhysicalAttributes: null,
-            BaseStats: null);
+            BaseStats: null,
+            // D-437 (§0 ruling 3): the catalog validator requires every cast member's authored speech profile — a
+            // fixture character authors one real profile within the bands, never a default the loader infers.
+            SpeechProfile: new SpeechProfile(2, 5, 1, 3, SpeechHusbandReference.Mention));
 
     private static PresetOptions BuildPreset()
         => new([new PresetOption("preset.default", 1m)]);

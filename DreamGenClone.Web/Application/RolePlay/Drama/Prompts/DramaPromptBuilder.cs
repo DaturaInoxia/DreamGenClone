@@ -34,6 +34,12 @@ public enum DramaPromptSection
     History,
     Beliefs,
     Contract,
+    /// <summary>
+    /// D-437 (§0 rulings 5-7): the scene's SPEECH section — one concept-band line per bound speaker, the shared
+    /// answer-and-Line-Once instructions, and the room-physics audibility line. Emitted by the scene render only, when
+    /// the beat has speech bands and the beat is not silent; the position renders never carry it.
+    /// </summary>
+    Speech,
     Style,
     Format,
 }
@@ -83,7 +89,13 @@ public sealed record RenderPromptRequest(
     /// what he sees, how it reaches him, and that the private carries how it lands. Without it the watcher position
     /// renders with no instruction at all, because a position prompt never renders must-include.
     /// </summary>
-    bool IncludeMustInclude = false);
+    bool IncludeMustInclude = false,
+    /// <summary>
+    /// D-431 (session 8adaf99c steps 11-12, 2026-12-17): the previous committed beat's watcher cover for this same
+    /// watcher, when there is one. The watcher position is a continuous hidden POV; without its own prior cover it
+    /// re-establishes "Through the gap" at every beat. The prompt uses its final paragraph as a continuation handoff.
+    /// </summary>
+    string? PreviousWatcherCover = null);
 
 /// <summary>
 /// B-170 T-S2-35 / ARCHITECTURE-V2 section 12.3: composes the render prompt for one position from its
@@ -103,6 +115,14 @@ public static class DramaPromptBuilder
     /// D-326 (2026-12-13, operator "DO A"): the heading of the page block a position is given.
     /// </summary>
     public const string SceneOnThePageHeading = "THE SCENE ON THE PAGE";
+
+    /// <summary>D-431: the previous watcher cover's final paragraph, carried into the next watcher position.</summary>
+    public const string PreviousWatcherCoverHeading = "YOUR PREVIOUS HIDDEN COVER — CONTINUE FROM HERE:";
+
+    /// <summary>D-431: the watcher must continue its own hidden POV, not re-establish the gap or the room.</summary>
+    public const string PreviousWatcherCoverLead =
+        "Continue your own hidden cover from the last sentence of this paragraph. Keep the same hiding place and angle; "
+        + "do not re-establish the gap, the tub or the room; this is the next moment you watch:";
 
     /// <summary>
     /// D-326 (2026-12-13): the shared scene this beat has already written, given to a position that is being REPAIRED.
@@ -307,6 +327,17 @@ public static class DramaPromptBuilder
         Add(sections, DramaPromptSection.Bodies, BodiesHeading, BodiesBody(request.View), budgets);
         Add(sections, DramaPromptSection.History, HistoryHeading, HistoryBody(request.View, budgets.History), budgets);
         Add(sections, DramaPromptSection.Beliefs, BeliefsHeading, BeliefsBody(request.View), budgets);
+        if (IsWatcherCover(request.Contract)
+            && !string.IsNullOrWhiteSpace(request.PreviousWatcherCover))
+        {
+            Add(
+                sections,
+                DramaPromptSection.History,
+                PreviousWatcherCoverHeading,
+                PreviousWatcherCoverLead + "\n" + LastParagraph(request.PreviousWatcherCover!),
+                budgets);
+        }
+
         Add(sections, DramaPromptSection.Style, StyleHeading, StyleBody(request.Style, request.Rung, IsWatcherCover(request.Contract)), budgets);
         Add(sections, DramaPromptSection.Format, FormatHeading, FormatBody(request.Settings.ChannelFormat, request.Contract), budgets);
 
@@ -474,6 +505,7 @@ public static class DramaPromptBuilder
             DramaPromptSection.Bodies => "bodies",
             DramaPromptSection.History => "history",
             DramaPromptSection.Beliefs => "beliefs",
+            DramaPromptSection.Speech => "speech",
             DramaPromptSection.Contract => "contract",
             DramaPromptSection.Style => "style",
             DramaPromptSection.Format => "format",
@@ -497,6 +529,7 @@ public static class DramaPromptBuilder
             DramaPromptSection.Bodies => budgets.Location,
             DramaPromptSection.History => budgets.History,
             DramaPromptSection.Beliefs => budgets.Beliefs,
+            DramaPromptSection.Speech => budgets.Speech,
             DramaPromptSection.Contract => budgets.Contract,
             DramaPromptSection.Style => budgets.Style,
             DramaPromptSection.Format => budgets.Format,
@@ -1340,6 +1373,14 @@ public static class DramaPromptBuilder
                 action,
                 ContractBuilder.WatcherPovCovertId,
                 StringComparison.Ordinal));
+
+    /// <summary>D-431: the final paragraph of a previous watcher cover, used as the next cover's continuation handoff.</summary>
+    private static string LastParagraph(string text)
+    {
+        var normalized = text.Replace("\r\n", "\n", StringComparison.Ordinal).Trim();
+        var breakAt = normalized.LastIndexOf("\n\n", StringComparison.Ordinal);
+        return breakAt >= 0 ? normalized[(breakAt + 2)..].Trim() : normalized;
+    }
 
     private static void AppendList(StringBuilder body, string label, IReadOnlyList<string> values)
     {

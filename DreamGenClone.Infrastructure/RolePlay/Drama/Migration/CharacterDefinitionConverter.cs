@@ -1,4 +1,4 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 using DreamGenClone.Domain.RolePlay.Drama;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog;
 using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads;
@@ -33,7 +33,43 @@ public static class CharacterDefinitionConverter
         string Description,
         string Voice,
         IReadOnlyList<PresetOption> Personality,
-        IReadOnlyList<PresetOption> SexualSelf);
+        IReadOnlyList<PresetOption> SexualSelf,
+        SpeechProfile SpeechProfile,
+        IReadOnlyList<SpeechProfileOption>? SpeechOptions = null);
+
+    /// <summary>
+    /// D-437 (§0 rulings 2-4): the migrated cast's authored speech profiles — the shared rows the per-character specs
+    /// reference, so the same legacy template carries the same range across scenarios. The cast spans the scale: the
+    /// wife starts wordless and climbs to direct wants; the charmer opens bold and may compare the men; the background
+    /// cast stays quiet and clean.
+    /// </summary>
+    private static class SpeechProfiles
+    {
+        public static readonly SpeechProfile QuietWife = new(0, 3, 0, 2, SpeechHusbandReference.Mention);
+        public static readonly SpeechProfile ConfidentCharmer = new(2, 5, 1, 3, SpeechHusbandReference.Compare);
+        public static readonly SpeechProfile WarmFriend = new(1, 3, 0, 2, SpeechHusbandReference.None);
+        public static readonly SpeechProfile PersonaHusband = new(1, 4, 1, 3, SpeechHusbandReference.None);
+        public static readonly SpeechProfile QuietHusband = new(0, 2, 0, 1, SpeechHusbandReference.None);
+        public static readonly SpeechProfile SociableHost = new(1, 3, 0, 1, SpeechHusbandReference.None);
+        public static readonly SpeechProfile WatchfulHost = new(2, 4, 0, 1, SpeechHusbandReference.None);
+        public static readonly SpeechProfile PartyTalker = new(2, 4, 0, 1, SpeechHusbandReference.None);
+        public static readonly SpeechProfile DiscreetGuest = new(0, 2, 0, 1, SpeechHusbandReference.None);
+        public static readonly SpeechProfile Reveller = new(2, 5, 1, 2, SpeechHusbandReference.None);
+
+        // D-437 (§0 ruling 11): the principals' per-session options — the standing profile first (the draw's likely
+        // landing), then a character-consistent variant. The session-creation step offers these; "(Genesis draws)"
+        // keeps the weighted draw.
+        public static readonly IReadOnlyList<SpeechProfileOption> QuietWifeOptions =
+            [new(QuietWife, 0.7m), new(new SpeechProfile(1, 4, 1, 3, SpeechHusbandReference.Mention), 0.3m)];
+        public static readonly IReadOnlyList<SpeechProfileOption> ConfidentCharmerOptions =
+            [new(ConfidentCharmer, 0.7m), new(new SpeechProfile(1, 3, 0, 2, SpeechHusbandReference.Compare), 0.3m)];
+        public static readonly IReadOnlyList<SpeechProfileOption> WarmFriendOptions =
+            [new(WarmFriend, 0.7m), new(new SpeechProfile(0, 2, 0, 1, SpeechHusbandReference.None), 0.3m)];
+        public static readonly IReadOnlyList<SpeechProfileOption> PersonaHusbandOptions =
+            [new(PersonaHusband, 0.7m), new(new SpeechProfile(0, 2, 0, 1, SpeechHusbandReference.None), 0.3m)];
+        public static readonly IReadOnlyList<SpeechProfileOption> QuietHusbandOptions =
+            [new(QuietHusband, 0.7m), new(new SpeechProfile(1, 3, 0, 2, SpeechHusbandReference.None), 0.3m)];
+    }
 
     /// <summary>The scenario row's shape, limited to the fields this converter carries.</summary>
     private sealed record ScenarioCharacter(
@@ -66,14 +102,18 @@ public static class CharacterDefinitionConverter
                 + "Loyalty 95, SelfRespect 80).",
             "Warm, careful, and more tired than she lets on.",
             [new PresetOption("wife.devoted", 0.7m), new PresetOption("wife.reserved", 0.3m)],
-            [new PresetOption("sexself.low-libido", 0.5m), new PresetOption("sexself.balanced", 0.5m)]),
+            [new PresetOption("sexself.low-libido", 0.5m), new PresetOption("sexself.balanced", 0.5m)],
+            SpeechProfiles.QuietWife,
+            SpeechProfiles.QuietWifeOptions),
         new(ScenarioConversionSpecs.PartyScenarioId, "char.dean",
             CharacterIdentitySource.LegacyCharacterTemplate, "a4894571-2513-4063-9e16-ef8c4f8134ed",
             "a9e0782a-137e-4016-8e9c-d99fdc16a94e", Principal: true,
             "The other man of the Party: his stats are Desire 70, Restraint 85, Dominance 90, Loyalty 15, SelfRespect 90.",
             "Easy, amused, and used to being wanted.",
             [new PresetOption("om.charmer", 1m)],
-            [new PresetOption("sexself.balanced", 0.5m), new PresetOption("sexself.high-libido", 0.5m)]),
+            [new PresetOption("sexself.balanced", 0.5m), new PresetOption("sexself.high-libido", 0.5m)],
+            SpeechProfiles.ConfidentCharmer,
+            SpeechProfiles.ConfidentCharmerOptions),
         // E1 (2026-12-01, O-CD-7): THE SECOND OTHER MAN. Sam is a PROPER scenario character of the Party
         // (id 28d673b0-88ce-4932-a99e-65c5b4957412, role OtherMan, template 4684be8f-...), not a promoted background
         // guest: the operator confirmed the system has Becky, Ken, Dean and Sam. He is the warm, loyal counterpart to
@@ -85,7 +125,9 @@ public static class CharacterDefinitionConverter
             + "— an outgoing, loyal, approachable man who is easy to like.",
             "Warm, quick to laugh, and slow to be anything but kind.",
             [new PresetOption("om.nice-guy", 0.6m), new PresetOption("om.charmer", 0.4m)],
-            [new PresetOption("sexself.balanced", 1m)]),
+            [new PresetOption("sexself.balanced", 1m)],
+            SpeechProfiles.WarmFriend,
+            SpeechProfiles.WarmFriendOptions),
         new(ScenarioConversionSpecs.PartyScenarioId, "char.party-husband",            CharacterIdentitySource.Persona, "51923303-fe6a-4e65-a657-bfa1b5995f71",
             "e5043e83-e414-4ced-9f79-239623df0ab3", Principal: true,
             "The husband: the session persona, controllable by the engine or the operator (B-193 section 3.1).",
@@ -107,31 +149,37 @@ public static class CharacterDefinitionConverter
             [
                 new PresetOption("sexself.low-libido", 1m), new PresetOption("sexself.balanced", 1m),
                 new PresetOption("sexself.high-libido", 1m),
-            ]),
+            ],
+            SpeechProfiles.PersonaHusband,
+            SpeechProfiles.PersonaHusbandOptions),
         new(ScenarioConversionSpecs.PartyScenarioId, "char.host",
             CharacterIdentitySource.ScenarioCharacter, "host", "host", Principal: false,
             "The Party's host: sociable and attentive to the guests.",
             "A good host: drinks topped up, everyone included.",
             [new PresetOption("bg.host", 1m)],
-            [new PresetOption("sexself.balanced", 1m)]),
+            [new PresetOption("sexself.balanced", 1m)],
+            SpeechProfiles.SociableHost),
         new(ScenarioConversionSpecs.PartyScenarioId, "char.guest-1",
             CharacterIdentitySource.ScenarioCharacter, "guest-1", "guest-1", Principal: false,
             "A Party guest: sociable and not very discreet.",
             "Talks first and thinks about who is listening later.",
             [new PresetOption("bg.guest", 1m)],
-            [new PresetOption("sexself.balanced", 1m)]),
+            [new PresetOption("sexself.balanced", 1m)],
+            SpeechProfiles.PartyTalker),
         new(ScenarioConversionSpecs.PartyScenarioId, "char.guest-2",
             CharacterIdentitySource.ScenarioCharacter, "guest-2", "guest-2", Principal: false,
             "A Party guest: perceptive and discreet.",
             "Notices everything and says almost none of it.",
             [new PresetOption("bg.observant-friend", 1m)],
-            [new PresetOption("sexself.balanced", 1m)]),
+            [new PresetOption("sexself.balanced", 1m)],
+            SpeechProfiles.DiscreetGuest),
         new(ScenarioConversionSpecs.PartyScenarioId, "char.guest-3",
             CharacterIdentitySource.ScenarioCharacter, "guest-3", "guest-3", Principal: false,
             "A Party guest: low impulse control, and drinks.",
             "Loud, generous, and three drinks ahead of everyone.",
             [new PresetOption("bg.reveller", 1m)],
-            [new PresetOption("sexself.balanced", 1m)]),
+            [new PresetOption("sexself.balanced", 1m)],
+            SpeechProfiles.Reveller),
 
         // Campground Intimacy: the wife, the husband and the other man bind the legacy templates the scenario row names;
         // the two park neighbours are generated supporting cast, so their descriptive fields stay null.
@@ -142,7 +190,9 @@ public static class CharacterDefinitionConverter
                 + "side is rare and unsatisfying.",
             "Kind, careful, and quietly unsatisfied.",
             [new PresetOption("wife.devoted", 0.7m), new PresetOption("wife.reserved", 0.3m)],
-            [new PresetOption("sexself.low-libido", 0.6m), new PresetOption("sexself.balanced", 0.4m)]),
+            [new PresetOption("sexself.low-libido", 0.6m), new PresetOption("sexself.balanced", 0.4m)],
+            SpeechProfiles.QuietWife,
+            SpeechProfiles.QuietWifeOptions),
         new(ScenarioConversionSpecs.CampgroundScenarioId, "char.campground-ken",
             CharacterIdentitySource.LegacyCharacterTemplate, "51923303-fe6a-4e65-a657-bfa1b5995f71",
             ScenarioConversionSpecs.CampgroundKenAgent, Principal: true,
@@ -153,7 +203,9 @@ public static class CharacterDefinitionConverter
                 new PresetOption("husband.oblivious", 0.45m), new PresetOption("husband.distracted", 0.3m),
                 new PresetOption("husband.caring", 0.25m),
             ],
-            [new PresetOption("sexself.low-libido", 1m)]),
+            [new PresetOption("sexself.low-libido", 1m)],
+            SpeechProfiles.QuietHusband,
+            SpeechProfiles.QuietHusbandOptions),
         new(ScenarioConversionSpecs.CampgroundScenarioId, "char.campground-dean",
             CharacterIdentitySource.LegacyCharacterTemplate, "a4894571-2513-4063-9e16-ef8c4f8134ed",
             ScenarioConversionSpecs.CampgroundDeanAgent, Principal: true,
@@ -161,19 +213,23 @@ public static class CharacterDefinitionConverter
                 + "resistance and changes tactics rather than forcing anything.",
             "Easy, amused, and used to being wanted.",
             [new PresetOption("om.charmer", 1m)],
-            [new PresetOption("sexself.balanced", 0.5m), new PresetOption("sexself.high-libido", 0.5m)]),
+            [new PresetOption("sexself.balanced", 0.5m), new PresetOption("sexself.high-libido", 0.5m)],
+            SpeechProfiles.ConfidentCharmer,
+            SpeechProfiles.ConfidentCharmerOptions),
         new(ScenarioConversionSpecs.CampgroundScenarioId, "char.campground-host",
             CharacterIdentitySource.ScenarioCharacter, "park-host", "park-host", Principal: false,
             "The campground's park host: runs the little office, knows every arrival, and keeps an eye on the loop.",
             "Practical, watchful, and fond of a long conversation at the fire.",
             [new PresetOption("bg.host", 1m)],
-            [new PresetOption("sexself.balanced", 1m)]),
+            [new PresetOption("sexself.balanced", 1m)],
+            SpeechProfiles.WatchfulHost),
         new(ScenarioConversionSpecs.CampgroundScenarioId, "char.campground-neighbor",
             CharacterIdentitySource.ScenarioCharacter, "park-neighbor", "park-neighbor", Principal: false,
             "A retired seasonal neighbour: friendly, always tinkering, and glad of company.",
             "Easy company, a dry joke, and no hurry to be anywhere.",
             [new PresetOption("bg.observant-friend", 1m)],
-            [new PresetOption("sexself.balanced", 1m)]),
+            [new PresetOption("sexself.balanced", 1m)],
+            SpeechProfiles.SociableHost),
     ];
 
     public static async Task<IReadOnlyList<ContentPackEntry>> ConvertAsync(SqliteConnection connection, CancellationToken ct)
@@ -319,7 +375,9 @@ public static class CharacterDefinitionConverter
             Voice: spec.Voice,
             Description: authored.Description,
             PhysicalAttributes: authored.PhysicalAttributes,
-            BaseStats: authored.BaseStats);
+            BaseStats: authored.BaseStats,
+            SpeechProfile: spec.SpeechProfile,
+            SpeechOptions: spec.SpeechOptions);
 
         return new ContentPackEntry(
             CatalogKinds.CharacterDefinition,

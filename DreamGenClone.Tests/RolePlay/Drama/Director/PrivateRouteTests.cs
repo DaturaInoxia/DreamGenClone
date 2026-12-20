@@ -178,12 +178,12 @@ public sealed class PrivateRouteTests
         // route.
         var outcome = Select(
             frame: BriefFrame(),
-            storylets: [LoadStorylet(Slip), LoadStorylet("act.gaze")],
+            storylets: [LoadStorylet(Slip), LoadStorylet("act.kiss")],
             ladderActEligible: false);
 
-        var act = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "act.gaze");
+        var act = outcome.Report.Candidates.Single(candidate => candidate.StoryletId == "act.kiss");
         Assert.DoesNotContain(StoryletSelector.PrivateRouteFailure, act.Failed);
-        Assert.Equal("act.gaze", outcome.Result?.Storylet.Id);
+        Assert.Equal("act.kiss", outcome.Result?.Storylet.Id);
     }
 
     /// <summary>

@@ -276,7 +276,7 @@ public sealed class DramaPromptBuilderTests
     [Fact]
     public void Build_ThrowsDramaBud001NamingTheSectionWhenASectionExceedsItsBudget()
     {
-        var budgets = new SectionBudgets(8000, 5, 8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000);
+        var budgets = new SectionBudgets(8000, 5, 8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000, 2000);
         var request = Request(View("becky"), Contract("becky"), budgets: budgets);
 
         var exception = Assert.Throws<DramaConfigurationException>(() => DramaPromptBuilder.Build(request));
@@ -851,6 +851,38 @@ public sealed class DramaPromptBuilderTests
     }
 
     [Fact]
+    public void AWatcherPosition_GetsAHandoffFromItsPreviousCover()
+    {
+        // D-431 (session 8adaf99c steps 11-12): the watcher position had no handoff for its own covert, so the next beat
+        // re-established "Through the gap" after the finish. The last paragraph of the previous watch cover anchors the
+        // continuation without re-opening the room.
+        var watcher = new BeatContract(
+            "ken",
+            [ContractBuilder.WatcherPovSightClause],
+            [ContractBuilder.WatcherPovUnseenClause],
+            "His part ends when the beat ends.",
+            "tempo.steady",
+            3,
+            ContractBuilder.WatcherWordTarget,
+            [ContractBuilder.WatcherPovCovertId],
+            [],
+            [],
+            PrivateWordTarget: ContractBuilder.WatcherPrivateWordTarget,
+            CovertWordTarget: ContractBuilder.WatcherCovertWordTarget);
+
+        var prompt = DramaPromptBuilder.Build(Request(View("ken"), watcher) with
+        {
+            PreviousWatcherCover = "Earlier cover paragraph.\n\nAt the gap I watched her take him.",
+        });
+
+        var section = prompt.Sections.Single(section =>
+            string.Equals(section.Heading, DramaPromptBuilder.PreviousWatcherCoverHeading, StringComparison.Ordinal));
+        Assert.Contains(DramaPromptBuilder.PreviousWatcherCoverLead, section.Body, StringComparison.Ordinal);
+        Assert.Contains("At the gap I watched her take him.", section.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("Earlier cover paragraph.", section.Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AConcealWatcherScenePosition_GetsTheWatcherCoverRule()
     {
         // D-350 addendum's family stays PositionKind.Scene but still writes the watcher's covert; D-417's first-person
@@ -920,7 +952,7 @@ public sealed class DramaPromptBuilderTests
             new AutoPlay(10),
             new SessionDefaults(0.5m, 1m, 1, 5, GenesisMode.Review), Commitments: CommitmentFixtures.Settings);
 
-    private static SectionBudgets BigBudgets() => new(8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000);
+    private static SectionBudgets BigBudgets() => new(8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000, 2000);
 
     private static IntensityRung Rung()
         => new(

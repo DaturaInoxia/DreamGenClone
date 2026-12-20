@@ -1,14 +1,16 @@
 namespace DreamGenClone.Domain.RolePlay.Drama.Director;
 
 /// <summary>
-/// D-303 (2026-12-11): THE OPENING PREDICATE IS THE SCENE POSITION, NOT THE BEAT FAMILY. The page must continue the
-/// previous page when the beat is inside an open scene at the place the previous page ended in; it must establish the
-/// scene when the beat opens one, is the prologue, or cuts to a place with nobody carried over. An arrival (the beat's
-/// own declared <c>move</c>/<c>move_to</c>) is on the continue side and stages the walk.
+/// D-303 (2026-12-11): THE OPENING PREDICATE IS THE SCENE POSITION, NOT THE BEAT FAMILY. The page continues the
+/// previous page at the place the previous page ended in; it establishes when the beat opens a new scene, is the
+/// prologue, or cuts to a place with nobody carried over. An arrival (the beat's own declared
+/// <c>move</c>/<c>move_to</c>) is on the continue side and stages the walk.
 /// <para>
-/// The old predicate was <c>IsEncounterAct</c> (tags <c>ladder</c>/<c>finish</c>, id <c>finishresolve.*</c>), which made a
-/// non-act beat such as <c>discovery.near-catch</c> re-open a scene it was in the middle of (session <c>6dfc7865</c> steps
-/// 11-12: the husband in the den doorway, then the page re-opened the den and put him outside a relocked door).
+/// D-433 (2026-12-17, session <c>342075a9</c> step 8): the open/closed encounter scene is not the handoff gate. A
+/// <c>conceal.watcher.take.reluctant</c> transition at the same place is still the same page even though its encounter
+/// frame is closed (<c>sceneOpen:false</c>); keying the handoff on <c>SceneOpen</c> produced no <c>CONTINUE FROM HERE</c>
+/// and the writer restarted with Ken rising from the couch. The encounter-frame clauses keep reading
+/// <see cref="SceneBrief.SceneOpen"/>; only the page-continuation predicate drops it.
 /// </para>
 /// </summary>
 public static class SceneOpeningPolicy
@@ -25,16 +27,14 @@ public static class SceneOpeningPolicy
         bool arrived)
         => brief is { } value
             && ContinuesFromPreviousPage(
-                value.SceneOpen,
                 value.SceneOpens,
                 isPrologue,
                 sceneLocation,
                 previousSceneLocation,
                 arrived);
 
-    /// <summary>The predicate over its two scene-position flags (the pure form the tests and a replay read).</summary>
+    /// <summary>The predicate over its scene-position flag (the pure form the tests and a replay read).</summary>
     public static bool ContinuesFromPreviousPage(
-        bool sceneOpen,
         bool sceneOpens,
         bool isPrologue,
         string sceneLocation,
@@ -43,7 +43,7 @@ public static class SceneOpeningPolicy
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sceneLocation);
 
-        if (isPrologue || !sceneOpen || sceneOpens)
+        if (isPrologue || sceneOpens)
         {
             return false;
         }
@@ -56,7 +56,7 @@ public static class SceneOpeningPolicy
         }
 
         // The same place as the previous committed page. A null previous place (the first beat after a replay, or an
-        // older journal) leaves the open scene as the only truth; a known different place is a cut and establishes.
+        // older journal) leaves continuation as the only truth; a known different place is a cut and establishes.
         return previousSceneLocation is null
             || string.Equals(previousSceneLocation, sceneLocation, StringComparison.Ordinal);
     }

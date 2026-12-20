@@ -50,6 +50,7 @@ public static class DramaKindDescriptors
         Add(descriptors, ReasonDefinition());
         Add(descriptors, DriftRule());
         Add(descriptors, BoundaryRule());
+        Add(descriptors, ArcRecognizer());
         Add(descriptors, IntensityRung());
         Add(descriptors, TimeframeProfile());
         Add(descriptors, TempoBounds());
@@ -291,6 +292,40 @@ public static class DramaKindDescriptors
 
     // Ã¢â€â‚¬Ã¢â€â‚¬ IntensityRung Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
 
+    private static DramaKindDescriptor ArcRecognizer() => new(
+        CatalogKinds.ArcRecognizer,
+        "Arc recognizer",
+        "Observes milestones and ending basins. It observes, never steers: nothing here makes a storylet eligible, changes a propensity, or moves a position (A-38).",
+        typeof(PayloadTypes.ArcRecognizer),
+        [
+            Section("Roles", "The roles an arc instance binds; the same names are used by milestone fact patterns and basin predicates.",
+                ListField("roles", "Roles", "One row per bound role.", "Arc role",
+                    TextField("name", "Name", "The binding name milestone patterns and basin predicates use.", "wife"),
+                    TextField("eligibility", "Eligibility", "CEL over the bound agent; an arc role is usually always eligible.", "true"))),
+            Section("Milestones", "A milestone is recorded when its fact pattern holds. Moments are not stages: any order is valid and none is required.",
+                ListField("milestones", "Milestones", "One row per recorded moment.", "Milestone",
+                    TextField("id", "Id", "The milestone's identifier; episode starts name one of these.", "m.first-touch"),
+                    TextField("label", "Label", "The operator-facing name of the moment.", "First touch"),
+                    BoolField("repeatable", "Repeatable", "True when the milestone may be recorded again after it has held once.", "false"),
+                    TextField("factPattern", "Fact pattern", "The CEL fact pattern that records the milestone.", "fact('intimacy-step', {a: wife, b: other})"))),
+            Section("Episodes", "An optional re-entrant episode. Its start names one of this recognizer's milestones; its end is a CEL predicate.",
+                TextField("episode.start", "Start milestone", "Optional; the milestone id that opens a re-entrant episode.", "m.first-touch", false),
+                TextField("episode.end", "End predicate", "Optional; the CEL predicate that closes the episode.", "true", false)),
+            Section("Basins", "At least two named ending basins. A basin maps to one ending and is selected by its predicate from the final state; it never decides prose.",
+                ListField("basins", "Named basins", "One row per named ending basin.", "Basin",
+                    TextField("id", "Id", "The basin's identifier.", "end.affair"),
+                    TextField("label", "Label", "The operator-facing name of the ending.", "The affair began"),
+                    TextField("ending", "Ending id", "The ending this basin maps to.", "end.1"),
+                    TextField("predicate", "Predicate", "CEL over the final state; a satisfied basin is a candidate for the arc's outcome.", "true"),
+                    TagsField("closingTags", "Closing tags", "One closing tag per row.", "affair"),
+                    BoolField("ambient", "Ambient", "True when the basin is a resting state the span can show rather than an ending (COMPLETION-TERMINAL); reaching it never schedules the close on its own.", "false", false))),
+            Section("The unnamed basin", "Always present and never deleted. It records an arc that ended in none of the named ways (an explicit catalog outcome, never a silent default).",
+                TextField("unnamedBasin.label", "Label", "The label the unnamed outcome shows.", "Other"),
+                TagsField("unnamedBasin.closingTags", "Closing tags", "One closing tag per row.", "other"))
+        ],
+        [DramaPreviewKinds.UsedBy],
+        []);
+
     private static DramaKindDescriptor IntensityRung() => new(
         CatalogKinds.IntensityRung,
         "Intensity rung",
@@ -310,7 +345,9 @@ public static class DramaKindDescriptors
             Section("Rules of thumb and avoid", "Plain-language guidance the renderer reads. The arc-direction lexicon is checked against the avoid list.",
                 TagsField("rulesOfThumb", "Rules of thumb", "One rule per row, in the operator's words.", "Let the reader notice before the characters say it"),
                 TagsField("avoid", "Avoid", "One forbidden move per row.", "Any promise of what happens next"),
-                TextField("imageNarrativePhase", "Image narrative phase", "The legacy image-pipeline explicitness label this rung maps to: BuildUp, Committed, Approaching, Climax.", "BuildUp"))
+                TextField("imageNarrativePhase", "Image narrative phase", "The legacy image-pipeline explicitness label this rung maps to: BuildUp, Committed, Approaching, Climax.", "BuildUp")),
+            Section("Speech ceiling", "D-437: the explicit-dialogue ceiling this rung sets (X0-X3) — the ruled cap on how dirty spoken words may get while the scene is at this rung. Volume is never capped by the rung.",
+                NumberField("speechExplicitnessCeiling", "Explicit-dialogue ceiling", "The X band spoken words may not exceed at this rung: 0 clean, 1 suggestive, 2 explicit, 3 obscene.", "1", true, 0m, 3m))
         ],
         [DramaPreviewKinds.ResolvedValue],
         ["rung.1", "rung.2"]);
@@ -538,7 +575,16 @@ public static class DramaKindDescriptors
                 NumberField("sectionBudgets.contract", "Contract", "Budget for the contract section.", "900", true, 0m, 100000m),
                 NumberField("sectionBudgets.style", "Style", "Budget for the style section.", "600", true, 0m, 100000m),
                 NumberField("sectionBudgets.format", "Format", "Budget for the channel-format section.", "300", true, 0m, 100000m),
-                NumberField("sectionBudgets.anchor", "Setting and time", "Budget for the setting-anchor and story-time section every render prompt carries.", "800", true, 0m, 100000m)),
+                NumberField("sectionBudgets.anchor", "Setting and time", "Budget for the setting-anchor and story-time section every render prompt carries.", "800", true, 0m, 100000m),
+                NumberField("sectionBudgets.speech", "Speech", "Budget for the D-437 SPEECH section of the scene prompt.", "2000", true, 0m, 100000m)),
+            Section("Speech progression", "D-437: how a character's dialogue bands move inside an encounter. Every value is authored; a missing or invalid block fails the beat by name. arousalLow/high are the 0-100 thresholds; mid/highClimb are the band steps between and above them; hesitantPull only holds a band down; finishClimb lifts a finish toward the top of the range; husbandArousalFloor is the arousal from which the husband-reference allowance may activate.",
+                NumberField("speech.arousalLow", "Arousal low", "At or below this arousal a beat climbs nothing.", "30", true, 0m, 100m),
+                NumberField("speech.arousalHigh", "Arousal high", "At or above this arousal the high climb applies.", "70", true, 0m, 100m),
+                NumberField("speech.midClimb", "Mid climb", "Band steps between the two thresholds.", "1", true, 0m, 5m),
+                NumberField("speech.highClimb", "High climb", "Band steps at or above the high threshold.", "2", true, 0m, 5m),
+                NumberField("speech.hesitantPull", "Hesitant pull", "What a hesitant act register applies (negative or zero).", "-1", true, -5m, 0m),
+                NumberField("speech.finishClimb", "Finish climb", "Extra band steps on a finish beat.", "2", true, 0m, 5m),
+                NumberField("speech.husbandArousalFloor", "Husband floor", "The arousal from which the husband-reference allowance may activate.", "45", true, 0m, 100m)),
             Section("Channel format", "The tags the renderer must use for public, covert, and private text (A-35). The parser rejects anything else.",
                 TextField("channelFormat.publicTag", "Public tag", "The tag that marks public text.", "[public]"),
                 TextField("channelFormat.covertTag", "Covert tag", "The tag that marks covert text.", "[covert]"),
@@ -670,7 +716,7 @@ public static class DramaKindDescriptors
     private static DramaKindDescriptor CharacterDefinition() => new(
         CatalogKinds.CharacterDefinition,
         "Character definition",
-        "A character across scenarios: identity, weighted presets, narrowing ranges, hard limits, stated facts, and voice.",
+        "A character across scenarios: identity, weighted presets, narrowing ranges, hard limits, stated facts, voice, and the D-437 speech profile.",
         typeof(PayloadTypes.CharacterDefinition),
         [
             Section("Identity", "Where the character's name and look come from. The reference is required except for the session persona.",
@@ -701,6 +747,20 @@ public static class DramaKindDescriptors
                     EnumFieldValues("channel", "Channel", "Stated facts always seed on the Backstory channel.", "Backstory", ["Backstory"]))),
             Section("Voice", "How this character sounds in prose. The renderer reads it with the selected presets.",
                 TextField("voice", "Voice", "The character's voice notes.", "Loving and careful; second-guesses herself out loud.")),
+            Section("Speech profile", "D-437: the character's authored speech range — how much they say (vocal V0-V5), how dirty the words get (explicit X0-X3), and the husband-reference allowance. The range is stable per character; the encounter mode and the per-beat bands are the engine's.",
+                NumberField("speechProfile.vocalMin", "Vocal minimum", "The quietest band this character speaks at (0 wordless .. 5 unrestrained).", "0", true, 0m, 5m),
+                NumberField("speechProfile.vocalMax", "Vocal maximum", "The loudest band this character can reach.", "3", true, 0m, 5m),
+                NumberField("speechProfile.explicitMin", "Explicit minimum", "The cleanest word heat (0 clean .. 3 obscene).", "0", true, 0m, 3m),
+                NumberField("speechProfile.explicitMax", "Explicit maximum", "The dirtiest word heat this character can reach.", "2", true, 0m, 3m),
+                EnumField<SpeechHusbandReference>("speechProfile.husband", "Husband allowance", "How far the husband may come into the words: none, mention, compare, or humiliate.", "None")),
+            Section("Speech options (per session)", "D-437 ruling 11: optional weighted speech profiles. When a character authors options, genesis draws ONE per session (the personality-preset rail), the genesis review shows it, and the accepted seed pins it; characters without options run on the standing speech profile. Remove the list to let the standing profile govern.",
+                ListField("speechOptions", "Speech options", "One row per weighted option the session draw picks from.", "Speech option",
+                    NumberField("vocalMin", "Vocal minimum", "The quietest band this option speaks at (0 wordless .. 5 unrestrained).", "0", true, 0m, 5m),
+                    NumberField("vocalMax", "Vocal maximum", "The loudest band this option can reach.", "3", true, 0m, 5m),
+                    NumberField("explicitMin", "Explicit minimum", "The cleanest word heat (0 clean .. 3 obscene).", "0", true, 0m, 3m),
+                    NumberField("explicitMax", "Explicit maximum", "The dirtiest word heat this option can reach.", "2", true, 0m, 3m),
+                    EnumField<SpeechHusbandReference>("husband", "Husband allowance", "How far the husband may come into the words: none, mention, compare, or humiliate.", "None"),
+                    NumberField("weight", "Weight", "The relative draw weight; a single option fixes the profile.", "1", true, 0m, 100m))),
             Section("Appearance", "The scenario row's descriptive material, carried unchanged: the description, the physical attributes, and the five base stats. A generated background character has no scenario entry, and these fields stay empty for it.",
                 TextField("description", "Description", "Who this person is, in the scenario author's own words.", "Loving and compassionate, almost to a fault.", false),
                 JsonField("physicalAttributes", "Physical attributes", "The scenario character's physical attributes object, key for key; a null value means not decided.", "{\"age\":\"50\",\"eyeColour\":\"Blue\"}", false),

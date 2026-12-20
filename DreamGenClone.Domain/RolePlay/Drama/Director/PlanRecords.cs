@@ -304,6 +304,12 @@ public sealed record StepPlan(
     /// </summary>
     AgentTurnJournal? AgentDirection = null,
     /// <summary>
+    /// D-444 (2026-12-18): the thread classifier's decision for the pre-manager pool. The final pinned eligibility report
+    /// skips the coherence passes, so it cannot show a candidate the thread excluded before the manager saw it. This is
+    /// plan data, so the inspect page shows the kind and exclusion the manager actually received.
+    /// </summary>
+    ThreadSelectionReport? Thread = null,
+    /// <summary>
     /// D-223 (2026-12-07): THE encounter identity this beat was selected in (<see cref="EncounterIdentity"/>): the pair's
     /// scene number, its open state, and the night's encounter epoch. Plan data, so the one-reaction round reads the
     /// encounter the beat belongs to instead of the BOUND pair's <c>brief.sceneNumber</c> (which is the husband-wife
@@ -341,7 +347,20 @@ public sealed record StepPlan(
     /// the committed act's position record, so a following finish can continue the open act's staging instead of the
     /// writer resetting the pair to another position. Null for a non-act or a plan written before the field existed.
     /// </summary>
-    string? StagingPosition = null);
+    string? StagingPosition = null,
+    /// <summary>
+    /// D-437 (§0 ruling 5): the per-actor speech modes this beat drew for the encounter it may OPEN — the seeded
+    /// baselines, journaled by the commit's boundary beside the <c>scene-open</c> as <c>speech-mode</c> facts. Plan data
+    /// like the frame, so a retry renders the opening beat with the same modes it will commit. Null on a beat that
+    /// opens no encounter and on plans written before D-437.
+    /// </summary>
+    IReadOnlyList<SpeechMode>? SpeechModes = null,
+    /// <summary>
+    /// D-446 (operator ruling, 2026-12-18): the engine-side target response to an advance beat (initiator, target,
+    /// kind, verdict, willingness, clauses/effects). Plan data, so a retry re-commits the same answer and the inspect
+    /// panel shows the advance path instead of inferring it from prose. Null on every non-advance beat.
+    /// </summary>
+    AdvanceResponseDecision? AdvanceResponse = null);
 
 /// <summary>D-168: one agent's proposal as the journal records it.</summary>
 public sealed record AgentProposalRecord(

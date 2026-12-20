@@ -61,6 +61,30 @@ public sealed class MustNotCorroborationTests
     }
 
     /// <summary>The journaled record of a dropped claim: it names the clause, the beat and the model's own quote.</summary>
+    /// <summary>
+    /// D-461 (2026-12-18, session d55745e8 step 5): the watch frame's "he is not spoken to" is a negative must-include.
+    /// The model's finding that Dean addressed the witness must stand, and the repair must name the watch clause rather
+    /// than falling back to the first unrelated must-not ("a kiss").
+    /// </summary>
+    [Fact]
+    public void TheWatchFramesNotSpokenTo_ConfirmsTheModelFinding_AndRepairsAgainstTheWatchClause()
+    {
+        const string watchClause =
+            "He is in the room and excluded from it: he watches, his hands do not touch her, and he is not spoken to. "
+            + "Write what he sees she is doing, not what she feels.";
+        var plan = Plan(mustNot: ["a kiss"], mustInclude: [watchClause]);
+        var claim = Claim(
+            "\"Well. One person is. But he's not going to say anything, are you.\" — Dean speaks to Ken, who the "
+            + "contract requires be \"not spoken to\"");
+
+        Assert.True(MustNotDeviations.Corroborated(claim, plan, "The fire cracked. Ken watched."));
+
+        var instruction = MustNotDeviations.RepairInstruction(claim, plan, "The fire cracked. Ken watched.");
+        Assert.Contains("He is in the room and excluded from it", instruction, StringComparison.Ordinal);
+        Assert.Contains("not spoken to", instruction, StringComparison.Ordinal);
+        Assert.DoesNotContain("'a kiss'", instruction, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void TheDroppedClaim_IsStillRecordedByName()
     {
@@ -81,12 +105,17 @@ public sealed class MustNotCorroborationTests
             VerificationClass.Commitment,
             VerificationKinds.Evidence(VerificationKinds.MustNotPresent, quote));
 
-    private static StepPlan Plan(IReadOnlyList<string> mustNot)
+    private static StepPlan Plan(IReadOnlyList<string> mustNot, IReadOnlyList<string>? mustInclude = null)
         => DramaVerifyFixtures.Plan(
             positions:
             [
                 DramaVerifyFixtures.Position(
                     "becky",
-                    DramaVerifyFixtures.Contract("becky", mustNot: mustNot, wordMin: 1, wordMax: 4000)),
+                    DramaVerifyFixtures.Contract(
+                        "becky",
+                        mustInclude: mustInclude ?? [],
+                        mustNot: mustNot,
+                        wordMin: 1,
+                        wordMax: 4000)),
             ]);
 }

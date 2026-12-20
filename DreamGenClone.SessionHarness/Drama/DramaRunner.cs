@@ -82,6 +82,33 @@ internal sealed record DramaHarnessServices(
     ISessionService LegacySessions,
     IRolePlayStateRepository Turns);
 
+/// <summary>D-465: the deterministic offline finish chooser for the scripted graph; it never calls a model.</summary>
+internal sealed class ScriptedFinishMoveChooser : IFinishMoveChooser
+{
+    public Task<FinishMoveChoiceResult> ChooseAsync(
+        FinishMoveChoiceRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var key = request.Allowed[0].Key;
+        var call = new DramaLlmCallRecord(
+            Guid.NewGuid().ToString("N"),
+            request.SessionId,
+            request.StepId,
+            "DramaRender",
+            "finish-choice",
+            1,
+            "scripted",
+            "scripted",
+            "{}",
+            key,
+            "{}",
+            0,
+            DateTime.UtcNow,
+            null);
+        return Task.FromResult(new FinishMoveChoiceResult(key, null, call));
+    }
+}
+
 /// <summary>
 /// B-170 T-S2-62: the harness side of the Drama engine. It runs auto-play over a working database copy, optionally
 /// from a session still in Genesis (auto-accept), and produces the G2 evidence report. <c>--scripted</c> composes the
@@ -126,7 +153,9 @@ internal static class DramaRunner
             extraction,
             new RepairLoop(render, verifier, sink),
             projector,
-            sink);
+            sink,
+            // D-465: the offline scripted graph has no model row; the finish chooser picks the first permitted move.
+            finishChooser: new ScriptedFinishMoveChooser());
 
         return new DramaHarnessServices(
             new DramaSessionService(genesis, orchestrator),

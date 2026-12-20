@@ -34,7 +34,7 @@ public sealed class SceneBoundaryTests
     [Fact]
     public void FirstIntimacyStep_OpensOneScene_AndStampsTheFactWithIt()
     {
-        var step = new List<Fact> { Fact("f1", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1a")) };
+        var step = new List<Fact> { Fact("f1", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1c")) };
 
         var result = Apply(step);
 
@@ -47,6 +47,26 @@ public sealed class SceneBoundaryTests
 
         var stamped = Assert.Single(result.StepFacts);
         Assert.Equal(1m, stamped.Args["scene"]);
+    }
+
+    [Fact]
+    public void GazeAndHandBrush_PlayButDoNotOpenTheEncounter_KissOpensIt()
+    {
+        // Slice 1 (operator, 2026-12-18): 1a/1b are still playable acts, but they do not open the scene.
+        var gaze = Apply([Fact("f1", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1a"))]);
+        Assert.Empty(gaze.NewFacts);
+        Assert.Single(gaze.StepFacts);
+
+        var brush = Apply(
+            [Fact("f2", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1b"))],
+            prior: gaze.NewFacts.Concat(gaze.StepFacts).ToList());
+        Assert.Empty(brush.NewFacts);
+
+        var kiss = Apply(
+            [Fact("f3", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1c"))],
+            prior: gaze.NewFacts.Concat(gaze.StepFacts).Concat(brush.NewFacts).Concat(brush.StepFacts).ToList());
+        var open = Assert.Single(kiss.NewFacts, fact => fact.FactTypeId == SceneBoundary.OpenFactType);
+        Assert.Equal(1m, open.Args["scene"]);
     }
 
     /// <summary>
@@ -64,7 +84,7 @@ public sealed class SceneBoundaryTests
             sceneNumber: 7,
             openSceneLocationId: Garden,
             currentLocationId: Garden);
-        var step = new List<Fact> { Fact("f1", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1a")) };
+        var step = new List<Fact> { Fact("f1", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1c")) };
 
         var result = Apply(step, pendingFrame: frame);
 
@@ -94,7 +114,7 @@ public sealed class SceneBoundaryTests
         // A failed attempt commits NOTHING, so the retry starts from the same prior facts and the fact-store guard must
         // still produce exactly one scene-open. A re-commit of the same step (the open already in state) must not open a
         // second one either: "open only when count(open for pair) == count(close for pair)".
-        var step = new List<Fact> { Fact("f1", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1a")) };
+        var step = new List<Fact> { Fact("f1", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1c")) };
         var first = Apply(step);
         var second = Apply(step, prior: first.NewFacts);
 
@@ -109,14 +129,14 @@ public sealed class SceneBoundaryTests
     {
         var pairStep = new List<Fact>
         {
-            Fact("f1", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1a")),
+            Fact("f1", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1c")),
         };
         var first = Apply(pairStep);
 
         // A second pair opens the NEXT global ordinal (the identity is global, the open state is pair-scoped).
         var otherPair = new List<Fact>
         {
-            Fact("f2", SceneBoundary.IntimacyStepFactType, ("a", Ken), ("b", "guest-1"), ("code", "1a")),
+            Fact("f2", SceneBoundary.IntimacyStepFactType, ("a", Ken), ("b", "guest-1"), ("code", "1c")),
         };
         var bothPairs = new Dictionary<string, string?>
         {
@@ -171,7 +191,7 @@ public sealed class SceneBoundaryTests
         var satiety = ShippedSatiety();
         Assert.False(string.IsNullOrWhiteSpace(satiety));
 
-        var open = new List<Fact> { Fact("f0", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1a")) };
+        var open = new List<Fact> { Fact("f0", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1c")) };
         var sceneOpen = Apply(open).NewFacts;
 
         var notSated = Apply(
@@ -211,7 +231,7 @@ public sealed class SceneBoundaryTests
     public void AFinishInAnOpenScene_ClosesIt_EvenWhenTheSatietyDoesNotNameTheAct()
     {
         var satiety = ShippedSatiety();
-        var open = Apply([Fact("f0", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1a"))]).NewFacts;
+        var open = Apply([Fact("f0", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1c"))]).NewFacts;
 
         var finish = Apply(
             [Fact("f1", SceneBoundary.FinishFactType, ("a", Other), ("b", Wife), ("place", "Facial Eyes Closed"), ("act", "grinding"))],
@@ -228,7 +248,7 @@ public sealed class SceneBoundaryTests
     [Fact]
     public void AnInActFinish_DoesNotCloseTheScene_ButATerminalFinishDoes()
     {
-        var opened = Apply([Fact("f0", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1a"))]).NewFacts;
+        var opened = Apply([Fact("f0", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1c"))]).NewFacts;
 
         var inAct = Apply(
             [Fact("f1", SceneBoundary.FinishFactType, ("a", Wife), ("b", Other), ("in-act", 1m), ("place", "none"))],
@@ -382,7 +402,7 @@ public sealed class SceneBoundaryTests
     [Fact]
     public void ABoundaryAssertion_ClosesTheEncounterAsDeclared()
     {
-        var opened = Apply([Fact("f1", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1a"))]);
+        var opened = Apply([Fact("f1", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1c"))]);
         Assert.True(opened.NewFacts.Any(fact => fact.FactTypeId == SceneBoundary.OpenFactType));
 
         // The act that opened the scene is still in progress: the close must end it too.
@@ -391,7 +411,7 @@ public sealed class SceneBoundaryTests
             "act-in-progress",
             ("a", Wife),
             ("b", Other),
-            ("code", "1a"),
+            ("code", "1c"),
             ("what", "a kiss"),
             ("started", 1m),
             ("scene", 1m));
@@ -417,7 +437,7 @@ public sealed class SceneBoundaryTests
 
     [Fact]
     public void ADiscovery_ClosesOnInterruption_AndADeclaredEndClosesAsDeclared()
-    {        var opened = Apply([Fact("f1", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1a"))]);
+    {        var opened = Apply([Fact("f1", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1c"))]);
 
         var discovered = Apply(
             [Fact("f2", SceneBoundary.DiscoveredFactType, ("a", Wife), ("b", Other))],
@@ -432,7 +452,7 @@ public sealed class SceneBoundaryTests
     [Fact]
     public void ANearDiscovery_ClosesOnlyWhenItRecordsThatTheyWereSeen()
     {
-        var opened = Apply([Fact("f1", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1a"))]);
+        var opened = Apply([Fact("f1", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1c"))]);
 
         // S4 (SCENE-FRAMING DESIGN D.10): a near miss is a RISK RAISER, not an ending. Path (vii): he heard something and
         // saw nothing, the moment passes, and the pair carry on with the risk raised.
@@ -594,7 +614,7 @@ public sealed class SceneBoundaryTests
         var facts = new List<Fact>
         {
             Fact("open", SceneBoundary.OpenFactType, ("a", Wife), ("b", Other), ("loc", GuestRoom), ("scene", 1)),
-            Fact("act", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1a"), ("scene", 1)),
+            Fact("act", SceneBoundary.IntimacyStepFactType, ("a", Wife), ("b", Other), ("code", "1c"), ("scene", 1)),
             Fact("frame", "opportunity-change", ("a", Wife), ("b", Other), ("to", "open")),
         };
 

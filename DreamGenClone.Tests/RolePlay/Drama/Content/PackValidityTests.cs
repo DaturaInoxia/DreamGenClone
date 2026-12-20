@@ -151,11 +151,22 @@ public sealed class PackValidityTests
             var entry = ContentPackFormat.ReadEntry(File.ReadAllText(file));
             var payload = Assert.IsType<Storylet>(
                 PayloadSchemaValidator.Validate(entry.Kind, entry.EntryId, entry.PayloadJson));
-            Assert.Equal("wife", payload.Initiator.Role);
-            Assert.Equal("her hand on his arm", payload.BetrayalWhat);
-            Assert.Contains("her fingertips along his forearm", payload.Contract.MustInclude[0]);
-            Assert.DoesNotContain("his palm on her shoulder", payload.Contract.MustInclude[0]);
-            Assert.Contains("when she has moved past him", payload.Mechanics?.StopHint);
+            if (payload.Initiator.Role == "wife")
+            {
+                Assert.Equal("her hand on his arm", payload.BetrayalWhat);
+                Assert.Contains("her fingertips along his forearm", payload.Contract.MustInclude[0]);
+                Assert.DoesNotContain("his palm on her shoulder", payload.Contract.MustInclude[0]);
+                Assert.Contains("when she has moved past him", payload.Mechanics?.StopHint);
+            }
+            else
+            {
+                // D-468 (D-405): the other-man-initiated counterpart belongs to him; his hand brushes her, not hers
+                // on him, and the target is the wife.
+                Assert.Equal("other", payload.Initiator.Role);
+                Assert.Contains("his fingertips along her forearm", payload.Contract.MustInclude[0]);
+                Assert.DoesNotContain("her fingertips along his forearm", payload.Contract.MustInclude[0]);
+                Assert.Contains("when he has moved past her", payload.Mechanics?.StopHint);
+            }
         }
     }
 

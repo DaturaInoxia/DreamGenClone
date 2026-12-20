@@ -213,3 +213,7 @@ model (no `crossed` fact existed; the D-283 code and content were inert); it is 
 ("the cover/slip"). Fixed as **D-284** (the scene's own exit): the route is the escalation continuing elsewhere, and a
 scene that cannot reach a finishable act hands the beat to it. Pack **`drama-core@1.9.96`**. The acceptance below is
 therefore owed on the republished build + 1.9.96.
+
+## D-466 (2026-12-19) - the next difference after the post-encounter
+
+The post-crossing actor shift remains the next difference: `crossed`/PostCrossing plus the existing non-mode stats, exhibitionism/stag, display/flash and the direct/invitation content. The realization is generic/stat-dependent and writes only `got-away`; it does not raise arousal/thrill/need or arm wife-reawakening (the 1.23 shortfall is an observation). `PostEncounterState.NextIntents` gives the minimal per-actor state (wife seek/display from her existing stats; husband watch/hide; other pursue/direct post-crossing after the away part; guests/world regular-life), with the schema/open questions in D-466. D-188 exposure/social is unchanged; the realization Social resolves the conceal and the next approach's Escalation/direct content resolves the Social; the display re-enters after that or under the live exhibitionism theme. No full situation/configuration model; no forced card table; no seed/publish/restart.

@@ -792,6 +792,23 @@ public sealed class ContractBuilderTests
     /// 2026-12-08 (operator): the facade is an encounter in the household's presence, and its beats may not retreat to a
     /// private room (D-236's no-force rule is about the act, not about walking the pair out of the facade).
     /// </summary>
+    /// <summary>
+    /// D-453 (2026-12-18, session 123e86c7 step 12): the finish over an open penetration withdraws to a Facial landing
+    /// by the hand the mechanics name. The finish's own open-act clause says so and still opens with the open-act prefix
+    /// so ActDefiningClauses treats it as act-defining.
+    /// </summary>
+    [Fact]
+    public void TheFinishOpenActClause_CarriesTheWithdrawalToANonInsideLanding()
+    {
+        var open = new OpenAct(Bindings["wife"], Bindings["other"], "5a", "him inside her", StartedStep: 11, Scene: 1);
+
+        var clause = ContractBuilder.OpenActFinishClause(open);
+
+        Assert.StartsWith(ContractBuilder.OpenActAroundPrefix, clause, StringComparison.Ordinal);
+        Assert.Contains(ContractBuilder.FinishWithdrawalClause, clause, StringComparison.Ordinal);
+        Assert.Contains("withdraws", clause, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Build_AFacadeSceneBeat_ForbidsRetreatingToAPrivateRoom()
     {

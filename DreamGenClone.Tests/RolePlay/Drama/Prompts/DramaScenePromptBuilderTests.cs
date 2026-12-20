@@ -484,6 +484,41 @@ public sealed class DramaScenePromptBuilderTests
     }
 
     /// <summary>
+    /// D-435 (session dc4505d7 step 12): the final paragraph was the pair's own towel action but also named a background
+    /// guest; the D-419 absent-cast filter treated that as a watcher closing and appended the earlier towel action as the
+    /// anchor, so the next scene restarted the towel. Only an absent WATCHER's paragraph should trigger the pair anchor.
+    /// </summary>
+    [Fact]
+    public void ThePairHandoff_UsesTheNormalLead_WhenThePairFinalAlsoNamesABackgroundGuest()
+    {
+        const string pairFinal =
+            "Dean wiped her face with the towel, and beyond the bamboo Dana laughed and the party went on.";
+        var setup = DramaFixtures.Setup() with
+        {
+            Cast =
+            [
+                new CastMember("becky", "Becky", "character.becky", "wife", CastControl.Engine, true, []),
+                new CastMember("dean", "Dean", "character.dean", "other", CastControl.Engine, true, []),
+                new CastMember("ken", "Ken", "character.ken", "husband", CastControl.Engine, true, []),
+                new CastMember("dana", "Dana", "character.dana", "background", CastControl.Engine, false, []),
+            ],
+        };
+
+        var prompt = DramaScenePromptBuilder.Build(Request(setup, continueFromPreviousPage: true) with
+        {
+            Present = [new PresentAgent("becky", "Becky", "wife"), new PresentAgent("dean", "Dean", "other")],
+            Memory = new SceneMemory(pairFinal, null, ["ken"]),
+        });
+
+        var handoff = Section(prompt, DramaScenePromptBuilder.SceneHandoffHeading);
+        Assert.Contains(DramaScenePromptBuilder.SceneHandoffLead, handoff, StringComparison.Ordinal);
+        Assert.Contains(pairFinal, handoff, StringComparison.Ordinal);
+        Assert.DoesNotContain(DramaScenePromptBuilder.ScenePairHandoffLead, handoff, StringComparison.Ordinal);
+        Assert.Contains(DramaScenePromptBuilder.SceneContinuationRule, Section(prompt, "SCENE"), StringComparison.Ordinal);
+        Assert.DoesNotContain(DramaScenePromptBuilder.ScenePairContinuationRule, Section(prompt, "SCENE"), StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// D-419: when the watcher is in the current scene, there is no absent-watcher handoff to special-case; the final
     /// paragraph remains the handoff and no pair-only action block is appended.
     /// </summary>
@@ -741,6 +776,47 @@ public sealed class DramaScenePromptBuilderTests
         Assert.Contains("faces and hands above the table", place, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void TheSpeechSection_RendersTheBandsTheInstructionsAndTheAudibility()
+    {
+        // D-437: the beat's per-speaker concept bands, the shared answer-and-Line-Once instruction, and the
+        // room-physics audibility line. The section never mentions the watcher: the shared scene stays watcher-blind.
+        var prompt = DramaScenePromptBuilder.Build(Request(DramaFixtures.Setup()) with
+        {
+            SpeechBands = new SortedDictionary<string, SpeechBeat>(StringComparer.Ordinal)
+            {
+                ["becky"] = new SpeechBeat(1, 0, SpeechHusbandReference.Mention, false),
+            },
+        });
+
+        var section = Section(prompt, "SPEECH");
+        Assert.Contains("Becky speaks now", section, StringComparison.Ordinal);
+        Assert.Contains("sparse", section, StringComparison.Ordinal);
+        Assert.Contains("LINE-ONCE", section, StringComparison.Ordinal);
+        Assert.Contains("the other answers", section, StringComparison.Ordinal);
+        Assert.Contains("Their voices stay between them", section, StringComparison.Ordinal);
+        Assert.DoesNotContain("watcher", section, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void TheSpeechSection_IsAbsentWithoutBands_AndAbsentOnASilentBeat()
+    {
+        // Documented absence with no bands; and a beat whose stop clause forbids speech is owned by the silent rules �
+        // the D-371 lesson: the prompt must never carry "speak" and "no dialogue" at once.
+        var withoutBands = DramaScenePromptBuilder.Build(Request(DramaFixtures.Setup()));
+        Assert.DoesNotContain("## SPEECH", withoutBands.Text, StringComparison.Ordinal);
+
+        var silent = DramaScenePromptBuilder.Build(Request(DramaFixtures.Setup()) with
+        {
+            Contract = Contract("becky") with { StopCondition = "Stop at: before either of them speaks" },
+            SpeechBands = new SortedDictionary<string, SpeechBeat>(StringComparer.Ordinal)
+            {
+                ["becky"] = new SpeechBeat(4, 2, SpeechHusbandReference.None, false),
+            },
+        });
+        Assert.DoesNotContain("## SPEECH", silent.Text, StringComparison.Ordinal);
+    }
+
     private static string Section(ScenePrompt prompt, string heading)
         => prompt.Sections.Single(section => string.Equals(section.Heading, heading, StringComparison.Ordinal)).Body;
 
@@ -850,7 +926,7 @@ public sealed class DramaScenePromptBuilderTests
             0.5m,
             0.1m,
             2,
-            new SectionBudgets(8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000),
+            new SectionBudgets(8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000, 8000, 2000),
             new ChannelFormat("public", "covert", "private"),
             [new ModelSeed("DramaRender", 0.7m, 0.9m, 2048, "none")],
             new AutoPlay(10),

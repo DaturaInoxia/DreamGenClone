@@ -288,6 +288,7 @@ public static class GenesisDraftBuilder
             }
 
             var selected = SelectPresets(input, member, definition, rng);
+            var speechProfile = SelectSpeechProfile(member, definition, rng, provenance);
 
             var dimensions = SampleDimensions(input, member, definition, selected, rng, provenance);
             var desires = SamplePool(selected.SexualSelf.Desires, selected.SexualSelfId, member.AgentId, "desires", rng, provenance);
@@ -317,7 +318,8 @@ public static class GenesisDraftBuilder
                 limits,
                 attractions,
                 traitTags is null ? [] : traitTags.ToList(),
-                definition.Voice);
+                definition.Voice,
+                speechProfile);
         }
 
         return agents;
@@ -404,6 +406,36 @@ public static class GenesisDraftBuilder
         }
 
         return preset;
+    }
+
+    /// <summary>
+    /// D-437 (§0 ruling 11): the per-session speech draw. When the character's definition authors weighted
+    /// <c>speechOptions</c>, one is drawn on the genesis sample stream (the personality-preset rail) and pinned on the
+    /// agent seed; the review shows it and the accepted seed carries it. A definition without options draws nothing —
+    /// its standing profile governs, and the seed carries null.
+    /// </summary>
+    private static SpeechProfile? SelectSpeechProfile(
+        CastMember member,
+        CharacterDefinition definition,
+        GenesisRng rng,
+        SortedDictionary<string, GenesisProvenance> provenance)
+    {
+        if (definition.SpeechOptions is not { Count: > 0 } options)
+        {
+            return null;
+        }
+
+        var weights = new List<decimal>(options.Count);
+        foreach (var option in options)
+        {
+            weights.Add(option.Weight);
+        }
+
+        var index = rng.WeightedIndex(weights, GenesisRng.SampleStream, "speech:" + member.AgentId);
+        var profile = options[index].Profile;
+        provenance["agent." + member.AgentId + ".speechProfile"] =
+            new GenesisProvenance(GenesisSource.Scenario, member.CharacterDefinitionId, rng.LastIndex(GenesisRng.SampleStream), null);
+        return profile;
     }
 
     private static SortedDictionary<string, decimal> SampleDimensions(

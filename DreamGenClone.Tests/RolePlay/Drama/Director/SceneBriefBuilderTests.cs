@@ -386,6 +386,59 @@ public sealed class SceneBriefBuilderTests
         Assert.Contains("faces and hands above the table", brief.Render(), StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// D-460 (2026-12-18): the brief's facade reading is for the visible audience. A guest with a clear line to the
+    /// cover takes the facade reading away even when the husband's own line is partial.
+    /// </summary>
+    [Fact]
+    public void TheGuestsVantage_IsReadInTheFacadeSightline_WhenTheyArePresent()
+    {
+        var partyRoom = GameRoomWithGraph with
+        {
+            Vantages =
+            [
+                .. GameRoomWithGraph.Vantages!,
+                new Vantage(
+                    "game-room.guest-side",
+                    "the guest side of the room",
+                    "chair",
+                    "standing",
+                    ["guests"],
+                    "the table",
+                    "the north wall"),
+            ],
+            Sightlines =
+            [
+                .. GameRoomWithGraph.Sightlines!,
+                new Sightline(
+                    "game-room.guest-side->card-table",
+                    "game-room.guest-side",
+                    "game-room.card-table",
+                    [],
+                    "clear",
+                    "the whole table from the side",
+                    "Standing at the north wall."),
+            ],
+        };
+
+        var onlyHusband = Build(
+            partyRoom,
+            Party(),
+            Pacing(DramaGranularity.Normal),
+            situation: new ActSituation(ActSituationKind.Facade, 4, false, 0),
+            selected: PenetrativeAct());
+        var withGuest = Build(
+            partyRoom,
+            Party(),
+            Pacing(DramaGranularity.Normal),
+            presentNames: ["priya"],
+            situation: new ActSituation(ActSituationKind.Facade, 4, false, 0),
+            selected: PenetrativeAct());
+
+        Assert.NotNull(onlyHusband.FacadeSightline);
+        Assert.Null(withGuest.FacadeSightline);
+    }
+
     private static readonly LocationDefinition GameRoomWithGraph = new(
         "game-room", "Game room", "game-room", 25m, ["hallway"], "A converted back room.",
         Surfaces: ["table", "seat", "floor", "wall"],

@@ -220,10 +220,10 @@ public static class VerificationKinds
     public const string LocationDrift = "locationDrift";
 
     /// <summary>
-    /// D-239 (2026-12-08): a beat whose scene kind is <c>facade</c> (the husband present but unseeing) is staged where the
-    /// room records no cover hiding it from a vantage he occupies - the line is clear, or no cover zone fits the act. The
-    /// room graph is the evidence: a facade claim in plain sight is a contradiction. Class:
-    /// <see cref="VerificationClass.Continuity"/>.
+    /// D-239 (2026-12-08) / D-460 (2026-12-18): a beat whose scene kind is <c>facade</c> is staged where the room
+    /// records no cover hiding it from the visible audience (the husband and any visible other people) - the line is
+    /// clear, or no cover zone fits the act's family. The room graph is the evidence: a facade contact claim in plain
+    /// sight is a contradiction. Class: <see cref="VerificationClass.Continuity"/>.
     /// </summary>
     public const string FacadeInPlainSight = "facadeInPlainSight";
 

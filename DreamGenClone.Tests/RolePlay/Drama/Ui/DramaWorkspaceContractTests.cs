@@ -271,15 +271,37 @@ public sealed class DramaWorkspaceContractTests
 
         // The popup resolves the line's step from the committed rows already loaded, formats its clock span with the
         // transcript's own formatter, and reuses the shared DirectorPanel component the inspect page renders. The panel
-        // also receives the page's loaded catalog surfaces (operator request 2026-12-02): the pinned storylets'
-        // descriptions and the setup's place labels, so the Storylet row says what the beat is and the facts list
-        // prints the operator's values instead of raw agent and place ids.
+        // also receives the page's loaded catalog surfaces (operator request 2026-12-02, extended 2026-12-19): the
+        // pinned storylets' descriptions AND titles and the setup's place labels, so the Storylet row names the beat
+        // and the facts list prints the operator's values instead of raw agent and place ids; the thread classifier
+        // stays on so every flow the step journaled is one click away.
         Assert.Contains("_stepsByStepIndex", source, StringComparison.Ordinal);
         Assert.Contains("DramaTranscriptBuilder.ClockSpan(step, _catalog.Timeframe)", source, StringComparison.Ordinal);
         Assert.Contains("<DirectorPanel Step=\"infoStep\"", source, StringComparison.Ordinal);
         Assert.Contains("DisplayNames=\"@_displayNames\"", source, StringComparison.Ordinal);
         Assert.Contains("StoryletDescriptions=\"@_storyletDescriptions\"", source, StringComparison.Ordinal);
+        Assert.Contains("StoryletTitles=\"@_storyletTitles\"", source, StringComparison.Ordinal);
         Assert.Contains("LocationLabels=\"@_locationLabels\"", source, StringComparison.Ordinal);
+        Assert.Contains("ShowThread=\"true\"", source, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DramaWorkspace_TheBeatMarkerNamesTheBeatStorylet()
+    {
+        var source = ReadPage();
+        var markup = ReadMarkup();
+
+        // Operator request 2026-12-19: the top line of every beat names the storylet that beat ran, from the same
+        // committed rows and plan parse the transcript was built from, with the authored title resolved from the pinned
+        // catalog. The raw id stays out of the main page; it is the step details popup's identifier surface.
+        Assert.Contains("_beatStorylets", source, StringComparison.Ordinal);
+        Assert.Contains("BeatStorylets(steps, _storyletTitles, _storyletDescriptions)", source, StringComparison.Ordinal);
+        Assert.Contains("DramaTranscriptBuilder.DeserializePlan", source, StringComparison.Ordinal);
+        Assert.Contains("Storylet:</span>", markup, StringComparison.Ordinal);
+        Assert.Contains("@beatStorylet.Title", markup, StringComparison.Ordinal);
+
+        // The ending offer names its closing storylet through the same titles map.
+        Assert.Contains("EndingStoryletLabel(offer)", markup, StringComparison.Ordinal);
     }
 
     [Fact]

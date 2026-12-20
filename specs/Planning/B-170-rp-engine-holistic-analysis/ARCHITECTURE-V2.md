@@ -609,6 +609,12 @@ the guest-room window, Ken's render of the same beat has the window still stuck 
   schema and CEL effects.
 - **Synchronous load-bearing extraction** runs once per step over all channels, with the `StepPlan` as context. It
   confirms planned outcomes and reports prose-originated load-bearing facts.
+- **Check confirmation names its fact types (D-455, 2026-12-18).** The extraction request carries, per planned check, the
+  fact types the resolved branch's effects write (`CheckOutcomeFacts.ForPlan`), and the prompt names them: a check is
+  confirmed with a fact whose `factTypeId` is one of those types, never the check id (session `123e86c7` step 16 returned
+  `composure`, so the `wife.composes` composure check was unconfirmed and its `alibi`/`returned-composed` effects were
+  withheld). Where a branch writes no fact, the model uses a listed type whose extraction hint matches the resolved
+  clauses.
 - **Reconciliation**: a planned outcome that is not confirmed is a violation; a prose-originated load-bearing fact
   follows the deviation policy; a contradiction between extraction and the verifier rejects the step.
 - **Observable and interpretive types (amended 2026-11-10)**: each fact type declares `observability` - `Observable`
@@ -639,8 +645,8 @@ the guest-room window, Ken's render of the same beat has the window still stuck 
 
 - One journal entry per step (committed or failed attempt), state deltas, a state hash, and a full snapshot every K
   steps (config).
-- Randomness: a session seed + named streams (`director.select`, `director.tiebreak`, `checks`, `noticing`,
-  `world.jitter`, `schedule`). Every draw is journaled with stream, index, value, and purpose.
+- Randomness: a session seed + named streams (`director.select`, `director.tiebreak`, `director.agent-tiebreak`,
+  `checks`, `noticing`, `world.jitter`, `schedule`). Every draw is journaled with stream, index, value, and purpose.
 - Replay: journaled LLM outputs + pinned catalog versions + seed -> recompute the deterministic layers -> compare state
   hashes; a mismatch is a bug.
 - Edits: "retry prose" re-renders a step with the same plan; "retry step" truncates to the previous step and draws new

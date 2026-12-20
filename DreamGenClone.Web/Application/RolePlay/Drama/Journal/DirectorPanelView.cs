@@ -28,6 +28,44 @@ public sealed record DirectorCandidateView(
     IReadOnlyDictionary<string, string> Bindings,
     DirectorSalienceView Terms);
 
+/// <summary>D-444: one candidate's thread class and the thread pass's disposition, as the manager received it.</summary>
+public sealed record DirectorThreadCandidateView(
+    string StoryletId,
+    string StoryletTitle,
+    string? Kind,
+    string Decision,
+    string? Reason,
+    bool EligibleBefore,
+    bool EligibleAfter,
+    decimal SalienceBefore,
+    decimal SalienceAfter,
+    decimal? InterestMultiplier = null);
+
+/// <summary>D-444: the live thread and the classifier's per-candidate decision for the pre-manager candidate pool.</summary>
+public sealed record DirectorThreadView(
+    string LiveKind,
+    int LiveScene,
+    int LiveStartedAtStep,
+    int LiveBeats,
+    bool CanResolve,
+    bool EscapeHatch,
+    IReadOnlyList<DirectorThreadCandidateView> Candidates);
+
+/// <summary>
+/// D-446: the engine-side answer to an advance beat (initiator, kind, target, verdict, willingness, appointment).
+/// Plan data, shown so the advance/response path is never hidden behind the final eligibility report.
+/// </summary>
+public sealed record DirectorAdvanceResponseView(
+    string StoryletId,
+    string Kind,
+    string InitiatorAgentId,
+    string InitiatorDisplayName,
+    string TargetAgentId,
+    string TargetDisplayName,
+    string Verdict,
+    decimal Willingness,
+    int? AppointmentMinute);
+
 /// <summary>One staged rendering position: the agent id and the display name the state gives it.</summary>
 public sealed record DirectorStagedView(string AgentId, string DisplayName);
 
@@ -88,7 +126,11 @@ public sealed record DirectorAgentProposalView(
     string StoryletId,
     string StoryletTitle,
     decimal Utility,
-    decimal Urgency);
+    decimal Urgency,
+    /// <summary>D-445: this proposal is the agent/style the manager's pick played.</summary>
+    bool Selected = false,
+    /// <summary>D-445: the agent had already acted in the round, so this proposal was removed before utility comparison.</summary>
+    bool RoundExcluded = false);
 
 /// <summary>D-178: one candidate the manager blocked before the proposal, with the condition in words.</summary>
 public sealed record DirectorAgentBlockedView(
@@ -132,7 +174,12 @@ public sealed record DirectorAgentDirectionView(
     /// soft condition was routed, this is the plain-language reason (for example "Routed because alone (someone else can
     /// see)"). Null when the pick was played, or when the difference had another cause (the Note carries that).
     /// </summary>
-    string? RouteReason = null);
+    string? RouteReason = null,
+    /// <summary>
+    /// D-445: every proposer had already acted this round, so the director reset the round and played the highest
+    /// proposal. RoundActed is non-empty and a selected proposal can therefore also be a round-acted agent.
+    /// </summary>
+    bool RoundReset = false);
 
 /// <summary>
 /// ARCHITECTURE-V2 section 7 stage 4 and DATA-MODEL 8, read back for the operator: what the Director decided for one
@@ -162,7 +209,9 @@ public sealed record DirectorPanelView(
     string? ExtractionUnusableCode,
     string? ExtractionUnusableReason,
     IReadOnlyList<DirectorTruthAgentView> TruthPresence,
-    DirectorAgentDirectionView? AgentDirection = null);
+    DirectorAgentDirectionView? AgentDirection = null,
+    DirectorThreadView? Thread = null,
+    DirectorAdvanceResponseView? Advance = null);
 
 /// <summary>
 /// Builds the Director panel for one journaled step. It reads the same fields the engine wrote. Pure and deterministic:
@@ -365,7 +414,77 @@ public static class DirectorPanelViewBuilder
             verification.ExtractionUnusableCode,
             verification.ExtractionUnusableReason,
             TruthPresence(plan, facts, names),
-            BuildAgentDirection(plan, names, storyletDescriptions));
+            BuildAgentDirection(plan, names, storyletDescriptions),
+            BuildThread(plan, storyletDescriptions),
+            BuildAdvance(plan, names));
+    }
+
+    /// <summary>
+    /// D-446: the journaled advance response. The path is initiator -> advance -> target -> verdict (plus the
+    /// appointment minute on a defer). Nothing is re-decided here.
+    /// </summary>
+    private static DirectorAdvanceResponseView? BuildAdvance(
+        StepPlan? plan,
+        IReadOnlyDictionary<string, string> names)
+    {
+        if (plan?.AdvanceResponse is not { } advance)
+        {
+            return null;
+        }
+
+        return new DirectorAdvanceResponseView(
+            advance.StoryletId,
+            advance.Kind,
+            advance.InitiatorAgentId,
+            NameOf(names, advance.InitiatorAgentId),
+            advance.TargetAgentId,
+            NameOf(names, advance.TargetAgentId),
+            advance.Verdict,
+            advance.Willingness,
+            advance.AppointmentMinute);
+    }
+
+    /// <summary>
+    /// D-444: the thread classifier report. Excluded candidates sort first: the whole point of the record is the
+    /// candidate the final pinned eligibility report can hide. The rows preserve the classifier's kind and the exact
+    /// failure/reason the pass wrote.
+    /// </summary>
+    private static DirectorThreadView? BuildThread(
+        StepPlan? plan,
+        IReadOnlyDictionary<string, string>? storyletDescriptions)
+    {
+        if (plan?.Thread is not { } report)
+        {
+            return null;
+        }
+
+        var candidates = report.Candidates
+            .Select(candidate => new DirectorThreadCandidateView(
+                candidate.StoryletId,
+                storyletDescriptions is not null
+                    && storyletDescriptions.TryGetValue(candidate.StoryletId, out var description)
+                        ? description
+                        : candidate.StoryletId,
+                candidate.Kind,
+                candidate.Decision,
+                candidate.Reason,
+                candidate.EligibleBefore,
+                candidate.EligibleAfter,
+                candidate.SalienceBefore,
+                candidate.SalienceAfter,
+                candidate.InterestMultiplier))
+            .OrderBy(candidate => candidate.EligibleAfter ? 1 : 0)
+            .ThenBy(candidate => candidate.StoryletId, StringComparer.Ordinal)
+            .ToList();
+
+        return new DirectorThreadView(
+            report.LiveKind,
+            report.LiveScene,
+            report.LiveStartedAtStep,
+            report.LiveBeats,
+            report.CanResolve,
+            report.EscapeHatch,
+            candidates);
     }
 
     /// <summary>
@@ -387,6 +506,15 @@ public static class DirectorPanelViewBuilder
                 ? description
                 : storyletId;
 
+        // D-445: the round is complete when every proposer was already in RoundActed; AgentDirector then resets it and
+        // plays the highest proposal. Until that reset, the scheduler removes the acted proposers before any utility
+        // comparison, so a higher score is not a losing comparison - it was never in the race.
+        var roundActedIds = journal.RoundActed is { Count: > 0 } actedIds
+            ? new HashSet<string>(actedIds, StringComparer.Ordinal)
+            : new HashSet<string>(StringComparer.Ordinal);
+        var roundReset = roundActedIds.Count > 0
+            && journal.Proposals.Count > 0
+            && journal.Proposals.All(proposal => roundActedIds.Contains(proposal.AgentId));
         var proposals = journal.Proposals
             .Select(proposal => new DirectorAgentProposalView(
                 proposal.AgentId,
@@ -395,7 +523,10 @@ public static class DirectorPanelViewBuilder
                 proposal.StoryletId,
                 Title(proposal.StoryletId),
                 proposal.Utility,
-                proposal.Urgency))
+                proposal.Urgency,
+                Selected: string.Equals(proposal.AgentId, journal.ChosenAgentId, StringComparison.Ordinal)
+                    && string.Equals(proposal.StoryletId, journal.ChosenStoryletId, StringComparison.Ordinal),
+                RoundExcluded: !roundReset && roundActedIds.Contains(proposal.AgentId)))
             .ToList();
 
         var blocked = (journal.Blocked ?? [])
@@ -435,7 +566,8 @@ public static class DirectorPanelViewBuilder
             journal.Unmet,
             journal.IntentMatch,
             journal.RoundActed?.Select(id => NameOf(names, id)).ToList(),
-            RouteReasonOf(plan, journal));
+            RouteReasonOf(plan, journal),
+            RoundReset: roundReset);
     }
 
     /// <summary>

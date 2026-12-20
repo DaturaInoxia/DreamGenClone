@@ -143,10 +143,13 @@ the scheduler plays the highest utility, one reaction per round.
 **How:** `AgentPolicy.Propose` (the goal-alignment × the urgency × the feasibility); the `AgentGoals.ForRole`; the
 `TurnScheduler.Next`. D-390: when the agent has a legal `content:display` candidate, the frame's start-rung preference
 is not applied to that agent's candidates; the display entry is decided by the D-182 own-pleasure alignment, and the
-preference resumes when no display is offered.
+preference resumes when no display is offered. D-458: an equal-utility tie is broken by a seeded draw from the
+`director.agent-tiebreak` stream (one draw per agent per agent-directed beat, journaled), not by candidate order; the
+orchestrator supplies the stream's next index and appends the draws to the result. The near-tie utility window and the
+recent-use preference (D-459) are not implemented.
 
 **State:** works; the goals/weights are code constants (the pack weights are a planned move); the start-rung preference
-never suppresses a legal display entry.
+never suppresses a legal display entry; exact ties now vary by session seed and are journaled.
 
 ### 3.5 `EncounterManager` / `EncounterIntentBuilder` — the manager
 

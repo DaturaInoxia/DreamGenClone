@@ -46,6 +46,8 @@ public static class PurposeBuiltCardIds
     public const string HardLimits = "hard-limits";
     public const string StatedFacts = "stated-facts";
     public const string DefinitionVoice = "definition-voice";
+    public const string SpeechProfile = "speech-profile";
+    public const string SpeechOptions = "speech-options";
     public const string Appearance = "appearance";
 }
 
@@ -432,6 +434,16 @@ public static class PurposeBuiltEditors
                 "Voice",
                 "How this character sounds in prose. The renderer reads it with the selected presets.",
                 ["voice"]),
+            new PurposeBuiltCard(
+                PurposeBuiltCardIds.SpeechProfile,
+                "Speech profile (D-437)",
+                "The character's authored speech range: how much they say (vocal V0-V5), how dirty the words get (explicit X0-X3), and how far the husband may come into the words. The range is the character's standing setting, fixed before the session starts; the per-encounter mode and the per-beat bands are the engine's. Every cast member carries one.",
+                ["speechProfile"]),
+            new PurposeBuiltCard(
+                PurposeBuiltCardIds.SpeechOptions,
+                "Speech options (per session, D-437 ruling 11)",
+                "Optional weighted speech profiles. When a character authors options, genesis draws one per session like the personality presets, the genesis review shows it, and the accepted seed pins it; characters without options run on the standing profile. Remove the list to let the standing profile govern.",
+                ["speechOptions"]),
             new PurposeBuiltCard(
                 PurposeBuiltCardIds.Appearance,
                 "Description and appearance",

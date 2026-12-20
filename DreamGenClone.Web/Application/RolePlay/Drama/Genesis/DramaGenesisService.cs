@@ -114,12 +114,14 @@ public sealed class DramaGenesisService
         // step shows is built from it. The repair re-derives the preset-drawn stats exactly as a review-screen preset
         // change does, so the values previewed after creation are the values step 0 will carry.
         var beforeOverrides = draft;
-        draft = ApplyPresetOverrides(snapshot.Input, draft, settings);
-        if (!ReferenceEquals(beforeOverrides, draft))
+        (draft, var presetsChanged) = ApplyPresetOverrides(snapshot.Input, draft, settings);
+        if (presetsChanged)
         {
             // D-064: a preset override re-samples the preset-drawn dimensions, so the affect seeds have to run again or the
             // session starts with affect derived from a cast it no longer has (measured: libido 47.67 at seed time, 81.34 at
             // play). The seed's own agents are the input; the rules and their provenance are the same ones.
+            // D-437 (§0 ruling 11, amended): a SPEECH-only override drives no dimensions, so the re-derivation runs
+            // only when a preset actually changed — a speech pin must not re-roll the cast's stats.
             draft = draft with
             {
                 Seed = GenesisDraftBuilder.ReapplyAffectSeeds(snapshot.Input, draft.Seed),
@@ -157,19 +159,22 @@ public sealed class DramaGenesisService
     /// before the proposal and re-derive the preset-drawn stats with the same repair a review-screen preset change uses,
     /// so the values the next step shows are the values step 0 carries. A creation choice the pinned catalog cannot
     /// resolve is <c>GEN-003</c>, never a silently ignored selection.
+    /// D-437 (§0 ruling 11, amended): the per-axis speech pins ride the same pass — the second result says whether any
+    /// PRESET changed, because only a preset change re-derives dimensions (a speech pin drives none).
     /// </summary>
-    private static GenesisDraft ApplyPresetOverrides(
+    private static (GenesisDraft Draft, bool PresetsChanged) ApplyPresetOverrides(
         GenesisInput input,
         GenesisDraft draft,
         SessionSettings settings)
     {
         if (settings.PresetOverrides is not { Count: > 0 } overrides)
         {
-            return draft;
+            return (draft, false);
         }
 
         var agents = new List<AgentSeed>(draft.Seed.Agents.Count);
         var changed = false;
+        var presetsChanged = false;
         foreach (var agent in draft.Seed.Agents)
         {
             if (!overrides.TryGetValue(agent.AgentId, out var selection))
@@ -191,29 +196,72 @@ public sealed class DramaGenesisService
             {
                 sexualSelf = chosenSexualSelf;
             }
-            if (string.Equals(personality, agent.PresetRefs.Personality, StringComparison.Ordinal)
-                && string.Equals(sexualSelf, agent.PresetRefs.SexualSelf, StringComparison.Ordinal))
+
+            // D-437 (§0 ruling 11, amended 2026-12-18): the per-axis speech pins replace the drawn profile for the
+            // session — the effective profile becomes the character's STANDING profile (the operator's direct choice
+            // supersedes the option draw), and each pinned axis is the session's baseline. The pin is independent of
+            // the preset ids, so a speech-only override is never dropped by the unchanged check below.
+            var speechChanged = selection.SpeechVocal is not null
+                || selection.SpeechExplicit is not null
+                || selection.SpeechHusband is not null;
+            var speechProfile = agent.SpeechProfile;
+            if (speechChanged)
+            {
+                if (!input.Characters.TryGetValue(agent.CharacterDefinitionId, out var definition)
+                    || definition.SpeechProfile is not { } standing)
+                {
+                    throw new DramaConfigurationException(
+                        "GEN-003",
+                        $"Agent '{agent.AgentId}' pins session-creation speech axes, but its character definition "
+                        + "carries no standing speech profile.");
+                }
+
+                speechProfile = standing;
+            }
+
+            var agentPresetsChanged = !string.Equals(personality, agent.PresetRefs.Personality, StringComparison.Ordinal)
+                || !string.Equals(sexualSelf, agent.PresetRefs.SexualSelf, StringComparison.Ordinal);
+            var profileChanged = !Equals(speechProfile, agent.SpeechProfile);
+            if (!agentPresetsChanged && !profileChanged)
             {
                 agents.Add(agent);
                 continue;
             }
 
-            RequireOverridePreset(input, personality, PresetLayer.Personality, agent);
-            RequireOverridePreset(input, sexualSelf, PresetLayer.SexualSelf, agent);
+            if (agentPresetsChanged)
+            {
+                RequireOverridePreset(input, personality, PresetLayer.Personality, agent);
+                RequireOverridePreset(input, sexualSelf, PresetLayer.SexualSelf, agent);
+            }
+
             agents.Add(agent with
             {
-                PresetRefs = new GenesisPresetRefs(personality, sexualSelf, agent.PresetRefs.Circumstance),
+                PresetRefs = agentPresetsChanged
+                    ? new GenesisPresetRefs(personality, sexualSelf, agent.PresetRefs.Circumstance)
+                    : agent.PresetRefs,
+                SpeechProfile = profileChanged ? speechProfile : agent.SpeechProfile,
+                SpeechVocal = speechChanged ? selection.SpeechVocal : agent.SpeechVocal,
+                SpeechExplicit = speechChanged ? selection.SpeechExplicit : agent.SpeechExplicit,
+                SpeechHusband = speechChanged ? selection.SpeechHusband : agent.SpeechHusband,
             });
             changed = true;
+            presetsChanged |= agentPresetsChanged;
         }
 
         if (!changed)
         {
-            return draft;
+            return (draft, false);
         }
 
         var edited = draft.Seed with { Agents = agents };
-        return draft with { Seed = GenesisProfileRederivation.Apply(input, edited, draft.Seed) };
+        if (!presetsChanged)
+        {
+            // D-437 (§0 ruling 11, amended): a speech-only override changes no preset, so no dimension is re-derived —
+            // the speech profile drives no numbers; the agents' pinned axes and effective profile are the whole change.
+            return (draft with { Seed = edited }, false);
+        }
+
+        return (draft with { Seed = GenesisProfileRederivation.Apply(input, edited, draft.Seed) }, true);
     }
 
     private static void RequireOverridePreset(GenesisInput input, string presetId, PresetLayer layer, AgentSeed agent)

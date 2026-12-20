@@ -159,6 +159,45 @@ public sealed class FinishContractDirectnessTests
         Assert.Contains(expected, clauses, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("On Hand", "The finish: he comes on her hand.")]
+    [InlineData("On Ground", "The finish: he comes on the ground.")]
+    public void TheManualFinish_NamesTheHandOrGroundLanding(string place, string expected)
+    {
+        var storylet = Load("finish.him");
+        var contracts = ContractBuilder.Build(new ContractRequest(
+            storylet,
+            new SortedDictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["wife"] = "becky",
+                ["other"] = "dean",
+            },
+            [],
+            [],
+            new TempoBounds(TempoMode.Scene, new WordRange(200, 400)),
+            "tempo.steady",
+            3,
+            [],
+            new SortedDictionary<string, AgentControl>(StringComparer.Ordinal)
+            {
+                ["becky"] = AgentControl.Engine,
+                ["dean"] = AgentControl.Engine,
+            },
+            Finish: new FinishChoice(
+                new FinishMove(FinishVocabulary.HisListId, place, ["manual"], "nothing", 1, false, "Asks", null, null),
+                "manual",
+                "will",
+                "Asks",
+                "Accepting",
+                null,
+                false,
+                false)));
+
+        var clauses = string.Join(" | ", contracts.Positions[0].Contract.MustInclude);
+
+        Assert.Contains(expected, clauses, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void AnInsideFinish_InheritsTheOpenActsStaging_AndAnOffBodyFinishDoesNot()
     {

@@ -363,3 +363,5 @@ Each night also runs with one preset flipped (`NEEDS-A-NIGHT-MATRIX.md` divergen
 - No prose-time parsing: horizons are bands with configured offsets (explicit clock parsing is a later refinement).
 - No cross-session continuity (EROIC-ARC Phase 4 was dropped): a `tomorrow` appointment is inside this night's span.
 - Nothing starts before gate zero of the content pass.
+
+**2026-12-17 D-438 correction.** The pre-due (early) clause is surfaced only when the promiser is the beat's initiator, not whenever the promiser merely renders. Session `241a8285` step 18 showed the reminder on a husband-initiated discovery beat pulling the previous appointment exchange back into the scene. Due/overdue clauses are unchanged.

@@ -34,12 +34,54 @@ internal static class GenesisTestData
             0.5m,
             clickSpread,
             1,
-            new SectionBudgets(1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
+            new SectionBudgets(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2000),
             new ChannelFormat("[public]", "[covert]", "[private]"),
             [new ModelSeed("DramaGenesis", 0.4m, 0.9m, 2000, "none")],
             new AutoPlay(10),
             new SessionDefaults(0.5m, 1m, 1, 5, GenesisMode.Review),
-            CloseExtraction: false, Commitments: CommitmentFixtures.Settings);
+            CloseExtraction: false, Commitments: CommitmentFixtures.Settings,
+            // The exposureRisk block is required authored data (the Display-Exposure slice): a fixture engine that
+            // runs the validator carries the pack's own starting values, not a code default.
+            ExposureRisk: new ExposureRiskSettings(
+                WifeWillingness: new ExposureWillingnessSettings(
+                    Weights: new SortedDictionary<string, decimal>(StringComparer.Ordinal)
+                    {
+                        ["disposition.exhibitionism"] = 25m,
+                        ["sex.libido"] = 20m,
+                        ["affect.arousal"] = 20m,
+                        ["affect.thrill"] = 15m,
+                        ["disposition.receptivity"] = 10m,
+                        ["disposition.boundaryFirmness"] = -10m,
+                    },
+                    TierThresholds: new ExposureTierThresholds(Freed: 20m, Bare: 45m, Undressed: 70m)),
+                StateBonus: new ExposureStateBonusSettings(
+                    MaxTiers: 1,
+                    Threshold: 65m,
+                    Weights: new SortedDictionary<string, decimal>(StringComparer.Ordinal)
+                    {
+                        ["affect.arousal"] = 40m,
+                        ["affect.thrill"] = 35m,
+                        ["need.climax"] = 25m,
+                    }),
+                HusbandCaution: new ExposureHusbandCautionSettings(
+                    WatchfulFloor: 40m,
+                    NearWatchfulCap: 2,
+                    NearObliviousCap: 3,
+                    BelievedFarCap: 3,
+                    UnknownCap: 2),
+                OtherMan: new ExposureOtherManSettings(
+                    Weights: new SortedDictionary<string, decimal>(StringComparer.Ordinal)
+                    {
+                        ["disposition.assertiveness"] = 15m,
+                        ["drive.pursuit"] = 15m,
+                        ["disposition.discretion"] = -15m,
+                    },
+                    MaxTierDelta: 1),
+                HardCeilings: new ExposureHardCeilingsSettings(
+                    VisibleBystanderCap: 0,
+                    WalkInUnlockedCap: 0,
+                    HighTrafficCap: 3,
+                    NearbyPeopleCap: 3)));
 
     public static SessionSettings Settings(GenesisMode mode = GenesisMode.Review)
         => new(

@@ -12,7 +12,15 @@
     <dl class="row mb-2 mt-1">
         <dt class="col-sm-2">Played storylet</dt>
         <dd class="col-sm-10">
-            <strong>@Dash(View.StoryletId)</strong>
+            @* OPERATOR REQUEST 2026-12-19: the id is resolved into its authored name. A storylet the titles lookup
+               does not know prints the id exactly as the journal wrote it, never a guessed name. *@
+            <strong>@StoryletLabel(View.StoryletId)</strong>
+            @if (!string.IsNullOrWhiteSpace(View.StoryletId)
+                && !string.IsNullOrWhiteSpace(StoryletName(View.StoryletId))
+                && !string.Equals(StoryletName(View.StoryletId), View.StoryletId, StringComparison.Ordinal))
+            {
+                <span class="text-muted">(@View.StoryletId)</span>
+            }
             @if (View.StoryletDescription is { } description)
             {
                 <div class="text-muted">@description</div>
@@ -27,6 +35,9 @@
         <dd class="col-sm-10">@Names(View.Staged)</dd>
     </dl>
 
+    @* OPERATOR REQUEST 2026-12-19: every section of this panel is collapsed by default - in the workspace's step
+       details popup and in the inspect page's step cards alike - so the identifier grid above it stays the first
+       thing the operator reads and every flow is one click away instead of pushed down the page. *@
     <details class="mt-2">
         <summary>Truth (omniscient) — who the engine knows was where</summary>
         @if (View.TruthPresence.Count == 0)
@@ -54,7 +65,7 @@
 
     @* D-178 (2026-12-04, operator: "update the inspect and Step Details to show all the details of the Director and
        Manager ... use proper names not GUID's"): the AgentDirector / EncounterManager decision, named. *@
-    <details class="mt-2" open>
+    <details class="mt-2">
         <summary>The director and the manager (agent-directed)</summary>
         @if (View.AgentDirection is not { } agentDirection)
         {
@@ -127,10 +138,37 @@
                         {
                             <span class="text-muted">Nobody yet — this beat opened the round.</span>
                         }
+                        else if (agentDirection.RoundReset)
+                        {
+                            <span>@string.Join(", ", roundActed)</span>
+                            <span class="text-muted"> (round complete — reset; all proposers had acted)</span>
+                        }
                         else
                         {
                             <span>@string.Join(", ", roundActed)</span>
-                            <span class="text-muted"> (excluded this beat)</span>
+                            <span class="text-muted"> (removed before this beat's utility comparison)</span>
+                        }
+                    </dd>
+                    <dt class="col-sm-3">Round decision</dt>
+                    <dd class="col-sm-9">
+                        @if (roundActed.Count == 0)
+                        {
+                            <span class="text-muted">All proposers are compared by utility.</span>
+                        }
+                        else if (agentDirection.RoundReset)
+                        {
+                            <span>
+                                Round complete: all @agentDirection.Proposals.Count proposers had already acted, so the
+                                round reset and the highest proposal played.
+                            </span>
+                        }
+                        else
+                        {
+                            <span>
+                                The scheduler removes round-acted proposers before comparing utility. A higher utility
+                                from an acted agent is not considered this beat; the chosen proposal is the highest of
+                                the remaining ones.
+                            </span>
                         }
                     </dd>
                 }
@@ -162,6 +200,7 @@
                                 <th>Storylet</th>
                                 <th>Utility</th>
                                 <th>Urgency</th>
+                                <th>Status</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -180,6 +219,24 @@
                                     </td>
                                     <td>@Number(proposal.Utility)</td>
                                     <td>@Number(proposal.Urgency)</td>
+                                    <td>
+                                        @if (proposal.Selected)
+                                        {
+                                            <span class="badge text-bg-primary">selected</span>
+                                        }
+                                        else if (proposal.RoundExcluded)
+                                        {
+                                            <span class="badge text-bg-warning">round-excluded</span>
+                                        }
+                                        else if (agentDirection.RoundReset)
+                                        {
+                                            <span class="badge text-bg-secondary">round reset</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge text-bg-secondary">compared</span>
+                                        }
+                                    </td>
                                 </tr>
                             }
                         </tbody>
@@ -223,6 +280,139 @@
                     </table>
                 </div>
             }
+        }
+    </details>
+
+    @if (ShowThread)
+    {
+        <details class="mt-2">
+            <summary>Thread classifier — @(View.Thread is null ? "no report" : View.Thread.LiveKind)</summary>
+            @if (View.Thread is not { } thread)
+            {
+                <div class="text-muted">
+                    No thread report was journaled for this step (no live thread, a pinned selection, or a plan written
+                    before D-444).
+                </div>
+            }
+            else
+            {
+                <dl class="row mb-2 mt-1">
+                    <dt class="col-sm-3">Live thread</dt>
+                    <dd class="col-sm-9">
+                        <strong>@thread.LiveKind</strong>
+                        · scene @thread.LiveScene
+                        · started step @thread.LiveStartedAtStep
+                        · @thread.LiveBeats beat(s)
+                        · can resolve @(thread.CanResolve ? "yes" : "no")
+                    </dd>
+                    <dt class="col-sm-3">Escape hatch</dt>
+                    <dd class="col-sm-9">
+                        @(thread.EscapeHatch
+                            ? "Released the thread exclusions (no continuing candidate survived)"
+                            : "Not used")
+                    </dd>
+                </dl>
+                <div class="text-muted mb-1">
+                    This is the pass that shaped the pre-manager pool. A pinned manager pick re-runs the selector
+                    without this pass, so the final eligibility report can show these candidates as eligible.
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-sm table-striped align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th>Storylet</th>
+                                <th>Thread kind</th>
+                                <th>Decision</th>
+                                <th>Before</th>
+                                <th>After</th>
+                                <th>Interest ×</th>
+                                <th>Reason</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var candidate in thread.Candidates)
+                            {
+                                <tr>
+                                    <td>
+                                        <strong>@candidate.StoryletId</strong>
+                                        @if (!string.IsNullOrWhiteSpace(candidate.StoryletTitle)
+                                            && candidate.StoryletTitle != candidate.StoryletId)
+                                        {
+                                            <div class="text-muted">@candidate.StoryletTitle</div>
+                                        }
+                                    </td>
+                                    <td>@(candidate.Kind ?? "(none)")</td>
+                                    <td>
+                                        <span class="badge text-bg-@(candidate.EligibleAfter ? "secondary" : "warning")">
+                                            @candidate.Decision
+                                        </span>
+                                    </td>
+                                    <td>@(candidate.EligibleBefore ? "eligible" : "ineligible") · @Number(candidate.SalienceBefore)</td>
+                                    <td>@(candidate.EligibleAfter ? "eligible" : "ineligible") · @Number(candidate.SalienceAfter)</td>
+                                    <td>@(candidate.InterestMultiplier is { } multiplier ? Number(multiplier) : "-")</td>
+                                    <td>@Dash(candidate.Reason)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </details>
+    }
+
+    @* D-446: the advance -> response path (initiator, advance kind, target, verdict, plan). The response is the
+       target's state decision, not prose-extracted: accept/refuse/compromise/defer. *@
+    <details class="mt-2">
+        <summary>Advance response — @(View.Advance is null ? "no advance" : View.Advance.Verdict)</summary>
+        @if (View.Advance is not { } advance)
+        {
+            <div class="text-muted">No advance response was journaled for this step (the beat is not an advance).</div>
+        }
+        else
+        {
+            <dl class="row mb-2 mt-1">
+                <dt class="col-sm-3">Advance</dt>
+                <dd class="col-sm-9">
+                    <strong>@Dash(advance.InitiatorDisplayName)</strong>
+                    <span class="text-muted">→</span>
+                    <strong>@advance.StoryletId</strong>
+                    <span class="text-muted">(@advance.Kind)</span>
+                    <span class="text-muted">→</span>
+                    <strong>@Dash(advance.TargetDisplayName)</strong>
+                </dd>
+                <dt class="col-sm-3">Response</dt>
+                <dd class="col-sm-9">
+                    <span class="badge text-bg-@(advance.Verdict switch
+                        {
+                            "accept" => "success",
+                            "compromise" => "info",
+                            "defer" => "warning",
+                            _ => "secondary",
+                        })">@advance.Verdict</span>
+                    <span class="text-muted">willingness @Number(advance.Willingness)</span>
+                </dd>
+                <dt class="col-sm-3">Path</dt>
+                <dd class="col-sm-9">
+                    @switch (advance.Verdict)
+                    {
+                        case "accept":
+                            <span>Accepted advance; the act may open now if the place and state permit. No plan is required for an immediate, here act.</span>
+                            break;
+                        case "compromise":
+                            <span>The target accepts a lower counter-act instead; the higher act is withheld and the lower act is the one selected.</span>
+                            break;
+                        case "defer":
+                            <span>Deferred; no act now. Appointment at minute @(advance.AppointmentMinute?.ToString() ?? "-"), and the act still checks current willingness then.</span>
+                            break;
+                        case "refuse":
+                            <span>Refused; no encounter opens from this advance. A later re-advance is possible if the state changes.</span>
+                            break;
+                        default:
+                            <span>@advance.Verdict</span>
+                            break;
+                    }
+                </dd>
+            </dl>
         }
     </details>
 
@@ -290,7 +480,7 @@
         }
     </details>
 
-    <details class="mt-2" open>
+    <details class="mt-2">
         <summary>What the writer is told (contract and resolved outcome)</summary>
         @if (View.Contracts.Count == 0)
         {
@@ -414,10 +604,23 @@
     [Parameter] public IReadOnlyDictionary<string, string>? StoryletDescriptions { get; set; }
 
     /// <summary>
+    /// The pinned storylets' authored titles by id, so the Storylet row leads with the storylet's NAME and the id is
+    /// the bracketed reference beside it (operator request 2026-12-19). A caller without the titles passes nothing and
+    /// the row keeps the id alone; a storylet whose title equals its id is not double-printed.
+    /// </summary>
+    [Parameter] public IReadOnlyDictionary<string, string>? StoryletTitles { get; set; }
+
+    /// <summary>
     /// The setup's place labels by id, so the Facts committed list prints "Hallway", not the raw location id an agent
     /// GUID argument carries (operator request 2026-12-02). Without it the facts keep the journal's raw values.
     /// </summary>
     [Parameter] public IReadOnlyDictionary<string, string>? LocationLabels { get; set; }
+
+    /// <summary>
+    /// D-444: show the journaled thread-classifier report. The inspect page turns this on; the transcript's compact
+    /// step popup keeps the existing panel.
+    /// </summary>
+    [Parameter] public bool ShowThread { get; set; }
 
     private DirectorPanelView View { get; set; } = default!;
 
@@ -436,6 +639,34 @@
     }
 
     private static string Dash(string? value) => string.IsNullOrWhiteSpace(value) ? "-" : value;
+
+    /// <summary>
+    /// The storylet's authored name, from the caller's titles lookup; an id the lookup does not know stays the id the
+    /// journal wrote, never a guessed name.
+    /// </summary>
+    private string StoryletName(string? storyletId)
+    {
+        if (string.IsNullOrWhiteSpace(storyletId))
+        {
+            return string.Empty;
+        }
+
+        if (StoryletTitles is not null
+            && StoryletTitles.TryGetValue(storyletId, out var title)
+            && !string.IsNullOrWhiteSpace(title))
+        {
+            return title;
+        }
+
+        return storyletId;
+    }
+
+    /// <summary>
+    /// The "Played storylet" row's strong text: the authored name when the row resolves one, the id when it does not,
+    /// and "-" when the step carries no storylet at all.
+    /// </summary>
+    private string StoryletLabel(string? storyletId)
+        => string.IsNullOrWhiteSpace(storyletId) ? "-" : StoryletName(storyletId);
 
     /// <summary>
     /// A declared place, in the operator's words: the setup's authored label when the host passed its labels (operator

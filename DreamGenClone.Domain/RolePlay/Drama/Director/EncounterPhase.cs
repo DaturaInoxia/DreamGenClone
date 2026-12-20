@@ -34,6 +34,13 @@ public enum EncounterPhase
 
     /// <summary>The finish is resolved and the return is not: the return is due.</summary>
     Resolved,
+
+    /// <summary>
+    /// D-466 (2026-12-19): the return has landed and the night has not yet re-entered the next approach. The phase owns
+    /// the composure and the regular-life/world beats, lets the wife take in that she got away with it, and ends at her
+    /// realization. The next approach is a fresh pre-scene after the realization fact, never the old encounter's intent.
+    /// </summary>
+    PostEncounter,
 }
 
 /// <summary>
@@ -55,6 +62,21 @@ public sealed record EncounterState(
 /// </summary>
 public static class EncounterPhasePolicy
 {
+    /// <summary>D-466: a candidate that does not belong in the post-encounter window was filtered by the phase.</summary>
+    public const string PostEncounterNotServingFailure = "post-encounter:not-serving";
+
+    /// <summary>D-466: the other man is explicitly away for the return/compose (Settling) part.</summary>
+    public const string PostCounterOtherManAwayFailure = "post-encounter:other-man-away";
+
+    /// <summary>D-466: the composure/read owns the first beat(s) of the post-encounter window.</summary>
+    public const string PostEncounterSettleFailure = "post-encounter:settle-reserved";
+
+    /// <summary>D-466: the regular life/timetable owns the beat before the realization.</summary>
+    public const string PostEncounterWorldFailure = "post-encounter:world-reserved";
+
+    /// <summary>D-466: the wife's realization owns the beat that leaves the post-encounter window.</summary>
+    public const string PostEncounterRealizationFailure = "post-encounter:realization-reserved";
+
     public static bool Serves(AgentCandidate candidate, EncounterState state)
     {
         ArgumentNullException.ThrowIfNull(candidate);
@@ -74,6 +96,19 @@ public static class EncounterPhasePolicy
         // serves in the pre-scene. In an open scene the acts are the encounter and the approach remains filtered.
         var isApproach = tags.Contains("agenda:pursue", StringComparer.Ordinal)
             || tags.Contains("agenda:opportunity", StringComparer.Ordinal);
+        // D-467 (operator: the husband is a full participant, not only a condition): his arrangement / suggestion /
+        // watch / join / stop beats are the husband's own actor commitments. They serve beside an available act instead
+        // of being filtered as "non-act" traffic; the existing stag/group/facilitate/confront content is the menu.
+        var isHusbandParticipant = string.Equals(candidate.Entry.Payload.Initiator.Role, DramaRoleNames.Husband, StringComparison.Ordinal)
+            && (tags.Contains("content:facilitate", StringComparer.Ordinal)
+                || tags.Contains("content:group", StringComparer.Ordinal)
+                || tags.Contains("theme:stag-vixen", StringComparer.Ordinal)
+                || tags.Contains("agenda:watchful", StringComparer.Ordinal)
+                || tags.Contains("agenda:encourage", StringComparer.Ordinal)
+                || tags.Contains("agenda:confront", StringComparer.Ordinal)
+                || tags.Contains("agenda:guard", StringComparer.Ordinal)
+                || tags.Contains("content:boundary", StringComparer.Ordinal)
+                || tags.Contains("content:watch", StringComparer.Ordinal));
         // D-284 (2026-12-09): THE PAIR'S OWN ROUTE SERVES. The slip-away / private-room commitment is how the encounter
         // continues in a place that can hold it; a manager that blocked it because "the phase expects an act" would veto
         // the only route out of a scene whose place admits no finishable act (session 9e544698). It is not an act; the
@@ -86,11 +121,11 @@ public static class EncounterPhasePolicy
         {
             // The pre-scene: an act serves always; the approach serves (the warm-up's seduction); the route serves (the
             // pair may go somewhere private before the act); a non-act serves only while no act is legal.
-            EncounterPhase.None => isAct || isInterruption || isApproach || isRoute || !state.ActAvailable,
+            EncounterPhase.None => isAct || isHusbandParticipant || isInterruption || isApproach || isRoute || !state.ActAvailable,
 
             // The open scene: the act/finish and the scene's genuine interruptions serve; the route serves (it is the
             // escalation's own move); with an act legal, the ordinary pool does not.
-            EncounterPhase.Act => isAct || isInterruption || isRoute || !state.ActAvailable,
+            EncounterPhase.Act => isAct || isHusbandParticipant || isInterruption || isRoute || !state.ActAvailable,
 
             // The deferred appointment and the refused approach: the approach is over. The party/husband beats serve; the
             // act, the approach, the route and the finish families do not. A scene interruption still serves.
@@ -102,8 +137,65 @@ public static class EncounterPhasePolicy
             // The return.
             EncounterPhase.Resolved => isInterruption || isReturn,
 
+            // D-466: the post-encounter window. The composure/read, the conceal, the regular-life/world beats and the
+            // realization own the beat; an act, display, approach or the public facade must wait for the realization.
+            EncounterPhase.PostEncounter => ServesInPostEncounter(candidate.Entry),
+
             _ => false,
         };
+    }
+
+    /// <summary>
+    /// D-466: what serves after the return and before the realization. This is deliberately an ALLOW list: the new
+    /// approach (om/wife invitations, the display, the awakening acts, the public facade) does not belong here even
+    /// though the pre-scene escalation rule would normally let an escalation beat through. The regular life is the
+    /// couple/social beats and the world/timetable; the composure and conceal are the return's own beats; the
+    /// realization is the exit.
+    /// </summary>
+    public static bool ServesInPostEncounter(StoryletEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+
+        var tags = entry.Payload.Tags;
+        if (tags.Contains("theme:public-facade", StringComparer.Ordinal))
+        {
+            return false;
+        }
+
+        if (tags.Contains("content:realization", StringComparer.Ordinal))
+        {
+            return true;
+        }
+
+        if (SceneThread.IsWorldBeat(entry.Payload)
+            || tags.Contains(StoryletSelector.ReturnSettleTag, StringComparer.Ordinal)
+            || tags.Contains("content:concealment", StringComparer.Ordinal)
+            || tags.Contains("agenda:conceal", StringComparer.Ordinal))
+        {
+            return true;
+        }
+
+        if (tags.Contains("agenda:couple-time", StringComparer.Ordinal)
+            || tags.Contains("agenda:socialize", StringComparer.Ordinal)
+            || tags.Contains("agenda:watchful", StringComparer.Ordinal)
+            || StoryletSelector.IsSceneInterruption(entry))
+        {
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// D-478: any beat that binds the other man — agent-initiated or world/ambient — while he is away for the
+    /// return/compose and the world/regular-life stage. D-466 had let world/ambient beats bring him back for the World;
+    /// the operator's scope correction is that he is out for those few beats and returns with the next approach after
+    /// the realization. The absence is a phase rule, never a permanent gap in the proposal pool.
+    /// </summary>
+    public static bool BindsTheOtherMan(StoryletEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        return entry.Payload.Roles.Any(role => string.Equals(role.Name, DramaRoles.Other, StringComparison.Ordinal));
     }
 
     /// <summary>

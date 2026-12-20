@@ -11,6 +11,15 @@ public static class EncounterIntentBuilder
     public const string HardBoundary = "boundary";
 
     /// <summary>
+    /// D-466: the post-encounter window's intent. It is deliberately NOT the next encounter's intent - the old
+    /// <c>encounter / other / finish / concealed</c> goal is the closed encounter's, and carrying it through the
+    /// aftermath is what kept the agents proposing compose/conceal under a finished goal. The night's next intent is
+    /// rebuilt from the situation terms (with the real knowledge state) only after the realization.
+    /// </summary>
+    public static EncounterIntent PostEncounter()
+        => new("aftermath", DramaRoleNames.Other, "settle", "concealed", 0.5m, [HardBoundary]);
+
+    /// <summary>
     /// Builds the intent from the situation terms. The job of the intent: what the encounter is for, with whom, the
     /// outcome, the secrecy, the urgency, and the hard conditions. The old soft privacy/cast/cover conditions are
     /// retired (D-385); the live exposure gate and route planner own those needs. It names no storylet.

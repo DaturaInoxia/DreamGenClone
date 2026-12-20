@@ -3,6 +3,8 @@
 @using DreamGenClone.Application.RolePlay.Drama
 @using DreamGenClone.Application.StoryAnalysis.Abstractions
 @using DreamGenClone.Domain.RolePlay.Drama
+@using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads
+@using DreamGenClone.Domain.RolePlay.Drama.Director
 @using DreamGenClone.Domain.RolePlay.Drama.State
 @using DreamGenClone.Web.Application.RolePlay
 @using DreamGenClone.Web.Application.RolePlay.Drama
@@ -305,6 +307,49 @@
                                         }
                                     </select>
                                 </div>
+                                @if (character.SpeechAxes is { } axes)
+                                {
+                                    // D-437 (§0 ruling 11, amended 2026-12-18): the session's speech axes, pinned
+                                    // individually. "(Character's setting)" leaves the axis to the genesis draw inside
+                                    // the character's authored range; a chosen value is the session's baseline for that
+                                    // axis, applied when the genesis draft is built.
+                                    <div class="col-12 col-md-4">
+                                        <label class="form-label small mb-0">Vocal (@axes.VocalMin-@axes.VocalMax)</label>
+                                        <select class="form-select form-select-sm"
+                                                value="@PresetValue(_speechVocal, character.AgentId)"
+                                                @onchange="@(args => OnSpeechVocalChanged(character, args))">
+                                            <option value="">(Character's setting)</option>
+                                            @for (var band = axes.VocalMin; band <= axes.VocalMax; band++)
+                                            {
+                                                <option value="@band">V@band — @SpeechBands.VocalWord(band)</option>
+                                            }
+                                        </select>
+                                    </div>
+                                    <div class="col-12 col-md-4">
+                                        <label class="form-label small mb-0">Explicit (@axes.ExplicitMin-@axes.ExplicitMax)</label>
+                                        <select class="form-select form-select-sm"
+                                                value="@PresetValue(_speechExplicit, character.AgentId)"
+                                                @onchange="@(args => OnSpeechExplicitChanged(character, args))">
+                                            <option value="">(Character's setting)</option>
+                                            @for (var band = axes.ExplicitMin; band <= axes.ExplicitMax; band++)
+                                            {
+                                                <option value="@band">X@band — @SpeechBands.ExplicitWord(band)</option>
+                                            }
+                                        </select>
+                                    </div>
+                                    <div class="col-12 col-md-4">
+                                        <label class="form-label small mb-0">Husband allowance</label>
+                                        <select class="form-select form-select-sm"
+                                                value="@PresetValue(_speechHusband, character.AgentId)"
+                                                @onchange="@(args => OnSpeechHusbandChanged(character, args))">
+                                            <option value="">(Character's setting)</option>
+                                            @foreach (var (value, label) in HusbandChoices(axes.Husband))
+                                            {
+                                                <option value="@value">@label</option>
+                                            }
+                                        </select>
+                                    </div>
+                                }
                             </div>
                         </div>
                     }
@@ -391,6 +436,9 @@
     private readonly List<DramaCastControlOption> _cast = [];
     private readonly Dictionary<string, string> _personalityPreset = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _sexualSelfPreset = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _speechVocal = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _speechExplicit = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _speechHusband = new(StringComparer.Ordinal);
     private string? _personaAgentId;
     private decimal _tendencyInfluence;
     private DramaOptionSource _tendencyInfluenceSource = DramaOptionSource.Default;
@@ -641,6 +689,38 @@
     private void OnSexualSelfPresetChanged(DramaCastPresetOptions character, ChangeEventArgs args)
         => SetPreset(_sexualSelfPreset, character.AgentId, args.Value?.ToString());
 
+    private void OnSpeechVocalChanged(DramaCastPresetOptions character, ChangeEventArgs args)
+        => SetPreset(_speechVocal, character.AgentId, args.Value?.ToString());
+
+    private void OnSpeechExplicitChanged(DramaCastPresetOptions character, ChangeEventArgs args)
+        => SetPreset(_speechExplicit, character.AgentId, args.Value?.ToString());
+
+    private void OnSpeechHusbandChanged(DramaCastPresetOptions character, ChangeEventArgs args)
+        => SetPreset(_speechHusband, character.AgentId, args.Value?.ToString());
+
+    /// <summary>The husband ladder up to the character's authored allowance (the allowance is a ceiling).</summary>
+    private static IReadOnlyList<(string Value, string Label)> HusbandChoices(SpeechHusbandReference allowance)
+    {
+        var choices = new List<(string, string)>
+        {
+            (nameof(SpeechHusbandReference.None), "none — the husband stays out of the words"),
+        };
+        if (allowance >= SpeechHusbandReference.Mention)
+        {
+            choices.Add((nameof(SpeechHusbandReference.Mention), "mention — she may bring him up, without comparison"));
+        }
+        if (allowance >= SpeechHusbandReference.Compare)
+        {
+            choices.Add((nameof(SpeechHusbandReference.Compare), "compare — she may compare the two men"));
+        }
+        if (allowance >= SpeechHusbandReference.Humiliate)
+        {
+            choices.Add((nameof(SpeechHusbandReference.Humiliate), "humiliate — she may claim against him"));
+        }
+
+        return choices;
+    }
+
     private static void SetPreset(Dictionary<string, string> selections, string agentId, string? value)
     {
         if (string.IsNullOrWhiteSpace(value))
@@ -658,6 +738,9 @@
     /// <summary>
     /// B-193 8.2: the creation step's preset choices, keyed by agent. Only an explicitly chosen layer is recorded; an
     /// agent left on "Genesis draws" is absent, so the seed keeps drawing its preset as before.
+    /// D-437 (§0 ruling 11, amended 2026-12-18): the three speech axes ride the same rail — each chosen axis is the
+    /// session's baseline (the vocal/explicit value inside the character's range, or the husband allowance), applied
+    /// when the genesis draft is built; an axis left on "(Character's setting)" stays with the draw.
     /// </summary>
     private IReadOnlyDictionary<string, SessionPresetOverride>? BuildPresetOverrides()
     {
@@ -671,14 +754,21 @@
         {
             _personalityPreset.TryGetValue(character.AgentId, out var personality);
             _sexualSelfPreset.TryGetValue(character.AgentId, out var sexualSelf);
-            if (string.IsNullOrEmpty(personality) && string.IsNullOrEmpty(sexualSelf))
+            _speechVocal.TryGetValue(character.AgentId, out var vocal);
+            _speechExplicit.TryGetValue(character.AgentId, out var explicitBand);
+            _speechHusband.TryGetValue(character.AgentId, out var husband);
+            if (string.IsNullOrEmpty(personality) && string.IsNullOrEmpty(sexualSelf)
+                && string.IsNullOrEmpty(vocal) && string.IsNullOrEmpty(explicitBand) && string.IsNullOrEmpty(husband))
             {
                 continue;
             }
 
             result[character.AgentId] = new SessionPresetOverride(
                 string.IsNullOrEmpty(personality) ? null : personality,
-                string.IsNullOrEmpty(sexualSelf) ? null : sexualSelf);
+                string.IsNullOrEmpty(sexualSelf) ? null : sexualSelf,
+                int.TryParse(vocal, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var vocalBand) ? vocalBand : null,
+                int.TryParse(explicitBand, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var explicitValue) ? explicitValue : null,
+                string.IsNullOrEmpty(husband) ? null : Enum.Parse<SpeechHusbandReference>(husband));
         }
 
         return result.Count == 0 ? null : result;

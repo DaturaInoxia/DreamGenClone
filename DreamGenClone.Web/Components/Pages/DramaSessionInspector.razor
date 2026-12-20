@@ -3,16 +3,20 @@
 @using System.Text.Json
 @using DreamGenClone.Application.Abstractions
 @using DreamGenClone.Application.RolePlay.Drama
+@using DreamGenClone.Domain.RolePlay.Drama
 @using DreamGenClone.Domain.RolePlay.Drama.Catalog.Payloads
 @using DreamGenClone.Domain.RolePlay.Drama.Rendering
 @using DreamGenClone.Domain.RolePlay.Drama.State
 @using DreamGenClone.Domain.RolePlay.Drama.Verification
 @using DreamGenClone.Web.Application.RolePlay
 @using DreamGenClone.Web.Application.RolePlay.Drama.Journal
+@using DreamGenClone.Web.Application.RolePlay.Drama.Orchestration
 @using Microsoft.Extensions.DependencyInjection
 @inject IDramaSessionStore DramaSessions
 @inject IDramaJournalStore DramaJournal
 @inject DramaReplayer Replayer
+@inject IScenarioService Scenarios
+@inject DramaStepCatalogBuilder CatalogBuilder
 @inject NavigationManager Nav
 @inject IServiceProvider Services
 
@@ -23,6 +27,10 @@
     Everything the engine recorded for this session: the plan, why the beat was chosen, the exact prompt, the exact
     response, what verification said, what the prose established, what changed. Read-only.
     <a href="@("/drama/session/" + SessionId)">Back to the session</a>
+    @* OPERATOR REQUEST 2026-12-19: every section of the state and of each step starts collapsed, the principals
+       (wife, other man, husband) lead the cast table, the ids the page prints resolve into the operator's values
+       (storylet titles, place labels, agent names, the scenario's name), and the night board's theme/timetable
+       record joins each step card so every flow the engine journaled has its own section. *@
 </p>
 
 @if (_error is not null)
@@ -41,7 +49,7 @@ else
                 <dt class="col-sm-2">Session</dt><dd class="col-sm-10">@_record.SessionId</dd>
                 <dt class="col-sm-2">Status</dt><dd class="col-sm-10">@_record.Status</dd>
                 <dt class="col-sm-2">Head step</dt><dd class="col-sm-10">@_record.HeadStepIndex · projected @_record.ProjectionStepIndex</dd>
-                <dt class="col-sm-2">Scenario</dt><dd class="col-sm-10">@_record.ScenarioId</dd>
+                <dt class="col-sm-2">Scenario</dt><dd class="col-sm-10">@(_scenarioName ?? _record.ScenarioId)</dd>
             </dl>
         </div>
     </div>
@@ -65,74 +73,87 @@ else
 
     @if (_state is not null)
     {
-        <h2 class="h5">Cast and state <span class="text-muted small">(@(_replayAt is null ? "as of head" : "replayed to step " + _replayAt))</span></h2>
-        <div class="table-responsive mb-3">
-            <table class="table table-sm table-striped small align-middle">
-                <thead>
-                    <tr>
-                        <th>Character</th>
-                        <th>Role</th>
-                        <th>Location</th>
-                        <th>Needs</th>
-                        <th>Affect</th>
-                        <th>Dispositions</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var agent in _state.Agents.Values.OrderBy(a => a.DisplayName, StringComparer.Ordinal))
-                    {
+        @* OPERATOR REQUEST 2026-12-19: the cast table is collapsible (starts expanded) and the principals lead it in
+           the session's own order - the wife, the other man, the husband, then everyone else in name order. The
+           Location column prints the setup's authored place label, never a raw id. *@
+        <details class="mb-3" open>
+            <summary class="h5">
+                Cast and state <span class="text-muted small">(@(_replayAt is null ? "as of head" : "replayed to step " + _replayAt))</span>
+            </summary>
+            <div class="table-responsive mt-2 mb-3">
+                <table class="table table-sm table-striped small align-middle">
+                    <thead>
                         <tr>
-                            <td>@agent.DisplayName</td>
-                            <td>@agent.Role</td>
-                            <td><strong>@(agent.LocationId ?? "(off stage)")</strong></td>
-                            <td>@Dims(agent, "need.")</td>
-                            <td>@Dims(agent, "affect.")</td>
-                            <td>@Dims(agent, "disposition.")</td>
+                            <th>Character</th>
+                            <th>Role</th>
+                            <th>Location</th>
+                            <th>Needs</th>
+                            <th>Affect</th>
+                            <th>Dispositions</th>
                         </tr>
-                    }
-                </tbody>
-            </table>
-        </div>
+                    </thead>
+                    <tbody>
+                        @foreach (var agent in _state.Agents.Values.OrderBy(PrincipalOrder).ThenBy(a => a.DisplayName, StringComparer.Ordinal))
+                        {
+                            <tr>
+                                <td>@agent.DisplayName</td>
+                                <td>@agent.Role</td>
+                                <td><strong>@LocationLabel(agent.LocationId)</strong></td>
+                                <td>@Dims(agent, "need.")</td>
+                                <td>@Dims(agent, "affect.")</td>
+                                <td>@Dims(agent, "disposition.")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </details>
 
         <div class="row mb-3">
             <div class="col-md-6">
-                <h2 class="h6">Wardrobe — recorded state of dress</h2>
-                @if (_wardrobe.Count == 0)
-                {
-                    <p class="small text-muted mb-0">
-                        No garment state is recorded for this session: the state is unknown, and the prompts write no
-                        clothing line rather than inventing one.
-                    </p>
-                }
-                else
-                {
-                    @foreach (var character in _wardrobe.Values)
-                    {
-                        <div class="small mb-2">
-                            <strong>@_displayNames.GetValueOrDefault(character.AgentId, character.AgentId)</strong>
-                            <ul class="list-unstyled ms-3 mb-0">
-                                @foreach (var article in character.Articles)
-                                {
-                                    <li>@ArticleLine(article)</li>
-                                }
-                            </ul>
-                        </div>
-                    }
-                }
+                <details>
+                    <summary class="h6">Wardrobe — recorded state of dress (@_wardrobe.Count)</summary>
+                    <div class="mt-2">
+                        @if (_wardrobe.Count == 0)
+                        {
+                            <p class="small text-muted mb-0">
+                                No garment state is recorded for this session: the state is unknown, and the prompts write no
+                                clothing line rather than inventing one.
+                            </p>
+                        }
+                        else
+                        {
+                            @foreach (var character in _wardrobe.Values)
+                            {
+                                <div class="small mb-2">
+                                    <strong>@_displayNames.GetValueOrDefault(character.AgentId, character.AgentId)</strong>
+                                    <ul class="list-unstyled ms-3 mb-0">
+                                        @foreach (var article in character.Articles)
+                                        {
+                                            <li>@ArticleLine(article)</li>
+                                        }
+                                    </ul>
+                                </div>
+                            }
+                        }
+                    </div>
+                </details>
             </div>
         </div>
 
         <div class="row mb-3">
             <div class="col-md-6">
-                <h2 class="h6">Facts in state (@_state.Facts.Count)</h2>
-                <ul class="list-unstyled small mb-0">
-                    @foreach (var fact in _state.Facts.TakeLast(15))
-                    {
-                        <li>@fact.FactTypeId @Args(fact.Args) <span class="text-muted">@fact.Channel · step @fact.StepIndex · @fact.Provenance</span></li>
-                    }
-                </ul>
+                <details>
+                    <summary class="h6">Facts in state (@_state.Facts.Count)</summary>
+                    <ul class="list-unstyled small mt-2 mb-0">
+                        @foreach (var fact in _state.Facts.TakeLast(15))
+                        {
+                            <li>@fact.FactTypeId @ArgsResolved(fact.Args) <span class="text-muted">@fact.Channel · step @fact.StepIndex · @fact.Provenance</span></li>
+                        }
+                    </ul>
+                </details>
             </div>
-            
+
         </div>
     }
 
@@ -145,7 +166,13 @@ else
                 <strong>Step @step.StepIndex@(step.Attempt > 1 ? "." + step.Attempt : "")</strong>
                 <span class="badge text-bg-secondary">@step.Status</span>
                 <span>@step.Kind</span>
-                <span>storylet <strong>@(storylet ?? "-")</strong></span>
+                <span title="@StoryletDescription(storylet)">
+                    storylet <strong>@StoryletTitleOrId(storylet)</strong>
+                    @if (storylet is { } storyletId && StoryletHasSeparateTitle(storyletId))
+                    {
+                        <span class="text-muted small">(@storyletId)</span>
+                    }
+                </span>
                 <span>clock @step.ClockStart → @step.ClockEnd</span>
                 @if (step.FailureJson is { } failure)
                 {
@@ -161,24 +188,50 @@ else
 
                 @* PART 1: the operator-facing Director panel — chosen storylet, ranked candidates with their salience
                    terms and failed predicates, place, staged cast, contract/outcome, checks, facts and deviations.
-                   It reads the step's journaled columns and is collapsible per step; raw JSON stays below it. *@
-                <DirectorPanel Step="step" DisplayNames="@_displayNames" />
+                   Every section of the panel is collapsed by default (operator request 2026-12-19); the panel receives
+                   the page's loaded catalog surfaces so the storylet rows carry their authored titles, the place rows
+                   the authored labels, and the fact arguments the operator's values. Raw JSON stays below it. *@
+                <DirectorPanel Step="step"
+                               DisplayNames="@_displayNames"
+                               StoryletDescriptions="@_storyletDescriptions"
+                               StoryletTitles="@_storyletTitles"
+                               LocationLabels="@_locationLabels"
+                               ShowThread="true" />
 
-                <h3 class="h6">What was decided</h3>
-                <div>@_renderSummaries[step.StepId]</div>
-                <div class="text-muted">checks: @Checks(step.PlanJson)</div>
+                @* The beat's theme/timetable record (the night board's per-beat block), the one engine decision the
+                   step cards did not carry before (operator request 2026-12-19: every flow gets its own section). *@
+                @if (_night is { } board && board.ForBeat(step.StepIndex) is { } beat)
+                {
+                    <details class="mt-2">
+                        <summary>Theme and timetable — the night board's record for this beat</summary>
+                        <div class="mt-2">
+                            <DramaBeatBlock Beat="@beat" />
+                        </div>
+                    </details>
+                }
+
+                <details class="mt-2">
+                    <summary>What was decided — the prose each position rendered</summary>
+                    <div class="mt-2">@_renderSummaries[step.StepId]</div>
+                    <div class="text-muted mt-1">checks: @Checks(step.PlanJson)</div>
+                </details>
 
                 @if (_summaries[step.StepId] is { Length: > 0 } summary)
                 {
-                    <h3 class="h6 mt-3">Summary</h3>
-                    <div>@summary</div>
+                    <details class="mt-2">
+                        <summary>Summary — the close call's recap</summary>
+                        <div class="mt-2">@summary</div>
+                    </details>
                 }
 
                 @if (WithheldSummary(step.VerificationJson) is { } withheld)
                 {
-                    <div class="alert alert-warning py-2 mt-2 mb-1 small">
-                        <strong>Effects withheld from this beat:</strong> @withheld
-                    </div>
+                    <details class="mt-2">
+                        <summary>Effects withheld from this beat</summary>
+                        <div class="alert alert-warning py-2 mt-2 mb-1 small">
+                            <strong>Effects withheld from this beat:</strong> @withheld
+                        </div>
+                    </details>
                 }
 
                 <details class="mt-2">
@@ -253,6 +306,24 @@ else
     private int? _replayAt;
     private string? _error;
     private IReadOnlyList<string> _endingEvents = [];
+    /// <summary>The scenario's name, so the session card prints the name, not a scenario id.</summary>
+    private string? _scenarioName;
+    /// <summary>
+    /// The session's resolved setup's place labels by id, so the cast table and the facts print the authored place
+    /// names, never raw location ids. Empty when the session carries no resolved setup.
+    /// </summary>
+    private IReadOnlyDictionary<string, string> _locationLabels =
+        new SortedDictionary<string, string>(StringComparer.Ordinal);
+    /// <summary>
+    /// The pinned storylets' authored titles and descriptions, from the same pinned catalog the session runs (one
+    /// source: <see cref="DramaStepCatalogBuilder"/>). A step whose storylet the catalog does not know keeps the raw id.
+    /// </summary>
+    private IReadOnlyDictionary<string, string> _storyletTitles =
+        new SortedDictionary<string, string>(StringComparer.Ordinal);
+    private IReadOnlyDictionary<string, string> _storyletDescriptions =
+        new SortedDictionary<string, string>(StringComparer.Ordinal);
+    /// <summary>The session's night board, so each step card can carry its beat's theme/timetable record.</summary>
+    private DramaNightView? _night;
 
     protected override async Task OnParametersSetAsync()
     {
@@ -261,7 +332,6 @@ else
             _record = await DramaSessions.GetSessionAsync(SessionId);
             _steps = await DramaJournal.LoadStepsAsync(SessionId);
             _calls = await DramaJournal.LoadLlmCallsAsync(SessionId);
-            _endingEvents = await LoadEndingEventsAsync();
 
             // The step's prose summary is read here, not in markup: a malformed payload is a named DRAMA-CFG-xxx error
             // on the page, not an exception thrown while rendering.
@@ -280,13 +350,73 @@ else
                 var replay = await Replayer.ReplayToAsync(SessionId, _record.HeadStepIndex);
                 _state = replay.State;
                 _displayNames = DisplayNames(_state);
+                LoadSetup();
                 RefreshWardrobe();
+                await LoadCatalogAsync();
+                _scenarioName = (await Scenarios.GetScenarioAsync(_record.ScenarioId))?.Name;
             }
+
+            // The ending events resolve their closing storylets through the titles the catalog load just built.
+            _endingEvents = await LoadEndingEventsAsync();
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _error = ex.Message;
         }
+    }
+
+    /// <summary>
+    /// The session's resolved setup, parsed once: the wardrobe fold reads it, and its locations are the place labels
+    /// the cast table and the facts print. A session without a resolved setup, or with an unreadable one, leaves the
+    /// labels empty and the wardrobe unlabelled — the page then keeps the journal's raw values, never a substitute.
+    /// </summary>
+    private void LoadSetup()
+    {
+        var labels = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        if (_record is not null && !string.IsNullOrWhiteSpace(_record.ResolvedSetupJson))
+        {
+            try
+            {
+                _wardrobeSetup = JsonSerializer.Deserialize<ScenarioSetup>(_record.ResolvedSetupJson, DramaJson.Options);
+            }
+            catch (JsonException)
+            {
+                _wardrobeSetup = null;
+            }
+
+            if (_wardrobeSetup is not null)
+            {
+                foreach (var location in _wardrobeSetup.Locations)
+                {
+                    labels[location.Id] = location.Label;
+                }
+            }
+        }
+
+        _locationLabels = labels;
+    }
+
+    /// <summary>
+    /// The one catalog load, through the same <see cref="DramaStepCatalogBuilder"/> the session runs on: the pinned
+    /// storylets' titles and descriptions and the night board's per-beat rows. A missing or unreadable required
+    /// configuration fails the page with the builder's own named diagnostic, never a substituted default.
+    /// </summary>
+    private async Task LoadCatalogAsync()
+    {
+        if (_record is null)
+        {
+            return;
+        }
+
+        var settings = JsonSerializer.Deserialize<SessionSettings>(_record.SettingsJson, DramaJson.Options)
+            ?? throw new DramaConfigurationException(
+                "DRAMA-CFG-002",
+                $"Session '{_record.SessionId}' has no readable SessionSettings JSON.");
+        var catalog = await CatalogBuilder.LoadAsync(_record, settings);
+        _storyletTitles = catalog.StoryletTitles ?? new SortedDictionary<string, string>(StringComparer.Ordinal);
+        _storyletDescriptions = catalog.StoryletDescriptions;
+        var committed = _steps.Where(step => step.Status == DramaStepStatus.Committed).ToList();
+        _night = DramaNightViewBuilder.Build(committed, catalog.Timeframe, _locationLabels);
     }
 
     /// <summary>
@@ -311,13 +441,13 @@ else
                 case "DramaEndingAvailable":
                     lines.Add(
                         "Ending available at step " + MetaInt(record.MetadataJson, "stepIndex")
-                        + ": " + Meta(record.MetadataJson, "closingStoryletId")
+                        + ": " + EndingStoryletName(Meta(record.MetadataJson, "closingStoryletId"))
                         + " — " + Meta(record.MetadataJson, "reason"));
                     break;
                 case "DramaEndingTaken":
                     lines.Add(
                         "Ending taken at step " + MetaInt(record.MetadataJson, "stepIndex")
-                        + ": " + Meta(record.MetadataJson, "closingStoryletId"));
+                        + ": " + EndingStoryletName(Meta(record.MetadataJson, "closingStoryletId")));
                     break;
                 case "DramaSessionResumed":
                     lines.Add(
@@ -378,7 +508,8 @@ else
 
     /// <summary>
     /// D-135 section 3.8: the recorded state of dress per character at the displayed step, folded from the journal's
-    /// garment facts. The pinned setup supplies the authored wardrobe prose and the linked asset name.
+    /// garment facts. The pinned setup supplies the authored wardrobe prose and the linked asset name; <see cref="LoadSetup"/>
+    /// parsed it before this fold runs.
     /// </summary>
     private void RefreshWardrobe()
     {
@@ -386,18 +517,6 @@ else
         {
             _wardrobe = new SortedDictionary<string, CharacterWardrobe>(StringComparer.Ordinal);
             return;
-        }
-
-        if (_wardrobeSetup is null && _record is not null && !string.IsNullOrWhiteSpace(_record.ResolvedSetupJson))
-        {
-            try
-            {
-                _wardrobeSetup = JsonSerializer.Deserialize<ScenarioSetup>(_record.ResolvedSetupJson, DramaJson.Options);
-            }
-            catch (JsonException)
-            {
-                _wardrobeSetup = null;
-            }
         }
 
         _wardrobe = WardrobeStateFold.Build(_state.Facts, _wardrobeSetup);
@@ -452,8 +571,158 @@ else
         return string.Join(", ", parts);
     }
 
-    private static string Args(SortedDictionary<string, object> args) =>
-        args.Count == 0 ? string.Empty : "(" + string.Join(", ", args.Select(p => p.Key + ":" + p.Value)) + ")";
+    /// <summary>
+    /// The principals lead the cast table in the session's own order (operator request 2026-12-19): the wife, the other
+    /// man, the husband, then everyone else. The role strings are the state's own role values.
+    /// </summary>
+    private static int PrincipalOrder(AgentRuntime agent)
+    {
+        if (string.Equals(agent.Role, "wife", StringComparison.OrdinalIgnoreCase))
+        {
+            return 0;
+        }
+
+        if (string.Equals(agent.Role, "other", StringComparison.OrdinalIgnoreCase))
+        {
+            return 1;
+        }
+
+        if (string.Equals(agent.Role, "husband", StringComparison.OrdinalIgnoreCase))
+        {
+            return 2;
+        }
+
+        return 3;
+    }
+
+    /// <summary>
+    /// A place in the operator's words: the session's resolved setup's authored label, else the id exactly as the state
+    /// wrote it — never a substituted name.
+    /// </summary>
+    private string LocationLabel(string? locationId)
+    {
+        if (string.IsNullOrWhiteSpace(locationId))
+        {
+            return "(off stage)";
+        }
+
+        if (_locationLabels.TryGetValue(locationId, out var label) && !string.IsNullOrWhiteSpace(label))
+        {
+            return label;
+        }
+
+        return locationId;
+    }
+
+    /// <summary>
+    /// The facts list's arguments in the operator's values (operator request 2026-12-19): an argument naming an agent
+    /// prints the display name, one naming a declared place the setup's label, and one naming a pinned storylet its
+    /// authored title. A value the lookups do not know stays exactly as the journal wrote it.
+    /// </summary>
+    private string ArgsResolved(SortedDictionary<string, object> args)
+    {
+        if (args.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        return "(" + string.Join(", ", args.Select(pair => pair.Key + ":" + ResolveArg(pair.Value))) + ")";
+    }
+
+    /// <summary>One fact argument's operator-facing text; an unresolvable value keeps the journal's own text.</summary>
+    private string ResolveArg(object? value)
+    {
+        var raw = value switch
+        {
+            string plain => plain,
+            JsonElement element when element.ValueKind == JsonValueKind.String => element.GetString(),
+            JsonElement element => element.ToString(),
+            _ => value?.ToString(),
+        };
+
+        if (string.IsNullOrEmpty(raw))
+        {
+            return "-";
+        }
+
+        if (_displayNames.TryGetValue(raw, out var name) && !string.IsNullOrWhiteSpace(name))
+        {
+            return name;
+        }
+
+        if (_locationLabels.TryGetValue(raw, out var label) && !string.IsNullOrWhiteSpace(label))
+        {
+            return label;
+        }
+
+        if (_storyletTitles.TryGetValue(raw, out var title) && !string.IsNullOrWhiteSpace(title))
+        {
+            return title;
+        }
+
+        return raw;
+    }
+
+    /// <summary>
+    /// A storylet id in the operator's words: the pinned catalog's authored title, else the id exactly as the journal
+    /// wrote it — never a guessed name.
+    /// </summary>
+    private string? StoryletName(string? storyletId)
+    {
+        if (string.IsNullOrWhiteSpace(storyletId))
+        {
+            return null;
+        }
+
+        if (_storyletTitles.TryGetValue(storyletId, out var title) && !string.IsNullOrWhiteSpace(title))
+        {
+            return title;
+        }
+
+        return storyletId;
+    }
+
+    /// <summary>The step header's storylet text: the authored title when the catalog knows one, else the id.</summary>
+    private string StoryletTitleOrId(string? storyletId) => StoryletName(storyletId) ?? "-";
+
+    /// <summary>The step header's hover text: the storylet's authored description, when the catalog carries one.</summary>
+    private string? StoryletDescription(string? storyletId) =>
+        string.IsNullOrWhiteSpace(storyletId)
+            ? null
+            : _storyletDescriptions.TryGetValue(storyletId, out var description)
+                && !string.IsNullOrWhiteSpace(description)
+                    ? description
+                    : null;
+
+    /// <summary>
+    /// True when the storylet resolves to an authored title that differs from its id, so the header shows both without
+    /// ever printing the id twice.
+    /// </summary>
+    private bool StoryletHasSeparateTitle(string storyletId) =>
+        _storyletTitles.TryGetValue(storyletId, out var title)
+        && !string.IsNullOrWhiteSpace(title)
+        && !string.Equals(title, storyletId, StringComparison.Ordinal);
+
+    /// <summary>
+    /// An ending event's closing storylet in the operator's words: the authored title with the id kept in brackets when
+    /// the title differs, else the id alone. An unreadable metadata value stays exactly as it was read.
+    /// </summary>
+    private string EndingStoryletName(string? storyletId)
+    {
+        if (string.IsNullOrWhiteSpace(storyletId))
+        {
+            return "-";
+        }
+
+        if (_storyletTitles.TryGetValue(storyletId, out var title)
+            && !string.IsNullOrWhiteSpace(title)
+            && !string.Equals(title, storyletId, StringComparison.Ordinal))
+        {
+            return title + " (" + storyletId + ")";
+        }
+
+        return storyletId;
+    }
 
     private static string? PlanField(string? planJson, string name)
     {
@@ -525,10 +794,10 @@ else
 
     /// <summary>
     /// The step's prose as one line: the shared scene once, then each position's own public (only an operator position or
-    /// a position whose scene render produced no text has one), its covert segments, and its private monologue. The raw
-    /// payload stays available under "Renders, raw".
+    /// a position whose scene render produced no text has one), its covert segments, and its private monologue. Each
+    /// position is named through the state's display names, never a raw agent id (operator request 2026-12-19).
     /// </summary>
-    private static string RenderSummary(DramaStepRecord step)
+    private string RenderSummary(DramaStepRecord step)
     {
         if (string.IsNullOrWhiteSpace(step.RendersJson))
         {
@@ -564,7 +833,7 @@ else
             }
 
             var body = material.Count == 0 ? "(no own prose)" : string.Join(" ", material);
-            parts.Add(position.AgentId + ": " + body);
+            parts.Add(_displayNames.GetValueOrDefault(position.AgentId, position.AgentId) + ": " + body);
         }
 
         return string.Join(" | ", parts);

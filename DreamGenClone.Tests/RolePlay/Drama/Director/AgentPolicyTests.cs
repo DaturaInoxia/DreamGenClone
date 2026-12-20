@@ -23,13 +23,13 @@ public sealed class AgentPolicyTests
             Other,
             DramaRoleNames.Other,
             AgentGoals.ForRole(DramaRoleNames.Other),
-            [Candidate("om.pursue"), Candidate("act.oral.him")],
+            [Candidate("om.pursue"), Candidate("act.kiss.other")],
             Dimensions(("drive.pursuit", 80m), ("need.sexual", 70m), ("disposition.riskTolerance", 70m)));
 
         var proposal = AgentPolicy.Propose(input);
 
         Assert.NotNull(proposal);
-        Assert.Equal("act.oral.him", proposal.Candidate.Entry.Id);
+        Assert.Equal("act.kiss.other", proposal.Candidate.Entry.Id);
         Assert.Equal(AgentGoals.PursueSex, proposal.Goal.Kind);
     }
 
@@ -53,7 +53,7 @@ public sealed class AgentPolicyTests
     /// <summary>
     /// D-182 (2026-12-04, operator: "Becky should be proposing the Display in this situation"): an exhibitionist wife's
     /// own pleasure IS the display, so it must outrank the generic ladder act she kept proposing on session 9726c493
-    /// (three beats of `act.gaze` while the exhibitionism theme was live and the display family was its focus).
+    /// (three beats of `act.kiss` while the exhibitionism theme was live and the display family was its focus).
     /// </summary>
     [Fact]
     public void TheExhibitionistWife_ProposesHerDisplay_OverTheLadderAct()
@@ -62,7 +62,7 @@ public sealed class AgentPolicyTests
             Wife,
             DramaRoleNames.Wife,
             AgentGoals.ForRole(DramaRoleNames.Wife),
-            [Candidate("act.gaze"), Candidate("display.kneel")],
+            [Candidate("act.kiss"), Candidate("display.kneel")],
             Dimensions(
                 ("affect.arousal", 25m),
                 ("need.climax", 75m),
@@ -76,24 +76,78 @@ public sealed class AgentPolicyTests
         Assert.Equal(AgentGoals.OwnPleasure, proposal.Goal.Kind);
     }
 
-    /// <summary>D-389: the frame's start-rung preference ranks the ladder acts; a legal display remains the entry and
-    /// the exhibitionist wife still proposes it.</summary>
+    /// <summary>
+    /// D-462 (2026-12-18): the agent prefers continuing the act already open over switching to an unrelated one. With
+    /// the open touch (1f) and an eligible hold (1e), the touch wins despite the old ladder's tie; the scene decides,
+    /// not a rung order.
+    /// </summary>
     [Fact]
-    public void TheExhibitionistWife_WithTheFramesStateStartRung_StillProposesHerDisplay()
+    public void TheOpenAct_IsPreferred_OverADifferentAct_WhenTheGoalWouldOtherwiseTie()
     {
         var input = new AgentPolicyInput(
             Wife,
             DramaRoleNames.Wife,
             AgentGoals.ForRole(DramaRoleNames.Wife),
-            [Candidate("act.gaze"), Candidate("display.kneel") with { ServesIntent = true }],
+            [Candidate("act.touch.clothed"), Candidate("act.hold")],
+            Dimensions(
+                ("affect.arousal", 60m),
+                ("need.climax", 60m),
+                ("disposition.riskTolerance", 60m)),
+            OpenActCode: "1f");
+
+        var proposal = AgentPolicy.Propose(input);
+
+        Assert.NotNull(proposal);
+        Assert.Equal("act.touch.clothed", proposal.Candidate.Entry.Id);
+    }
+
+    /// <summary>
+    /// D-476 (operator, session c3bc9d81 step 6, 2026-12-19): the register variants (hesitant/hungry/performative) are
+    /// tone choices of the same act code, not a progression. The D-458 tiebreak was flipping the other man from hungry
+    /// to hesitant; the D-462 open-act preference carries the open act's tone and keeps the same register ahead.
+    /// </summary>
+    [Fact]
+    public void TheOpenActRegister_IsPreferred_OverTheOtherToneRegisters()
+    {
+        var input = new AgentPolicyInput(
+            Other,
+            DramaRoleNames.Other,
+            AgentGoals.ForRole(DramaRoleNames.Other),
+            [
+                Candidate("act.touch.clothed.other.hesitant"),
+                Candidate("act.touch.clothed.other.hungry"),
+                Candidate("act.touch.clothed.other"),
+            ],
+            Dimensions(
+                ("drive.pursuit", 60m),
+                ("affect.arousal", 60m),
+                ("need.sexual", 60m),
+                ("disposition.riskTolerance", 60m)),
+            OpenActCode: "1f",
+            OpenActRegister: "hungry");
+
+        var proposal = AgentPolicy.Propose(input);
+
+        Assert.NotNull(proposal);
+        Assert.Equal("act.touch.clothed.other.hungry", proposal.Candidate.Entry.Id);
+    }
+
+    /// <summary>D-462: with the start-rung preference removed, a legal display is still the entry and the exhibitionist
+    /// wife still proposes it.</summary>
+    [Fact]
+    public void TheExhibitionistWife_StillProposesHerDisplay()
+    {
+        var input = new AgentPolicyInput(
+            Wife,
+            DramaRoleNames.Wife,
+            AgentGoals.ForRole(DramaRoleNames.Wife),
+            [Candidate("act.kiss"), Candidate("display.kneel") with { ServesIntent = true }],
             Dimensions(
                 ("affect.arousal", 25m),
                 ("need.climax", 75m),
                 ("disposition.exhibitionism", 99m),
                 ("disposition.riskTolerance", 81m)),
-            ManagerUrgency: 1m,
-            StartRung: StartRungMode.State,
-            StateBand: 1);
+            ManagerUrgency: 1m);
 
         var proposal = AgentPolicy.Propose(input);
 
@@ -102,37 +156,16 @@ public sealed class AgentPolicyTests
         Assert.True(proposal.Utility > 0.85m, $"the display must outrank the other man's 0.85 court; got {proposal.Utility}");
     }
 
-    /// <summary>The other side of the same rule: a wife with little exhibitionism still reaches for the act, not the show.</summary>
+    /// <summary>D-462: the other side of the same rule, with no start-rung preference: a wife with little exhibitionism
+    /// still reaches for the act, not the show.</summary>
     [Fact]
-    public void TheReservedWife_WithTheFramesStateStartRung_StillProposesTheLadderAct()
+    public void TheReservedWife_StillProposesTheAct()
     {
         var input = new AgentPolicyInput(
             Wife,
             DramaRoleNames.Wife,
             AgentGoals.ForRole(DramaRoleNames.Wife),
-            [Candidate("act.gaze"), Candidate("display.kneel")],
-            Dimensions(
-                ("affect.arousal", 25m),
-                ("need.climax", 75m),
-                ("disposition.exhibitionism", 20m),
-                ("disposition.riskTolerance", 81m)),
-            StartRung: StartRungMode.State,
-            StateBand: 1);
-
-        var proposal = AgentPolicy.Propose(input);
-
-        Assert.NotNull(proposal);
-        Assert.Equal("act.gaze", proposal.Candidate.Entry.Id);
-    }
-
-    [Fact]
-    public void TheReservedWife_ProposesTheLadderAct_OverTheDisplay()
-    {
-        var input = new AgentPolicyInput(
-            Wife,
-            DramaRoleNames.Wife,
-            AgentGoals.ForRole(DramaRoleNames.Wife),
-            [Candidate("act.gaze"), Candidate("display.kneel")],
+            [Candidate("act.kiss"), Candidate("display.kneel")],
             Dimensions(
                 ("affect.arousal", 25m),
                 ("need.climax", 75m),
@@ -142,7 +175,27 @@ public sealed class AgentPolicyTests
         var proposal = AgentPolicy.Propose(input);
 
         Assert.NotNull(proposal);
-        Assert.Equal("act.gaze", proposal.Candidate.Entry.Id);
+        Assert.Equal("act.kiss", proposal.Candidate.Entry.Id);
+    }
+
+    [Fact]
+    public void TheReservedWife_ProposesTheLadderAct_OverTheDisplay()
+    {
+        var input = new AgentPolicyInput(
+            Wife,
+            DramaRoleNames.Wife,
+            AgentGoals.ForRole(DramaRoleNames.Wife),
+            [Candidate("act.kiss"), Candidate("display.kneel")],
+            Dimensions(
+                ("affect.arousal", 25m),
+                ("need.climax", 75m),
+                ("disposition.exhibitionism", 20m),
+                ("disposition.riskTolerance", 81m)));
+
+        var proposal = AgentPolicy.Propose(input);
+
+        Assert.NotNull(proposal);
+        Assert.Equal("act.kiss", proposal.Candidate.Entry.Id);
     }
 
     [Fact]
@@ -208,7 +261,7 @@ public sealed class AgentPolicyTests
             1m,
             [EncounterManager.Privacy]);
 
-        var gaze = new AgentProposal(Other, Candidate("act.gaze"), 0.5m, 0.5m, AgentGoals.ForRole(DramaRoleNames.Other));
+        var gaze = new AgentProposal(Other, Candidate("act.kiss"), 0.5m, 0.5m, AgentGoals.ForRole(DramaRoleNames.Other));
 
         Assert.Equal(
             new EncounterVerdict(true, null),
@@ -240,6 +293,48 @@ public sealed class AgentPolicyTests
         Assert.Equal(
             new EncounterVerdict(true, null),
             EncounterManager.Check(hold, intent, placeUndressLimit: "none", [Wife, Husband, Other, "guest-1"]));
+    }
+
+    /// <summary>
+    /// D-458 (operator, 2026-12-18: "seeded tiebreak"): two candidates with the same utility are separated by the
+    /// seeded draws, not by the catalog's alphabetical order (session d568ec45 step 31: the tied kiss/neck/touch/grind
+    /// stayed tied across beats and the first one always won). A caller with no draw (a fixture/preview) keeps the old
+    /// first-wins order.
+    /// </summary>
+    [Fact]
+    public void AnEqualUtilityTie_IsBrokenByTheSeededDraw()
+    {
+        var candidates = new[] { Candidate("act.kiss"), Candidate("act.neck") };
+        var dimensions = Dimensions(("affect.arousal", 70m), ("need.climax", 60m), ("disposition.riskTolerance", 50m));
+        AgentProposal? At(decimal? draw) => AgentPolicy.Propose(new AgentPolicyInput(
+            Wife,
+            DramaRoleNames.Wife,
+            AgentGoals.ForRole(DramaRoleNames.Wife),
+            candidates,
+            dimensions,
+            Tiebreak: draw));
+
+        var first = At(0.00m);
+        var second = At(0.99m);
+        Assert.Equal("act.kiss", first!.Candidate.Entry.Id);
+        Assert.Equal("act.neck", second!.Candidate.Entry.Id);
+        Assert.Equal(first.Utility, second.Utility);
+        Assert.Equal("act.kiss", At(null)!.Candidate.Entry.Id);
+    }
+
+    [Fact]
+    public void TheAgentTiebreakDraw_IsSeededPerStreamAndIndex()
+    {
+        Assert.Equal("director.agent-tiebreak", AgentPolicy.TiebreakStream);
+        var first = AgentPolicy.TiebreakDraw(42UL, 0);
+        var again = AgentPolicy.TiebreakDraw(42UL, 0);
+        var next = AgentPolicy.TiebreakDraw(42UL, 1);
+        Assert.Equal(AgentPolicy.TiebreakStream, first.StreamName);
+        Assert.Equal("agent-tiebreak", first.Purpose);
+        Assert.Equal(0, first.Index);
+        Assert.Equal(first.Value, again.Value);
+        Assert.NotEqual(first.Value, next.Value);
+        Assert.True(first.Value >= 0m && first.Value < 1m);
     }
 
     private static AgentCandidate Candidate(string entryId)

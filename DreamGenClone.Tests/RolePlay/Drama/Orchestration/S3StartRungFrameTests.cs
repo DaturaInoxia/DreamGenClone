@@ -125,7 +125,7 @@ public sealed class S3StartRungFrameTests
         return new DramaStepCatalog(
             new EngineSettings(
                 1, 1, 1, 0m, 0m, 1,
-                new SectionBudgets(20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000),
+                new SectionBudgets(20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000, 2000),
                 new ChannelFormat("public", "covert", "private"),
                 [], new AutoPlay(1), new SessionDefaults(0m, 1m, 1, 5, GenesisMode.Review),
                 Commitments: CommitmentFixtures.Settings, ExposureRisk: DramaFixtures.ExposureRisk()),

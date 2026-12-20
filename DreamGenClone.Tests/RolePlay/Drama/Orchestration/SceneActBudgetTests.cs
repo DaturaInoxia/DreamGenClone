@@ -126,7 +126,7 @@ public sealed class SceneActBudgetTests
     /// it became 2 and the encounter printed 1 beat left.
     /// </summary>
     [Fact]
-    public void ATopRung_PromotesTheFinish_EvenWhenTheBudgetHasUnitsLeft()
+    public void ATopRung_NoLongerPromotesTheFinish_WithBudgetUnitsLeft()
     {
         // D-374 (2026-12-14, session 4f7e9d76 step 13): act.penetrative.pounding landed 8g at 6/8. The top rung has no
         // next act, so the next beat must be the finish rather than a world/social beat.
@@ -165,8 +165,8 @@ public sealed class SceneActBudgetTests
         Assert.Equal("8g", scene.OpenActCode);
         Assert.Equal(1, scene.ActsLanded);
         Assert.Equal(2, scene.ActBudget);
-        // The top-rung rule promotes regardless of the remaining budget units.
-        Assert.True(scene.FinishPending);
+        // D-462: the act ladder's top-rung ending rule is removed; the finish waits for the act budget/the finish gate.
+        Assert.False(scene.FinishPending);
     }
 
     [Fact]
@@ -339,7 +339,7 @@ public sealed class SceneActBudgetTests
         return new DramaStepCatalog(
             new EngineSettings(
                 1, 1, 1, 0m, 0m, 1,
-                new SectionBudgets(20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000),
+                new SectionBudgets(20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000, 2000),
                 new ChannelFormat("public", "covert", "private"),
                 [], new AutoPlay(1), new SessionDefaults(0m, 1m, 1, 5, GenesisMode.Review),
                 Commitments: CommitmentFixtures.Settings, ExposureRisk: DramaFixtures.ExposureRisk()),

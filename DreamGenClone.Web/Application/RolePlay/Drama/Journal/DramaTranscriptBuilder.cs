@@ -294,7 +294,12 @@ public static class DramaTranscriptBuilder
         return segments;
     }
 
-    private static StepPlan DeserializePlan(DramaStepRecord step)
+    /// <summary>
+    /// The one parse of a committed step's plan. Public so the pages read the SAME parse the transcript builds from
+    /// (the beat's storylet, place and positions) instead of re-reading the JSON per surface; a column that is absent
+    /// or unreadable is the same named <c>DRAMA-JRN-001</c> it already is for the transcript.
+    /// </summary>
+    public static StepPlan DeserializePlan(DramaStepRecord step)
     {
         if (step.PlanJson is null)
         {

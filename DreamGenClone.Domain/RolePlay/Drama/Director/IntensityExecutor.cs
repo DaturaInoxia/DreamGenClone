@@ -85,6 +85,18 @@ public static class IntensityExecutor
     /// </para>
     /// </summary>
     public static RungContext ReadContext(ICelState state, string actorAgentId, string? partnerAgentId)
+        => ReadContext(state, actorAgentId, partnerAgentId, state.LocationPrivacy(actorAgentId));
+
+    /// <summary>
+    /// D-465: the same five inputs, with the recorded scene's privacy supplied by the caller. The finish selection reads
+    /// the WIFE as the actor (the scene's initiator) at the recorded scene privacy, not the finish storylet's other-man
+    /// initiator. A null privacy is never defaulted here — callers pass the place.
+    /// </summary>
+    public static RungContext ReadContext(
+        ICelState state,
+        string actorAgentId,
+        string? partnerAgentId,
+        decimal scenePrivacy)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentException.ThrowIfNullOrWhiteSpace(actorAgentId);
@@ -103,7 +115,7 @@ public static class IntensityExecutor
         }
 
         return new RungContext(
-            state.LocationPrivacy(actorAgentId),
+            scenePrivacy,
             state.AgentDimension(actorAgentId, "affect.arousal"),
             history,
             state.AgentDimension(actorAgentId, "affect.guilt"),

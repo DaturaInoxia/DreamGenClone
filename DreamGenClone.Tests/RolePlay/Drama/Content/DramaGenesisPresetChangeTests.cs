@@ -312,6 +312,29 @@ public sealed class DramaGenesisPresetChangeTests
         Assert.InRange(state!.Agents[BeckyAgent].Dims["sex.libido"], 70m, 90m);
     }
 
+    [Fact]
+    public async Task CreationStepSpeechPin_ReachesTheDraft()
+    {
+        // D-437 (§0 ruling 11, amended 2026-12-18): a per-axis speech pin replaces the drawn baseline on the agent seed
+        // and sets the effective profile to the character's standing one, so the review and the accepted seed carry the
+        // operator's choice; the pack's Becky authors the standing profile and its warming variant.
+        var overrides = new SortedDictionary<string, SessionPresetOverride>(StringComparer.Ordinal)
+        {
+            [BeckyAgent] = new SessionPresetOverride(null, null, 2, 2, SpeechHusbandReference.Mention),
+        };
+        var db = await DramaTestDb.CreateAsync();
+        var session = await CreatePartySessionAsync(db, seed: 20261122L, presetOverrides: overrides);
+        var service = FirstRunFixture.BuildService(db, PackSeedingTests.RealGenesisProposal).Service;
+
+        var draft = await service.CreateGenesisDraftAsync(session.SessionId);
+        var becky = RequireAgent(draft, BeckyAgent);
+        Assert.Equal(2, becky.SpeechVocal);
+        Assert.Equal(2, becky.SpeechExplicit);
+        Assert.Equal(SpeechHusbandReference.Mention, becky.SpeechHusband);
+        // The effective profile is the character's standing one (the operator's direct choice supersedes the draw).
+        Assert.Equal(new SpeechProfile(0, 3, 0, 2, SpeechHusbandReference.Mention), becky.SpeechProfile);
+    }
+
     private static GenesisSeed WithWifePresets(GenesisSeed seed, string personality, string sexualSelf)
     {
         return seed with

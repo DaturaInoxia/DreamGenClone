@@ -26,7 +26,8 @@ public sealed class ActCycleTests
         // boundary 90, conscience 95 - the average 0.925 scales every gate up by ~1.43.
         var atThirty = Eligible(boundary: 90m, conscience: 95m, arousal: 30m);
 
-        // act.gaze (1a) sits below the kiss and is the true entry now: the shy wife starts with a look, then the kiss.
+        // Slice 1 (2026-12-18): act.gaze (1a) still plays, but it no longer opens the encounter; the kiss (1c) is the
+        // first opening rung. The shy wife still gets the look and the kiss to take.
         // EROTIC-ARC PHASE 3 (2026-12-02): the look and the kiss are each offered in their three opposed registers at the
         // SAME rung code (1a / 1c), so the shy wife has a look and a kiss to take whether she is hesitant, hungry or
         // performative — the character picks which, and the rung is unchanged. The final batch completed the table, so

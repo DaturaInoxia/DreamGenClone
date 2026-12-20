@@ -86,13 +86,21 @@ public sealed class FinishOutcomeSpaceTests
             }
         }
 
-        // The mouth and the face after EVERY family — a penetration reaches them by the withdrawal, a grind by pulling away.
+        // D-465: the mouth and the body after EVERY family, but the facial is an intense landing: it follows only oral
+        // or penetrative. A handjob / grind can never land on her face, however dominant he is.
         foreach (var family in new[] { "manual", "grinding", "oral", "penetrative" })
         {
             Assert.Contains(Draws, draw => IsMouth(Choose(his, family, draw, overrideLine: true).Move.Key));
-            Assert.Contains(Draws, draw => IsFacial(Choose(his, family, draw, overrideLine: true).Move.Key));
             Assert.Contains(Draws, draw => IsBody(Choose(his, family, draw, overrideLine: true).Move.Key));
         }
+
+        foreach (var family in new[] { "oral", "penetrative" })
+        {
+            Assert.Contains(Draws, draw => IsFacial(Choose(his, family, draw, overrideLine: true).Move.Key));
+        }
+
+        Assert.DoesNotContain(Draws, draw => IsFacial(Choose(his, "manual", draw, overrideLine: true).Move.Key));
+        Assert.DoesNotContain(Draws, draw => IsFacial(Choose(his, "grinding", draw, overrideLine: true).Move.Key));
     }
 
     /// <summary>
@@ -126,7 +134,8 @@ public sealed class FinishOutcomeSpaceTests
         var his = HisMoves();
 
         Assert.Contains(Draws, draw => IsBody(Choose(his, "manual", draw, overrideLine: true).Move.Key));
-        Assert.Contains(Draws, draw => IsFacial(Choose(his, "manual", draw, overrideLine: true).Move.Key));
+        Assert.DoesNotContain(Draws, draw => IsFacial(Choose(his, "manual", draw, overrideLine: true).Move.Key));
+        Assert.Contains(Draws, draw => IsFacial(Choose(his, "oral", draw, overrideLine: true).Move.Key));
         Assert.Contains(Draws, draw => IsMouth(Choose(his, "oral", draw, overrideLine: true).Move.Key));
         Assert.Contains(Draws, draw => Choose(his, "grinding", draw, overrideLine: true).Move.Key == "On Ass");
         Assert.Contains(Draws, draw => IsBody(Choose(his, "grinding", draw, overrideLine: true).Move.Key));
@@ -134,7 +143,7 @@ public sealed class FinishOutcomeSpaceTests
         // D-222 (operator: "the man can be dominant or not"): a man below the dominance line reaches the body AND the head —
         // the line changes how the landing reads (he asks / she gives, or she asks), never whether it is available.
         Assert.Contains(Draws, draw => IsBody(Choose(his, "manual", draw, overrideLine: false).Move.Key));
-        Assert.Contains(Draws, draw => IsFacial(Choose(his, "manual", draw, overrideLine: false).Move.Key));
+        Assert.Contains(Draws, draw => IsFacial(Choose(his, "oral", draw, overrideLine: false).Move.Key));
         Assert.Contains(Draws, draw => IsMouth(Choose(his, "manual", draw, overrideLine: false).Move.Key));
     }
 
@@ -148,13 +157,13 @@ public sealed class FinishOutcomeSpaceTests
         var his = HisMoves();
 
         // Enough volume: the authored 30 is the floor of the facial/pearl landings.
-        Assert.Contains(Draws, draw => IsFacial(Choose(his, "manual", draw, overrideLine: true, intensity: 30m).Move.Key));
-        Assert.DoesNotContain(Draws, draw => IsFacial(Choose(his, "manual", draw, overrideLine: true, intensity: 29m).Move.Key));
+        Assert.Contains(Draws, draw => IsFacial(Choose(his, "oral", draw, overrideLine: true, intensity: 30m).Move.Key));
+        Assert.DoesNotContain(Draws, draw => IsFacial(Choose(his, "oral", draw, overrideLine: true, intensity: 29m).Move.Key));
 
         // D-222: the dominance line no longer withholds the facial — without it the landing is GIVEN (will/Asks) or ASKED
         // for by her, never taken. The hard limit and the volume gate above are what still close it.
         var given = Draws
-            .Select(draw => Choose(his, "manual", draw, overrideLine: false, arousal: 60m))
+            .Select(draw => Choose(his, "oral", draw, overrideLine: false, arousal: 60m))
             .First(choice => IsFacial(choice.Move.Key));
         Assert.False(given.Overridden);
         Assert.Equal("will", given.Willingness);
@@ -164,7 +173,7 @@ public sealed class FinishOutcomeSpaceTests
         var forbidden = new List<Limit> { new("on-face", Hard: true) };
         Assert.DoesNotContain(
             Draws,
-            draw => IsFacial(Choose(his, "manual", draw, overrideLine: true, limits: forbidden).Move.Key));
+            draw => IsFacial(Choose(his, "oral", draw, overrideLine: true, limits: forbidden).Move.Key));
     }
 
     /// <summary>
@@ -193,7 +202,7 @@ public sealed class FinishOutcomeSpaceTests
     public void TheSameState_LandsDifferentPlacesAcrossDraws()
     {
         var his = HisMoves();
-        var places = Draws.Select(draw => Choose(his, "manual", draw, overrideLine: true).Move.Key).Distinct().ToList();
+        var places = Draws.Select(draw => Choose(his, "oral", draw, overrideLine: true).Move.Key).Distinct().ToList();
 
         Assert.True(places.Count >= 4, "one state must reach at least four landings, got: " + string.Join(", ", places));
         Assert.Contains(places, IsBody);
@@ -207,9 +216,9 @@ public sealed class FinishOutcomeSpaceTests
         var his = HisMoves();
         var draws = Enumerable.Range(0, 1000).Select(index => index / 1000.0).ToList();
 
-        var body = draws.Count(draw => IsBody(Choose(his, "manual", draw, overrideLine: true).Move.Key));
-        var facial = draws.Count(draw => IsFacial(Choose(his, "manual", draw, overrideLine: true).Move.Key));
-        var tits = draws.Count(draw => Choose(his, "manual", draw, overrideLine: true).Move.Key == "On Tits");
+        var body = draws.Count(draw => IsBody(Choose(his, "oral", draw, overrideLine: true).Move.Key));
+        var facial = draws.Count(draw => IsFacial(Choose(his, "oral", draw, overrideLine: true).Move.Key));
+        var tits = draws.Count(draw => Choose(his, "oral", draw, overrideLine: true).Move.Key == "On Tits");
 
         // Every permitted move keeps a share — the old "highest tier wins" left the body landings at zero whenever the
         // dominance line held — and the tier is still the weight: one tier-4 landing is likelier than any tier-2 one.
@@ -399,13 +408,14 @@ public sealed class FinishOutcomeSpaceTests
             HerLimits: limits ?? [],
             Draw: draw));
 
+
     private static bool FacialFromState(
         IReadOnlyList<FinishMove> moves,
         decimal intensity,
         decimal finishMemory,
         double draw)
     {
-        var request = FinishMoveSelector.ForState(Agents(intensity, finishMemory), "3b", moves, draw);
+        var request = FinishMoveSelector.ForState(Agents(intensity, finishMemory), "6b", moves, draw);
         return request is not null && IsFacial(FinishMoveSelector.Select(request).Move.Key);
     }
 

@@ -72,7 +72,24 @@ public sealed record AgentSeed(
     IReadOnlyList<Limit> Limits,
     IReadOnlyList<string> Attractions,
     IReadOnlyList<string> TraitTags,
-    string Voice);
+    string Voice,
+    /// <summary>
+    /// D-437 (§0 ruling 11): the speech profile genesis drew for this session, present only when the character's
+    /// definition authors weighted <c>speechOptions</c>. The review shows it, the accepted seed pins it, and the step
+    /// path's speech resolution requires it for such characters; a character with no options carries null and the
+    /// definition's standing profile governs.
+    /// </summary>
+    SpeechProfile? SpeechProfile = null,
+    /// <summary>
+    /// D-437 (§0 ruling 11, amended 2026-12-18): the operator's per-axis session pins from the creation step — the
+    /// pinned vocal/explicit values are the session's starting baselines (the engine's progression still climbs inside
+    /// the profile's range), and the pinned husband allowance is the session's allowance. Null leaves the axis to the
+    /// draw and the profile. When any pin is present the seed's <see cref="SpeechProfile"/> is the character's STANDING
+    /// profile (the operator's direct choice supersedes the option draw for that session).
+    /// </summary>
+    int? SpeechVocal = null,
+    int? SpeechExplicit = null,
+    SpeechHusbandReference? SpeechHusband = null);
 
 /// <summary>
 /// B-193 8.4 <c>DyadSeed</c>: one ordered pair and its complete dyad vector. <see cref="OriginTypeId"/> is null for a

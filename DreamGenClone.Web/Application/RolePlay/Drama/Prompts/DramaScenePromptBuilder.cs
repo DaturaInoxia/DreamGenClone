@@ -97,7 +97,15 @@ public sealed record ScenePromptRequest(
     /// sentence and flows; every other beat keeps the establishing opening (a cold open is the right shape for a new
     /// moment).
     /// </summary>
-    bool ContinueFromPreviousPage = false);
+    bool ContinueFromPreviousPage = false,
+    /// <summary>
+    /// D-437 (§0 rulings 5-7): the beat's speech bands per bound actor, computed ONCE by the caller from the journaled
+    /// <c>speech-mode</c> baselines and committed state — the SAME bands the watcher's hearing clause reads. Null when
+    /// the beat has no bands: no open encounter, an act whose sound forbids speech, or a caller without state. The
+    /// section is then absent rather than invented, and a beat whose stop clause forbids speech gets no section either
+    /// (the silent rules own that beat). Appended LAST so every positional caller keeps its meaning.
+    /// </summary>
+    IReadOnlyDictionary<string, SpeechBeat>? SpeechBands = null);
 
 /// <summary>
 /// The most recent committed prose, for continuity. <see cref="Scene"/> is what the previous scene established and
@@ -295,6 +303,19 @@ public static class DramaScenePromptBuilder
         + "a final image. Do not end on a transition, and do not end on anything that reads as \"and then they went on "
         + "to the next thing\": the night is over, not changing rooms.";
 
+    /// <summary>D-437: the scene's SPEECH section heading.</summary>
+    public const string SpeechHeading = "SPEECH";
+
+    /// <summary>
+    /// D-437 (§0 ruling 10): THE LINE-ONCE RULE — the shared instruction above the per-speaker bands. They speak TO each
+    /// other, and a line said once in this encounter is finished: no character repeats a line they have said before, and
+    /// no line returns verbatim from a previous page.
+    /// </summary>
+    public const string LineOnceRule =
+        "They speak TO each other: what one says, the other answers on the page - never two private monologues. "
+        + "LINE-ONCE: a line already said in this encounter is finished - no character repeats a line they have said "
+        + "before, and no line returns verbatim from a previous page.";
+
     /// <summary>Builds the scene prompt. Pure and deterministic.</summary>
     public static ScenePrompt Build(ScenePromptRequest request)
     {
@@ -313,12 +334,13 @@ public static class DramaScenePromptBuilder
         var presentIds = request.Present
             .Select(agent => agent.AgentId)
             .ToHashSet(StringComparer.Ordinal);
-        var previousAbsentWatcher = request.Memory?.WatcherAgentIds is { Count: > 0 } watcherIds
-            && watcherIds.Any(agentId => !presentIds.Contains(agentId));
+        IReadOnlyList<string> previousWatcherIds = request.Memory?.WatcherAgentIds ?? Array.Empty<string>();
+        var previousAbsentWatcher = previousWatcherIds.Count > 0
+            && previousWatcherIds.Any(agentId => !presentIds.Contains(agentId));
         var pairHandoff = request.ContinueFromPreviousPage
             && request.Memory is { } pairMemory
             && previousAbsentWatcher
-                ? PairLastParagraph(pairMemory.Scene, request.Present, request.Setup)
+                ? PairLastParagraph(pairMemory.Scene, request.Present, request.Setup, previousWatcherIds)
                 : null;
         if (pairHandoff is not null
             && request.Memory is { } finalMemory
@@ -717,6 +739,49 @@ public static class DramaScenePromptBuilder
         // The handoff is the final history block and the last narrative text before the contract. It repeats only the
         // previous page's final paragraph; the full previous page above is context, so a writer cannot start at its
         // opening just because that opening is the first thing in the memory.
+        // D-437: the SPEECH section sits between the wardrobe and the handoff — the last direction before the contract.
+        // A silent beat (the stop clause forbids speech) gets none: the silent rules own that beat, and the bands must
+        // not contradict them the way D-371's prompt once did.
+        if (!silent && request.SpeechBands is { Count: > 0 } speechBands)
+        {
+            var speech = new StringBuilder();
+            var maxVocal = 0;
+            foreach (var person in request.Present)
+            {
+                if (!speechBands.TryGetValue(person.AgentId, out var beat))
+                {
+                    continue;
+                }
+
+                maxVocal = Math.Max(maxVocal, beat.Vocal);
+                speech.AppendLine(SpeechBands.Line(person.DisplayName, beat));
+            }
+
+            if (speech.Length > 0)
+            {
+                speech.AppendLine();
+                speech.AppendLine(LineOnceRule);
+                speech.AppendLine();
+                speech.Append(SpeechBands.AudibilityLine(maxVocal));
+
+                var speechBody = speech.ToString();
+                if (speechBody.Length > request.Settings.SectionBudgets.Speech)
+                {
+                    throw new DramaConfigurationException(
+                        "DRAMA-BUD-001",
+                        $"prompt section 'speech' is {speechBody.Length} characters, over its budget of "
+                        + $"{request.Settings.SectionBudgets.Speech} characters (EngineSettings.sectionBudgets.speech); "
+                        + "shorten the speech block or raise the configured budget.");
+                }
+
+                sections.Add(new PromptSection(
+                    DramaPromptSection.Speech,
+                    SpeechHeading,
+                    speechBody,
+                    request.Settings.SectionBudgets.Speech));
+            }
+        }
+
         if (handoffBody is { Length: > 0 })
         {
             sections.Add(new PromptSection(
@@ -907,15 +972,16 @@ public static class DramaScenePromptBuilder
     }
 
     /// <summary>
-    /// D-419: the last paragraph of the previous scene that belongs to the present cast — it names a present character
-    /// and names no absent cast member. The final paragraph can be a concealed watcher's observation (and can use only
-    /// pronouns for him); this finds the pair's last shared action in the same page. Null when no paragraph qualifies;
-    /// the caller then falls back to the final paragraph.
+    /// D-419/D-435: the last paragraph of the previous scene that belongs to the present cast — it names a present
+    /// character and names no absent WATCHER. Only the concealed watcher's closing paragraph is the case this replaces;
+    /// a pair paragraph that also names a background guest is still the pair's own final moment (D-435, session
+    /// dc4505d7 step 12). Null when no paragraph qualifies; the caller then falls back to the final paragraph.
     /// </summary>
     private static string? PairLastParagraph(
         string? scene,
         IReadOnlyList<PresentAgent> present,
-        ScenarioSetup setup)
+        ScenarioSetup setup,
+        IReadOnlyList<string> watcherIds)
     {
         var presentIds = present.Select(agent => agent.AgentId).ToHashSet(StringComparer.Ordinal);
         var presentNames = present
@@ -928,8 +994,11 @@ public static class DramaScenePromptBuilder
             return null;
         }
 
+        var absentWatcherIds = watcherIds
+            .Where(agentId => !presentIds.Contains(agentId))
+            .ToHashSet(StringComparer.Ordinal);
         var absentNames = setup.Cast
-            .Where(member => !presentIds.Contains(member.AgentId))
+            .Where(member => absentWatcherIds.Contains(member.AgentId))
             .Select(member => member.DisplayName)
             .Where(name => !string.IsNullOrWhiteSpace(name))
             .Distinct(StringComparer.OrdinalIgnoreCase)

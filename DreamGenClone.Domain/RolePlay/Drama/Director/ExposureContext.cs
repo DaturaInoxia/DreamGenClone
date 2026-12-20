@@ -24,7 +24,13 @@ public sealed record ExposureContext(
     int PlaceCap,
     int EffectivePlaceCap,
     bool OpenFrame,
-    decimal? FramePrivacyFloor);
+    decimal? FramePrivacyFloor,
+    /// <summary>
+    /// D-463: the cover is the pair's room-graph cover (the garden pergola/bench) rather than a cover fact the pair chose.
+    /// The brief uses its band as the real cover after the pair's own concealment reading; the pair are not claiming a
+    /// chosen-cover release.
+    /// </summary>
+    bool RoomCover = false);
 
 /// <summary>
 /// ENCOUNTER EXPOSURE Slice 2: the live place/scenario reader. It selects the environment through the same
@@ -98,15 +104,26 @@ public static class ExposureContextReader
             }
         }
 
-        var pairConcealed = concealment.SharesGroupWith(wifeId, otherId);
-        var coverKind = concealment.CoverOf(wifeId);
+        var statePairConcealed = concealment.SharesGroupWith(wifeId, otherId);
+        var stateCoverKind = concealment.CoverOf(wifeId);
+        var hasStateCover = statePairConcealed
+            || (stateCoverKind is not null && !string.Equals(stateCoverKind, "none", StringComparison.Ordinal));
+        // D-463: when the pair have not chosen a cover, the room's own authored cover at their shared vantage (the garden
+        // pergola over the bench) is the real pair cover. This is a room-graph reading, not a fallback for a missing gate:
+        // the place has a complete graph and the pair share an authored vantage; otherwise the result stays null.
+        var roomPairCover = hasStateCover ? null : RoomGraph.ReadPairCover(place);
+        var roomCover = roomPairCover is not null;
+        var pairConcealed = statePairConcealed || roomPairCover?.Band == ConcealmentBand.Hidden;
+        var coverKind = hasStateCover ? stateCoverKind : roomPairCover?.ZoneKind ?? stateCoverKind;
         var placeCap = ActStaging.CapOf(FrameBands.Name(limit));
         var visibleAlone = CelFunctions.VisibleAlone(state, wifeId, otherId);
-        var band = visibleAlone
-            ? ConcealmentBand.Hidden
-            : pairConcealed
-                ? FrameBands.BandOf(FrameBands.LiftOf(coverKind))
-                : ConcealmentBand.Exposed;
+        var band = roomCover
+            ? roomPairCover!.Band
+            : visibleAlone
+                ? ConcealmentBand.Hidden
+                : pairConcealed
+                    ? FrameBands.BandOf(FrameBands.LiftOf(coverKind))
+                    : ConcealmentBand.Exposed;
         var effectivePlaceCap = ActStaging.CapOf(FrameBands.Name(FrameBands.Lift(limit, FrameBands.LiftOf(band))));
 
         return new ExposureContext(
@@ -123,6 +140,7 @@ public static class ExposureContextReader
             placeCap,
             effectivePlaceCap,
             openFrame,
-            framePrivacyFloor);
+            framePrivacyFloor,
+            RoomCover: roomCover);
     }
 }

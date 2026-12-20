@@ -237,6 +237,9 @@ public static class FrameBands
             ["curtain"] = CoverLift.Full,
             ["dark"] = CoverLift.Full,
             ["crowd"] = CoverLift.Full,
+            // D-463: a room-graph pergola over the garden bench. The room graph says the path still sees the bench, so its
+            // lift is partial (it is a real pair cover, not a full one).
+            ["pergola"] = CoverLift.Partial,
             ["none"] = CoverLift.None,
         };
 

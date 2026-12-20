@@ -381,7 +381,8 @@ public static class HeadlessSimulator
                 // counters, which this loop carries forward from the previous beat's report.
                 ThemeIgnition.Read(state.Facts, stepIndex, []) with { Counters = themeCounters },
                 threadState,
-                liveArenas));
+                liveArenas,
+                WatcherTrailPending: WatcherTrailCue.Pending(state.Facts, agents, stepIndex)));
 
             if (selection.Result is null)
             {

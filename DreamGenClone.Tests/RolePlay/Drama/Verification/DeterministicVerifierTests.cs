@@ -5,6 +5,9 @@ using DreamGenClone.Domain.RolePlay.Drama.Director;
 using DreamGenClone.Domain.RolePlay.Drama.Rendering;
 using DreamGenClone.Domain.RolePlay.Drama.State;
 using DreamGenClone.Domain.RolePlay.Drama.Verification;
+using DreamGenClone.Infrastructure.RolePlay.Drama.Catalog;
+using DreamGenClone.Tests.Architecture;
+using StoryletEntry = DreamGenClone.Domain.RolePlay.Drama.Catalog.StoryletEntry;
 
 namespace DreamGenClone.Tests.RolePlay.Drama.Verification;
 
@@ -14,6 +17,9 @@ namespace DreamGenClone.Tests.RolePlay.Drama.Verification;
 /// </summary>
 public sealed class DeterministicVerifierTests
 {
+    private const string Step11WatcherCovert =
+        "The leaves thin for a moment and I get her face again, tipped up and turned to him, and her hand comes up to her cheek — slow, unhurried, the way she does everything when she's decided on it — and it goes to her mouth and stays there, and I watch her lips close on her fingers and work, and then her tongue goes across her upper lip, and she sits up against the stone. I hear the little sounds of it, wet and small, carried thin across the fountain, and under them his breathing, still heavy, slowing. Then the wisteria sways back and I lose her mouth; I have the shine of her jaw in the light and the shape of her hand falling to her lap, and the two of them quiet on the bench, and I cannot see whether she is smiling or whether her eyes are wet. Her voice comes across the water, low, and I catch the shape of it but not the words — something easy, something said to him alone. The gravel is still under my shoe. I don't shift my weight. My breath is held so still it hurts in my chest, and the fountain takes everything else.";
+
     private const string ValidRender =
         "<public>She leans in and holds his gaze across the table while the game goes on around them and nobody "
         + "notices her hand resting on the green felt.</public>\n"
@@ -558,6 +564,26 @@ public sealed class DeterministicVerifierTests
     }
 
     /// <summary>
+    /// D-452 (2026-12-18, session c97dc0ac step 3): the living-room page opens with Priya "turned back toward the
+    /// kitchen with her tray" — the kitchen is the direction one person is walking, not the page's place. The D-380
+    /// background rule knew from/behind/across/through but not toward, so the kitchen probe beat the living room.
+    /// </summary>
+    [Fact]
+    public void ATurnedBackTowardTheKitchen_IsNotThePagesOpeningPlace()
+    {
+        const string scene =
+            "Priya's laugh was still hanging in the air when she gave Becky's hand a last squeeze and let it go, and "
+            + "turned back toward the kitchen with her tray held high, calling something over her shoulder about drinks "
+            + "that nobody could hear over the fire. Dana lifted her glass again from the second couch.";
+
+        var violations = VerifySceneWithLabels("living-room", scene);
+
+        Assert.DoesNotContain(
+            violations,
+            violation => violation.Evidence.Contains("locationDrift", StringComparison.Ordinal));
+    }
+
+    /// <summary>
     /// D-381 (2026-12-15, session 3ff90c7b step 8): "Becky and Dean sat across from each other in the steaming water of
     /// the hot tub on the cedar deck" is the ordinary preposition "across", not the other location's "Across the Hall".
     /// A direction word in a multiword label must not be a probe.
@@ -857,6 +883,39 @@ public sealed class DeterministicVerifierTests
                 && violation.Evidence.Contains("never with close-up detail from the shared scene", StringComparison.Ordinal));
     }
 
+    /// <summary>
+    /// D-464 (2026-12-18, session 707bef99 step 11): the step-11 watcher covert names her hand at her cheek, her lips on
+    /// her fingers and her tongue on her lip — but never names his cum or the swallow. The selected residue is the
+    /// facial eat; the watcher's cover is checked against the residue contract, not just the generic one-word must-include
+    /// pass. This is the exact committed step-11 covert.
+    /// </summary>
+    [Fact]
+    public void AFinishResidueWatcher_WhoTalksAroundTheCum_IsAMustIncludeViolation()
+    {
+        var eat = LoadStorylet("finishresolve.facial.eat");
+        var clause = ContractBuilder.WatcherResidueCoverClauseFor(eat);
+        var contract = WatcherContract(mustInclude: [clause]);
+        var plan = new PositionPlan("ken", AgentControl.Engine, contract, PositionKind.WatcherPov);
+        var raw = "<public>the garden</public>\n<covert id=\"watch\">" + Step11WatcherCovert
+            + "</covert>\n<private>He could not look away.</private>";
+
+        var violations = DeterministicVerifier.Verify(new DeterministicVerifyRequest(
+            [plan],
+            [new PositionRender("ken", raw)],
+            DramaVerifyFixtures.Presence(),
+            [],
+            DramaVerifyFixtures.Policy(),
+            DramaVerifyFixtures.Format));
+
+        var violation = Assert.Single(
+            violations,
+            candidate => candidate.Evidence.StartsWith(
+                "mustIncludeMissing: the watcher's finish-residue covert",
+                StringComparison.Ordinal));
+        Assert.Equal(VerificationClass.Commitment, violation.Class);
+        Assert.Contains("does not name the cum", violation.Evidence, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void AWatcherCovert_AtLength_Passes()
     {
@@ -936,10 +995,10 @@ public sealed class DeterministicVerifierTests
             Beliefs: beliefs));
     }
 
-    private static BeatContract WatcherContract()
+    private static BeatContract WatcherContract(IReadOnlyList<string>? mustInclude = null)
         => new(
             "ken",
-            MustInclude: [],
+            MustInclude: mustInclude ?? [],
             MustNot: [],
             StopCondition: "His part ends when the beat ends.",
             TempoId: "tempo.steady",
@@ -950,6 +1009,16 @@ public sealed class DeterministicVerifierTests
             BoundaryRuleIds: [],
             PrivateWordTarget: ContractBuilder.WatcherPrivateWordTarget,
             CovertWordTarget: ContractBuilder.WatcherCovertWordTarget);
+
+    private static StoryletEntry LoadStorylet(string id)
+    {
+        var path = Path.Combine(TestRepositoryRoot.Find(), "content", "drama", "Storylet", id + ".md");
+        var entry = ContentPackFormat.ReadEntry(File.ReadAllText(path));
+        return new StoryletEntry(
+            entry.EntryId,
+            1,
+            (Storylet)PayloadSchemaValidator.Validate(entry.Kind, entry.EntryId, entry.PayloadJson));
+    }
 
     private static IReadOnlyList<VerificationViolation> Verify(
         BeatContract contract,

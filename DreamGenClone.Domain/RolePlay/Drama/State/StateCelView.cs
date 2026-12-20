@@ -197,6 +197,17 @@ public sealed class StateCelView : ICelState
         return privacy;
     }
 
+    public bool LocationWater(string agentId)
+    {
+        var agent = RequireAgent(agentId);
+        if (agent.LocationId is null)
+        {
+            throw RuntimeError($"agent '{agentId}' is off stage and has no location.");
+        }
+
+        return WaterLocations.IsWater(agent.LocationId);
+    }
+
     public decimal SessionNumber(string name)
     {
         return name switch

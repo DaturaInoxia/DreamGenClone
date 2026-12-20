@@ -130,6 +130,19 @@ public sealed class SiblingInterestLintTests
         "act.penetrative.spoon",
         "act.penetrative.standing",
         "act.penetrative.wall",
+        // D-468: the other-man-initiated counterparts, each a base plus its three registers. The base row of each
+        // counterpart joins the existing family group; its registers form this new pivot group.
+        "act.kiss.other",
+        "act.touch.clothed.other",
+        "act.grind.bare.other",
+        "act.grind.her.other",
+        "act.grind.through-cloth.other",
+        "act.manual.mutual.other",
+        "act.oral.mutual.other",
+        "act.penetrative.lap.other",
+        "act.penetrative.ride.other",
+        "act.gaze.other",
+        "act.hand-brush.other",
         // ... and the six small families the final batch reached: the brief-disappearance pair, the two discovery pivots,
         // the cover failure and the recording pair with the near miss, the watcher's two, the alibi and the double life,
         // and her asking and directing.

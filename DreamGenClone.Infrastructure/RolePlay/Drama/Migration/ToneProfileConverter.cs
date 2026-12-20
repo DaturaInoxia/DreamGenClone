@@ -13,16 +13,17 @@ namespace DreamGenClone.Infrastructure.RolePlay.Drama.Migration;
 /// </summary>
 public static class ToneProfileConverter
 {
-    // CONTENT-S2 3.8: tone profile name -> (rung number, image narrative phase). Keyed by the legacy Name, which is the
-    // IntensityLadder label ("Emotional" ... "Hardcore").
-    private static readonly IReadOnlyDictionary<string, (int Rung, string ImageNarrativePhase)> RungByProfile =
-        new SortedDictionary<string, (int, string)>(StringComparer.Ordinal)
+    // CONTENT-S2 3.8: tone profile name -> (rung number, explicit-dialogue ceiling, image narrative phase). Keyed by
+    // the legacy Name, which is the IntensityLadder label ("Emotional" ... "Hardcore"). The ceiling is D-437's ruled
+    // X map (1=X0, 2=X1, 3=X1, 4=X2, 5=X3), authored per rung so the pack states it and no code literal stands in.
+    private static readonly IReadOnlyDictionary<string, (int Rung, int SpeechExplicitnessCeiling, string ImageNarrativePhase)> RungByProfile =
+        new SortedDictionary<string, (int, int, string)>(StringComparer.Ordinal)
         {
-            ["Emotional"] = (1, "BuildUp"),
-            ["Suggestive"] = (2, "Committed"),
-            ["Sensual"] = (3, "Approaching"),
-            ["Erotic"] = (4, "Climax"),
-            ["Hardcore"] = (5, "Climax"),
+            ["Emotional"] = (1, 0, "BuildUp"),
+            ["Suggestive"] = (2, 1, "Committed"),
+            ["Sensual"] = (3, 1, "Approaching"),
+            ["Erotic"] = (4, 2, "Climax"),
+            ["Hardcore"] = (5, 3, "Climax"),
         };
 
     // CONTENT-S2 3.8: legacy phase -> rung. Opening -> 1, BuildUp -> 2, Committed -> 3, Approaching -> 4, Climax -> 5,
@@ -161,7 +162,8 @@ public static class ToneProfileConverter
                 Heat: profile.HeatLevelDirective),
             rulesOfThumb,
             Avoid: [],
-            ImageNarrativePhase: spec.ImageNarrativePhase);
+            ImageNarrativePhase: spec.ImageNarrativePhase,
+            SpeechExplicitnessCeiling: spec.SpeechExplicitnessCeiling);
 
         return new ContentPackEntry(
             CatalogKinds.IntensityRung,

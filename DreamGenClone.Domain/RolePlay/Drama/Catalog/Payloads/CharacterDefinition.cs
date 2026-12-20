@@ -102,4 +102,16 @@ public sealed record CharacterDefinition(
     string Voice,
     string? Description,
     CharacterPhysicalAttributes? PhysicalAttributes,
-    CharacterBaseStats? BaseStats);
+    CharacterBaseStats? BaseStats,
+    /// <summary>
+    /// D-437 (§0 ruling 2): the character's authored speech range — vocal presence V0-V5, explicitness X0-X3 and the
+    /// husband-reference allowance. Authored beside the voice line for EVERY cast member; the catalog validator
+    /// requires it, so a missing profile is a named load failure, never an inferred default.
+    /// </summary>
+    SpeechProfile? SpeechProfile = null,
+    /// <summary>
+    /// D-437 (§0 ruling 11): optional weighted speech-profile options. When a character authors them, genesis draws one
+    /// per session (the personality-preset rail), the review shows it, and the accepted seed pins it; the standing
+    /// profile above then governs only characters that author no options. An empty list is treated as absent.
+    /// </summary>
+    IReadOnlyList<SpeechProfileOption>? SpeechOptions = null);

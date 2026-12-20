@@ -61,7 +61,14 @@ public sealed record SceneBoundaryRequest(
     /// a caller that does not assemble the pair's plan (a fixture) leaves both null/false.
     /// </summary>
     string? RouteRelocation = null,
-    bool RouteApplied = false);
+    bool RouteApplied = false,
+    /// <summary>
+    /// D-437 (§0 ruling 5): the per-actor speech modes the opening beat drew (the plan's own), written as the sibling
+    /// <c>speech-mode</c> facts when THIS pass opens the scene — one fact per actor, stamped with the scene number this
+    /// pass records, exactly like the frame. Null on a beat that resolved no modes and on fixtures: the open then
+    /// writes no mode.
+    /// </summary>
+    IReadOnlyList<SpeechMode>? PendingSpeechModes = null);
 
 /// <summary>
 /// The result of one boundary pass: the step's facts with every scene-scoped fact STAMPED, the boundary facts this pass
@@ -76,7 +83,8 @@ public sealed record SceneBoundaryResult(
 /// FINISH-SYSTEM-DESIGN A.1 / decision 10, S1b: the derived scene boundary. One idempotent writer that runs at the commit
 /// stage, after the step's effects and before the facts are journaled. It records identity; it never gates (decision 14).
 /// <para>
-/// <b>Open.</b> The first <c>intimacy-step</c> for a pair, when no scene is open for that pair, opens one:
+/// <b>Open.</b> The first opening <c>intimacy-step</c> for a pair, when no scene is open for that pair, opens one.
+/// Slice 1 (2026-12-18): 1a gaze and 1b hand-brush still play, but they do not open the encounter.
 /// <c>scene-open(a, b, scene = count(fact('scene-open')) + 1)</c> — a SINGLE GLOBAL ordinal, so the new fact's <c>scene</c>
 /// equals <c>world.scene.number</c> immediately after the write, and per-scene counting is
 /// <c>count(fact('finish', {a: wife, scene: n}))</c>. A <c>finish</c> opens one too when no scene is open for the pair,
@@ -378,6 +386,7 @@ public static class SceneBoundary
                 {
                     newFacts.Add(FrameFact(request, groupFrame, scene));
                 }
+                newFacts.AddRange(SpeechModeFacts(request, scene));
                 totalOpens = number;
                 events.Add(new SceneEvent(OpenFactType, $"{group.Key}:{scene}:group"));
             }
@@ -399,6 +408,12 @@ public static class SceneBoundary
         {
             var isFinish = string.Equals(fact.FactTypeId, FinishFactType, StringComparison.Ordinal);
             if (!isFinish && !string.Equals(fact.FactTypeId, IntimacyStepFactType, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            // Slice 1: 1a/1b still play but do not open the encounter.
+            if (!isFinish && !ActRungs.OpensEncounter(CodeOf(fact)))
             {
                 continue;
             }
@@ -441,6 +456,7 @@ public static class SceneBoundary
             {
                 newFacts.Add(FrameFact(request, pendingFrame, scene));
             }
+            newFacts.AddRange(SpeechModeFacts(request, scene));
             totalOpens = scene;
             pair.Opens++;
             pair.Scene = scene;
@@ -1289,6 +1305,28 @@ public static class SceneBoundary
             request.ClockMinute,
             request.StepIndex);
 
+    /// <summary>
+    /// D-437 (§0 ruling 5): the opening beat's per-actor speech modes, persisted beside the <c>scene-open</c> they
+    /// belong to — each stamped with ITS scene number (the encounter and the scene share the open ordinal for a pair
+    /// scene), so the modes' identity is this pass's truth and never the plan's prediction. Empty when the beat drew
+    /// none.
+    /// </summary>
+    private static IEnumerable<Fact> SpeechModeFacts(SceneBoundaryRequest request, decimal scene)
+    {
+        if (request.PendingSpeechModes is not { Count: > 0 } modes)
+        {
+            return [];
+        }
+
+        return modes.Select(mode =>
+            SpeechMode.ToFact(
+                request.NextFactId(),
+                mode with { SceneNumber = (int)scene },
+                StateCommitter.Provenance,
+                request.ClockMinute,
+                request.StepIndex));
+    }
+
     private static Fact BoundaryFact(        SceneBoundaryRequest request,
         string factTypeId,
         string a,
@@ -1373,16 +1411,22 @@ public static class SceneBoundary
     }
 
     /// <summary>
-    /// True when the step committed an intimate act naming two of the group's participants: an <c>intimacy-step</c> or a
-    /// <c>finish</c> whose two participants are both in the group. It is the group's half of the boundary's open rule
-    /// ("a scene opens on intimacy"), so a group beat that only gathers people opens no encounter.
+    /// True when the step committed an opening intimate act naming two of the group's participants: an opening
+    /// <c>intimacy-step</c> or a <c>finish</c> whose two participants are both in the group. Slice 1: 1a/1b do not
+    /// open. It is the group's half of the boundary's open rule ("a scene opens on intimacy"), so a group beat that only
+    /// gathers people opens no encounter.
     /// </summary>
     private static bool HasGroupIntimacy(IReadOnlyList<Fact> facts, IReadOnlyList<string> participants)
     {
         foreach (var fact in facts)
         {
-            if (!string.Equals(fact.FactTypeId, IntimacyStepFactType, StringComparison.Ordinal)
-                && !string.Equals(fact.FactTypeId, FinishFactType, StringComparison.Ordinal))
+            var isFinish = string.Equals(fact.FactTypeId, FinishFactType, StringComparison.Ordinal);
+            if (!isFinish && !string.Equals(fact.FactTypeId, IntimacyStepFactType, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (!isFinish && !ActRungs.OpensEncounter(CodeOf(fact)))
             {
                 continue;
             }
@@ -1400,6 +1444,9 @@ public static class SceneBoundary
 
         return false;
     }
+
+    private static string? CodeOf(Fact fact)
+        => fact.Args.TryGetValue("code", out var value) ? value as string : null;
 
     private static bool AllTogether(IReadOnlyDictionary<string, string?> locations, IReadOnlyList<string> participants)
     {

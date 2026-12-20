@@ -658,3 +658,7 @@ In `DramaStepOrchestrator` where the facts/head and the selector's eligible repo
 
 
 
+
+## D-466 - the PostEncounter state (state-machine note)
+
+`EncounterPhase.PostEncounter` is entered when the latest return aftermath has landed, no scene is open, and the wife has not yet realised she got away with it SINCE that return; it closes on that `got-away` (or the bounded window). **D-482:** the window is PER ENCOUNTER — the state is derived from the latest return, so a later finished encounter's return opens a fresh window and the earlier `got-away` does not close it. The serial is: composure/read (`wife.composes` / `husband.reads`, `content:return-settle`) -> **two** scenario generic world/ambient/timetable beats (D-478) -> `wife.realizes` (`content:realization`, reserved exit) -> fresh pre-scene. `OtherManAway` is Active + Settling **or World**; he stays away through the world beats and the realization and returns for the next approach (D-478; D-466's return-at-the-World rule is superseded). The old hardcoded unaware reading is replaced by real `SituationKnowledge`/`SituationStance`; the post intent is `aftermath` and the next intent is rebuilt. The D-188 exposure/social direction is unchanged; `[Social] = [Conceal]` is the one new thread relation. The realization is generic/stat-dependent and writes only `got-away`; it does not arm wife-reawakening (1.23 shortfall observation). No full situation/configuration model in this pass.

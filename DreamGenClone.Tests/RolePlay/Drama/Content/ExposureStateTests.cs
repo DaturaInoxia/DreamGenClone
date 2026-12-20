@@ -579,6 +579,65 @@ public sealed class ExposureStateTests
             ExposureRisk: risk ?? DramaFixtures.ExposureRisk()));
     }
 
+    /// <summary>
+    /// D-463 (2026-12-18, session 707bef99 step 6): the garden bench is under the authored wisteria pergola. With no
+    /// chosen cover fact, the room graph is the pair's real cover; the path still sees the bench, so the state says
+    /// Partly and never overclaims Hidden.
+    /// </summary>
+    [Fact]
+    public void GardenBench_ReadsThePergolaRoomCover_WhenThePairHaveNoChosenCover()
+    {
+        var garden = Locations.Single(location => location.Id == "garden") with
+        {
+            CoverZones =
+            [
+                new CoverZone(
+                    "garden.pergola",
+                    "the wisteria pergola",
+                    "pergola",
+                    "full",
+                    "translucent",
+                    "fixed",
+                    ["whole-body", "faces"],
+                    "over the stone bench",
+                    "The wisteria hangs to head height; from the house door the bench is a dark shape."),
+            ],
+            Vantages =
+            [
+                new Vantage("garden.bench", "the stone bench under the pergola", "bench", "seated", ["wife", "other"], "the fountain", "the west end"),
+                new Vantage("garden.house-door", "the garden door", "door", "standing", [], "the garden and the bench", "the east end"),
+                new Vantage("garden.path", "the flagstone path", "standing", "standing", ["guests"], "the bench and the pergola", "the middle"),
+            ],
+            Sightlines =
+            [
+                new Sightline("garden.house-door->bench", "garden.house-door", "garden.bench", ["garden.pergola"], "partial", "the bench as a shape; the heads a dark mass", "the vines hang between"),
+                new Sightline("garden.path->bench", "garden.path", "garden.bench", [], "clear", "the whole of anyone on the bench", "the open mouth"),
+            ],
+        };
+        var agents = new List<AgentRuntime>
+        {
+            WarmWife("garden"),
+            DramaFixtures.Agent(Other, "other", location: "garden"),
+            DramaFixtures.Agent(Husband, "husband", location: "kitchen"),
+        };
+        var state = DramaFixtures.State(agents: agents, facts: [], clockMinute: 110, stepIndex: 6);
+        var view = DramaFixtures.View(state);
+
+        var read = ExposureContextReader.Read(
+            view,
+            DramaFixtures.ExposureSetup(),
+            garden,
+            "garden",
+            Wife,
+            Other);
+
+        Assert.True(read.RoomCover);
+        Assert.Equal("pergola", read.CoverKind);
+        Assert.False(read.PairConcealed);
+        Assert.Equal(CoverLift.Partial, FrameBands.LiftOf(read.CoverKind));
+        Assert.Equal(ConcealmentBand.Partly, FrameBands.BandOf(FrameBands.LiftOf(read.CoverKind)));
+    }
+
     [Fact]
     public void MissingPlaceAffordance_FailsDramaConfig002()
     {

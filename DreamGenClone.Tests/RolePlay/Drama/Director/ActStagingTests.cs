@@ -230,6 +230,176 @@ public sealed class ActStagingTests
     }
 
     [Fact]
+    public void TheProneAct_IsStagedProne_NotMissionary()
+    {
+        // D-427 (session 8adaf99c step 9): the act's id carried "prone" but ChooseForAct had no mapping, so it fell to
+        // Missionary ("on her back") while the act contract said "On her front, lying face down". The hot tub has a
+        // floor; Prone Bone is allowed there. The staging must not tell the writer to put her on her back.
+        var staging = ActStaging.Select(
+            Payload("act.penetrative.prone"),
+            ["water", "ledge", "floor"],
+            "full",
+            registerKind: null,
+            entryId: "act.penetrative.prone");
+
+        Assert.NotNull(staging);
+        Assert.Equal("Prone Bone", staging!.Position);
+        Assert.Contains("front", staging.Hint, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("on her back", staging.Hint, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("his cock, her pussy", ActStaging.Clause(staging), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheBentOverAct_IsStagedBentOver_NotAstrideOrOnHerBack()
+    {
+        // D-492 (app session 933d9c50 step 27, 2026-12-19): the base act fell to Missionary ("on her back") and the
+        // performative register to Cowgirl ("astride him, facing him", "She sets the rhythm"), while the act's own
+        // body says she is on her feet, bent over, him behind her. The writer followed the act and the verifier failed
+        // the contradictory Staged clause for three attempts.
+        var surfaces = new[] { "water", "ledge", "floor" };
+
+        var baseStaging = ActStaging.Select(
+            Payload("act.penetrative.bent-over"),
+            surfaces,
+            "full",
+            registerKind: null,
+            entryId: "act.penetrative.bent-over");
+
+        Assert.NotNull(baseStaging);
+        Assert.Equal("Standing Rear Entry", baseStaging!.Position);
+        Assert.Equal("him", baseStaging.Control);
+        Assert.Contains("bent forward", baseStaging.Hint, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("on her back", ActStaging.Clause(baseStaging), StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("his cock, her pussy/cunt", ActStaging.Clause(baseStaging), StringComparison.Ordinal);
+
+        var performative = ActStaging.Select(
+            Payload("act.penetrative.bent-over.performative"),
+            surfaces,
+            "full",
+            registerKind: "performative",
+            entryId: "act.penetrative.bent-over.performative");
+
+        Assert.NotNull(performative);
+        Assert.Equal("Standing Rear Entry", performative!.Position);
+        Assert.Equal("him", performative.Control);
+        Assert.Contains("He sets the rhythm.", ActStaging.Clause(performative), StringComparison.Ordinal);
+        Assert.DoesNotContain("astride", performative.Hint, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("She sets the rhythm", ActStaging.Clause(performative), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheStandingAct_IsStagedLifted_NotAstrideOrOnHerBack()
+    {
+        // D-493 (app session 933d9c50 step 39, 2026-12-19): act.penetrative.standing.performative staged Cowgirl
+        // ("Staged: astride him, facing him.", "She sets the rhythm.") while the act's own body says she is lifted
+        // against the wall, her feet off the floor. The writer followed the act and the verifier failed the Staged clause.
+        var surfaces = new[] { "bed", "wall", "floor", "seat" };
+
+        var baseStaging = ActStaging.Select(
+            Payload("act.penetrative.standing"),
+            surfaces,
+            "full",
+            registerKind: null,
+            entryId: "act.penetrative.standing");
+
+        Assert.NotNull(baseStaging);
+        Assert.Equal("Suspended (Lifted)", baseStaging!.Position);
+        Assert.Equal("him", baseStaging.Control);
+        Assert.Contains("lifted off her feet", baseStaging.Hint, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("astride", ActStaging.Clause(baseStaging), StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("on her back", ActStaging.Clause(baseStaging), StringComparison.OrdinalIgnoreCase);
+
+        var performative = ActStaging.Select(
+            Payload("act.penetrative.standing.performative"),
+            surfaces,
+            "full",
+            registerKind: "performative",
+            entryId: "act.penetrative.standing.performative");
+
+        Assert.NotNull(performative);
+        Assert.Equal("Suspended (Lifted)", performative!.Position);
+        Assert.Equal("him", performative.Control);
+        Assert.Contains("He sets the rhythm.", ActStaging.Clause(performative), StringComparison.Ordinal);
+        Assert.DoesNotContain("She sets the rhythm", ActStaging.Clause(performative), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheRideAct_IsStagedOnTop_InEveryRegister()
+    {
+        // D-493: the ride act is "her on top, astride him"; its id had no mapping, so the non-performative registers
+        // fell to Missionary ("on her back") and told the writer a position the act contradicts.
+        var surfaces = new[] { "bed", "wall", "floor", "seat" };
+        foreach (var register in new[] { "hesitant", "hungry", "performative" })
+        {
+            var entryId = register == "hesitant"
+                ? "act.penetrative.ride.hesitant"
+                : "act.penetrative.ride." + register;
+            var staging = ActStaging.Select(
+                Payload(entryId),
+                surfaces,
+                "full",
+                registerKind: register,
+                entryId: entryId);
+
+            Assert.NotNull(staging);
+            Assert.Equal("Cowgirl", staging!.Position);
+            Assert.Equal("her", staging.Control);
+            Assert.Contains("astride him", staging.Hint, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("She sets the rhythm.", ActStaging.Clause(staging), StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void TheLegsUpAct_IsStagedLegsRaised_NotFlatOnHerBack()
+    {
+        // D-493: "lying on her back, her legs up and back, him deep" must not fall to Missionary/Cowgirl.
+        var surfaces = new[] { "bed", "wall", "floor", "seat" };
+        foreach (var register in new[] { "hesitant", "performative" })
+        {
+            var entryId = "act.penetrative.legs-up." + register;
+            var staging = ActStaging.Select(
+                Payload(entryId),
+                surfaces,
+                "full",
+                registerKind: register,
+                entryId: entryId);
+
+            Assert.NotNull(staging);
+            Assert.Equal("Butterfly (Legs Raised)", staging!.Position);
+            Assert.Equal("him", staging.Control);
+            Assert.Contains("legs up", staging.Hint, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("astride", ActStaging.Clause(staging), StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    [Fact]
+    public void ThePoundingAct_IsNeverStagedWithHerOnTop()
+    {
+        // D-493: act.penetrative.pounding is a PACE ("in any position except her on top, he is the one driving into
+        // her"); the performative register used to fall to Cowgirl ("She sets the rhythm"), the one position the act
+        // forbids. Every register now stages a him-controlled position.
+        var surfaces = new[] { "bed", "wall", "floor", "seat" };
+        foreach (var register in new[] { "hesitant", "hungry", "performative" })
+        {
+            var entryId = "act.penetrative.pounding." + register;
+            var staging = ActStaging.Select(
+                Payload(entryId),
+                surfaces,
+                "full",
+                registerKind: register,
+                entryId: entryId);
+
+            Assert.NotNull(staging);
+            Assert.Equal("him", staging!.Control);
+            Assert.NotEqual("Cowgirl", staging.Position);
+            Assert.NotEqual("Reverse Cowgirl", staging.Position);
+            Assert.NotEqual("Amazon", staging.Position);
+            Assert.DoesNotContain("astride", staging.Hint, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("She sets the rhythm", ActStaging.Clause(staging), StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
     public void TheBareGrind_WithTheWardrobeAlreadyBare_DeclaresNothing()
     {
         var him = Wardrobe("him", ("trousers", GarmentWearState.Removed), ("boxers", GarmentWearState.Removed));

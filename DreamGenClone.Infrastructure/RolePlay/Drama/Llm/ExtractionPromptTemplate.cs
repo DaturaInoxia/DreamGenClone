@@ -55,6 +55,9 @@ public static class ExtractionPromptTemplate
           the journal last put them.
         - Set plannedCheckId only when the prose realizes that planned check. Use the check's own subject agent for it.
           A planned outcome counts as realized when the shared scene shows it; the positions' interiority is not needed.
+        - A planned check is confirmed by a fact whose factTypeId is one of that check's "outcomeFactTypes" when that
+          list is non-empty. The checkId is never a fact type. When the list is empty or absent, use a listed fact type
+          whose extractionHint matches the resolved clauses, and quote the scene as evidence.
         - The checks list carries "resolvedClauses": what the resolved branch told the writer to render. Those clauses
           describe the realization to look for; they are not evidence by themselves. Confirm a planned outcome only when
           the shared scene actually depicts the act those clauses name, and quote that scene passage in evidenceSpan.
@@ -103,6 +106,7 @@ public static class ExtractionPromptTemplate
                 @class = check.Class.ToString(),
                 subjectAgentId = check.SubjectAgentId,
                 outcomeId = check.OutcomeId,
+                outcomeFactTypes = OutcomeFactTypesFor(request, check.CheckId),
                 resolvedClauses = ResolvedClausesFor(request, check.CheckId),
             }),
             factTypes = request.FactTypes.Select(entry => new
@@ -239,6 +243,13 @@ public static class ExtractionPromptTemplate
             && request.ResolvedClauses.TryGetValue(checkId, out var clauses)
             && clauses.Count > 0
                 ? clauses
+                : null;
+
+    private static IReadOnlyList<string>? OutcomeFactTypesFor(ExtractionRequest request, string checkId)
+        => request.OutcomeFactTypes is not null
+            && request.OutcomeFactTypes.TryGetValue(checkId, out var factTypes)
+            && factTypes.Count > 0
+                ? factTypes
                 : null;
 
     /// <summary>

@@ -362,3 +362,7 @@ rather than inventing one.
 - **No change to `HeadlessSimulator`'s fixed band.** Fixing it changes headless nights, so it is a Phase C change with
   its own night — but the record now makes the divergence visible instead of silent.
 
+
+## D-466 (2026-12-19) - the world/timetable in the post-encounter window
+
+The timetable/activity systems are unchanged and remain the generic source: the post-encounter `WorldWindow` reads a generic `scene-beat`/activity/gather fact (and **D-479**'s `thread-start social` couple-time), not a card table or game room; the phase reserves a world/ambient beat until that window. `SceneThread.PostEncounterWorldCap = 1m`; the other man is away through the Settling and World stages and returns after the realization (**D-478** supersedes D-466's return-at-the-World). **D-482:** the window is PER ENCOUNTER (the world/window facts and the `got-away` exit are scoped to the latest return). Eight generic world/ambient events were added across ambient time/light/weather, arrivals/departures, background social activity, regular-life/household and interruptions/opportunities; no scenario-specific engine branch. The Party's cards activity is content, not an engine requirement. No seed/publish/restart; pack 1.9.163; run 5 `d1b959b3` is the per-encounter evidence. Open questions in D-466.

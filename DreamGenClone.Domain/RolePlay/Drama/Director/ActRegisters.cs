@@ -1,3 +1,6 @@
+using DreamGenClone.Domain.RolePlay.Drama.Journal;
+using DreamGenClone.Domain.RolePlay.Drama.State;
+
 namespace DreamGenClone.Domain.RolePlay.Drama.Director;
 
 /// <summary>
@@ -30,6 +33,38 @@ public static class ActRegisters
             '5' or '6' or '7' or '8' => Penetration,
             _ => null,
         };
+    }
+
+    /// <summary>
+    /// D-476 (operator, session c3bc9d81 step 6, 2026-12-19): the tone of the most recent act-register fact for the pair.
+    /// The register variants (hesitant/hungry/performative) are tone choices of the same act code, not a progression,
+    /// so the D-462 open-act continuation has to carry this tone as well as the code. Null when no register act has
+    /// been recorded for the pair; the base acts write no act-register fact.
+    /// </summary>
+    public static string? LatestKind(IReadOnlyList<Fact> facts, string wifeId, string otherId)
+    {
+        ArgumentNullException.ThrowIfNull(facts);
+
+        Fact? newest = null;
+        foreach (var fact in facts)
+        {
+            if (!string.Equals(fact.FactTypeId, "act-register", StringComparison.Ordinal)
+                || !DyadHistory.Names(fact, wifeId, otherId))
+            {
+                continue;
+            }
+
+            if (newest is null || fact.StepIndex >= newest.StepIndex)
+            {
+                newest = fact;
+            }
+        }
+
+        return newest is not null
+            && newest.Args.TryGetValue("kind", out var value)
+            && value is string kind
+                ? kind
+                : null;
     }
 
     /// <summary>1x - nearness, warmth, breath, the body not yet touched.</summary>

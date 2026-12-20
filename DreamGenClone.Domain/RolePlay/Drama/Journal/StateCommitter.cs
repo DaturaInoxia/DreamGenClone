@@ -1111,7 +1111,9 @@ public static class StateCommitter
             input.Plan.EncounterFrame,
             // D-379 S2: the committed route's own plan record — the beat's private relocation and whether it fired.
             input.Plan.RouteRelocation,
-            input.Plan.RouteApplied));
+            input.Plan.RouteApplied,
+            // D-437: the opening beat's per-actor speech modes, written beside the scene-open this pass may write.
+            input.Plan.SpeechModes));
 
         // The stamp REPLACES the step's fact list (a stamped fact is a new record with the same id and channel), so the
         // journaled facts and the state agree on the scene every scene-scoped fact happened in.

@@ -214,6 +214,16 @@ public sealed class GenesisCelState : ICelState
         throw new DramaConfigurationException("GEN-007", $"Start location '{locationId}' is not declared by the scenario setup.");
     }
 
+    public bool LocationWater(string agentId)
+    {
+        if (!_presence.TryGetValue(agentId, out var locationId))
+        {
+            throw new DramaConfigurationException("GEN-007", $"Agent '{agentId}' has no start presence, so location(...) cannot be read.");
+        }
+
+        return WaterLocations.IsWater(locationId);
+    }
+
     public decimal SessionNumber(string name)
     {
         return name switch

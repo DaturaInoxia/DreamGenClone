@@ -64,6 +64,54 @@ public sealed class WatcherMemoryTests
     }
 
     [Fact]
+    public void OnlyAWatcherPovInAnEarlierEncounter_MakesThisWatchARepeat()
+    {
+        // D-432: first watch is per encounter, not per beat. A prior WatcherPov in this same encounter does not make the
+        // later beat a repeat; one in an earlier encounter does. A display witness is not a watched encounter.
+        const string firstEncounter =
+            "{\"storyletId\":\"act.penetrative.lap\",\"encounter\":{\"number\":1},\"positions\":["
+            + "{\"agentId\":\"ken\",\"kind\":\"WatcherPov\"}]}";
+        const string display =
+            "{\"storyletId\":\"display.kneel\",\"encounter\":{\"number\":1},\"displayWitness\":{\"husbandAgentId\":\"ken\"},"
+            + "\"positions\":[{\"agentId\":\"becky\",\"kind\":\"Scene\"},{\"agentId\":\"ken\",\"kind\":\"Scene\"}]}";
+
+        Assert.False(DramaStepOrchestrator.WatchedEarlierEncounterFor([(firstEncounter, null)], Ken, 1));
+        Assert.False(DramaStepOrchestrator.WatchedEarlierEncounterFor([(display, null)], Ken, 2));
+        Assert.True(DramaStepOrchestrator.WatchedEarlierEncounterFor([(firstEncounter, null)], Ken, 2));
+    }
+
+    [Fact]
+    public void TheWifesFirstWithThisMan_RespectsDyadHistory_AndFirstCheatingCountsEarlierOtherManIntimacy()
+    {
+        // D-434: lovers-before is history with THIS man, not proof of an affair; first cheating is the first other-man
+        // intimacy in an earlier encounter. Same-encounter acts do not turn either into a repeat.
+        var lovers = DramaFixtures.MakeFact(
+            "lovers",
+            "lovers-before",
+            args: [("a", "becky"), ("b", "dean")]);
+        var firstEncounter = DramaFixtures.MakeFact(
+            "intimacy-1",
+            "intimacy-step",
+            args: [("a", "becky"), ("b", "dean"), ("scene", 1m)]);
+        var husband = DramaFixtures.MakeFact(
+            "intimacy-husband",
+            "intimacy-step",
+            args: [("a", "becky"), ("b", "ken"), ("scene", 1m)]);
+
+        var loversState = DramaFixtures.State(facts: [lovers]);
+        Assert.True(DramaStepOrchestrator.WifeHasBeenWithThisManBefore(loversState, "becky", "dean", 2));
+        Assert.False(DramaStepOrchestrator.WifeHasCheatedBefore(loversState, "becky", "ken", 2));
+
+        var sameEncounter = DramaFixtures.State(facts: [firstEncounter, husband]);
+        Assert.False(DramaStepOrchestrator.WifeHasBeenWithThisManBefore(sameEncounter, "becky", "dean", 1));
+        Assert.False(DramaStepOrchestrator.WifeHasCheatedBefore(sameEncounter, "becky", "ken", 1));
+
+        var nextEncounter = DramaFixtures.State(facts: [firstEncounter, husband]);
+        Assert.True(DramaStepOrchestrator.WifeHasBeenWithThisManBefore(nextEncounter, "becky", "dean", 2));
+        Assert.True(DramaStepOrchestrator.WifeHasCheatedBefore(nextEncounter, "becky", "ken", 2));
+    }
+
+    [Fact]
     public void AStepThatDidNotCarryHisPov_IsNotHisMemory()
     {
         var acts = DramaStepOrchestrator.WatchedActsFor(

@@ -60,6 +60,26 @@ public sealed class FinishResolvePreconditionTests
         Assert.False(Holds("finishresolve.body.leave", state));
     }
 
+    [Fact]
+    public void ASecondFinish_UsesOnlyItsOwnLanding_NotAnEarlierFinishsResolve()
+    {
+        // D-484 (run 7 b92f75da): the resolve preconditions used exists(fact('finish', {place: X})) over the whole
+        // session, so the second finish (On Tits) resolved with the first finish's mouth.swallow. The place must be
+        // the LATEST finish's place, not any finish in history.
+        var state = new FakeCelState { StepIndex = 4 };
+        state.AddFactAtStep("finish", Args(("a", Other), ("b", Wife), ("place", "In Mouth Swallow"), ("scene", 1m)), 120, 1);
+        state.AddFactAtStep("scene-close", Args(("a", Wife), ("b", Other), ("scene", 1m)), 120, 1);
+        state.AddFactAtStep("finish", Args(("a", Other), ("b", Wife), ("place", "On Tits"), ("scene", 3m)), 300, 3);
+        state.AddFactAtStep("scene-close", Args(("a", Wife), ("b", Other), ("scene", 3m)), 300, 3);
+
+        Assert.False(Holds("finishresolve.mouth.swallow", state));
+        Assert.True(Holds("finishresolve.body.leave", state));
+        Assert.True(Holds("finishresolve.body.clean", state));
+        Assert.False(Holds("finishresolve.mouth.show", state));
+        Assert.False(Holds("finishresolve.pussy.clean", state));
+        Assert.False(Holds("finishresolve.facial.wipe", state));
+    }
+
     /// <summary>
     /// D-219 (2026-12-07, review item 3): the mouth landings are their own family. The swallow and the held finish are
     /// different places, so they must not resolve into each other and neither may fall back to the body/facial resolves.
@@ -111,6 +131,9 @@ public sealed class FinishResolvePreconditionTests
     [InlineData("On Thighs")]
     [InlineData("On Feet")]
     [InlineData("Pull-out")]
+    // D-465: the manual hand/ground landings.
+    [InlineData("On Hand")]
+    [InlineData("On Ground")]
     public void EveryCatalogLanding_HasAResolve(string place)
     {
         var state = StateWithHisFinish(place);
@@ -119,8 +142,9 @@ public sealed class FinishResolvePreconditionTests
     }
 
     /// <summary>
-    /// The ten residue resolves the pack ships (the pussy, mouth, facial and body families). The return is deliberately not
-    /// here: it carries the husband and the pair's co-location, so it is the beat after the residue, not a residue landing.
+    /// The twelve residue resolves the pack ships (the pussy, mouth, facial, body, and D-465 hand/ground families). The
+    /// return is deliberately not here: it carries the husband and the pair's co-location, so it is the beat after the
+    /// residue, not a residue landing.
     /// </summary>
     private static readonly string[] ResolveIds =
     [
@@ -134,7 +158,31 @@ public sealed class FinishResolvePreconditionTests
         "finishresolve.facial.wipe",
         "finishresolve.body.clean",
         "finishresolve.body.leave",
+        "finishresolve.hand.wipe",
+        "finishresolve.ground.leave",
     ];
+
+    [Fact]
+    public void HisFinish_OnHand_MakesOnlyTheHandResolveEligible()
+    {
+        var state = StateWithHisFinish("On Hand");
+
+        Assert.True(Holds("finishresolve.hand.wipe", state));
+        Assert.False(Holds("finishresolve.ground.leave", state));
+        Assert.False(Holds("finishresolve.body.clean", state));
+        Assert.False(Holds("finishresolve.facial.wipe", state));
+    }
+
+    [Fact]
+    public void HisFinish_OnGround_MakesOnlyTheGroundResolveEligible()
+    {
+        var state = StateWithHisFinish("On Ground");
+
+        Assert.True(Holds("finishresolve.ground.leave", state));
+        Assert.False(Holds("finishresolve.hand.wipe", state));
+        Assert.False(Holds("finishresolve.body.leave", state));
+        Assert.False(Holds("finishresolve.pussy.clean", state));
+    }
 
     private static FakeCelState StateWithHisFinish(string place)
     {
