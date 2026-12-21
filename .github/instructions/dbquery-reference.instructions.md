@@ -67,7 +67,7 @@ Three tasks in `.vscode/tasks.json` also call the scripts (for manual runs):
 ## CRITICAL RULES
 - **DO NOT rewrite Program.cs** for each task. It is a permanent dispatcher. (Permanent capability additions to the dispatcher are fine.)
 - For ad-hoc SQL: write a `.sql` file in `DreamGenClone.DbQuery/queries/` and use the `sql` command.
-- Use `{{id}}` placeholder in .sql files; it is replaced by the second arg.
+- Use `{{id}}` placeholder in .sql files; it is replaced by the second arg. For a text id such as a session GUID, quote it in the SQL (`'{{id}}'`); an unquoted substitution is parsed as SQL tokens.
 - **Agents ARE allowed to run data updates** against the dev DB. The `sql` command opens the dev database **ReadWrite**. Write a single-statement `.sql` file and run it:
   - `SELECT` / `WITH` / `PRAGMA` / `EXPLAIN` / `VALUES` → prints result rows (read path).
   - `UPDATE` / `INSERT` / `DELETE` / `REPLACE` (and DDL) → executes **transactionally** and prints `Rows affected: N`.
@@ -98,6 +98,7 @@ Three tasks in `.vscode/tasks.json` also call the scripts (for manual runs):
 | `gate-rules <themeId>` | themeId | Gate rules for a theme |
 | `theme-profiles` | — | RPThemeProfiles + all theme assignments |
 | `rp-themes <profileId>` | profileId | Themes assigned to a profile |
+| `drama-evidence-export <outputDir> <sessionId> [more...]` | output dir, session ids | Read-only allowlisted D-527 evidence bundle: active catalog, operator history, selected session headers/genesis/steps/snapshots/facts/beliefs, compact LLM timing/byte counts and non-prompt debug summaries. Writes a checksummed manifest. Full request prompts, full model responses, debug metadata, provider and credential tables are never selected. Output directory must be absent or empty; review story content before sharing. |
 | `b100-analyzer-configure` | — | Idempotently assign direct DeepSeek Flash and complete settings to the B-100 scene-beat analyzer |
 | `b137-krea2-configure` | — | Idempotently register Krea 2 (Krea-2 Turbo) as a local ComfyUI TextOnly generation model (family 6 / dialect 5) and seed its 12-row scene-LoRA catalog. Looks the local ComfyUI provider up by name and fails fast if absent. Additive only: never repoints a FunctionModelDefault, never enables/binds the model as the default |
 | `qwen21-lora-catalog-configure` | — | Idempotently seed the Qwen-Image-2.1 scene-LoRA catalog (family `QwenImage21`). Inserts missing rows only (`ON CONFLICT DO NOTHING`), never overwrites an operator-edited row, and backfills a blank `TriggerToken` for rows that declare one. Also prints why the few-step accelerators (LightX2V Lightning, Viggle Turbo, the extracted Turbo LoRA) are NOT catalogued: an envelope belongs to the model row, and each accelerator needs a fixed sigma schedule plus cfg 1.0 |
