@@ -1890,15 +1890,7 @@ discipline, D2 verified (`active-arc-recognizers.json`: `arc.affair`/`arc.discov
 v1.6.27 rows, not operator edits), and **Phases 0A/0B/0C → 1–8** (0A = rulings + RED proofs; 0B = safe defect fixes;
 0C = isolated guard cleanup). No runtime code until **DQ-1..DQ-13** are ruled in `DECISIONS.md` and **Phase 0A**
 receives an explicit **go**.
-- **D-527 operator rulings (2026-12-21, appended in [DECISIONS.md](../../../DECISIONS.md)):** DQ-1 **max other men =
-  configurable 1–9** (required scenario/config, no runtime default, no truncation); DQ-3 **shared finish =
-  `AllActiveMenMustFinish`** (a one-man encounter is unaffected); DQ-11 **`ArcRecognizer` = Restore** as durable
-  descriptive `DramaState.Arcs`/completion/inspector/`CastPresence` history, never selection input, with old-session
-  compatibility through the D-527 schema/replay gate. `[code: StateCommitter.cs:1033,1346, CompletionCheck.cs:201]`
-  the current half-retired path feeds empty prior arcs, discards recognition results and evaluates empty completion
-  arcs; `[journal: evidence-d527/active-arc-recognizers.json]` the three active rows are `ContentPack` v1.6.27.
-  **Still open:** DQ-2, DQ-4..DQ-10, DQ-12, DQ-13, and DQ-11's D-209 cooldown half. Nothing is implemented;
-  the entry gate still requires the remaining rulings plus Phase 0A RED proofs.- **D-527 operator rulings and Phase 0A (2026-12-21, appended in [DECISIONS.md](../../../DECISIONS.md)):**
+- **D-527 operator rulings and Phase 0A (2026-12-21, appended in [DECISIONS.md](../../../DECISIONS.md)):**
   DQ-1 max other men = configurable 1–9 (required scenario/config, no runtime default, no truncation);
   DQ-3 shared finish = `AllActiveMenMustFinish`; DQ-11 **`ArcRecognizer` = Restore** as durable descriptive
   `DramaState.Arcs`/completion/inspector/`CastPresence` history, never selection input.
