@@ -4722,3 +4722,54 @@ Final verification on the D-506 code state: `dotnet build DreamGenClone.Tests --
 **Verified [test].** `ArcSliceOneCoreTests` + `SceneFrameContentTests` + `PostEncounterTests` **48/48** after the revert; build 0 errors. No content/pack change. No app publish/restart.
 
 **Open.** The cover/`together` contradiction and the `displayWitness` `thrills` knowledge gap remain separate open questions; neither is changed by this revert.
+### D-527 - multi-other man capacity and shared-encounter finish (operator, 2026-12-21) - RULED
+
+Two foundational rulings for the D-527 design. The other DQ-1..DQ-13 items remain open unless separately ruled.
+
+**DQ-1 RULED - maximum other men.** The engine must support a configurable 1..N other-man capacity with an upper
+single-digit limit of 9. The limit is required persisted scenario/config data, not a code default; over-limit cast
+fails explicitly with the count/agent ids and is never truncated or silently capped.
+
+**DQ-3 RULED - shared-encounter finish.** The FinishPolicy for a shared encounter is `AllActiveMenMustFinish`:
+the encounter does not end until every non-departed active other man in the participant set has a terminal finish for
+the encounter. No single finish closes the shared encounter while another active man remains unfinished.
+
+**Status: RULED, NOT IMPLEMENTED.** These are design inputs only; runtime/content changes require their own phase
+approval.
+
+### D-527 addendum - DQ-11 ArcRecognizer held open (2026-12-21)
+
+**Held open by operator.** The restore-vs-retire question was raised with its consequences; the operator has not ruled.
+The existing use of the half-retired path must not be mistaken for an operator decision either way. `[code]`
+`StateCommitter` still invokes recognition with no prior state and returns an empty arc list, while `CompletionCheck`
+also evaluates empty arcs. The restore/retire options and their consequences stay open; D-527 records no ArcRecognizer
+ruling. The D-209 cooldown portion of DQ-11 is likewise untouched.
+
+**Scope.** This note is a decision-status clarification only. No runtime/content change.
+
+### D-527 addendum - DQ-11 ArcRecognizer restored (operator, 2026-12-21) - RULED
+
+**Supersedes the held-open addendum above.** The operator chose **Restore**, accepting that the engine should remember
+the shape/ending of a story (relationship arcs) rather than stop at the timeline ending. The D-209 cooldown portion of
+DQ-11 is NOT decided by this entry.
+
+**Ruling.** Restore the accepted descriptive `ArcRecognizer` architecture: durable `DramaState.Arcs` (existing
+`ArcInstance` model), prior arcs fed into `Recognize` every commit, recognition results persisted with the state, and
+the restored arcs available to the inspector/`CastPresence` and the completion/closing path. The three active
+`arc.affair`/`arc.discovery`/`arc.sanctioned` rows are the active content and must not be deleted merely because the
+current runtime discards recognition: `[journal: evidence-d527/active-arc-recognizers.json]` they are `ContentPack`
+v1.6.27, not operator edits.
+
+**Boundary (I-18/A-38).** Arcs observe history; they never steer selection, storylet eligibility, checks, intensity, or
+the actor's intentions, and no stage/cursor/phase is reintroduced. Restore the existing architecture, not a script.
+`[code]` `ArcRecognizer.Recognize`, the `ArcInstance` state record, `ArcRecognizerEditor`, catalog validation,
+`CompletionCheck`'s basin logic and `CastPresence` already exist.
+
+**Implementation impact.** This is a D-527 work item, not a small "re-enable" call. The half-retired findings are:
+`[code: StateCommitter.cs:1033]` recognizes from empty prior state; `[code: StateCommitter.cs:1346]` discards the
+recognition result; `[code: CompletionCheck.cs:201]` evaluates empty arcs; `DramaState` has no `Arcs` member. Restore
+old-session compatibility explicitly through the D-527 `EngineSchemaVersion`/replay plan: v1 sessions remain
+replay/inspect-only under the already-proposed policy (DQ-7 remains open) rather than being given invented/rebased arc
+history. Missing/broken required recognizer config fails explicitly; no silent degradation back to empty arcs.
+
+**Status: RULED, NOT IMPLEMENTED.** No runtime/content/DB change accompanies this entry.

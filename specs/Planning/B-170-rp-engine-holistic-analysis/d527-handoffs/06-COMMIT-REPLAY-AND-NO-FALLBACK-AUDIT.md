@@ -88,7 +88,7 @@ extraction filters, and 4 redundant `BuildState` rebuilds):
 3. `PresenceIntegrityPass` (`PresenceResolver`, `GatheredIntegrity`, `ParticipantPlacementIntegrity`)
 4. `PerceptionAndBeliefPass` (Stage 2b fact influence + **D-514 `BeliefEvidence.Extract` from actor-perceived facts ONLY** + Stage 2c `SightingWriter` using participant-set `ConcealmentState`)
 5. `WatcherAndKnowledgePass` (`WatcherPass` + D-514 watched-act evidence for watcher pretence belief, `AffairSuspicion`, `HusbandAcceptancePass`, `PostCrossing.Apply`, `BetrayalPass`)
-6. `WorldProjectionPass` (`ArenaPass`, `GroupPass`, `Milestones`, `Cooldowns`, `ArcRecognizer` per DQ-11)
+6. `WorldProjectionPass` (`ArenaPass`, `GroupPass`, `Milestones`, `Cooldowns`, and **operator-ruled restored `ArcRecognizer`**: feed prior `state.Arcs` into `Recognize`, persist `recognition.Arcs`, emit recognition changes; never selection)
 7. `SceneLifecyclePass` (`SceneBoundary.Apply` participant-set open/join/leave/`FinishPolicy` close + `EncounterFrame` v2 + joiner `speech-mode` + Stage 6a-prelude `WatcherReturn.Decide`)
 8. `PostEncounterAndBookkeepingPass` (split `PostCrossing.ReleaseFinisher` vs `ReleaseEncounterEnd`, `MarkUnfinished`, `AwakeningDrift`, `BeatBookkeeping`, `Anticipation`, `DyadHistory`, `DayCycle` reading `EngineSettings.commit`)
 9. `StateComposer` (single final `Compose` + **unchanged `StateCommitter.ApplyDelta`**!)
@@ -96,4 +96,5 @@ extraction filters, and 4 redundant `BuildState` rebuilds):
 ### Byte-identical replay & old-session policy
 - `Belief` & `BeliefUpdate` add `[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Evidence = null` as trailing optional parameter → **existing snapshots/deltas serialize byte-identically (SHA-256 `StateHash` unchanged!)**.
 - `DramaSessions.EngineSchemaVersion` (`DEFAULT 1` for existing sessions, `2` for new sessions after Phase 7 cutover): v1 sessions replay and inspect byte-identically via `DramaReplayer`/`JournalReplay`; `PlayStepAsync`/`RetryStepAsync`/`RetryProseAsync` on a v1 session fail fast with **`DRAMA-MIG-001`** (no silent rebinding!).
+- **Restored ArcRecognizer replay contract (DQ-11 RULED):** `DramaState.Arcs` is part of the canonical state and is populated at commit with `state.Arcs` as the prior input to `Recognize`; `StateCommitter` persists `recognition.Arcs` in the result/state. Old v1 snapshots have no `arcs` member: replay/inspection preserves their bytes (they must not be "upgraded" by inventing histories), and v1 live continuation is blocked by `DRAMA-MIG-001` pending the explicit v1 policy. A v2 commit must fail fast if required recognition config is missing; it must never use an empty-list fallback. `CastPresence.PrincipalsOffStage` at the live call site passes the real post-step arcs; `CompletionCheck` receives real `state.Arcs` and the pinned recognizers.
 - Phase 0 also fixes the live `RetryStepCoreAsync:746` semaphore deadlock (`I-41`) by calling internal `PlayStepCoreAsync`.

@@ -18,6 +18,10 @@ multi-man release semantics, and removing all `FirstOtherAgentId` production cal
 | Single-pair finish release | `PostCrossing.cs`; `StateCommitter.cs:1190-1240` | Full wife arousal drop (`-30`) fires on the first terminal finish — if Man A finishes while Man B is still active under `AllActiveMenMustFinish`, wife arousal plunges prematurely! |
 | Single-man post-encounter & 7 `FirstOtherAgentId` sites | `PostEncounterState.cs:87-105`; `DramaStepOrchestrator.cs:1086, 1371, 1690, 2469, 4287, 5051, 5102` | `other ??= agent` and `FirstOtherAgentId(state)` assume one other man for witness checks, contracts, `FinishMemory`, `SceneBudget`, and `OtherManAway`! |
 
+**Operator-ruled FinishPolicy:** a shared encounter uses `AllActiveMenMustFinish`; every non-departed active other
+man must have a terminal finish (each with his own finish move/landing) before the shared scene closes. A
+one-other-man encounter keeps its behavior because the same rule has one finisher.
+
 ---
 
 ## 2. Target Shared-Encounter State Transitions (Single Owner: `SceneLifecyclePass`)
@@ -47,10 +51,7 @@ multi-man release semantics, and removing all `FirstOtherAgentId` production cal
 - Thresholds (`IntenseWifeHeatThreshold`, `DominanceMargin`, `OverrideArousal`, `OverrideThrill`, `OverrideSelfRegard`, `FacialIntensity`) come from UI-backed `EngineSettings.finish` (zero C# constants!).
 - When terminal HIS `finish {a: finishingManId, b: wifeId, scene}` commits:
   1. **Per-finisher release (`PostCrossing.ReleaseFinisher`):** apply his arousal/tension release deltas (`EngineSettings.commit.release`) to `finishingManId`; transition `finishingManId` from `Active` → `Finished` (ineligible to finish a second time in this `SceneNumber`; may remain in room, watch, or depart).
-  2. **Evaluate `frame.FinishPolicy`:**
-     - `SingleFinishEnds`: satisfied immediately (`finishedCount >= 1`).
-     - `AllActiveMenMustFinish`: satisfied iff every non-departed other man in `EncounterParticipantSet` is `Finished` (`activeUnfinishedCount == 0`).
-     - `MinFinishes`: satisfied iff `finishedCount >= frame.MinFinishesRequired` OR `activeUnfinishedCount == 0`.
+  2. **Evaluate `frame.FinishPolicy` — operator-ruled `AllActiveMenMustFinish` for a shared encounter:** satisfied iff every non-departed other man in the encounter's participant set is `Finished` (`activeUnfinishedCount == 0`). The encounter does NOT end on the first man's finish. A departure before finishing removes that man from the active requirement, but the remaining unfinished active men must still finish; no wife/husband finish requirement is implied by this rule.
   3. **If satisfied (and `!openedThisStep`):** write `scene-close {reason: 'satiety'}`, close `act-in-progress` for **EVERY** participant in `EncounterParticipantSet`, and run **Encounter-End Release (`PostCrossing.ReleaseEncounterEnd`)** on wife & husband!
   4. **If NOT yet satisfied:** encounter stays open, `FinishPending` stays true for the remaining unfinished active man(s), and wife's arousal does NOT receive the full encounter-end drop yet!
 

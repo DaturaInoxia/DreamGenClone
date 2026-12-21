@@ -128,16 +128,19 @@ Use `evidence-d527/generator/`:
 - Only the specific thresholds/dimensions used by the selected behavior/config migration, not all state snapshots.
 
 D-2 is now recorded: `[journal: evidence-d527/active-arc-recognizers.json]` the three active ArcRecognizer entries
-(`arc.affair`, `arc.discovery`, `arc.sanctioned`) are `ContentPack` v1.6.27, not operator edits. DQ-11 must decide
-whether the pack path is missing intentionally (retire in a backed-up migration) or should be restored from an
-authoritative generator/source. Do not delete live rows merely because they look orphaned.
+(`arc.affair`, `arc.discovery`, `arc.sanctioned`) are `ContentPack` v1.6.27, not operator edits. **DQ-11 is RULED
+Restore (DECISIONS.md D-527):** those active rows are restored as the authority for descriptive history/endings; they
+are not deleted as orphans, and recognition never becomes selection input. D-209 cooldowns remain a separate open
+sub-decision.
 
 If an operator key is not needed before a phase that does not mutate the operator row, it may remain deferred;
 identify the phase it blocks.
 
 ## 5. Entry criteria for Phase 1 runtime work
 
-1. DQ-1..DQ-13 are ruled and recorded append-only in `DECISIONS.md`.
+1. DQ-1..DQ-13 are ruled and recorded append-only in `DECISIONS.md`. **Ruled so far:** DQ-1 max-N,
+   DQ-3 finish, and DQ-11 ArcRecognizer **Restore**. **Still open:** DQ-2, DQ-4..DQ-10, DQ-12, DQ-13, and
+   DQ-11's D-209 cooldown part.
 2. Phase 0A tests exist and fail on the current behavior where appropriate.
 3. Phase 0B safe defects are either complete and green, or explicitly re-scoped with operator approval.
 4. The target `EncounterPolicy` coverage matrix is corrected per C3, with static coverage and no-content behavior

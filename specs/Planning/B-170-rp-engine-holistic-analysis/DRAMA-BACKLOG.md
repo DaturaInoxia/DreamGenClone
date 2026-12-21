@@ -6,7 +6,7 @@
 
 ## Status at 2026-12-13 - read this before anything below
 
-- **New (2026-12-21) — D-527 PROPOSED ARCHITECTURE CORE (second-pass red-team + Review-2 Entry Gate C1–C6 reconciled; NOT yet implementation-ready — awaiting operator rulings on DQ-1..DQ-13 and Phase 0A RED proofs).**
+- **New (2026-12-21) — D-527 PROPOSED ARCHITECTURE CORE (second-pass red-team + Review-2 Entry Gate C1–C6 reconciled; NOT yet implementation-ready — awaiting the remaining DQ rulings and Phase 0A RED proofs).**
   Demoted core architecture in [DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md](DRAMA-ENGINE-REFACTOR-MASTER-PLAN.md) backed by
   [00-IMPLEMENTATION-ENTRY-GATE.md](d527-handoffs/00-IMPLEMENTATION-ENTRY-GATE.md) and **8 focused specialist handoffs**
   in [d527-handoffs/](d527-handoffs/) (`01` through `08`), aligned with
@@ -18,7 +18,13 @@
   (`Public+Exposed` has `0` legitimate exhibitionist sex acts once `I-51` fixes `group.*`), 5 `EncounterId` proof cases
   (C4), 6-case `RoleBinderRealGuidTests` + `RankPoolBindings` mechanism (C2), C6 guard discipline, and **Phase 0 split
   into 0A (rulings + RED proofs) / 0B (safe defect fixes) / 0C (isolated guard cleanup)** ahead of Phases 1–8. No
-  runtime/content/DB changes made. Operator must rule on **DQ-1..DQ-13** and authorize **Phase 0A** first.
+    runtime/content/DB changes made. **Operator rulings 2026-12-21 (DECISIONS.md D-527):** DQ-1 max other men =
+    configurable 1–9, required scenario/config value, no default/truncation; DQ-3 shared-encounter finish =
+    `AllActiveMenMustFinish` (equivalent to one finisher in a one-man encounter). DQ-2/4/5/6/7/8/9/10/11/12/13
+    now include DQ-11 ArcRecognizer **Restore** (DECISIONS.md D-527: durable descriptive arcs for completion/inspector/
+  CastPresence, never selection; v1 compatibility through the schema/replay gate; D-209 cooldowns still open).
+  Remaining DQ-2/4/5/6/7/8/9/10/12/13 and the D-209 cooldown half of DQ-11 remain open. Operator must still rule
+  them and authorize **Phase 0A** first.
 - The newest ruling is the **2026-12-11 re-stamp** at the end of `HOLISTIC-STATE-2026-11-29.md` (~450 tokens).
   D-303 to D-308 **landed**: the opening predicate is the scene position, the near-catch is of the act, `discovered` requires `what`, near-catch adjacency is a preference, the verifier sees the previous page,
   and the policy editor offers thirteen classes.
